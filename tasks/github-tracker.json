@@ -1,0 +1,599 @@
+{
+  "schemaVersion": 1,
+  "repository": "IngBisono/apollo-erp",
+  "statusSource": "github-issues",
+  "publicationStatus": "published",
+  "milestones": [
+    {
+      "key": "M0",
+      "title": "M0 · Preconstrucción y arquitectura",
+      "description": "Decisiones, gobernanza, auditorías, spikes y límites técnicos previos a la funcionalidad.",
+      "number": 1,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/1"
+    },
+    {
+      "key": "M1",
+      "title": "M1 · Plataforma segura",
+      "description": "Identidad, aislamiento, contratos API, diseño base, CI/CD y observabilidad.",
+      "number": 2,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/2"
+    },
+    {
+      "key": "M2",
+      "title": "M2 · Corte vertical de llegada",
+      "description": "Primera llegada verificable de extremo a extremo sobre la arquitectura de Apollo.",
+      "number": 3,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/3"
+    },
+    {
+      "key": "M3",
+      "title": "M3 · Reservaciones y catálogo",
+      "description": "Catálogo turístico, contratos, tarifas, reservas, calendario, historial y voucher.",
+      "number": 10,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/10"
+    },
+    {
+      "key": "M4",
+      "title": "M4 · Operaciones internas",
+      "description": "Coordinación, asignación, costos, proveedores, incidencias y control operativo interno.",
+      "number": 11,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/11"
+    },
+    {
+      "key": "M5",
+      "title": "M5 · CRM y ventas",
+      "description": "Cuenta 360°, captura, pipeline, cotización, aprobaciones y traspaso a Reservaciones.",
+      "number": 4,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/4"
+    },
+    {
+      "key": "M6",
+      "title": "M6 · Finanzas del MVP",
+      "description": "Libro único, facturación, cuentas por cobrar/pagar, tesorería, gastos y conciliación básica.",
+      "number": 5,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/5"
+    },
+    {
+      "key": "M7",
+      "title": "M7 · Portales y movilidad",
+      "description": "Portal B2B de agencias, PWA de choferes y venta directa B2C posteriores al MVP interno.",
+      "number": 6,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/6"
+    },
+    {
+      "key": "M8",
+      "title": "M8 · Finanzas avanzadas y cumplimiento",
+      "description": "Activación e-CF, presupuestos, nómina financiera, cierres y reportes avanzados.",
+      "number": 7,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/7"
+    },
+    {
+      "key": "M9",
+      "title": "M9 · Migración y lanzamiento Alcega",
+      "description": "Perfilado, importación idempotente, piloto, reconciliación y cutover reversible desde Travel Easy.",
+      "number": 8,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/8"
+    },
+    {
+      "key": "M10",
+      "title": "M10 · Producto comercial multioperador",
+      "description": "Onboarding, operación dedicada o compartida y release comercial gobernado.",
+      "number": 9,
+      "url": "https://github.com/IngBisono/apollo-erp/milestone/9"
+    }
+  ],
+  "issues": [
+    {
+      "id": "APOLLO-001",
+      "title": "Resolver decisiones bloqueantes",
+      "milestone": "M0",
+      "desiredState": "closed",
+      "number": 1,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/1"
+    },
+    {
+      "id": "APOLLO-002",
+      "title": "Fijar política comercial y de licencias",
+      "milestone": "M0",
+      "desiredState": "closed",
+      "number": 2,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/2"
+    },
+    {
+      "id": "APOLLO-010",
+      "title": "Inicializar repositorio y gobernanza",
+      "milestone": "M0",
+      "desiredState": "open",
+      "number": 3,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/3"
+    },
+    {
+      "id": "APOLLO-011",
+      "title": "Auditar AureusERP",
+      "milestone": "M0",
+      "desiredState": "open",
+      "number": 4,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/4"
+    },
+    {
+      "id": "APOLLO-012",
+      "title": "Auditar Atomic CRM y frontend desacoplado",
+      "milestone": "M0",
+      "desiredState": "open",
+      "number": 5,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/5"
+    },
+    {
+      "id": "APOLLO-013",
+      "title": "Cerrar evaluación de Voyant",
+      "milestone": "M0",
+      "desiredState": "closed",
+      "number": 6,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/6"
+    },
+    {
+      "id": "APOLLO-014",
+      "title": "Probar límites de arquitectura",
+      "milestone": "M0",
+      "desiredState": "open",
+      "number": 7,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/7"
+    },
+    {
+      "id": "APOLLO-015",
+      "title": "Inventario legal y SBOM inicial",
+      "milestone": "M0",
+      "desiredState": "open",
+      "number": 8,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/8"
+    },
+    {
+      "id": "APOLLO-020",
+      "title": "Identidad, roles y permisos",
+      "milestone": "M1",
+      "desiredState": "open",
+      "number": 9,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/9"
+    },
+    {
+      "id": "APOLLO-021",
+      "title": "Límite de operador/tenant",
+      "milestone": "M1",
+      "desiredState": "open",
+      "number": 10,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/10"
+    },
+    {
+      "id": "APOLLO-022",
+      "title": "Contrato API v1",
+      "milestone": "M1",
+      "desiredState": "open",
+      "number": 11,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/11"
+    },
+    {
+      "id": "APOLLO-023",
+      "title": "Design system neutral",
+      "milestone": "M1",
+      "desiredState": "open",
+      "number": 12,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/12"
+    },
+    {
+      "id": "APOLLO-024",
+      "title": "CI/CD y entornos",
+      "milestone": "M1",
+      "desiredState": "open",
+      "number": 13,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/13"
+    },
+    {
+      "id": "APOLLO-025",
+      "title": "Observabilidad base",
+      "milestone": "M1",
+      "desiredState": "open",
+      "number": 14,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/14"
+    },
+    {
+      "id": "APOLLO-030",
+      "title": "Datos maestros mínimos",
+      "milestone": "M2",
+      "desiredState": "open",
+      "number": 15,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/15"
+    },
+    {
+      "id": "APOLLO-031",
+      "title": "Reserva de llegada",
+      "milestone": "M2",
+      "desiredState": "open",
+      "number": 16,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/16"
+    },
+    {
+      "id": "APOLLO-032",
+      "title": "Operación de llegada",
+      "milestone": "M2",
+      "desiredState": "open",
+      "number": 17,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/17"
+    },
+    {
+      "id": "APOLLO-033",
+      "title": "Documento financiero mínimo",
+      "milestone": "M2",
+      "desiredState": "open",
+      "number": 18,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/18"
+    },
+    {
+      "id": "APOLLO-040",
+      "title": "Catálogo geográfico completo",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 19,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/19"
+    },
+    {
+      "id": "APOLLO-041",
+      "title": "Contratos y tarifas de proveedores",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 20,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/20"
+    },
+    {
+      "id": "APOLLO-042",
+      "title": "Todos los transfers",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 21,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/21"
+    },
+    {
+      "id": "APOLLO-043",
+      "title": "Excursiones y horarios",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 22,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/22"
+    },
+    {
+      "id": "APOLLO-044",
+      "title": "Motor de precios",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 23,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/23"
+    },
+    {
+      "id": "APOLLO-045",
+      "title": "Calendario y búsqueda de reservaciones",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 24,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/24"
+    },
+    {
+      "id": "APOLLO-046",
+      "title": "Detalle, historial y restauración segura",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 25,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/25"
+    },
+    {
+      "id": "APOLLO-047",
+      "title": "Voucher y notas permanentes",
+      "milestone": "M3",
+      "desiredState": "open",
+      "number": 26,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/26"
+    },
+    {
+      "id": "APOLLO-050",
+      "title": "Fundamento operacional",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 27,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/27"
+    },
+    {
+      "id": "APOLLO-051",
+      "title": "Torre de control manual",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 28,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/28"
+    },
+    {
+      "id": "APOLLO-052",
+      "title": "Elegibilidad y asignación de recursos",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 29,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/29"
+    },
+    {
+      "id": "APOLLO-053",
+      "title": "Planificación y composición de misiones",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 30,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/30"
+    },
+    {
+      "id": "APOLLO-054",
+      "title": "Costos y cierre operacional",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 31,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/31"
+    },
+    {
+      "id": "APOLLO-056",
+      "title": "Proveedores y externalización",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 32,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/32"
+    },
+    {
+      "id": "APOLLO-057",
+      "title": "Servicios no previstos e incidencias",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 33,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/33"
+    },
+    {
+      "id": "APOLLO-058",
+      "title": "Alertas y control en vivo",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 34,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/34"
+    },
+    {
+      "id": "APOLLO-059",
+      "title": "Agrupación y asignación asistidas",
+      "milestone": "M4",
+      "desiredState": "open",
+      "number": 35,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/35"
+    },
+    {
+      "id": "APOLLO-060",
+      "title": "Cuentas, agencias y contactos 360°",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 36,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/36"
+    },
+    {
+      "id": "APOLLO-061",
+      "title": "Inbox comercial y captura",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 37,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/37"
+    },
+    {
+      "id": "APOLLO-062",
+      "title": "Leads, oportunidades y requerimiento turístico",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 38,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/38"
+    },
+    {
+      "id": "APOLLO-063",
+      "title": "Actividades y comunicaciones",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 39,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/39"
+    },
+    {
+      "id": "APOLLO-064",
+      "title": "Cotización turística versionada",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 40,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/40"
+    },
+    {
+      "id": "APOLLO-065",
+      "title": "Reglas comerciales, factibilidad y aprobaciones",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 41,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/41"
+    },
+    {
+      "id": "APOLLO-066",
+      "title": "Traspaso comercial a Reservaciones",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 42,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/42"
+    },
+    {
+      "id": "APOLLO-067",
+      "title": "Desarrollo de cuentas y analítica comercial",
+      "milestone": "M5",
+      "desiredState": "open",
+      "number": 43,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/43"
+    },
+    {
+      "id": "APOLLO-070",
+      "title": "Decisiones financieras y spike de AureusERP",
+      "milestone": "M6",
+      "desiredState": "open",
+      "number": 44,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/44"
+    },
+    {
+      "id": "APOLLO-071",
+      "title": "Núcleo contable y dimensiones turísticas",
+      "milestone": "M6",
+      "desiredState": "open",
+      "number": 45,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/45"
+    },
+    {
+      "id": "APOLLO-072",
+      "title": "Facturación turística B2B/B2C",
+      "milestone": "M6",
+      "desiredState": "open",
+      "number": 46,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/46"
+    },
+    {
+      "id": "APOLLO-074",
+      "title": "Cuentas por cobrar, cobranzas y crédito",
+      "milestone": "M6",
+      "desiredState": "open",
+      "number": 47,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/47"
+    },
+    {
+      "id": "APOLLO-075",
+      "title": "Tesorería, caja, pagos y conciliación",
+      "milestone": "M6",
+      "desiredState": "open",
+      "number": 48,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/48"
+    },
+    {
+      "id": "APOLLO-076",
+      "title": "Cuentas por pagar y liquidación de proveedores",
+      "milestone": "M6",
+      "desiredState": "open",
+      "number": 49,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/49"
+    },
+    {
+      "id": "APOLLO-077",
+      "title": "Gastos, anticipos y caja chica",
+      "milestone": "M6",
+      "desiredState": "open",
+      "number": 50,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/50"
+    },
+    {
+      "id": "APOLLO-055",
+      "title": "PWA de choferes",
+      "milestone": "M7",
+      "desiredState": "open",
+      "number": 51,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/51"
+    },
+    {
+      "id": "APOLLO-090",
+      "title": "Spike Bagisto/headless",
+      "milestone": "M7",
+      "desiredState": "open",
+      "number": 52,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/52"
+    },
+    {
+      "id": "APOLLO-091",
+      "title": "Portal del cliente",
+      "milestone": "M7",
+      "desiredState": "open",
+      "number": 53,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/53"
+    },
+    {
+      "id": "APOLLO-092",
+      "title": "Portal B2B de agencias",
+      "milestone": "M7",
+      "desiredState": "open",
+      "number": 54,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/54"
+    },
+    {
+      "id": "APOLLO-073",
+      "title": "Localización dominicana y e-CF",
+      "milestone": "M8",
+      "desiredState": "open",
+      "number": 55,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/55"
+    },
+    {
+      "id": "APOLLO-078",
+      "title": "Presupuesto y pronóstico de caja",
+      "milestone": "M8",
+      "desiredState": "open",
+      "number": 56,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/56"
+    },
+    {
+      "id": "APOLLO-079",
+      "title": "Control financiero de nómina",
+      "milestone": "M8",
+      "desiredState": "open",
+      "number": 57,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/57"
+    },
+    {
+      "id": "APOLLO-080",
+      "title": "Cierre, auditoría y reportes financieros",
+      "milestone": "M8",
+      "desiredState": "open",
+      "number": 58,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/58"
+    },
+    {
+      "id": "APOLLO-100",
+      "title": "Perfil y mapeo de Travel Easy",
+      "milestone": "M9",
+      "desiredState": "open",
+      "number": 59,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/59"
+    },
+    {
+      "id": "APOLLO-101",
+      "title": "Importador idempotente",
+      "milestone": "M9",
+      "desiredState": "open",
+      "number": 60,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/60"
+    },
+    {
+      "id": "APOLLO-102",
+      "title": "Piloto y cutover",
+      "milestone": "M9",
+      "desiredState": "open",
+      "number": 61,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/61"
+    },
+    {
+      "id": "APOLLO-110",
+      "title": "Onboarding y configuración por operador",
+      "milestone": "M10",
+      "desiredState": "open",
+      "number": 62,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/62"
+    },
+    {
+      "id": "APOLLO-111",
+      "title": "Operación SaaS/dedicada",
+      "milestone": "M10",
+      "desiredState": "open",
+      "number": 63,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/63"
+    },
+    {
+      "id": "APOLLO-112",
+      "title": "Release comercial",
+      "milestone": "M10",
+      "desiredState": "open",
+      "number": 64,
+      "url": "https://github.com/IngBisono/apollo-erp/issues/64"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+name: Tarea de Apollo
+description: Crear una tarea aprobada y vinculada al catálogo APOLLO.
+title: "[APOLLO-XXX] "
+labels: []
+body:
+  - type: input
+    id: task-id
+    attributes:
+      label: ID de tarea
+      description: Debe existir en tasks/todo.md y no tener otro issue.
+      placeholder: APOLLO-XXX
+    validations:
+      required: true
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objetivo
+      description: Resultado observable que debe entregar la tarea.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Criterios de aceptación
+      description: Copia o enlaza los criterios aprobados en tasks/todo.md.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verificación prevista
+      description: Pruebas, revisión o evidencia necesarias para cerrar el issue.
+    validations:
+      required: true
+  - type: input
+    id: dependencies
+    attributes:
+      label: Dependencias
+      description: IDs APOLLO o "ninguna".
+      placeholder: APOLLO-000
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Control de alcance
+      options:
+        - label: Confirmé que el issue no contiene secretos, datos personales ni información financiera real.
+          required: true
+        - label: Confirmé que no existe otro issue para este ID.
+          required: true

@@ -1,6 +1,8 @@
 # Checklist ejecutable de Apollo
 
-Estado: preconstrucción técnica en curso; los módulos de negocio no se han iniciado. Este archivo descompone el plan en entregas verificables y no autoriza por sí solo la implementación.
+Estado: decisiones P0 cerradas y preconstrucción técnica en curso; los módulos de negocio no se han iniciado. Este archivo descompone el plan en entregas verificables y no autoriza por sí solo la implementación.
+
+Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este archivo conserva la especificación detallada de cada tarea; `tasks/github-tracker.json` mantiene el mapeo verificable entre IDs, milestones e issues.
 
 ## Gate P0 — Decisiones del producto
 
@@ -10,6 +12,7 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - Aceptación: existe una respuesta aprobada para alcance MVP, tenant, contabilidad, roles, canales, idioma, moneda y despliegue.
 - Verificación: ADRs actualizados y sin decisiones P0 abiertas.
 - Dependencias: ninguna.
+- Estado: completada el 2026-10-02 mediante ADR-0011 y ADR-0012.
 
 ### APOLLO-002 — Fijar política comercial y de licencias
 
@@ -17,6 +20,7 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - Aceptación: política revisada que define Apollo propietario/source-available/open-core/open-source, avisos requeridos y dependencias prohibidas.
 - Verificación: revisión de `THIRD_PARTY_NOTICES` y ejemplo de ledger de procedencia.
 - Dependencias: APOLLO-001.
+- Estado: completada el 2026-10-02 mediante ADR-0013.
 
 ## Fase 0 — Fundamentos y spikes
 
@@ -204,7 +208,7 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - [ ] No hay fuga de proveedor ni notas internas.
 - [ ] Permisos de Operaciones/Reservaciones/Contabilidad están probados.
 
-## Fase 4 — Operaciones
+## Fase 4 — Operaciones internas
 
 ### APOLLO-050 — Fundamento operacional
 
@@ -241,13 +245,6 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - Verificación: casos dorados, invariantes monetarias, reparto reconciliado y permisos negativos.
 - Dependencias: APOLLO-041, APOLLO-052, APOLLO-053, APOLLO-033.
 
-### APOLLO-055 — PWA de choferes
-
-- Descripción: portal móvil instalable con asignaciones, aceptación/rechazo, navegación, estados secuenciales, espera, incidencias, gastos y cierre.
-- Aceptación: mínimo privilegio, acciones idempotentes y cola local limitada; no promete GPS continuo con teléfono bloqueado.
-- Verificación: E2E en teléfonos/navegadores reales, instalación, offline/reconexión, batería/red y pruebas negativas de acceso.
-- Dependencias: APOLLO-050, APOLLO-052, APOLLO-054, APOLLO-023.
-
 ### APOLLO-056 — Proveedores y externalización
 
 - Descripción: cascada configurable de oferta, aceptación, rechazo, expiración, sustitución, datos operativos y SLA.
@@ -260,14 +257,14 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - Descripción: go-show, no-show, solicitud urgente, rescate, sustitución, apoyo y reposicionamiento con flujos distintos.
 - Aceptación: no-show conserva espera/contacto/evidencia; go-show enlaza autorización, ejecución, investigación y regularización; reposicionamiento no crea reserva ficticia.
 - Verificación: E2E por tipo, historial inmutable, permisos y conciliación con Reservaciones.
-- Dependencias: APOLLO-050, APOLLO-051, APOLLO-055.
+- Dependencias: APOLLO-050, APOLLO-051.
 
 ### APOLLO-058 — Alertas y control en vivo
 
 - Descripción: anticipación configurable, incluida una hora, ETA/riesgo derivado, escalamiento, acuse y seguimiento durante ejecución.
 - Aceptación: alertas sin duplicados y con dueño; toleran reinicios/reintentos y no permiten saltos de estado silenciosos.
 - Verificación: reloj controlado, colas, eventos móviles fuera de orden y escenarios de retraso.
-- Dependencias: APOLLO-025, APOLLO-051, APOLLO-055, APOLLO-057.
+- Dependencias: APOLLO-025, APOLLO-051, APOLLO-057.
 
 ### APOLLO-059 — Agrupación y asignación asistidas
 
@@ -280,7 +277,6 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 
 - [ ] Los 18 escenarios de `docs/product/operations-business-rules.md` pasan.
 - [ ] Coordinación valida una jornada completa desde D-1 hasta cierre.
-- [ ] Choferes validan la PWA en los dispositivos y condiciones de señal reales definidos.
 - [ ] Costos estimado, comprometido y real se reconcilian sin asientos automáticos indebidos.
 - [ ] Ningún privado se agrupa y ninguna sugerencia se ejecuta sin aprobación.
 
@@ -350,11 +346,11 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - [ ] Cliente/agencia no recibe costo, margen, proveedor o notas internas.
 - [ ] Los reportes separan cotizado, aceptado, reservado, facturado y cobrado.
 
-## Fase 6 — Finanzas y cumplimiento
+## Fase 6 — Finanzas del MVP
 
 ### APOLLO-070 — Decisiones financieras y spike de AureusERP
 
-- Descripción: resolver alcance contable, fiscalidad, monedas, crédito, bancos, aprobaciones y nómina; fijar versión de AureusERP y probar sus plugins financieros sin modificar el núcleo.
+- Descripción: validar la decisión aprobada en ADR-0012, fijar la versión de AureusERP y cerrar con evidencia los gaps del núcleo financiero del MVP sin modificar el núcleo.
 - Aceptación: ADR aprobado define el único libro, piezas reutilizadas/reemplazadas y gaps; el spike demuestra o rechaza con evidencia doble partida, AR/AP, pagos, notas, multimoneda, cierres, aislamiento, extensión por plugin, API e idempotencia.
 - Verificación: entorno desechable con casos sintéticos, pruebas negativas multioperador, revisión de licencia/procedencia y exportación/recuperación.
 - Dependencias: APOLLO-001, APOLLO-011, APOLLO-014, APOLLO-015.
@@ -368,17 +364,10 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 
 ### APOLLO-072 — Facturación turística B2B/B2C
 
-- Descripción: crear candidatos facturables desde políticas y resultados operativos, facturas individuales/consolidadas, proformas, notas, entrega y trazabilidad por línea.
+- Descripción: crear candidatos facturables desde políticas y resultados operativos, facturas individuales/consolidadas, recibos posteriores al pago, notas, entrega y trazabilidad por línea.
 - Aceptación: cada cargo nace una sola vez; reservas suspendidas o canceladas no generan candidatos nuevos ni entran en consolidaciones; una consolidación conserva reserva/servicio/referencia; factura, estado fiscal, entrega y cobro permanecen separados; corregir no sobrescribe el documento emitido.
 - Verificación: E2E de prepago, postservicio, corte B2B, B2C, no-show, suspensión, cancelación, gratuidad y go-show; excepción por suspensión/cancelación posterior a factura, concurrencia/reintentos, snapshots y pruebas de no exposición de proveedor/costo.
 - Dependencias: APOLLO-033, APOLLO-044, APOLLO-054, APOLLO-066, APOLLO-071.
-
-### APOLLO-073 — Localización dominicana y e-CF
-
-- Descripción: implementar adaptador versionado para tipos de comprobante, firma, envío, respuestas, acuses, rechazo, contingencia, anulación y correlación DGII.
-- Aceptación: una solicitud/respuesta repetida no duplica emisión; un e-CF aceptado es inmutable; los esquemas vigentes y el proceso real quedan validados por especialista y certificación/proveedor autorizado.
-- Verificación: contract tests por versión XSD/API, sandbox o certificación, casos aceptado/rechazado/error/timeout/contingencia, reintentos y auditoría completa.
-- Dependencias: APOLLO-025, APOLLO-072.
 
 ### APOLLO-074 — Cuentas por cobrar, cobranzas y crédito
 
@@ -406,7 +395,55 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - Descripción: solicitudes, comprobantes, anticipos y liquidaciones de empleados/choferes para combustible, peajes, estacionamiento, espera, emergencias y otros gastos autorizados.
 - Aceptación: cada categoría aplica soportes y aprobación; el saldo del anticipo se liquida/reembolsa sin duplicidad; el gasto aprobado conserva misión/reserva/centro de costo cuando corresponda.
 - Verificación: E2E de anticipo completo/parcial/excedido, reembolso, soporte faltante y duplicado; permisos, límites, evidencias y conciliación al libro.
-- Dependencias: APOLLO-054, APOLLO-055, APOLLO-071, APOLLO-075.
+- Dependencias: APOLLO-054, APOLLO-071, APOLLO-075.
+
+## Checkpoint: Finanzas del MVP completas
+
+- [ ] El spike de AureusERP y el ADR financiero están aprobados antes de extender módulos.
+- [ ] Los escenarios del núcleo financiero definidos para el MVP pasan con datos sintéticos y casos reales anonimizados.
+- [ ] Reserva/servicio → factura → pago → banco → conciliación → asiento y proveedor → costo → obligación → pago son trazables e idempotentes.
+- [ ] El adaptador e-CF permanece aislado y deshabilitado; los PDF del MVP se identifican como documentos internos no fiscales.
+- [ ] Los reportes por dimensión reconcilian con el libro y las pruebas multioperador/segregación son negativas y positivas.
+- [ ] Travel Easy sigue siendo la fuente oficial hasta la migración aprobada, reconciliada y reversible.
+
+## Fase 7 — Portales y movilidad posteriores al MVP
+
+### APOLLO-055 — PWA de choferes
+
+- Descripción: portal móvil instalable con asignaciones, aceptación/rechazo, navegación, estados secuenciales, espera, incidencias, gastos y cierre.
+- Aceptación: mínimo privilegio, acciones idempotentes y cola local limitada; no promete GPS continuo con teléfono bloqueado.
+- Verificación: E2E en teléfonos/navegadores reales, instalación, offline/reconexión, batería/red y pruebas negativas de acceso.
+- Dependencias: APOLLO-050, APOLLO-052, APOLLO-054, APOLLO-023.
+
+### APOLLO-090 — Spike Bagisto/headless
+
+- Descripción: validar catálogo/checkout contra API Apollo sin duplicar maestros o contabilidad.
+- Aceptación: decisión ADR con costo, rendimiento, licencia y mantenimiento.
+- Verificación: compra sintética end-to-end.
+- Dependencias: APOLLO-044, APOLLO-072, APOLLO-075.
+
+### APOLLO-091 — Portal del cliente
+
+- Descripción: compra, pago, documentos y consulta de reserva.
+- Aceptación: experiencia responsive/accesible y datos internos ocultos.
+- Verificación: E2E, seguridad, rendimiento y privacidad.
+- Dependencias: APOLLO-072, APOLLO-075, APOLLO-090.
+
+### APOLLO-092 — Portal B2B de agencias
+
+- Descripción: permitir que agencias activas creen y consulten sus reservaciones, con múltiples usuarios, visibilidad restringida y edición solo dentro de la ventana autorizada.
+- Aceptación: cada agencia solo ve sus propios datos; puede editar durante 24 horas si no existe bloqueo operativo o financiero y después debe solicitar el cambio a Reservaciones; nunca ve proveedor, costo, margen o notas internas.
+- Verificación: E2E de alta, creación, edición dentro/fuera de ventana, aislamiento entre agencias, permisos negativos, accesibilidad y auditoría.
+- Dependencias: APOLLO-020, APOLLO-022, APOLLO-042, APOLLO-043, APOLLO-045.
+
+## Fase 8 — Finanzas avanzadas y cumplimiento fiscal
+
+### APOLLO-073 — Localización dominicana y e-CF
+
+- Descripción: activar el adaptador versionado para tipos de comprobante, firma, envío, respuestas, acuses, rechazo, contingencia, anulación y correlación DGII cuando exista proveedor o ruta de certificación aprobada.
+- Aceptación: una solicitud/respuesta repetida no duplica emisión; un e-CF aceptado es inmutable; los esquemas vigentes y el proceso real quedan validados por especialista y certificación/proveedor autorizado.
+- Verificación: contract tests por versión XSD/API, sandbox o certificación, casos aceptado/rechazado/error/timeout/contingencia, reintentos y auditoría completa.
+- Dependencias: APOLLO-025, APOLLO-072.
 
 ### APOLLO-078 — Presupuesto y pronóstico de caja
 
@@ -429,32 +466,7 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - Verificación: los 22 escenarios de `docs/product/finance-operating-model.md`, cierre diario/mensual, reapertura, pruebas negativas multioperador y conciliación independiente de métricas.
 - Dependencias: APOLLO-071, APOLLO-072, APOLLO-073, APOLLO-074, APOLLO-075, APOLLO-076, APOLLO-077, APOLLO-078, APOLLO-079.
 
-## Checkpoint: Finanzas y cumplimiento completos
-
-- [ ] El spike de AureusERP y el ADR financiero están aprobados antes de extender módulos.
-- [ ] Los 22 escenarios de `docs/product/finance-operating-model.md` pasan con datos sintéticos y casos reales anonimizados.
-- [ ] Reserva/servicio → factura → pago → banco → conciliación → asiento y proveedor → costo → obligación → pago son trazables e idempotentes.
-- [ ] e-CF está validado contra requisitos vigentes y no emite documentos reales antes de certificación/autorización.
-- [ ] Los reportes por dimensión reconcilian con el libro y las pruebas multioperador/segregación son negativas y positivas.
-- [ ] Travel Easy sigue siendo la fuente oficial hasta la migración aprobada, reconciliada y reversible.
-
-## Fase 7 — B2C
-
-### APOLLO-090 — Spike Bagisto/headless
-
-- Descripción: validar catálogo/checkout contra API Apollo sin duplicar maestros o contabilidad.
-- Aceptación: decisión ADR con costo, rendimiento, licencia y mantenimiento.
-- Verificación: compra sintética end-to-end.
-- Dependencias: APOLLO-044, APOLLO-072, APOLLO-075.
-
-### APOLLO-091 — Portal del cliente
-
-- Descripción: compra, pago, documentos y consulta de reserva.
-- Aceptación: experiencia responsive/accesible y datos internos ocultos.
-- Verificación: E2E, seguridad, rendimiento y privacidad.
-- Dependencias: APOLLO-073, APOLLO-090.
-
-## Fase 8 — Migración
+## Fase 9 — Migración y lanzamiento de Alcega
 
 ### APOLLO-100 — Perfil y mapeo de Travel Easy
 
@@ -477,7 +489,7 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 - Verificación: simulacro de rollback; cambio de fuente solo con aprobación explícita.
 - Dependencias: APOLLO-101 y todas las capacidades MVP.
 
-## Fase 9 — Producto comercial
+## Fase 10 — Producto comercial multioperador
 
 ### APOLLO-110 — Onboarding y configuración por operador
 

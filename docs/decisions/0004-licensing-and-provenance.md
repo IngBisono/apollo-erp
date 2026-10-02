@@ -22,13 +22,14 @@ GPL, AGPL, SSPL, BSL, licencias desconocidas o sin texto verificable quedan bloq
 - CI debe detectar licencias ausentes o bloqueadas.
 - CI debe diferenciar una dependencia LGPL/MPL sin modificar de un archivo copyleft modificado y exigir el aviso o fuente correspondiente.
 - Una dependencia puede rechazarse aunque sea técnicamente atractiva.
-- El modelo de licencia propio de Apollo debe decidirse antes del primer release externo.
+- Apollo permanece propietario conforme a ADR-0013; las licencias de terceros no cambian por sí solas esa decisión, pero sus obligaciones sí deben cumplirse.
 
 ## Fuentes
 
 - https://github.com/aureuserp/aureuserp
 - https://github.com/marmelab/atomic-crm
 - `ADR-0010`: Voyant no posee una fuente/licencia verificable disponible para el MVP
+- `ADR-0013`: modelo propietario y distribución comercial de Apollo
 - https://github.com/frappe/erpnext
 - https://github.com/odoo/odoo
 - https://docs.21st.dev/terms

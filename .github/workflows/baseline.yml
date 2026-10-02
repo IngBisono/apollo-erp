@@ -27,3 +27,7 @@ jobs:
         run: git show --check --oneline --no-renames HEAD
       - name: Verify approved baseline decisions
         run: node scripts/verify-planning-baseline.mjs
+      - name: Verify documentation coherence
+        run: node scripts/verify-documentation-coherence.mjs
+      - name: Verify GitHub tracker mapping
+        run: node scripts/verify-github-tracker.mjs --require-published

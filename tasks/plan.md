@@ -1,7 +1,7 @@
 # Plan maestro de Apollo
 
 Última actualización: 2026-10-02
-Estado: aprobado para planificación; implementación no iniciada
+Estado: decisiones P0 aprobadas; documentación y gates técnicos de preconstrucción en curso; implementación funcional no iniciada
 
 ## 1. Resultado esperado
 
@@ -17,6 +17,10 @@ Apollo será un ERP turístico modular, inicialmente desplegado para Alcega Trav
 - reportes, notificaciones y migración controlada desde Travel Easy.
 
 El objetivo no es reproducir Travel Easy. Apollo debe mantener sus capacidades necesarias, corregir sus limitaciones y reflejar la operación real del turismo receptivo.
+
+### Alcance aprobado del MVP interno
+
+El MVP incluye plataforma segura, catálogos y tarifas, reservaciones de traslados y excursiones, operaciones internas manuales, CRM esencial y Finanzas básica. Portal B2B, PWA de choferes, venta directa B2C, optimización avanzada, nómina, presupuestos/cierres avanzados y emisión e-CF real se entregan después. La secuencia y el límite vinculante están en ADR-0011 y ADR-0012.
 
 ## 2. Decisión de plataforma
 
@@ -210,7 +214,7 @@ La especificación detallada está en `docs/product/operations-business-rules.md
 ### Finanzas y cumplimiento
 
 - **Núcleo contable y dimensiones:** un solo libro de doble partida en AureusERP, con periodos, monedas, centros de costo y dimensiones por agencia, canal, reserva, servicio, ruta, excursión, zona y proveedor.
-- **Facturación turística:** candidatos facturables derivados de políticas, vigencia de la reserva y servicios ejecutados; las reservas suspendidas o canceladas quedan excluidas de nuevos candidatos y consolidaciones. Incluye factura B2B individual o consolidada, B2C, proformas, notas y trazabilidad línea → reserva/servicio.
+- **Facturación turística:** candidatos facturables derivados de políticas, vigencia de la reserva y servicios ejecutados; las reservas suspendidas o canceladas quedan excluidas de nuevos candidatos y consolidaciones. Incluye factura B2B individual o consolidada, B2C, recibo posterior al pago, notas y trazabilidad línea → reserva/servicio.
 - **Cuentas por cobrar y cobranzas:** vencimientos, aging, estados de cuenta, pagos parciales, anticipos, créditos no aplicados, disputas, promesas, exposición y límites de crédito de agencias.
 - **Cuentas por pagar y proveedores:** validación de tarifa + servicio ejecutado + documento, obligaciones, discrepancias, corridas de pago, anticipos y liquidaciones agrupadas sin perder detalle.
 - **Tesorería, caja y bancos:** recibos, desembolsos, transferencias, cierres de caja, estados bancarios, partidas no identificadas y conciliación explicable.
@@ -248,7 +252,7 @@ La especificación aprobada para planificación está en `docs/product/finance-o
 ### Superficies
 
 - **React:** reservaciones, tablero operativo, CRM, incidencias, go-show y seguimiento en vivo.
-- **PWA de choferes:** aplicación web móvil instalable, construida sobre los mismos contratos y con permisos mínimos; no se crean apps nativas separadas en el MVP.
+- **PWA de choferes:** aplicación web móvil instalable, construida sobre los mismos contratos y con permisos mínimos; su primera entrega posterior al MVP no crea aplicaciones nativas separadas.
 - **Filament:** configuración, catálogos administrativos, contabilidad y back-office mientras sea suficiente.
 - **Portal B2B de agencias:** superficie externa separada del back-office, sobre los mismos contratos y datos canónicos, con membresías, visibilidad y edición limitadas por agencia.
 - **Portal B2C:** separado del back-office, futuro, basado en Bagisto o una capa headless.
@@ -289,7 +293,7 @@ Reservas compatibles → servicios operativos → sugerencia de misión y parada
 
 Servicio sin capacidad propia → proveedor sugerido por contrato/desempeño/costo → oferta → aceptación o cascada al siguiente → datos operativos → seguimiento de SLA → costo comprometido/real → entrega a Contabilidad.
 
-### Corte 6: ejecución desde la PWA
+### Corte 6 (posterior al MVP): ejecución desde la PWA
 
 Asignación → aceptación del chofer → navegación → llegada y espera → pasajero abordó → servicio → finalización/incidencia/gasto → sincronización idempotente → cierre por Operaciones.
 
@@ -299,17 +303,17 @@ Consulta B2B/B2C → oportunidad → requerimiento turístico → cotización ve
 
 ### Corte 8: facturación B2B y cobranza
 
-Reserva activa + servicio elegible según contrato/resultado operativo → candidato facturable idempotente → validación de comprador, tarifa, moneda e impuestos → consolidación por agencia/corte → factura/e-CF → envío → vencimiento y seguimiento → pago parcial/total → aplicación → conciliación bancaria. Una reserva suspendida o cancelada se excluye antes de crear o consolidar el candidato.
+Reserva activa + servicio elegible según contrato/resultado operativo → candidato facturable idempotente → validación de comprador, tarifa, moneda e impuestos → consolidación por agencia/corte → factura interna del MVP → envío → vencimiento y seguimiento → pago parcial/total → recibo → aplicación → conciliación bancaria. El e-CF solo sustituye el documento interno después de su activación certificada. Una reserva suspendida o cancelada se excluye antes de crear o consolidar el candidato.
 
 ### Corte 9: costo y pago de proveedor
 
 Costo estimado/comprometido de Operaciones → servicio ejecutado → candidato de CxP → factura o soporte del proveedor → comparación tarifa + ejecución + importe → discrepancia/aprobación → obligación → corrida de pago → desembolso → conciliación.
 
-### Corte 10: presupuesto y caja proyectada
+### Corte 10 (posterior al MVP): presupuesto y caja proyectada
 
 Presupuesto versionado → aprobación → compromisos/real provenientes del libro → CxC/CxP/nómina/impuestos proyectados → pronóstico móvil de caja → escenarios → desviación explicada → acción de tesorería aprobada, sin modificar el libro desde el pronóstico.
 
-### Corte 11: reserva desde una agencia externa
+### Corte 11 (posterior al MVP): reserva desde una agencia externa
 
 Agencia activa → invitación y membresía → perfil Administrador/Agente/Consulta → borrador → presentación con titular y datos mínimos → código y plazo visible → validación de tarifa/disponibilidad → aceptación de Reservaciones → bloqueo directo por tiempo, estado o proximidad del servicio → solicitud de cambio posterior → resolución e historial. El flujo nunca expone proveedor, costo, margen, notas internas ni datos de otra agencia.
 
@@ -328,7 +332,7 @@ Reserva activa → acción `Suspender` desde calendario/detalle → motivo opcio
 - Mantener Voyant fuera del grafo de dependencias; cualquier reconsideración exige un nuevo spike con fuente y licencia verificables.
 - Probar la integración React ↔ API ↔ Aureus con un recurso trivial.
 - Elaborar inventario SPDX, SBOM inicial y registro de procedencia.
-- Resolver preguntas de producto P0.
+- Mantener registradas y verificables las decisiones P0 ya aprobadas.
 
 **Salida:** decisión técnica ratificada o corregida mediante ADR, sin funcionalidad de negocio.
 
@@ -365,16 +369,14 @@ Reserva activa → acción `Suspender` desde calendario/detalle → motivo opcio
 - Resolución explicable lugar/hub/zona/corredor, detección de rutas sin cobertura, factibilidad manual y análisis de impacto antes de publicar cambios.
 - Cálculo y revalidación de precio, confirmación, edición de rutas, suspensión/reactivación de la reserva completa y cancelación definitiva; la cotización comercial versionada pertenece a CRM.
 - Bandeja de pendientes de reprogramación y acciones contextuales del calendario; el motivo de suspensión es opcional y el de cancelación obligatorio.
-- Portal B2B inicial para agencias: administración de sus miembros, creación/presentación de reservas, cuenta regresiva de edición, solicitudes de cambio e historial externo filtrado.
 
-### Fase 4 — Operaciones completas
+### Fase 4 — Operaciones internas del MVP
 
 - Servicio operativo, misión, parada, asignación y eventos como fundamento.
 - Torre de control manual, línea de tiempo, alertas, riesgos y control de concurrencia.
 - Disponibilidad, elegibilidad y conflictos de choferes, vehículos y proveedores.
 - Planificación D-7/D-2, coordinación D-1, despacho diario y cierre.
 - Costos estimados, comprometidos y reales; reparto y entrega controlada a Contabilidad.
-- PWA de choferes con mínimo privilegio, conectividad intermitente y navegación externa.
 - Cascada y confirmaciones auditables de proveedores externos.
 - Servicios no previstos, incidencias, no-show y go-show.
 - Agrupación/asignación asistidas, explicables y aprobadas por una persona.
@@ -395,28 +397,36 @@ La optimización avanzada, el GPS permanente en segundo plano y la comunicación
 
 **Salida:** una venta B2B/B2C recorre el CRM hasta una o varias reservas previstas, cada una creada una sola vez después de la aceptación de Reservaciones, sin duplicar partes, tarifas, capacidad ni datos financieros.
 
-### Fase 6 — Finanzas dominicanas
+### Fase 6 — Finanzas del MVP
 
 - Resolver decisiones financieras y probar en AureusERP integridad, extensibilidad, multimoneda, aislamiento, cierres e idempotencia antes de construir extensiones.
 - Configurar el único núcleo contable, dimensiones analíticas, periodos y saldos de apertura reconciliados.
 - Construir candidatos de facturación turística, facturas B2B/B2C, consolidación, notas, entrega y trazabilidad hacia reserva/servicio.
-- Implementar e-CF/DGII como adaptador separado con versiones de esquema, correlación, reintentos seguros, rechazo, contingencia e inmutabilidad.
+- Mantener el límite e-CF/DGII como adaptador separado y desactivado; las facturas/recibos internos no se presentan como documentos aceptados por DGII.
 - Completar CxC, cobranzas, crédito de agencias, anticipos, pagos no aplicados y disputas.
 - Completar tesorería, caja, bancos, pasarelas, pagos, reembolsos y conciliación.
 - Completar CxP y liquidación de proveedores contra contrato/tarifa, ejecución y soporte.
 - Completar gastos, anticipos, caja chica y liquidaciones operativas.
-- Completar presupuestos, variaciones y pronóstico de caja diferenciado del flujo contable.
-- Integrar la nómina financiera con RR. HH. sin duplicar empleados/asistencia y completar cierres, auditoría y reportes.
+- Completar conciliación y reportes básicos suficientes para demostrar la trazabilidad del MVP.
 
 **Salida:** se demuestra trazabilidad reserva/servicio → factura → cobro → banco → conciliación → asiento y servicio/proveedor → costo → obligación → pago → conciliación. Los reportes por dimensión reconcilian con el libro general, ningún reintento duplica documentos o movimientos y las acciones sensibles respetan segregación de funciones.
 
-### Fase 7 — Venta directa B2C
+### Fase 7 — Portales, movilidad y venta directa posteriores al MVP
 
+- Portal B2B de agencias con membresías, creación/presentación de reservas, plazo de edición, solicitudes de cambio e historial filtrado.
+- PWA de choferes con mínimo privilegio, conectividad intermitente y navegación externa.
 - Catálogo/checkout conectado al mismo inventario lógico y motor de precios.
 - Portal del cliente, pagos y documentos.
 - Bagisto solo después de validar que no duplica el núcleo Apollo.
 
-### Fase 8 — Migración y transición desde Travel Easy
+### Fase 8 — Finanzas avanzadas y cumplimiento fiscal
+
+- Integración y activación certificada de e-CF/DGII mediante el adaptador versionado.
+- Presupuestos, variaciones y pronóstico de caja avanzado.
+- Nómina financiera integrada con RR. HH. sin duplicar empleados, asistencia o contratos.
+- Cierres avanzados, auditoría y reportes financieros completos.
+
+### Fase 9 — Migración y transición desde Travel Easy
 
 - Extracción en modo lectura, diccionario y perfil de calidad.
 - Identidades estables o fingerprint temporal compuesto.
@@ -424,7 +434,7 @@ La optimización avanzada, el GPS permanente en segundo plano y la comunicación
 - Piloto de 2–3 días, reconciliación de reservas/servicios/finanzas y rollback.
 - Cambio de fuente oficial solo con aprobación explícita.
 
-### Fase 9 — Producto multioperador
+### Fase 10 — Producto multioperador
 
 - Configuración por tenant, feature flags, onboarding, temas y branding.
 - Estrategia de despliegue/backup/restore por operador.
@@ -433,11 +443,11 @@ La optimización avanzada, el GPS permanente en segundo plano y la comunicación
 
 ## 8. Estrategia de tenants
 
-Propuesta inicial: una base de datos o despliegue por operador, con un solo código y configuración por tenant. Esto reduce el riesgo de fuga entre empresas durante el arranque. La arquitectura será tenant-aware desde el principio para permitir una plataforma compartida en el futuro, pero no se afirmará aislamiento por filas hasta demostrarlo con pruebas automáticas y revisión de seguridad.
+Decisión aprobada: una base de datos o despliegue por operador, con un solo código y configuración por tenant. Esto reduce el riesgo de fuga entre empresas durante el arranque. La arquitectura será tenant-aware desde el principio para permitir una plataforma compartida en el futuro, pero no se afirmará aislamiento por filas hasta demostrarlo con pruebas automáticas y revisión de seguridad.
 
 Dentro de un tenant, una sucursal o centro es un alcance organizacional y una agencia es una organización externa asociada, no un rol ni un tenant implícito. Una identidad podrá tener varias membresías, incluso con una misma agencia frente a distintos operadores, pero deberá actuar bajo un contexto explícito y nunca heredar acceso entre tenants.
 
-La decisión definitiva depende de las respuestas comerciales y operativas del usuario y queda como ADR propuesto.
+ADR-0003 registra esta decisión como aceptada. Migrar a una base compartida exige un ADR posterior, pruebas negativas de aislamiento, plan reversible y necesidad comercial demostrada.
 
 ## 9. Seguridad, privacidad y auditoría
 
@@ -643,7 +653,7 @@ Travel Easy se conserva como núcleo oficial durante el desarrollo. Apollo empie
 - Generar SBOM en cada release.
 - Los componentes 21st.dev se aprueban individualmente; el acceso al marketplace no sustituye una licencia de código.
 - GPL/AGPL/SSPL/BSL y licencias ausentes o desconocidas quedan bloqueadas para incorporación por defecto. ERPNext permanece como referencia. Odoo también permanece como referencia arquitectónica: aceptar LGPL no autoriza automáticamente su núcleo ni add-ons de licencia variable.
-- Definir antes del primer release si Apollo será propietario, source-available, open core o MIT/Apache.
+- Mantener Apollo propietario, con repositorio privado y licencias comerciales de uso conforme a ADR-0013.
 - Separar comercialmente los asientos internos de los accesos de agencias, choferes y proveedores; una cuenta B2B externa no consume por defecto el mismo cupo que un empleado del operador.
 - Versionar entitlements por plan sin usar la licencia como sustituto de autorización: perder un entitlement bloquea la función de forma controlada, pero no borra usuarios, membresías, historial ni datos.
 
@@ -711,11 +721,15 @@ Un incremento se considera terminado cuando:
 - actualiza ADR, API y documentación de operador cuando corresponde;
 - puede demostrarse con evidencia reproducible en staging.
 
-## 17. Decisiones pendientes
+## 17. Decisiones y preguntas pendientes
 
-Las preguntas priorizadas están en `docs/product/decision-questions.md`. Las respuestas P0 bloquean el inicio de implementación; las P1 pueden resolverse durante los primeros cortes verticales; las P2 pueden esperar a la productización.
+Las decisiones P0 están aprobadas y registradas en `docs/product/decision-questions.md` y ADR-0011 a ADR-0013. Las P1 se resuelven justo antes del corte vertical que las necesita; las P2 esperan a la productización. Ninguna pregunta P1 o P2 autoriza introducir comportamiento especulativo.
 
-## 18. Referencias actuales
+## 18. Seguimiento de ejecución
+
+GitHub Issues es la fuente de estado diario. Cada tarea `APOLLO-*` tiene un issue único y un milestone de entrega; `tasks/github-tracker.json` conserva la correspondencia. Este plan mantiene arquitectura, orden y riesgos, mientras `tasks/todo.md` conserva aceptación, verificación y dependencias. Ramas, commits y pull requests deben referenciar el issue activo. No se asignan fechas objetivo sin aprobación del propietario.
+
+## 19. Referencias actuales
 
 - Modelo financiero aprobado: `docs/product/finance-operating-model.md`
 - AureusERP: https://github.com/aureuserp/aureuserp
