@@ -1,0 +1,121 @@
+# Preguntas de dirección para Apollo
+
+Responder primero las P0. Las P1 mejoran el MVP, pero pueden resolverse durante los primeros talleres. Las P2 pertenecen a la comercialización posterior.
+
+## P0 — Bloquean la implementación
+
+1. **Primer MVP:** ¿debe incluir desde el inicio transportes, excursiones, CRM y facturación, o priorizamos transporte + tablero operativo + facturación básica?
+2. **Fuente oficial:** ¿hasta qué fecha o condición Travel Easy debe seguir siendo el sistema oficial y quién autoriza el cambio?
+3. **Contabilidad:** ¿Apollo llevará contabilidad general completa o inicialmente emitirá facturas/controlará CxC-CxP y se integrará con el sistema contable actual?
+4. **Fiscalidad dominicana:** ¿Alcega ya usa e-CF? ¿Con qué proveedor, modalidad o sistema se envían hoy los comprobantes a DGII?
+5. **Tenancy:** para los primeros clientes externos, ¿prefieres una instalación/base de datos dedicada por operador o una plataforma SaaS compartida desde el inicio?
+6. **Usuarios y roles:** ¿cuáles son los cargos reales que usarán el MVP y qué acciones financieras/operativas necesitan aprobación de una segunda persona?
+7. **Infraestructura:** ¿Apollo se alojará primero en infraestructura propia, nube administrada o un proveedor ya utilizado por Alcega/Viltrum Tek?
+8. **Idioma y moneda:** ¿el back-office inicia solo en español? ¿Se factura únicamente en DOP/USD o debe soportar múltiples monedas desde el MVP?
+9. **Canales de reserva:** ¿qué entra primero además del registro manual: correo, formulario web, API de agencia, WhatsApp, Excel u otro canal?
+10. **Propiedad/licencia:** ¿Apollo será software propietario por suscripción, open core, source-available o deseas publicar alguna parte bajo MIT/Apache?
+
+## P1 — Definen reglas operativas
+
+11. ¿Cuándo dos transfers compartidos son compatibles: minutos máximos entre vuelos, dirección, zona, equipaje y tolerancia de espera?
+12. ¿Qué servicios o agencias deben ser siempre privados aunque parezcan agrupables?
+13. ¿Qué datos determinan si un chofer puede cubrir un servicio: licencia, vehículo, idioma, zona, turno, proveedor, experiencia u otros?
+14. ¿Qué jerarquía decide entre flota propia y proveedor externo, y quién puede hacer override?
+15. ¿Cuánto tiempo antes debe alertar cada tipo de servicio y a quién se escala si nadie acusa la alerta?
+16. En un go-show, ¿quién puede autorizar el servicio provisional y qué evidencia mínima debe quedar antes de prestarlo?
+17. ¿Cuáles son los estados exactos de reserva, servicio, factura y pago? ¿Qué transiciones requieren motivo obligatorio?
+18. ¿Qué políticas de cancelación, reembolso, no-show y crédito cambian por agencia o producto?
+19. ¿Cómo se manejan niños, infantes, asientos especiales, equipaje sobredimensionado y accesibilidad?
+20. ¿Qué excursiones se cobran por persona, grupo, embarcación, vehículo o buggy y cómo se calculan ocupantes excedentes?
+21. ¿Los proveedores confirman por correo/WhatsApp/portal y debe Apollo conservar la evidencia de esa confirmación?
+22. ¿Qué documentos operativos deben generarse: voucher, manifiesto, orden de servicio, ticket, rooming list u otros?
+23. ¿Qué reportes diarios/semanales son indispensables y quién recibe cada uno?
+24. ¿Cuántas reservas y servicios existen en un día pico y cuántos usuarios concurrentes esperas?
+
+### P1 — Reservaciones pendientes de precisión
+
+- **R1.** ¿También debe ser obligatorio al menos un correo o teléfono para los traslados?
+- **R2.** Si no existe tarifa compatible, ¿se bloquea la reserva, se manda a cotización manual o se permite override autorizado?
+- **R3.** ¿La tarifa queda congelada al confirmar o puede recalcularse después de cambios en el tarifario?
+- **R4.** ¿Cómo deben verse pagos parciales y reembolsos parciales?
+- **R5.** ¿El voucher muestra precio, condición de cobro o estado financiero?
+- **R6.** Una reserva con rutas en fechas diferentes, ¿aparece una vez por cada ruta en el calendario?
+- **R7.** ¿Puede cancelarse una ruta sin cancelar toda la reserva?
+- **R8.** ¿Qué rutas adicionales deben existir fuera de la matriz llegada/salida/interhotel/interpuerto?
+- **R9.** ¿Los miembros se guardan como personas separadas o como una línea de texto?
+- **R10.** ¿Qué representa el número de ticket usado en la búsqueda?
+- **R11.** ¿Qué prioridad tienen los puntos de recogida definidos por hotel, proveedor y excursión?
+- **R12.** ¿Quién puede restaurar una versión y debe escribir una justificación?
+
+### P1 — Operaciones pendientes de precisión
+
+- **O1.** ¿Qué tiempos de espera y evidencias exige cada aeropuerto, puerto, hotel, agencia o producto antes de confirmar un no-show?
+- **O2.** ¿Qué estados puede marcar directamente el chofer y cuáles requieren confirmación del despachador?
+- **O3.** ¿Puede un chofer rechazar una asignación y qué motivos/escalamiento aplican?
+- **O4.** ¿Qué licencias, zonas, idiomas, turnos y habilidades determinan la elegibilidad real de cada chofer?
+- **O5.** ¿Qué límites de ventana, desvío, viaje y proximidad de vuelos permiten agrupar compartidos?
+- **O6.** ¿Cuál es la cascada inicial de proveedores y cuánto tarda en expirar una oferta?
+- **O7.** ¿Cómo se calculan costo por kilómetro/hora, depreciación, combustible y chofer de la flota propia?
+- **O8.** ¿Cómo se reparte el costo de una misión compartida entre reservas?
+- **O9.** ¿Qué gastos requieren foto, recibo y aprobación previa o posterior?
+- **O10.** ¿La primera PWA necesita ubicación solo al cambiar estados o seguimiento mientras permanece abierta?
+- **O11.** ¿Qué duración sin conexión debe soportar y qué teléfonos/navegadores usa la flota?
+- **O12.** ¿Se requieren firma, fotografía, código o nombre como evidencia de recogida/entrega?
+
+### P1 — Comercial/CRM pendientes de precisión
+
+- **C1.** ¿Qué combinación de datos mínimos, presupuesto, autoridad, fechas y viabilidad convierte una consulta en oportunidad calificada?
+- **C2.** ¿Cuáles son los SLA de primera respuesta y seguimiento para agencia activa, nueva agencia, B2C, grupo y VIP?
+- **C3.** ¿Qué canales entran integrados en el MVP y cuáles solo se registran manualmente como actividad?
+- **C4.** ¿Qué descuentos, pisos de margen, gratuidades y condiciones especiales requieren aprobación, y de quién?
+- **C5.** ¿La oportunidad se marca ganada al recibir aceptación o cuando Reservaciones acepta el traspaso? La recomendación es usar `Aceptada` hasta que Reservaciones lo acepte.
+- **C6.** ¿Qué evidencias de aceptación son válidas: correo, firma, referencia, pago, WhatsApp registrado u otras?
+- **C7.** ¿Qué datos mínimos exige Reservaciones para aceptar el traspaso de cada tipo de servicio?
+- **C8.** ¿Cómo se cotizan grupos cuando todavía no existen nombres o titular definitivo sin permitir una reserva incompleta?
+- **C9.** ¿Qué roles de Comercial pueden ver costo, proveedor y margen?
+- **C10.** ¿Cómo se separan la comisión interna del vendedor y la comisión o tarifa neta de la agencia?
+- **C11.** ¿Qué motivos normalizados se usarán para pérdida, descalificación y devolución de traspaso?
+- **C12.** ¿Qué cuentas se consideran estratégicas y con qué frecuencia se revisan?
+- **C13.** ¿Quién atiende las solicitudes de factibilidad y qué SLA aplica a traslado, excursión, grupo y servicio especial?
+
+### P1 — Finanzas pendientes de precisión
+
+Estas preguntas complementan las decisiones P0 sobre alcance contable, e-CF, roles y monedas; no las sustituyen.
+
+- **F1.** ¿Qué tipos de comprobante utiliza Alcega hoy y quién determina cuál corresponde en cada caso?
+- **F2.** ¿Las agencias se facturan por reserva, por corte quincenal/mensual o mediante varias políticas configurables?
+- **F3.** ¿Cada contrato factura al confirmar, antes del servicio, al completar o en una fecha de corte?
+- **F4.** ¿Cómo se fija, aprueba y congela la tasa DOP/USD para facturas, pagos y costos?
+- **F5.** ¿Qué términos, límites, exposición y bloqueos de crédito existen por agencia?
+- **F6.** ¿Qué bancos, cajas, sucursales, pasarelas y medios de pago deben entrar al MVP?
+- **F7.** ¿Qué operaciones y montos requieren segunda aprobación para facturas, notas, pagos, reembolsos, gastos y reaperturas?
+- **F8.** ¿Qué documentos y evidencias exige Alcega para aprobar el costo y pago de un proveedor?
+- **F9.** ¿Qué parte de la nómina debe calcular Apollo y qué parte llega desde RR. HH., TSS u otro sistema?
+- **F10.** ¿Cómo se reparte el costo real de una misión compartida entre las reservas que la componen?
+- **F11.** ¿Qué reglas de cancelación y no-show cambian por agencia, producto, tarifa o fecha?
+- **F12.** ¿Qué gastos y anticipos manejan choferes/empleados y qué soporte/aprobación exige cada uno?
+- **F13.** ¿Cómo se estructura el presupuesto actual y quién es responsable de cada centro de costo?
+- **F14.** ¿Qué frecuencia, horizonte y escenarios necesita Gerencia para el pronóstico de caja?
+- **F15.** ¿Qué reportes financieros se entregan hoy, a quién, con qué frecuencia y en qué formato?
+- **F16.** ¿Qué saldos, facturas abiertas, pagos no aplicados, créditos, proveedores y bancos deben migrarse?
+- **F17.** ¿Cómo se operará el paralelo con Travel Easy sin emitir, cobrar o pagar dos veces?
+- **F18.** ¿Qué proveedor/modalidad de e-CF utiliza Alcega y cuál es su estado actual de certificación como emisor electrónico?
+
+## P2 — Producto comercial
+
+25. ¿El precio de Apollo será por empresa, usuario, reserva, módulo o una combinación?
+26. ¿Cada operador podrá usar su dominio, logotipo, colores, plantillas y numeración fiscal?
+27. ¿Qué módulos serán opcionales mediante feature flags?
+28. ¿Se permitirá que agencias externas entren a un portal B2B para reservar y ver crédito/comisiones?
+29. ¿Qué nivel de soporte, backups y retención ofrecerás a otros operadores?
+30. ¿Qué métricas de uso aceptas recopilar y qué telemetría debe permanecer desactivada por privacidad?
+
+## Formato sugerido de respuesta
+
+Puedes responder por número, por ejemplo:
+
+```text
+1. Transporte + operaciones + facturación básica.
+2. Travel Easy sigue oficial hasta un piloto reconciliado y mi aprobación.
+3. ...
+```

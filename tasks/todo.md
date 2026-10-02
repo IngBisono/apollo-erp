@@ -1,0 +1,498 @@
+# Checklist ejecutable de Apollo
+
+Estado: no iniciado. Este archivo descompone el plan en entregas verificables; no autoriza por sí solo la implementación.
+
+## Gate P0 — Decisiones del producto
+
+### APOLLO-001 — Resolver decisiones bloqueantes
+
+- Descripción: responder y registrar las preguntas P0 de `docs/product/decision-questions.md`.
+- Aceptación: existe una respuesta aprobada para alcance MVP, tenant, contabilidad, roles, canales, idioma, moneda y despliegue.
+- Verificación: ADRs actualizados y sin decisiones P0 abiertas.
+- Dependencias: ninguna.
+
+### APOLLO-002 — Fijar política comercial y de licencias
+
+- Descripción: decidir el modelo de distribución de Apollo y la allowlist de licencias.
+- Aceptación: política revisada que define Apollo propietario/source-available/open-core/open-source, avisos requeridos y dependencias prohibidas.
+- Verificación: revisión de `THIRD_PARTY_NOTICES` y ejemplo de ledger de procedencia.
+- Dependencias: APOLLO-001.
+
+## Fase 0 — Fundamentos y spikes
+
+### APOLLO-010 — Inicializar repositorio y gobernanza
+
+- Descripción: crear Git, rama principal protegible, convenciones de commit, CODEOWNERS y plantillas.
+- Aceptación: clon limpio reproducible y PR de ejemplo que ejecuta CI mínima.
+- Verificación: comandos de instalación documentados y working tree limpio.
+- Dependencias: APOLLO-001.
+
+### APOLLO-011 — Auditar AureusERP
+
+- Descripción: fijar commit y evaluar instalación, plugins, permisos, multiempresa, contabilidad, PostgreSQL y pruebas.
+- Aceptación: matriz pass/fail con evidencia y lista concreta de extension points.
+- Verificación: instancia desechable, pruebas de humo y ADR de ratificación/cambio.
+- Dependencias: APOLLO-010.
+
+### APOLLO-012 — Auditar Atomic CRM y frontend desacoplado
+
+- Descripción: inventariar componentes MIT reutilizables, adaptar un recurso de prueba al API Apollo y desactivar telemetría.
+- Aceptación: React lista/crea/edita el recurso sin acceder a la base de datos.
+- Verificación: test de contrato, test componente y tráfico de red sin telemetría externa.
+- Dependencias: APOLLO-010, APOLLO-011.
+
+### APOLLO-013 — Auditar Voyant
+
+- Descripción: estudiar módulos, lenguaje ubicuo, modelo de reserva y paquetes Apache-2.0 reutilizables.
+- Aceptación: documento que clasifica cada pieza como reutilizar, adaptar, referenciar o descartar.
+- Verificación: licencias/commits fijados y prueba aislada para cualquier paquete candidato.
+- Dependencias: APOLLO-010.
+
+### APOLLO-014 — Probar límites de arquitectura
+
+- Descripción: crear un vertical técnico mínimo React → OpenAPI → caso de uso → repositorio → evento/outbox.
+- Aceptación: se puede sustituir el frontend sin modificar el caso de uso y sustituir la persistencia con test doble.
+- Verificación: pruebas de contrato, integración y arquitectura.
+- Dependencias: APOLLO-011, APOLLO-012.
+
+### APOLLO-015 — Inventario legal y SBOM inicial
+
+- Descripción: registrar licencias directas/transitivas, procedencia y obligaciones.
+- Aceptación: SBOM y ledger detectan GPL/AGPL/licencia ausente y fallan CI según política.
+- Verificación: dependencia de prueba rechazada y avisos MIT/Apache conservados.
+- Dependencias: APOLLO-002, APOLLO-011, APOLLO-012, APOLLO-013.
+
+## Fase 1 — Plataforma
+
+### APOLLO-020 — Identidad, roles y permisos
+
+- Descripción: definir usuarios, roles, permisos por recurso/acción y segregación financiera.
+- Aceptación: matriz autorizada y pruebas negativas para operador, ventas, reservas, contabilidad y administración.
+- Verificación: API y UI niegan acciones no autorizadas aunque se invoquen directamente.
+- Dependencias: APOLLO-014.
+
+### APOLLO-021 — Límite de operador/tenant
+
+- Descripción: implementar la estrategia de aislamiento aprobada sin supuestos específicos de Alcega.
+- Aceptación: un operador no puede consultar, inferir ni modificar datos de otro.
+- Verificación: suite automática de aislamiento, backup/restore y revisión de seguridad.
+- Dependencias: APOLLO-020.
+
+### APOLLO-022 — Contrato API v1
+
+- Descripción: definir OpenAPI, autenticación, errores, paginación, filtros, concurrencia e idempotencia.
+- Aceptación: clientes TypeScript generados y compatibilidad validada en CI.
+- Verificación: contract tests positivos/negativos y documentación navegable.
+- Dependencias: APOLLO-014, APOLLO-020.
+
+### APOLLO-023 — Design system neutral
+
+- Descripción: crear tokens, tipografía provisional, iconos, primitives y estados de interacción.
+- Aceptación: tema completo intercambiable sin modificar pantallas de dominio.
+- Verificación: Storybook, contraste AA, teclado, modos responsive y auditoría de cada componente 21st.
+- Dependencias: APOLLO-012, APOLLO-015.
+
+### APOLLO-024 — CI/CD y entornos
+
+- Descripción: automatizar checks, builds, migraciones y despliegues a preview/staging.
+- Aceptación: una PR no puede fusionarse con fallos críticos y el rollback está documentado.
+- Verificación: prueba controlada de pipeline y rollback.
+- Dependencias: APOLLO-010, APOLLO-015.
+
+### APOLLO-025 — Observabilidad base
+
+- Descripción: logs estructurados, correlación, métricas RED, health checks y runbooks iniciales.
+- Aceptación: un error atravesando API/cola puede rastrearse sin exponer PII.
+- Verificación: incidente simulado y alerta accionable.
+- Dependencias: APOLLO-014, APOLLO-024.
+
+## Fase 2 — Llegada vertical
+
+### APOLLO-030 — Datos maestros mínimos
+
+- Descripción: zonas, aeropuertos, hoteles, agencias/clientes y proveedores con visibilidad separada.
+- Aceptación: CRUD autorizado, importación básica, deduplicación y auditoría.
+- Verificación: tests unitarios/integración, accesibilidad y aislamiento.
+- Dependencias: APOLLO-021, APOLLO-022, APOLLO-023.
+
+### APOLLO-031 — Reserva de llegada
+
+- Descripción: crear/editar una llegada con titular obligatorio, canal/vendedor, contacto, pasajeros, ruta, modalidad, precio y notas separadas.
+- Aceptación: código automático, API idempotente, referencia de agencia condicional y proveedor/notas internas ocultos externamente.
+- Verificación: E2E B2B/B2C, validación sin titular, reintentos, concurrencia y voucher externo.
+- Dependencias: APOLLO-030.
+
+### APOLLO-032 — Operación de llegada
+
+- Descripción: establecer el corte mínimo reutilizable de servicio operativo → misión/paradas → asignación/eventos para mostrar, alertar, asignar y completar una llegada.
+- Aceptación: la ruta y el servicio permanecen enlazados sin duplicarse; las transiciones son autorizadas y aparecen en bitácora/vista diaria.
+- Verificación: E2E con consola/red limpias, contrato de eventos y prueba de zona horaria.
+- Dependencias: APOLLO-031, APOLLO-025.
+
+### APOLLO-033 — Documento financiero mínimo
+
+- Descripción: registrar condición de cobro y pagos, y convertir la reserva en factura/costo sin duplicidad.
+- Aceptación: pagado se deriva del total aplicado; crédito y gratuidad quedan explícitos; Reservaciones no puede reembolsar.
+- Verificación: asiento balanceado, idempotencia, conciliación y pruebas negativas de permisos.
+- Dependencias: APOLLO-031, APOLLO-032.
+
+## Fase 3 — Catálogo, tarifas y reservaciones
+
+### APOLLO-040 — Catálogo geográfico completo
+
+- Descripción: puertos, alojamientos y puntos de interés con recargos y reglas.
+- Aceptación: cargos vigentes y explicables dentro del desglose de precio.
+- Verificación: tabla de casos y pruebas de bordes.
+- Dependencias: APOLLO-030.
+
+### APOLLO-041 — Contratos y tarifas de proveedores
+
+- Descripción: modelar contrato, vigencia, moneda, servicio, costo, capacidad y autorización.
+- Aceptación: no se asigna un proveedor fuera de contrato salvo excepción autorizada/auditada.
+- Verificación: tests de vigencia, solapamiento y permiso.
+- Dependencias: APOLLO-030, APOLLO-040.
+
+### APOLLO-042 — Todos los transfers
+
+- Descripción: llegada, salida, interhotel/local e interpuerto con múltiples rutas no contiguas y clasificación automática; las rutas se administran dentro de `Editar reserva`.
+- Aceptación: cada tramo hereda o sobrescribe encargado/pasajeros explícitamente y produce precio, operación y documentos correctos; agregar, modificar o eliminar queda versionado y ninguna ruta tiene suspensión individual.
+- Verificación: matriz E2E de tipos de punto, `A → B` más `C → D`, overrides, edición de rutas y persistencia del historial.
+- Dependencias: APOLLO-031, APOLLO-040, APOLLO-041.
+
+### APOLLO-043 — Excursiones y horarios
+
+- Descripción: reserva con titular/contacto obligatorios, excursión, fecha, disponibilidad, restricciones, turno, pickup y overrides protegidos.
+- Aceptación: se bloquean días/pasajeros incompatibles; horario y lugar se precargan y solo cambian tras activación explícita.
+- Verificación: unitarias, integración y E2E de día no disponible, niños prohibidos y cambio de proveedor/pickup.
+- Dependencias: APOLLO-040, APOLLO-041.
+
+### APOLLO-044 — Motor de precios
+
+- Descripción: reglas por comprador, modalidad, ruta, fecha, persona/edad, grupo, unidad, vehículo/buggy, recargo, descuento e impuesto.
+- Aceptación: privado solo ofrece tarifas privadas; overrides por ruta afectan solo esa ruta; precio reproducible y explicable.
+- Verificación: casos dorados B2B/B2C, propiedades, vigencias, ausencia de tarifa e invariantes monetarias.
+- Dependencias: APOLLO-041, APOLLO-043.
+
+### APOLLO-045 — Calendario y búsqueda de reservaciones
+
+- Descripción: vista inicial de calendario, expansión diaria y buscador con selector de criterio.
+- Aceptación: muestra código, titular, hora, servicio/ruta, modalidad y estados; busca por código, titular, puntos, agencia, ticket y vendedor.
+- Verificación: E2E de filtros, navegación por teclado, responsive y volumen realista.
+- Dependencias: APOLLO-042, APOLLO-043, APOLLO-044.
+
+### APOLLO-046 — Detalle, historial y restauración segura
+
+- Descripción: modal pseudo-voucher, diff campo a campo, vigencia activa/suspendida/cancelada y restauración como nueva revisión.
+- Aceptación: el calendario ofrece suspender la reserva completa con motivo opcional; reactivar exige edición y revalidación; cancelar exige justificación, es definitivo y no permite reactivar; rollback no revierte pagos, facturas ni estados de otros módulos.
+- Verificación: E2E de edición de rutas, suspensión, bandeja de reprogramación, reactivación, cancelación definitiva y restauración; auditoría inmutable y pruebas negativas de permisos/estados.
+- Dependencias: APOLLO-031, APOLLO-045.
+
+### APOLLO-047 — Voucher y notas permanentes
+
+- Descripción: generar PDF basado en una muestra autorizada del voucher actual, con plantilla/notas configurables.
+- Aceptación: jerarquía legible, salto de página seguro, miembros o `—`, notas públicas sí e internas/proveedor no.
+- Verificación: comparación visual, PDF multipágina, accesibilidad documental aplicable y snapshot de datos emitidos.
+- Dependencias: APOLLO-042, APOLLO-043, APOLLO-046.
+
+## Checkpoint: Reservaciones completas
+
+- [ ] Los 20 escenarios de `docs/product/reservations-business-rules.md` pasan.
+- [ ] El usuario valida calendario, pseudo-voucher y PDF con casos reales.
+- [ ] No hay fuga de proveedor ni notas internas.
+- [ ] Permisos de Operaciones/Reservaciones/Contabilidad están probados.
+
+## Fase 4 — Operaciones
+
+### APOLLO-050 — Fundamento operacional
+
+- Descripción: generalizar el corte de llegada a todos los servicios y completar servicio operativo, misión, paradas ordenadas, asignaciones y eventos sin contaminar la reserva comercial.
+- Aceptación: una ruta genera un servicio enlazado; una misión puede ejecutar varios compartidos y un privado permanece exclusivo; los eventos son auditables.
+- Verificación: unitarias de invariantes, integración reserva→servicio, contrato de eventos y reconstrucción de proyecciones.
+- Dependencias: APOLLO-032, APOLLO-042, APOLLO-043, APOLLO-022.
+
+### APOLLO-051 — Torre de control manual
+
+- Descripción: construir línea de tiempo/tabla, filtros, detalle contextual y prioridades 60/120 minutos para transporte y excursiones.
+- Aceptación: muestra sin asignar/confirmar, riesgo, retraso, incidentes, no-show/go-show y costo diario sin depender del mapa.
+- Verificación: E2E, accesibilidad/teclado, prueba visual y rendimiento superior al día pico conocido.
+- Dependencias: APOLLO-050, APOLLO-025.
+
+### APOLLO-052 — Elegibilidad y asignación de recursos
+
+- Descripción: disponibilidad y restricciones de choferes, vehículos y proveedores; asignación manual con control optimista.
+- Aceptación: capacidad, equipaje, licencia, turno, mantenimiento, acceso y contrato bloquean opciones inválidas; un override permitido exige motivo.
+- Verificación: matriz de elegibilidad, concurrencia, doble asignación y auditoría.
+- Dependencias: APOLLO-041, APOLLO-050.
+
+### APOLLO-053 — Planificación y composición de misiones
+
+- Descripción: soportar previsión D-7/D-2, coordinación D-1, línea base auditable, paradas y cambios posteriores justificados.
+- Aceptación: detecta déficit, servicios sin planificar y conflictos; recomponer no cambia precio ni datos comerciales.
+- Verificación: simulaciones por horizonte, diffs de línea base y E2E de misión compartida/privada.
+- Dependencias: APOLLO-051, APOLLO-052.
+
+### APOLLO-054 — Costos y cierre operacional
+
+- Descripción: calcular y conservar costo estimado, comprometido y real para flota propia/externa y repartir misiones compartidas.
+- Aceptación: desglose explicable, evidencias y diferencias; Operaciones entrega a Contabilidad sin crear por sí sola asiento o pago.
+- Verificación: casos dorados, invariantes monetarias, reparto reconciliado y permisos negativos.
+- Dependencias: APOLLO-041, APOLLO-052, APOLLO-053, APOLLO-033.
+
+### APOLLO-055 — PWA de choferes
+
+- Descripción: portal móvil instalable con asignaciones, aceptación/rechazo, navegación, estados secuenciales, espera, incidencias, gastos y cierre.
+- Aceptación: mínimo privilegio, acciones idempotentes y cola local limitada; no promete GPS continuo con teléfono bloqueado.
+- Verificación: E2E en teléfonos/navegadores reales, instalación, offline/reconexión, batería/red y pruebas negativas de acceso.
+- Dependencias: APOLLO-050, APOLLO-052, APOLLO-054, APOLLO-023.
+
+### APOLLO-056 — Proveedores y externalización
+
+- Descripción: cascada configurable de oferta, aceptación, rechazo, expiración, sustitución, datos operativos y SLA.
+- Aceptación: evidencia completa; solo proveedores autorizados/vigentes; excursión con transporte incluido no recibe asignación interna ficticia.
+- Verificación: contract tests del adaptador, E2E de aceptación/rechazo/expiración y prueba de no exposición externa.
+- Dependencias: APOLLO-041, APOLLO-052, APOLLO-053, APOLLO-054.
+
+### APOLLO-057 — Servicios no previstos e incidencias
+
+- Descripción: go-show, no-show, solicitud urgente, rescate, sustitución, apoyo y reposicionamiento con flujos distintos.
+- Aceptación: no-show conserva espera/contacto/evidencia; go-show enlaza autorización, ejecución, investigación y regularización; reposicionamiento no crea reserva ficticia.
+- Verificación: E2E por tipo, historial inmutable, permisos y conciliación con Reservaciones.
+- Dependencias: APOLLO-050, APOLLO-051, APOLLO-055.
+
+### APOLLO-058 — Alertas y control en vivo
+
+- Descripción: anticipación configurable, incluida una hora, ETA/riesgo derivado, escalamiento, acuse y seguimiento durante ejecución.
+- Aceptación: alertas sin duplicados y con dueño; toleran reinicios/reintentos y no permiten saltos de estado silenciosos.
+- Verificación: reloj controlado, colas, eventos móviles fuera de orden y escenarios de retraso.
+- Dependencias: APOLLO-025, APOLLO-051, APOLLO-055, APOLLO-057.
+
+### APOLLO-059 — Agrupación y asignación asistidas
+
+- Descripción: aplicar restricciones duras, generar alternativas factibles, puntuar y explicar sugerencias sin ejecución automática en el MVP.
+- Aceptación: respeta privados, capacidad/equipaje, vuelos, ventanas, máximos de desvío/viaje, habilitación y proveedores; el coordinador aprueba.
+- Verificación: casos dorados/adversos, comparación con coordinadores, explicación reproducible y cero violaciones duras.
+- Dependencias: APOLLO-053, APOLLO-054, APOLLO-056, APOLLO-057, APOLLO-058.
+
+## Checkpoint: Operaciones completas
+
+- [ ] Los 18 escenarios de `docs/product/operations-business-rules.md` pasan.
+- [ ] Coordinación valida una jornada completa desde D-1 hasta cierre.
+- [ ] Choferes validan la PWA en los dispositivos y condiciones de señal reales definidos.
+- [ ] Costos estimado, comprometido y real se reconcilian sin asientos automáticos indebidos.
+- [ ] Ningún privado se agrupa y ninguna sugerencia se ejecuta sin aprobación.
+
+## Fase 5 — CRM y ventas
+
+### APOLLO-060 — Cuentas, agencias y contactos 360°
+
+- Descripción: extender el maestro canónico de Partes con perfil comercial B2B/B2C, roles de contacto, jerarquías matriz/sucursal, segmentación, responsable, salud y plan de cuenta.
+- Aceptación: CRM no duplica personas/empresas; contratos, tarifarios, crédito, reservas y resultados se muestran por referencia o proyección autorizada y respetan permisos.
+- Verificación: identidad/deduplicación, jerarquías, aislamiento por operador, accesibilidad y pruebas negativas de costo, proveedor, margen y datos financieros.
+- Dependencias: APOLLO-020, APOLLO-023, APOLLO-030.
+
+### APOLLO-061 — Inbox comercial y captura
+
+- Descripción: recibir entradas manuales y canales aprobados, registrar fuente/campaña/primera recepción, sugerir duplicados y asignar por regla, carga, mercado, idioma o cuenta.
+- Aceptación: cada consulta tiene trazabilidad, responsable o cola visible y SLA; las coincidencias no se fusionan automáticamente y existe cobertura de ausencias.
+- Verificación: E2E por canal MVP, casos de duplicado/no duplicado, concurrencia de asignación, calendario laboral, permisos y telemetría sin PII.
+- Dependencias: APOLLO-022, APOLLO-025, APOLLO-060.
+
+### APOLLO-062 — Leads, oportunidades y requerimiento turístico
+
+- Descripción: modelar lead opcional, oportunidad, requerimiento progresivo y pipeline para B2B, B2C, grupos, VIP, nuevas agencias y ventas adicionales.
+- Aceptación: una agencia activa puede crear oportunidad directa; lead, fase, resultado, forecast, prioridad, salud y estados de cotización/factibilidad/traspaso permanecen separados.
+- Verificación: E2E de calificación, conversión sin pérdida de cronología, descalificación/nurture/pérdida con motivo, configuración por operador y accesibilidad.
+- Dependencias: APOLLO-023, APOLLO-060, APOLLO-061.
+
+### APOLLO-063 — Actividades y comunicaciones
+
+- Descripción: cronología, notas, llamadas/correos/reuniones/WhatsApp registrado, planes de actividad, `Mi trabajo`, próxima acción, SLA, escalamiento y reasignación temporal.
+- Aceptación: toda oportunidad abierta tiene responsable y próxima actividad o aparece como excepción; consentimiento y plantillas aprobadas se respetan.
+- Verificación: reloj controlado, SLA dentro/fuera de horario, notificaciones sin duplicados, cobertura de ausencia, permisos, teclado y lector de pantalla.
+- Dependencias: APOLLO-025, APOLLO-062.
+
+### APOLLO-064 — Cotización turística versionada
+
+- Descripción: crear opciones y líneas de traslado/excursión desde catálogo y precios, con moneda, impuestos, vigencia, condiciones, disponibilidad, PDF/correo y evidencia de aceptación.
+- Aceptación: emitir congela una versión; cambios crean otra; solo una versión/opción se acepta; la vista externa nunca muestra costo, margen, proveedor o notas internas ni promete cupo no retenido.
+- Verificación: casos dorados B2B/B2C/grupo, comparación de versiones, expiración, permisos, snapshot del documento y pruebas de disponibilidad indicativa/retenida.
+- Dependencias: APOLLO-023, APOLLO-044, APOLLO-062.
+
+### APOLLO-065 — Reglas comerciales, factibilidad y aprobaciones
+
+- Descripción: aplicar pisos de margen, descuentos, crédito, gratuidad y condiciones por operador/cuenta/producto/moneda/monto; enrutar servicios sin tarifa o especiales a factibilidad.
+- Aceptación: ninguna excepción se emite sin la aprobación requerida; la factibilidad conserva respuesta, vigencia y restricciones sin exponer proveedor a usuarios externos.
+- Verificación: matriz de políticas/roles, doble control, vencimiento, rechazo, auditoría anterior/propuesto y pruebas negativas de bypass.
+- Dependencias: APOLLO-020, APOLLO-041, APOLLO-064.
+
+### APOLLO-066 — Traspaso comercial a Reservaciones
+
+- Descripción: construir el expediente y checklist por traslado, excursión y grupo; Reservaciones puede devolver con motivos o aceptar y convertir mediante su contrato.
+- Aceptación: la aceptación comercial no crea reservas; los faltantes bloquean cada conversión; cada reserva prevista nace una sola vez después de la aceptación de Reservaciones y queda enlazada bidireccionalmente con la venta maestra.
+- Verificación: contract tests CRM↔Reservaciones, E2E de devolución/corrección/aceptación, reintentos idempotentes, concurrencia, titular obligatorio y pruebas negativas de edición posterior.
+- Dependencias: APOLLO-022, APOLLO-031, APOLLO-042, APOLLO-043, APOLLO-064, APOLLO-065.
+
+### APOLLO-067 — Desarrollo de cuentas y analítica comercial
+
+- Descripción: planes de cuenta, prospección, segmentación, revisiones, postventa, reactivación, cross-sell/upsell, pipeline, forecast, conversión, velocidad, margen y atribución.
+- Aceptación: los reportes distinguen cotizado, aceptado, reservado, facturado y cobrado; campañas exigen consentimiento y las cifras financieras provienen de proyecciones autorizadas.
+- Verificación: reconciliación de métricas con fuentes dueñas, aging/forecast, trazabilidad de atribución, rendimiento, privacidad y escenarios de venta adicional sobre reserva existente.
+- Dependencias: APOLLO-025, APOLLO-033, APOLLO-060, APOLLO-063, APOLLO-066.
+
+## Checkpoint: CRM Comercial/Ventas completo
+
+- [ ] Los 18 escenarios de `docs/product/commercial-crm-operating-model.md` pasan.
+- [ ] Comercial valida `Mi trabajo`, pipeline, oportunidad, propuesta, traspaso y cuenta 360° con casos B2B/B2C reales anonimizados.
+- [ ] Reservaciones puede aceptar o devolver expedientes sin reservas incompletas ni duplicadas.
+- [ ] Cliente/agencia no recibe costo, margen, proveedor o notas internas.
+- [ ] Los reportes separan cotizado, aceptado, reservado, facturado y cobrado.
+
+## Fase 6 — Finanzas y cumplimiento
+
+### APOLLO-070 — Decisiones financieras y spike de AureusERP
+
+- Descripción: resolver alcance contable, fiscalidad, monedas, crédito, bancos, aprobaciones y nómina; fijar versión de AureusERP y probar sus plugins financieros sin modificar el núcleo.
+- Aceptación: ADR aprobado define el único libro, piezas reutilizadas/reemplazadas y gaps; el spike demuestra o rechaza con evidencia doble partida, AR/AP, pagos, notas, multimoneda, cierres, aislamiento, extensión por plugin, API e idempotencia.
+- Verificación: entorno desechable con casos sintéticos, pruebas negativas multioperador, revisión de licencia/procedencia y exportación/recuperación.
+- Dependencias: APOLLO-001, APOLLO-011, APOLLO-014, APOLLO-015.
+
+### APOLLO-071 — Núcleo contable y dimensiones turísticas
+
+- Descripción: configurar plan de cuentas, diarios, periodos, monedas, centros de costo, dimensiones, saldos de apertura, asientos y estados financieros sobre un solo motor.
+- Aceptación: agencia, canal, reserva, servicio, ruta, excursión, zona y proveedor son dimensiones reconciliables; los periodos se cierran/reabren con control y ningún tenant ve o contabiliza en otro.
+- Verificación: propiedades débito=crédito, integración de asientos, multimoneda, cierre/reapertura, saldos de apertura y pruebas negativas de autorización/tenant.
+- Dependencias: APOLLO-020, APOLLO-021, APOLLO-022, APOLLO-070.
+
+### APOLLO-072 — Facturación turística B2B/B2C
+
+- Descripción: crear candidatos facturables desde políticas y resultados operativos, facturas individuales/consolidadas, proformas, notas, entrega y trazabilidad por línea.
+- Aceptación: cada cargo nace una sola vez; reservas suspendidas o canceladas no generan candidatos nuevos ni entran en consolidaciones; una consolidación conserva reserva/servicio/referencia; factura, estado fiscal, entrega y cobro permanecen separados; corregir no sobrescribe el documento emitido.
+- Verificación: E2E de prepago, postservicio, corte B2B, B2C, no-show, suspensión, cancelación, gratuidad y go-show; excepción por suspensión/cancelación posterior a factura, concurrencia/reintentos, snapshots y pruebas de no exposición de proveedor/costo.
+- Dependencias: APOLLO-033, APOLLO-044, APOLLO-054, APOLLO-066, APOLLO-071.
+
+### APOLLO-073 — Localización dominicana y e-CF
+
+- Descripción: implementar adaptador versionado para tipos de comprobante, firma, envío, respuestas, acuses, rechazo, contingencia, anulación y correlación DGII.
+- Aceptación: una solicitud/respuesta repetida no duplica emisión; un e-CF aceptado es inmutable; los esquemas vigentes y el proceso real quedan validados por especialista y certificación/proveedor autorizado.
+- Verificación: contract tests por versión XSD/API, sandbox o certificación, casos aceptado/rechazado/error/timeout/contingencia, reintentos y auditoría completa.
+- Dependencias: APOLLO-025, APOLLO-072.
+
+### APOLLO-074 — Cuentas por cobrar, cobranzas y crédito
+
+- Descripción: aging, vencimientos, estados de cuenta, anticipos, pagos parciales, créditos no aplicados, disputas, promesas, recordatorios y exposición de agencias.
+- Aceptación: Comercial/Reservaciones solo consumen una proyección; pagos recibidos no se suponen aplicados; una disputa suspende automatizaciones; límite, exposición y excepciones requieren permisos/aprobación.
+- Verificación: E2E de pago parcial, sobrepago, anticipo, múltiples facturas, disputa, promesa y vencido; reloj controlado, conciliación de saldos y pruebas negativas de edición desde CRM/Reservas.
+- Dependencias: APOLLO-025, APOLLO-060, APOLLO-071, APOLLO-072.
+
+### APOLLO-075 — Tesorería, caja, pagos y conciliación
+
+- Descripción: bancos/cajas por moneda, recibos, desembolsos, transferencias, cierres de caja, pasarelas, extractos, partidas no identificadas, reembolsos y conciliación.
+- Aceptación: banco y libros permanecen separados hasta conciliar; las sugerencias explican su coincidencia; reversar compensa sin borrar; posición, flujo contable y conciliación muestran diferencias trazables.
+- Verificación: E2E uno-a-uno, uno-a-varios, depósitos en tránsito, comisión, reverso, pago no identificado y cierre de caja; concurrencia, idempotencia, doble control y reconciliación matemática.
+- Dependencias: APOLLO-025, APOLLO-071, APOLLO-074.
+
+### APOLLO-076 — Cuentas por pagar y liquidación de proveedores
+
+- Descripción: transformar costos documentados en candidatos de CxP, validar contrato/tarifa + ejecución + documento, resolver discrepancias y preparar obligaciones/corridas de pago.
+- Aceptación: estimado, comprometido y real no se sobrescriben; ningún costo se duplica o paga sin evidencia/excepción; una liquidación agrupada conserva el detalle por servicio/reserva.
+- Verificación: casos de flota externa, excursión con transporte incluido, diferencia tarifaria, anticipo, parcial, nota y duplicado; permisos, concurrencia, trazabilidad servicio→costo→obligación→pago.
+- Dependencias: APOLLO-041, APOLLO-054, APOLLO-056, APOLLO-071, APOLLO-075.
+
+### APOLLO-077 — Gastos, anticipos y caja chica
+
+- Descripción: solicitudes, comprobantes, anticipos y liquidaciones de empleados/choferes para combustible, peajes, estacionamiento, espera, emergencias y otros gastos autorizados.
+- Aceptación: cada categoría aplica soportes y aprobación; el saldo del anticipo se liquida/reembolsa sin duplicidad; el gasto aprobado conserva misión/reserva/centro de costo cuando corresponda.
+- Verificación: E2E de anticipo completo/parcial/excedido, reembolso, soporte faltante y duplicado; permisos, límites, evidencias y conciliación al libro.
+- Dependencias: APOLLO-054, APOLLO-055, APOLLO-071, APOLLO-075.
+
+### APOLLO-078 — Presupuesto y pronóstico de caja
+
+- Descripción: presupuestos versionados por cuenta/centro/dimensión, aprobaciones, umbrales, variaciones y pronóstico móvil de caja con escenarios y fuentes explicables.
+- Aceptación: presupuesto, comprometido, real y pronosticado son magnitudes separadas; el pronóstico no crea asientos; cada ajuste manual registra autor/motivo y los escenarios no alteran el libro.
+- Verificación: casos de versión/aprobación/sustitución, alerta/bloqueo, horizonte de 13 semanas, escenarios y variaciones; reconciliación con CxC/CxP/nómina/bancos.
+- Dependencias: APOLLO-071, APOLLO-074, APOLLO-075, APOLLO-076, APOLLO-077.
+
+### APOLLO-079 — Control financiero de nómina
+
+- Descripción: integrar una corrida quincenal con datos canónicos de RR. HH., revisión, obligación, fondeo, orden/archivo bancario, pago y conciliación sin duplicar empleados, asistencia o contratos.
+- Aceptación: salarios individuales aplican mínimo privilegio; RR. HH. es dueño de novedades y Finanzas del pasivo/pago; fórmulas dominicanas quedan validadas antes de producción.
+- Verificación: casos de corrida, corrección, pago agregado, rechazo y conciliación; permisos de privacidad, doble control, asiento y validación laboral/fiscal especializada.
+- Dependencias: APOLLO-020, APOLLO-071, APOLLO-075.
+
+### APOLLO-080 — Cierre, auditoría y reportes financieros
+
+- Descripción: checklist y bloqueo de cierres, repositorio de soportes, auditoría, estados financieros, rentabilidad turística y paneles de gestión reconciliados.
+- Aceptación: reportes por agencia/canal/reserva/servicio/ruta/excursión/zona/proveedor cuadran con el libro; vendido, reservado, operado, facturado y cobrado no se mezclan; reapertura exige autorización.
+- Verificación: los 22 escenarios de `docs/product/finance-operating-model.md`, cierre diario/mensual, reapertura, pruebas negativas multioperador y conciliación independiente de métricas.
+- Dependencias: APOLLO-071, APOLLO-072, APOLLO-073, APOLLO-074, APOLLO-075, APOLLO-076, APOLLO-077, APOLLO-078, APOLLO-079.
+
+## Checkpoint: Finanzas y cumplimiento completos
+
+- [ ] El spike de AureusERP y el ADR financiero están aprobados antes de extender módulos.
+- [ ] Los 22 escenarios de `docs/product/finance-operating-model.md` pasan con datos sintéticos y casos reales anonimizados.
+- [ ] Reserva/servicio → factura → pago → banco → conciliación → asiento y proveedor → costo → obligación → pago son trazables e idempotentes.
+- [ ] e-CF está validado contra requisitos vigentes y no emite documentos reales antes de certificación/autorización.
+- [ ] Los reportes por dimensión reconcilian con el libro y las pruebas multioperador/segregación son negativas y positivas.
+- [ ] Travel Easy sigue siendo la fuente oficial hasta la migración aprobada, reconciliada y reversible.
+
+## Fase 7 — B2C
+
+### APOLLO-090 — Spike Bagisto/headless
+
+- Descripción: validar catálogo/checkout contra API Apollo sin duplicar maestros o contabilidad.
+- Aceptación: decisión ADR con costo, rendimiento, licencia y mantenimiento.
+- Verificación: compra sintética end-to-end.
+- Dependencias: APOLLO-044, APOLLO-072, APOLLO-075.
+
+### APOLLO-091 — Portal del cliente
+
+- Descripción: compra, pago, documentos y consulta de reserva.
+- Aceptación: experiencia responsive/accesible y datos internos ocultos.
+- Verificación: E2E, seguridad, rendimiento y privacidad.
+- Dependencias: APOLLO-073, APOLLO-090.
+
+## Fase 8 — Migración
+
+### APOLLO-100 — Perfil y mapeo de Travel Easy
+
+- Descripción: inventariar fuentes, campos, zonas horarias, IDs y calidad en modo lectura.
+- Aceptación: diccionario, reglas de mapeo y excepciones aprobadas.
+- Verificación: conteos y muestras reconciliadas con usuarios operativos.
+- Dependencias: APOLLO-042, APOLLO-043, APOLLO-080.
+
+### APOLLO-101 — Importador idempotente
+
+- Descripción: importar mediante IDs o fingerprint temporal, con dry run y reporte.
+- Aceptación: ejecutar dos veces no duplica; colisiones van a revisión humana.
+- Verificación: ensayos repetidos, rollback y diferencias explicables.
+- Dependencias: APOLLO-100.
+
+### APOLLO-102 — Piloto y cutover
+
+- Descripción: operar en paralelo 2–3 días, reconciliar y preparar reversión.
+- Aceptación: firma de negocio/finanzas/operaciones y cero discrepancias críticas abiertas.
+- Verificación: simulacro de rollback; cambio de fuente solo con aprobación explícita.
+- Dependencias: APOLLO-101 y todas las capacidades MVP.
+
+## Fase 9 — Producto comercial
+
+### APOLLO-110 — Onboarding y configuración por operador
+
+- Descripción: branding, módulos, reglas, usuarios, datos iniciales y feature flags.
+- Aceptación: crear un operador nuevo sin cambios de código.
+- Verificación: tenant sintético de extremo a extremo.
+- Dependencias: APOLLO-021, APOLLO-102.
+
+### APOLLO-111 — Operación SaaS/dedicada
+
+- Descripción: aprovisionamiento, backups, restore, upgrades, soporte y SLA.
+- Aceptación: runbooks probados y estrategia de actualización/rollback.
+- Verificación: disaster recovery y actualización de tenant de prueba.
+- Dependencias: APOLLO-110.
+
+### APOLLO-112 — Release comercial
+
+- Descripción: términos, privacidad, licencias, documentación, soporte y métricas.
+- Aceptación: revisión legal, seguridad, accesibilidad y aceptación del cliente piloto.
+- Verificación: checklist de release firmada y artefactos reproducibles.
+- Dependencias: APOLLO-111.

@@ -1,0 +1,746 @@
+# Plan maestro de Apollo
+
+Última actualización: 2026-09-27  
+Estado: aprobado para planificación; implementación no iniciada
+
+## 1. Resultado esperado
+
+Apollo será un ERP turístico modular, inicialmente desplegado para Alcega Travel y preparado para convertirse en un producto configurable para otros tour operadores dominicanos. Debe cubrir:
+
+- reservaciones de transportes y excursiones;
+- coordinación y seguimiento de la operación diaria;
+- CRM y ventas B2B/B2C;
+- agencias, pasajeros, proveedores, choferes y vehículos;
+- catálogo turístico, contratos, tarifas y reglas de precio;
+- facturación, cuentas por cobrar/pagar, ingresos, gastos y localización fiscal dominicana;
+- incidencias, no-show, go-show y auditoría;
+- reportes, notificaciones y migración controlada desde Travel Easy.
+
+El objetivo no es reproducir Travel Easy. Apollo debe mantener sus capacidades necesarias, corregir sus limitaciones y reflejar la operación real del turismo receptivo.
+
+## 2. Decisión de plataforma
+
+### Combinación aprobada
+
+| Pieza | Uso en Apollo | Regla de integración |
+| --- | --- | --- |
+| AureusERP | Núcleo ERP y financiero: usuarios, roles, empresas, contactos, ventas, compras, facturas, pagos y contabilidad | Se fija una versión/commit y se extiende con plugins. No se altera el núcleo salvo que un spike demuestre que no existe otro mecanismo seguro. |
+| Atomic CRM | Base de patrones y componentes para CRM, formularios, listas, actividad y pipeline | Se reutilizan componentes MIT seleccionados y adaptados al API de Apollo. No se conserva Supabase como segundo backend. Telemetría desactivada por defecto. |
+| Voyant | Acelerador de dominio turístico para catálogo, reservas, viajeros, proveedores y documentos | Se audita su arquitectura Apache-2.0. Solo se reutilizan conceptos o paquetes con límites claros; no se ejecuta un segundo sistema maestro. |
+| Krayin | Referencia para CRM, atributos configurables, pipelines y actividad comercial | Código solo si aporta una pieza aislada, MIT, probada y sin duplicar Atomic/Aureus. |
+| Bagisto | Futura capa B2C: catálogo público, checkout y experiencia de compra | Fase posterior. Consume el API de Apollo; no crea una contabilidad, cliente o inventario paralelo. |
+| ERPNext | Referencia funcional de Desk, listas, filtros, calendario, Gantt y Kanban | GPL-3.0: referencia, no copia de código dentro del producto comercial. |
+| Odoo | Referencia de CRM, actividad siguiente, vistas kanban, filtros y experiencia integrada | Community usa LGPL-3.0 y los add-ons pueden variar: referencia por defecto, sin copiar módulos. |
+| 21st.dev | Fuente seleccionada de componentes e iconografía para el frontend | Revisión por componente de autor, licencia, dependencias, accesibilidad y atribución. No reutilizar demos, capturas o medios del marketplace. |
+
+### Motivo
+
+La combinación evita reconstruir contabilidad, seguridad y operaciones administrativas básicas, pero no fuerza el dominio turístico dentro de un modelo genérico. También impide que Apollo termine siendo varios sistemas independientes pegados entre sí.
+
+### Restricción
+
+Antes de escribir funcionalidad se hará un spike técnico corto para comprobar la calidad real de AureusERP y las piezas reutilizables de Voyant/Atomic. Si una capacidad anunciada no supera pruebas de aislamiento, extensibilidad o integridad contable, se reemplaza mediante un módulo Apollo y se registra la decisión en un ADR.
+
+## 3. Arquitectura objetivo
+
+Se adopta un **monolito modular con arquitectura hexagonal/clean**, no un conjunto prematuro de microservicios. La separación visual se consigue con contratos, no acoplando el frontend a los modelos internos.
+
+```mermaid
+flowchart LR
+    U[Usuarios internos y clientes] --> WEB[Frontend React/TypeScript]
+    U --> ADM[Administración Filament]
+    WEB --> API[API Apollo v1 / OpenAPI]
+    ADM --> APP[Capa de aplicación]
+    API --> APP
+    APP --> DOM[Módulos de dominio Apollo]
+    DOM --> PORTS[Puertos y contratos]
+    PORTS --> AUR[AureusERP y persistencia]
+    PORTS --> EXT[Travel Easy, DGII, correo y otros adaptadores]
+    DOM --> OUTBOX[Outbox y eventos internos]
+    OUTBOX --> JOBS[Colas, alertas, documentos y reportes]
+```
+
+### Capas
+
+1. **Dominio:** reglas puras de reservación, precio, capacidad, agrupación, operación y contabilidad turística.
+2. **Aplicación:** casos de uso, autorización, transacciones, idempotencia y orquestación.
+3. **Puertos:** contratos que el dominio necesita de repositorios, facturación, mensajería y sistemas externos.
+4. **Adaptadores:** Aureus/Eloquent, Travel Easy, DGII/e-CF, almacenamiento, correo y APIs.
+5. **Interfaces:** REST/OpenAPI, webhooks, importadores y panel administrativo.
+6. **Presentación:** frontend React reemplazable y panel Filament para superficies administrativas adecuadas.
+
+### Reglas de modularidad
+
+- Cada módulo posee sus migraciones, políticas, servicios, API, eventos y pruebas.
+- Ningún módulo accede directamente a tablas internas de otro módulo.
+- Los contratos públicos son versionados y probados.
+- Los cambios de estado importantes publican eventos mediante outbox transaccional.
+- Los comandos monetarios y de reservación aceptan claves de idempotencia.
+- Los componentes frontend dependen de tipos generados desde OpenAPI, no de modelos PHP.
+- Las decisiones visuales se encapsulan en tokens y componentes, permitiendo reemplazar todo el frontend sin reescribir reglas de negocio.
+
+### Estructura conceptual del repositorio
+
+```text
+apps/
+  core/                 AureusERP fijado + shell Laravel/Filament
+  web/                  React/TypeScript para CRM, reservas y operaciones
+modules/
+  Apollo/*              plugins y módulos de dominio
+packages/
+  api-contracts/        OpenAPI, tipos y clientes generados
+  ui/                   componentes propios y componentes 21st aprobados
+  configuration/        reglas compartidas y feature flags
+docs/
+tests/
+```
+
+La estructura exacta se confirma después del spike para no pelear contra convenciones internas válidas de AureusERP.
+
+## 4. Mapa de módulos
+
+### Plataforma
+
+- Identidad, autenticación, sesiones y MFA escalable según riesgo.
+- Membresías separadas para empleados del operador, usuarios de agencias, choferes y futuros usuarios de proveedores.
+- Perfiles de trabajo simples para la experiencia de usuario, paquetes versionados de capacidades para autorizar acciones y políticas contextuales para alcance, tiempo, estado y aprobación.
+- Operadores/tenants, sucursales o centros como alcance organizacional, agencias externas, configuración y feature flags.
+- Auditoría, archivos, notificaciones, plantillas y tareas programadas.
+- Localización, monedas, impuestos y zona horaria.
+
+### CRM y ventas
+
+- **Inbox comercial y captura:** entrada multicanal con fuente, asignación, deduplicación asistida y trazabilidad de primera recepción.
+- **Cuentas, agencias y contactos 360°:** partes canónicas con jerarquías, roles, salud y revisiones de cuenta.
+- **Leads, oportunidades y requerimiento turístico:** captura progresiva para B2B, B2C, grupos, VIP y ventas adicionales; el Lead es opcional cuando la demanda ya está calificada.
+- **Actividades y comunicaciones:** próxima acción, planes, SLA, calendario laboral, cobertura de ausencias y bandeja `Mi trabajo`.
+- **Cotización turística:** versiones y opciones sobre el catálogo/tarifario común, con vigencia, disponibilidad explícita y separación entre vista externa y costo/margen interno.
+- **Reglas comerciales y aprobaciones:** solicitudes de factibilidad y excepciones de descuento, margen, crédito, gratuidad o condiciones especiales.
+- **Traspaso a Reservas:** aceptación/devolución estructurada, conversión idempotente y resumen posterior de solo lectura.
+- **Desarrollo de cuentas y analítica:** pipeline, forecast, conversión, velocidad, margen, atribución, postventa, reactivación y upsell/cross-sell.
+
+Una oportunidad o cotización no es una reserva ni garantiza capacidad. La especificación funcional está en `docs/product/commercial-crm-operating-model.md` y la separación oportunidad → cotización → traspaso → reserva queda fijada en ADR-0009.
+
+### Datos maestros turísticos
+
+- Separación explícita entre **geografía administrativa**, **destino turístico/comercial**, **esquema de zonificación**, **zona tarifaria** y **lugar exacto**; ninguna división político-administrativa determina por sí sola un precio.
+- Catálogo nacional canónico de países, provincias, municipios, distritos, sectores, aeropuertos, puertos, hoteles/alojamientos y lugares de interés, reutilizable entre operadores sin compartir su configuración comercial privada.
+- Destinos turísticos amplios para navegación y reportes —por ejemplo Punta Cana, Gran Santo Domingo, La Romana, Puerto Plata, Samaná, Cibao y Suroeste— separados de las zonas que realmente calculan tarifas.
+- Esquemas de zonas tarifarias propios de cada operador, versionados y con vigencia. Un contrato o proveedor puede heredar el esquema base y sobrescribir únicamente sus diferencias sin crear otro catálogo de lugares.
+- Membresía de cada lugar en una zona dentro de un esquema y periodo determinados, con alias, coordenadas, instrucciones de acceso, procedencia, estado de verificación y aprobación humana.
+- Aeropuertos, puertos y terminales se modelan como **hubs/puntos exactos**, no como zonas hoteleras obligatorias. Un hub puede servir a muchas zonas y una zona puede tener varios hubs preferidos.
+- Corredores y tarifas compatibles con `punto ↔ punto`, `hub ↔ zona` y `zona ↔ zona`, por modalidad, vehículo/capacidad, canal, agencia, contrato, moneda y vigencia.
+- Cargos adicionales por lugar, zona, puerto, horario, acceso, espera, peaje o condición, siempre desglosados y explicables.
+- Excursiones, categorías, horarios, puntos de recogida y restricciones.
+
+#### Zonificación turística y tarifaria configurable
+
+Apollo no utilizará una única lista global de “zonas turísticas” como si fuera geografía oficial. Mantendrá dos capas: un catálogo territorial y de lugares compartido, y una superposición tarifaria privada por operador/contrato. Esto permite que dos tour operadores agrupen los mismos hoteles de forma diferente sin duplicarlos ni alterar su dirección administrativa.
+
+La resolución de una ruta seguirá esta precedencia y nunca seleccionará silenciosamente la zona más cercana:
+
+```text
+excepción autorizada del lugar exacto
+→ tarifa hub–zona
+→ tarifa zona–zona
+→ tarifa del corredor
+→ solicitud de factibilidad manual
+```
+
+La distancia geométrica solo puede generar una sugerencia. Peajes, tiempo realista, acceso a complejos, ventanas portuarias, esperas, tipo de vía y costos de proveedor forman parte de la validación. Si no existe una tarifa autorizada compatible, Reservaciones o Comercial abre factibilidad en vez de inventar un precio.
+
+Una subzona se promueve a zona tarifaria solo cuando existe una diferencia comprobable de tarifa/contrato, costo o tiempo operativo, restricción de acceso, recargo o necesidad recurrente de planificación. En caso contrario permanece como alias, sector o subárea. Los umbrales de separación se definen con tarifarios y costos reales del operador, no se codifican como una regla nacional fija.
+
+Catálogo dominicano inicial de corredores candidatos, sujeto a validación con tarifas y servicios reales antes de activarse:
+
+| Destino/corredor | Subzonas operativas candidatas | Hubs relacionados, no zonas heredadas |
+| --- | --- | --- |
+| Costa Este | Punta Cana/Cap Cana, Cabeza de Toro, Bávaro–El Cortecito–Los Corales, Arena Gorda, Macao, Uvero Alto y Miches | PUJ y puertos/terminales aplicables |
+| Gran Santo Domingo y sureste | Santo Domingo ciudad, Boca Chica/La Caleta, Juan Dolio/Guayacanes y San Pedro de Macorís | SDQ, JBQ y puertos de Santo Domingo/Boca Chica |
+| La Romana | La Romana ciudad, Casa de Campo y Bayahíbe/Dominicus | LRM y terminales marítimas de La Romana/Bayahíbe |
+| Costa Norte | Puerto Plata–Playa Dorada/Costa Dorada, Cofresí/Maimón, Sosúa, Cabarete, Río San Juan/Playa Grande y Punta Rucia/Luperón | POP, Amber Cove, Taino Bay y otros puntos de embarque |
+| Samaná | Las Terrenas/Cosón/El Portillo, Samaná ciudad/bahía y Las Galeras | AZS y terminales/embarcaderos; Cayo Levantado se trata como lugar con tramo marítimo |
+| Cibao y montaña | Santiago, Jarabacoa y Constanza | STI y puntos de encuentro aplicables |
+| Suroeste y expansión | Barahona, Pedernales/Cabo Rojo, Montecristi y otros destinos con demanda contractual | aeropuertos/puertos efectivos según el servicio |
+
+La administración funcional permitirá a un usuario autorizado crear lugares, mantener alias, proponer o aprobar su zona, definir vigencias y visualizar qué rutas/tarifas quedarían sin cobertura. Publicar un cambio crea una versión nueva: no recalcula silenciosamente reservas confirmadas ni reescribe el historial.
+
+### Proveedores y capacidad
+
+- Compañías proveedoras de transporte y excursiones.
+- Contratos, vigencias, monedas, tarifas, capacidad y servicios autorizados.
+- Choferes, vehículos, disponibilidad, capacidades, equipaje y restricciones.
+- Diferenciación entre flota propia y servicio externalizado.
+
+### Reservaciones y precios
+
+- Cabecera común con código automático, tipo y titular obligatorio; contactos, pasajeros, idioma opcional, miembros y notas públicas/internas.
+- Canal B2B/agencia o B2C/directo separado de la atribución a contacto de agencia, representante interno u oficina.
+- Transfer de llegada, salida, interhotel/local e interpuerto, clasificado automáticamente por origen/destino.
+- Itinerarios de una o más rutas no necesariamente continuas, con encargado y cantidades sobrescribibles por tramo.
+- Las rutas se agregan, modifican o eliminan únicamente dentro de `Editar reserva`; no tienen suspensión individual y toda eliminación conserva la versión anterior.
+- Modalidad privada/compartida y filtrado estricto de tarifarios compatibles.
+- Excursiones de día completo o múltiples horarios, con disponibilidad, restricciones, turno y punto de recogida precargado/protegido.
+- Unidades de cobro: persona, niño/adulto, grupo, unidad, vehículo o buggy.
+- Reglas, recargos, descuentos, impuestos, moneda, vigencia y desglose explicable.
+- Condición de cobro, pagos y estado financiero derivados, con reembolso reservado a Contabilidad.
+- Historial campo a campo y restauración segura como nueva revisión.
+- Vigencia separada en `Activa`, `Suspendida · pendiente de reprogramación` y `Cancelada`: suspender afecta la reserva completa y admite motivo opcional; cancelar es definitivo y exige justificación.
+- Reactivación de una reserva suspendida después de editar los nuevos datos y revalidar disponibilidad, restricciones, tarifa y compatibilidad operativa; una cancelada no se reactiva.
+- Calendario, búsqueda por criterio, detalle pseudo-voucher, PDF y acciones rápidas `Editar`, `Imprimir`, `Suspender`, `Reactivar` y `Cancelar` según estado/permisos; `Reactivar` solo se ofrece a reservas suspendidas.
+
+La especificación detallada y sus escenarios de aceptación están en `docs/product/reservations-business-rules.md` y la decisión estructural en ADR-0006.
+
+### Operaciones
+
+- Un solo contexto operacional con espacios de planificación, coordinación, despacho, control en vivo, excepciones y costos/cierre.
+- Separación entre la ruta reservada, el servicio operativo, la misión ejecutable, sus paradas y los eventos auditables.
+- Torre de control diaria de transportes y excursiones con prioridades para los próximos 60/120 minutos, riesgos, retrasos e incidencias.
+- Composición de misiones y sugerencias de agrupación para compartidos; misión exclusiva para privados.
+- Asignación de chofer, vehículo o proveedor externo mediante restricciones de capacidad, equipaje, habilitación, disponibilidad, acceso, contrato y ventana horaria.
+- Flujo de externalización con oferta, aceptación/rechazo/expiración, cascada de proveedores y evidencia; excursiones con transporte incluido no reciben recursos propios ficticios.
+- Estados separados de planificación, ejecución, riesgo y confirmación de proveedor; proyección simplificada para Reservaciones.
+- Servicios no previstos, reposicionamientos, rescates, incidencias, no-show y go-show con investigación y regularización.
+- Costos estimados, comprometidos y reales por misión, con reparto explícito a reservas y validación posterior por Contabilidad.
+- Optimización asistida y explicable: el sistema propone y el coordinador aprueba hasta que exista evidencia para ampliar la automatización.
+- PWA instalable para choferes con asignaciones, navegación, estados secuenciales, espera, incidencias, gastos y sincronización tolerante a conectividad intermitente.
+
+La especificación detallada está en `docs/product/operations-business-rules.md`; el modelo operacional y la estrategia móvil están fijados en ADR-0007 y ADR-0008.
+
+### Finanzas y cumplimiento
+
+- **Núcleo contable y dimensiones:** un solo libro de doble partida en AureusERP, con periodos, monedas, centros de costo y dimensiones por agencia, canal, reserva, servicio, ruta, excursión, zona y proveedor.
+- **Facturación turística:** candidatos facturables derivados de políticas, vigencia de la reserva y servicios ejecutados; las reservas suspendidas o canceladas quedan excluidas de nuevos candidatos y consolidaciones. Incluye factura B2B individual o consolidada, B2C, proformas, notas y trazabilidad línea → reserva/servicio.
+- **Cuentas por cobrar y cobranzas:** vencimientos, aging, estados de cuenta, pagos parciales, anticipos, créditos no aplicados, disputas, promesas, exposición y límites de crédito de agencias.
+- **Cuentas por pagar y proveedores:** validación de tarifa + servicio ejecutado + documento, obligaciones, discrepancias, corridas de pago, anticipos y liquidaciones agrupadas sin perder detalle.
+- **Tesorería, caja y bancos:** recibos, desembolsos, transferencias, cierres de caja, estados bancarios, partidas no identificadas y conciliación explicable.
+- **Gastos y anticipos:** caja chica, anticipos a empleados/choferes, combustible, peajes, estacionamiento, espera, emergencias y soportes/aprobaciones.
+- **Presupuesto y pronóstico:** versiones presupuestarias, presupuesto vs comprometido/real/pronosticado y proyección móvil de caja recomendada a 13 semanas.
+- **Nómina financiera:** control quincenal, obligación, fondeo, pago y conciliación; RR. HH. conserva empleados, contratos, asistencia y novedades.
+- **Cierre, cumplimiento y reportes:** cierres, documentación, auditoría, rentabilidad turística y estados financieros reconciliados.
+- **Localización dominicana:** adaptador e-CF/DGII versionado, idempotente y sujeto a certificación y validación fiscal vigente.
+
+Facturación, estado fiscal, entrega, cobro y conciliación mantienen estados independientes. La posición de caja, el flujo de efectivo contable y el pronóstico de liquidez tampoco se mezclan. Operaciones entrega costos estimados, comprometidos y reales; Finanzas valida, contabiliza y paga. Reservaciones no ejecuta reembolsos y Comercial solo consume crédito/facturación mediante proyecciones autorizadas.
+
+La especificación aprobada para planificación está en `docs/product/finance-operating-model.md`. ERPNext y Odoo aportan patrones funcionales; Voyant puede aportar contratos turísticos Apache-2.0; ninguno introduce un segundo libro contable.
+
+### Reportes y producto
+
+- Manifiestos y operativa diaria.
+- Rentabilidad por agencia, canal, excursión, ruta y proveedor.
+- Cumplimiento operativo, incidencias, no-show/go-show y puntualidad.
+- Paneles configurables por rol.
+- Configuración por operador sin código y temas intercambiables.
+
+## 5. Modelo de frontend
+
+### Principios temporales
+
+- Paleta neutral; identidad final aplazada.
+- Tokens semánticos: `background`, `surface`, `foreground`, `muted`, `border`, `primary`, `success`, `warning`, `danger` e `info`.
+- Ningún módulo usa colores de marca o hexadecimales directamente.
+- Densidad operativa media/alta, con jerarquía clara y pocas decoraciones.
+- Una sola familia de iconos durante cada versión del producto.
+- Tablas y listas para volumen; kanban solo donde el estado sea el eje real del trabajo.
+- Vista calendario/timeline para servicios fechados; no convertir todo en tarjetas.
+- Navegación por teclado, foco visible, textos claros, contraste AA y objetivos táctiles adecuados.
+
+### Superficies
+
+- **React:** reservaciones, tablero operativo, CRM, incidencias, go-show y seguimiento en vivo.
+- **PWA de choferes:** aplicación web móvil instalable, construida sobre los mismos contratos y con permisos mínimos; no se crean apps nativas separadas en el MVP.
+- **Filament:** configuración, catálogos administrativos, contabilidad y back-office mientras sea suficiente.
+- **Portal B2B de agencias:** superficie externa separada del back-office, sobre los mismos contratos y datos canónicos, con membresías, visibilidad y edición limitadas por agencia.
+- **Portal B2C:** separado del back-office, futuro, basado en Bagisto o una capa headless.
+- **Design system:** paquete propio; 21st.dev funciona como fuente curada, no como dependencia visual en tiempo de ejecución.
+
+### Referencias seleccionadas
+
+- Atomic CRM: componentes reemplazables, formularios, activity feed, contactos y pipeline.
+- Voyant: estructura de una reserva, viajeros, pagos, documentos y confirmación de proveedores.
+- Odoo: próxima actividad, filtros, kanban y navegación integrada.
+- ERPNext: vistas alternables de lista, reporte, calendario, Gantt y kanban.
+- Krayin: atributos configurables y administración de pipeline.
+- Bagisto: patrón de shell administrativo, sidebar, command palette y futura separación storefront/admin.
+
+El análisis detallado está en `docs/design/frontend-reference-research.md`.
+
+## 6. Flujos verticales prioritarios
+
+### Corte 1: llegada aeroportuaria completa
+
+Agencia/contacto o venta directa → titular → reserva con una o más rutas → clasificación de llegada → modalidad → tarifa compatible → confirmación → calendario/tablero del día → asignación propia/externa → alerta → ejecución → factura/costo → margen.
+
+Este corte valida casi toda la arquitectura y debe completarse antes de abrir muchos módulos en paralelo.
+
+### Corte 2: excursión con cobro por vehículo
+
+Titular + contacto → excursión/fecha disponible → validación de restricciones → turno y pickup precargados → selección de buggy doble/familiar → ocupantes separados de unidades facturables → proveedor interno → operación → costo → factura/voucher.
+
+### Corte 3: go-show
+
+Aparición no prevista → búsqueda/detección de ausencia → autorización provisional → servicio → alta/regularización de reserva → investigación de correo/agencia → resolución y auditoría.
+
+### Corte 4: servicio compartido
+
+Reservas compatibles → servicios operativos → sugerencia de misión y paradas → revisión humana → validación de capacidad/equipaje/ventana/proveedor → asignación → manifiesto → seguimiento → reparto de costo.
+
+### Corte 5: misión externalizada
+
+Servicio sin capacidad propia → proveedor sugerido por contrato/desempeño/costo → oferta → aceptación o cascada al siguiente → datos operativos → seguimiento de SLA → costo comprometido/real → entrega a Contabilidad.
+
+### Corte 6: ejecución desde la PWA
+
+Asignación → aceptación del chofer → navegación → llegada y espera → pasajero abordó → servicio → finalización/incidencia/gasto → sincronización idempotente → cierre por Operaciones.
+
+### Corte 7: venta turística y traspaso a Reservaciones
+
+Consulta B2B/B2C → oportunidad → requerimiento turístico → cotización versionada → aprobación de excepciones → aceptación formal → expediente de traspaso → validación por Reservaciones → creación idempotente de una o varias reservas → proyección posterior de solo lectura al CRM.
+
+### Corte 8: facturación B2B y cobranza
+
+Reserva activa + servicio elegible según contrato/resultado operativo → candidato facturable idempotente → validación de comprador, tarifa, moneda e impuestos → consolidación por agencia/corte → factura/e-CF → envío → vencimiento y seguimiento → pago parcial/total → aplicación → conciliación bancaria. Una reserva suspendida o cancelada se excluye antes de crear o consolidar el candidato.
+
+### Corte 9: costo y pago de proveedor
+
+Costo estimado/comprometido de Operaciones → servicio ejecutado → candidato de CxP → factura o soporte del proveedor → comparación tarifa + ejecución + importe → discrepancia/aprobación → obligación → corrida de pago → desembolso → conciliación.
+
+### Corte 10: presupuesto y caja proyectada
+
+Presupuesto versionado → aprobación → compromisos/real provenientes del libro → CxC/CxP/nómina/impuestos proyectados → pronóstico móvil de caja → escenarios → desviación explicada → acción de tesorería aprobada, sin modificar el libro desde el pronóstico.
+
+### Corte 11: reserva desde una agencia externa
+
+Agencia activa → invitación y membresía → perfil Administrador/Agente/Consulta → borrador → presentación con titular y datos mínimos → código y plazo visible → validación de tarifa/disponibilidad → aceptación de Reservaciones → bloqueo directo por tiempo, estado o proximidad del servicio → solicitud de cambio posterior → resolución e historial. El flujo nunca expone proveedor, costo, margen, notas internas ni datos de otra agencia.
+
+### Corte 12: suspensión y reprogramación antes del servicio
+
+Reserva activa → acción `Suspender` desde calendario/detalle → motivo opcional → vigencia `Suspendida · pendiente de reprogramación` → exclusión de operación activa y nuevos candidatos facturables → edición de la reserva/rutas con los nuevos datos → revalidación de disponibilidad, restricciones, tarifa y compatibilidad operativa → `Reactivar` → nueva revisión y servicios operativos vigentes. `Cancelar` exige justificación, es definitivo y nunca se usa como pausa.
+
+## 7. Fases
+
+### Fase 0 — Descubrimiento y prueba de fundamentos
+
+- Crear repositorio, estrategia de ramas y documentación base.
+- Fijar commits/versiones de AureusERP, Atomic, Voyant y demás dependencias.
+- Ejecutar AureusERP en un entorno desechable y auditar plugins, permisos, contabilidad, PostgreSQL y pruebas.
+- Verificar si AureusERP permite extender identidad, membresías, capacidades y políticas sin modificar el núcleo; documentar mediante ADR cualquier capa anticorrupción necesaria.
+- Auditar Voyant por paquetes reutilizables y madurez; no mezclar backends.
+- Probar la integración React ↔ API ↔ Aureus con un recurso trivial.
+- Elaborar inventario SPDX, SBOM inicial y registro de procedencia.
+- Resolver preguntas de producto P0.
+
+**Salida:** decisión técnica ratificada o corregida mediante ADR, sin funcionalidad de negocio.
+
+### Fase 1 — Fundación de plataforma
+
+- Identidad, autenticación, recuperación, sesiones y MFA escalable.
+- Membresías por operador, sucursal/centro, agencia y asignación operacional, con selección explícita del contexto activo.
+- Perfiles de trabajo predefinidos, paquetes versionados de capacidades, alcances, políticas contextuales, delegaciones temporales y matrices de aprobación.
+- Autorización por recurso y campo aplicada en casos de uso/API, DTOs por audiencia, `default deny` y auditoría de accesos/cambios sensibles.
+- Pruebas de tenant boundary, agencia, sucursal, propiedad, ventana temporal, estado y segregación de funciones.
+- OpenAPI, errores consistentes, paginación, filtros e idempotencia.
+- Pipeline CI y entornos local/preview/staging.
+- Tokens neutrales, shell React, Storybook y primeros componentes aprobados.
+- Observabilidad base con IDs de correlación, logs estructurados y métricas RED.
+
+**Salida:** plataforma desplegable y vacía donde un usuario solo puede ver y ejecutar las capacidades de una membresía activa; los cruces de operador/agencia y las elevaciones no autorizadas fallan mediante pruebas negativas.
+
+### Fase 2 — Primer corte vertical
+
+- Datos maestros mínimos de área administrativa, destino, esquema tarifario, zona, hub/aeropuerto, hotel, agencia/cliente y proveedor.
+- Un esquema tarifario del operador con membresías de lugares versionadas y una tarifa `PUJ → zona` resuelta de forma explicable.
+- Reserva de llegada, precio, servicio operativo/misión mínimos, asignación y documento financiero mínimo.
+- Pruebas de ocultamiento de proveedor, aislamiento del esquema entre operadores, ausencia de precio cuando no hay cobertura e idempotencia.
+
+**Salida:** una llegada recorre el sistema de extremo a extremo en staging.
+
+### Fase 3 — Reservaciones y catálogo turístico
+
+- Todos los tipos de transporte.
+- Excursiones, horarios y puntos de recogida.
+- Motor de precios por persona/grupo/unidad/vehículo.
+- Configuración funcional de destinos, lugares, hubs, esquemas, zonas, alias, membresías, corredores y excepciones, sin requerir intervención técnica ordinaria.
+- Contratos, tarifas, recargos y vigencias con herencia controlada y sobrescrituras por proveedor/agencia.
+- Resolución explicable lugar/hub/zona/corredor, detección de rutas sin cobertura, factibilidad manual y análisis de impacto antes de publicar cambios.
+- Cálculo y revalidación de precio, confirmación, edición de rutas, suspensión/reactivación de la reserva completa y cancelación definitiva; la cotización comercial versionada pertenece a CRM.
+- Bandeja de pendientes de reprogramación y acciones contextuales del calendario; el motivo de suspensión es opcional y el de cancelación obligatorio.
+- Portal B2B inicial para agencias: administración de sus miembros, creación/presentación de reservas, cuenta regresiva de edición, solicitudes de cambio e historial externo filtrado.
+
+### Fase 4 — Operaciones completas
+
+- Servicio operativo, misión, parada, asignación y eventos como fundamento.
+- Torre de control manual, línea de tiempo, alertas, riesgos y control de concurrencia.
+- Disponibilidad, elegibilidad y conflictos de choferes, vehículos y proveedores.
+- Planificación D-7/D-2, coordinación D-1, despacho diario y cierre.
+- Costos estimados, comprometidos y reales; reparto y entrega controlada a Contabilidad.
+- PWA de choferes con mínimo privilegio, conectividad intermitente y navegación externa.
+- Cascada y confirmaciones auditables de proveedores externos.
+- Servicios no previstos, incidencias, no-show y go-show.
+- Agrupación/asignación asistidas, explicables y aprobadas por una persona.
+- Manifiestos, exportaciones, KPIs y comunicación operacional.
+
+La optimización avanzada, el GPS permanente en segundo plano y la comunicación predictiva al pasajero se incorporan solo después de validar datos, reglas, privacidad y retorno operativo.
+
+### Fase 5 — CRM y ventas
+
+- **Cuentas, agencias y contactos 360°:** maestro canónico de Partes, segmentación, jerarquías y permisos.
+- **Inbox comercial y captura:** fuentes, detección de duplicados, asignación y cobertura de ausencias.
+- **Leads, oportunidades y requerimiento turístico:** pipeline B2B/B2C/grupos/VIP con formularios progresivos.
+- **Actividades y comunicaciones:** próxima acción, `Mi trabajo`, SLA y motivos terminales estructurados.
+- **Cotización turística:** versiones, opciones, vigencia, disponibilidad, documentos y evidencia de aceptación.
+- **Reglas comerciales y aprobaciones:** factibilidad y excepciones dentro de políticas de tarifa, margen, descuento, crédito y gratuidad.
+- **Traspaso a Reservas:** aceptación o devolución, validación de datos mínimos y conversión idempotente.
+- **Desarrollo de cuentas y analítica:** postventa, upsell/cross-sell y métricas que distinguen cotizado, aceptado, reservado, facturado y cobrado.
+
+**Salida:** una venta B2B/B2C recorre el CRM hasta una o varias reservas previstas, cada una creada una sola vez después de la aceptación de Reservaciones, sin duplicar partes, tarifas, capacidad ni datos financieros.
+
+### Fase 6 — Finanzas dominicanas
+
+- Resolver decisiones financieras y probar en AureusERP integridad, extensibilidad, multimoneda, aislamiento, cierres e idempotencia antes de construir extensiones.
+- Configurar el único núcleo contable, dimensiones analíticas, periodos y saldos de apertura reconciliados.
+- Construir candidatos de facturación turística, facturas B2B/B2C, consolidación, notas, entrega y trazabilidad hacia reserva/servicio.
+- Implementar e-CF/DGII como adaptador separado con versiones de esquema, correlación, reintentos seguros, rechazo, contingencia e inmutabilidad.
+- Completar CxC, cobranzas, crédito de agencias, anticipos, pagos no aplicados y disputas.
+- Completar tesorería, caja, bancos, pasarelas, pagos, reembolsos y conciliación.
+- Completar CxP y liquidación de proveedores contra contrato/tarifa, ejecución y soporte.
+- Completar gastos, anticipos, caja chica y liquidaciones operativas.
+- Completar presupuestos, variaciones y pronóstico de caja diferenciado del flujo contable.
+- Integrar la nómina financiera con RR. HH. sin duplicar empleados/asistencia y completar cierres, auditoría y reportes.
+
+**Salida:** se demuestra trazabilidad reserva/servicio → factura → cobro → banco → conciliación → asiento y servicio/proveedor → costo → obligación → pago → conciliación. Los reportes por dimensión reconcilian con el libro general, ningún reintento duplica documentos o movimientos y las acciones sensibles respetan segregación de funciones.
+
+### Fase 7 — Venta directa B2C
+
+- Catálogo/checkout conectado al mismo inventario lógico y motor de precios.
+- Portal del cliente, pagos y documentos.
+- Bagisto solo después de validar que no duplica el núcleo Apollo.
+
+### Fase 8 — Migración y transición desde Travel Easy
+
+- Extracción en modo lectura, diccionario y perfil de calidad.
+- Identidades estables o fingerprint temporal compuesto.
+- Ensayos repetibles e idempotentes con reporte de diferencias.
+- Piloto de 2–3 días, reconciliación de reservas/servicios/finanzas y rollback.
+- Cambio de fuente oficial solo con aprobación explícita.
+
+### Fase 9 — Producto multioperador
+
+- Configuración por tenant, feature flags, onboarding, temas y branding.
+- Estrategia de despliegue/backup/restore por operador.
+- Licenciamiento comercial y entitlements separados para asientos internos, agencias B2B, choferes, proveedores y soporte; términos y documentación.
+- Métricas de adopción sin telemetría de terceros no aprobada.
+
+## 8. Estrategia de tenants
+
+Propuesta inicial: una base de datos o despliegue por operador, con un solo código y configuración por tenant. Esto reduce el riesgo de fuga entre empresas durante el arranque. La arquitectura será tenant-aware desde el principio para permitir una plataforma compartida en el futuro, pero no se afirmará aislamiento por filas hasta demostrarlo con pruebas automáticas y revisión de seguridad.
+
+Dentro de un tenant, una sucursal o centro es un alcance organizacional y una agencia es una organización externa asociada, no un rol ni un tenant implícito. Una identidad podrá tener varias membresías, incluso con una misma agencia frente a distintos operadores, pero deberá actuar bajo un contexto explícito y nunca heredar acceso entre tenants.
+
+La decisión definitiva depende de las respuestas comerciales y operativas del usuario y queda como ADR propuesto.
+
+## 9. Seguridad, privacidad y auditoría
+
+### Modelo de identidad, perfiles y autorización
+
+Apollo adopta un modelo híbrido que conserva la sencillez visible de `perfil + centro` observada en Travel Easy, pero no usa esas etiquetas como única barrera de seguridad:
+
+```text
+identidad activa
++ membresía vigente y contexto seleccionado
++ capacidad incluida en un paquete versionado
++ alcance coincidente
++ política de tiempo/estado/relación satisfecha
++ aprobación cuando corresponda
+= acción autorizada sobre una proyección de campos permitida
+```
+
+- El **perfil de trabajo** determina inicio, navegación, paneles y acciones frecuentes; no concede por sí solo acceso en el backend.
+- Los **paquetes de capacidades** representan acciones de negocio y se asignan a una membresía, no como permisos sueltos permanentes por usuario.
+- El **alcance** limita operador, sucursal/centro, agencia, equipo, registros propios/asignados o misiones del chofer.
+- Las **políticas contextuales** evalúan relación con el recurso, estado, tiempo, proximidad del servicio, bloqueo operativo, emisión financiera y límites monetarios.
+- Las **proyecciones por audiencia** excluyen campos internos antes de serializar; ocultar un botón nunca sustituye la autorización del caso de uso.
+- Las **delegaciones y suplencias** son temporales, fechadas, justificadas, revocables y auditadas.
+- La configuración se presenta como opciones de negocio comprensibles; el MVP no expone un lenguaje arbitrario de reglas ni una matriz irrestricta de permisos.
+
+#### Perfiles de trabajo iniciales
+
+| Perfil | Alcance y capacidades predeterminadas | Límites obligatorios |
+| --- | --- | --- |
+| Reservaciones | Reservas del operador/sucursal, rutas, datos comerciales permitidos, cancelación justificada y pagos si recibe el paquete correspondiente | no cambia ejecución operativa ni reembolsa |
+| Operaciones | servicios, misiones, recursos, despacho, seguimiento, incidencias y costos operativos permitidos | no modifica tarifa comercial, crédito, factura ni pago |
+| Ventas | oportunidades propias/asignadas, cotizaciones y traspasos; gerente mediante capacidades adicionales | no edita reservas aceptadas ni estados/finanzas ajenos |
+| Finanzas | superficie financiera con paquetes separados de Facturación/CxC, CxP, Tesorería y Controller/Aprobador | no altera operación; acciones sensibles respetan segregación por transacción |
+| Administrador del operador | miembros, configuración, catálogos, políticas y visibilidad administrativa | no hereda automáticamente reembolso, pago, reapertura o bypass de controles |
+| Dirección/Auditoría | lectura transversal, reportes, evidencia y exportaciones autorizadas | sin mutación por defecto |
+| Administrador de agencia | miembros de su agencia y todas las reservas/documentos externos permitidos de esa agencia | sin acceso interno ni a otras agencias |
+| Agente de agencia | crear/presentar reservas y consultar las propias; cobertura del equipo configurable | edición sujeta a ventana, estado y campos permitidos |
+| Consulta de agencia | lectura de reservas y documentos externos permitidos | sin mutación |
+| Chofer | misiones asignadas y transiciones/evidencias permitidas en la PWA | sin precios, crédito, margen, notas ajenas ni otros servicios |
+| Soporte Apollo | diagnóstico técnico temporal mediante acceso just-in-time | sin acceso comercial cotidiano; exige ticket/motivo, aprobación, expiración y auditoría |
+
+Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño, pero las incompatibilidades se aplican a la transacción: sobre los umbrales configurados nadie prepara, aprueba, ejecuta y concilia por sí solo. No existirá un superusuario cotidiano que eluda invariantes, historial o doble control.
+
+#### Edición de reservas por agencias
+
+- En borrador, la agencia edita libremente dentro de sus campos externos.
+- Al presentar, Apollo fija `submitted_at`, genera el código y muestra el plazo restante; editar no reinicia el contador.
+- El fin de edición directa es el primer evento entre: `submitted_at + 24 h`, aceptación de Reservaciones, corte previo al servicio configurado, bloqueo operativo o emisión financiera incompatible.
+- Los cambios de fecha, producto, ruta, origen/destino, modalidad o pasajeros siempre recalculan y revalidan tarifa, restricciones y disponibilidad; nunca conservan una confirmación incompatible.
+- Después del bloqueo, la agencia crea una solicitud de cambio. Reservaciones la acepta, ajusta o rechaza con motivo e historial; no se sobrescribe silenciosamente la reserva.
+- Los campos de bajo riesgo editables y los cortes previos al servicio se configuran por operador/producto dentro de límites seguros definidos por Apollo.
+
+#### Administración y gobierno
+
+- El Administrador del operador gestiona usuarios y configuración, pero no puede conceder capacidades superiores a las que está autorizado a administrar ni aprobar su propia elevación.
+- Dirección puede recibir lectura total y paquetes operativos explícitos; acceso visual a todas las áreas no equivale a autoridad ilimitada de escritura.
+- Los perfiles y paquetes son versionados. Cambiarlos registra actor, fecha, motivo, versión anterior/nueva y membresías afectadas.
+- La especificación ejecutable de capacidades, conflictos y políticas se cerrará mediante ADR antes de implementar la Fase 1.
+
+### Controles transversales
+
+- Threat model STRIDE por límite de confianza.
+- Autorización por recurso y acción, no solo por visibilidad de menú.
+- Aislamiento entre operadores y pruebas negativas obligatorias.
+- Cifrado en tránsito y reposo; secretos fuera del código.
+- Datos de pasajeros minimizados, clasificados y con retención definida.
+- Los proveedores internos se excluyen de serializers, plantillas y APIs del cliente.
+- Auditoría append-only para cambios de estado, precio, asignación y finanzas.
+- Logs sin PII ni datos de pago; IDs de correlación para diagnóstico.
+- Dependencias fijadas, escaneo de vulnerabilidades, SBOM y política de actualización.
+
+## 10. Estrategia de QA
+
+| Nivel | Qué protege | Evidencia mínima |
+| --- | --- | --- |
+| Unitarias | Reglas de precio, capacidad, estados y compatibilidad | Casos normales, bordes y propiedades/invariantes |
+| Contrato | API, eventos y clientes generados | Validación OpenAPI y compatibilidad hacia atrás |
+| Integración | DB, colas, outbox, Aureus y adaptadores | Transacciones, rollback, idempotencia y concurrencia |
+| Componentes | Formularios, tablas y estados visuales | Storybook, interacción, teclado y snapshots selectivos |
+| E2E | Cortes verticales críticos | Playwright con datos controlados y trazas |
+| Accesibilidad | WCAG 2.2 AA | axe + revisión manual de teclado/lector |
+| Seguridad | AuthZ, tenants, datos internos y supply chain | Pruebas negativas, SAST, dependencias y threat model |
+| Identidad y permisos | Membresías, capacidades, alcances, ventanas, aprobaciones y proyecciones | Matriz de casos permitidos/denegados, pruebas de escalada horizontal/vertical, reloj controlado y auditoría |
+| Rendimiento | Tablero del día, búsquedas y reportes | Presupuestos p95 y pruebas con volúmenes realistas |
+| PWA móvil | Ejecución del chofer con señal inestable | Teléfonos/navegadores reales, instalación, reconexión, cola idempotente y consumo controlado |
+| Operaciones | Planificación, asignación, estados, costos y excepciones | Simulaciones por horizonte, concurrencia, reloj controlado y cierre reconciliado |
+| CRM comercial | Captura, pipeline, cotización, aprobaciones y traspaso | Escenarios B2B/B2C, versiones inmutables, permisos, SLA e idempotencia de conversión |
+| Optimización | Compatibilidad y calidad de sugerencias | Casos dorados, explicación, comparación con coordinadores y cero violaciones duras |
+| Geografía turística y tarifas | Lugares, hubs, esquemas, zonas, vigencias, precedencia y excepciones | Casos dorados por corredor, límites administrativos divergentes, aislamiento por operador/contrato, cambios de versión y rutas sin cobertura |
+| Migración | Fidelidad a Travel Easy | Conteos, totales, fingerprints, excepciones y firma humana |
+| Contabilidad | Integridad financiera | Débito=crédito, no duplicidad, cierres y reconciliación |
+| Finanzas turísticas | Facturación, cobranza, proveedores, tesorería, presupuesto y fiscalidad | 22 escenarios de `docs/product/finance-operating-model.md`, segregación, conciliación por dimensión y pruebas negativas multioperador |
+
+### Invariantes obligatorias
+
+- Un perfil organiza la experiencia; solamente una membresía vigente con capacidad, alcance y política satisfechos autoriza la acción.
+- Ningún permiso se considera aplicado solo porque la interfaz oculte un botón.
+- Una identidad que pertenezca a varias organizaciones actúa bajo un contexto explícito y no hereda acceso entre ellas.
+- Una agencia externa solo recibe proyecciones propias y nunca ve proveedor, costo, margen, notas internas ni datos de otra agencia.
+- El plazo de edición externa no se reinicia al modificar y puede cerrarse antes por aceptación, corte operativo o restricción financiera.
+- Administrar usuarios no concede por sí solo autoridad para reembolsar, pagar, reabrir periodos o eludir doble control.
+- Una oportunidad, una cotización y una reserva son registros distintos con dueños y transiciones explícitas.
+- Una agencia activa con demanda definida puede abrir una oportunidad sin crear un lead artificial.
+- Una cotización emitida no se sobrescribe; un cambio produce una nueva versión y solo una versión/opción puede aceptarse.
+- La disponibilidad comercial no equivale a capacidad retenida salvo evidencia de un mecanismo explícito de bloqueo.
+- Sin tarifa autorizada se abre factibilidad; no se confirma un precio manual silencioso.
+- Un área administrativa, un destino turístico, una zona tarifaria y un hub son conceptos distintos y no se sustituyen entre sí.
+- Un aeropuerto, puerto o terminal no hereda automáticamente la tarifa de la zona hotelera más cercana.
+- Un lugar canónico puede participar en esquemas tarifarios diferentes sin duplicarse; cada resolución ocurre dentro del operador, contrato y vigencia aplicables.
+- La cercanía o pertenencia municipal nunca basta para seleccionar una tarifa de forma automática.
+- Publicar una nueva zonificación o cambiar la membresía de un lugar crea una versión efectiva y no repricia silenciosamente reservas ya confirmadas.
+- Toda tarifa resuelta conserva la regla, versión, origen, destino, esquema y excepciones que produjeron el importe.
+- Aceptar una cotización no crea una reserva hasta que Reservaciones valide y acepte el traspaso con todos los datos mínimos.
+- Reintentar un traspaso aceptado no crea otra reserva.
+- Toda oportunidad abierta tiene responsable y próxima actividad o aparece como excepción.
+- CRM no duplica ni modifica directamente reservas, estados operativos, crédito, pagos, facturas o reembolsos.
+- Ninguna reserva existe sin titular principal y tipo de servicio definido.
+- Una excursión no se guarda sin fecha, producto y al menos correo o teléfono.
+- Canal comercial, vendedor, condición de cobro, pago y estados operativo/financiero permanecen separados.
+- Vigencia de la reserva, estado operativo y estado financiero permanecen separados.
+- Suspender afecta la reserva completa, nunca una ruta; agregar, modificar o eliminar rutas ocurre mediante edición y queda versionado.
+- Suspender admite motivo opcional; cancelar exige justificación, es definitivo y no permite reactivar la misma reserva.
+- Reactivar una reserva suspendida exige nuevos datos válidos y revalidación de disponibilidad, restricciones, tarifa y compatibilidad operativa.
+- Una reserva suspendida o cancelada no genera nuevos candidatos facturables ni entra en consolidaciones; sus pagos, créditos, facturas y documentos existentes no se revierten automáticamente.
+- Una ruta usa sus propios pasajeros sobrescritos para precio y capacidad sin alterar la cabecera.
+- Las restricciones y días de disponibilidad bloquean la confirmación de excursiones incompatibles con un error localizado.
+- Un proveedor interno nunca aparece en una respuesta, documento o pantalla externa.
+- Un servicio privado nunca se agrupa automáticamente.
+- Una misión no modifica silenciosamente la reserva comercial que originó sus servicios.
+- Planificación, ejecución, riesgo y confirmación de proveedor permanecen separados.
+- Ningún recurso se asigna si viola una restricción dura; un override exige permiso, motivo y auditoría.
+- Una sugerencia operacional no se ejecuta automáticamente durante el MVP.
+- Una excursión con transporte incluido por proveedor no recibe un chofer o vehículo propio ficticio.
+- Los costos estimado, comprometido y real no se sobrescriben entre sí.
+- La PWA del chofer no expone precio, margen, crédito, notas ajenas ni servicios de otros choferes.
+- La ocupación y la unidad facturable pueden ser distintas.
+- Una reserva/factura no se duplica ante reintentos.
+- Todo asiento está balanceado.
+- Factura, estado fiscal, entrega, cobro y conciliación conservan estados independientes.
+- Un servicio o cargo no se factura dos veces salvo ajuste explícito y trazable.
+- Un pago nunca se aplica por encima de su importe disponible; los créditos no aplicados permanecen visibles.
+- Un documento emitido no se sobrescribe: la corrección crea nota o documento sucesor.
+- Un costo de proveedor no se paga dos veces ni sin ejecución, tarifa y soporte validados o excepción aprobada.
+- Extracto bancario y movimiento interno permanecen separados hasta una conciliación explícita.
+- Presupuesto, comprometido, real y pronóstico no se sobrescriben ni se presentan como equivalentes.
+- Un pronóstico de caja no genera asientos ni altera saldos contables.
+- Un go-show no se factura hasta resolver comprador, tarifa y autorización.
+- Un periodo cerrado rechaza movimientos ordinarios; reabrir exige permiso, motivo y auditoría.
+- Los totales por agencia, reserva, servicio, ruta, excursión, zona y proveedor reconcilian con el libro general.
+- Toda transición de estado conserva actor, momento, motivo y valor anterior/nuevo.
+- Restaurar una versión crea una revisión nueva y no borra historial ni revierte pagos/eventos ajenos.
+- Un go-show enlaza servicio, investigación y regularización.
+- Fechas locales se interpretan en `America/Santo_Domingo` y los instantes se almacenan sin ambigüedad.
+
+## 11. CI/CD, observabilidad y operación
+
+### CI por pull request
+
+1. formato y lint;
+2. análisis estático PHP y TypeScript;
+3. unitarias;
+4. integración con PostgreSQL/colas;
+5. validación OpenAPI y migraciones;
+6. build frontend/backend;
+7. E2E crítico;
+8. accesibilidad;
+9. escaneo de dependencias, secretos y licencias;
+10. artefacto/versionado reproducible.
+
+### Despliegue
+
+- Preview por cambio cuando sea viable.
+- Staging con datos sintéticos o anonimizados.
+- Migraciones expand/contract y rollback explícito.
+- Producción gradual con health checks y verificación posterior.
+
+### Observabilidad
+
+- Logs JSON con request/correlation ID.
+- Métricas de tasa, error y duración por API/worker.
+- Métricas de negocio: reservas pendientes, servicios próximos, fallos de asignación, facturas fallidas y desbalance cero.
+- Trazas en límites de alto valor, con muestreo y sin PII.
+- Alertas accionables con runbook y propietario.
+
+## 12. Migración desde Travel Easy
+
+Travel Easy se conserva como núcleo oficial durante el desarrollo. Apollo empieza leyendo y comparando; no escribiendo.
+
+### Reglas
+
+- No depender únicamente de IDs visibles, porque varias fuentes heredadas carecen de identificadores estables.
+- Usar un fingerprint temporal compuesto por agencia, titular normalizado, cantidad, servicio, fecha/hora, vuelo y ruta, más revisión humana para colisiones.
+- Preservar tipo privado/compartido, capacidad, equipaje, proximidad de vuelo, proveedor autorizado y preferencia por flota propia.
+- Tratar la ausencia de contratos visibles y las inconsistencias de datos como excepciones, no como valores válidos.
+- Corregir explícitamente cualquier desfase entre `America/Los_Angeles` y `America/Santo_Domingo`.
+- No activar escritura hacia Travel Easy ni el cutover sin aprobación explícita.
+
+## 13. Licencias y comercialización
+
+- Mantener licencias y avisos de AureusERP, Atomic, Krayin y Bagisto (MIT) y Voyant (Apache-2.0).
+- Mantener un ledger de procedencia por archivo o componente reutilizado.
+- Generar SBOM en cada release.
+- Los componentes 21st.dev se aprueban individualmente; el acceso al marketplace no sustituye una licencia de código.
+- ERPNext (GPL-3.0) y Odoo (LGPL-3.0 por defecto en módulos Community, con variaciones) permanecen como referencia salvo revisión legal específica.
+- Definir antes del primer release si Apollo será propietario, source-available, open core o MIT/Apache.
+- Separar comercialmente los asientos internos de los accesos de agencias, choferes y proveedores; una cuenta B2B externa no consume por defecto el mismo cupo que un empleado del operador.
+- Versionar entitlements por plan sin usar la licencia como sustituto de autorización: perder un entitlement bloquea la función de forma controlada, pero no borra usuarios, membresías, historial ni datos.
+
+Este apartado es una política técnica de cumplimiento, no asesoría legal. Antes de comercializar, un profesional debe revisar la distribución y los avisos de terceros.
+
+## 14. Riesgos principales
+
+| Riesgo | Mitigación |
+| --- | --- |
+| Aureus no soporta extensión limpia en un área crítica | Spike temprano, capa anticorrupción y ADR; parche de núcleo solo como excepción mantenible |
+| Duplicar capacidades entre Aureus, Atomic, Voyant y Bagisto | Un sistema de registro por entidad y APIs claras; no ejecutar varios backends maestros |
+| Licencias incompatibles | Allowlist, ledger, SBOM y revisión antes de incorporar código |
+| Contabilidad dominicana incompleta | Validación con contador/DGII, pruebas de invariantes y módulo local separado |
+| Segundo libro o divergencia entre finanzas turísticas y contabilidad | AureusERP como único ledger; Apollo emite comandos idempotentes y consume proyecciones/eventos, no replica asientos |
+| Facturación o pago duplicado por reintentos/integraciones | Claves idempotentes por cargo/documento, correlación externa, restricciones únicas y pruebas de concurrencia |
+| Pronóstico confundido con efectivo o presupuesto disponible | Vistas y estados separados para posición, flujo contable, presupuesto, comprometido y pronóstico |
+| Falta de segregación en un equipo pequeño | Capacidades separadas, doble control por umbral, suplencias temporales y auditoría completa |
+| Explosión de roles y configuraciones imposibles de auditar | Perfiles predefinidos, paquetes versionados, políticas de negocio acotadas y permisos directos por usuario solo como excepción temporal |
+| Administrador o soporte con privilegios permanentes excesivos | Separar administración, autoridad transaccional y soporte just-in-time; impedir autoelevación y auditar sesiones privilegiadas |
+| Agencia modifica una reserva cuando ya afecta despacho o facturación | Plazo calculado por el primer bloqueo aplicable, revalidación de cambios materiales y solicitud de cambio posterior |
+| Reserva suspendida sigue en despacho o entra en facturación | Vigencia independiente, proyecciones/eventos auditados, exclusión previa de candidatos y pruebas E2E calendario → Operaciones → Finanzas |
+| Suspensión o cancelación borra efectos financieros existentes | No revertir automáticamente pagos, créditos, facturas ni anticipos; crear una excepción para resolución autorizada de Contabilidad |
+| Licenciamiento desalienta el portal B2B | Entitlements diferenciados para empleados, agencias, choferes y proveedores; no usar una bolsa indiscriminada de usuarios |
+| Fuga de proveedor o datos entre tenants | DTOs externos separados, pruebas negativas y despliegue aislado inicial |
+| Reglas operativas implícitas | Talleres con coordinadores y escenarios reales antes de automatizar agrupación |
+| Confundir geografía administrativa, destino turístico y zona tarifaria | Entidades separadas, catálogo canónico, esquemas por operador/contrato, precedencia explícita y casos dorados por corredor |
+| Explosión de microzonas o tarifas duplicadas | Promover una subzona solo con evidencia de diferencia operativa/comercial; usar alias, herencia controlada, análisis de cobertura y revisión periódica |
+| Cambio de zona repricia reservas históricas o deja rutas sin cobertura | Versiones con vigencia, snapshot de la resolución confirmada, simulación de impacto y bloqueo de publicación hasta resolver excepciones críticas |
+| Optimización técnicamente válida pero operacionalmente mala | Restricciones duras, explicación, aprobación humana y comparación con decisiones reales |
+| PWA insuficiente para GPS continuo con el teléfono bloqueado | No prometerlo en el MVP; medir la necesidad y evaluar solución híbrida/nativa mediante ADR posterior |
+| Eventos móviles duplicados o fuera de orden | Claves de idempotencia, secuencia válida, cola local limitada y reconciliación visible |
+| Migración con duplicados/horarios incorrectos | Fingerprints, zona horaria explícita, dry runs y reconciliación |
+| Frontend difícil de reemplazar | API contractual, tipos generados, design system propio y ausencia de acceso directo a DB |
+| Cotización confundida con reserva o capacidad confirmada | Estados separados, disponibilidad explícita, checklist y aceptación de Reservaciones antes de convertir |
+| CRM duplicando partes o datos financieros | Maestro canónico de Partes y proyecciones autorizadas de solo lectura desde Finanzas/Reservaciones/Operaciones |
+| Pipeline abandonado sin seguimiento | Responsable y próxima actividad obligatorios, SLA, cobertura de ausencias y cola `Mi trabajo` |
+| Exceso de alcance | Cortes verticales, entregas pequeñas y gates de aceptación por fase |
+
+## 15. Uso de skills durante el ciclo
+
+Las skills disponibles se aplicarán por gate, no todas simultáneamente a cada cambio:
+
+- **Planificación y documentación:** `planning-and-task-breakdown`, `documentation-and-adrs`, `context-engineering`, `find-skills`.
+- **Arquitectura y contratos:** `api-and-interface-design`, `source-driven-development`, `constraint-driven-development`, `provider-integration`.
+- **Frontend y diseño:** `frontend-ui-engineering`, `accessibility-compliance`, `design-taste-frontend`, `pick-ui-library`, `redesign-existing-projects` cuando haya una UI existente.
+- **Implementación:** `incremental-implementation`, `code-simplification`, `git-workflow-and-versioning`.
+- **Calidad y pruebas:** `code-review-and-quality`, `browser-testing-with-devtools`, `performance-optimization`.
+- **Seguridad:** `security-and-hardening`, `find-security-vulnerabilities-in-code`, `application-security-testing`, `api-security-testing`, `owasp-top-10-testing`.
+- **Entrega:** `ci-cd-and-automation`, `observability-and-instrumentation`, `shipping-and-launch`.
+
+Antes de cada fase se revisará si existe una skill especializada adicional. No se instalarán skills externas ni se ejecutarán herramientas ofensivas sin revisar primero su necesidad, procedencia y alcance.
+
+## 16. Definition of Done por incremento
+
+Un incremento se considera terminado cuando:
+
+- cumple criterios funcionales y de permisos;
+- demuestra en backend casos positivos y negativos de membresía, alcance, estado/tiempo, campos y aprobación; la visibilidad del frontend no cuenta como evidencia suficiente;
+- no rompe contratos publicados;
+- incluye migración reversible si cambia datos;
+- tiene pruebas unitarias/integración y E2E cuando sea crítico;
+- pasa accesibilidad y revisión visual del flujo afectado;
+- pasa seguridad, licencias y dependencias;
+- emite logs/métricas suficientes sin PII;
+- actualiza ADR, API y documentación de operador cuando corresponde;
+- puede demostrarse con evidencia reproducible en staging.
+
+## 17. Decisiones pendientes
+
+Las preguntas priorizadas están en `docs/product/decision-questions.md`. Las respuestas P0 bloquean el inicio de implementación; las P1 pueden resolverse durante los primeros cortes verticales; las P2 pueden esperar a la productización.
+
+## 18. Referencias actuales
+
+- Modelo financiero aprobado: `docs/product/finance-operating-model.md`
+- AureusERP: https://github.com/aureuserp/aureuserp
+- Atomic CRM: https://github.com/marmelab/atomic-crm
+- Arquitectura Atomic: https://marmelab.com/atomic-crm/doc/developers/architecture-choices/
+- Atomic CRM API y personalización: https://marmelab.com/atomic-crm/doc/developers/atomic-crm-api/ y https://marmelab.com/atomic-crm/doc/developers/customizing/
+- Voyant: https://github.com/voyant-travel/voyant
+- Voyant Bookings: https://voyant.travel/help/en/categories/bookings
+- Krayin: https://github.com/krayin/laravel-crm
+- Bagisto: https://github.com/bagisto/bagisto
+- Bagisto layouts: https://devdocs.bagisto.com/theme-development/understanding-layouts.html
+- ERPNext views: https://docs.frappe.io/erpnext/project-views
+- ERPNext Accounting: https://docs.frappe.io/erpnext/accounting-introduction
+- ERPNext Budget: https://docs.frappe.io/erpnext/budget
+- Odoo CRM: https://www.odoo.com/app/crm-features
+- Odoo invoice follow-up: https://www.odoo.com/documentation/19.0/applications/finance/accounting/payments/follow_up.html
+- Odoo bank reconciliation: https://www.odoo.com/documentation/19.0/applications/finance/accounting/bank/reconciliation.html
+- Frappe HR Payroll Entry: https://docs.frappe.io/hr/payroll-entry
+- DGII, documentación e-CF: https://dgii.gov.do/cicloContribuyente/facturacion/comprobantesFiscalesElectronicosE-CF/Paginas/documentacionSobreE-CF.aspx
+- Frappe CRM: https://docs.frappe.io/crm/deal
+- Rezdy Marketplace para agentes: https://support.rezdy.com/hc/en-us/articles/19867796105756-Marketplace-Set-Up-4-How-To-Find-and-Add-Agents
+- 21st.dev: https://21st.dev/
+- Términos de 21st.dev: https://docs.21st.dev/terms
+- Optibus Operations: https://optibus.com/product/operations/
+- Optibus Control: https://optibus.com/product/control-monitoring/
+- Limo Anywhere DriverAnywhere: https://support.limoanywhere.com/support/solutions/articles/69000882745-how-to-use-driveranywhere-4-0
+- Onfleet Task Status: https://support.onfleet.com/hc/en-us/articles/20509786766228-Task-Status
+- Google Route Optimization: https://developers.google.com/maps/documentation/route-optimization/overview
+- Oracle Transportation Management, Shipment Execution: https://docs.oracle.com/en/cloud/saas/transportation/25c/otmol/configuration/setting_up_otm/shipment_execution.htm
