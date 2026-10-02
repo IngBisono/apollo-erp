@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-09-27  
+Última actualización: 2026-10-02
 Estado: aprobado para planificación; implementación no iniciada
 
 ## 1. Resultado esperado
@@ -24,9 +24,9 @@ El objetivo no es reproducir Travel Easy. Apollo debe mantener sus capacidades n
 
 | Pieza | Uso en Apollo | Regla de integración |
 | --- | --- | --- |
-| AureusERP | Núcleo ERP y financiero: usuarios, roles, empresas, contactos, ventas, compras, facturas, pagos y contabilidad | Se fija una versión/commit y se extiende con plugins. No se altera el núcleo salvo que un spike demuestre que no existe otro mecanismo seguro. |
+| AureusERP | Núcleo ERP y financiero: usuarios, roles, empresas, contactos, ventas, compras, facturas, pagos y contabilidad | Línea base fijada al commit `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`. Se extiende con plugins/adaptadores; los upgrades requieren PR de compatibilidad y el núcleo no se altera salvo ADR excepcional. |
 | Atomic CRM | Base de patrones y componentes para CRM, formularios, listas, actividad y pipeline | Se reutilizan componentes MIT seleccionados y adaptados al API de Apollo. No se conserva Supabase como segundo backend. Telemetría desactivada por defecto. |
-| Voyant | Acelerador de dominio turístico para catálogo, reservas, viajeros, proveedores y documentos | Se audita su arquitectura Apache-2.0. Solo se reutilizan conceptos o paquetes con límites claros; no se ejecuta un segundo sistema maestro. |
+| Voyant | Excluido del MVP | No incorporar código, paquetes, interfaz ni dependencias. El repositorio y su licencia no pudieron verificarse; solo queda como antecedente conceptual documentado en ADR-0010. |
 | Krayin | Referencia para CRM, atributos configurables, pipelines y actividad comercial | Código solo si aporta una pieza aislada, MIT, probada y sin duplicar Atomic/Aureus. |
 | Bagisto | Futura capa B2C: catálogo público, checkout y experiencia de compra | Fase posterior. Consume el API de Apollo; no crea una contabilidad, cliente o inventario paralelo. |
 | ERPNext | Referencia funcional de Desk, listas, filtros, calendario, Gantt y Kanban | GPL-3.0: referencia, no copia de código dentro del producto comercial. |
@@ -39,7 +39,7 @@ La combinación evita reconstruir contabilidad, seguridad y operaciones administ
 
 ### Restricción
 
-Antes de escribir funcionalidad se hará un spike técnico corto para comprobar la calidad real de AureusERP y las piezas reutilizables de Voyant/Atomic. Si una capacidad anunciada no supera pruebas de aislamiento, extensibilidad o integridad contable, se reemplaza mediante un módulo Apollo y se registra la decisión en un ADR.
+El spike de plataforma quedó cerrado en ADR-0010. Ratificó AureusERP de forma condicionada, limitó Atomic a componentes/patrones seleccionados y excluyó Voyant del MVP. Antes de escribir funcionalidad se completará el entorno reproducible y el hardening de la línea base; cualquier capacidad que no supere aislamiento, extensibilidad o integridad contable se reemplaza mediante un módulo Apollo y se registra en un ADR.
 
 ## 3. Arquitectura objetivo
 
@@ -222,7 +222,7 @@ La especificación detallada está en `docs/product/operations-business-rules.md
 
 Facturación, estado fiscal, entrega, cobro y conciliación mantienen estados independientes. La posición de caja, el flujo de efectivo contable y el pronóstico de liquidez tampoco se mezclan. Operaciones entrega costos estimados, comprometidos y reales; Finanzas valida, contabiliza y paga. Reservaciones no ejecuta reembolsos y Comercial solo consume crédito/facturación mediante proyecciones autorizadas.
 
-La especificación aprobada para planificación está en `docs/product/finance-operating-model.md`. ERPNext y Odoo aportan patrones funcionales; Voyant puede aportar contratos turísticos Apache-2.0; ninguno introduce un segundo libro contable.
+La especificación aprobada para planificación está en `docs/product/finance-operating-model.md`. ERPNext y Odoo aportan patrones funcionales; Voyant no aporta código ni contratos al MVP. Ninguna referencia introduce un segundo libro contable.
 
 ### Reportes y producto
 
@@ -257,7 +257,7 @@ La especificación aprobada para planificación está en `docs/product/finance-o
 ### Referencias seleccionadas
 
 - Atomic CRM: componentes reemplazables, formularios, activity feed, contactos y pipeline.
-- Voyant: estructura de una reserva, viajeros, pagos, documentos y confirmación de proveedores.
+- Voyant: antecedente conceptual histórico únicamente; queda fuera de la implementación y de las dependencias del MVP.
 - Odoo: próxima actividad, filtros, kanban y navegación integrada.
 - ERPNext: vistas alternables de lista, reporte, calendario, Gantt y kanban.
 - Krayin: atributos configurables y administración de pipeline.
@@ -322,10 +322,10 @@ Reserva activa → acción `Suspender` desde calendario/detalle → motivo opcio
 ### Fase 0 — Descubrimiento y prueba de fundamentos
 
 - Crear repositorio, estrategia de ramas y documentación base.
-- Fijar commits/versiones de AureusERP, Atomic, Voyant y demás dependencias.
+- Mantener AureusERP fijado a `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`, registrar cada componente Atomic seleccionado y fijar las demás dependencias aprobadas.
 - Ejecutar AureusERP en un entorno desechable y auditar plugins, permisos, contabilidad, PostgreSQL y pruebas.
 - Verificar si AureusERP permite extender identidad, membresías, capacidades y políticas sin modificar el núcleo; documentar mediante ADR cualquier capa anticorrupción necesaria.
-- Auditar Voyant por paquetes reutilizables y madurez; no mezclar backends.
+- Mantener Voyant fuera del grafo de dependencias; cualquier reconsideración exige un nuevo spike con fuente y licencia verificables.
 - Probar la integración React ↔ API ↔ Aureus con un recurso trivial.
 - Elaborar inventario SPDX, SBOM inicial y registro de procedencia.
 - Resolver preguntas de producto P0.
@@ -637,11 +637,12 @@ Travel Easy se conserva como núcleo oficial durante el desarrollo. Apollo empie
 
 ## 13. Licencias y comercialización
 
-- Mantener licencias y avisos de AureusERP, Atomic, Krayin y Bagisto (MIT) y Voyant (Apache-2.0).
+- Mantener licencias y avisos de AureusERP, Atomic, Krayin y Bagisto (MIT) y de toda dependencia aprobada. No atribuir Apache-2.0 a código de Voyant que no pudo verificarse.
+- Permitir dependencias LGPL-2.1/LGPL-3.0 y MPL-2.0 con revisión por paquete/archivo, cumplimiento de avisos, fuente y reemplazo/re-enlace cuando corresponda; las modificaciones copyleft conservan su licencia.
 - Mantener un ledger de procedencia por archivo o componente reutilizado.
 - Generar SBOM en cada release.
 - Los componentes 21st.dev se aprueban individualmente; el acceso al marketplace no sustituye una licencia de código.
-- ERPNext (GPL-3.0) y Odoo (LGPL-3.0 por defecto en módulos Community, con variaciones) permanecen como referencia salvo revisión legal específica.
+- GPL/AGPL/SSPL/BSL y licencias ausentes o desconocidas quedan bloqueadas para incorporación por defecto. ERPNext permanece como referencia. Odoo también permanece como referencia arquitectónica: aceptar LGPL no autoriza automáticamente su núcleo ni add-ons de licencia variable.
 - Definir antes del primer release si Apollo será propietario, source-available, open core o MIT/Apache.
 - Separar comercialmente los asientos internos de los accesos de agencias, choferes y proveedores; una cuenta B2B externa no consume por defecto el mismo cupo que un empleado del operador.
 - Versionar entitlements por plan sin usar la licencia como sustituto de autorización: perder un entitlement bloquea la función de forma controlada, pero no borra usuarios, membresías, historial ni datos.
@@ -653,7 +654,7 @@ Este apartado es una política técnica de cumplimiento, no asesoría legal. Ant
 | Riesgo | Mitigación |
 | --- | --- |
 | Aureus no soporta extensión limpia en un área crítica | Spike temprano, capa anticorrupción y ADR; parche de núcleo solo como excepción mantenible |
-| Duplicar capacidades entre Aureus, Atomic, Voyant y Bagisto | Un sistema de registro por entidad y APIs claras; no ejecutar varios backends maestros |
+| Duplicar capacidades entre Aureus, Atomic y Bagisto | Un sistema de registro por entidad y APIs claras; no ejecutar varios backends maestros; Voyant permanece excluido |
 | Licencias incompatibles | Allowlist, ledger, SBOM y revisión antes de incorporar código |
 | Contabilidad dominicana incompleta | Validación con contador/DGII, pruebas de invariantes y módulo local separado |
 | Segundo libro o divergencia entre finanzas turísticas y contabilidad | AureusERP como único ledger; Apollo emite comandos idempotentes y consume proyecciones/eventos, no replica asientos |
@@ -721,8 +722,7 @@ Las preguntas priorizadas están en `docs/product/decision-questions.md`. Las re
 - Atomic CRM: https://github.com/marmelab/atomic-crm
 - Arquitectura Atomic: https://marmelab.com/atomic-crm/doc/developers/architecture-choices/
 - Atomic CRM API y personalización: https://marmelab.com/atomic-crm/doc/developers/atomic-crm-api/ y https://marmelab.com/atomic-crm/doc/developers/customizing/
-- Voyant: https://github.com/voyant-travel/voyant
-- Voyant Bookings: https://voyant.travel/help/en/categories/bookings
+- ADR-0010 documenta por qué Voyant fue excluido del MVP y qué evidencia exigiría reconsiderarlo.
 - Krayin: https://github.com/krayin/laravel-crm
 - Bagisto: https://github.com/bagisto/bagisto
 - Bagisto layouts: https://devdocs.bagisto.com/theme-development/understanding-layouts.html

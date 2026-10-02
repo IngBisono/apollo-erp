@@ -41,11 +41,12 @@ Estado: no iniciado. Este archivo descompone el plan en entregas verificables; n
 - Verificación: test de contrato, test componente y tráfico de red sin telemetría externa.
 - Dependencias: APOLLO-010, APOLLO-011.
 
-### APOLLO-013 — Auditar Voyant
+### APOLLO-013 — Cerrar evaluación de Voyant
 
-- Descripción: estudiar módulos, lenguaje ubicuo, modelo de reserva y paquetes Apache-2.0 reutilizables.
-- Aceptación: documento que clasifica cada pieza como reutilizar, adaptar, referenciar o descartar.
-- Verificación: licencias/commits fijados y prueba aislada para cualquier paquete candidato.
+- Estado: completado el 2026-10-02 mediante ADR-0010; resultado `descartar como dependencia del MVP`.
+- Descripción: verificar disponibilidad, revisión inmutable y licencia antes de considerar cualquier reutilización.
+- Aceptación: Voyant no aparece en el grafo de dependencias ni como fuente de código del MVP; una reconsideración exige un snapshot legalmente obtenido y un nuevo spike.
+- Verificación: búsqueda de manifiestos/importaciones y revisión de ADR-0010.
 - Dependencias: APOLLO-010.
 
 ### APOLLO-014 — Probar límites de arquitectura
@@ -58,8 +59,8 @@ Estado: no iniciado. Este archivo descompone el plan en entregas verificables; n
 ### APOLLO-015 — Inventario legal y SBOM inicial
 
 - Descripción: registrar licencias directas/transitivas, procedencia y obligaciones.
-- Aceptación: SBOM y ledger detectan GPL/AGPL/licencia ausente y fallan CI según política.
-- Verificación: dependencia de prueba rechazada y avisos MIT/Apache conservados.
+- Aceptación: SBOM y ledger permiten MIT/Apache/BSD/ISC y LGPL/MPL controladas; detectan GPL/AGPL/SSPL/BSL/licencia ausente y fallan CI según política.
+- Verificación: dependencia bloqueada de prueba, clasificación LGPL/MPL y avisos/fuente requeridos conservados.
 - Dependencias: APOLLO-002, APOLLO-011, APOLLO-012, APOLLO-013.
 
 ## Fase 1 — Plataforma

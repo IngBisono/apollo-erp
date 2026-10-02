@@ -30,20 +30,20 @@ Referencias:
 - https://marmelab.com/atomic-crm-demo/
 - https://marmelab.com/atomic-crm/doc/developers/customizing/
 
-### Voyant
+### Voyant — excluido del MVP
 
-**Tomar como referencia de dominio:**
+El spike del 2026-10-01 no pudo verificar el repositorio, una revisión inmutable ni el archivo de licencia. Por ADR-0010 no se copiarán componentes, código, contratos ni interfaz de Voyant en el MVP. Los puntos siguientes se conservan únicamente como notas históricas de investigación independiente:
 
 - reserva con comprador, viajeros e ítems separados;
 - pagos, facturas, documentos, proveedores y actividad dentro de una reserva;
 - estados de booking y back-office específico de turismo;
 - lenguaje ubicuo para catálogo, precio, inventario y distribución.
 
-**Cuidado:**
+**Restricción vigente:**
 
-- no desplegarlo junto a Aureus como segundo sistema maestro;
-- reutilizar código solo después de auditar límites, madurez y dependencias Apache-2.0;
-- sus servicios alojados, marketplace y otras piezas no son necesariamente OSS.
+- no incorporarlo al grafo de dependencias ni presentarlo como código Apache-2.0 verificado;
+- no desplegarlo junto a Aureus ni copiar su interfaz;
+- reconsiderarlo solo con snapshot legalmente obtenido, commit, licencia, SBOM y pruebas aisladas.
 
 Referencias:
 

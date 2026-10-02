@@ -4,7 +4,7 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 ## Estado actual
 
-El proyecto está en fase de planificación y validación técnica. Todavía no se ha iniciado la implementación ni se ha convertido este directorio en un repositorio Git.
+El proyecto está en fase de planificación y preparación de la línea base técnica. Los repositorios Git local y remoto privado ya existen, pero todavía no se ha iniciado la implementación de módulos de negocio.
 
 ## Documentos principales
 
@@ -20,7 +20,8 @@ El proyecto está en fase de planificación y validación técnica. Todavía no 
 ## Decisión técnica resumida
 
 - Núcleo ERP: AureusERP, extendido mediante plugins/add-ons y una capa anticorrupción de Apollo.
-- Dominio turístico: módulos propios de Apollo; Voyant se evaluará como acelerador Apache-2.0, no como segundo backend en producción.
+- Dominio turístico: módulos propios de Apollo. Voyant queda excluido del código y de las dependencias del MVP porque su repositorio no pudo verificarse.
+- Línea base: AureusERP fijado al commit `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`; las actualizaciones entran únicamente mediante revisión de compatibilidad.
 - Frontend operativo: React + TypeScript, separado mediante una API versionada y contratos OpenAPI.
 - Administración/finanzas: Filament puede mantenerse inicialmente donde reduzca costo y riesgo.
 - CRM: ocho módulos propios —captura, cuentas 360°, oportunidades, actividades, cotización, aprobaciones, traspaso y analítica— construidos con patrones/componentes seleccionados de Atomic CRM; Krayin sirve como referencia funcional.
@@ -31,4 +32,4 @@ El proyecto está en fase de planificación y validación técnica. Todavía no 
 - Operaciones: servicio operativo → misión → paradas → asignaciones/eventos; despacho manual auditable antes de optimización asistida.
 - Choferes: PWA web instalable y de mínimo privilegio en el MVP; una app híbrida/nativa solo se evaluará si el GPS continuo en segundo plano resulta indispensable.
 
-No se copiará código de ERPNext u Odoo dentro de Apollo. Se usarán como referencias funcionales y visuales debido a sus licencias copyleft y a la mezcla de licencias dentro de sus ecosistemas.
+ERPNext y Odoo permanecen como referencias funcionales y visuales por decisión arquitectónica. La política permite dependencias LGPL y MPL controladas, pero no autoriza adoptar automáticamente un sistema completo ni un add-on sin revisar su licencia exacta, procedencia y obligaciones de distribución.

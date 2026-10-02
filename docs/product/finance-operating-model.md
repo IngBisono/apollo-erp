@@ -58,7 +58,7 @@ Esta distinción evita atribuir al tablero decisiones que todavía requieren apr
 
 Apollo debe usar una arquitectura financiera de tres capas:
 
-1. **AureusERP como único motor contable:** plan de cuentas, periodos, asientos, saldos, cuentas por cobrar/pagar, pagos, conciliación y estados financieros, sujeto al spike técnico previsto.
+1. **AureusERP como único motor contable:** plan de cuentas, periodos, asientos, saldos, cuentas por cobrar/pagar, pagos, conciliación y estados financieros, usando la línea base condicionada y fijada por ADR-0010.
 2. **Módulos Apollo de finanzas turísticas:** elegibilidad para facturar, consolidación B2B, costos por servicio, liquidación de proveedores, crédito de agencias, go-show/no-show, rentabilidad por reserva y pronóstico de caja.
 3. **Adaptadores externos:** DGII/e-CF, bancos, pasarelas de pago, importadores de estados y futuras integraciones, sin introducir otro libro contable.
 
@@ -80,7 +80,7 @@ Reservaciones / Operaciones / Comercial / Proveedores / RR. HH.
      Adaptador DGII/e-CF        Bancos y pasarelas
 ```
 
-Voyant puede aportar modelos y código turístico Apache-2.0 cuando el análisis de procedencia lo permita, pero su módulo financiero no debe operar como un segundo libro. ERPNext, Odoo, Dolibarr y Bigcapital aportan patrones de flujo y UX; su código no se incorporará por defecto por sus licencias o por el riesgo de duplicar el núcleo.
+Voyant queda excluido del código y dependencias del MVP por ADR-0010. ERPNext, Odoo, Dolibarr y Bigcapital aportan patrones de flujo y UX; su código no se incorporará por defecto por su licencia, arquitectura o por el riesgo de duplicar el núcleo.
 
 ## 3. Módulos funcionales propuestos
 
@@ -577,7 +577,7 @@ Toda métrica debe indicar moneda, periodo, base de cálculo y hora de actualiza
 | Sistema | Licencia verificada | Patrón útil | Uso recomendado en Apollo |
 | --- | --- | --- | --- |
 | AureusERP | MIT | plugins de Accounting, Accounts, Invoices y Payments; Laravel/Filament | base ejecutable y único motor, sujeto a spike de integridad/madurez |
-| Voyant | Apache-2.0 | modelo turístico, bookings, finance, supplier costs, tax, FX, profitability y adaptadores de pago | posible reutilización selectiva de contratos/código turístico; no segundo libro |
+| Voyant | No verificable durante el spike | antecedente conceptual | excluido del código y dependencias del MVP; reconsideración solo mediante nuevo análisis con fuente inmutable y licencia verificable |
 | Apache OFBiz | Apache-2.0 | eventos/documentos de negocio hacia GL, AR/AP, acuerdos y multimoneda | referencia o reutilización puntual tras análisis; no adoptar el framework completo |
 | ERPNext | GPL-3.0 | ciclo integral, ledger inmutable, AR/AP, pagos, bancos, presupuestos, dimensiones y cierres | referencia funcional y de pruebas; no copiar código al producto propietario |
 | Odoo Community | LGPL-3.0 en el núcleo; licencias de add-ons variables | seguimiento de facturas, conciliación, contabilidad analítica y UX | referencia de flujo/UI; revisión legal por módulo antes de cualquier reutilización |
@@ -588,7 +588,7 @@ Toda métrica debe indicar moneda, periodo, base de cálculo y hora de actualiza
 Fuentes primarias:
 
 - AureusERP: https://github.com/aureuserp/aureuserp
-- Voyant: https://github.com/voyant-travel/voyant
+- ADR-0010: disposición de Voyant y línea base fijada de AureusERP
 - ERPNext Accounting: https://docs.frappe.io/erpnext/accounting-introduction
 - ERPNext Budget: https://docs.frappe.io/erpnext/budget
 - Frappe HR Payroll Entry: https://docs.frappe.io/hr/payroll-entry
