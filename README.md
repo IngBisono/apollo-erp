@@ -16,6 +16,7 @@ El proyecto está en fase de planificación y preparación de la línea base té
 - [Reglas de negocio de Operaciones y PWA](docs/product/operations-business-rules.md)
 - [Referencias de frontend](docs/design/frontend-reference-research.md)
 - [Decisiones de arquitectura](docs/decisions/)
+- [Entorno local y remediación del baseline](docs/development/local-environment.md)
 
 ## Decisión técnica resumida
 

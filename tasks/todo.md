@@ -1,6 +1,6 @@
 # Checklist ejecutable de Apollo
 
-Estado: no iniciado. Este archivo descompone el plan en entregas verificables; no autoriza por sí solo la implementación.
+Estado: preconstrucción técnica en curso; los módulos de negocio no se han iniciado. Este archivo descompone el plan en entregas verificables y no autoriza por sí solo la implementación.
 
 ## Gate P0 — Decisiones del producto
 
@@ -22,6 +22,7 @@ Estado: no iniciado. Este archivo descompone el plan en entregas verificables; n
 
 ### APOLLO-010 — Inicializar repositorio y gobernanza
 
+- Estado: línea base creada el 2026-10-02. Git local y remoto privado, `main`, CODEOWNERS, plantillas, CI mínima y clon limpio quedaron verificados; el PR de ejemplo y las reglas de protección se activarán antes del primer cambio funcional.
 - Descripción: crear Git, rama principal protegible, convenciones de commit, CODEOWNERS y plantillas.
 - Aceptación: clon limpio reproducible y PR de ejemplo que ejecuta CI mínima.
 - Verificación: comandos de instalación documentados y working tree limpio.
@@ -29,6 +30,7 @@ Estado: no iniciado. Este archivo descompone el plan en entregas verificables; n
 
 ### APOLLO-011 — Auditar AureusERP
 
+- Estado: spike técnico cerrado parcialmente en ADR-0010 sobre el commit fijado; instalación PHP/Composer y remediación mínima verificadas. Falta únicamente el smoke test PostgreSQL 16 después de habilitar el hipervisor/Docker.
 - Descripción: fijar commit y evaluar instalación, plugins, permisos, multiempresa, contabilidad, PostgreSQL y pruebas.
 - Aceptación: matriz pass/fail con evidencia y lista concreta de extension points.
 - Verificación: instancia desechable, pruebas de humo y ADR de ratificación/cambio.
