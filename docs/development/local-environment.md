@@ -67,6 +67,14 @@ composer audit --locked --no-dev --no-interaction
 php artisan --version
 ```
 
+El diff reproducible resultante se conserva en `patches/aureuserp/070cacc4-composer-security.patch`. Antes de aplicarlo, comprobar que el checkout sigue exactamente en el commit aprobado:
+
+```powershell
+git rev-parse HEAD
+git apply --check ..\..\patches\aureuserp\070cacc4-composer-security.patch
+git apply ..\..\patches\aureuserp\070cacc4-composer-security.patch
+```
+
 El resultado observado fue Laravel `13.31.0`, cero avisos de produccion y solamente dos advertencias PSR-4 de `TableViewFactory` heredadas de upstream. La importacion futura de AureusERP debe incorporar este lock minimo mediante un commit independiente y volver a ejecutar toda la suite; no debe copiar el lock vulnerable original ni la actualizacion amplia de 40 paquetes que se descarto.
 
 ## Docker y PostgreSQL 16
