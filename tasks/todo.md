@@ -30,7 +30,7 @@ Estado: preconstrucción técnica en curso; los módulos de negocio no se han in
 
 ### APOLLO-011 — Auditar AureusERP
 
-- Estado: spike técnico cerrado parcialmente en ADR-0010 sobre el commit fijado; instalación PHP/Composer y remediación mínima verificadas. Falta únicamente el smoke test PostgreSQL 16 después de habilitar el hipervisor/Docker.
+- Estado: línea base técnica verificada el 2026-10-02 sobre el commit fijado; instalación PHP/Composer, remediación mínima, motor Linux de Docker y smoke test desechable de PostgreSQL 16 completados. La matriz detallada de módulos, permisos y puntos de extensión permanece como trabajo propio de esta tarea antes de adoptar AureusERP dentro de Apollo.
 - Descripción: fijar commit y evaluar instalación, plugins, permisos, multiempresa, contabilidad, PostgreSQL y pruebas.
 - Aceptación: matriz pass/fail con evidencia y lista concreta de extension points.
 - Verificación: instancia desechable, pruebas de humo y ADR de ratificación/cambio.

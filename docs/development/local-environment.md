@@ -14,7 +14,7 @@ Esta linea base prepara Git, Node, PHP, Composer y GitHub sin iniciar modulos de
 | PHP | `8.3.35` NTS x64 | `%LOCALAPPDATA%\ApolloTools\php-8.3.35` |
 | Composer | `2.10.3` | `%LOCALAPPDATA%\ApolloTools\composer` |
 | GitHub CLI | `2.102.0` | `%LOCALAPPDATA%\ApolloTools\gh-2.102.0\bin` |
-| Docker Desktop | `4.80.0` detectada | pendiente de habilitar el hipervisor de Windows |
+| Docker Desktop | `4.80.0` | motor Linux `29.6.1` validado en contexto `desktop-linux` |
 
 `.node-version` es la fuente de verdad del runtime JavaScript. PHP y Composer se ejecutan desde rutas versionadas bajo `ApolloTools`; no dependen de una instalacion global no documentada.
 
@@ -79,39 +79,21 @@ El resultado observado fue Laravel `13.31.0`, cero avisos de produccion y solame
 
 ## Docker y PostgreSQL 16
 
-Docker Desktop esta instalado, pero el motor Linux no puede iniciar todavia. La evidencia actual separa la causa:
-
-- la virtualizacion de firmware, VM Monitor Mode Extensions y SLAT estan habilitadas;
-- Windows no tiene un hipervisor activo (`HypervisorPresent=False`);
-- WSL2 devuelve `HCS_E_HYPERV_NOT_INSTALLED`;
-- iniciar `com.docker.service` y consultar/activar caracteristicas de Windows requieren una terminal elevada.
-
-Por tanto no se necesita cambiar BIOS. El paso restante exige privilegios de administrador y un reinicio. En **Windows Terminal o PowerShell como administrador**:
-
-```powershell
-wsl --install --no-distribution
-bcdedit /set hypervisorlaunchtype auto
-Restart-Computer
-```
-
-Despues del reinicio, iniciar Docker Desktop y ejecutar desde una terminal normal:
+El bloqueo inicial del hipervisor fue resuelto por el propietario. La comprobacion posterior valido WSL2, Docker Desktop `4.80.0`, el contexto `desktop-linux` y el motor Linux `29.6.1`:
 
 ```powershell
 wsl --status
 docker version
 docker info
-docker run --rm postgres:16-alpine postgres --version
 ```
 
-La verificacion de readiness no se considera completa solo porque el CLI responda. Debe levantar una instancia desechable, esperar `pg_isready` y eliminarla:
+La verificacion de readiness levanta una instancia desechable sin publicar puertos, espera `pg_isready`, comprueba que la version mayor sea PostgreSQL 16 y elimina el contenedor en un bloque de limpieza aunque la prueba falle:
 
 ```powershell
-docker run --detach --name apollo-postgres-readiness -e POSTGRES_PASSWORD=apollo-local-only -p 127.0.0.1::5432 postgres:16-alpine
-docker exec apollo-postgres-readiness pg_isready -U postgres
-docker rm --force apollo-postgres-readiness
+node .unlazy\apollo-baseline-readiness-20261002\verify-docker.mjs
 ```
 
-La contrasena anterior es exclusivamente efimera y sintetica. No debe reutilizarse en desarrollo persistente ni produccion.
+La contrasena usada por el script es exclusivamente efimera y sintetica. No debe reutilizarse en desarrollo persistente ni produccion. La ejecucion del 2026-10-02 finalizo con `docker and postgresql verified` y no dejo el contenedor temporal activo.
 
 ## GitHub
 
@@ -119,4 +101,4 @@ El remoto privado aprobado es `https://github.com/IngBisono/apollo-erp.git`. El 
 
 ## Criterio para iniciar construccion
 
-Resolver Docker/PostgreSQL y volver a ejecutar los validadores de readiness. Hasta entonces el repositorio puede avanzar en decisiones, contratos y gobernanza, pero no se declara una linea base ejecutable completa ni se inicia funcionalidad de negocio.
+La linea base local de Git, Node, PHP, Composer, Docker y PostgreSQL esta verificada. Esto elimina el bloqueo del entorno, pero no inicia por si solo funcionalidad de negocio: la construccion debe comenzar mediante una peticion explicita, con los contratos y gates de la fase correspondiente.
