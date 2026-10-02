@@ -53,4 +53,3 @@ Usar la reserva como viaje, o un único campo de estado, mezclaría responsabili
 
 - `docs/product/operations-business-rules.md`
 - `docs/product/reservations-business-rules.md`
-

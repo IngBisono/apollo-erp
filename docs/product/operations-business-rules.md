@@ -400,4 +400,3 @@ La operación manual, completa y auditable debe funcionar antes de automatizar d
 - Google Route Optimization: https://developers.google.com/maps/documentation/route-optimization/overview
 - Oracle Transportation Management, Shipment Execution: https://docs.oracle.com/en/cloud/saas/transportation/25c/otmol/configuration/setting_up_otm/shipment_execution.htm
 - FTA, Cost Allocation Technology for NEMT: https://www.transit.dot.gov/sites/fta.dot.gov/files/2020-09/Cost-Allocation-Technology-for-Non-Emergency-Medical-Transportation-Final-Report.pdf
-

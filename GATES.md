@@ -21,4 +21,3 @@ Scope: verificar las funciones reales de Comercial/Ventas en Trello y diseñar u
 
 - [x] G6: el informe final reconcilia la solicitud actual y reporta conteos de gates met, pendientes y abandonados
   EVIDENCE: Auditoría final 2026-09-24: Trello verificado, fuentes oficiales revisadas, flujo/módulos documentados; reporte preparado con 6 met, 0 pendientes y 0 abandonados.
-

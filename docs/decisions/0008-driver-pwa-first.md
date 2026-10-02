@@ -50,4 +50,3 @@ Una PWA puede reutilizar el backend, contratos, seguridad y componentes web de A
 ## Especificación relacionada
 
 - `docs/product/operations-business-rules.md`
-
