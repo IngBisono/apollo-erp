@@ -2,6 +2,9 @@
 
 Describe el resultado que entrega este cambio y el alcance que queda fuera.
 
+Issue: `Closes #numero`
+Tarea: `APOLLO-XXX`
+
 ## Tipo de cambio
 
 - [ ] Documentacion o decision
@@ -21,3 +24,7 @@ Describe el resultado que entrega este cambio y el alcance que queda fuera.
 ## Riesgos y reversibilidad
 
 Explica migraciones, compatibilidad, rollback y cualquier limitacion pendiente.
+
+## Evidencia
+
+Incluye comandos ejecutados, resultados observados y enlaces a artefactos no sensibles. No marques verificaciones que no se hayan realizado.

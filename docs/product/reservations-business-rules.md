@@ -1,6 +1,6 @@
 # Reglas de negocio del módulo de Reservaciones
 
-- Estado: requisitos confirmados, con preguntas puntuales pendientes
+- Estado: reglas del MVP confirmadas; quedan preguntas P1 que no bloquean la preconstrucción
 - Fecha: 2026-09-27
 - Alcance: traslados, excursiones, calendario, voucher, historial y acciones permitidas
 
@@ -94,7 +94,7 @@ Cada pago agregado deberá conservar como mínimo importe, moneda, fecha, métod
 - gratuidad;
 - reembolsado, únicamente como resultado de una acción autorizada de Contabilidad.
 
-Los pagos parciales y reembolsos parciales quedan pendientes de definición. El estado mostrado debe ser una proyección de la condición comercial y los movimientos, no un texto que cualquier usuario pueda cambiar libremente.
+El estado mostrado debe ser una proyección de la condición comercial y los movimientos, no un texto que cualquier usuario pueda cambiar libremente. Finanzas admite pagos parciales de facturas para generalizar el producto; cualquier reembolso, total o parcial, pertenece a Contabilidad y no se ejecuta desde Reservaciones.
 
 ## 5. Reservas de traslado
 
@@ -158,6 +158,10 @@ Al elegir modalidad, Apollo solo muestra tarifarios compatibles con esa modalida
 - unidad de cobro y recargos configurados.
 
 El cálculo es automático y debe mostrar un desglose explicable. Cambiar modalidad, ruta, fecha, agencia o pasajeros vuelve a evaluar las opciones. Nunca debe usarse una tarifa incompatible solo porque exista en el catálogo.
+
+Si no existe una tarifa autorizada, Reservaciones puede confirmar el servicio después de una advertencia y una confirmación adicional. La ruta queda marcada como `tarifa pendiente`, aparece en una bandeja visible para el encargado de tarifarios y conserva su importe vacío hasta que se registre el precio acordado. Esta excepción no escala automáticamente a Administración y nunca inventa un valor.
+
+La tarifa finalmente asociada queda congelada en la revisión de esa reserva. Un cambio posterior del tarifario no recalcula silenciosamente reservas existentes; cualquier modificación crea una revisión auditable.
 
 ## 6. Reservas de excursión
 
@@ -340,6 +344,7 @@ La acción `Restaurar versión`:
 - La jerarquía tipográfica destaca código, titular, fecha/hora, servicio y punto de encuentro sin agrandar todo el documento.
 - Incluye observaciones públicas, nunca observaciones internas.
 - Incluye `Miembros`; muestra nombres o `—`.
+- No muestra precio, importe, tarifa, condición de cobro ni estado financiero.
 - No expone proveedores internos.
 - Admite notas/documentos permanentes configurados por tipo de servicio, operador o plantilla.
 - Si las notas no caben, continúan en otra página sin cortar contenido crítico.
@@ -385,16 +390,11 @@ La matriz final dependerá de los cargos reales que se definan en RBAC.
 19. Una reserva cancelada no puede reactivarse y sigue exigiendo justificación para cancelar.
 20. Agregar, modificar o eliminar rutas solo ocurre dentro de `Editar reserva`; ninguna ruta puede suspenderse individualmente.
 
-## 14. Preguntas todavía abiertas
+## 14. Preguntas P1 todavía abiertas
 
-1. ¿También debe ser obligatorio al menos un contacto para los traslados?
-2. ¿Qué debe pasar si no existe ninguna tarifa compatible: bloquear, enviar a cotización manual o permitir override con autorización?
-3. ¿Al confirmar una reserva se congela la tarifa, o debe poder recalcularse automáticamente si luego cambia el tarifario?
-4. ¿Cómo debe verse un pago parcial y un reembolso parcial?
-5. ¿El voucher debe mostrar precio, condición de cobro o estado financiero?
-6. ¿Una reserva de traslado multifecha aparece una vez por cada ruta en el calendario o solo bajo una fecha principal?
-7. ¿Qué combinaciones adicionales de origen/destino deben admitirse y cómo se clasifican?
-8. ¿Los nombres de miembros serán campos separados por persona o un único texto libre?
-9. ¿Qué representa exactamente el `número de ticket` usado en la búsqueda?
-10. ¿Qué regla decide la prioridad entre punto de recogida del hotel, del proveedor y de la excursión?
-11. ¿Quiénes pueden restaurar versiones y cuándo se exige justificación además de confirmación?
+1. ¿Una reserva de traslado multifecha aparece una vez por cada ruta en el calendario o solo bajo una fecha principal?
+2. ¿Qué combinaciones adicionales de origen/destino deben admitirse y cómo se clasifican?
+3. ¿Los nombres de miembros serán campos separados por persona o un único texto libre?
+4. ¿Qué representa exactamente el `número de ticket` usado en la búsqueda?
+5. ¿Qué regla decide la prioridad entre punto de recogida del hotel, del proveedor y de la excursión?
+6. ¿Quiénes pueden restaurar versiones y cuándo se exige justificación además de confirmación?

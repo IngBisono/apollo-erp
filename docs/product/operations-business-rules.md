@@ -2,7 +2,7 @@
 
 - Estado: propuesta aprobada para planificación
 - Fecha: 2026-09-24
-- Alcance: planificación, coordinación, despacho, seguimiento, excepciones, costos y portal PWA de choferes
+- Alcance: planificación, coordinación, despacho, seguimiento, excepciones y costos del MVP interno; especificación posterior del portal PWA de choferes
 
 Este documento convierte la propuesta operativa aceptada en reglas verificables. Todavía no representa un esquema definitivo de base de datos ni autoriza la implementación.
 
@@ -243,11 +243,11 @@ El mapa complementa la lista; no la sustituye. El panel de detalle muestra histo
 - Avisar si la misión cambió desde que el coordinador la abrió.
 - Evitar `last write wins` silencioso en asignaciones, orden de paradas y estados.
 
-## 9. PWA de choferes
+## 9. PWA de choferes posterior al MVP interno
 
-La primera solución móvil será una **Progressive Web App** responsive, instalable desde el navegador y conectada a las mismas APIs versionadas de Apollo. No se desarrollarán inicialmente aplicaciones nativas separadas para Android e iOS.
+Después de validar el back-office interno, la primera solución móvil será una **Progressive Web App** responsive, instalable desde el navegador y conectada a las mismas APIs versionadas de Apollo. No se desarrollarán inicialmente aplicaciones nativas separadas para Android e iOS. Esta sección conserva el contrato futuro; no amplía el MVP definido en ADR-0011.
 
-### Capacidades del MVP
+### Capacidades de la primera PWA
 
 - inicio de sesión seguro y sesión revocable;
 - lista de servicios asignados y próximos;
@@ -271,7 +271,7 @@ La primera solución móvil será una **Progressive Web App** responsive, instal
 
 ### Ubicación y evolución móvil
 
-- El MVP puede capturar ubicación durante acciones o mientras la PWA está activa, siempre con autorización y política de privacidad.
+- La primera PWA puede capturar ubicación durante acciones o mientras permanece activa, siempre con autorización y política de privacidad.
 - No se prometerá rastreo continuo fiable con el teléfono bloqueado como capacidad puramente PWA.
 - Si la operación demuestra que el GPS permanente en segundo plano es obligatorio, se evaluará una envoltura híbrida o aplicación nativa que reutilice contratos y backend; esa decisión requerirá un ADR nuevo.
 
@@ -367,12 +367,12 @@ La matriz final depende de los cargos reales y se aplicará en backend, no únic
 2. torre de control manual;
 3. disponibilidad y conflictos de recursos;
 4. costos estimados, comprometidos y reales;
-5. PWA de choferes;
-6. confirmaciones de proveedores;
-7. incidencias, no-show y go-show;
-8. sugerencias de agrupación y asignación;
-9. optimización y reoptimización asistidas;
-10. GPS avanzado, ETA predictiva y comunicación al pasajero cuando el negocio lo justifique.
+5. confirmaciones de proveedores;
+6. incidencias, no-show y go-show;
+7. sugerencias de agrupación y asignación;
+8. cierre y validación integral del back-office operativo;
+9. PWA de choferes posterior al MVP interno;
+10. optimización, GPS avanzado, ETA predictiva y comunicación al pasajero cuando el negocio lo justifique.
 
 La operación manual, completa y auditable debe funcionar antes de automatizar decisiones.
 

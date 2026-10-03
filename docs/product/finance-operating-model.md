@@ -1,9 +1,11 @@
 # Modelo operativo de Finanzas para Apollo
 
-- Estado: aprobado para planificación; implementación no iniciada
+- Estado: alcance MVP aprobado mediante ADR-0012; implementación no iniciada
 - Fecha: 2026-09-27
 - Fuente interna principal: `Alcega Travel → Finanzas → Funciones`
-- Alcance: facturación, cuentas por cobrar y pagar, tesorería, caja y bancos, conciliación, ingresos y gastos, presupuestos, pronóstico de caja, nómina, cumplimiento fiscal y reportes
+- Alcance total: facturación, cuentas por cobrar y pagar, tesorería, caja y bancos, conciliación, ingresos y gastos, presupuestos, pronóstico de caja, nómina, cumplimiento fiscal y reportes
+- Alcance MVP: factura/recibo interno, CxC, CxP, caja/bancos, gastos, conciliación y reportes básicos sobre el único libro AureusERP
+- Diferido: e-CF real, nómina, presupuestos/pronósticos complejos y cierres/reportes avanzados
 - Restricción: este documento no modifica el plan maestro ni autoriza implementación
 
 Este documento convierte las funciones verificadas del área financiera de Alcega Travel y los requisitos añadidos por el usuario en un modelo modular para Apollo. La propuesta mantiene un solo libro contable, evita duplicar reservas, clientes o proveedores y adapta patrones probados de ERP de código abierto a la realidad de un operador turístico dominicano.
@@ -108,7 +110,7 @@ Las dimensiones no crean libros separados. Permiten analizar el mismo asiento de
 - notas de crédito/débito y correcciones sin reescribir documentos emitidos;
 - plantillas y destinatarios por agencia;
 - estado de entrega y evidencia de envío;
-- proforma cuando sea necesaria, claramente separada de la factura fiscal;
+- factura emitida antes del pago y recibo emitido únicamente después de confirmar el pago;
 - adaptación DGII/e-CF con estados, reintentos, contingencia y auditoría propios.
 
 ### 3.3 Cuentas por cobrar y cobranzas
@@ -241,9 +243,11 @@ Servicio reservado
         → validación de tarifa, comprador e impuestos
           → factura borrador
             → revisión/autorización
-              → emisión fiscal
+              → emisión interna en el MVP
                 → envío
-                  → cobro y conciliación
+                  → cobro
+                    → recibo
+                      → conciliación
 ```
 
 El candidato conserva:
@@ -283,7 +287,7 @@ Consolidar no pierde granularidad. Una nota de crédito puede afectar una línea
 
 ### 5.4 Excepciones turísticas
 
-- **No-show:** la política comercial decide si existe cargo total, parcial o ninguno; el sistema no lo deduce solo del estado operativo.
+- **No-show:** es facturable por defecto para cubrir el compromiso operativo. Solo una excepción contractual explícita y autorizada puede reducir o eliminar el cargo.
 - **Cancelación:** cualquier cargo o devolución se calcula desde la política vigente y se documenta; una factura emitida se corrige mediante el documento correspondiente.
 - **Go-show:** crea un expediente financiero provisional. La investigación identifica comprador, tarifa y condición; no se factura silenciosamente hasta quedar regularizado y autorizado.
 - **Gratuidad:** requiere motivo y aprobación; mantiene costo y valor de referencia para medir el impacto.
@@ -682,20 +686,29 @@ Usar ejemplos anonimizados de:
 21. Los reportes por dimensión reconcilian con el libro general.
 22. Un operador nunca ve cuentas, bancos, facturas o saldos de otro tenant.
 
-## 19. Decisiones pendientes para afinar con el usuario
+## 19. Decisiones resueltas y preguntas por fase
 
-### Prioridad alta
+### Resueltas para el MVP
 
-1. ¿Alcega ya es emisor electrónico, usa un proveedor autorizado o todavía factura por otro mecanismo?
-2. ¿Qué tipos de comprobante utiliza hoy y quién determina cuál corresponde?
-3. ¿Las agencias se facturan por reserva, por corte quincenal/mensual o ambas formas?
-4. ¿La factura se emite al confirmar, antes del servicio, al completar o según cada contrato?
-5. ¿Qué monedas se facturan y pagan actualmente, y cómo fijan la tasa DOP/USD?
-6. ¿Qué términos y límites de crédito existen por agencia?
-7. ¿Qué bancos, cajas, sucursales y medios de pago deben entrar al MVP?
-8. ¿Qué aprobaciones y umbrales se usan para facturas, notas, pagos, reembolsos y gastos?
-9. ¿Qué soportes exige Alcega para aprobar el pago de un proveedor?
-10. ¿Qué parte de nómina debe calcular Apollo y qué parte proviene hoy de RR. HH., TSS u otro sistema?
+- Las facturas de agencia se preparan por un rango de fechas elegido por el usuario y este selecciona qué reservas incluir.
+- La elegibilidad se basa en la fecha de prestación del servicio; un no-show continúa siendo facturable.
+- El documento de cobro es la factura; confirmar el pago genera el recibo correspondiente. La proforma no forma parte del flujo del MVP.
+- Reservas suspendidas o canceladas no generan candidatos nuevos ni entran en consolidaciones.
+- La moneda de servicio predeterminada es USD; el pago puede registrarse en DOP y la tasa aplicada se fija al crear la factura.
+- El porcentaje de recargo/comisión y el enlace de pago Azul se capturan al generar la factura.
+- Se admiten pagos parciales por generalización, aunque Alcega normalmente opere pagos completos.
+- Las excepciones gerenciales iniciales las aprueba el Administrador general.
+- La nómina, los presupuestos complejos y los cierres avanzados quedan fuera del MVP.
+- La emisión e-CF real permanece desactivada hasta validar proveedor/modalidad, sandbox o certificación y autorización.
+- Travel Easy sigue siendo la fuente oficial hasta una migración aprobada, reconciliada y reversible.
+
+### Abiertas antes del corte financiero que las necesite
+
+1. Antes de activar e-CF: ¿Alcega ya es emisor electrónico, qué tipos de comprobante utiliza y qué proveedor/modalidad opera?
+2. ¿Qué términos y límites de crédito existen por agencia?
+3. ¿Qué bancos, cajas, sucursales y medios de pago, además de Azul, deben entrar al MVP?
+4. ¿Qué montos o condiciones requieren aprobación adicional a la del Administrador general?
+5. ¿Qué soportes exige Alcega para aprobar el pago de un proveedor?
 
 ### Prioridad media
 
@@ -706,11 +719,10 @@ Usar ejemplos anonimizados de:
 15. ¿Qué frecuencia y horizonte necesita Gerencia para el pronóstico de caja?
 16. ¿Qué reportes se entregan hoy y en qué formato?
 17. ¿Qué saldos, facturas abiertas, pagos no aplicados y documentos deben migrarse desde Travel Easy u otras hojas?
-18. ¿Durante la transición quién seguirá siendo la fuente oficial y cómo se evitará facturar o cobrar dos veces?
 
 ## 20. Secuencia recomendada de entrega futura
 
-Esta secuencia es propuesta y no reemplaza las tareas actuales hasta ser aprobada:
+Esta secuencia aplica al alcance total; ADR-0012 separa lo que pertenece al MVP de lo diferido:
 
 1. decisiones financieras, mapa de datos y spike de AureusERP;
 2. núcleo contable, dimensiones, periodos y migración controlada;
@@ -721,7 +733,7 @@ Esta secuencia es propuesta y no reemplaza las tareas actuales hasta ser aprobad
 7. presupuesto y pronóstico de caja;
 8. nómina financiera integrada con RR. HH.;
 9. reportes, cierres y auditoría;
-10. e-CF/DGII desarrollado en paralelo y obligatorio antes de emitir documentos reales;
+10. e-CF/DGII se activa en una fase posterior, solo después de certificación y autorización; mientras tanto los documentos del MVP son internos y no fiscales;
 11. migración reconciliada, operación en paralelo controlada y corte reversible.
 
 Travel Easy continuará como fuente operativa oficial hasta una migración aprobada, reconciliada y reversible.

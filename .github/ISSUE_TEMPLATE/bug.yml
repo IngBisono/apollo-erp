@@ -1,0 +1,41 @@
+name: Defecto verificable
+description: Reportar un comportamiento incorrecto de Apollo con evidencia reproducible.
+title: "[Bug] "
+labels: []
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: Comportamiento observado
+      description: Describe qué ocurrió sin incluir datos reales o sensibles.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportamiento esperado
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Pasos mínimos para reproducir
+      description: Usa datos sintéticos o anonimizados.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidencia y entorno
+      description: Versión, navegador, salida relevante y frecuencia.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Seguridad
+      options:
+        - label: El reporte no contiene secretos, datos personales ni información financiera real.
+          required: true
+        - label: Esto no es una vulnerabilidad que deba reportarse de forma privada.
+          required: true

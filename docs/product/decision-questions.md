@@ -1,19 +1,23 @@
 # Preguntas de dirección para Apollo
 
-Responder primero las P0. Las P1 mejoran el MVP, pero pueden resolverse durante los primeros talleres. Las P2 pertenecen a la comercialización posterior.
+Estado de dirección: **las decisiones P0 fueron aprobadas el 2026-10-02**. Las P1 se resuelven inmediatamente antes del corte funcional que las necesita; las P2 pertenecen a la productización posterior. Este documento es un registro de decisiones y preguntas, no una autorización autónoma para implementar.
 
-## P0 — Bloquean la implementación
+## P0 — Resueltas
 
-1. **Primer MVP:** ¿debe incluir desde el inicio transportes, excursiones, CRM y facturación, o priorizamos transporte + tablero operativo + facturación básica?
-2. **Fuente oficial:** ¿hasta qué fecha o condición Travel Easy debe seguir siendo el sistema oficial y quién autoriza el cambio?
-3. **Contabilidad:** ¿Apollo llevará contabilidad general completa o inicialmente emitirá facturas/controlará CxC-CxP y se integrará con el sistema contable actual?
-4. **Fiscalidad dominicana:** ¿Alcega ya usa e-CF? ¿Con qué proveedor, modalidad o sistema se envían hoy los comprobantes a DGII?
-5. **Tenancy:** para los primeros clientes externos, ¿prefieres una instalación/base de datos dedicada por operador o una plataforma SaaS compartida desde el inicio?
-6. **Usuarios y roles:** ¿cuáles son los cargos reales que usarán el MVP y qué acciones financieras/operativas necesitan aprobación de una segunda persona?
-7. **Infraestructura:** ¿Apollo se alojará primero en infraestructura propia, nube administrada o un proveedor ya utilizado por Alcega/Viltrum Tek?
-8. **Idioma y moneda:** ¿el back-office inicia solo en español? ¿Se factura únicamente en DOP/USD o debe soportar múltiples monedas desde el MVP?
-9. **Canales de reserva:** ¿qué entra primero además del registro manual: correo, formulario web, API de agencia, WhatsApp, Excel u otro canal?
-10. **Propiedad/licencia:** ¿Apollo será software propietario por suscripción, open core, source-available o deseas publicar alguna parte bajo MIT/Apache?
+| Tema | Decisión aprobada | Registro principal |
+| --- | --- | --- |
+| Primer MVP | Back-office interno con plataforma, catálogo/tarifas, traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portales, PWA, B2C, optimización avanzada, nómina, presupuestos/cierres avanzados y e-CF real quedan después. | ADR-0011 |
+| Fuente oficial | Travel Easy sigue oficial hasta una migración aprobada, reconciliada, reversible y autorizada por el propietario. | ADR-0005 |
+| Contabilidad | AureusERP mantiene el único libro; el MVP cubre factura/recibo, CxC, CxP, caja/bancos, gastos y conciliación básica. | ADR-0012 |
+| Fiscalidad dominicana | El adaptador e-CF existe como límite arquitectónico pero permanece desactivado hasta identificar proveedor/modalidad, validar sandbox/certificación y autorizar su activación. | ADR-0012 |
+| Tenancy | Código tenant-aware con despliegue y base de datos dedicados por operador en la primera etapa. | ADR-0003 |
+| Usuarios y roles | Administrador general, Reservaciones, Operaciones, Ventas, Finanzas y usuarios externos de agencia. Auditoría forma parte del Administrador general; las aprobaciones gerenciales iniciales corresponden a ese perfil. | ADR-0016 |
+| Infraestructura | Desarrollo y base de datos locales primero; despliegue posterior en VPS/plataforma administrada y migración prevista a PostgreSQL administrado/Supabase. | ADR-0015 y `docs/development/local-environment.md` |
+| Idioma y moneda | Español inicial con i18n preparada. Servicios normalmente en USD, pagos también en DOP y tasa congelada en el documento que la utiliza. | ADR-0011 y ADR-0012 |
+| Canal inicial | Registro manual por usuarios internos. Integraciones, portal B2B, PWA y checkout B2C quedan para entregas posteriores. | ADR-0011 |
+| Propiedad/licencia | Apollo propietario, repositorio privado y licencias comerciales de uso, cumpliendo las obligaciones de terceros. | ADR-0013 |
+
+No queda una decisión P0 abierta. El inicio de funcionalidad continúa condicionado a completar los gates técnicos de Fase 0 y a una petición explícita de construcción.
 
 ## P1 — Definen reglas operativas
 
