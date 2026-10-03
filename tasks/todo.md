@@ -26,7 +26,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-010 — Inicializar repositorio y gobernanza
 
-- Estado: línea base creada el 2026-10-02. Git local y remoto privado, `main`, CODEOWNERS, plantillas, CI mínima y clon limpio quedaron verificados; el PR de ejemplo y las reglas de protección se activarán antes del primer cambio funcional.
+- Estado: línea base creada el 2026-10-02. Git local y remoto privado, `main`, CODEOWNERS, plantillas, CI mínima y clon limpio quedaron verificados. Mientras se activa la mejora de la cuenta de GitHub, el flujo rama → PR → CI → merge se aplica manualmente; la protección efectiva de `main` mantiene esta tarea abierta, pero no bloquea la construcción local autorizada.
 - Descripción: crear Git, rama principal protegible, convenciones de commit, CODEOWNERS y plantillas.
 - Aceptación: clon limpio reproducible y PR de ejemplo que ejecuta CI mínima.
 - Verificación: comandos de instalación documentados y working tree limpio.

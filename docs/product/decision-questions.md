@@ -11,8 +11,8 @@ Estado de dirección: **las decisiones P0 fueron aprobadas el 2026-10-02**. Las 
 | Contabilidad | AureusERP mantiene el único libro; el MVP cubre factura/recibo, CxC, CxP, caja/bancos, gastos y conciliación básica. | ADR-0012 |
 | Fiscalidad dominicana | El adaptador e-CF existe como límite arquitectónico pero permanece desactivado hasta identificar proveedor/modalidad, validar sandbox/certificación y autorizar su activación. | ADR-0012 |
 | Tenancy | Código tenant-aware con despliegue y base de datos dedicados por operador en la primera etapa. | ADR-0003 |
-| Usuarios y roles | Administrador general, Reservaciones, Operaciones, Ventas, Finanzas y usuarios externos de agencia. Auditoría forma parte del Administrador general; las aprobaciones gerenciales iniciales corresponden a ese perfil. | `tasks/plan.md` |
-| Infraestructura | Desarrollo y base de datos locales primero; despliegue posterior en VPS/plataforma administrada y migración prevista a PostgreSQL administrado/Supabase. | ADR-0011 y `docs/development/local-environment.md` |
+| Usuarios y roles | Administrador general, Reservaciones, Operaciones, Ventas, Finanzas y usuarios externos de agencia. Auditoría forma parte del Administrador general; las aprobaciones gerenciales iniciales corresponden a ese perfil. | ADR-0016 |
+| Infraestructura | Desarrollo y base de datos locales primero; despliegue posterior en VPS/plataforma administrada y migración prevista a PostgreSQL administrado/Supabase. | ADR-0015 y `docs/development/local-environment.md` |
 | Idioma y moneda | Español inicial con i18n preparada. Servicios normalmente en USD, pagos también en DOP y tasa congelada en el documento que la utiliza. | ADR-0011 y ADR-0012 |
 | Canal inicial | Registro manual por usuarios internos. Integraciones, portal B2B, PWA y checkout B2C quedan para entregas posteriores. | ADR-0011 |
 | Propiedad/licencia | Apollo propietario, repositorio privado y licencias comerciales de uso, cumpliendo las obligaciones de terceros. | ADR-0013 |

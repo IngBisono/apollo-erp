@@ -151,7 +151,7 @@ excepción autorizada del lugar exacto
 → solicitud de factibilidad manual
 ```
 
-La distancia geométrica solo puede generar una sugerencia. Peajes, tiempo realista, acceso a complejos, ventanas portuarias, esperas, tipo de vía y costos de proveedor forman parte de la validación. Si no existe una tarifa autorizada compatible, Reservaciones o Comercial abre factibilidad en vez de inventar un precio.
+La distancia geométrica solo puede generar una sugerencia. Peajes, tiempo realista, acceso a complejos, ventanas portuarias, esperas, tipo de vía y costos de proveedor forman parte de la validación. Si no existe una tarifa autorizada compatible, Comercial abre factibilidad y no puede emitir una cotización con un precio inventado. Reservaciones también abre o enlaza la factibilidad, pero una reserva manual urgente puede confirmarse excepcionalmente con importe vacío después de una advertencia y una confirmación adicional; queda marcada como `tarifa pendiente` hasta que se registre y congele el precio acordado.
 
 Una subzona se promueve a zona tarifaria solo cuando existe una diferencia comprobable de tarifa/contrato, costo o tiempo operativo, restricción de acceso, recargo o necesidad recurrente de planificación. En caso contrario permanece como alias, sector o subárea. Los umbrales de separación se definen con tarifarios y costos reales del operador, no se codifican como una regla nacional fija.
 
@@ -480,16 +480,15 @@ identidad activa
 | Reservaciones | Reservas del operador/sucursal, rutas, datos comerciales permitidos, cancelación justificada y pagos si recibe el paquete correspondiente | no cambia ejecución operativa ni reembolsa |
 | Operaciones | servicios, misiones, recursos, despacho, seguimiento, incidencias y costos operativos permitidos | no modifica tarifa comercial, crédito, factura ni pago |
 | Ventas | oportunidades propias/asignadas, cotizaciones y traspasos; gerente mediante capacidades adicionales | no edita reservas aceptadas ni estados/finanzas ajenos |
-| Finanzas | superficie financiera con paquetes separados de Facturación/CxC, CxP, Tesorería y Controller/Aprobador | no altera operación; acciones sensibles respetan segregación por transacción |
-| Administrador del operador | miembros, configuración, catálogos, políticas y visibilidad administrativa | no hereda automáticamente reembolso, pago, reapertura o bypass de controles |
-| Dirección/Auditoría | lectura transversal, reportes, evidencia y exportaciones autorizadas | sin mutación por defecto |
+| Finanzas | superficie financiera con paquetes separados de Facturación/CxC, CxP y Tesorería | no altera operación; las excepciones gerenciales iniciales se remiten al Administrador general |
+| Administrador general | acceso transversal a todas las áreas, miembros, configuración, catálogos, auditoría, reportes y aprobación gerencial inicial | toda mutación usa el caso de uso autorizado, conserva motivo e historial y nunca elude invariantes ni borra evidencia |
 | Administrador de agencia | miembros de su agencia y todas las reservas/documentos externos permitidos de esa agencia | sin acceso interno ni a otras agencias |
 | Agente de agencia | crear/presentar reservas y consultar las propias; cobertura del equipo configurable | edición sujeta a ventana, estado y campos permitidos |
 | Consulta de agencia | lectura de reservas y documentos externos permitidos | sin mutación |
 | Chofer | misiones asignadas y transiciones/evidencias permitidas en la PWA | sin precios, crédito, margen, notas ajenas ni otros servicios |
 | Soporte Apollo | diagnóstico técnico temporal mediante acceso just-in-time | sin acceso comercial cotidiano; exige ticket/motivo, aprobación, expiración y auditoría |
 
-Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño, pero las incompatibilidades se aplican a la transacción: sobre los umbrales configurados nadie prepara, aprueba, ejecuta y concilia por sí solo. No existirá un superusuario cotidiano que eluda invariantes, historial o doble control.
+Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. En la etapa inicial, el Administrador general concentra acceso transversal, auditoría y aprobación gerencial por decisión del propietario; esa concentración no lo convierte en un bypass técnico. Todas sus acciones sensibles quedan justificadas y auditadas, respetan invariantes y podrán separarse en perfiles gerenciales específicos cuando el operador crezca.
 
 #### Edición de reservas por agencias
 
@@ -502,10 +501,10 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño, 
 
 #### Administración y gobierno
 
-- El Administrador del operador gestiona usuarios y configuración, pero no puede conceder capacidades superiores a las que está autorizado a administrar ni aprobar su propia elevación.
-- Dirección puede recibir lectura total y paquetes operativos explícitos; acceso visual a todas las áreas no equivale a autoridad ilimitada de escritura.
+- El Administrador general gestiona usuarios, configuración y aprobaciones gerenciales iniciales, y además incorpora la función de consulta/auditoría; no existe un rol separado de `Dirección/Auditoría` en el MVP.
+- El acceso visual a todas las áreas no concede escritura directa sobre tablas ni permite saltar los casos de uso, motivos, historial o reglas de estado.
 - Los perfiles y paquetes son versionados. Cambiarlos registra actor, fecha, motivo, versión anterior/nueva y membresías afectadas.
-- La especificación ejecutable de capacidades, conflictos y políticas se cerrará mediante ADR antes de implementar la Fase 1.
+- ADR-0016 fija la decisión inicial; APOLLO-020 la convierte en una matriz ejecutable de capacidades, alcances y pruebas negativas antes de implementar funciones sensibles.
 
 ### Controles transversales
 
@@ -548,12 +547,12 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño, 
 - Una identidad que pertenezca a varias organizaciones actúa bajo un contexto explícito y no hereda acceso entre ellas.
 - Una agencia externa solo recibe proyecciones propias y nunca ve proveedor, costo, margen, notas internas ni datos de otra agencia.
 - El plazo de edición externa no se reinicia al modificar y puede cerrarse antes por aceptación, corte operativo o restricción financiera.
-- Administrar usuarios no concede por sí solo autoridad para reembolsar, pagar, reabrir periodos o eludir doble control.
+- El Administrador general puede aprobar excepciones gerenciales dentro de políticas explícitas, pero administrar usuarios no permite alterar directamente pagos, reembolsos o periodos ni borrar la separación e historial de esas transacciones.
 - Una oportunidad, una cotización y una reserva son registros distintos con dueños y transiciones explícitas.
 - Una agencia activa con demanda definida puede abrir una oportunidad sin crear un lead artificial.
 - Una cotización emitida no se sobrescribe; un cambio produce una nueva versión y solo una versión/opción puede aceptarse.
 - La disponibilidad comercial no equivale a capacidad retenida salvo evidencia de un mecanismo explícito de bloqueo.
-- Sin tarifa autorizada se abre factibilidad; no se confirma un precio manual silencioso.
+- Comercial sin tarifa autorizada abre factibilidad y no cotiza un precio inventado; Reservaciones solo puede confirmar una reserva manual con importe vacío mediante la excepción explícita y auditable de `tarifa pendiente`.
 - Un área administrativa, un destino turístico, una zona tarifaria y un hub son conceptos distintos y no se sustituyen entre sí.
 - Un aeropuerto, puerto o terminal no hereda automáticamente la tarifa de la zona hotelera más cercana.
 - Un lugar canónico puede participar en esquemas tarifarios diferentes sin duplicarse; cada resolución ocurre dentro del operador, contrato y vigencia aplicables.
@@ -619,10 +618,14 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño, 
 
 ### Despliegue
 
-- Preview por cambio cuando sea viable.
-- Staging con datos sintéticos o anonimizados.
-- Migraciones expand/contract y rollback explícito.
-- Producción gradual con health checks y verificación posterior.
+- El desarrollo y PostgreSQL comienzan en local mediante el entorno reproducible documentado; GitHub conserva el historial y ejecuta CI, pero no aloja la base de datos.
+- No se selecciona un proveedor de producción durante la preconstrucción. VPS, Hostinger, Railway u otra plataforma administrada se evaluarán con criterios verificables de seguridad, persistencia, backup, costos y operación antes del despliegue.
+- La transición prevista es hacia PostgreSQL administrado, incluido Supabase si supera el spike correspondiente, sin adoptar Supabase como segundo backend ni acoplar el dominio a servicios propietarios.
+- Preview por cambio y staging con datos sintéticos o anonimizados se activarán cuando exista un destino aprobado.
+- Migraciones expand/contract, backup/restore probado y rollback explícito preceden todo despliegue.
+- Producción será gradual, con health checks y verificación posterior.
+
+ADR-0015 registra esta estrategia local-first y deja la selección del proveedor como una decisión posterior que no bloquea la construcción local.
 
 ### Observabilidad
 

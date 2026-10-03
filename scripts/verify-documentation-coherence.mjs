@@ -32,10 +32,13 @@ const files = Object.fromEntries(
       'docs/product/finance-operating-model.md',
       'docs/decisions/0003-tenancy-strategy.md',
       'docs/decisions/0008-driver-pwa-first.md',
+      'docs/decisions/0009-commercial-opportunity-quote-handoff.md',
       'docs/decisions/0011-internal-mvp-scope-and-sequencing.md',
       'docs/decisions/0012-finance-mvp-and-fiscal-boundary.md',
       'docs/decisions/0013-proprietary-commercial-licensing.md',
       'docs/decisions/0014-github-execution-tracking.md',
+      'docs/decisions/0015-local-first-environments-and-production-transition.md',
+      'docs/decisions/0016-initial-administration-audit-and-approvals.md',
       'docs/project/github-tracking.md',
     ].map(async (path) => [path, await load(path)]),
   ),
@@ -47,6 +50,8 @@ for (const adr of [
   'docs/decisions/0012-finance-mvp-and-fiscal-boundary.md',
   'docs/decisions/0013-proprietary-commercial-licensing.md',
   'docs/decisions/0014-github-execution-tracking.md',
+  'docs/decisions/0015-local-first-environments-and-production-transition.md',
+  'docs/decisions/0016-initial-administration-audit-and-approvals.md',
 ]) {
   requireText(files[adr], 'Estado: Aceptado', adr);
 }
@@ -55,8 +60,13 @@ requireText(files['README.md'], 'El MVP aprobado es el **back-office interno**',
 requireText(files['README.md'], 'Apollo es propietario, privado', 'README.md');
 requireText(files['tasks/plan.md'], '### Fase 7 — Portales, movilidad y venta directa posteriores al MVP', 'tasks/plan.md');
 requireText(files['tasks/plan.md'], '### Fase 8 — Finanzas avanzadas y cumplimiento fiscal', 'tasks/plan.md');
+requireText(files['tasks/plan.md'], '| Administrador general | acceso transversal a todas las áreas', 'tasks/plan.md');
+requireText(files['tasks/plan.md'], 'excepción explícita y auditable de `tarifa pendiente`', 'tasks/plan.md');
+requireText(files['tasks/plan.md'], 'ADR-0015 registra esta estrategia local-first', 'tasks/plan.md');
 requireText(files['tasks/todo.md'], '### APOLLO-092 — Portal B2B de agencias', 'tasks/todo.md');
 requireText(files['docs/product/decision-questions.md'], 'No queda una decisión P0 abierta.', 'decision-questions.md');
+requireText(files['docs/product/decision-questions.md'], '| ADR-0016 |', 'decision-questions.md');
+requireText(files['docs/product/decision-questions.md'], '| ADR-0015 y `docs/development/local-environment.md` |', 'decision-questions.md');
 requireText(files['docs/product/reservations-business-rules.md'], 'marcada como `tarifa pendiente`', 'reservations-business-rules.md');
 requireText(files['docs/product/reservations-business-rules.md'], 'No muestra precio, importe, tarifa', 'reservations-business-rules.md');
 requireText(files['docs/product/operations-business-rules.md'], 'posterior al MVP interno', 'operations-business-rules.md');
@@ -64,10 +74,15 @@ requireText(files['docs/product/finance-operating-model.md'], 'Diferido: e-CF re
 requireText(files['docs/product/finance-operating-model.md'], 'La proforma no forma parte del flujo del MVP.', 'finance-operating-model.md');
 requireText(files['docs/product/finance-operating-model.md'], '**No-show:** es facturable por defecto', 'finance-operating-model.md');
 requireText(files['docs/project/github-tracking.md'], 'GitHub Issues: estado operativo diario', 'github-tracking.md');
+requireText(files['docs/project/github-tracking.md'], 'consulta la API de GitHub', 'github-tracking.md');
+requireText(files['docs/decisions/0009-commercial-opportunity-quote-handoff.md'], 'excepción operativa de Reservaciones', 'ADR-0009');
+requireText(files['docs/decisions/0015-local-first-environments-and-production-transition.md'], 'Supabase es una opción futura de PostgreSQL administrado', 'ADR-0015');
+requireText(files['docs/decisions/0016-initial-administration-audit-and-approvals.md'], 'Consulta y Auditoría son capacidades integradas en el Administrador general', 'ADR-0016');
 
 rejectText(files['docs/decisions/0003-tenancy-strategy.md'], 'Estado: Propuesto', 'ADR-0003');
 rejectText(files['tasks/plan.md'], 'La decisión definitiva depende', 'tasks/plan.md');
 rejectText(files['tasks/plan.md'], '### Corte 6: ejecución desde la PWA', 'tasks/plan.md');
+rejectText(files['tasks/plan.md'], '| Dirección/Auditoría |', 'tasks/plan.md');
 rejectText(files['tasks/todo.md'], '## Fase 7 — B2C', 'tasks/todo.md');
 
 console.log('Apollo documentation coherence verified');

@@ -70,4 +70,11 @@ El cierre de un issue funcional exige las verificaciones proporcionales al riesg
 
 ## Reconciliación
 
-La CI valida que todos los IDs de `tasks/todo.md` estén mapeados una sola vez, que todos los milestones del manifiesto sean válidos y que los enlaces remotos pertenezcan a `IngBisono/apollo-erp`. Cualquier cambio manual en GitHub que rompa esta relación debe reconciliarse en el siguiente pull request antes de continuar el desarrollo.
+La CI realiza dos comprobaciones distintas:
+
+1. valida localmente que todos los IDs de `tasks/todo.md` estén mapeados una sola vez, que los milestones del manifiesto sean válidos y que los enlaces pertenezcan a `IngBisono/apollo-erp`;
+2. consulta la API de GitHub con el `GITHUB_TOKEN` efímero del workflow y confirma título, estado y milestone reales de cada issue, además del título de cada milestone publicado.
+
+El token solo recibe lectura de contenido e issues. Una divergencia remota falla el workflow y debe reconciliarse mediante un pull request o una corrección explícita del tracker antes de continuar.
+
+Hasta que el plan de la cuenta permita aplicar la protección efectiva de `main`, el mismo flujo se hace cumplir de forma procedimental: ninguna escritura directa a `main`, ramas cortas, CI verde y revisión del pull request antes de fusionar. APOLLO-010 permanece abierto hasta verificar la regla remota.

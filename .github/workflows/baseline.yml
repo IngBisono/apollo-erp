@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: read
 
 concurrency:
   group: baseline-${{ github.ref }}
@@ -29,5 +30,10 @@ jobs:
         run: node scripts/verify-planning-baseline.mjs
       - name: Verify documentation coherence
         run: node scripts/verify-documentation-coherence.mjs
+      - name: Test GitHub tracker verifier
+        run: node scripts/test-github-tracker-remote.mjs
       - name: Verify GitHub tracker mapping
-        run: node scripts/verify-github-tracker.mjs --require-published
+        run: node scripts/verify-github-tracker.mjs --verify-remote
+        env:
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_TOKEN: ${{ github.token }}

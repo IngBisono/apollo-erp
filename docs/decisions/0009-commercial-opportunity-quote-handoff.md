@@ -18,6 +18,7 @@ Una agencia activa también puede enviar una necesidad suficientemente definida 
 - Solo una versión y opción puede quedar aceptada como base del traspaso.
 - La disponibilidad comercial se registra separadamente como no verificada, indicativa, verificada, retenida hasta una fecha o agotada. Una cotización no retiene capacidad salvo que exista un mecanismo explícito.
 - Si no existe tarifa autorizada o el servicio es especial, Comercial abre una solicitud de factibilidad y no inventa un precio ni confirma disponibilidad.
+- Esta regla comercial no bloquea la excepción operativa de Reservaciones para una solicitud manual urgente: después de una advertencia y confirmación adicional, puede crear la reserva con importe vacío, estado `tarifa pendiente` y factibilidad enlazada. La excepción no autoriza a Comercial a emitir una cotización sin precio aprobado ni inventa un valor.
 - Descuentos, margen, crédito, gratuidad y condiciones fuera de política usan aprobaciones auditables sin modificar directamente la reserva o la contabilidad.
 - La aceptación formal crea un expediente de traspaso. Reservaciones puede aceptarlo o devolverlo con motivos estructurados.
 - Cada reserva solo se crea después de la aceptación de Reservaciones y del cumplimiento de sus datos mínimos, incluido el titular principal obligatorio. La conversión es idempotente, incluso cuando una venta de grupo produce varios traspasos vinculados.
@@ -51,6 +52,7 @@ Una agencia activa también puede enviar una necesidad suficientemente definida 
 - Los reportes deben distinguir cotizado, aceptado, reservado, facturado y cobrado.
 - Las integraciones usan contratos/eventos y proyecciones mínimas; no acceso directo entre tablas de módulos.
 - La interfaz debe hacer visible qué información es indicativa, aprobada, aceptada o convertida.
+- La bandeja de tarifas pendientes debe separar con claridad una reserva confirmada para no retrasar el servicio de un precio todavía no autorizado; el importe finalmente acordado se congela en una nueva revisión auditable de la reserva.
 
 ## Especificación relacionada
 
