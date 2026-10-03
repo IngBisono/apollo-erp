@@ -19,5 +19,5 @@ Scope: reconciliar las cuatro observaciones abiertas del PR 65, demostrar la ver
   EXPECT: Apollo PR 65 blocker resolution verified
   EVIDENCE: automatic-evidence=v1; definition-sha256=d536ba7837abf3905b60012284879e8f9ed9c6c2caf6c1317f7c5b0bcf5ef295; exit=0; EXPECT=matched; output-sha256=4ee695b37f123bc35f1b8ab7da2d8911b01cf569254b5ee1648da9d1f1c7ffac; output-bytes=41; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\javie\Proyectos\Alcega\ERP_Alcega; path=75cec4eb2122/58 entries
 
-- [ ] G4: el PR actualizado queda con CI verde y todas las conversaciones de revisión resueltas
-  EVIDENCE: pending
+- [x] G4: el PR actualizado queda con CI verde y todas las conversaciones de revisión resueltas
+  EVIDENCE: PR #65 actualizado el 2026-10-03; GitHub muestra `All checks have passed` para Baseline (run 37151434903) y las cuatro conversaciones aparecen como `Show resolved`.
