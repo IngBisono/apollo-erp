@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Esta linea base prepara Git, Node, PHP, Composer y GitHub sin iniciar modulos de negocio. AureusERP no se copia todavia dentro de Apollo: el commit aprobado se conserva como upstream inmutable y su importacion se hara en un cambio separado, revisable y con su lock remediado.
+Esta linea base prepara Git, Node, PHP, Composer y GitHub. APOLLO-011 ya materializa AureusERP en `apps/core`, un checkout local ignorado, fijado al commit aprobado y con su lock remediado. La guia vigente para instalar y probar la extension Apollo es [core-foundation.md](core-foundation.md). No se han iniciado modulos de negocio.
 
 ## Versiones fijadas
 
@@ -75,7 +75,7 @@ git apply --check ..\..\patches\aureuserp\070cacc4-composer-security.patch
 git apply ..\..\patches\aureuserp\070cacc4-composer-security.patch
 ```
 
-El resultado observado fue Laravel `13.31.0`, cero avisos de produccion y solamente dos advertencias PSR-4 de `TableViewFactory` heredadas de upstream. La importacion futura de AureusERP debe incorporar este lock minimo mediante un commit independiente y volver a ejecutar toda la suite; no debe copiar el lock vulnerable original ni la actualizacion amplia de 40 paquetes que se descarto.
+El resultado original observado fue Laravel `13.31.0`, cero avisos de produccion y dos advertencias PSR-4 de `TableViewFactory` heredadas de upstream. El instalador de APOLLO-011 incorpora exclusivamente este parche minimo y verifica su diff exacto; no incorpora la actualizacion amplia de 40 paquetes que se descarto. Con dependencias de desarrollo tambien aparecen advertencias PSR-4 de helpers de pruebas upstream; vease la matriz de adopcion para sus limites.
 
 ## Docker y PostgreSQL 16
 

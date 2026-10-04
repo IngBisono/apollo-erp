@@ -1,7 +1,9 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-02
-Estado: decisiones P0 aprobadas; documentación y gates técnicos de preconstrucción en curso; implementación funcional no iniciada
+Última actualización: 2026-10-03
+Estado: desarrollo local autorizado e iniciado; APOLLO-011 incorpora la base ejecutable y la matriz de adopción; módulos turísticos aún no implementados
+
+Primera entrega: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017. El estado diario y la revisión de integración se siguen en el issue #4. Los siguientes cortes son APOLLO-012 y APOLLO-014; no se adelantan los portales, la PWA ni producción. La protección de `main` continúa como pendiente no bloqueante de APOLLO-010.
 
 ## 1. Resultado esperado
 

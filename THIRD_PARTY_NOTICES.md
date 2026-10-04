@@ -1,6 +1,32 @@
 # Third-party notices
 
-La linea base actual de Apollo contiene unicamente documentacion, configuracion de repositorio y verificadores propios. No distribuye todavia codigo de AureusERP, Atomic CRM, Voyant, Odoo, ERPNext, Krayin, Bagisto ni componentes de 21st.dev.
+Apollo incorpora codigo de composicion propio que utiliza AureusERP como dependencia local. `scripts/setup-core.mjs` descarga el repositorio oficial en `apps/core` (ignorado por Git); no se redistribuye su arbol fuente dentro de este repositorio. No se ha incorporado codigo de Atomic CRM, Voyant, Odoo, ERPNext, Krayin, Bagisto ni componentes de 21st.dev.
+
+## AureusERP
+
+- Fuente: https://github.com/aureuserp/aureuserp
+- Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
+- Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
+- Aviso conservado: `apps/core/LICENSE` tras instalar.
+- Modificacion autorizada: exclusivamente `composer.lock`, mediante `patches/aureuserp/070cacc4-composer-security.patch` (CommonMark 2.10.3 y Excel 3.1.70).
+- Procedencia y adopcion: `docs/audits/aureus-adoption.md`; no se copian fragmentos upstream a los modulos propios.
+
+## Dependencias que requieren seguimiento de cumplimiento
+
+El lock de esta entrega contiene 173 dependencias runtime y 47 de desarrollo. Sus fuentes, versiones y licencias declaradas permanecen en `apps/core/composer.lock`; los textos de licencia permanecen en `vendor`. Esta lista no reemplaza el SBOM y la verificacion legal automatizada de APOLLO-015, obligatorios antes de distribucion.
+
+| Dependencia runtime | Version | Licencia declarada |
+| --- | --- | --- |
+| dompdf/dompdf | v3.1.6 | LGPL-2.1 |
+| dompdf/php-font-lib | 1.0.2 | LGPL-2.1-or-later |
+| dompdf/php-svg-lib | 1.0.2 | LGPL-3.0-or-later |
+| ezyang/htmlpurifier | v4.19.0 | LGPL-2.1-or-later |
+| khaled.alshamaa/ar-php | v7.0.0 | LGPL-3.0 |
+| milon/barcode | v13.1 | LGPL-3.0 |
+
+Estas bibliotecas no se modifican en esta entrega. Conservar avisos, fuentes y mecanismos de reemplazo aplicables al empaquetado final; no emitir una certificacion de cumplimiento para una distribucion que aun no existe.
+
+`nette/php-generator`, `nette/schema` y `nette/utils` declaran BSD-3-Clause y GPL como alternativas. Sus archivos `license.md` permiten elegir BSD; Apollo registra la opcion BSD-3-Clause, sin tratar la mera presencia del texto GPL como una dependencia obligatoriamente GPL. APOLLO-015 debe preservar esa distincion y comprobar los avisos de cada paquete.
 
 Las evaluaciones tecnicas de proyectos externos no equivalen a incorporacion o redistribucion. Cuando se incorpore una dependencia o fragmento, este archivo y el SBOM deberan registrar como minimo nombre, version o commit, fuente, licencia SPDX, archivos modificados, avisos conservados y obligaciones de entrega de fuente o reemplazo/re-enlace.
 
