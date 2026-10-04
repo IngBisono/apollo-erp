@@ -42,6 +42,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-012 — Auditar Atomic CRM y frontend desacoplado
 
+- Estado: primera entrega local (2026-10-04), laboratorio React y auditoría selectiva en `docs/audits/atomic-frontend.md`. Listar/crear/editar funcionan contra un simulador HTTP; falta la integración persistente con Apollo. El issue #5 sigue abierto. No confundir este corte con APOLLO-014 completo.
 - Descripción: inventariar componentes MIT reutilizables, adaptar un recurso de prueba al API Apollo y desactivar telemetría.
 - Aceptación: React lista/crea/edita el recurso sin acceder a la base de datos.
 - Verificación: test de contrato, test componente y tráfico de red sin telemetría externa.
