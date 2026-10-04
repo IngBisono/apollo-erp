@@ -6,19 +6,19 @@ Scope: audit Atomic CRM and deliver a Spanish React laboratory against a version
   CHECK: npm run verify
   CWD: apps/backoffice
   EXPECT: Frontend quality verified
-  EVIDENCE: automatic-evidence=v1; definition-sha256=ba16a875d859d52cdfc1991e563bd7f9e1f58c353a41592bb1452956f2c6944b; exit=0; EXPECT=matched; output-sha256=2af33f402db1edb6670538ff411f6c878fcc4fac41f60a541827636839277de2; output-bytes=649; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\javie\Proyectos\Alcega\ERP_Alcega\apps\backoffice; path=c1f60ab74c68/59 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=ba16a875d859d52cdfc1991e563bd7f9e1f58c353a41592bb1452956f2c6944b; exit=0; EXPECT=matched; output-sha256=f22823be6ba01519b7ef6f203e8fcd2693b9fe751853592ad1bce145699c8df5; output-bytes=649; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\javie\Proyectos\Alcega\ERP_Alcega\apps\backoffice; path=c1f60ab74c68/59 entries
 
 - [x] G2: contract, HTTP simulator and component behavior pass positive and negative tests
   CHECK: npm test
   CWD: apps/backoffice
   EXPECT: Tests
-  EVIDENCE: automatic-evidence=v1; definition-sha256=82ca4aa384bf17e156c8bebbff5a5ed99e784d8457a3a442c97c349e6620d491; exit=0; EXPECT=matched; output-sha256=8daaa8ae06d0c875e249a8dcb69f6e4e00f5d95e5bef15cc08c384ac38bdba37; output-bytes=282; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\javie\Proyectos\Alcega\ERP_Alcega\apps\backoffice; path=c1f60ab74c68/59 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=82ca4aa384bf17e156c8bebbff5a5ed99e784d8457a3a442c97c349e6620d491; exit=0; EXPECT=matched; output-sha256=fcf378f2227cac638c1254ec1c9222dd52ecc20c31b7f026f9a7d0f8d960e223; output-bytes=282; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\javie\Proyectos\Alcega\ERP_Alcega\apps\backoffice; path=c1f60ab74c68/59 entries
 
 - [x] G3: built UI supports create/edit, keyboard, responsive layouts and no external traffic in tested flows
   CHECK: npm run test:e2e
   CWD: apps/backoffice
   EXPECT: Frontend browser verified
-  EVIDENCE: automatic-evidence=v1; definition-sha256=608cfc2a14d6b302617ab1b28cbfbc818e40cd48253f20c4cffa30e5d18f6b48; exit=0; EXPECT=matched; output-sha256=2928d21aa912806f2859ae73c2fde911fa0116299f2232c0e28bf477aaacbaa9; output-bytes=1117; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\javie\Proyectos\Alcega\ERP_Alcega\apps\backoffice; path=c1f60ab74c68/59 entries
+  EVIDENCE: automatic-evidence=v1; definition-sha256=608cfc2a14d6b302617ab1b28cbfbc818e40cd48253f20c4cffa30e5d18f6b48; exit=0; EXPECT=matched; output-sha256=1e6eb78052bad7d7462a0c10d7b0bc2d6163869f46c6ed020dc1875e0e8b6299; output-bytes=1237; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\javie\Proyectos\Alcega\ERP_Alcega\apps\backoffice; path=c1f60ab74c68/59 entries
 
 - [x] G4: locked dependencies have no known audit findings
   CHECK: npm audit

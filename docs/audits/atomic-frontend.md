@@ -74,6 +74,12 @@ legal/automatizada integral de todos los módulos permanece en APOLLO-015.
   incluye un control positivo contra una URL sintética de telemetría.
 - Capturas y axe en 320, 768, 1024 y 1440 px, tanto listado como formulario.
   Evidencia reproducible en `apps/backoffice/test-results/` (no versionada).
+- CI Linux detectó desbordamiento de tabla a 320 px por diferencias de fuentes.
+  Con el formulario abierto los botones de fila están deshabilitados: se añadió
+  un contenedor de desplazamiento nombrado y enfocable. Una regresión fuerza
+  ancho de tabla de 600 px y comprueba desplazamiento con flecha derecha y axe,
+  independientemente de la fuente instalada. No se deshabilitó la regla de axe;
+  la excepción puntual de lint documenta este uso necesario de `tabIndex`.
 - No se ha probado con NVDA ni se certifica WCAG 2.2 AA completa. La prueba
   automatizada y el recorrido con teclado son evidencia parcial de accesibilidad.
 

@@ -73,6 +73,25 @@ for (const width of [320, 768, 1024, 1440]) {
   });
 }
 
+test("overflowing table remains keyboard-scrollable while row actions are disabled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.goto("/");
+  await expect(page.getByText("Zona Este · ejemplo", { exact: true })).toBeVisible();
+  // Force overflow independently of system fonts (the original CI-only failure).
+  await page.addStyleTag({ content: "table { min-width: 600px; }" });
+  await page.getByRole("button", { name: "Nueva zona" }).click();
+  const region = page.getByRole("region", { name: "Tabla de zonas desplazable" });
+  await region.focus();
+  await expect(region).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  expect(
+    (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations,
+  ).toEqual([]);
+});
+
 test("HTTP simulator rejects foreign origins, missing lab header and invalid writes", async ({
   request,
 }) => {

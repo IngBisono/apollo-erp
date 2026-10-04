@@ -102,7 +102,8 @@ export function ZoneWorkspace({ api }: { api: ZonesApi }) {
           ) : result?.data.length === 0 ? (
             <p className="list-state">No hay zonas en esta página.</p>
           ) : (
-            <div className="table-scroll">
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: A horizontal scroll region needs its own keyboard stop when row controls are disabled.
+            <section className="table-scroll" tabIndex={0} aria-label="Tabla de zonas desplazable">
               <table>
                 <caption className="sr-only">Zonas sintéticas, códigos y acciones</caption>
                 <thead>
@@ -132,7 +133,7 @@ export function ZoneWorkspace({ api }: { api: ZonesApi }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </section>
           )}
           <div className="pagination">
             <span>
