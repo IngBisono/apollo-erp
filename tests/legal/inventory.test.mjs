@@ -71,3 +71,56 @@ test('copyleft fingerprints and modified sources must agree with the reviewed fi
       changeNotice: 'Fixture modification only' }).findings.length, 1);
   } finally { rmSync(root, { recursive: true }); }
 });
+
+test('MPL distribution fingerprints detect installed modifications and missing evidence', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'apollo-mpl-test-'));
+  try {
+    const directory = resolve(root, 'apps/ui/node_modules/library');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(resolve(directory, 'index.js'), '/* original fixture */');
+    const text = 'Synthetic notice, not an actual license grant.';
+    writeFileSync(resolve(root, 'notice.txt'), text);
+    const notice = { file: 'notice.txt', origin: 'fixture', sha256: sha256(text) };
+    const sourceUrl = `https://codeload.github.com/example/library/tar.gz/${'a'.repeat(40)}`;
+    const item = { id: 'npm:fixture@1', declaredLicense: 'MPL-2.0',
+      locations: ['apps/ui/package-lock.json#node_modules/library'] };
+    const record = { id: item.id, declaredLicense: item.declaredLicense, notices: [notice], sourceNotices: [notice],
+      sourceUrl, sourceSha256: 'b'.repeat(64), distributionTreeSha256: sourceTreeHash(directory) };
+    const review = { id: item.id, license: item.declaredLicense, sourceUrl, sourceSha256: record.sourceSha256,
+      linkage: 'separate replaceable file', reason: 'fixture review', modification: 'unmodified' };
+    const verify = receipt => buildInventory([item], { records: [receipt] },
+      { reviews: [review], exceptions: [], metadataResolutions: [] }, root);
+    assert.equal(verify(record).findings.length, 0);
+    assert.equal(verify({ ...record, distributionTreeSha256: undefined }).findings.length, 1);
+    writeFileSync(resolve(directory, 'index.js'), '/* modified fixture */');
+    assert.equal(verify(record).findings.length, 1);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
+test('LGPL-3 requires retained GPL-3 supplemental text with a valid digest', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'apollo-lgpl3-test-'));
+  try {
+    const directory = resolve(root, 'vendor/library');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(resolve(directory, 'library.php'), '<?php /* original fixture */');
+    const text = 'Synthetic fixture notice, not an actual license grant.';
+    writeFileSync(resolve(root, 'notice.txt'), text);
+    const supplement = 'GNU GENERAL PUBLIC LICENSE\nVersion 3';
+    writeFileSync(resolve(root, 'supplement.txt'), supplement);
+    const notice = { file: 'notice.txt', origin: 'fixture', sha256: sha256(text) };
+    const sourceUrl = `https://codeload.github.com/example/library/tar.gz/${'a'.repeat(40)}`;
+    const item = { id: 'composer:fixture@1', declaredLicense: 'LGPL-3.0-only', directory, locations: [] };
+    const record = { id: item.id, declaredLicense: item.declaredLicense, notices: [notice], sourceNotices: [notice],
+      sourceUrl, sourceSha256: 'b'.repeat(64), installedTreeSha256: sourceTreeHash(directory) };
+    const review = { id: item.id, license: item.declaredLicense, sourceUrl, sourceSha256: record.sourceSha256,
+      linkage: 'replaceable PHP', reason: 'fixture review', modification: 'unmodified' };
+    const verify = gpl3Supplement => buildInventory([item], { records: [record] },
+      { reviews: [review], exceptions: [], metadataResolutions: [], gpl3Supplement }, root);
+    const file = { path: 'supplement.txt', sha256: sha256(supplement) };
+    assert.equal(verify(file).findings.length, 0);
+    assert.equal(verify(undefined).findings.length, 1);
+    assert.equal(verify({ ...file, sha256: '0'.repeat(64) }).findings.length, 1);
+    writeFileSync(resolve(root, file.path), text);
+    assert.equal(verify({ ...file, sha256: sha256(text) }).findings.length, 1);
+  } finally { rmSync(root, { recursive: true }); }
+});
