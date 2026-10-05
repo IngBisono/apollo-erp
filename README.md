@@ -4,7 +4,7 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 ## Estado actual
 
-El desarrollo está iniciado por autorización del propietario. APOLLO-011/012/014 están integrados y verificados en `main`: base Aureus fijada con extensión externa y laboratorio React → API PHP → PostgreSQL + outbox transaccional. M0 sigue abierto: falta protección efectiva de `main` y resolver un aviso legal ausente en el inventario del borrador [#69](https://github.com/IngBisono/apollo-erp/pull/69). Los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
+El desarrollo está iniciado por autorización del propietario. APOLLO-011/012/014 están integrados y verificados en `main`: base Aureus fijada con extensión externa y laboratorio React → API PHP → PostgreSQL + outbox transaccional. M0 sigue abierto: falta protección efectiva de `main` e integrar el inventario legal ya validado localmente del borrador [#69](https://github.com/IngBisono/apollo-erp/pull/69), tras la exclusión móvil aprobada en ADR-0018. Los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
 
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
@@ -40,7 +40,7 @@ node scripts/verify-core.mjs quality
 node scripts/verify-core.mjs integration
 ```
 
-El instalador descarga el commit aprobado en `apps/core` (ignorado por Git), aplica únicamente el parche de lock autorizado y no crea una base de negocio ni un administrador. El comando de integración crea y elimina su propia base PostgreSQL; nunca acepta una base de datos externa. No hay aún un servidor web Apollo para uso operativo. Véanse las precauciones y verificaciones completas en la guía técnica.
+El instalador descarga el commit aprobado en `apps/core` (ignorado por Git), aplica la composición exacta autorizada —incluidas las correcciones de seguridad y la exclusión móvil de ADR-0018— y no crea una base de negocio ni un administrador. El comando de integración crea y elimina su propia base PostgreSQL; nunca acepta una base de datos externa. No hay aún un servidor web Apollo para uso operativo. Véanse las precauciones y verificaciones completas en la guía técnica.
 
 ## Seguimiento del trabajo
 

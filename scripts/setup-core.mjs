@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { assertCheckout, assertSecurityPatch, composer, core, patch, php, pin, root, run, upstream } from './core/runtime.mjs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { assertCheckout, assertCoreComposition, composer, core, patch, php, pin, root, run, upstream } from './core/runtime.mjs';
 
 // Never reset an existing checkout: uncommitted upstream work belongs to its author.
 if (!existsSync(core)) {
@@ -17,8 +17,12 @@ if (!changes) {
 } else {
   run('git', ['apply', '--reverse', '--check', patch]);
 }
-assertSecurityPatch();
+assertCoreComposition();
 // Scripts are deliberately explicit; never execute install/update lifecycle hooks blindly.
 composer(['install', '--no-scripts', '--no-interaction', '--prefer-dist'], { stdio: 'inherit' });
+// These generated caches may still reference providers removed by the approved composition.
+for (const cache of ['packages.php', 'services.php']) {
+  rmSync(resolve(core, 'bootstrap/cache', cache), { force: true });
+}
 run(php, ['artisan', 'package:discover', '--quiet'], { stdio: 'inherit' });
 console.log('Apollo core setup complete');

@@ -7,7 +7,7 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const core = resolve(root, 'apps/core');
 export const pin = '070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9';
 export const upstream = 'https://github.com/aureuserp/aureuserp.git';
-export const patch = resolve(root, 'patches/aureuserp/070cacc4-composer-security.patch');
+export const patch = resolve(root, 'patches/aureuserp/070cacc4-apollo-composition.patch');
 export const php = process.env.APOLLO_PHP || 'php';
 
 export function run(command, args, options = {}) {
@@ -32,7 +32,8 @@ export function assertCheckout(directory = core) {
   }
   const changes = run('git', ['diff', '--name-only', 'HEAD'], { cwd: directory })
     .split(/\r?\n/).filter(Boolean);
-  if (changes.some(path => path !== 'composer.lock')) {
+  const approvedFiles = new Set(['bootstrap/providers.php', 'composer.json', 'composer.lock']);
+  if (changes.some(path => !approvedFiles.has(path))) {
     throw new Error('Upstream core contains unapproved changes');
   }
   if (run('git', ['ls-files', '--others', '--exclude-standard'], { cwd: directory })) {
@@ -41,12 +42,12 @@ export function assertCheckout(directory = core) {
 }
 
 export function assertApprovedDiff(actual, expected) {
-  const normalize = value => value.replace(/\r\n/g, '\n').replace(/^index [^\n]+\n/m, '').trim();
+  const normalize = value => value.replace(/\r\n/g, '\n').replace(/^index [^\n]+\n/gm, '').trim();
   if (normalize(actual) !== normalize(expected)) {
-    throw new Error('Only the exact approved lock patch is permitted');
+    throw new Error('Only the exact approved core composition patch is permitted');
   }
 }
 
-export function assertSecurityPatch() {
-  assertApprovedDiff(run('git', ['diff', 'HEAD', '--', 'composer.lock']), readFileSync(patch, 'utf8'));
+export function assertCoreComposition() {
+  assertApprovedDiff(run('git', ['diff', 'HEAD']), readFileSync(patch, 'utf8'));
 }

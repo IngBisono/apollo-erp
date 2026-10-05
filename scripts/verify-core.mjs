@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitForPostgres } from './core/postgres.mjs';
-import { assertCheckout, assertSecurityPatch, composer, core, patch, php, root, run } from './core/runtime.mjs';
+import { assertCheckout, assertCoreComposition, composer, core, patch, php, root, run } from './core/runtime.mjs';
 
 const mode = process.argv[2];
 assertCheckout();
@@ -16,7 +16,7 @@ function phpFiles(directory) {
 }
 
 if (mode === 'integrity') {
-  assertSecurityPatch();
+  assertCoreComposition();
   run('git', ['apply', '--reverse', '--check', patch]);
   const lock = JSON.parse(readFileSync(resolve(core, 'composer.lock'), 'utf8'));
   const installed = JSON.parse(readFileSync(resolve(core, 'vendor/composer/installed.json'), 'utf8'));

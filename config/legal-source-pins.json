@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "noticeSources": {
+    "npm:saxes@6.0.0": { "repository": "lddubeau/saxes", "commit": "00995588adf4ac35923c92a3df791b3457f79279" }
+  },
+  "filamentNotice": { "repository": "filamentphp/filament", "commit": "2a8d99a775f837e3ba05b47deb1daa053da1a346", "version": "v5.8.1" },
+  "npm:axe-core@4.13.0": { "repository": "dequelabs/axe-core", "commit": "1cc54b900413660610180d631feb73c9e74f4dc9" },
+  "npm:lightningcss@1.30.1": { "repository": "parcel-bundler/lightningcss", "commit": "f2dc67c4d3fe92f26693c02366db1e60cae0db27" },
+  "npm:lightningcss@1.32.0": { "repository": "parcel-bundler/lightningcss", "commit": "7f8a861bdee476fe90c89a8badeb3fd33a99c51a" },
+  "npm:lightningcss@1.33.0": { "repository": "parcel-bundler/lightningcss", "commit": "c6a0c3cebf3395635e61075d2c81a96a710d4910" },
+  "npm:@axe-core/playwright@4.13.0": { "repository": "dequelabs/axe-core-npm", "commit": "70dca949a4e55e2fb83e4e6896fbbf788c56b6fd" }
+}

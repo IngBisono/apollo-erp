@@ -1,6 +1,6 @@
 # Matriz de adopción de AureusERP — APOLLO-011
 
-Fecha: 2026-10-03. Revisión: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9` + `patches/aureuserp/070cacc4-composer-security.patch`.
+Fecha: 2026-10-03; composición actualizada el 2026-10-05. Revisión: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9` + `patches/aureuserp/070cacc4-apollo-composition.patch`.
 
 ## Dictamen
 
@@ -10,9 +10,9 @@ Fecha: 2026-10-03. Revisión: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9` + `patc
 
 | Criterio | Resultado | Evidencia y límite |
 | --- | --- | --- |
-| Instalación y lock | PASS | `setup-core.mjs` instala 173 paquetes runtime y 47 de desarrollo; solo cambia el lock autorizado, sin hooks de actualización automática. |
+| Instalación y lock | PASS | `setup-core.mjs` instala 161 paquetes runtime y 47 de desarrollo; aplica el diff exacto autorizado, sin resolver versiones ni ejecutar hooks de actualización automática. |
 | Integridad | PASS | `verify-core.mjs integrity`: HEAD exacto, único diff aprobado, versiones instaladas coincidentes. Pruebas negativas rechazan otra revisión y parche alterado. |
-| Extensión externa | PASS | `apps/apollo/bootstrap.php` registra el provider propio; `apollo:about` devuelve identidad/locale/zonas sin credenciales. No se edita el núcleo. |
+| Extensión externa | PASS con excepción acotada | `apps/apollo/bootstrap.php` registra el provider propio; `apollo:about` devuelve identidad/locale/zonas sin credenciales. ADR-0018 autoriza únicamente la exclusión de la composición NativePHP/Barcode además de las correcciones del lock. |
 | Calidad del módulo propio | PASS | Sintaxis PHP, Pint y PHPStan nivel 5; no afirma que todo upstream supere ese análisis. |
 | PostgreSQL | PASS | Migraciones e instalación upstream dentro de PostgreSQL 16 desechable; tablas de usuarios, empresas, contactos y asientos verificadas desde Apollo. |
 | Permisos base | PASS limitado | `partners/tests/Feature/API/V1/PartnerTest.php`: autenticación, denegación sin permiso y uso autorizado. Falta la matriz de roles y acciones específica de Apollo (APOLLO-020). |
@@ -47,7 +47,7 @@ Los 28 manifiestos de `plugins/webkul/*/composer.json` se agrupan aquí; “reut
 | `chatter`, `fields` | Soporte, no garantía crítica | Registros/extensiones de schema y actividad; auditoría crítica propia transaccional y contratos de campos. No dar acceso a notas internas desde DTOs/vouchers. |
 | `table-views`, `full-calendar`, `analytics` | Referencia/reutilización condicionada | Evaluar UI/API en APOLLO-012; no acoplar React a Livewire ni al esquema SQL. |
 | `employees` | Referencias internas, adopción posterior | No crear empleados paralelos al núcleo; futura relación con representantes/choferes vía adapter. Sin nómina en MVP. |
-| `inventories`, `manufacturing`, `maintenance`, `barcode` | No habilitar por defecto en MVP | No aportan la primera capacidad turística; instalar dependencias solo cuando un módulo adoptado lo requiera. |
+| `inventories`, `manufacturing`, `maintenance`, `barcode` | No habilitar por defecto en MVP | No aportan la primera capacidad turística. Barcode queda sin provider y sin dependencias NativePHP; reactivarlo exige una nueva revisión. |
 | `projects`, `timesheets`, `time-off`, `recruitments` | Diferidos | Evitar complejidad de proyectos/RR. HH. ajena al alcance inicial. |
 | `website`, `blogs` | No adoptar en MVP | Portales/PWA/B2C quedan para fases posteriores; no habilitar un segundo frontend público del núcleo. |
 

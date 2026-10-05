@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "scope": "Local M0 development only; no commercial distribution certification.",
+  "gpl3Supplement": {
+    "path": "docs/licensing/texts/ae233d50413c1edc34785fffbb3058646aad3aebb5c16e4b5d7f478b3d41a49f.txt",
+    "sha256": "ae233d50413c1edc34785fffbb3058646aad3aebb5c16e4b5d7f478b3d41a49f"
+  },
+  "reviews": [
+    {
+      "ids": [
+        "composer:dompdf/dompdf@v3.1.6"
+      ],
+      "license": "LGPL-2.1-only",
+      "modification": "unmodified",
+      "reason": "Approved LGPL policy: separate unmodified PHP library, retained sources and notices; distribution review still required.",
+      "sourceUrl": "https://codeload.github.com/dompdf/dompdf/tar.gz/6d4b4eb8500f7a786da8868ba463a71b725a4005",
+      "sourceSha256": "916b29b390812f1ae13d73918273d652cc7ec2c08889cf2e735f4deaeb88546d",
+      "linkage": "Composer autoload; separately installed, replaceable PHP source. No static proprietary embedding."
+    },
+    {
+      "ids": [
+        "composer:dompdf/php-font-lib@1.0.2"
+      ],
+      "license": "LGPL-2.1-or-later",
+      "modification": "unmodified",
+      "reason": "Approved LGPL policy: separate unmodified PHP library, retained sources and notices; distribution review still required.",
+      "sourceUrl": "https://codeload.github.com/dompdf/php-font-lib/tar.gz/a6e9a688a2a80016ac080b97be73d3e10c444c9a",
+      "sourceSha256": "c47b6b9bac3ca466ae8c04dda4ab5ed34e24ce391f57c212f5684c89fbd557cf",
+      "linkage": "Composer autoload; separately installed, replaceable PHP source. No static proprietary embedding."
+    },
+    {
+      "ids": [
+        "composer:dompdf/php-svg-lib@1.0.2"
+      ],
+      "license": "LGPL-3.0-or-later",
+      "modification": "unmodified",
+      "reason": "Approved LGPL policy: separate unmodified PHP library, retained sources and notices; distribution review still required.",
+      "sourceUrl": "https://codeload.github.com/dompdf/php-svg-lib/tar.gz/8259ffb930817e72b1ff1caef5d226501f3dfeb1",
+      "sourceSha256": "b85de4b5c6a45ba0c5b9654f0f4d8a41a8571eb7909c5c4e0ba804d18dbd6034",
+      "linkage": "Composer autoload; separately installed, replaceable PHP source. No static proprietary embedding."
+    },
+    {
+      "ids": [
+        "composer:ezyang/htmlpurifier@v4.19.0"
+      ],
+      "license": "LGPL-2.1-or-later",
+      "modification": "unmodified",
+      "reason": "Approved LGPL policy: separate unmodified PHP library, retained sources and notices; distribution review still required.",
+      "sourceUrl": "https://codeload.github.com/ezyang/htmlpurifier/tar.gz/b287d2a16aceffbf6e0295559b39662612b77fcf",
+      "sourceSha256": "4cc75a1d54c48bbc9d1e8e0bd80b3a29e5a914bbe2818be3db4388197f565ac5",
+      "linkage": "Composer autoload; separately installed, replaceable PHP source. No static proprietary embedding."
+    },
+    {
+      "ids": [
+        "composer:khaled.alshamaa/ar-php@v7.0.0"
+      ],
+      "license": "LGPL-3.0-only",
+      "modification": "unmodified",
+      "reason": "Approved LGPL policy: separate unmodified PHP library, retained sources and notices; distribution review still required.",
+      "sourceUrl": "https://codeload.github.com/khaled-alshamaa/ar-php/tar.gz/1e2d3fa335ce57ff261920228dd6e73fe7e49e19",
+      "sourceSha256": "2644f7a2570c3655e7b7e18500593d12de294574d9d96a0932fd4ed1f852c94b",
+      "linkage": "Composer autoload; separately installed, replaceable PHP source. No static proprietary embedding."
+    },
+    {
+      "ids": [
+        "composer:milon/barcode@v13.1"
+      ],
+      "license": "LGPL-3.0-only",
+      "modification": "unmodified",
+      "reason": "Approved LGPL policy: separate unmodified PHP library, retained sources and notices; distribution review still required.",
+      "sourceUrl": "https://codeload.github.com/milon/barcode/tar.gz/ce84b0ba0d9c0f19f1ef058cd39187bd9468dfc8",
+      "sourceSha256": "a3a1716e7b272fc6f9e9bf78f6e91c7caa1ffd871e678c77b0fb608efead9e62",
+      "linkage": "Composer autoload; separately installed, replaceable PHP source. No static proprietary embedding."
+    },
+    {
+      "ids": [
+        "npm:@axe-core/playwright@4.13.0"
+      ],
+      "license": "MPL-2.0",
+      "modification": "unmodified",
+      "reason": "QA/build-only MPL tool, not bundled into the application; retained exact corresponding source and notices.",
+      "sourceUrl": "https://codeload.github.com/dequelabs/axe-core-npm/tar.gz/70dca949a4e55e2fb83e4e6896fbbf788c56b6fd",
+      "sourceSha256": "48dba41038b8bb5796ed725d847e72a72d05cadf2b35bd766971157a647301c6",
+      "linkage": "Separate npm tooling package or optional native binary; replacement via pinned package manager."
+    },
+    {
+      "ids": [
+        "npm:axe-core@4.13.0"
+      ],
+      "license": "MPL-2.0",
+      "modification": "unmodified",
+      "reason": "QA/build-only MPL tool, not bundled into the application; retained exact corresponding source and notices.",
+      "sourceUrl": "https://codeload.github.com/dequelabs/axe-core/tar.gz/1cc54b900413660610180d631feb73c9e74f4dc9",
+      "sourceSha256": "36de293a8f70799cc6cd618b57b4944a6723c9390d98587948b3c2a653c23610",
+      "linkage": "Separate npm tooling package or optional native binary; replacement via pinned package manager."
+    },
+    {
+      "ids": [
+        "npm:lightningcss-android-arm64@1.32.0",
+        "npm:lightningcss-darwin-arm64@1.32.0",
+        "npm:lightningcss-darwin-x64@1.32.0",
+        "npm:lightningcss-freebsd-x64@1.32.0",
+        "npm:lightningcss-linux-arm-gnueabihf@1.32.0",
+        "npm:lightningcss-linux-arm64-gnu@1.32.0",
+        "npm:lightningcss-linux-arm64-musl@1.32.0",
+        "npm:lightningcss-linux-x64-gnu@1.32.0",
+        "npm:lightningcss-linux-x64-musl@1.32.0",
+        "npm:lightningcss-win32-arm64-msvc@1.32.0",
+        "npm:lightningcss-win32-x64-msvc@1.32.0",
+        "npm:lightningcss@1.32.0"
+      ],
+      "license": "MPL-2.0",
+      "modification": "unmodified",
+      "reason": "QA/build-only MPL tool, not bundled into the application; retained exact corresponding source and notices.",
+      "sourceUrl": "https://codeload.github.com/parcel-bundler/lightningcss/tar.gz/7f8a861bdee476fe90c89a8badeb3fd33a99c51a",
+      "sourceSha256": "b9451f8a7bb1a9cf0cd905af3a23db2e963a6c3171a9272633e5fd03f2842198",
+      "linkage": "Separate npm tooling package or optional native binary; replacement via pinned package manager."
+    },
+    {
+      "ids": [
+        "npm:lightningcss-android-arm64@1.33.0",
+        "npm:lightningcss-darwin-arm64@1.33.0",
+        "npm:lightningcss-darwin-x64@1.33.0",
+        "npm:lightningcss-freebsd-x64@1.33.0",
+        "npm:lightningcss-linux-arm-gnueabihf@1.33.0",
+        "npm:lightningcss-linux-arm64-gnu@1.33.0",
+        "npm:lightningcss-linux-arm64-musl@1.33.0",
+        "npm:lightningcss-linux-x64-gnu@1.33.0",
+        "npm:lightningcss-linux-x64-musl@1.33.0",
+        "npm:lightningcss-win32-arm64-msvc@1.33.0",
+        "npm:lightningcss-win32-x64-msvc@1.33.0",
+        "npm:lightningcss@1.33.0"
+      ],
+      "license": "MPL-2.0",
+      "modification": "unmodified",
+      "reason": "QA/build-only MPL tool, not bundled into the application; retained exact corresponding source and notices.",
+      "sourceUrl": "https://codeload.github.com/parcel-bundler/lightningcss/tar.gz/c6a0c3cebf3395635e61075d2c81a96a710d4910",
+      "sourceSha256": "93f6bb29ce3de695da1ce585068caa6693ef59fc0027bce6648c9f62393a49b8",
+      "linkage": "Separate npm tooling package or optional native binary; replacement via pinned package manager."
+    },
+    {
+      "ids": [
+        "npm:lightningcss-darwin-arm64@1.30.1",
+        "npm:lightningcss-darwin-x64@1.30.1",
+        "npm:lightningcss-freebsd-x64@1.30.1",
+        "npm:lightningcss-linux-arm-gnueabihf@1.30.1",
+        "npm:lightningcss-linux-arm64-gnu@1.30.1",
+        "npm:lightningcss-linux-arm64-musl@1.30.1",
+        "npm:lightningcss-linux-x64-gnu@1.30.1",
+        "npm:lightningcss-linux-x64-musl@1.30.1",
+        "npm:lightningcss-win32-arm64-msvc@1.30.1",
+        "npm:lightningcss-win32-x64-msvc@1.30.1",
+        "npm:lightningcss@1.30.1"
+      ],
+      "license": "MPL-2.0",
+      "modification": "unmodified",
+      "reason": "QA/build-only MPL tool, not bundled into the application; retained exact corresponding source and notices.",
+      "sourceUrl": "https://codeload.github.com/parcel-bundler/lightningcss/tar.gz/f2dc67c4d3fe92f26693c02366db1e60cae0db27",
+      "sourceSha256": "37a53fcb75c81bec4da59f5639609523584085291e52877cd5ea77b4ea33424a",
+      "linkage": "Separate npm tooling package or optional native binary; replacement via pinned package manager."
+    }
+  ],
+  "exceptions": [
+    {
+      "id": "npm:@csstools/color-helpers@6.1.2",
+      "scope": "tooling",
+      "license": "MIT-0",
+      "reason": "Permissive test-tool dependency; retain the provided notice despite no attribution condition."
+    },
+    {
+      "id": "npm:@csstools/css-syntax-patches-for-csstree@1.1.15",
+      "scope": "tooling",
+      "license": "MIT-0",
+      "reason": "Permissive test-tool dependency; retain the provided notice despite no attribution condition."
+    },
+    {
+      "id": "npm:tslib@2.8.1",
+      "scope": "tooling",
+      "license": "0BSD",
+      "reason": "Permissive build helper in the dormant Aureus npm graph; retain its upstream notices."
+    },
+    {
+      "id": "npm:caniuse-lite@1.0.30001737",
+      "scope": "tooling",
+      "license": "CC-BY-4.0",
+      "reason": "Browser compatibility data used during build. Retain authors, license link and notices; reassess any data redistribution."
+    },
+    {
+      "id": "npm:chownr@3.0.0",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Permissive tooling license: retain copyright, terms and notices."
+    },
+    {
+      "id": "npm:lru-cache@11.5.3",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Permissive tooling license: retain copyright, terms and notices."
+    },
+    {
+      "id": "npm:yallist@5.0.0",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Permissive tooling license: retain copyright, terms and notices."
+    },
+    {
+      "id": "npm:mdn-data@2.27.1",
+      "scope": "tooling",
+      "license": "CC0-1.0",
+      "reason": "Public-domain dedication/fallback for CSS build data. Retain full text; no trademark or patent clearance inferred."
+    }
+  ],
+  "metadataResolutions": [
+    {
+      "id": "npm:tailwindcss@4.1.12",
+      "integrity": "sha512-DzFtxOi+7NsFf7DBtI3BJsynR+0Yp6etH+nRPTbpWnS2pZBaSksv/JGctNwSWzbFjp0vxSqknaUylseZqMDGrA==",
+      "license": "MIT",
+      "reason": "Immutable core lock omits license field; the SRI-verified exact npm artifact declares MIT and contains its notice."
+    }
+  ]
+}

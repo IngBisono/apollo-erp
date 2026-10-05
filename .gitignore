@@ -28,6 +28,7 @@ storage/framework/views/*
 *.tmp
 
 # Local tools and evidence
+.apollo/
 .unlazy/
 .unlazy-hook-state.json
 .claude/settings.local.json
