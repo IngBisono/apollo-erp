@@ -34,7 +34,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-011 — Auditar AureusERP
 
-- Estado: entrega de desarrollo en revisión en el issue #4. Base reproducible, extensión Apollo, pruebas PostgreSQL, matriz de módulos/permisos/extensión y ADR-0017 incorporados. La matriz de evidencia está en `docs/audits/aureus-adoption.md`; el cierre del issue requiere la integración revisada del PR, no solo pruebas locales.
+- Estado: completada el 2026-10-05; PR #66 integrado y verificación completa de `main` tras la corrección de readiness #70. Matriz en `docs/audits/aureus-adoption.md`, ADR-0017 y evidencia de cierre en issue #4. No certifica aislamiento turístico, producción ni cumplimiento fiscal.
 - Descripción: fijar commit y evaluar instalación, plugins, permisos, multiempresa, contabilidad, PostgreSQL y pruebas.
 - Aceptación: matriz pass/fail con evidencia y lista concreta de extension points.
 - Verificación: instancia desechable, pruebas de humo y ADR de ratificación/cambio.
@@ -42,7 +42,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-012 — Auditar Atomic CRM y frontend desacoplado
 
-- Estado: laboratorio React y auditoría selectiva entregados el 2026-10-04. APOLLO-014 añade el recorrido persistente el 2026-10-05; véase `docs/development/persistent-laboratory.md`. El issue #5 sigue abierto hasta la integración revisada de sus PR.
+- Estado: completada el 2026-10-05; PR #67 integrado, incluidos los ajustes #68, con tipos/build/componentes y recorrido HTTP/navegador verificados en `main`. Véanse `docs/audits/atomic-frontend.md`, `docs/development/persistent-laboratory.md` e issue #5. Es un laboratorio sintético, no el catálogo turístico.
 - Descripción: inventariar componentes MIT reutilizables, adaptar un recurso de prueba al API Apollo y desactivar telemetría.
 - Aceptación: React lista/crea/edita el recurso sin acceder a la base de datos.
 - Verificación: test de contrato, test componente y tráfico de red sin telemetría externa.
@@ -58,7 +58,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-014 — Probar límites de arquitectura
 
-- Estado: implementación técnica del 2026-10-05 en revisión y verificación: React → contrato OpenAPI → caso de uso independiente → PostgreSQL → outbox transaccional. Sin módulos de negocio. El issue #7 sigue abierto hasta integración revisada; ejecución y límites en `docs/development/persistent-laboratory.md`.
+- Estado: completada el 2026-10-05 e integrada mediante PR #67/#68; arquitectura, contrato, PostgreSQL, outbox y navegador verificados en `main`. Sin módulos de negocio. Evidencia en issue #7; ejecución y límites en `docs/development/persistent-laboratory.md`.
 - Descripción: crear un vertical técnico mínimo React → OpenAPI → caso de uso → repositorio → evento/outbox.
 - Aceptación: se puede sustituir el frontend sin modificar el caso de uso y sustituir la persistencia con test doble.
 - Verificación: pruebas de contrato, integración y arquitectura.
@@ -66,6 +66,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-015 — Inventario legal y SBOM inicial
 
+- Estado: en curso, borrador PR #69. Inventario de 589 componentes y fuentes/avisos verificables; permanece bloqueado por ausencia del aviso completo aplicable de `aureuserp/nativephp-remote@v0.1.0`. CI legal rechaza el hallazgo; no fusionar ni distribuir hasta resolverlo. Véase issue #8.
 - Descripción: registrar licencias directas/transitivas, procedencia y obligaciones.
 - Aceptación: SBOM y ledger permiten MIT/Apache/BSD/ISC y LGPL/MPL controladas; detectan GPL/AGPL/SSPL/BSL/licencia ausente y fallan CI según política.
 - Verificación: dependencia bloqueada de prueba, clasificación LGPL/MPL y avisos/fuente requeridos conservados.

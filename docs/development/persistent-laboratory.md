@@ -64,4 +64,8 @@ conserva las pruebas contra el simulador.
   migraciones de producción, ni un libro contable ni un catálogo canónico adicional.
 - No se incorporaron dependencias ni componentes de terceros nuevos.
 
-APOLLO-014 y APOLLO-012 permanecen abiertos hasta revisión e integración de sus PR.
+APOLLO-014 y APOLLO-012 están integrados mediante PR #67/#68 y cerrados el 2026-10-05.
+El run Core foundation [37348451968](https://github.com/IngBisono/apollo-erp/actions/runs/37348451968)
+verifica el recorrido completo sobre `main` `56a41191e0af83a715e16d185a553333a1913d64`,
+incluida la espera TCP corregida en #70. El cierre técnico no cierra M0 ni las
+capacidades de identidad, aislamiento y negocio que siguen pendientes.
