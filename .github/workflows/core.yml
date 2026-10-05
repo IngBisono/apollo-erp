@@ -34,8 +34,8 @@ jobs:
         run: node scripts/setup-core.mjs
       - name: Check upstream integrity
         run: node scripts/verify-core.mjs integrity
-      - name: Test checkout safety
-        run: node --test tests/core/setup.test.mjs
+      - name: Test checkout safety and PostgreSQL readiness
+        run: node --test tests/core/*.test.mjs
       - name: PHP syntax, format, static analysis and Apollo bootstrap
         run: node scripts/verify-core.mjs quality
       - name: Audit locked dependencies
