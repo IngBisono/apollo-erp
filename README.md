@@ -13,6 +13,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Plan maestro](tasks/plan.md)
 - [Checklist ejecutable](tasks/todo.md)
 - [Gobierno y seguimiento en GitHub](docs/project/github-tracking.md)
+- [Estado verificado y bloqueos de M0](docs/project/m0-verification-2026-10-05.md)
 - [Correspondencia de tareas e issues](tasks/github-tracker.json)
 - [Preguntas de dirección del producto](docs/product/decision-questions.md)
 - [Modelo operativo de Comercial/Ventas y CRM turístico](docs/product/commercial-crm-operating-model.md)
