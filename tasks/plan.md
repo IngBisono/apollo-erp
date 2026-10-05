@@ -1,11 +1,11 @@
 # Plan maestro de Apollo
 
 Última actualización: 2026-10-05
-Estado: desarrollo local autorizado; APOLLO-011/012/014 integrados y verificados; APOLLO-015 está validado localmente y pendiente de CI/integración; M0 sigue abierto por protección efectiva de main; módulos turísticos aún no implementados
+Estado: desarrollo local autorizado; APOLLO-011/012/014/015 integrados y verificados; M0 sigue abierto únicamente por protección efectiva de main; módulos turísticos aún no implementados
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. La protección de `main` continúa pendiente en APOLLO-010; no impide la construcción local autorizada, pero sí el cierre completo de M0.
 
-APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. Para APOLLO-015, ADR-0018 aprueba excluir temporalmente NativePHP/Barcode; inventario, SBOM, fuentes, calidad, seguridad y 192 pruebas de integración pasan localmente. El borrador #69 aún debe superar CI e integrarse.
+APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 quedó integrado mediante PR #69: ADR-0018 excluye temporalmente NativePHP/Barcode y el inventario, SBOM, fuentes, calidad, seguridad e integración quedaron verificados. El issue #8 está cerrado.
 
 ## 1. Resultado esperado
 
