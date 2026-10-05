@@ -16,6 +16,8 @@ build/
 coverage/
 .next/
 .vite/
+test-results/
+playwright-report/
 
 # Runtime state
 storage/logs/*

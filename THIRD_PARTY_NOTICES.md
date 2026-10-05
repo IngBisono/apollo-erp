@@ -1,6 +1,15 @@
 # Third-party notices
 
-Apollo incorpora codigo de composicion propio que utiliza AureusERP como dependencia local. `scripts/setup-core.mjs` descarga el repositorio oficial en `apps/core` (ignorado por Git); no se redistribuye su arbol fuente dentro de este repositorio. No se ha incorporado codigo de Atomic CRM, Voyant, Odoo, ERPNext, Krayin, Bagisto ni componentes de 21st.dev.
+Apollo incorpora codigo de composicion propio que utiliza AureusERP como dependencia local. `scripts/setup-core.mjs` descarga el repositorio oficial en `apps/core` (ignorado por Git); no se redistribuye su arbol fuente dentro de este repositorio. El laboratorio React incorpora una primitiva adaptada de Atomic CRM. No se ha incorporado codigo de Voyant, Odoo, ERPNext, Krayin, Bagisto ni componentes de 21st.dev.
+
+## Frontend experimental
+
+- Atomic CRM `1c3155af107646c9a1d55ba4dcd284f69e2e8903`: MIT; copyright 2024-present, Francois Zaninotto, Marmelab. Adaptación de `src/components/ui/input.tsx` a `apps/backoffice/src/components/Input.tsx`.
+- Texto íntegro en `apps/backoffice/public/licenses/atomic-crm.txt`; procedencia y modificaciones en `docs/audits/atomic-frontend.md`.
+- React/ReactDOM: MIT. Lucide: ISC con avisos MIT de Feather para iconos derivados. El build conserva los textos en `dist/licenses/dependencies.md`.
+- Versiones/integridad de dependencias en `apps/backoffice/package-lock.json`; SBOM generado en `docs/audits/backoffice-sbom.cdx.json`.
+- Herramientas MPL sin modificar: axe y lightningcss, incluidos binarios opcionales; exclusivamente QA/build, no empaquetadas en el frontend. Revisión y límites de distribución en la auditoría de Atomic.
+- No se importa el lock ni la aplicación completa de Atomic CRM. No se certifica aún el cumplimiento de una distribución comercial de Apollo.
 
 ## AureusERP
 

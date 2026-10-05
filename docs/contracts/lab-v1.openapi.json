@@ -1,0 +1,73 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Apollo synthetic laboratory", "version": "0.1.0", "description": "Local technical spike. No production authentication, tenancy or business records. X-Apollo-Lab is an explicit local-use marker, not a credential. Names use 2-80 UTF-16 code units without leading/trailing ECMAScript whitespace. At most 100 zones. No automatic write retries." },
+  "servers": [{ "url": "http://127.0.0.1:4173" }],
+  "paths": {
+    "/api/lab/v1/zones": {
+      "parameters": [{ "$ref": "#/components/parameters/LabHeader" }],
+      "get": {
+        "operationId": "listLabZones",
+        "parameters": [{ "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 1 } }],
+        "responses": {
+          "200": { "description": "Page of ten zones at most", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ZonePage" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "post": {
+        "operationId": "createLabZone",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ZoneInput" } } } },
+        "responses": {
+          "201": { "description": "Zone and event committed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Zone" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/lab/v1/zones/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/LabHeader" },
+        { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-zA-Z0-9-]{1,64}$" } }
+      ],
+      "put": {
+        "operationId": "updateLabZone",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ZoneUpdate" } } } },
+        "responses": {
+          "200": { "description": "New version and event committed; stale version returns 409", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Zone" } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "LabHeader": { "name": "X-Apollo-Lab", "in": "header", "required": true, "schema": { "type": "string", "enum": ["1"] } }
+    },
+    "responses": {
+      "Error": { "description": "400 invalid JSON; 403 origin/header; 404 resource; 405 method; 409 duplicate, stale version or capacity; 413 over 4096 bytes; 415 content type; 422 fields; 500 internal error; 503 startup unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    },
+    "schemas": {
+      "Code": { "type": "string", "pattern": "^[A-Z0-9-]{2,12}$" },
+      "Name": { "type": "string", "minLength": 1, "maxLength": 80, "x-utf16-minLength": 2, "x-utf16-maxLength": 80, "description": "No leading/trailing ECMAScript whitespace; 2-80 UTF-16 code units to match TypeScript. The x-utf16 constraints supplement JSON Schema Unicode code-point length." },
+      "Version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+      "ZoneInput": {
+        "type": "object", "additionalProperties": false, "required": ["code", "name"],
+        "properties": { "code": { "$ref": "#/components/schemas/Code" }, "name": { "$ref": "#/components/schemas/Name" } }
+      },
+      "ZoneUpdate": {
+        "type": "object", "additionalProperties": false, "required": ["code", "name", "version"],
+        "properties": { "code": { "$ref": "#/components/schemas/Code" }, "name": { "$ref": "#/components/schemas/Name" }, "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740990 } }
+      },
+      "Zone": {
+        "type": "object", "additionalProperties": false, "required": ["id", "code", "name", "version"],
+        "properties": { "id": { "type": "string", "pattern": "^[a-zA-Z0-9-]{1,64}$" }, "code": { "$ref": "#/components/schemas/Code" }, "name": { "$ref": "#/components/schemas/Name" }, "version": { "$ref": "#/components/schemas/Version" } }
+      },
+      "ZonePage": {
+        "type": "object", "additionalProperties": false, "required": ["data", "page", "total"],
+        "properties": { "data": { "type": "array", "maxItems": 10, "items": { "$ref": "#/components/schemas/Zone" } }, "page": { "type": "integer", "minimum": 1, "maximum": 100 }, "total": { "type": "integer", "minimum": 0, "maximum": 100 } }
+      },
+      "Error": {
+        "type": "object", "additionalProperties": false, "required": ["error"],
+        "properties": { "error": { "type": "object", "additionalProperties": false, "required": ["message"], "properties": { "message": { "type": "string", "minLength": 1 } } } }
+      }
+    }
+  }
+}

@@ -44,3 +44,15 @@ jobs:
         run: node scripts/verify-core.mjs integration
       - name: Recheck upstream integrity after tests
         run: node scripts/verify-core.mjs integrity
+      - name: Verify laboratory architecture and PHP quality
+        run: |
+          node scripts/verify-lab.mjs unit
+          node scripts/verify-lab.mjs quality
+      - name: Build laboratory frontend
+        working-directory: apps/backoffice
+        run: |
+          npm ci --ignore-scripts
+          npm run verify
+          npx playwright install --with-deps chromium
+      - name: Verify real PostgreSQL, HTTP contract and browser flow
+        run: node scripts/verify-lab.mjs integration

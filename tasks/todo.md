@@ -42,6 +42,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-012 — Auditar Atomic CRM y frontend desacoplado
 
+- Estado: laboratorio React y auditoría selectiva entregados el 2026-10-04. APOLLO-014 añade el recorrido persistente el 2026-10-05; véase `docs/development/persistent-laboratory.md`. El issue #5 sigue abierto hasta la integración revisada de sus PR.
 - Descripción: inventariar componentes MIT reutilizables, adaptar un recurso de prueba al API Apollo y desactivar telemetría.
 - Aceptación: React lista/crea/edita el recurso sin acceder a la base de datos.
 - Verificación: test de contrato, test componente y tráfico de red sin telemetría externa.
@@ -57,6 +58,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-014 — Probar límites de arquitectura
 
+- Estado: implementación técnica del 2026-10-05 en revisión y verificación: React → contrato OpenAPI → caso de uso independiente → PostgreSQL → outbox transaccional. Sin módulos de negocio. El issue #7 sigue abierto hasta integración revisada; ejecución y límites en `docs/development/persistent-laboratory.md`.
 - Descripción: crear un vertical técnico mínimo React → OpenAPI → caso de uso → repositorio → evento/outbox.
 - Aceptación: se puede sustituir el frontend sin modificar el caso de uso y sustituir la persistencia con test doble.
 - Verificación: pruebas de contrato, integración y arquitectura.

@@ -1,9 +1,11 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-03
+Última actualización: 2026-10-05
 Estado: desarrollo local autorizado e iniciado; APOLLO-011 incorpora la base ejecutable y la matriz de adopción; módulos turísticos aún no implementados
 
 Primera entrega: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017. El estado diario y la revisión de integración se siguen en el issue #4. Los siguientes cortes son APOLLO-012 y APOLLO-014; no se adelantan los portales, la PWA ni producción. La protección de `main` continúa como pendiente no bloqueante de APOLLO-010.
+
+APOLLO-012 tiene una entrega experimental: `docs/development/frontend-laboratory.md` y `docs/audits/atomic-frontend.md`. APOLLO-014 añade el recorrido persistente React → OpenAPI → PHP → PostgreSQL → outbox en un entorno desechable, documentado en `docs/development/persistent-laboratory.md`. Los issues #5 y #7 siguen abiertos hasta revisión e integración; esto no constituye el catálogo turístico.
 
 ## 1. Resultado esperado
 
