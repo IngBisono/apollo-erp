@@ -33,7 +33,7 @@ El instalador no hace `composer update`, no ejecuta hooks de instalación indisc
 
 ```powershell
 node scripts/verify-core.mjs integrity
-node --test tests/core/setup.test.mjs
+node --test tests/core/*.test.mjs
 node scripts/verify-core.mjs quality
 node scripts/verify-core.mjs audit
 node scripts/verify-core.mjs integration
@@ -47,6 +47,8 @@ node scripts/verify-core.mjs integrity
 - Integración: suite seleccionada upstream de contactos/permisos, contexto de empresas y workflows contables; además verifica el provider Apollo y las tablas esperadas en PostgreSQL 16.
 
 La integración crea un contenedor `apollo-test-<uuid>` con contraseña aleatoria y puerto dinámico solo en `127.0.0.1`. Fuerza las coordenadas de esa base; no acepta una base externa. Rechaza configuración/rutas Laravel cacheadas. Crea `.env.testing` de forma exclusiva y lo elimina únicamente si conserva su marcador; si ya existe un archivo del desarrollador, se detiene sin sobrescribirlo. No ejecutar dos integraciones simultáneas sobre el mismo checkout.
+
+Los runners de integración esperan una consulta `SELECT 1` exitosa por TCP a la base exacta antes de migrar. `pg_isready` por socket no basta: durante la inicialización puede responder un servidor temporal antes de que exista `POSTGRES_DB`. La espera tiene intentos y consultas limitados; agotar el límite falla la prueba y mantiene la limpieza del contenedor.
 
 Las pruebas upstream ejecutan `migrate:fresh`, instalan el ERP y utilizan datos sintéticos. Esto solo está autorizado en el contenedor generado por el runner. No ejecutar Pest directamente contra una base de desarrollo con datos que se necesiten conservar. Las pruebas generan cachés y marcadores en `apps/core/storage`; no convierten esa carpeta en una instalación operativa.
 

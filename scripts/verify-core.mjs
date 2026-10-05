@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { setTimeout } from 'node:timers/promises';
+import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, assertSecurityPatch, composer, core, patch, php, root, run } from './core/runtime.mjs';
 
 const mode = process.argv[2];
@@ -73,15 +73,7 @@ if (mode === 'integrity') {
     const port = run('docker', ['port', name, '5432/tcp']);
     assert.match(port, /^127\.0\.0\.1:\d+$/);
     env.DB_PORT = port.split(':')[1];
-    let ready = false;
-    for (let attempt = 0; attempt < 45; attempt++) {
-      try {
-        run('docker', ['exec', name, 'pg_isready', '-U', 'postgres', '-d', 'apollo_test'], { stdio: 'pipe' });
-        ready = true;
-        break;
-      } catch { await setTimeout(1000); }
-    }
-    assert.ok(ready, 'Disposable PostgreSQL did not become ready');
+    await waitForPostgres(run, name, 'apollo_test');
     const version = run('docker', ['exec', name, 'psql', '-U', 'postgres', '-d', 'apollo_test',
       '-Atc', 'SHOW server_version_num']);
     assert.equal(Math.floor(Number(version) / 10000), 16);
