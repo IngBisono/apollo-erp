@@ -7,6 +7,7 @@ import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
+import { waitForPostgres } from './core/postgres.mjs';
 import { checkHttp } from '../tests/lab/http.mjs';
 
 const mode = process.argv[2];
@@ -87,12 +88,7 @@ if (mode === 'unit') {
     const address = run('docker', ['port', name, '5432/tcp']);
     assert.match(address, /^127\.0\.0\.1:\d+$/);
     env.DB_PORT = address.split(':')[1];
-    let ready = false;
-    for (let attempt = 0; attempt < 45; attempt++) {
-      try { run('docker', ['exec', name, 'pg_isready', '-U', 'postgres', '-d', 'apollo_lab_test']); ready = true; break; }
-      catch { await setTimeout(1000); }
-    }
-    assert.ok(ready, 'PostgreSQL did not start');
+    await waitForPostgres(run, name, 'apollo_lab_test');
     console.log(run(php, [resolve(root, 'tests/lab/database.php')], { env }));
     const backendPort = await freePort();
     env.APOLLO_LAB_UI_PORT = String(await freePort());
