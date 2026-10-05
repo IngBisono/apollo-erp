@@ -8,6 +8,7 @@
 *.p12
 
 # Dependencies and build output
+/apps/core/
 node_modules/
 vendor/
 dist/

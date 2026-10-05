@@ -1,0 +1,46 @@
+name: Core foundation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-foundation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Apollo
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+      - name: Set up PHP
+        uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        with:
+          php-version: '8.3.35'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Materialize pinned core
+        run: node scripts/setup-core.mjs
+      - name: Check upstream integrity
+        run: node scripts/verify-core.mjs integrity
+      - name: Test checkout safety
+        run: node --test tests/core/setup.test.mjs
+      - name: PHP syntax, format, static analysis and Apollo bootstrap
+        run: node scripts/verify-core.mjs quality
+      - name: Audit locked dependencies
+        run: node scripts/verify-core.mjs audit
+      - name: Test isolated PostgreSQL integration
+        run: node scripts/verify-core.mjs integration
+      - name: Recheck upstream integrity after tests
+        run: node scripts/verify-core.mjs integrity

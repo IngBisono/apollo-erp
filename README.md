@@ -4,7 +4,7 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 ## Estado actual
 
-El proyecto está en fase de preconstrucción. La línea base local y GitHub están operativas, las decisiones P0 fueron aprobadas y todavía no se ha iniciado la implementación de módulos de negocio. Antes del primer corte funcional se completarán los spikes y controles técnicos de Fase 0.
+El desarrollo está iniciado por autorización del propietario. La primera entrega (APOLLO-011) incorpora una base ejecutable local sobre AureusERP, un módulo Apollo externo al núcleo y pruebas con PostgreSQL desechable. Los módulos turísticos y las pantallas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
 
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
@@ -21,6 +21,22 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Referencias de frontend](docs/design/frontend-reference-research.md)
 - [Decisiones de arquitectura](docs/decisions/)
 - [Entorno local y remediación del baseline](docs/development/local-environment.md)
+- [Ejecutar y verificar la base de Apollo](docs/development/core-foundation.md)
+- [Matriz de adopción de AureusERP](docs/audits/aureus-adoption.md)
+
+## Inicio técnico
+
+Con Git, Node de `.node-version`, PHP 8.3, Composer y Docker Linux preparados:
+
+```powershell
+node scripts/setup-core.mjs
+php apps/apollo/artisan apollo:about
+node --test tests/core/setup.test.mjs
+node scripts/verify-core.mjs quality
+node scripts/verify-core.mjs integration
+```
+
+El instalador descarga el commit aprobado en `apps/core` (ignorado por Git), aplica únicamente el parche de lock autorizado y no crea una base de negocio ni un administrador. El comando de integración crea y elimina su propia base PostgreSQL; nunca acepta una base de datos externa. No hay aún un servidor web Apollo para uso operativo. Véanse las precauciones y verificaciones completas en la guía técnica.
 
 ## Seguimiento del trabajo
 

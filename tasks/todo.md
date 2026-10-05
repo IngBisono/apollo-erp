@@ -1,6 +1,6 @@
 # Checklist ejecutable de Apollo
 
-Estado: decisiones P0 cerradas y preconstrucción técnica en curso; los módulos de negocio no se han iniciado. Este archivo descompone el plan en entregas verificables y no autoriza por sí solo la implementación.
+Estado: desarrollo local autorizado e iniciado con APOLLO-011; los módulos de negocio todavía no se han iniciado. Este archivo conserva las entregas verificables del plan.
 
 Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este archivo conserva la especificación detallada de cada tarea; `tasks/github-tracker.json` mantiene el mapeo verificable entre IDs, milestones e issues.
 
@@ -34,7 +34,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-011 — Auditar AureusERP
 
-- Estado: línea base técnica verificada el 2026-10-02 sobre el commit fijado; instalación PHP/Composer, remediación mínima, motor Linux de Docker y smoke test desechable de PostgreSQL 16 completados. La matriz detallada de módulos, permisos y puntos de extensión permanece como trabajo propio de esta tarea antes de adoptar AureusERP dentro de Apollo.
+- Estado: entrega de desarrollo en revisión en el issue #4. Base reproducible, extensión Apollo, pruebas PostgreSQL, matriz de módulos/permisos/extensión y ADR-0017 incorporados. La matriz de evidencia está en `docs/audits/aureus-adoption.md`; el cierre del issue requiere la integración revisada del PR, no solo pruebas locales.
 - Descripción: fijar commit y evaluar instalación, plugins, permisos, multiempresa, contabilidad, PostgreSQL y pruebas.
 - Aceptación: matriz pass/fail con evidencia y lista concreta de extension points.
 - Verificación: instancia desechable, pruebas de humo y ADR de ratificación/cambio.

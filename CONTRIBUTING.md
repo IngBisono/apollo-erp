@@ -1,6 +1,6 @@
 # Contribuir a Apollo
 
-Apollo todavia esta en preparacion de su linea base tecnica. Ningun cambio a este repositorio autoriza por si solo implementar, publicar o migrar datos de negocio.
+Apollo ha iniciado su desarrollo local autorizado, comenzando por APOLLO-011. Esto no autoriza publicar a produccion ni migrar datos reales de negocio.
 
 ## Flujo de trabajo
 
@@ -25,7 +25,9 @@ node scripts/verify-documentation-coherence.mjs
 node scripts/verify-github-tracker.mjs
 ```
 
-Cuando exista codigo ejecutable, el pull request tambien debe pasar formato, analisis estatico, tipos, pruebas unitarias, integracion, build, auditoria de dependencias y verificacion de licencias.
+Para la base PHP ejecutar ademas los comandos de `docs/development/core-foundation.md`: integridad del upstream, pruebas Node, sintaxis, Pint, PHPStan, arranque, auditoria Composer e integracion PostgreSQL. El workflow `Core foundation` repite estas verificaciones en Linux. No modificar `apps/core` manualmente ni ejecutar alli una actualizacion general de dependencias.
+
+Cada interfaz futura debe incorporar su build, pruebas de componentes, E2E y accesibilidad antes de considerarse entregada; la entrega CLI actual no valida ninguna pantalla.
 
 ## Seguridad y datos
 
