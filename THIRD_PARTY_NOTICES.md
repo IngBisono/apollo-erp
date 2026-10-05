@@ -1,5 +1,10 @@
 # Third-party notices
 
+El inventario completo inicial, textos conservados, revisiones y hallazgos están en
+`docs/licensing/README.md`, `docs/licensing/inventory.json` y el SBOM asociado.
+APOLLO-015 sigue pendiente por el aviso ausente de `aureuserp/nativephp-remote@v0.1.0`;
+no se autoriza su distribución ni se considera aprobado solo por declarar MIT.
+
 Apollo incorpora codigo de composicion propio que utiliza AureusERP como dependencia local. `scripts/setup-core.mjs` descarga el repositorio oficial en `apps/core` (ignorado por Git); no se redistribuye su arbol fuente dentro de este repositorio. El laboratorio React incorpora una primitiva adaptada de Atomic CRM. No se ha incorporado codigo de Voyant, Odoo, ERPNext, Krayin, Bagisto ni componentes de 21st.dev.
 
 ## Frontend experimental
