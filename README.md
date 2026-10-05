@@ -4,7 +4,7 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 ## Estado actual
 
-El desarrollo está iniciado por autorización del propietario. La primera entrega (APOLLO-011) incorpora una base ejecutable local sobre AureusERP, un módulo Apollo externo al núcleo y pruebas con PostgreSQL desechable. APOLLO-012 añade un laboratorio React con datos sintéticos; APOLLO-014 conecta ese laboratorio a una API PHP, PostgreSQL y outbox transaccional en pruebas aisladas. Las entregas requieren revisión e integración de sus PR. Los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
+El desarrollo está iniciado por autorización del propietario. APOLLO-011/012/014 están integrados y verificados en `main`: base Aureus fijada con extensión externa y laboratorio React → API PHP → PostgreSQL + outbox transaccional. M0 sigue abierto: falta protección efectiva de `main` y resolver un aviso legal ausente en el inventario del borrador [#69](https://github.com/IngBisono/apollo-erp/pull/69). Los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
 
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
@@ -34,7 +34,7 @@ Con Git, Node de `.node-version`, PHP 8.3, Composer y Docker Linux preparados:
 ```powershell
 node scripts/setup-core.mjs
 php apps/apollo/artisan apollo:about
-node --test tests/core/setup.test.mjs
+node --test tests/core/*.test.mjs
 node scripts/verify-core.mjs quality
 node scripts/verify-core.mjs integration
 ```

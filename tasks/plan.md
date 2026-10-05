@@ -1,11 +1,11 @@
 # Plan maestro de Apollo
 
 Última actualización: 2026-10-05
-Estado: desarrollo local autorizado e iniciado; APOLLO-011 incorpora la base ejecutable y la matriz de adopción; módulos turísticos aún no implementados
+Estado: desarrollo local autorizado; APOLLO-011/012/014 integrados y verificados; M0 sigue abierto por protección efectiva de main e inventario legal; módulos turísticos aún no implementados
 
-Primera entrega: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017. El estado diario y la revisión de integración se siguen en el issue #4. Los siguientes cortes son APOLLO-012 y APOLLO-014; no se adelantan los portales, la PWA ni producción. La protección de `main` continúa como pendiente no bloqueante de APOLLO-010.
+Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. La protección de `main` continúa pendiente en APOLLO-010; no impide la construcción local autorizada, pero sí el cierre completo de M0.
 
-APOLLO-012 tiene una entrega experimental: `docs/development/frontend-laboratory.md` y `docs/audits/atomic-frontend.md`. APOLLO-014 añade el recorrido persistente React → OpenAPI → PHP → PostgreSQL → outbox en un entorno desechable, documentado en `docs/development/persistent-laboratory.md`. Los issues #5 y #7 siguen abiertos hasta revisión e integración; esto no constituye el catálogo turístico.
+APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 está en borrador #69 y bloqueado por un aviso legal ausente; no se relaja la política para cerrar M0.
 
 ## 1. Resultado esperado
 
