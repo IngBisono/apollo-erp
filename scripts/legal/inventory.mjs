@@ -1,0 +1,93 @@
+import { findReview, selectLicense } from './policy.mjs';
+import { sourceTreeHash, verifyNotices, retainedFile } from './evidence.mjs';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export function buildInventory(items, evidence, policy, root) {
+  const records = new Map(evidence.records.map(record => [record.id, record]));
+  if (records.size !== evidence.records.length) throw new Error('Duplicate notice record');
+  const ids = new Set(items.map(item => item.id));
+  if (ids.size !== items.length || [...records.keys()].some(id => !ids.has(id))) throw new Error('Evidence/component set mismatch');
+  const findings = [];
+  const components = items.map(item => {
+    const record = records.get(item.id);
+    let selectedLicenses = [];
+    const errors = [];
+    const declaredLicense = item.declaredLicense ?? record?.packageLicense;
+    const review = findReview(item.id, policy.reviews);
+    try {
+      if (!record || record.distribution !== item.distribution || record.integrity !== item.integrity ||
+          record.declaredLicense !== item.declaredLicense) throw new Error('Missing/stale artifact evidence');
+      if (!item.declaredLicense && !policy.metadataResolutions.some(resolution => resolution.id === item.id &&
+          resolution.integrity === item.integrity && resolution.license === declaredLicense && resolution.reason?.trim())) {
+        throw new Error('License metadata absent; artifact-based resolution requires review');
+      }
+      verifyNotices(root, record);
+      selectedLicenses = selectLicense({ ...item, declaredLicense }, policy.reviews, policy.exceptions);
+      if (selectedLicenses.some(license => /^(LGPL|MPL)/.test(license))) {
+        if (record.sourceUrl !== review.sourceUrl || record.sourceSha256 !== review.sourceSha256 || !record.sourceNotices?.length) {
+          throw new Error('Corresponding source/notice evidence missing or stale');
+        }
+        if (selectedLicenses.some(license => license.startsWith('LGPL-3.0'))) {
+          const supplement = retainedFile(root, policy.gpl3Supplement).toString('utf8');
+          if (!/GNU GENERAL PUBLIC LICENSE[\s\S]{0,120}Version 3/.test(supplement)) throw new Error('GPL-3.0 supplemental text absent');
+        }
+        if (review.modification === 'modified') {
+          for (const file of review.modifiedSource) retainedFile(root, file);
+        } else if (item.id.startsWith('composer:')) {
+          if (!record.installedTreeSha256 || sourceTreeHash(item.directory) !== record.installedTreeSha256) {
+            throw new Error('Unreviewed copyleft source modification');
+          }
+        } else if (item.id.startsWith('npm:')) {
+          if (!record.distributionTreeSha256) throw new Error('Copyleft distribution fingerprint absent');
+          for (const location of item.locations) {
+            const [lock, folder] = location.split('#');
+            const installed = resolve(root, lock, '..', folder);
+            if (existsSync(installed) && sourceTreeHash(installed) !== record.distributionTreeSha256) {
+              throw new Error('Unreviewed copyleft source modification');
+            }
+          }
+        }
+      }
+      for (const modified of record.modifiedFiles ?? []) retainedFile(root, modified);
+    } catch (error) { errors.push(error.message); }
+    if (errors.length) findings.push({ id: item.id, errors });
+    const { directory, ...publicItem } = item;
+    return { ...publicItem, declaredLicense, selectedLicenses, decision: errors.length ? 'blocked' : 'permitted-for-local-development',
+      notices: record?.notices ?? [], sourceNotices: record?.sourceNotices ?? [],
+      correspondingSource: record?.sourceUrl ? { url: record.sourceUrl, sha256: record.sourceSha256 } : undefined,
+      modification: review?.modification ?? (item.id.startsWith('fragment:') ? 'modified' : 'unmodified'),
+      modifiedFiles: record?.modifiedFiles ?? [], obligations: obligations(selectedLicenses), errors };
+  });
+  return { schemaVersion: 1, scope: 'Initial locked inventory, not a commercial distribution certification', components, findings };
+}
+
+function obligations(licenses) {
+  const result = ['Retain applicable copyright, license and notice texts with any redistribution.'];
+  if (licenses.includes('Apache-2.0')) result.push('Preserve applicable NOTICE and mark modified files; observe patent/trademark conditions.');
+  if (licenses.includes('CC-BY-4.0')) result.push('Credit the data authors, link the license, identify changes; do not imply endorsement.');
+  if (licenses.some(license => license.startsWith('LGPL'))) result.push(
+    'Keep library source, notices and replacement/relinking mechanism; permit debugging of library modifications and preserve recipient rights.',
+    'LGPL-3.0 also requires the GPL-3.0 license text; reassess installation information for any actual distribution.');
+  if (licenses.includes('MPL-2.0')) result.push('Provide corresponding MPL source and modifications to recipients when distributed; retain file-level licensing.');
+  return result;
+}
+
+export function cycloneDx(inventory, inputs) {
+  return { bomFormat: 'CycloneDX', specVersion: '1.5', version: 1,
+    metadata: { tools: [{ vendor: 'Apollo', name: 'legal-inventory', version: '1' }],
+      component: { type: 'application', name: 'Apollo foundation', version: 'M0', 'bom-ref': 'apollo:m0' },
+      properties: inputs.map(input => ({ name: `apollo:input:${input.path}`, value: input.sha256 })) },
+    components: inventory.components.map(item => ({ type: 'library', name: item.name, version: item.version, 'bom-ref': item.id,
+      licenses: item.declaredLicense ? [{ expression: item.declaredLicense }] : [],
+      externalReferences: [item.distribution && { type: 'distribution', url: item.distribution },
+        item.sourceUrl && { type: 'vcs', url: item.sourceUrl },
+        item.correspondingSource && { type: 'other', url: item.correspondingSource.url, comment: 'Corresponding unmodified source archive' }].filter(Boolean),
+      properties: [
+        { name: 'apollo:decision', value: item.decision }, { name: 'apollo:selected-licenses', value: item.selectedLicenses.join(' AND ') },
+        { name: 'apollo:scope', value: item.scope }, { name: 'apollo:direct', value: String(item.direct) },
+        { name: 'apollo:lock-locations', value: JSON.stringify(item.locations) },
+        ...(item.integrity ? [{ name: 'apollo:distribution-integrity', value: item.integrity }] : []),
+      ] })),
+  };
+}

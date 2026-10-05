@@ -10,3 +10,6 @@
 *.webp binary
 *.pdf binary
 *.patch text eol=lf
+
+# Legal texts are retained verbatim and verified by their byte-level digest.
+docs/licensing/texts/*.txt -text

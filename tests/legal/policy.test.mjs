@@ -46,4 +46,7 @@ test('non-default permissive exceptions are exact package/version/scope and reas
   assert.throws(() => selectLicense(component('MIT-0'), [], [exception]));
   assert.deepEqual(selectLicense({ ...component('MIT-0'), scope: 'tooling' }, [], [exception]), ['MIT-0']);
   assert.throws(() => selectLicense({ ...component('MIT-0'), id: 'test@2', scope: 'tooling' }, [], [exception]));
+  assert.throws(() => selectLicense(component('GPL-3.0-only'), [], [{ ...exception, scope: 'runtime', license: 'GPL-3.0-only' }]));
+  assert.deepEqual(selectLicense(component('MPL-2.0'), [{ ...review, id: undefined, ids: ['test@1'] }]), ['MPL-2.0']);
+  assert.throws(() => selectLicense(component('MPL-2.0'), [review, { ...review, ids: ['test@1'] }]), /Duplicate/);
 });

@@ -40,7 +40,7 @@ export function parseLicense(expression) {
 }
 
 export function selectLicense(component, reviews = [], exceptions = []) {
-  const review = reviews.find(item => item.id === component.id);
+  const review = findReview(component.id, reviews);
   function visit(node) {
     if (node.license) {
       const license = node.license;
@@ -65,4 +65,10 @@ export function selectLicense(component, reviews = [], exceptions = []) {
     throw new Error(`No permitted license alternative: ${component.id}`);
   }
   return visit(parseLicense(component.declaredLicense));
+}
+
+export function findReview(id, reviews) {
+  const matches = reviews.filter(item => item.id === id || item.ids?.includes(id));
+  if (matches.length > 1) throw new Error(`Duplicate copyleft review: ${id}`);
+  return matches[0];
 }

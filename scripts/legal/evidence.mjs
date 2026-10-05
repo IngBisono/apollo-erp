@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { sha256 } from './archives.mjs';
 
@@ -16,13 +16,15 @@ export function sourceTreeHash(directory) {
     }
   }
   walk(directory);
+  files.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
   return sha256(JSON.stringify(files));
 }
 
 export function retainedFile(root, item) {
   if (!item || typeof item.path !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256 ?? '')) throw new Error('Invalid retained file');
   const path = resolve(root, item.path);
-  if (!path.startsWith(resolve(root) + sep) || item.path.includes('..') || lstatSync(path).isSymbolicLink()) {
+  if (!path.startsWith(resolve(root) + sep) || item.path.includes('..') || lstatSync(path).isSymbolicLink() ||
+      !realpathSync(path).startsWith(realpathSync(root) + sep)) {
     throw new Error('Retained file escapes repository');
   }
   const data = readFileSync(path);
