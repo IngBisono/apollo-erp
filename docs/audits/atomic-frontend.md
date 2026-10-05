@@ -83,7 +83,8 @@ legal/automatizada integral de todos los módulos permanece en APOLLO-015.
 - No se ha probado con NVDA ni se certifica WCAG 2.2 AA completa. La prueba
   automatizada y el recorrido con teclado son evidencia parcial de accesibilidad.
 
-El laboratorio no es el catálogo turístico real ni demuestra autenticación,
-tenancy, persistencia PostgreSQL, auditoría de negocio, outbox o traducción completa.
-APOLLO-012 sigue abierto hasta conectar el recurso a un endpoint Apollo real;
-APOLLO-014 probará el recorrido completo OpenAPI → caso de uso → repositorio → outbox.
+La primera entrega de APOLLO-012 no demostraba persistencia ni outbox. La entrega
+APOLLO-014 del 2026-10-05 añade ese recorrido con pruebas en PostgreSQL y API PHP;
+véase `docs/development/persistent-laboratory.md`. No demuestra autenticación,
+tenancy, auditoría de negocio, catálogo turístico real ni traducción completa.
+Los issues permanecen abiertos hasta revisión e integración de las entregas.

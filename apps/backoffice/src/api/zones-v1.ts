@@ -22,6 +22,7 @@ export function isZoneInput(value: unknown): value is ZoneInput {
   return (
     isObject(value) &&
     typeof value.code === "string" &&
+    value.code.trim() === value.code &&
     /^[A-Z0-9-]{2,12}$/.test(value.code) &&
     typeof value.name === "string" &&
     value.name.trim() === value.name &&
@@ -34,6 +35,7 @@ export function isZone(value: unknown): value is Zone {
     isZoneInput(value) &&
     isObject(value) &&
     typeof value.id === "string" &&
+    value.id.trim() === value.id &&
     /^[a-zA-Z0-9-]{1,64}$/.test(value.id) &&
     Number.isSafeInteger(value.version) &&
     Number(value.version) > 0

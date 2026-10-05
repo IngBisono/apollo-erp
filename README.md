@@ -4,7 +4,7 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 ## Estado actual
 
-El desarrollo está iniciado por autorización del propietario. La primera entrega (APOLLO-011) incorpora una base ejecutable local sobre AureusERP, un módulo Apollo externo al núcleo y pruebas con PostgreSQL desechable. APOLLO-012 añade un laboratorio React con datos sintéticos y API simulada; su integración persistente sigue pendiente. Los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
+El desarrollo está iniciado por autorización del propietario. La primera entrega (APOLLO-011) incorpora una base ejecutable local sobre AureusERP, un módulo Apollo externo al núcleo y pruebas con PostgreSQL desechable. APOLLO-012 añade un laboratorio React con datos sintéticos; APOLLO-014 conecta ese laboratorio a una API PHP, PostgreSQL y outbox transaccional en pruebas aisladas. Las entregas requieren revisión e integración de sus PR. Los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
 
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
@@ -24,6 +24,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Ejecutar y verificar la base de Apollo](docs/development/core-foundation.md)
 - [Matriz de adopción de AureusERP](docs/audits/aureus-adoption.md)
 - [Ejecutar el laboratorio React](docs/development/frontend-laboratory.md)
+- [Verificar el recorrido persistente React, PHP y PostgreSQL](docs/development/persistent-laboratory.md)
 - [Adopción selectiva de Atomic CRM](docs/audits/atomic-frontend.md)
 
 ## Inicio técnico

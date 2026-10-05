@@ -5,9 +5,17 @@ import { isZoneInput, isZonePage } from "../src/api/zones-v1";
 describe("experimental v1 contract", () => {
   it("rejects malformed names, codes and responses", () => {
     expect(isZoneInput({ code: "DEMO", name: "Zona demo" })).toBe(true);
-    for (const body of [null, {}, { code: "../x", name: "demo" }, { code: "AA", name: " " }]) {
+    for (const body of [
+      null,
+      {},
+      { code: "../x", name: "demo" },
+      { code: "AA", name: " " },
+      { code: "AA\n", name: "Demo" },
+      { code: "AA", name: "😀".repeat(41) },
+    ]) {
       expect(isZoneInput(body)).toBe(false);
     }
+    expect(isZoneInput({ code: "AA", name: "😀" })).toBe(true);
     for (const body of [
       { data: [{}], page: 1, total: 1 },
       { data: [], page: 0, total: 0 },

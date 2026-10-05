@@ -66,8 +66,8 @@ export function ZoneWorkspace({ api }: { api: ZonesApi }) {
         </button>
       </div>
       <p className="lab-notice">
-        <strong>Entorno sintético.</strong> Los cambios se borran al reiniciar el servidor. Sin
-        conexión a Travel Easy ni a la base de datos.
+        <strong>Entorno sintético.</strong> Solo datos de prueba y almacenamiento desechable. No
+        ingresar información real de clientes ni de operaciones.
       </p>
       <p className="status" role="status">
         {notice}

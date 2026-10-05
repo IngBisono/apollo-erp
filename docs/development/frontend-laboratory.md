@@ -83,4 +83,6 @@ Para regenerar el SBOM después de revisar un cambio del lock:
 
 El workflow `Frontend laboratory` verifica formato/lint, tipos, bundle, tests,
 dependencias, correspondencia SBOM y navegador. La UI pasa por el simulador HTTP,
-no por el backend productivo: esa integración permanece pendiente, sin cerrar #5.
+no por el backend productivo. APOLLO-014 añade una verificación separada con API PHP
+y PostgreSQL desechable; véase [laboratorio persistente](persistent-laboratory.md).
+El issue #5 permanece abierto hasta la integración revisada de ambas entregas.

@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 function external(url: string) {
-  return new URL(url).origin !== "http://127.0.0.1:4173";
+  return new URL(url).origin !== `http://127.0.0.1:${process.env.APOLLO_LAB_UI_PORT ?? 4173}`;
 }
 
 test("built UI creates and edits by HTTP, with keyboard and no external requests", async ({
@@ -92,7 +92,7 @@ test("overflowing table remains keyboard-scrollable while row actions are disabl
   ).toEqual([]);
 });
 
-test("HTTP simulator rejects foreign origins, missing lab header and invalid writes", async ({
+test("HTTP boundary rejects foreign origins, missing lab header and invalid writes", async ({
   request,
 }) => {
   expect((await request.get("/api/lab/v1/zones")).status()).toBe(403);
