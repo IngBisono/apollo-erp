@@ -111,7 +111,7 @@
       "id": "APOLLO-011",
       "title": "Auditar AureusERP",
       "milestone": "M0",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 4,
       "url": "https://github.com/IngBisono/apollo-erp/issues/4"
     },
@@ -119,7 +119,7 @@
       "id": "APOLLO-012",
       "title": "Auditar Atomic CRM y frontend desacoplado",
       "milestone": "M0",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 5,
       "url": "https://github.com/IngBisono/apollo-erp/issues/5"
     },
@@ -135,7 +135,7 @@
       "id": "APOLLO-014",
       "title": "Probar límites de arquitectura",
       "milestone": "M0",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 7,
       "url": "https://github.com/IngBisono/apollo-erp/issues/7"
     },
