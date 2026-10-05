@@ -66,7 +66,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-015 — Inventario legal y SBOM inicial
 
-- Estado: en curso, borrador PR #69. Inventario de 589 componentes y fuentes/avisos verificables; permanece bloqueado por ausencia del aviso completo aplicable de `aureuserp/nativephp-remote@v0.1.0`. CI legal rechaza el hallazgo; no fusionar ni distribuir hasta resolverlo. Véase issue #8.
+- Estado: en curso, borrador PR #69. ADR-0018 aprobó excluir temporalmente `aureuserp/nativephp-remote`, `nativephp/mobile` y Barcode del MVP. El inventario de 577 componentes, SBOM, fuentes, pruebas legales, calidad, auditoría e integración pasan localmente; falta CI verde e integrar antes de cerrar el issue #8.
 - Descripción: registrar licencias directas/transitivas, procedencia y obligaciones.
 - Aceptación: SBOM y ledger permiten MIT/Apache/BSD/ISC y LGPL/MPL controladas; detectan GPL/AGPL/SSPL/BSL/licencia ausente y fallan CI según política.
 - Verificación: dependencia bloqueada de prueba, clasificación LGPL/MPL y avisos/fuente requeridos conservados.

@@ -7,7 +7,7 @@ Esta entrega es una base CLI de desarrollo, no un ERP listo para operar ni un de
 - `apps/core/`: checkout generado de AureusERP `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`, ignorado por Git.
 - `apps/apollo/`: bootstrap y entrada CLI propios; registran la extensión explícitamente sin modificar los providers upstream.
 - `modules/Apollo/Platform/`: identidad técnica, configuración inicial española y zona de negocio `America/Santo_Domingo`; almacenamiento UTC.
-- `scripts/setup-core.mjs`: instalación reproducible y conservadora; rechaza otra revisión o cambios al núcleo.
+- `scripts/setup-core.mjs`: instalación reproducible y conservadora; rechaza otra revisión o cambios distintos de la composición aprobada.
 - `scripts/verify-core.mjs` y `tests/core/`: controles de integridad, calidad y comportamiento.
 
 La composición Laravel vive en infraestructura. No es aún la capa de dominio turístico ni una API pública. No se copian controladores de Aureus a módulos Apollo. El frontend y los contratos versionados llegan en APOLLO-012/014/022.
@@ -25,7 +25,7 @@ php apps/apollo/artisan apollo:about
 
 El resultado de `apollo:about` es JSON sin credenciales: aplicación, idioma, zona de negocio y zona de almacenamiento. El español inicial es configuración de locale, no una afirmación de que todas las traducciones upstream ya estén completas.
 
-El instalador no hace `composer update`, no ejecuta hooks de instalación indiscriminadamente y no sobrescribe un checkout desconocido. Instala el lock exacto con dependencias de desarrollo y ejecuta explícitamente `package:discover`. Los plugins Composer permitidos son los del manifiesto upstream revisado. Repetir el instalador es seguro para un checkout aprobado.
+El instalador no hace `composer update`, no ejecuta hooks de instalación indiscriminadamente y no sobrescribe un checkout desconocido. Aplica el diff exacto aprobado, instala el lock resultante con dependencias de desarrollo y ejecuta explícitamente `package:discover`. La composición excluye NativePHP y no registra Barcode; repetir el instalador es seguro para un checkout aprobado.
 
 `APOLLO_PHP` permite elegir el binario PHP; `APOLLO_COMPOSER_PHAR` permite elegir Composer. En Windows se detecta la instalación versionada bajo `%LOCALAPPDATA%/ApolloTools/composer`. En otros entornos se utiliza `composer` desde PATH.
 
@@ -40,8 +40,8 @@ node scripts/verify-core.mjs integration
 node scripts/verify-core.mjs integrity
 ```
 
-- Integridad: pin, diff exacto del parche autorizado y versiones instaladas contra `composer.lock`.
-- Seguridad del instalador: rechaza repositorios/revisiones incompatibles y diferencias no autorizadas del parche.
+- Integridad: pin, diff exacto de la composición autorizada y versiones instaladas contra `composer.lock`.
+- Seguridad del instalador: rechaza repositorios/revisiones incompatibles y diferencias no autorizadas de la composición.
 - Calidad: sintaxis PHP, Pint con la configuración upstream, PHPStan nivel 5 del módulo propio y arranque real Apollo.
 - Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos bloqueantes.
 - Integración: suite seleccionada upstream de contactos/permisos, contexto de empresas y workflows contables; además verifica el provider Apollo y las tablas esperadas en PostgreSQL 16.

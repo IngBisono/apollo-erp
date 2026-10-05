@@ -5,12 +5,12 @@
 
 ## Contexto
 
-El propietario autorizó iniciar Apollo después de cerrar las decisiones P0. APOLLO-011 debe probar que el núcleo fijado puede instalarse, extenderse y mantener contabilidad en PostgreSQL sin empezar con un fork modificado. ADR-0010 ya fija el commit y el parche mínimo de seguridad del lock.
+El propietario autorizó iniciar Apollo después de cerrar las decisiones P0. APOLLO-011 debe probar que el núcleo fijado puede instalarse, extenderse y mantener contabilidad en PostgreSQL sin empezar con un fork modificado. ADR-0010 fija el commit y el parche mínimo original; ADR-0018 aprueba posteriormente una composición acotada que excluye el flujo móvil fuera del MVP.
 
 ## Decisión
 
-1. Materializar AureusERP en `apps/core` mediante un instalador versionado; conservar upstream y sus licencias intactos, salvo el parche de lock aprobado. La integridad se comprueba antes y después de las pruebas.
-2. Versionar únicamente la composición y módulos propios en `apps/apollo` y `modules/Apollo`. Registrar `PlatformServiceProvider` desde el bootstrap de Apollo; la prueba CLI demuestra extensión sin editar `bootstrap/providers.php` upstream.
+1. Materializar AureusERP en `apps/core` mediante un instalador versionado y comprobar la composición aprobada antes y después de las pruebas. El diff autorizado está limitado y documentado por ADR-0018.
+2. Versionar los módulos propios en `apps/apollo` y `modules/Apollo`. Registrar `PlatformServiceProvider` desde el bootstrap de Apollo; la única edición de providers upstream es la exclusión explícita de Barcode aprobada en ADR-0018.
 3. Reutilizar contactos, empresas, permisos y contabilidad detrás de adaptadores Apollo. Los servicios turísticos no acceden a tablas internas del núcleo ni crean otro libro contable. La matriz detalla los puntos concretos de integración y lo que falta validar.
 4. Mantener despliegue y base dedicados por operador (ADR-0003/0015). El contexto multiempresa de Aureus no equivale a aislamiento entre operadores: ciertos registros con empresa nula son compartidos por diseño.
 5. Ejecutar integración en PostgreSQL 16 desechable, con secretos efímeros y sin coordenadas de una base externa. CI replica instalación, integridad, calidad y pruebas en Linux.

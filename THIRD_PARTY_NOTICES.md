@@ -2,8 +2,8 @@
 
 El inventario completo inicial, textos conservados, revisiones y hallazgos están en
 `docs/licensing/README.md`, `docs/licensing/inventory.json` y el SBOM asociado.
-APOLLO-015 sigue pendiente por el aviso ausente de `aureuserp/nativephp-remote@v0.1.0`;
-no se autoriza su distribución ni se considera aprobado solo por declarar MIT.
+La composición del MVP excluye `aureuserp/nativephp-remote` y `nativephp/mobile` según
+ADR-0018; ninguno forma parte del lock distribuible de esta entrega.
 
 Apollo incorpora codigo de composicion propio que utiliza AureusERP como dependencia local. `scripts/setup-core.mjs` descarga el repositorio oficial en `apps/core` (ignorado por Git); no se redistribuye su arbol fuente dentro de este repositorio. El laboratorio React incorpora una primitiva adaptada de Atomic CRM. No se ha incorporado codigo de Voyant, Odoo, ERPNext, Krayin, Bagisto ni componentes de 21st.dev.
 
@@ -22,12 +22,12 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
 - Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
 - Aviso conservado: `apps/core/LICENSE` tras instalar.
-- Modificacion autorizada: exclusivamente `composer.lock`, mediante `patches/aureuserp/070cacc4-composer-security.patch` (CommonMark 2.10.3 y Excel 3.1.70).
+- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`; conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP.
 - Procedencia y adopcion: `docs/audits/aureus-adoption.md`; no se copian fragmentos upstream a los modulos propios.
 
 ## Dependencias que requieren seguimiento de cumplimiento
 
-El lock de esta entrega contiene 173 dependencias runtime y 47 de desarrollo. Sus fuentes, versiones y licencias declaradas permanecen en `apps/core/composer.lock`; los textos de licencia permanecen en `vendor`. Esta lista no reemplaza el SBOM y la verificacion legal automatizada de APOLLO-015, obligatorios antes de distribucion.
+El lock de esta entrega contiene 161 dependencias runtime y 47 de desarrollo. Sus fuentes, versiones y licencias declaradas permanecen en `apps/core/composer.lock`; los textos de licencia permanecen en `vendor`. Esta lista no reemplaza el SBOM y la verificación legal automatizada de APOLLO-015, obligatorios antes de distribución.
 
 | Dependencia runtime | Version | Licencia declarada |
 | --- | --- | --- |

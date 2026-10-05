@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "86c5045a48930637f338a3bf1db83f116f70e5f2bea4e430150998902c6896ae"
+        "value": "723dd7f648e6859af179ae441c063ad22bc5ad42dda84feb28df066d0f5bf9f2"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -39,7 +39,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "a853ef166cfe2925a0cf3e36e7df0a1ba44184b93c61e845ad88d6a1195f94de"
+        "value": "b832a45f1342ff0d89e388f136ccb7345808eaa8e65d976b5ab8ab3f6f0a81f3"
       }
     ]
   },
@@ -1336,92 +1336,6 @@
     },
     {
       "type": "library",
-      "name": "aureuserp/nativephp-remote",
-      "version": "v0.1.0",
-      "bom-ref": "composer:aureuserp/nativephp-remote@v0.1.0",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/aureuserp/nativephp-remote/zipball/398e13f6c59c1eb38e91c0082cc970c3dc6bc037"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/aureuserp/nativephp-remote.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "blocked"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": ""
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "true"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/aureuserp/nativephp-remote\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "bacon/bacon-qr-code",
-      "version": "v3.1.1",
-      "bom-ref": "composer:bacon/bacon-qr-code@v3.1.1",
-      "licenses": [
-        {
-          "expression": "(BSD-2-Clause)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/Bacon/BaconQrCode/zipball/4da2233e72eeecd9be3b62e0dc2cc9ed8e2e31c2"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/Bacon/BaconQrCode.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "BSD-2-Clause"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/bacon/bacon-qr-code\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "barryvdh/laravel-debugbar",
       "version": "v4.4.0",
       "bom-ref": "composer:barryvdh/laravel-debugbar@v4.4.0",
@@ -2153,49 +2067,6 @@
     },
     {
       "type": "library",
-      "name": "dasprid/enum",
-      "version": "1.0.7",
-      "bom-ref": "composer:dasprid/enum@1.0.7",
-      "licenses": [
-        {
-          "expression": "(BSD-2-Clause)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/DASPRiD/Enum/zipball/b5874fa9ed0043116c72162ec7f4fb50e02e7cce"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/DASPRiD/Enum.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "BSD-2-Clause"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/dasprid/enum\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "dflydev/dot-access-data",
       "version": "v3.0.3",
       "bom-ref": "composer:dflydev/dot-access-data@v3.0.3",
@@ -2593,92 +2464,6 @@
         {
           "name": "apollo:lock-locations",
           "value": "[\"apps/core/composer.lock#packages/egulias/email-validator\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "endroid/qr-code",
-      "version": "6.0.9",
-      "bom-ref": "composer:endroid/qr-code@6.0.9",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/endroid/qr-code/zipball/21e888e8597440b2205e2e5c484b6c8e556bcd1a"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/endroid/qr-code.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/endroid/qr-code\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "evenement/evenement",
-      "version": "v3.0.2",
-      "bom-ref": "composer:evenement/evenement@v3.0.2",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/igorw/evenement/zipball/0a16b0d71ab13284339abb99d9d2bd813640efbc"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/igorw/evenement.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/evenement/evenement\"]"
         }
       ]
     },
@@ -5451,49 +5236,6 @@
     },
     {
       "type": "library",
-      "name": "nativephp/mobile",
-      "version": "3.3.6",
-      "bom-ref": "composer:nativephp/mobile@3.3.6",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/NativePHP/mobile-air/zipball/045bebc999463a351827d7bb7e6087e592e5defe"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/NativePHP/mobile-air.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "true"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/nativephp/mobile\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "nesbot/carbon",
       "version": "3.14.0",
       "bom-ref": "composer:nesbot/carbon@3.14.0",
@@ -7463,221 +7205,6 @@
         {
           "name": "apollo:lock-locations",
           "value": "[\"apps/core/composer.lock#packages/ramsey/uuid\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "react/cache",
-      "version": "v1.2.0",
-      "bom-ref": "composer:react/cache@v1.2.0",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/reactphp/cache/zipball/d47c472b64aa5608225f47965a484b75c7817d5b"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/reactphp/cache.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/react/cache\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "react/datagram",
-      "version": "v1.10.0",
-      "bom-ref": "composer:react/datagram@v1.10.0",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/reactphp/datagram/zipball/9236e1f5a67a6029be17d551e9858c487836c301"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/reactphp/datagram.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/react/datagram\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "react/dns",
-      "version": "v1.14.0",
-      "bom-ref": "composer:react/dns@v1.14.0",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/reactphp/dns/zipball/7562c05391f42701c1fccf189c8225fece1cd7c3"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/reactphp/dns.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/react/dns\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "react/event-loop",
-      "version": "v1.6.0",
-      "bom-ref": "composer:react/event-loop@v1.6.0",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/reactphp/event-loop/zipball/ba276bda6083df7e0050fd9b33f66ad7a4ac747a"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/reactphp/event-loop.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/react/event-loop\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "react/promise",
-      "version": "v3.3.0",
-      "bom-ref": "composer:react/promise@v3.3.0",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/reactphp/promise/zipball/23444f53a813a3296c1368bb104793ce8d88f04a"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/reactphp/promise.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/react/promise\"]"
         }
       ]
     },
@@ -10731,49 +10258,6 @@
         {
           "name": "apollo:lock-locations",
           "value": "[\"apps/core/composer.lock#packages/wikimedia/composer-merge-plugin\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "workerman/workerman",
-      "version": "v4.2.1",
-      "bom-ref": "composer:workerman/workerman@v4.2.1",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/walkor/workerman/zipball/cafb5a43d93d7d30a16b32a57948581cca993562"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/walkor/workerman.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/workerman/workerman\"]"
         }
       ]
     },

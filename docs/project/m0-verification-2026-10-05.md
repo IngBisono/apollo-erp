@@ -22,6 +22,6 @@ Sobre `main` `56a41191e0af83a715e16d185a553333a1913d64`:
 ## Pendiente para cerrar M0
 
 1. **APOLLO-010 (#3): protección efectiva de `main`.** GitHub todavía informa que las reglas no se aplicarán a este repositorio privado con el plan disponible. No se cambió la cuenta, visibilidad ni organización. Mantener el flujo manual rama → PR → CI verde → merge hasta que sea elegible.
-2. **APOLLO-015 (#8): aviso legal ausente.** El borrador [#69](https://github.com/IngBisono/apollo-erp/pull/69) contiene 589 componentes, avisos conservados y once archivos de fuentes correspondientes verificables. `aureuserp/nativephp-remote@v0.1.0` declara MIT pero no aporta aviso íntegro/copyright aplicable. CI lo rechaza. Se necesita evidencia oficial aplicable o una revisión aprobada de la composición; no inventar un aviso ni fusionar el borrador mientras falle.
+2. **APOLLO-015 (#8): integración de la composición legal revalidada.** El propietario aprobó excluir temporalmente NativePHP/Barcode mediante ADR-0018. El inventario y SBOM de 577 componentes, las fuentes, 11 pruebas legales, calidad/auditoría y 192 pruebas de integración pasan localmente. Falta que PR #69 obtenga CI verde, se integre y permita cerrar el issue.
 
 Travel Easy sigue siendo la fuente operativa. Los portales, PWA y producción mantienen su secuencia posterior.

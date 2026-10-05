@@ -51,7 +51,7 @@ Una terminal abierta antes de cambiar el `PATH` puede no ver las nuevas herramie
 
 - Upstream: `https://github.com/aureuserp/aureuserp.git`
 - Commit aprobado: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`
-- Politica: pin inmutable; plugins/adaptadores de Apollo; ningun parche al nucleo sin ADR.
+- Politica: pin inmutable; plugins/adaptadores de Apollo; toda excepción de composición requiere ADR y diff exacto.
 
 El lock de produccion del commit upstream presento tres avisos: dos en `league/commonmark 2.10.1` (incluido un DoS de severidad alta) y uno en `maatwebsite/excel 3.1.69` (`CVE-2026-84374`, severidad alta). En un worktree desechable se probo una remediacion minima que modifica solo `composer.lock`:
 
@@ -67,15 +67,15 @@ composer audit --locked --no-dev --no-interaction
 php artisan --version
 ```
 
-El diff reproducible resultante se conserva en `patches/aureuserp/070cacc4-composer-security.patch`. Antes de aplicarlo, comprobar que el checkout sigue exactamente en el commit aprobado:
+ADR-0018 añadió a esa remediación la exclusión temporal de `aureuserp/nativephp-remote`, `nativephp/mobile`, sus diez dependencias exclusivamente transitivas y el registro de `BarcodeServiceProvider`. El diff combinado y reproducible se conserva en `patches/aureuserp/070cacc4-apollo-composition.patch`. Antes de aplicarlo, comprobar que el checkout sigue exactamente en el commit aprobado:
 
 ```powershell
 git rev-parse HEAD
-git apply --check ..\..\patches\aureuserp\070cacc4-composer-security.patch
-git apply ..\..\patches\aureuserp\070cacc4-composer-security.patch
+git apply --check ..\..\patches\aureuserp\070cacc4-apollo-composition.patch
+git apply ..\..\patches\aureuserp\070cacc4-apollo-composition.patch
 ```
 
-El resultado original observado fue Laravel `13.31.0`, cero avisos de produccion y dos advertencias PSR-4 de `TableViewFactory` heredadas de upstream. El instalador de APOLLO-011 incorpora exclusivamente este parche minimo y verifica su diff exacto; no incorpora la actualizacion amplia de 40 paquetes que se descarto. Con dependencias de desarrollo tambien aparecen advertencias PSR-4 de helpers de pruebas upstream; vease la matriz de adopcion para sus limites.
+El resultado observado fue Laravel `13.31.0`, cero avisos de producción y dos advertencias PSR-4 de `TableViewFactory` heredadas de upstream. El instalador verifica el diff completo: conserva solo las dos actualizaciones de seguridad, excluye el flujo móvil fuera del MVP y no incorpora la actualización amplia de 40 paquetes que se descartó. Con dependencias de desarrollo también aparecen advertencias PSR-4 de helpers de pruebas upstream; véase la matriz de adopción para sus límites.
 
 ## Docker y PostgreSQL 16
 

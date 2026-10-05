@@ -4,10 +4,10 @@ import { resolve } from 'node:path';
 import { components, json, lockPaths } from './legal/graphs.mjs';
 import { sha256, archive } from './legal/archives.mjs';
 import { buildInventory, cycloneDx } from './legal/inventory.mjs';
-import { assertCheckout, assertSecurityPatch, root } from './core/runtime.mjs';
+import { assertCheckout, assertCoreComposition, root } from './core/runtime.mjs';
 
 if (!['--write', '--check', '--verify-sources'].includes(process.argv[2])) throw new Error('Use --write, --check or --verify-sources');
-assertCheckout(); assertSecurityPatch();
+assertCheckout(); assertCoreComposition();
 const evidence = json(resolve(root, 'docs/licensing/notice-evidence.json'));
 const policy = json(resolve(root, 'config/licensing-policy.json'));
 const items = components();

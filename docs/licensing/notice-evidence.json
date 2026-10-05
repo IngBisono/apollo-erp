@@ -362,24 +362,6 @@
       ]
     },
     {
-      "id": "composer:aureuserp/nativephp-remote@v0.1.0",
-      "distribution": "https://api.github.com/repos/aureuserp/nativephp-remote/zipball/398e13f6c59c1eb38e91c0082cc970c3dc6bc037",
-      "declaredLicense": "(MIT)",
-      "notices": []
-    },
-    {
-      "id": "composer:bacon/bacon-qr-code@v3.1.1",
-      "distribution": "https://api.github.com/repos/Bacon/BaconQrCode/zipball/4da2233e72eeecd9be3b62e0dc2cc9ed8e2e31c2",
-      "declaredLicense": "(BSD-2-Clause)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/bacon/bacon-qr-code/LICENSE",
-          "file": "docs/licensing/texts/973af1db913b076a85e09732c75df802a6b8a61a63701c38f2ce6d471c213260.txt",
-          "sha256": "973af1db913b076a85e09732c75df802a6b8a61a63701c38f2ce6d471c213260"
-        }
-      ]
-    },
-    {
       "id": "composer:barryvdh/laravel-debugbar@v4.4.0",
       "distribution": "https://api.github.com/repos/fruitcake/laravel-debugbar/zipball/80ef956bda9e1a5824037d6f2cd06e73092e5634",
       "declaredLicense": "(MIT)",
@@ -594,18 +576,6 @@
       ]
     },
     {
-      "id": "composer:dasprid/enum@1.0.7",
-      "distribution": "https://api.github.com/repos/DASPRiD/Enum/zipball/b5874fa9ed0043116c72162ec7f4fb50e02e7cce",
-      "declaredLicense": "(BSD-2-Clause)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/dasprid/enum/LICENSE",
-          "file": "docs/licensing/texts/6748d0268a176f839bfa1031724f9ce0963acbdadc71e503c2c3e9b59c8fcd68.txt",
-          "sha256": "6748d0268a176f839bfa1031724f9ce0963acbdadc71e503c2c3e9b59c8fcd68"
-        }
-      ]
-    },
-    {
       "id": "composer:dflydev/dot-access-data@v3.0.3",
       "distribution": "https://api.github.com/repos/dflydev/dflydev-dot-access-data/zipball/a23a2bf4f31d3518f3ecb38660c95715dfead60f",
       "declaredLicense": "(MIT)",
@@ -745,30 +715,6 @@
           "origin": "apps/core/vendor/egulias/email-validator/LICENSE",
           "file": "docs/licensing/texts/2e56ccade3e89c00da1b1bb33f24faaed6704605e339b44f52b8c31ef9f04b82.txt",
           "sha256": "2e56ccade3e89c00da1b1bb33f24faaed6704605e339b44f52b8c31ef9f04b82"
-        }
-      ]
-    },
-    {
-      "id": "composer:endroid/qr-code@6.0.9",
-      "distribution": "https://api.github.com/repos/endroid/qr-code/zipball/21e888e8597440b2205e2e5c484b6c8e556bcd1a",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/endroid/qr-code/LICENSE",
-          "file": "docs/licensing/texts/27ea9b7210821367f6d8bc4a8f0ab132ad5e29f3334140f8b2295fd2b9bf0016.txt",
-          "sha256": "27ea9b7210821367f6d8bc4a8f0ab132ad5e29f3334140f8b2295fd2b9bf0016"
-        }
-      ]
-    },
-    {
-      "id": "composer:evenement/evenement@v3.0.2",
-      "distribution": "https://api.github.com/repos/igorw/evenement/zipball/0a16b0d71ab13284339abb99d9d2bd813640efbc",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/evenement/evenement/LICENSE",
-          "file": "docs/licensing/texts/2858f24e4d8df168d06c88ead22355c1d1df84b923efd912b78b3c702b9f6747.txt",
-          "sha256": "2858f24e4d8df168d06c88ead22355c1d1df84b923efd912b78b3c702b9f6747"
         }
       ]
     },
@@ -1576,18 +1522,6 @@
       ]
     },
     {
-      "id": "composer:nativephp/mobile@3.3.6",
-      "distribution": "https://api.github.com/repos/NativePHP/mobile-air/zipball/045bebc999463a351827d7bb7e6087e592e5defe",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/nativephp/mobile/LICENSE.md",
-          "file": "docs/licensing/texts/475649b0d38f2bd586846178e30587267e48bcef1b3fec8218aecc2db5f7f143.txt",
-          "sha256": "475649b0d38f2bd586846178e30587267e48bcef1b3fec8218aecc2db5f7f143"
-        }
-      ]
-    },
-    {
       "id": "composer:nesbot/carbon@3.14.0",
       "distribution": "https://api.github.com/repos/CarbonPHP/carbon/zipball/0023eaa2c9110e47446dd512a263c69c40cd41f2",
       "declaredLicense": "(MIT)",
@@ -2141,66 +2075,6 @@
           "origin": "apps/core/vendor/ramsey/uuid/LICENSE",
           "file": "docs/licensing/texts/9e8bf008e16a9ee5cc2d3bfe60701ec2351a2ddf29e9092275f71441a6d5a167.txt",
           "sha256": "9e8bf008e16a9ee5cc2d3bfe60701ec2351a2ddf29e9092275f71441a6d5a167"
-        }
-      ]
-    },
-    {
-      "id": "composer:react/cache@v1.2.0",
-      "distribution": "https://api.github.com/repos/reactphp/cache/zipball/d47c472b64aa5608225f47965a484b75c7817d5b",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/react/cache/LICENSE",
-          "file": "docs/licensing/texts/edc8e8a071bce730193e22b4f3845d3fa826d706ee1ea3cb5acb4b7fa89000b2.txt",
-          "sha256": "edc8e8a071bce730193e22b4f3845d3fa826d706ee1ea3cb5acb4b7fa89000b2"
-        }
-      ]
-    },
-    {
-      "id": "composer:react/datagram@v1.10.0",
-      "distribution": "https://api.github.com/repos/reactphp/datagram/zipball/9236e1f5a67a6029be17d551e9858c487836c301",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/react/datagram/LICENSE",
-          "file": "docs/licensing/texts/267dea0e88bc67a95272de49893136ff5c233adc20d9db030ee5f25306a33382.txt",
-          "sha256": "267dea0e88bc67a95272de49893136ff5c233adc20d9db030ee5f25306a33382"
-        }
-      ]
-    },
-    {
-      "id": "composer:react/dns@v1.14.0",
-      "distribution": "https://api.github.com/repos/reactphp/dns/zipball/7562c05391f42701c1fccf189c8225fece1cd7c3",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/react/dns/LICENSE",
-          "file": "docs/licensing/texts/edc8e8a071bce730193e22b4f3845d3fa826d706ee1ea3cb5acb4b7fa89000b2.txt",
-          "sha256": "edc8e8a071bce730193e22b4f3845d3fa826d706ee1ea3cb5acb4b7fa89000b2"
-        }
-      ]
-    },
-    {
-      "id": "composer:react/event-loop@v1.6.0",
-      "distribution": "https://api.github.com/repos/reactphp/event-loop/zipball/ba276bda6083df7e0050fd9b33f66ad7a4ac747a",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/react/event-loop/LICENSE",
-          "file": "docs/licensing/texts/edc8e8a071bce730193e22b4f3845d3fa826d706ee1ea3cb5acb4b7fa89000b2.txt",
-          "sha256": "edc8e8a071bce730193e22b4f3845d3fa826d706ee1ea3cb5acb4b7fa89000b2"
-        }
-      ]
-    },
-    {
-      "id": "composer:react/promise@v3.3.0",
-      "distribution": "https://api.github.com/repos/reactphp/promise/zipball/23444f53a813a3296c1368bb104793ce8d88f04a",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/react/promise/LICENSE",
-          "file": "docs/licensing/texts/9f298e074f98e26e819fc536cdf4a5fd3adfb10587b2bbc6a3cbb23ffcd87652.txt",
-          "sha256": "9f298e074f98e26e819fc536cdf4a5fd3adfb10587b2bbc6a3cbb23ffcd87652"
         }
       ]
     },
@@ -3053,18 +2927,6 @@
           "origin": "apps/core/vendor/wikimedia/composer-merge-plugin/LICENSE",
           "file": "docs/licensing/texts/02b62221454b0beaaf185539a346ee6a953429367aff80c71e40c2f0bf495fa6.txt",
           "sha256": "02b62221454b0beaaf185539a346ee6a953429367aff80c71e40c2f0bf495fa6"
-        }
-      ]
-    },
-    {
-      "id": "composer:workerman/workerman@v4.2.1",
-      "distribution": "https://api.github.com/repos/walkor/workerman/zipball/cafb5a43d93d7d30a16b32a57948581cca993562",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/workerman/workerman/MIT-LICENSE.txt",
-          "file": "docs/licensing/texts/f610d5a250f967dcd9b033c68581af894108bd737b0acf26d55b8ae4229f1e6a.txt",
-          "sha256": "f610d5a250f967dcd9b033c68581af894108bd737b0acf26d55b8ae4229f1e6a"
         }
       ]
     },

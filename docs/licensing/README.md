@@ -52,14 +52,13 @@ de su paquete canónico **de la misma versión**, verificado con el SRI del lock
 Filament v5.8.1 usa el aviso del commit fijado de su monorepo; saxes 6.0.0 usa LICENSE
 de su tag fijado. La procedencia específica permanece en cada registro.
 
-## Hallazgo que impide cerrar esta entrega
+## Exclusión móvil aprobada
 
-`aureuserp/nativephp-remote@v0.1.0` declara MIT, pero ni el paquete instalado ni la
-revisión fijada `398e13f6c59c1eb38e91c0082cc970c3dc6bc037` contienen el texto/aviso
-completo. No se inventó un copyright ni se sustituyó por el de otro repositorio.
-El ledger lo registra como bloqueado y CI debe fallar hasta obtener evidencia
-oficial aplicable o aprobar una composición distinta mediante revisión técnica.
-El PR se mantiene en borrador; APOLLO-015 y M0 siguen abiertos.
+`aureuserp/nativephp-remote@v0.1.0` declaraba MIT sin aportar un texto/aviso completo.
+El propietario aprobó una composición distinta en ADR-0018: el MVP excluye ese paquete,
+`nativephp/mobile`, sus dependencias exclusivamente transitivas y el registro de
+Barcode. No se inventó un aviso ni se heredó el copyright de otro repositorio. Una
+reintroducción futura exige una revisión nueva; no basta restaurar la línea Composer.
 
 ## Límites de distribución
 
@@ -72,4 +71,4 @@ código de Odoo, ERPNext, Voyant, Krayin, Bagisto ni 21st.dev.
 Fuentes: [política aprobada](../decisions/0004-licensing-and-provenance.md),
 [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/),
 [LGPL-3.0](https://www.gnu.org/licenses/lgpl-3.0.html),
-[paquete pendiente](https://github.com/aureuserp/nativephp-remote/tree/398e13f6c59c1eb38e91c0082cc970c3dc6bc037).
+[composición móvil excluida](../decisions/0018-exclude-aureus-mobile-composition.md).
