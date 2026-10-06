@@ -77,4 +77,6 @@ La CI realiza dos comprobaciones distintas:
 
 El token solo recibe lectura de contenido e issues. Una divergencia remota falla el workflow y debe reconciliarse mediante un pull request o una corrección explícita del tracker antes de continuar.
 
-Hasta que el plan de la cuenta permita aplicar la protección efectiva de `main`, el mismo flujo se hace cumplir de forma procedimental: ninguna escritura directa a `main`, ramas cortas, CI verde y revisión del pull request antes de fusionar. APOLLO-010 permanece abierto hasta verificar la regla remota.
+Desde el 2026-10-06, `main` tiene el ruleset activo [Apollo main protection](https://github.com/IngBisono/apollo-erp/rules/24605906), limitado a `refs/heads/main` y sin actores con bypass. Exige PR, conversaciones resueltas y actualización estricta con los checks `planning-baseline`, `legal-inventory`, `frontend-lab` y `core-foundation` de GitHub Actions. Bloquea borrado y force-push.
+
+Con una sola cuenta se requieren cero aprobaciones formales: el propietario no puede aprobar su propio PR. Esto no elimina la revisión del diff y los resultados antes de fusionar. No se agregaron usuarios ni permisos para resolver esta limitación. Véase [evidencia de cierre de M0](m0-verification-2026-10-06.md); cambiar este control requiere autorización explícita.

@@ -1,13 +1,13 @@
 # Plan maestro de Apollo
 
 Última actualización: 2026-10-06
-Estado: desarrollo local autorizado; APOLLO-011/012/014/015 integrados y verificados; M0 sigue abierto únicamente por protección efectiva de main; módulos turísticos aún no implementados
+Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
-Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. La protección de `main` continúa pendiente en APOLLO-010; no impide la construcción local autorizada, pero sí el cierre completo de M0.
+Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. `main` está protegida por el ruleset activo 24605906: PR, conversaciones resueltas y cuatro checks de Actions estrictos, sin bypass, borrado ni force-push. Evidencia de M0 en `docs/project/m0-verification-2026-10-06.md`.
 
 APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 quedó integrado mediante PR #69: ADR-0018 excluye temporalmente NativePHP/Barcode y el inventario, SBOM, fuentes, calidad, seguridad e integración quedaron verificados. El issue #8 está cerrado.
 
-M1 está autorizado y en curso mientras se resuelve el plan de GitHub necesario para proteger `main`. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. M0 permanece abierto por APOLLO-010.
+M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. Cerrar M0 no certifica M1 ni autoriza producción.
 
 El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está en desarrollo/verificación (`docs/development/membership-administration.md`); alta/consulta, recuperación de cuenta con pérdida de todos los factores y UI permanecen pendientes.
 
