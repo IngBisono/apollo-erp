@@ -79,7 +79,7 @@ final readonly class MfaEnrollment
                 $query->lockForUpdate();
                 $user = $query->first();
                 // Canonical row lock serializes competing sessions; never overwrite existing MFA.
-                if (! ($user instanceof User) || ! $this->authentication->eligibleForEnrollment($user) ||
+                if ($challenge['issued_at'] <= time() - 300 || ! ($user instanceof User) || ! $this->authentication->eligibleForEnrollment($user) ||
                     ! hash_equals($this->authentication->fingerprint($user), $challenge['fingerprint'])) {
                     throw new EnrollmentRejected('enrollment_invalid');
                 }

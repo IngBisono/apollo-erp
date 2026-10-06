@@ -25,7 +25,7 @@ if ($action === 'seed') {
     $data = [];
     foreach (['reservations', 'operations', 'sales', 'administrator', 'finance', 'unenrolled', 'disabled', 'unassigned',
         'enroll-expire', 'enroll-password', 'enroll-membership', 'enroll-disabled', 'enroll-rate', 'enroll-rollback',
-        'enroll-other-operator', 'enroll-cancel', 'switch-target'] as $profile) {
+        'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
@@ -79,7 +79,7 @@ if ($action === 'code') {
         $payload['apollo']['authentication']['issued_at'] = time() - 9 * 3600;
         DB::table('sessions')->where('id', $session->id)->update(['payload' => base64_encode(serialize($payload))]);
     }
-} elseif ($action === 'enrollment-code' || $action === 'expire-enrollment') {
+} elseif (in_array($action, ['enrollment-code', 'expire-enrollment', 'wait-enrollment-expiry'], true)) {
     $input = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
     foreach (DB::table('sessions')->get() as $session) {
         $payload = unserialize(base64_decode($session->payload), ['allowed_classes' => false]);
@@ -96,9 +96,14 @@ if ($action === 'code') {
         if ($action === 'enrollment-code') {
             echo AppAuthentication::make()->getCurrentCode($user, $challenge['secret']);
         } else {
-            $challenge['issued_at'] = time() - 301;
+            $challenge['issued_at'] = time() - ($action === 'wait-enrollment-expiry' ? 295 : 301);
             $payload['apollo']['enrollment'] = Crypt::encryptString(json_encode($challenge, JSON_THROW_ON_ERROR));
             DB::table('sessions')->where('id', $session->id)->update(['payload' => base64_encode(serialize($payload))]);
+            if ($action === 'wait-enrollment-expiry') {
+                $key = 'apollo.enrollment.'.hash_hmac('sha256', (string) $user->getKey(), (string) config('app.key')).'.lock';
+                check(Cache::lock($key, 8)->get(), 'Expiry control must hold the shared lock');
+                check(DB::table('cache_locks')->where('key', (string) config('cache.prefix').$key)->exists(), 'Lock oracle must find its positive control');
+            }
             echo 'Fixture action verified';
         }
         exit;
@@ -123,6 +128,11 @@ if ($action === 'code') {
 } elseif ($action === 'enrollment-empty') {
     check(blank($user->getAppAuthenticationSecret()), 'Rejected attempt cannot activate MFA');
     check(! DB::table('apollo_identity_security_events')->where('user_id', $user->getKey())->exists(), 'Rejected attempt cannot append successful audit');
+} elseif ($action === 'enrollment-waited') {
+    $key = 'apollo.enrollment.'.hash_hmac('sha256', (string) $user->getKey(), (string) config('app.key')).'.lock';
+    // A pre-lock rejection leaves our row behind; only the callback releases it.
+    $storedKey = (string) config('cache.prefix').$key;
+    check(! DB::table('cache_locks')->where('key', $storedKey)->exists(), 'Confirm must acquire and release the expired lock');
 } elseif ($action === 'audit-fail') {
     DB::statement("CREATE FUNCTION apollo_test_reject_audit() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''synthetic audit failure''; END;'");
     DB::statement('CREATE TRIGGER apollo_test_reject_audit BEFORE INSERT ON apollo_identity_security_events FOR EACH ROW EXECUTE FUNCTION apollo_test_reject_audit()');

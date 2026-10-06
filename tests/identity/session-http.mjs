@@ -194,6 +194,13 @@ async function checkEnrollment(client, users, password, fixture, restart) {
     fixture('enrollment-empty', users[profile].id);
     await pending.request('/identity', 'GET', undefined, 401);
   }
+  const waiting = client(); await begin(waiting, users['enroll-locked-expire']);
+  const waitingCode = fixture('enrollment-code', users['enroll-locked-expire'].id);
+  fixture('wait-enrollment-expiry', users['enroll-locked-expire'].id);
+  await waiting.request('/session/mfa/confirm', 'POST', { code: waitingCode }, 409);
+  fixture('enrollment-waited', users['enroll-locked-expire'].id);
+  fixture('enrollment-empty', users['enroll-locked-expire'].id);
+  await waiting.request('/identity', 'GET', undefined, 401);
   const limited = client(); await begin(limited, users['enroll-rate']);
   const realCode = fixture('enrollment-code', users['enroll-rate'].id);
   const invalid = realCode === '000000' ? '111111' : '000000';
