@@ -21,7 +21,9 @@ final class IdentityServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadMigrationsFrom(dirname(__DIR__).'/database/migrations');
-        $this->app['config']->set('apollo.operator_id', env('APOLLO_OPERATOR_ID'));
+        // Apollo providers are composed before Laravel loads configuration.
+        // Merge after it is loaded; mergeConfigFrom preserves a real cached value.
+        $this->mergeConfigFrom(dirname(__DIR__).'/config/identity.php', 'apollo');
 
         // No public entry point is installed here; the authenticated contract is exercised through the kernel.
         Route::middleware(['web', 'auth:web'])->prefix('api/apollo/v1/identity')->group(function (): void {

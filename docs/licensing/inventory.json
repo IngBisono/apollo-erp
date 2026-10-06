@@ -1982,9 +1982,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/actions@v5.8.1",
+      "id": "composer:filament/actions@v5.8.3",
       "name": "filament/actions",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -1992,15 +1992,15 @@
         "apps/core/composer.lock#packages/filament/actions"
       ],
       "sourceUrl": "https://github.com/filamentphp/actions.git",
-      "sourceReference": "2a85c76d75854c5a633ea162ae541af6f9205f21",
-      "distribution": "https://api.github.com/repos/filamentphp/actions/zipball/2a85c76d75854c5a633ea162ae541af6f9205f21",
+      "sourceReference": "d52683c6624d7adbae5979dc5474632b3299f47f",
+      "distribution": "https://api.github.com/repos/filamentphp/actions/zipball/d52683c6624d7adbae5979dc5474632b3299f47f",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2014,9 +2014,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/filament@v5.8.1",
+      "id": "composer:filament/filament@v5.8.3",
       "name": "filament/filament",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": true,
@@ -2024,15 +2024,15 @@
         "apps/core/composer.lock#packages/filament/filament"
       ],
       "sourceUrl": "https://github.com/filamentphp/panels.git",
-      "sourceReference": "1c2d8ed04959da6da7b54bcd6e6b75aeb50ab19a",
-      "distribution": "https://api.github.com/repos/filamentphp/panels/zipball/1c2d8ed04959da6da7b54bcd6e6b75aeb50ab19a",
+      "sourceReference": "9fc9ab2097329a45ad4b5f00dcbd64cad1654729",
+      "distribution": "https://api.github.com/repos/filamentphp/panels/zipball/9fc9ab2097329a45ad4b5f00dcbd64cad1654729",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2046,9 +2046,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/forms@v5.8.1",
+      "id": "composer:filament/forms@v5.8.3",
       "name": "filament/forms",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2056,15 +2056,15 @@
         "apps/core/composer.lock#packages/filament/forms"
       ],
       "sourceUrl": "https://github.com/filamentphp/forms.git",
-      "sourceReference": "74b5cda7693267a55af24d314944c667d4669fab",
-      "distribution": "https://api.github.com/repos/filamentphp/forms/zipball/74b5cda7693267a55af24d314944c667d4669fab",
+      "sourceReference": "d7567d2dd57222ac15700324bbaae38405196d46",
+      "distribution": "https://api.github.com/repos/filamentphp/forms/zipball/d7567d2dd57222ac15700324bbaae38405196d46",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2078,9 +2078,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/infolists@v5.8.1",
+      "id": "composer:filament/infolists@v5.8.3",
       "name": "filament/infolists",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2088,15 +2088,15 @@
         "apps/core/composer.lock#packages/filament/infolists"
       ],
       "sourceUrl": "https://github.com/filamentphp/infolists.git",
-      "sourceReference": "6ebe9b6831c82ca8eab131e41317648d0482fce0",
-      "distribution": "https://api.github.com/repos/filamentphp/infolists/zipball/6ebe9b6831c82ca8eab131e41317648d0482fce0",
+      "sourceReference": "1046d42cf71cf96732e4b830b62f6787564d55f1",
+      "distribution": "https://api.github.com/repos/filamentphp/infolists/zipball/1046d42cf71cf96732e4b830b62f6787564d55f1",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2110,9 +2110,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/notifications@v5.8.1",
+      "id": "composer:filament/notifications@v5.8.3",
       "name": "filament/notifications",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2120,15 +2120,15 @@
         "apps/core/composer.lock#packages/filament/notifications"
       ],
       "sourceUrl": "https://github.com/filamentphp/notifications.git",
-      "sourceReference": "a42cb3e6b217a5478bf974dbe4880daed2033cfd",
-      "distribution": "https://api.github.com/repos/filamentphp/notifications/zipball/a42cb3e6b217a5478bf974dbe4880daed2033cfd",
+      "sourceReference": "1e4c9d6a781006550e18cd2f22d1d11b875b505b",
+      "distribution": "https://api.github.com/repos/filamentphp/notifications/zipball/1e4c9d6a781006550e18cd2f22d1d11b875b505b",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2142,9 +2142,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/query-builder@v5.8.1",
+      "id": "composer:filament/query-builder@v5.8.3",
       "name": "filament/query-builder",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2152,15 +2152,15 @@
         "apps/core/composer.lock#packages/filament/query-builder"
       ],
       "sourceUrl": "https://github.com/filamentphp/query-builder.git",
-      "sourceReference": "311c5015b529043e229beeb1c8a54b95f2180f00",
-      "distribution": "https://api.github.com/repos/filamentphp/query-builder/zipball/311c5015b529043e229beeb1c8a54b95f2180f00",
+      "sourceReference": "f6aa1da14766f5eebbb3067061cda041c424054a",
+      "distribution": "https://api.github.com/repos/filamentphp/query-builder/zipball/f6aa1da14766f5eebbb3067061cda041c424054a",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2174,9 +2174,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/schemas@v5.8.1",
+      "id": "composer:filament/schemas@v5.8.3",
       "name": "filament/schemas",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2184,15 +2184,15 @@
         "apps/core/composer.lock#packages/filament/schemas"
       ],
       "sourceUrl": "https://github.com/filamentphp/schemas.git",
-      "sourceReference": "ca4e860522d9149f3442468bf7eaebf04bccca67",
-      "distribution": "https://api.github.com/repos/filamentphp/schemas/zipball/ca4e860522d9149f3442468bf7eaebf04bccca67",
+      "sourceReference": "59406389183fbdaccdae65a29f752fbfea4567bd",
+      "distribution": "https://api.github.com/repos/filamentphp/schemas/zipball/59406389183fbdaccdae65a29f752fbfea4567bd",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2206,9 +2206,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/spatie-laravel-settings-plugin@v5.8.1",
+      "id": "composer:filament/spatie-laravel-settings-plugin@v5.8.3",
       "name": "filament/spatie-laravel-settings-plugin",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": true,
@@ -2224,7 +2224,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2238,9 +2238,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/support@v5.8.1",
+      "id": "composer:filament/support@v5.8.3",
       "name": "filament/support",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2248,15 +2248,15 @@
         "apps/core/composer.lock#packages/filament/support"
       ],
       "sourceUrl": "https://github.com/filamentphp/support.git",
-      "sourceReference": "1feb02e2535bdcab7e6acbf9e56ca1f5411ed24a",
-      "distribution": "https://api.github.com/repos/filamentphp/support/zipball/1feb02e2535bdcab7e6acbf9e56ca1f5411ed24a",
+      "sourceReference": "7e060a65d31d5325a536547acab5717ce801eed7",
+      "distribution": "https://api.github.com/repos/filamentphp/support/zipball/7e060a65d31d5325a536547acab5717ce801eed7",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2270,9 +2270,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/tables@v5.8.1",
+      "id": "composer:filament/tables@v5.8.3",
       "name": "filament/tables",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2280,15 +2280,15 @@
         "apps/core/composer.lock#packages/filament/tables"
       ],
       "sourceUrl": "https://github.com/filamentphp/tables.git",
-      "sourceReference": "758e62c4f4690a1e1faedd7348e18c44b8145488",
-      "distribution": "https://api.github.com/repos/filamentphp/tables/zipball/758e62c4f4690a1e1faedd7348e18c44b8145488",
+      "sourceReference": "e07361e182118d85e02bce35653c19429f7a8349",
+      "distribution": "https://api.github.com/repos/filamentphp/tables/zipball/e07361e182118d85e02bce35653c19429f7a8349",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2302,9 +2302,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/upgrade@v5.8.1",
+      "id": "composer:filament/upgrade@v5.8.3",
       "name": "filament/upgrade",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "tooling",
       "direct": true,
@@ -2320,7 +2320,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -2334,9 +2334,9 @@
       "errors": []
     },
     {
-      "id": "composer:filament/widgets@v5.8.1",
+      "id": "composer:filament/widgets@v5.8.3",
       "name": "filament/widgets",
-      "version": "v5.8.1",
+      "version": "v5.8.3",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -2344,15 +2344,15 @@
         "apps/core/composer.lock#packages/filament/widgets"
       ],
       "sourceUrl": "https://github.com/filamentphp/widgets.git",
-      "sourceReference": "20e52cc560b591d2e3cc01bf4a5e9aca8f176476",
-      "distribution": "https://api.github.com/repos/filamentphp/widgets/zipball/20e52cc560b591d2e3cc01bf4a5e9aca8f176476",
+      "sourceReference": "93f6f102b890376e68b609ba5bfce2781b5d5d33",
+      "distribution": "https://api.github.com/repos/filamentphp/widgets/zipball/93f6f102b890376e68b609ba5bfce2781b5d5d33",
       "selectedLicenses": [
         "MIT"
       ],
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/2a8d99a775f837e3ba05b47deb1daa053da1a346#filament-2a8d99a775f837e3ba05b47deb1daa053da1a346/LICENSE.md",
+          "origin": "https://codeload.github.com/filamentphp/filament/tar.gz/dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950#filament-dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950/LICENSE.md",
           "file": "docs/licensing/texts/ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507.txt",
           "sha256": "ff32d7be083a930cc22b77dbf3825d20a3e7b15432f216a885eb31ae94d79507"
         }
@@ -19318,7 +19318,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "723dd7f648e6859af179ae441c063ad22bc5ad42dda84feb28df066d0f5bf9f2"
+      "sha256": "fd4f267a858fa1ed6d273eed17a497b5c64ffb4634401b80af2d4aad8da83373"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -19334,11 +19334,11 @@
     },
     {
       "path": "config/legal-source-pins.json",
-      "sha256": "4f3ba4f23934b0be880206d65511229647da8005c08db9b3cff14bb74b08af4f"
+      "sha256": "bfb238b851d6e281cd74306a6526ff50d8b0af0594c0f91802ee8cbb7b138910"
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "b832a45f1342ff0d89e388f136ccb7345808eaa8e65d976b5ab8ab3f6f0a81f3"
+      "sha256": "c946669c51ff316d6e3764ac2d03df0ff15692b92f5ce54352c27d8736de6813"
     }
   ]
 }

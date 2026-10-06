@@ -3,8 +3,15 @@
 
 declare(strict_types=1);
 
+use Apollo\Platform\Console\CacheConfigurationCommand;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Console\ConfigCacheCommand;
 use Symfony\Component\Console\Input\ArgvInput;
 
 $app = require __DIR__.'/bootstrap.php';
+
+// Bind after Laravel has registered deferred commands, before resolving Artisan.
+$app->make(Kernel::class)->bootstrap();
+$app->singleton(ConfigCacheCommand::class, CacheConfigurationCommand::class);
 
 exit($app->handleCommand(new ArgvInput));

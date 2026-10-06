@@ -29,6 +29,8 @@ La prueba recorre todos los perfiles y todas las capacidades contra una matriz e
 
 `APOLLO_OPERATOR_ID` identifica el operador del despliegue. Debe ser un identificador estable de 3 a 64 caracteres en minúsculas, números o guiones. Nunca se obtiene del cuerpo, query o headers de la petición. Si falta o es inválido, la autorización falla cerrada.
 
+La variable se lee únicamente en la configuración del módulo. `php apps/apollo/artisan config:cache` conserva las extensiones Apollo al generar la caché; el comando upstream por sí solo no sirve para esta composición. Con caché activa, el provider no vuelve a consultar dotenv ni sobrescribe el operador. Cambiar el operador del despliegue exige reconstruir su configuración, no enviar otro header.
+
 `X-Apollo-Membership` selecciona explícitamente una membresía del usuario autenticado. No concede permisos por sí mismo. El repositorio filtra por usuario, operador e ID; el caso de uso verifica identidad activa, membresía activa, inicio inclusivo, fin exclusivo y versión conocida en cada solicitud. No hay caché de capacidades que retrase la revocación.
 
 Un administrador no puede seleccionar la membresía de otra persona ni otro operador. Una sucursal concreta nunca concede acceso a toda la organización al omitir la sucursal objetivo. Ventas requiere que el recurso esté asignado al actor tanto para leer como para escribir. Las consultas de registros futuras deberán aplicar estos mismos alcances antes de cargar o serializar datos; las rutas actuales solo devuelven una proyección de navegación.
@@ -56,6 +58,7 @@ Desde la raíz, usando Node de `.node-version` y el entorno de la base técnica:
 ```powershell
 node scripts/verify-identity.mjs unit
 node scripts/verify-identity.mjs quality
+node scripts/verify-identity.mjs configuration
 node scripts/verify-identity.mjs integration
 node scripts/verify-core.mjs integrity
 ```
@@ -64,7 +67,11 @@ La integración crea PostgreSQL 16 con nombre `apollo-identity-<uuid>`, contrase
 
 Comprueba los perfiles por rutas HTTP, selección ajena, cruce de operador, identidad desactivada/eliminada, membresía revocada, vigencia, perfil/versión desconocidos, UUID malformado, contexto ausente, campos excluidos, restricción de eliminación de usuario y rollback/reaplicación sin borrar usuarios. El runner exige el marcador posterior a todas las aserciones, porque el manejador de excepciones Laravel puede imprimir un error sin devolver un código de salida no cero.
 
+Repite la suite HTTP con una caché realmente generada por el CLI Apollo y sin `APOLLO_OPERATOR_ID` en el entorno del proceso lector. El caché usa una ruta relativa portable bajo `bootstrap/cache`, con nombre aleatorio y limpieza al finalizar; no reemplaza la caché del desarrollador. La prueba `configuration` reproduce ese borde sin abrir una base de negocio.
+
 ## Siguiente trabajo para cerrar APOLLO-020
+
+La composición incluye la remediación de seguridad [ADR-0019](../decisions/0019-filament-mfa-security-remediation.md): Filament v5.8.3, sin cambiar el pin Aureus ni incorporar dependencias móviles. Esto elimina el aviso de gestión MFA upstream; no implementa por sí solo MFA en Apollo.
 
 1. Login, cierre y revocación de sesiones, recuperación y MFA mediante mecanismos del framework, con throttling y protección CSRF.
 2. Administración de miembros y paquetes adicionales, suplencias temporales y auditoría de concesiones/revocaciones sin autoelevación.

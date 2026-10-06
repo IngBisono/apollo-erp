@@ -17,6 +17,23 @@ function files(directory) {
 function independent(source) {
   assert.doesNotMatch(source, /Illuminate\\|Symfony\\|Webkul\\|Apollo\\Identity\\(?:Infrastructure|Interfaces)|\b(?:app|config|env|DB)\s*\(/);
 }
+function withCachedConfiguration(env, check = () => {}) {
+  const relativePath = `bootstrap/cache/apollo-identity-${randomUUID()}.php`;
+  const path = resolve(core, relativePath);
+  assert.ok(!existsSync(path), 'Refuse an existing configuration cache');
+  try {
+    const cachedEnv = { ...env, APP_CONFIG_CACHE: relativePath, APOLLO_TEST_CACHED_CONFIG: '1' };
+    run(php, [resolve(root, 'apps/apollo/artisan'), 'config:cache', '--no-interaction'], { env: cachedEnv });
+    assert.ok(existsSync(path), 'Apollo configuration cache was not generated');
+    delete cachedEnv.APOLLO_OPERATOR_ID;
+    const output = run(php, [resolve(testRoot, 'configuration.php')], { env: cachedEnv });
+    assert.match(output, /Apollo cached operator configuration verified/, `Cached bootstrap assertions failed: ${output}`);
+    check(cachedEnv);
+  } finally {
+    // Exact random path owned by this run, never the developer's default cache.
+    if (existsSync(path)) unlinkSync(path);
+  }
+}
 assertCheckout();
 if (mode === 'unit') {
   assert.throws(() => independent('use Webkul\\Security\\Models\\User;'));
@@ -34,6 +51,12 @@ if (mode === 'unit') {
   console.log(run(php, ['vendor/bin/phpstan', 'analyse', resolve(moduleRoot, 'src'),
     `--autoload-file=${resolve(root, 'apps/apollo/bootstrap.php')}`, '--level=5', '--no-progress', '--memory-limit=512M']));
   console.log('Apollo identity quality verified');
+} else if (mode === 'configuration') {
+  withCachedConfiguration({ ...process.env, APP_ENV: 'testing', APP_DEBUG: 'false',
+    APP_KEY: `base64:${randomBytes(32).toString('base64')}`, APOLLO_OPERATOR_ID: 'operator-a',
+    DB_CONNECTION: 'sqlite', DB_DATABASE: ':memory:', DB_URL: '', DATABASE_URL: '',
+    CACHE_STORE: 'array', SESSION_DRIVER: 'array', QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'array' });
+  console.log('Apollo identity configuration verified');
 } else if (mode === 'integration') {
   for (const file of ['bootstrap/cache/config.php', 'bootstrap/cache/routes-v7.php']) {
     assert.ok(!existsSync(resolve(core, file)), `Cached configuration not allowed: ${file}`);
@@ -69,6 +92,14 @@ if (mode === 'unit') {
     assert.match(output, /Apollo identity PostgreSQL and HTTP permissions verified/,
       `PHP did not complete the integration assertions: ${output}`);
     console.log(output);
+    // Use the actual Apollo command in another PHP process. The cached request
+    // must work without an OS variable or dotenv providing the operator again.
+    withCachedConfiguration(env, cachedEnv => {
+      const cachedOutput = run(php, [resolve(testRoot, 'integration.php')], { env: cachedEnv });
+      assert.match(cachedOutput, /Apollo identity PostgreSQL and HTTP permissions verified/,
+        `Cached PHP did not complete the integration assertions: ${cachedOutput}`);
+      console.log(cachedOutput);
+    });
   } catch (error) {
     throw new Error(`${error.stdout ?? ''}\n${error.stderr ?? ''}\n${error.message}`.replaceAll(password, '[redacted]'));
   } finally {
@@ -79,4 +110,4 @@ if (mode === 'unit') {
     }
   }
   console.log('Apollo identity integration verified');
-} else throw new Error('Usage: node scripts/verify-identity.mjs unit|quality|integration');
+} else throw new Error('Usage: node scripts/verify-identity.mjs unit|quality|configuration|integration');

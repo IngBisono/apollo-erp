@@ -40,3 +40,6 @@ La instalación tiene un grafo Composer menor y elimina el hallazgo legal que im
 APOLLO-015. Las actualizaciones futuras del pin de Aureus deberán reconciliar
 explícitamente esta composición; no se puede asumir que el módulo móvil seguirá
 excluido por defecto.
+
+Actualización posterior: ADR-0019 conserva esta exclusión y agrega al mismo
+parche únicamente la remediación de seguridad de Filament v5.8.3.

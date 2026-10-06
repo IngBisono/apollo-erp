@@ -24,6 +24,11 @@ $kernel->bootstrap();
 check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-identity-'), 'Use the disposable identity runner');
 check(DB::getDatabaseName() === 'apollo_identity_test' && DB::getDriverName() === 'pgsql', 'Unexpected database');
 check(Schema::hasTable('apollo_identity_memberships'), 'Identity migration registered');
+if (getenv('APOLLO_TEST_CACHED_CONFIG') === '1') {
+    check($app->configurationIsCached(), 'Configuration cache must really be loaded');
+    check(env('APOLLO_OPERATOR_ID') === null, 'Cached request must not rely on environment operator');
+    check(config('apollo.operator_id') === 'operator-a', 'Cached operator context must survive bootstrap');
+}
 
 $now = new DateTimeImmutable;
 $ids = [];

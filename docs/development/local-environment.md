@@ -75,7 +75,7 @@ git apply --check ..\..\patches\aureuserp\070cacc4-apollo-composition.patch
 git apply ..\..\patches\aureuserp\070cacc4-apollo-composition.patch
 ```
 
-El resultado observado fue Laravel `13.31.0`, cero avisos de producción y dos advertencias PSR-4 de `TableViewFactory` heredadas de upstream. El instalador verifica el diff completo: conserva solo las dos actualizaciones de seguridad, excluye el flujo móvil fuera del MVP y no incorpora la actualización amplia de 40 paquetes que se descartó. Con dependencias de desarrollo también aparecen advertencias PSR-4 de helpers de pruebas upstream; véase la matriz de adopción para sus límites.
+El resultado observado fue Laravel `13.31.0` y dos advertencias PSR-4 de `TableViewFactory` heredadas de upstream. El instalador verifica el diff completo: conserva las dos actualizaciones de seguridad originales, excluye el flujo móvil fuera del MVP y, mediante ADR-0019, actualiza exclusivamente la familia Filament a v5.8.3 tras el aviso CVE-2026-104181. No incorpora la actualización amplia de 40 paquetes que se descartó. La auditoría se vuelve a ejecutar en cada CI: un resultado anterior sin avisos no certifica el estado futuro. Con dependencias de desarrollo también aparecen advertencias PSR-4 de helpers de pruebas upstream; véase la matriz de adopción para sus límites.
 
 ## Docker y PostgreSQL 16
 
