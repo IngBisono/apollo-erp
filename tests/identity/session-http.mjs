@@ -12,11 +12,12 @@ export async function checkSessions(base, users, password, fixture, restart) {
             Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; '),
             ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}), ...headers },
           body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000),
-        });
-        assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status}`);
+        }).catch(error => { throw new Error(`${method} ${path}: ${error.name}`); });
+        const text = await response.text();
+        const value = JSON.parse(text);
+        assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
         assert.equal(response.headers.get('cache-control'), 'no-store, private');
         assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
-        const text = await response.text();
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token|Synthetic session user/);
         for (const value of response.headers.getSetCookie()) {
@@ -26,7 +27,6 @@ export async function checkSessions(base, users, password, fixture, restart) {
             assert.match(value, /httponly/i); assert.match(value, /samesite=lax/i);
           }
         }
-        const value = JSON.parse(text);
         if (value.data?.csrf_token) csrf = value.data.csrf_token;
         return value;
       },
@@ -120,4 +120,113 @@ export async function checkSessions(base, users, password, fixture, restart) {
   }
   assert.equal((await fetch(`${base}/api/apollo/v1/session/login`, { method: 'POST', body: 'x'.repeat(4097) })).status, 413);
   console.log('Apollo session abuse and lifecycle checks passed');
+  fixture('clear-limits'); // Separate test phase; existing shared-limit/restart assertions already passed.
+  fixture('database-timezone');
+  await checkEnrollment(client, users, password, fixture, restart);
+}
+
+async function checkEnrollment(client, users, password, fixture, restart) {
+  async function begin(actor, user, status = 200, extra = {}) {
+    await actor.request();
+    return actor.request('/session/mfa/enroll', 'POST', { email: user.email, password, ...extra }, status);
+  }
+  const stranger = client(); await stranger.request();
+  await client().request('/session/mfa/enroll', 'POST', { email: users.unenrolled.email, password }, 419);
+  await stranger.request('/session/mfa/enroll', 'POST', { email: users.unenrolled.email, password }, 403, { Origin: 'https://attacker.invalid' });
+  for (const user of [users.disabled, users.unassigned, users.finance, users['enroll-other-operator']]) {
+    assert.equal((await begin(client(), user, 422)).error.code, 'invalid_credentials');
+  }
+  await begin(stranger, users.unenrolled, 422, { password: 'wrong' });
+  await stranger.request('/session/mfa/confirm', 'POST', { code: '123456' }, 409);
+  await begin(stranger, users.unenrolled, 422, { operator_id: 'operator-b' });
+  await stranger.request('/session/mfa/confirm', 'POST', { code: [] }, 422);
+
+  const actor = client(); await actor.request(); const before = actor.clone();
+  const first = (await begin(actor, users.unenrolled)).data;
+  assert.equal(first.authenticated, false); assert.equal(first.expires_in, 300);
+  assert.match(first.secret, /^[A-Z2-7]{16}$/);
+  await before.request('/session/mfa/confirm', 'POST', { code: '123456' }, 419);
+  await actor.request('/identity', 'GET', undefined, 401);
+  assert.equal((await actor.request()).data.authenticated, false);
+  assert.equal((await actor.request()).data.secret, undefined);
+  const competitor = client(); await begin(competitor, users.unenrolled);
+  const code = fixture('enrollment-code', users.unenrolled.id, { secret: first.secret });
+  const wrong = code === '000000' ? '111111' : '000000';
+  await actor.request('/session/mfa/confirm', 'POST', { code: wrong }, 422);
+  fixture('enrollment-empty', users.unenrolled.id);
+  await actor.request('/session/mfa/confirm', 'POST', { code, user_id: users.administrator.id }, 422);
+  await restart(); // Encrypted challenge survives another PHP process.
+  // Generate immediately before use: slow Windows bootstraps may span a TOTP window.
+  const freshCode = fixture('enrollment-code', users.unenrolled.id, { secret: first.secret });
+  const stale = actor.clone();
+  const confirmed = (await actor.request('/session/mfa/confirm', 'POST', { code: freshCode })).data;
+  assert.equal(confirmed.authenticated, true); assert.equal(confirmed.recovery_codes.length, 8);
+  assert.equal(new Set(confirmed.recovery_codes).size, 8);
+  await client().login(users.unenrolled, { code: freshCode }, 422); // Enrollment consumed this TOTP too.
+  await stale.request('/identity', 'GET', undefined, 401);
+  assert.equal((await actor.request('/identity')).data.user_id, users.unenrolled.id);
+  await actor.request('/identity/areas/administration', 'GET', undefined, 403, { 'X-Apollo-Membership': users.unenrolled.membership });
+  fixture('enrollment-storage', users.unenrolled.id);
+  await actor.request('/session/mfa/confirm', 'POST', { code }, 409);
+  await competitor.request('/session/mfa/confirm', 'POST', { code }, 409);
+  fixture('enrollment-storage', users.unenrolled.id); // Losing challenge cannot overwrite or duplicate audit.
+  const recovery = confirmed.recovery_codes[0];
+  await client().login(users.unenrolled, { recovery_code: recovery });
+  await client().login(users.unenrolled, { recovery_code: recovery }, 422);
+  await begin(actor, users.unenrolled, 409);
+  console.log('Apollo MFA enrolment activation, privacy and recovery checks passed');
+
+  fixture('clear-limits');
+  const canceled = client(); await begin(canceled, users['enroll-cancel']);
+  await canceled.request('/session/logout', 'POST', {});
+  await canceled.request('/session/mfa/confirm', 'POST', { code: '123456' }, 409);
+  await begin(canceled, users['enroll-cancel']);
+  await canceled.login(users['switch-target']);
+  await canceled.request('/session/mfa/confirm', 'POST', { code: '123456' }, 409);
+  assert.equal((await canceled.request('/identity')).data.user_id, users['switch-target'].id);
+  fixture('enrollment-empty', users['enroll-cancel'].id);
+  for (const [profile, change] of [['enroll-expire', 'expire-enrollment'], ['enroll-password', 'password'],
+    ['enroll-membership', 'membership'], ['enroll-disabled', 'disable']]) {
+    const pending = client(); await begin(pending, users[profile]);
+    const pendingCode = fixture('enrollment-code', users[profile].id);
+    fixture(change, users[profile].id);
+    await pending.request('/session/mfa/confirm', 'POST', { code: pendingCode }, 409);
+    fixture('enrollment-empty', users[profile].id);
+    await pending.request('/identity', 'GET', undefined, 401);
+  }
+  const waiting = client(); await begin(waiting, users['enroll-locked-expire']);
+  const waitingCode = fixture('enrollment-code', users['enroll-locked-expire'].id);
+  fixture('wait-enrollment-expiry', users['enroll-locked-expire'].id);
+  await waiting.request('/session/mfa/confirm', 'POST', { code: waitingCode }, 409);
+  fixture('enrollment-waited', users['enroll-locked-expire'].id);
+  fixture('enrollment-empty', users['enroll-locked-expire'].id);
+  await waiting.request('/identity', 'GET', undefined, 401);
+  const limited = client(); await begin(limited, users['enroll-rate']);
+  const realCode = fixture('enrollment-code', users['enroll-rate'].id);
+  const invalid = realCode === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) await limited.request('/session/mfa/confirm', 'POST', { code: invalid }, 422);
+  await restart();
+  await limited.request('/session/mfa/confirm', 'POST', { code: realCode }, 429);
+  fixture('enrollment-empty', users['enroll-rate'].id);
+  const alternative = client(); await begin(alternative, users['enroll-rate']);
+  await alternative.request('/session/mfa/confirm', 'POST', { code: fixture('enrollment-code', users['enroll-rate'].id) }, 429);
+
+  const rollback = client(); await begin(rollback, users['enroll-rollback']);
+  fixture('audit-fail', users['enroll-rollback'].id);
+  const rollbackCode = fixture('enrollment-code', users['enroll-rollback'].id);
+  await rollback.request('/session/mfa/confirm', 'POST', { code: rollbackCode }, 500);
+  fixture('audit-restore', users['enroll-rollback'].id);
+  fixture('enrollment-empty', users['enroll-rollback'].id);
+  assert.equal((await rollback.request()).data.authenticated, false);
+  fixture('clear-limits');
+  const startLimited = client();
+  for (let i = 0; i < 5; i++) {
+    await startLimited.request();
+    await startLimited.request('/session/mfa/enroll', 'POST', { email: 'unknown@example.invalid', password }, 422,
+      { 'X-Forwarded-For': `192.0.2.${i + 1}` });
+  }
+  await restart();
+  assert.equal((await startLimited.request('/session/mfa/enroll', 'POST', { email: 'unknown@example.invalid', password }, 429,
+    { 'X-Forwarded-For': '192.0.2.100' })).error.code, 'too_many_attempts');
+  console.log('Apollo MFA enrolment HTTP verified');
 }

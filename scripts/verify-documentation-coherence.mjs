@@ -90,7 +90,8 @@ rejectText(files['tasks/todo.md'], '## Fase 7 — B2C', 'tasks/todo.md');
 
 const sessionDoc = files['docs/development/session-authentication.md'];
 for (const expected of ['No completa APOLLO-020', 'mfa_enrollment_required', 'X-CSRF-TOKEN',
-  'APOLLO_FRONTEND_ORIGIN', 'No se activa «recordarme»', 'no proporciona aún el enrolamiento',
+  'APOLLO_FRONTEND_ORIGIN', 'No se activa «recordarme»', 'POST /session/mfa/enroll', 'POST /session/mfa/confirm',
+  'cifrado en la sesión del servidor', 'mfa_enrolled',
   'node scripts/verify-session-auth.mjs integration', 'No es un entrypoint de producción']) {
   requireText(sessionDoc, expected, 'session-authentication.md');
 }

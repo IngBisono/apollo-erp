@@ -31,6 +31,8 @@ let created = false;
 let server;
 let errors = '';
 let logFragment = '';
+let expectedAuditFailure = false;
+let observedAuditFailure = false;
 async function stop() {
   if (!server || server.exitCode !== null) return;
   const child = server;
@@ -61,6 +63,10 @@ async function start(base, enabled = '1') {
         try {
           const record = JSON.parse(line);
           const exception = record.context?.exception;
+          if (expectedAuditFailure && exception?.class === 'Illuminate\\Database\\QueryException') {
+            observedAuditFailure = true;
+            continue;
+          }
           // Preserve root-cause class/location, never messages, SQL, arguments or codes.
           errors += JSON.stringify({ event: record.message === 'apollo.session.failure' ? record.message : 'framework.failure',
             type: exception?.class ?? record.context?.type, location: exception?.file ?? record.context?.location }) + '\n';
@@ -93,8 +99,16 @@ try {
   assert.match(address, /^127\.0\.0\.1:\d+$/); env.DB_PORT = address.split(':')[1];
   await waitForPostgres(run, name, 'apollo_session_test');
   run(php, [resolve(root, 'apps/apollo/artisan'), 'migrate', '--force', '--no-interaction'], { env });
-  const fixture = (action, userId) => run(php, [resolve(root, 'tests/identity/session-fixture.php'), action,
-    ...(userId === undefined ? [] : [String(userId)])], { env });
+  const fixture = (action, userId, input = {}) => {
+    if (action === 'audit-fail') expectedAuditFailure = true;
+    const result = run(php, [resolve(root, 'tests/identity/session-fixture.php'), action,
+      ...(userId === undefined ? [] : [String(userId)])], { env, input: JSON.stringify(input) });
+    if (['code', 'enrollment-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
+    else if (action !== 'seed') assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
+    if (action === 'audit-restore') { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
+    return result;
+  };
+  assert.throws(() => fixture('oracle-fail'), 'Failed PHP assertions must not certify an empty result');
   const users = JSON.parse(fixture('seed'));
   const base = `http://127.0.0.1:${await port()}`;
   await start(base);
