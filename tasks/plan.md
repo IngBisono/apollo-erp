@@ -7,6 +7,8 @@ Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adopt
 
 APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 quedó integrado mediante PR #69: ADR-0018 excluye temporalmente NativePHP/Barcode y el inventario, SBOM, fuentes, calidad, seguridad e integración quedaron verificados. El issue #8 está cerrado.
 
+M1 está autorizado y en curso mientras se resuelve el plan de GitHub necesario para proteger `main`. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. M0 permanece abierto por APOLLO-010.
+
 ## 1. Resultado esperado
 
 Apollo será un ERP turístico modular, inicialmente desplegado para Alcega Travel y preparado para convertirse en un producto configurable para otros tour operadores dominicanos. Debe cubrir:

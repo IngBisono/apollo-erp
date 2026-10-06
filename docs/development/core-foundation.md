@@ -27,6 +27,11 @@ El resultado de `apollo:about` es JSON sin credenciales: aplicación, idioma, zo
 
 El instalador no hace `composer update`, no ejecuta hooks de instalación indiscriminadamente y no sobrescribe un checkout desconocido. Aplica el diff exacto aprobado, instala el lock resultante con dependencias de desarrollo y ejecuta explícitamente `package:discover`. La composición excluye NativePHP y no registra Barcode; repetir el instalador es seguro para un checkout aprobado.
 
+ADR-0019 añade la actualización acotada a Filament v5.8.3 por CVE-2026-104181.
+El pin Aureus permanece igual. Las pruebas de composición comprueban la versión
+de toda la familia y los guards de contraseña de las acciones MFA upstream;
+no sustituyen las pruebas E2E de autenticación propias de APOLLO-020.
+
 `APOLLO_PHP` permite elegir el binario PHP; `APOLLO_COMPOSER_PHAR` permite elegir Composer. En Windows se detecta la instalación versionada bajo `%LOCALAPPDATA%/ApolloTools/composer`. En otros entornos se utiliza `composer` desde PATH.
 
 ## Verificación

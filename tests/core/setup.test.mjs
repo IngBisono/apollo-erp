@@ -41,6 +41,30 @@ test('keeps the dormant NativePHP mobile composition disabled', () => {
   assert.doesNotMatch(providers, /BarcodeServiceProvider/);
 });
 
+test('pins the corrected Filament family and preserves password reauthentication guards', () => {
+  const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  const packages = [...lock.packages, ...lock['packages-dev']].filter(item => item.name.startsWith('filament/'));
+  assert.equal(packages.length, 12);
+  for (const item of packages) assert.equal(item.version, 'v5.8.3', item.name);
+
+  // Artifact regression control, not a browser MFA test. A vulnerable source
+  // or removed validation must fail independently of Composer advisory timing.
+  const assertReauthentication = source => {
+    const password = source.match(/TextInput::make\('password'\)([\s\S]*?)\s*;/)?.[1];
+    assert.ok(password, 'Password field absent');
+    assert.match(password, /->currentPassword\(guard: Filament::getAuthGuard\(\)\)/);
+    assert.match(password, /->required\(\)/);
+    assert.match(password, /->dehydrated\(false\)/);
+    assert.match(source, /->beforeFormValidated\(/);
+  };
+  for (const name of ['SetUpAppAuthenticationAction', 'DisableAppAuthenticationAction', 'RegenerateAppAuthenticationRecoveryCodesAction']) {
+    const source = readFileSync(join(core, 'vendor/filament/filament/src/Auth/MultiFactor/App/Actions', `${name}.php`), 'utf8');
+    assertReauthentication(source);
+    assert.throws(() => assertReauthentication(source.replace('->currentPassword(guard: Filament::getAuthGuard())', '')));
+    assert.throws(() => assertReauthentication(source.replace('->required()', '')));
+  }
+});
+
 test('rejects a missing dedicated checkout', () => {
   assert.throws(() => assertCheckout(join(core, 'app')), /dedicated upstream checkout/);
 });

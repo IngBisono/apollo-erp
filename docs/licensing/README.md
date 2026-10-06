@@ -49,7 +49,7 @@ hallazgos. Los archivos oficiales descargados van a `.apollo/legal-cache`, ignor
 por Git. No se ejecutan hooks, no se extraen rutas del archivo al workspace y no se
 registran secretos. Los textos de paquetes binarios que omiten aviso se recuperan
 de su paquete canónico **de la misma versión**, verificado con el SRI del lock.
-Filament v5.8.1 usa el aviso del commit fijado de su monorepo; saxes 6.0.0 usa LICENSE
+Filament v5.8.3 usa el aviso del commit fijado de su monorepo; saxes 6.0.0 usa LICENSE
 de su tag fijado. La procedencia específica permanece en cada registro.
 
 ## Exclusión móvil aprobada

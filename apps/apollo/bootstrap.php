@@ -1,13 +1,16 @@
 <?php
 
 declare(strict_types=1);
+use Apollo\Identity\IdentityServiceProvider;
 use Apollo\Platform\PlatformServiceProvider;
 
 $root = dirname(__DIR__, 2);
 $loader = require $root.'/apps/core/vendor/autoload.php';
 $loader->addPsr4('Apollo\\Platform\\', $root.'/modules/Apollo/Platform/src');
+$loader->addPsr4('Apollo\\Identity\\', $root.'/modules/Apollo/Identity/src');
 
 $app = require $root.'/apps/core/bootstrap/app.php';
 $app->register(PlatformServiceProvider::class);
+$app->register(IdentityServiceProvider::class);
 
 return $app;
