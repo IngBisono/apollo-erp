@@ -71,6 +71,8 @@ final readonly class SessionAuthentication
 
     public function stamp(Request $request, bool $mfaVerified): void
     {
+        // Completing any login abandons pre-authentication challenges for other accounts.
+        $request->session()->forget('apollo.enrollment');
         $request->session()->put('apollo.authentication', [
             'fingerprint' => $this->fingerprint($request->user('web')),
             'issued_at'   => time(), 'mfa_verified' => $mfaVerified,
@@ -108,7 +110,7 @@ final readonly class SessionAuthentication
         $request->session()->regenerateToken();
     }
 
-    private function fingerprint(User $user): string
+    public function fingerprint(User $user): string
     {
         return hash_hmac('sha256', $user->getAuthIdentifier().'|'.$this->operatorId().'|'.$user->getAuthPassword().'|'.$user->getAppAuthenticationSecret(), (string) config('app.key'));
     }
@@ -118,6 +120,35 @@ final readonly class SessionAuthentication
         $verified = $request->session()->get('apollo.authentication.mfa_verified') === true;
         $this->guard()->logoutOtherDevices($password);
         $this->stamp($request, $verified);
+    }
+
+    public function enrollmentCandidate(string $email, #[SensitiveParameter] string $password): ?User
+    {
+        if (! $this->guard()->validate(['email' => $email, 'password' => $password, 'is_active' => true])) {
+            return null;
+        }
+        $user = $this->guard()->getLastAttempted();
+
+        return $user instanceof User && $this->eligibleForEnrollment($user) ? $user : null;
+    }
+
+    public function eligibleForEnrollment(User $user): bool
+    {
+        if (filled($user->getAppAuthenticationSecret())) {
+            return false;
+        }
+        try {
+            return $this->access->memberships((int) $user->getAuthIdentifier(), $this->operatorId(), new DateTimeImmutable) !== [];
+        } catch (AccessDenied) {
+            return false;
+        }
+    }
+
+    public function completeEnrollment(Request $request, User $user): void
+    {
+        $this->guard()->login($user, remember: false);
+        $request->session()->regenerate();
+        $this->stamp($request, true);
     }
 
     private function guard(): SessionGuard

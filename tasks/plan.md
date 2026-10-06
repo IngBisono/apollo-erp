@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-05
+Última actualización: 2026-10-06
 Estado: desarrollo local autorizado; APOLLO-011/012/014/015 integrados y verificados; M0 sigue abierto únicamente por protección efectiva de main; módulos turísticos aún no implementados
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. La protección de `main` continúa pendiente en APOLLO-010; no impide la construcción local autorizada, pero sí el cierre completo de M0.
@@ -9,7 +9,7 @@ APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP 
 
 M1 está autorizado y en curso mientras se resuelve el plan de GitHub necesario para proteger `main`. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. M0 permanece abierto por APOLLO-010.
 
-El incremento de sesiones de APOLLO-020 está en revisión: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. `docs/development/session-authentication.md` conserva los controles y pruebas; enrolamiento MFA, recuperación de contraseña/cuenta, administración auditada y UI permanecen pendientes.
+El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está en desarrollo/verificación. `docs/development/session-authentication.md` conserva los controles y pruebas; recuperación de contraseña/cuenta, administración auditada y UI permanecen pendientes.
 
 ## 1. Resultado esperado
 

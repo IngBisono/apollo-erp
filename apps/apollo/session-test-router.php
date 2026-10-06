@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing' || getenv('APOL
     exit;
 }
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-if (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others))?|identity(?:/(?:context|areas/[a-z]+))?)/?$~D', $path)) {
+if (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others|mfa/(?:enroll|confirm)))?|identity(?:/(?:context|areas/[a-z]+))?)/?$~D', $path)) {
     http_response_code(404);
     exit;
 }

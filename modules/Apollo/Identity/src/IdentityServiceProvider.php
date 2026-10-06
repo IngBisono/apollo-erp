@@ -7,6 +7,7 @@ namespace Apollo\Identity;
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Interfaces\IdentityController;
+use Apollo\Identity\Interfaces\MfaEnrollmentController;
 use Apollo\Identity\Interfaces\RequireApolloSession;
 use Apollo\Identity\Interfaces\SessionBoundary;
 use Apollo\Identity\Interfaces\SessionController;
@@ -36,6 +37,8 @@ final class IdentityServiceProvider extends ServiceProvider
         Route::middleware([SessionBoundary::class, 'web'])->prefix('api/apollo/v1/session')->group(function (): void {
             Route::get('/', [SessionController::class, 'show']);
             Route::post('/login', [SessionController::class, 'login'])->middleware('throttle:apollo-session');
+            Route::post('/mfa/enroll', [MfaEnrollmentController::class, 'start'])->middleware('throttle:apollo-session');
+            Route::post('/mfa/confirm', [MfaEnrollmentController::class, 'confirm'])->middleware('throttle:apollo-session');
             Route::post('/logout', [SessionController::class, 'logout']);
             Route::post('/revoke-others', [SessionController::class, 'revokeOthers'])
                 ->middleware([RequireApolloSession::class, 'throttle:apollo-session']);
