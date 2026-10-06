@@ -29,7 +29,8 @@ if ($action === 'seed') {
     foreach (['reservations', 'operations', 'sales', 'administrator', 'finance', 'unenrolled', 'disabled', 'unassigned',
         'enroll-expire', 'enroll-password', 'enroll-membership', 'enroll-disabled', 'enroll-rate', 'enroll-rollback',
         'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target',
-        'reset-success', 'reset-finance', 'reset-literal', 'reset-expire', 'reset-disable', 'reset-member', 'reset-audit', 'reset-queued'] as $profile) {
+        'reset-success', 'reset-finance', 'reset-literal', 'reset-expire', 'reset-disable', 'reset-member', 'reset-audit', 'reset-queued',
+        'reset-notice-disabled', 'reset-notice-member'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',

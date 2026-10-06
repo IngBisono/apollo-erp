@@ -36,8 +36,10 @@ final class PasswordRecoveryMail extends Notification implements ShouldBeEncrypt
         $recovery = app(PasswordRecovery::class);
         $recovery->configuration();
 
-        return $channel === 'mail' && $this->origin === $recovery->origin() && $recovery->eligible($notifiable) &&
-            ($this->token === null || $recovery->validToken($notifiable, $this->token));
+        // A committed-change security notice must survive subsequent revocation.
+        // Only pending recovery links depend on current access and token validity.
+        return $channel === 'mail' && $this->origin === $recovery->origin() &&
+            ($this->token === null || ($recovery->eligible($notifiable) && $recovery->validToken($notifiable, $this->token)));
     }
 
     public function toMail(User $notifiable): MailMessage

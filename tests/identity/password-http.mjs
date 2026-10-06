@@ -93,6 +93,19 @@ export async function checkPasswordRecovery(client, users, password, fixture, re
   await mail.drain(); assert.equal(mail.messages.length, messagesBefore, 'Revoked identity cannot receive a queued recovery link');
   assert.equal(state(queued).password, queueBefore.password); assert.equal(state(queued).failed_jobs, 0);
 
+  for (const [profile, action] of [['reset-notice-disabled', 'disable'], ['reset-notice-member', 'membership']]) {
+    fixture('clear-limits');
+    const user = users[profile]; const deliveredLink = await link(user);
+    await reset(client(), deliveredLink); assert.equal(state(user).events, 1);
+    const countBeforeNotice = mail.messages.length;
+    fixture(action, user.id); await mail.drain();
+    assert.equal(state(user).failed_jobs, 0);
+    assert.equal(mail.messages.length, countBeforeNotice + 1, 'Committed password-change notice survives later revocation');
+    const notice = mail.messages.at(-1);
+    assert.equal(notice.recipient, user.email);
+    assert.ok(!notice.body.includes(deliveredLink.token) && !notice.body.includes(newPassword), 'Revoked-account security notice contains no credentials');
+  }
+
   fixture('clear-limits');
   const limited = client(); await limited.request();
   for (let i = 0; i < 5; i++) await limited.request('/session/password/request', 'POST',
