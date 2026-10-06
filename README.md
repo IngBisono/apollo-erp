@@ -23,6 +23,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Decisiones de arquitectura](docs/decisions/)
 - [Entorno local y remediación del baseline](docs/development/local-environment.md)
 - [Ejecutar y verificar la base de Apollo](docs/development/core-foundation.md)
+- [Identidad y permisos: avance de M1 y trabajo pendiente](docs/development/identity-foundation.md)
 - [Matriz de adopción de AureusERP](docs/audits/aureus-adoption.md)
 - [Ejecutar el laboratorio React](docs/development/frontend-laboratory.md)
 - [Verificar el recorrido persistente React, PHP y PostgreSQL](docs/development/persistent-laboratory.md)

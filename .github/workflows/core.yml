@@ -44,6 +44,11 @@ jobs:
         run: node scripts/verify-core.mjs integration
       - name: Recheck upstream integrity after tests
         run: node scripts/verify-core.mjs integrity
+      - name: Verify Apollo identity matrix, quality and PostgreSQL authorization
+        run: |
+          node scripts/verify-identity.mjs unit
+          node scripts/verify-identity.mjs quality
+          node scripts/verify-identity.mjs integration
       - name: Verify laboratory architecture and PHP quality
         run: |
           node scripts/verify-lab.mjs unit
