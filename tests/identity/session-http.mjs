@@ -12,7 +12,7 @@ export async function checkSessions(base, users, password, fixture, restart) {
             Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; '),
             ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}), ...headers },
           body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000),
-        });
+        }).catch(error => { throw new Error(`${method} ${path}: ${error.name}`); });
         const text = await response.text();
         const value = JSON.parse(text);
         assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
@@ -121,6 +121,7 @@ export async function checkSessions(base, users, password, fixture, restart) {
   assert.equal((await fetch(`${base}/api/apollo/v1/session/login`, { method: 'POST', body: 'x'.repeat(4097) })).status, 413);
   console.log('Apollo session abuse and lifecycle checks passed');
   fixture('clear-limits'); // Separate test phase; existing shared-limit/restart assertions already passed.
+  fixture('database-timezone');
   await checkEnrollment(client, users, password, fixture, restart);
 }
 

@@ -93,7 +93,7 @@ final readonly class MfaEnrollment
                 DB::table('apollo_identity_security_events')->insert([
                     'id'          => (string) Str::uuid(), 'user_id' => $user->getKey(),
                     'operator_id' => config('apollo.operator_id'), 'event' => 'mfa_enrolled',
-                    'occurred_at' => gmdate('Y-m-d H:i:s'),
+                    'occurred_at' => gmdate('c'),
                 ]);
 
                 return [$user, $recovery];

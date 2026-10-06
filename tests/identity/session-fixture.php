@@ -55,6 +55,12 @@ if ($action === 'clear-limits') {
 if ($action === 'oracle-fail') {
     check(false, 'Synthetic fixture assertion failure');
 }
+if ($action === 'database-timezone') {
+    // Only this disposable database; new PHP connections must exercise a non-UTC zone.
+    DB::statement("ALTER DATABASE apollo_session_test SET timezone TO 'America/Santo_Domingo'");
+    echo 'Fixture action verified';
+    exit;
+}
 $user = User::query()->whereKey($argv[2] ?? null)->where('name', 'Synthetic session user')->firstOrFail();
 if ($action === 'code') {
     echo AppAuthentication::make()->getCurrentCode($user);
@@ -108,6 +114,10 @@ if ($action === 'code') {
     }
     $events = DB::table('apollo_identity_security_events')->where('user_id', $user->getKey())->get();
     check($events->count() === 1 && $events[0]->event === 'mfa_enrolled' && $events[0]->operator_id === 'operator-a', 'Single scoped audit');
+    check(DB::selectOne('SHOW timezone')->TimeZone === 'America/Santo_Domingo', 'Non-UTC audit regression precondition');
+    $age = DB::table('apollo_identity_security_events')->where('user_id', $user->getKey())
+        ->selectRaw('EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - occurred_at)) AS seconds')->value('seconds');
+    check((float) $age >= 0 && (float) $age < 120, 'Audit instant must not shift with the connection timezone');
     check(! str_contains(json_encode($events, JSON_THROW_ON_ERROR), $secret), 'No secret in audit');
     echo 'Enrollment storage verified';
 } elseif ($action === 'enrollment-empty') {
