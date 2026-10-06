@@ -42,6 +42,7 @@ const files = Object.fromEntries(
       'docs/project/github-tracking.md',
       'docs/development/session-authentication.md',
       'docs/development/identity-foundation.md',
+      'docs/development/password-recovery.md',
       '.github/workflows/core.yml',
     ].map(async (path) => [path, await load(path)]),
   ),
@@ -98,5 +99,10 @@ for (const expected of ['No completa APOLLO-020', 'mfa_enrollment_required', 'X-
 requireText(files['docs/development/identity-foundation.md'], '(session-authentication.md)', 'identity-foundation.md');
 requireText(files['.github/workflows/core.yml'], 'node scripts/verify-session-auth.mjs integration', 'core.yml');
 rejectText(files['docs/development/identity-foundation.md'], 'no prueban todavía la captura de credenciales', 'identity-foundation.md');
+for (const expected of ['No completa APOLLO-020', 'POST /session/password/request', 'POST /session/password/reset',
+  'password_reset_tokens', 'QUEUE_CONNECTION=database', 'MFA y membresías no se modifican',
+  'No existe aún esa pantalla', '@example.invalid']) {
+  requireText(files['docs/development/password-recovery.md'], expected, 'password-recovery.md');
+}
 
 console.log('Apollo documentation coherence verified');

@@ -1,0 +1,42 @@
+# Recuperación de contraseña — APOLLO-020
+
+Estado: backend en desarrollo/verificación. No completa APOLLO-020, recuperación de todos los factores MFA, interfaz ni producción. No se configuran destinatarios ni SMTP reales en este incremento.
+
+## Modelo
+
+Se reutilizan el usuario Aureus, el broker `users` de Laravel, `password_reset_tokens` y `jobs`. No hay otro almacén de credenciales ni algoritmos propios de generación/hash. La solicitud requiere una identidad activa con membresía vigente del operador configurado. Correo desconocido, desactivado, ajeno, sin membresía o con token solicitado recientemente reciben la misma respuesta; la solicitud no cambia contraseña, MFA ni permisos.
+
+Los tokens canónicos son aleatorios, hasheados, caducan en 60 minutos y solo sirven una vez. El broker limita la generación a un token por minuto. La solicitud tiene un tiempo mínimo de 300 ms y no ejecuta SMTP: se encola una notificación cifrada para evitar el token en texto plano en `jobs`. Esto reduce diferencias de tiempo, pero no certifica una ausencia absoluta de canales temporales bajo carga.
+
+Solicitud y reset usan el mismo lock compartido por correo, y bloqueo de la fila canónica. En el reset se valida de nuevo el token después del bloqueo. Contraseña, evento `password_reset`, consumo del token y aviso de cambio participan en la misma transacción. La contraseña nueva cambia la huella de las sesiones Apollo; se cierra la sesión de quien envió el reset y no se inicia sesión automáticamente. MFA y membresías no se modifican. El aviso de cambio no contiene contraseña ni token.
+
+## Configuración fail-closed
+
+- `APOLLO_FRONTEND_ORIGIN`: origen fijo HTTPS, sin usuario, ruta, query ni fragmento. HTTP solo en `local/testing` sobre `localhost` o `127.0.0.1`.
+- `MAIL_MAILER=smtp`: no se admite `log`, `array` ni failover a logs. Dejar `MAIL_URL` sin definir o como `null` (no como cadena vacía); usar `MAIL_HOST/PORT/USERNAME/PASSWORD`. No se admiten overrides de URL ni el antiguo `mail.driver` que pudieran cambiar el transporte efectivo a logs. Los jobs vuelven a validar esta configuración antes de enviar.
+- SMTP remoto exige TLS obligatorio y validación de certificado: puerto 465 (esquema efectivo `smtps`), o configuración explícita `mail.mailers.smtp.require_tls=true` para STARTTLS. `MAIL_ENCRYPTION=tls` por sí solo no garantiza esto con el transporte instalado. No se admite `verify_peer=false`. SMTP sin TLS solo se permite en `local/testing` hacia `localhost/127.0.0.1`; producción no tiene esa excepción. Las pruebas contrastan la política con el transporte real sin conectar a un servidor remoto.
+- `QUEUE_CONNECTION=database`: `jobs` en la misma conexión que tokens/auditoría. La inserción cifrada ocurre antes del commit, dentro de la transacción; el worker no ve el job hasta que se confirma. No SMTP síncrono, ni job diferido fuera de la transacción.
+- Requiere el cache compartido de sesión existente. No usar workers con otro operador/configuración/origen. Un enlace pendiente no se entrega si el token o la membresía ya no son vigentes.
+- El aviso de un cambio de contraseña ya confirmado sí se entrega aunque después se desactive la cuenta o se revoque su membresía: es una alerta de seguridad, no un enlace que conceda acceso. Sigue sujeto al origen/transporte seguro y no incluye credenciales.
+- Desplegar requiere SMTP real autorizado, HTTPS, worker supervisado, tratamiento privado de fallos y limpieza de tokens expirados con `auth:clear-resets`. Esa operación de producción no se ejecuta aquí.
+
+El enlace `/recuperar-acceso#token=...&email=...` deriva solo de configuración, nunca de `Host` ni un `return_url` del cliente. La interfaz futura debe consumir y limpiar el fragmento antes de mostrar la pantalla, no almacenarlo ni incluir servicios externos/analítica. No existe aún esa pantalla.
+
+## Contrato provisional
+
+Rutas bajo `/api/apollo/v1`, con cookie y `X-CSRF-TOKEN`, mismo `Origin`, respuestas privadas `no-store` y sin redirecciones:
+
+| Ruta | Resultado |
+| --- | --- |
+| `POST /session/password/request` con `email` | 202 `reset_link_requested`, independientemente de existencia/elegibilidad |
+| `POST /session/password/reset` con `email`, `token`, `password`, `password_confirmation` | 200 `password_reset` y CSRF nuevo; enlace inválido/caducado/revocado/reutilizado: 422 `reset_invalid` |
+
+No se aceptan campos adicionales. Contraseña: mínimo 12 caracteres, máximo 72 bytes para evitar truncamiento bcrypt, sin nulos y confirmada. Los errores de validación no reflejan el valor introducido. El límite compartido es cinco intentos por correo/IP de conexión y acción en cinco minutos, además de treinta mutaciones por IP/minuto. Reinicio o `X-Forwarded-For` arbitrario no reinician contadores. Una configuración insegura falla para cualquier correo, sin revelar existencia.
+
+## Verificación y límites
+
+`node scripts/verify-session-auth.mjs integration` usará PostgreSQL desechable, HTTP real, un worker PHP separado y un SMTP temporal solo en loopback. Los destinatarios serán `@example.invalid`; los mensajes quedarán solo en memoria. Se exigen controles de CSRF/origen, respuestas genéricas, trabajos cifrados con control positivo, throttling, caducidad/replay, revocación de sesiones, MFA conservado, rechazo de identidades revocadas y rollback real si la auditoría falla. Los resultados se registran después de ejecutar, no se presuponen.
+
+La recuperación tras perder autenticador **y** todos los códigos, la administración auditada, UI/E2E/accesibilidad, observabilidad/retención y APOLLO-021 siguen pendientes. Un reset de contraseña no prueba recuperación segura de una cuenta comprometida ni sustituye el circuito de verificación del propietario.
+
+Referencias revisadas: [broker y reset de Laravel](https://laravel.com/docs/12.x/passwords), [notificaciones en cola](https://laravel.com/docs/12.x/notifications#queueing-notifications) y [controles de recuperación de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html). La implementación se contrasta además con el código instalado del pin aprobado.

@@ -73,7 +73,7 @@ Repite la suite HTTP con una caché realmente generada por el CLI Apollo y sin `
 
 La composición incluye la remediación de seguridad [ADR-0019](../decisions/0019-filament-mfa-security-remediation.md): Filament v5.8.3, sin cambiar el pin Aureus ni incorporar dependencias móviles. Esto elimina el aviso de gestión MFA upstream; no implementa por sí solo MFA en Apollo.
 
-1. Integrar enrolamiento backend MFA y completar recuperación de contraseña/cuenta e interfaz de configuración. Login, cierre, revocación, throttling y CSRF están integrados mediante PR #74; no sustituyen los recorridos pendientes.
+1. Completar recuperación de contraseña/cuenta e interfaz de configuración. Login, cierre, revocación, throttling y CSRF están integrados mediante PR #74; enrolamiento backend mediante PR #75. [Recuperación de contraseña](password-recovery.md) en desarrollo/verificación; estos incrementos no sustituyen los recorridos pendientes.
 2. Administración de miembros y paquetes adicionales, suplencias temporales y auditoría de concesiones/revocaciones sin autoelevación.
 3. Interfaz de acceso/contexto/navegación conectada al API real y pruebas E2E, accesibilidad, red, consola y revisión visual.
 

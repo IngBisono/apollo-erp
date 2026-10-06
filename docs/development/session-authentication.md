@@ -1,6 +1,6 @@
 # Autenticación de sesión — APOLLO-020
 
-Estado: login/sesiones integrado mediante PR #74; enrolamiento backend en desarrollo y verificación. No completa APOLLO-020 ni habilita producción, portales o usuarios reales.
+Estado: login/sesiones integrado mediante PR #74 y enrolamiento backend mediante PR #75. Recuperación de contraseña en desarrollo/verificación. No completa APOLLO-020 ni habilita producción, portales o usuarios reales.
 
 ## Diseño y límites
 
@@ -8,7 +8,7 @@ Se reutilizan `Webkul\Security\Models\User`, el guard `web` de Laravel y MFA de 
 
 Las sesiones se persisten en PostgreSQL. El cache debe ser `database` o `redis`; MFA requiere locks compartidos para evitar reutilizar códigos. La cookie es HttpOnly/SameSite; Secure y HTTPS son obligatorios al desplegar fuera del laboratorio HTTP local. No se activa «recordarme».
 
-Administrador general y Finanzas requieren MFA. Cualquier otro usuario que ya tenga MFA configurado también debe superarlo. Un perfil privilegiado sin secreto configurado recibe `mfa_enrollment_required` y no obtiene acceso. El enrolamiento backend descrito abajo está en verificación; no deben crearse administradores reales hasta verificar también administración e interfaz.
+Administrador general y Finanzas requieren MFA. Cualquier otro usuario que ya tenga MFA configurado también debe superarlo. Un perfil privilegiado sin secreto configurado recibe `mfa_enrollment_required` y no obtiene acceso. El enrolamiento backend descrito abajo está integrado; no deben crearse administradores reales hasta verificar también administración e interfaz.
 
 Se usa TOTP con ventana de un intervalo anterior/posterior y códigos de recuperación canónicos de un solo uso. La huella HMAC guardada únicamente en la sesión del servidor vincula usuario, operador, contraseña y secreto MFA. Una contraseña/secreto cambiado, identidad desactivada o ausencia de membresías vigentes invalida la sesión en la siguiente petición; las capacidades siguen evaluándose por membresía en cada solicitud. La sesión tiene límite absoluto de ocho horas, además de la caducidad inactiva del framework.
 
@@ -70,7 +70,7 @@ Un lock compartido de la fixture demora una confirmación iniciada antes de la c
 
 ## Trabajo restante
 
-- Integrar el enrolamiento backend verificado y completar su interfaz; recuperación de contraseña/cuenta con pruebas de abuso.
+- Completar la interfaz de enrolamiento; [recuperación de contraseña](password-recovery.md) en desarrollo/verificación y recuperación de cuenta con pérdida de todos los factores aún pendiente.
 - Administración auditada de membresías/paquetes y eventos de seguridad, sin autoelevación.
 - Interfaz de login/contexto y recorrido E2E de navegador, accesibilidad y revisión visual.
 - Contrato OpenAPI formal, endurecimiento del entrypoint/proxy de despliegue y observabilidad en los incrementos correspondientes de M1.
