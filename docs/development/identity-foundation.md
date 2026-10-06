@@ -49,7 +49,7 @@ Los endpoints están registrados por `IdentityServiceProvider`, bajo el middlewa
 
 Las dos últimas requieren `X-Apollo-Membership`. Sin autenticación devuelve 401; sin membresía válida o capacidad devuelve 403; área desconocida devuelve 404. Las respuestas no se almacenan en caché. Las futuras mutaciones siguen sujetas a CSRF y a autorización por caso de uso. APOLLO-022 formalizará el contrato OpenAPI y los errores transversales; no se trata de su cierre anticipado.
 
-No se añade un router público ni un mecanismo de login en este incremento. Las pruebas ejercitan el kernel HTTP real de Laravel con identidades sintéticas autenticadas por el guard estándar; no prueban todavía la captura de credenciales, cookies a través del navegador ni MFA.
+El primer incremento no añadió login. El incremento posterior de [autenticación de sesión](session-authentication.md) agrega cookies/CSRF, login, cierre, revocación y validación MFA mediante HTTP real, con un router exclusivamente de pruebas. Las pruebas de matriz del kernel simulan una autenticación completada; la suite independiente de sesiones comprueba credenciales y MFA. Todavía no hay entrypoint público ni interfaz de acceso operativa.
 
 ## Verificar
 
@@ -73,7 +73,7 @@ Repite la suite HTTP con una caché realmente generada por el CLI Apollo y sin `
 
 La composición incluye la remediación de seguridad [ADR-0019](../decisions/0019-filament-mfa-security-remediation.md): Filament v5.8.3, sin cambiar el pin Aureus ni incorporar dependencias móviles. Esto elimina el aviso de gestión MFA upstream; no implementa por sí solo MFA en Apollo.
 
-1. Login, cierre y revocación de sesiones, recuperación y MFA mediante mecanismos del framework, con throttling y protección CSRF.
+1. Completar enrolamiento MFA y recuperación de contraseña/cuenta. Login, cierre, revocación, throttling y CSRF pertenecen al incremento de sesiones descrito arriba; no sustituyen los recorridos pendientes.
 2. Administración de miembros y paquetes adicionales, suplencias temporales y auditoría de concesiones/revocaciones sin autoelevación.
 3. Interfaz de acceso/contexto/navegación conectada al API real y pruebas E2E, accesibilidad, red, consola y revisión visual.
 

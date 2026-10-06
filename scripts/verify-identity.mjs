@@ -46,8 +46,9 @@ if (mode === 'unit') {
   console.log('Apollo identity unit and architecture verified');
 } else if (mode === 'quality') {
   const paths = [moduleRoot, testRoot];
+  run(php, ['-l', resolve(root, 'apps/apollo/session-test-router.php')]);
   for (const file of paths.flatMap(files).filter(path => path.endsWith('.php'))) run(php, ['-l', file]);
-  console.log(run(php, ['vendor/bin/pint', '--test', ...paths, resolve(root, 'apps/apollo/bootstrap.php')]));
+  console.log(run(php, ['vendor/bin/pint', '--test', ...paths, resolve(root, 'apps/apollo/bootstrap.php'), resolve(root, 'apps/apollo/session-test-router.php')]));
   console.log(run(php, ['vendor/bin/phpstan', 'analyse', resolve(moduleRoot, 'src'),
     `--autoload-file=${resolve(root, 'apps/apollo/bootstrap.php')}`, '--level=5', '--no-progress', '--memory-limit=512M']));
   console.log('Apollo identity quality verified');
@@ -71,7 +72,7 @@ if (mode === 'unit') {
     APP_CONFIG_CACHE: resolve(core, 'bootstrap/cache/config.php'),
     DB_CONNECTION: 'pgsql', DB_HOST: '127.0.0.1', DB_DATABASE: 'apollo_identity_test',
     DB_USERNAME: 'postgres', DB_URL: '', DATABASE_URL: '', APOLLO_OPERATOR_ID: 'operator-a',
-    CACHE_STORE: 'array', SESSION_DRIVER: 'array', QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'array',
+    CACHE_STORE: 'database', SESSION_DRIVER: 'database', QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'array',
     APOLLO_TEST_CONTAINER: name,
   };
   let started = false;

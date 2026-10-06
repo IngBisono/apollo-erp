@@ -9,6 +9,8 @@ APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP 
 
 M1 está autorizado y en curso mientras se resuelve el plan de GitHub necesario para proteger `main`. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. M0 permanece abierto por APOLLO-010.
 
+El incremento de sesiones de APOLLO-020 está en revisión: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. `docs/development/session-authentication.md` conserva los controles y pruebas; enrolamiento MFA, recuperación de contraseña/cuenta, administración auditada y UI permanecen pendientes.
+
 ## 1. Resultado esperado
 
 Apollo será un ERP turístico modular, inicialmente desplegado para Alcega Travel y preparado para convertirse en un producto configurable para otros tour operadores dominicanos. Debe cubrir:

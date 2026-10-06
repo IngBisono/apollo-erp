@@ -49,6 +49,8 @@ jobs:
           node scripts/verify-identity.mjs unit
           node scripts/verify-identity.mjs quality
           node scripts/verify-identity.mjs integration
+      - name: Verify real HTTP session login, CSRF, MFA and revocation
+        run: node scripts/verify-session-auth.mjs integration
       - name: Verify laboratory architecture and PHP quality
         run: |
           node scripts/verify-lab.mjs unit

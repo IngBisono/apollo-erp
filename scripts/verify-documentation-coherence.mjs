@@ -40,6 +40,9 @@ const files = Object.fromEntries(
       'docs/decisions/0015-local-first-environments-and-production-transition.md',
       'docs/decisions/0016-initial-administration-audit-and-approvals.md',
       'docs/project/github-tracking.md',
+      'docs/development/session-authentication.md',
+      'docs/development/identity-foundation.md',
+      '.github/workflows/core.yml',
     ].map(async (path) => [path, await load(path)]),
   ),
 );
@@ -84,5 +87,15 @@ rejectText(files['tasks/plan.md'], 'La decisión definitiva depende', 'tasks/pla
 rejectText(files['tasks/plan.md'], '### Corte 6: ejecución desde la PWA', 'tasks/plan.md');
 rejectText(files['tasks/plan.md'], '| Dirección/Auditoría |', 'tasks/plan.md');
 rejectText(files['tasks/todo.md'], '## Fase 7 — B2C', 'tasks/todo.md');
+
+const sessionDoc = files['docs/development/session-authentication.md'];
+for (const expected of ['No completa APOLLO-020', 'mfa_enrollment_required', 'X-CSRF-TOKEN',
+  'APOLLO_FRONTEND_ORIGIN', 'No se activa «recordarme»', 'no proporciona aún el enrolamiento',
+  'node scripts/verify-session-auth.mjs integration', 'No es un entrypoint de producción']) {
+  requireText(sessionDoc, expected, 'session-authentication.md');
+}
+requireText(files['docs/development/identity-foundation.md'], '(session-authentication.md)', 'identity-foundation.md');
+requireText(files['.github/workflows/core.yml'], 'node scripts/verify-session-auth.mjs integration', 'core.yml');
+rejectText(files['docs/development/identity-foundation.md'], 'no prueban todavía la captura de credenciales', 'identity-foundation.md');
 
 console.log('Apollo documentation coherence verified');
