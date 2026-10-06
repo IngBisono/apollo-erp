@@ -19,9 +19,12 @@ final readonly class Membership
         public DateTimeImmutable $startsAt,
         public ?DateTimeImmutable $endsAt = null,
         public ?string $branchId = null,
+        public ?AdditionalPackage $additionalPackage = null,
+        public int $revision = 1,
     ) {
         if ($id === '' || $userId < 1 || $operatorId === '' || $branchId === '' ||
-            ($endsAt !== null && $endsAt <= $startsAt)) {
+            $revision < 1 || ($endsAt !== null && $endsAt <= $startsAt) ||
+            ($additionalPackage !== null && ($profile !== WorkProfile::Reservations || $packageVersion !== 1))) {
             throw new InvalidArgumentException('Invalid membership.');
         }
     }
@@ -29,5 +32,28 @@ final readonly class Membership
     public function isCurrent(DateTimeImmutable $now): bool
     {
         return $this->active && $now >= $this->startsAt && ($this->endsAt === null || $now < $this->endsAt);
+    }
+
+    /** @return list<Capability> */
+    public function capabilities(): array
+    {
+        $base = $this->profile->capabilities($this->packageVersion);
+
+        return $base === [] ? [] : [...$base, ...($this->additionalPackage?->capabilities() ?? [])];
+    }
+
+    public function requiresMfa(): bool
+    {
+        return $this->profile->requiresMfa() || $this->additionalPackage !== null;
+    }
+
+    /** @return array<string, mixed> */
+    public function snapshot(): array
+    {
+        return ['id'             => $this->id, 'user_id' => $this->userId, 'operator_id' => $this->operatorId,
+            'profile'            => $this->profile->value, 'package_version' => $this->packageVersion,
+            'additional_package' => $this->additionalPackage?->value, 'branch_id' => $this->branchId,
+            'active'             => $this->active, 'starts_at' => $this->startsAt->format('c'),
+            'ends_at'            => $this->endsAt?->format('c'), 'revision' => $this->revision];
     }
 }

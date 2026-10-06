@@ -11,7 +11,7 @@ Estado: en desarrollo en M1. Este incremento implementa el límite de autorizaci
 - Paquetes de capacidades de negocio versionados. Los permisos de recursos Filament/Spatie no se importan implícitamente: sus nombres y sus roles globales no prueban autorización turística por membresía.
 - Proyección autenticada de identidad, contexto y acceso a áreas. No devuelve correo, contraseña, proveedor, precio ni datos de reservas.
 
-El paquete v1 de Reservaciones no incluye cobro por defecto. `reservations.collect_payment` queda declarado para un paquete financiero adicional; su concesión y administración se implementarán en el siguiente incremento. Finanzas conserva capacidades distintas de facturación/CxC, CxP y tesorería para poder separarlas posteriormente. Tener una capacidad no evita las validaciones y aprobaciones que deba exigir cada caso de uso monetario.
+El paquete v1 de Reservaciones no incluye cobro por defecto. La [administración de membresías](membership-administration.md), en desarrollo/verificación, concede explícitamente `reservation-payments:v1` y exige MFA para `reservations.collect_payment`. Finanzas conserva capacidades distintas de facturación/CxC, CxP y tesorería para poder separarlas posteriormente. Tener una capacidad no evita las validaciones y aprobaciones que deba exigir cada caso de uso monetario.
 
 ## Matriz base v1
 
@@ -73,8 +73,8 @@ Repite la suite HTTP con una caché realmente generada por el CLI Apollo y sin `
 
 La composición incluye la remediación de seguridad [ADR-0019](../decisions/0019-filament-mfa-security-remediation.md): Filament v5.8.3, sin cambiar el pin Aureus ni incorporar dependencias móviles. Esto elimina el aviso de gestión MFA upstream; no implementa por sí solo MFA en Apollo.
 
-1. Completar recuperación de contraseña/cuenta e interfaz de configuración. Login, cierre, revocación, throttling y CSRF están integrados mediante PR #74; enrolamiento backend mediante PR #75. [Recuperación de contraseña](password-recovery.md) en desarrollo/verificación; estos incrementos no sustituyen los recorridos pendientes.
-2. Administración de miembros y paquetes adicionales, suplencias temporales y auditoría de concesiones/revocaciones sin autoelevación.
+1. Completar recuperación de cuenta e interfaz de configuración. Login, cierre, revocación, throttling y CSRF están integrados mediante PR #74; enrolamiento backend mediante PR #75 y [recuperación de contraseña](password-recovery.md) mediante PR #76. Estos incrementos no sustituyen los recorridos pendientes.
+2. Completar [administración de miembros](membership-administration.md): concesión/revisión/revocación, paquete adicional, suplencias y auditoría backend en desarrollo/verificación. Alta/invitación, consulta e interfaz siguen pendientes; el soporte temporal aún no está activado.
 3. Interfaz de acceso/contexto/navegación conectada al API real y pruebas E2E, accesibilidad, red, consola y revisión visual.
 
 APOLLO-021 verificará además aislamiento entre despliegues/bases y backup/restore. Los límites de contexto probados aquí no sustituyen esa certificación.

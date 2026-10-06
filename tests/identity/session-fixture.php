@@ -30,18 +30,21 @@ if ($action === 'seed') {
         'enroll-expire', 'enroll-password', 'enroll-membership', 'enroll-disabled', 'enroll-rate', 'enroll-rollback',
         'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target',
         'reset-success', 'reset-finance', 'reset-literal', 'reset-expire', 'reset-disable', 'reset-member', 'reset-audit', 'reset-queued',
-        'reset-notice-disabled', 'reset-notice-member'] as $profile) {
+        'reset-notice-disabled', 'reset-notice-member', 'manage-admin', 'manage-reservations', 'manage-sales', 'manage-foreign', 'manage-mfa'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
             'password'                  => Hash::make((string) getenv('APOLLO_AUTH_TEST_PASSWORD')), 'is_active' => $profile !== 'disabled',
-            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance'], true) ? $mfa->generateSecret() : null,
+            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa'], true) ? $mfa->generateSecret() : null,
         ]));
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
-                'id'              => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => $profile === 'enroll-other-operator' ? 'operator-b' : 'operator-a',
-                'profile'         => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile),
+                'id'              => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
+                'profile'         => match ($profile) {
+                    'manage-admin' => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
+                    default        => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile),
+                },
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('Y-m-d H:i:s', time() - 60),
             ]);
         }
