@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
+use Apollo\Identity\Infrastructure\PasswordRecovery;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Webkul\Security\Models\User;
 
 require __DIR__.'/support.php';
@@ -25,18 +28,19 @@ if ($action === 'seed') {
     $data = [];
     foreach (['reservations', 'operations', 'sales', 'administrator', 'finance', 'unenrolled', 'disabled', 'unassigned',
         'enroll-expire', 'enroll-password', 'enroll-membership', 'enroll-disabled', 'enroll-rate', 'enroll-rollback',
-        'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target'] as $profile) {
+        'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target',
+        'reset-success', 'reset-finance', 'reset-literal', 'reset-expire', 'reset-disable', 'reset-member', 'reset-audit', 'reset-queued'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
             'password'                  => Hash::make((string) getenv('APOLLO_AUTH_TEST_PASSWORD')), 'is_active' => $profile !== 'disabled',
-            'app_authentication_secret' => in_array($profile, ['administrator', 'finance'], true) ? $mfa->generateSecret() : null,
+            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance'], true) ? $mfa->generateSecret() : null,
         ]));
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
                 'id'              => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => $profile === 'enroll-other-operator' ? 'operator-b' : 'operator-a',
-                'profile'         => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) ? 'sales' : $profile),
+                'profile'         => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile),
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('Y-m-d H:i:s', time() - 60),
             ]);
         }
@@ -61,8 +65,93 @@ if ($action === 'database-timezone') {
     echo 'Fixture action verified';
     exit;
 }
+if ($action === 'password-transport') {
+    $recovery = $app->make(PasswordRecovery::class);
+    $original = config('mail.mailers.smtp');
+    $origin = config('apollo.frontend_origin');
+    $environment = $app->environment();
+    $recovery->configuration(); // Local sink is a positive control, not a bypass in production.
+    foreach ([
+        [[], 'testing', true],
+        [['host' => 'smtp.example.invalid', 'port' => 2525], 'testing', false],
+        [['host' => 'smtp.example.invalid', 'port' => 2525, 'require_tls' => true], 'testing', true],
+        [['host' => 'smtp.example.invalid', 'port' => 465], 'testing', true],
+        [['host' => 'smtp.example.invalid', 'scheme' => 'smtps'], 'testing', true],
+        [['host' => 'smtp.example.invalid', 'port' => 465, 'verify_peer' => false], 'testing', false],
+        [['host' => 'smtp.example.invalid', 'require_tls' => true, 'verify_peer' => 'false'], 'testing', false],
+        [[], 'production', false],
+        [['port' => 465], 'production', true],
+    ] as [$overrides, $testEnvironment, $accepted]) {
+        config(['mail.mailers.smtp' => array_replace($original, $overrides), 'apollo.frontend_origin' => 'https://apollo.example.invalid']);
+        $app->instance('env', $testEnvironment);
+        $allowed = true;
+        try {
+            $recovery->configuration();
+        } catch (RuntimeException) {
+            $allowed = false;
+        }
+        check($allowed === $accepted, 'SMTP policy must reject plaintext/invalid certificates outside the local fixture');
+        if ($accepted) {
+            // Build the actual installed transport without connecting, resolving
+            // DNS or sending mail. Prove policy and transport agree on TLS.
+            Mail::purge('smtp');
+            $transport = Mail::mailer('smtp')->getSymfonyTransport();
+            check($transport instanceof EsmtpTransport, 'Canonical SMTP transport');
+            if (($overrides['host'] ?? '127.0.0.1') !== '127.0.0.1' || $testEnvironment === 'production') {
+                check($transport->isTlsRequired() || $transport->getStream()->isTLS(), 'Accepted remote transport must enforce TLS');
+            }
+        }
+    }
+    config(['mail.mailers.smtp' => $original, 'apollo.frontend_origin' => $origin]);
+    $app->instance('env', $environment);
+    Mail::purge('smtp');
+    $recovery->configuration();
+    echo 'Fixture action verified';
+    exit;
+}
 $user = User::query()->whereKey($argv[2] ?? null)->where('name', 'Synthetic session user')->firstOrFail();
-if ($action === 'code') {
+if ($action === 'password-literal') {
+    // A public synthetic phrase's hash is the literal new password, not a stored user hash.
+    echo Hash::make('Synthetic public phrase');
+    exit;
+} elseif ($action === 'password-state') {
+    echo json_encode([
+        'password'        => hash('sha256', $user->getAuthPassword()),
+        'mfa'             => hash('sha256', (string) $user->getAppAuthenticationSecret()),
+        'memberships'     => hash('sha256', json_encode(DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->orderBy('id')->get(), JSON_THROW_ON_ERROR)),
+        'token'           => DB::table('password_reset_tokens')->where('email', $user->email)->exists(),
+        'events'          => DB::table('apollo_identity_security_events')->where('user_id', $user->getKey())->where('event', 'password_reset')->count(),
+        'jobs'            => DB::table('jobs')->count(), 'failed_jobs' => DB::table('failed_jobs')->count(),
+        'failure_classes' => DB::table('failed_jobs')->pluck('exception')->map(function (string $error): string {
+            $kind = preg_match('/^([A-Za-z0-9_\\\\]+):/', $error, $match) ? $match[1] : 'Unknown queue failure';
+            $firstLine = strtok($error, "\n");
+            if (is_string($firstLine) && preg_match('/ in (.+):([0-9]+)\r?$/', $firstLine, $location)) {
+                $kind .= ' at '.basename($location[1]).':'.$location[2];
+            }
+
+            return $kind;
+        })->all(),
+    ], JSON_THROW_ON_ERROR);
+    exit;
+} elseif ($action === 'password-storage') {
+    $stored = DB::table('password_reset_tokens')->where('email', $user->email)->value('token');
+    check(is_string($stored) && Hash::isHashed($stored), 'Canonical token is hashed');
+    $jobs = DB::table('jobs')->get();
+    check($jobs->isNotEmpty(), 'Queued delivery positive control');
+    $found = false;
+    foreach ($jobs as $job) {
+        $payload = json_decode($job->payload, true, flags: JSON_THROW_ON_ERROR);
+        $decoded = Crypt::decryptString($payload['data']['command']);
+        if (preg_match('/s:64:"([a-f0-9]{64})";/', $decoded, $matches) && Hash::check($matches[1], $stored)) {
+            check(! str_contains($job->payload, $matches[1]), 'No plaintext token in jobs');
+            $found = true;
+        }
+    }
+    check($found, 'Actual encrypted job must contain the matching token');
+} elseif ($action === 'password-token-expire') {
+    check(DB::table('password_reset_tokens')->where('email', $user->email)->exists(), 'Expiry positive control');
+    DB::table('password_reset_tokens')->where('email', $user->email)->update(['created_at' => gmdate('Y-m-d H:i:s', time() - 61 * 60)]);
+} elseif ($action === 'code') {
     echo AppAuthentication::make()->getCurrentCode($user);
 } elseif ($action === 'disable') {
     DB::table('users')->where('id', $user->getKey())->update(['is_active' => false]);

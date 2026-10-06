@@ -76,7 +76,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-020 — Identidad, roles y permisos
 
-- Estado: en curso desde 2026-10-05. Matriz/membresías y proyecciones del backend integradas; sesiones integradas mediante PR #74 (login, cookies/CSRF, cierre/revocación y validación MFA por HTTP real). Enrolamiento backend en desarrollo/verificación. Recuperación de contraseña/cuenta, administración auditada e interfaz siguen pendientes; ver `docs/development/identity-foundation.md`, `docs/development/session-authentication.md` e issue #9.
+- Estado: en curso desde 2026-10-05. Matriz/membresías y proyecciones del backend integradas; sesiones integradas mediante PR #74 (login, cookies/CSRF, cierre/revocación y validación MFA por HTTP real); enrolamiento backend mediante PR #75. Recuperación de contraseña en desarrollo/verificación. Recuperación de cuenta con pérdida de todos los factores, administración auditada e interfaz siguen pendientes; ver `docs/development/identity-foundation.md`, `docs/development/session-authentication.md`, `docs/development/password-recovery.md` e issue #9.
 - Descripción: definir usuarios, roles, permisos por recurso/acción y segregación financiera.
 - Aceptación: matriz autorizada y pruebas negativas para operador, ventas, reservas, contabilidad y administración.
 - Verificación: API y UI niegan acciones no autorizadas aunque se invoquen directamente.

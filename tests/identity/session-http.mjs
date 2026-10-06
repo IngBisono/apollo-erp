@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { checkPasswordRecovery } from './password-http.mjs';
 
-export async function checkSessions(base, users, password, fixture, restart) {
+export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false) {
   function client(initialCookies = []) {
     const cookies = new Map(initialCookies);
     let csrf;
@@ -35,6 +36,10 @@ export async function checkSessions(base, users, password, fixture, restart) {
         return this.request('/session/login', 'POST', { email: user.email, password, ...extra }, status);
       },
     };
+  }
+  if (passwordOnly) {
+    await checkPasswordRecovery(client, users, password, fixture, restart, mail, base);
+    return;
   }
   const guest = client();
   assert.equal((await guest.request()).data.authenticated, false);
@@ -123,6 +128,8 @@ export async function checkSessions(base, users, password, fixture, restart) {
   fixture('clear-limits'); // Separate test phase; existing shared-limit/restart assertions already passed.
   fixture('database-timezone');
   await checkEnrollment(client, users, password, fixture, restart);
+  fixture('clear-limits');
+  await checkPasswordRecovery(client, users, password, fixture, restart, mail, base);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

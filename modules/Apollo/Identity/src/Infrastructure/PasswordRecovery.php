@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Identity\Infrastructure;
+
+use Apollo\Identity\Application\IdentityAccess;
+use Apollo\Identity\Domain\AccessDenied;
+use DateTimeImmutable;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Auth\Passwords\DatabaseTokenRepository;
+use Illuminate\Auth\Passwords\PasswordBroker;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
+use RuntimeException;
+use SensitiveParameter;
+use Webkul\Security\Models\User;
+
+final readonly class PasswordRecovery
+{
+    public function __construct(private IdentityAccess $access) {}
+
+    public function request(string $email): void
+    {
+        $this->configuration();
+        // SMTP never runs in the request. Unknown/ineligible/throttled addresses
+        // get the same response and minimum timebox, without changing accounts.
+        (new Timebox)->call(function () use ($email): void {
+            $this->locked($email, function () use ($email): void {
+                DB::transaction(function () use ($email): void {
+                    $query = (new User)->newQuery();
+                    $query->where('email', $email)->lockForUpdate();
+                    $user = $query->first();
+                    if (! ($user instanceof User) || ! $this->eligible($user)) {
+                        return;
+                    }
+                    $broker = $this->broker();
+                    if ($broker->getRepository()->recentlyCreatedToken($user)) {
+                        return;
+                    }
+                    $token = $broker->createToken($user);
+                    // Database queue participates in this transaction: no committed
+                    // token without its encrypted delivery job, nor mail on rollback.
+                    $user->notify(new PasswordRecoveryMail($token, $this->origin()));
+                });
+            });
+        }, 300000);
+    }
+
+    /** @param array{email: string, token: string, password: string} $input */
+    public function reset(#[SensitiveParameter] array $input): bool
+    {
+        $this->configuration();
+
+        return (new Timebox)->call(fn (): bool => $this->locked($input['email'], fn (): bool => DB::transaction(function () use ($input): bool {
+            $query = (new User)->newQuery();
+            $query->where('email', $input['email'])->lockForUpdate();
+            $user = $query->first();
+            if (! ($user instanceof User) || ! $this->eligible($user)) {
+                return false;
+            }
+            $status = $this->broker()->reset($input, function (User $canonical, #[SensitiveParameter] string $password): void {
+                // A new canonical hash revokes Apollo fingerprints. MFA and all
+                // memberships are deliberately left untouched; reset is not login.
+                // Hash literal input explicitly: the model cast also accepts hash-shaped strings.
+                $canonical->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
+                DB::table('apollo_identity_security_events')->insert([
+                    'id'          => (string) Str::uuid(), 'user_id' => $canonical->getKey(),
+                    'operator_id' => config('apollo.operator_id'), 'event' => 'password_reset', 'occurred_at' => gmdate('c'),
+                ]);
+                $canonical->notify(new PasswordRecoveryMail(null, $this->origin()));
+                event(new PasswordReset($canonical));
+            });
+
+            return $status === Password::PASSWORD_RESET;
+        })), 300000);
+    }
+
+    public function eligible(User $user): bool
+    {
+        try {
+            return $this->access->memberships((int) $user->getKey(), (string) config('apollo.operator_id'), new DateTimeImmutable) !== [];
+        } catch (AccessDenied) {
+            return false;
+        }
+    }
+
+    public function validToken(User $user, #[SensitiveParameter] string $token): bool
+    {
+        return $this->broker()->tokenExists($user, $token);
+    }
+
+    public function origin(): string
+    {
+        $origin = config('apollo.frontend_origin');
+        $parts = is_string($origin) ? parse_url($origin) : false;
+        if (! is_array($parts) || ! isset($parts['scheme'], $parts['host']) ||
+            array_diff(array_keys($parts), ['scheme', 'host', 'port']) !== [] ||
+            ($parts['scheme'] !== 'https' && ! ($parts['scheme'] === 'http' && app()->environment(['local', 'testing']) &&
+                in_array($parts['host'], ['localhost', '127.0.0.1'], true)))) {
+            throw new RuntimeException('Password recovery requires a trusted HTTPS frontend origin.');
+        }
+
+        return $origin;
+    }
+
+    public function configuration(): void
+    {
+        $this->origin();
+        // No log/array/failover-to-log transport and no synchronous queue. Pin
+        // existing canonical jobs on the same database as tokens and audit.
+        if (config('mail.default') !== 'smtp' || config('mail.driver') !== null ||
+            config('mail.mailers.smtp.transport') !== 'smtp' || config('mail.mailers.smtp.url') !== null ||
+            config('queue.default') !== 'database' || config('queue.connections.database.driver') !== 'database' ||
+            config('queue.connections.database.table') !== 'jobs' ||
+            ! in_array(config('queue.connections.database.connection'), [null, config('database.default')], true)) {
+            throw new RuntimeException('Password recovery requires SMTP and a same-database queue.');
+        }
+        $localSink = app()->environment(['local', 'testing']) &&
+            in_array(config('mail.mailers.smtp.host'), ['localhost', '127.0.0.1'], true);
+        $scheme = config('mail.mailers.smtp.scheme') ?: (config('mail.mailers.smtp.port') == 465 ? 'smtps' : 'smtp');
+        // Opportunistic STARTTLS (or legacy MAIL_ENCRYPTION) can fall back to
+        // plaintext. Remote delivery must require TLS and certificate validation.
+        if (! $localSink && (($scheme !== 'smtps' && config('mail.mailers.smtp.require_tls') !== true) ||
+            ! filter_var(config('mail.mailers.smtp.verify_peer', true), FILTER_VALIDATE_BOOL))) {
+            throw new RuntimeException('Password recovery requires verified TLS for SMTP.');
+        }
+        $this->broker();
+    }
+
+    private function broker(): PasswordBroker
+    {
+        $broker = Password::broker('users');
+        if (! ($broker instanceof PasswordBroker) || ! ($broker->getRepository() instanceof DatabaseTokenRepository) ||
+            $broker->getRepository()->getConnection() !== DB::connection()) {
+            throw new RuntimeException('Password recovery requires the canonical database broker.');
+        }
+
+        return $broker;
+    }
+
+    /** @template T
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function locked(string $email, callable $callback): mixed
+    {
+        $key = 'apollo.password.'.hash_hmac('sha256', strtolower($email), (string) config('app.key'));
+
+        return Cache::lock($key, 15)->block(10, $callback);
+    }
+}

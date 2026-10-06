@@ -8,8 +8,11 @@ import { setTimeout } from 'node:timers/promises';
 import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 import { checkSessions } from '../tests/identity/session-http.mjs';
+import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 
 assert.equal(process.argv[2], 'integration');
+assert.ok(process.argv[3] === undefined || process.argv[3] === 'password', 'Only the known password diagnostic phase is supported');
+const passwordOnly = process.argv[3] === 'password';
 assertCheckout();
 for (const path of ['bootstrap/cache/config.php', 'bootstrap/cache/routes-v7.php']) assert.ok(!existsSync(resolve(core, path)));
 const name = `apollo-session-${randomUUID()}`;
@@ -21,7 +24,8 @@ const env = { ...process.env, APP_ENV: 'testing', APP_DEBUG: 'false', APP_KEY: `
   DB_USERNAME: 'postgres', DB_PASSWORD: password, POSTGRES_PASSWORD: password, DB_URL: '', DATABASE_URL: '',
   SESSION_DRIVER: 'database', SESSION_COOKIE: 'apollo_session', SESSION_DOMAIN: '', SESSION_SECURE_COOKIE: 'false',
   SESSION_HTTP_ONLY: 'true', SESSION_SAME_SITE: 'lax', CACHE_STORE: 'database',
-  QUEUE_CONNECTION: 'sync', MAIL_MAILER: 'array', BCRYPT_ROUNDS: '4', LOG_CHANNEL: 'stderr',
+  QUEUE_CONNECTION: 'database', MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_URL: '(null)',
+  MAIL_USERNAME: '', MAIL_PASSWORD: '', MAIL_FROM_ADDRESS: 'apollo@example.invalid', BCRYPT_ROUNDS: '4', LOG_CHANNEL: 'stderr',
   LOG_STDERR_FORMATTER: 'Monolog\\Formatter\\JsonFormatter',
 };
 const environmentFile = resolve(core, '.env.testing');
@@ -33,6 +37,21 @@ let errors = '';
 let logFragment = '';
 let expectedAuditFailure = false;
 let observedAuditFailure = false;
+let expectedRecoveryUnavailable = false;
+let observedRecoveryUnavailable = false;
+let smtp;
+async function drainMail() {
+  const worker = spawn(php, [resolve(root, 'apps/apollo/artisan'), 'queue:work', 'database',
+    '--stop-when-empty', '--tries=1', '--max-time=15', '--no-interaction'], { cwd: root, env, windowsHide: true, stdio: 'ignore' });
+  await new Promise((done, reject) => {
+    const timer = globalThis.setTimeout(() => { worker.kill(); reject(new Error('Owned mail worker timeout')); }, 30000);
+    worker.once('error', () => { globalThis.clearTimeout(timer); reject(new Error('Owned mail worker failed to start')); });
+    worker.once('exit', code => {
+      globalThis.clearTimeout(timer);
+      if (code === 0) done(); else reject(new Error('Owned mail worker failed'));
+    });
+  });
+}
 async function stop() {
   if (!server || server.exitCode !== null) return;
   const child = server;
@@ -67,6 +86,11 @@ async function start(base, enabled = '1') {
             observedAuditFailure = true;
             continue;
           }
+          if (expectedRecoveryUnavailable && (exception?.class ?? record.context?.type) === 'RuntimeException' &&
+            /PasswordRecovery\.php(?::[0-9]+)?$/.test(exception?.file ?? record.context?.location ?? '')) {
+            observedRecoveryUnavailable = true;
+            continue;
+          }
           // Preserve root-cause class/location, never messages, SQL, arguments or codes.
           errors += JSON.stringify({ event: record.message === 'apollo.session.failure' ? record.message : 'framework.failure',
             type: exception?.class ?? record.context?.type, location: exception?.file ?? record.context?.location }) + '\n';
@@ -91,6 +115,7 @@ async function start(base, enabled = '1') {
   throw new Error('Session test server did not start');
 }
 try {
+  smtp = await smtpSink(); env.MAIL_PORT = String(smtp.port);
   writeFileSync(environmentFile, marker, { flag: 'wx' }); created = true;
   run('docker', ['run', '--detach', '--rm', '--name', name, '--label', 'app=apollo-session-test',
     '-e', 'POSTGRES_PASSWORD', '-e', 'POSTGRES_DB=apollo_session_test', '-p', '127.0.0.1::5432', 'postgres:16'], { env });
@@ -100,19 +125,31 @@ try {
   await waitForPostgres(run, name, 'apollo_session_test');
   run(php, [resolve(root, 'apps/apollo/artisan'), 'migrate', '--force', '--no-interaction'], { env });
   const fixture = (action, userId, input = {}) => {
-    if (action === 'audit-fail') expectedAuditFailure = true;
+    if (action === 'audit-fail') { expectedAuditFailure = true; observedAuditFailure = false; }
     const result = run(php, [resolve(root, 'tests/identity/session-fixture.php'), action,
       ...(userId === undefined ? [] : [String(userId)])], { env, input: JSON.stringify(input) });
     if (['code', 'enrollment-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
-    else if (action !== 'seed') assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
+    else if (action === 'password-literal') assert.match(result, /^\$2y\$04\$.{53}$/);
+    else if (!['seed', 'password-state'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
     if (action === 'audit-restore') { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
     return result;
   };
   assert.throws(() => fixture('oracle-fail'), 'Failed PHP assertions must not certify an empty result');
   const users = JSON.parse(fixture('seed'));
   const base = `http://127.0.0.1:${await port()}`;
+  // The HTTP server and separate worker must share the trusted origin too.
+  Object.assign(env, { APP_URL: base, APOLLO_FRONTEND_ORIGIN: base });
   await start(base);
-  await checkSessions(base, users, loginPassword, fixture, async () => { await stop(); await start(base); });
+  await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
+    if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
+      expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
+    }
+    if ((overrides.MAIL_MAILER === 'smtp' || overrides.MAIL_URL === '(null)') && expectedRecoveryUnavailable) {
+      assert.ok(observedRecoveryUnavailable, 'Unsafe mail configuration must actually fail');
+      expectedRecoveryUnavailable = false;
+    }
+    Object.assign(env, overrides); await stop(); await start(base);
+  }, { drain: drainMail, messages: smtp.messages }, passwordOnly);
   await stop(); await start(base, '0');
   assert.equal((await fetch(`${base}/api/apollo/v1/session`)).status, 404);
   assert.equal(errors, '', 'Unexpected sanitized server diagnostics');
@@ -123,7 +160,10 @@ try {
   try { await stop(); }
   finally {
     try { if (started) run('docker', ['stop', name]); }
-    finally { if (created && readFileSync(environmentFile, 'utf8') === marker) unlinkSync(environmentFile); }
+    finally {
+      if (created && readFileSync(environmentFile, 'utf8') === marker) unlinkSync(environmentFile);
+      if (smtp) await smtp.close();
+    }
   }
 }
-console.log('Apollo session authentication HTTP verified');
+console.log(passwordOnly ? 'Apollo password recovery integration verified' : 'Apollo session authentication HTTP verified');
