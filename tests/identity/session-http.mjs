@@ -67,7 +67,11 @@ export async function checkSessions(base, users, password, fixture, restart) {
   await holder.request('/session/revoke-others', 'POST', { password: 'wrong' }, 422);
   assert.equal((await other.request()).data.authenticated, true);
   await holder.request('/session/revoke-others', 'POST', { password });
-  await other.request('/identity', 'GET', undefined, 401);
+  // Do not bootstrap GET /session: it would clear the stale guard and hide this regression.
+  const staleCookie = other.clone();
+  assert.equal((await other.request('/session/login', 'POST', { email: users.reservations.email, password })).data.authenticated, true);
+  await staleCookie.request('/identity', 'GET', undefined, 401);
+  assert.equal((await other.request('/identity')).data.user_id, users.reservations.id);
   assert.equal((await holder.request()).data.authenticated, true);
   const loggedOut = holder.clone();
   assert.equal((await holder.request('/session/logout', 'POST', {})).data.authenticated, false);

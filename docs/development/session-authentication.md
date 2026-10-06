@@ -14,6 +14,8 @@ Se usa TOTP con ventana de un intervalo anterior/posterior y códigos de recuper
 
 Cerrar otras sesiones exige la contraseña actual y usa el rehash canónico de Laravel. La sesión actual renueva su huella; las anteriores dejan de ser válidas. No elimina historial ni concede permisos.
 
+El login devuelve `already_authenticated` (409) solo si la sesión Apollo sigue válida. Si el guard conserva una sesión invalidada, el mismo POST la cierra y vuelve a validar las credenciales/MFA, sin exigir un GET previo; el identificador antiguo queda inutilizable. Tras un intento fallido, el cliente debe consultar `GET /session` para obtener el nuevo token CSRF.
+
 ## Contrato provisional
 
 | Método y ruta bajo `/api/apollo/v1` | Entrada/resultado |

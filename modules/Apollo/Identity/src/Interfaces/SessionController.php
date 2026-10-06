@@ -30,7 +30,10 @@ final readonly class SessionController
     public function login(Request $request): JsonResponse
     {
         if (Auth::guard('web')->check()) {
-            return response()->json(['error' => ['code' => 'already_authenticated']], 409);
+            if ($this->authentication->valid($request)) {
+                return response()->json(['error' => ['code' => 'already_authenticated']], 409);
+            }
+            $this->authentication->logout($request);
         }
         if (array_diff(array_keys($request->all()), ['email', 'password', 'code', 'recovery_code']) !== []) {
             throw ValidationException::withMessages(['form' => 'Campos no admitidos.']);
