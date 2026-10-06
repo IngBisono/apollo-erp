@@ -103,7 +103,7 @@
       "id": "APOLLO-010",
       "title": "Inicializar repositorio y gobernanza",
       "milestone": "M0",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 3,
       "url": "https://github.com/IngBisono/apollo-erp/issues/3"
     },

@@ -1,5 +1,7 @@
 # M0: estado verificado — 2026-10-05
 
+Registro histórico. El bloqueo descrito aquí fue resuelto el 2026-10-06; consultar [la evidencia vigente](m0-verification-2026-10-06.md).
+
 M0 sigue abierto. Siete de sus ocho tareas están cerradas; no se han construido los módulos turísticos ni desplegado Apollo.
 
 ## Completado

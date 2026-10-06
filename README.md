@@ -4,7 +4,7 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 ## Estado actual
 
-El desarrollo está iniciado por autorización del propietario. APOLLO-011/012/014/015 están integrados y verificados en `main`: base Aureus fijada con extensión externa, laboratorio React → API PHP → PostgreSQL + outbox transaccional e inventario legal/SBOM de 577 componentes. M0 sigue abierto únicamente porque `main` todavía no tiene protección efectiva. Los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
+El desarrollo está iniciado por autorización del propietario. M0 está completado: base Aureus fijada con extensión externa, laboratorio React → API PHP → PostgreSQL + outbox transaccional, inventario legal/SBOM de 577 componentes y protección efectiva de `main` mediante PR y cuatro checks obligatorios. M1 sigue en curso; los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
 
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
@@ -13,7 +13,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Plan maestro](tasks/plan.md)
 - [Checklist ejecutable](tasks/todo.md)
 - [Gobierno y seguimiento en GitHub](docs/project/github-tracking.md)
-- [Estado verificado y bloqueos de M0](docs/project/m0-verification-2026-10-05.md)
+- [Cierre verificado de M0](docs/project/m0-verification-2026-10-06.md)
 - [Correspondencia de tareas e issues](tasks/github-tracker.json)
 - [Preguntas de dirección del producto](docs/product/decision-questions.md)
 - [Modelo operativo de Comercial/Ventas y CRM turístico](docs/product/commercial-crm-operating-model.md)
