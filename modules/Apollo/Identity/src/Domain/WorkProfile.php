@@ -12,6 +12,11 @@ enum WorkProfile: string
     case Sales = 'sales';
     case Finance = 'finance';
 
+    public function requiresMfa(): bool
+    {
+        return in_array($this, [self::Administrator, self::Finance], true);
+    }
+
     public function label(): string
     {
         return match ($this) {

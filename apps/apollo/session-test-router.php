@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
+
+// Disposable HTTP test entry point. Never serve upstream UI, files or production.
+if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing' || getenv('APOLLO_AUTH_TEST_ENABLED') !== '1') {
+    http_response_code(404);
+    exit;
+}
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+if (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others))?|identity(?:/(?:context|areas/[a-z]+))?)/?$~D', $path)) {
+    http_response_code(404);
+    exit;
+}
+if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 4096) {
+    http_response_code(413);
+    exit;
+}
+try {
+    $app = require __DIR__.'/bootstrap.php';
+    $kernel = $app->make(Kernel::class);
+    $request = Request::capture();
+    $response = $kernel->handle($request);
+    $response->send();
+    $kernel->terminate($request, $response);
+} catch (Throwable $error) {
+    error_log('Apollo session test bootstrap failed: '.$error::class);
+    http_response_code(503);
+    header('Content-Type: application/json');
+    echo '{"error":{"code":"unavailable"}}';
+}

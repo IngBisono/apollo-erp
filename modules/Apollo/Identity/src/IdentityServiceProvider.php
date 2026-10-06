@@ -7,7 +7,13 @@ namespace Apollo\Identity;
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Interfaces\IdentityController;
+use Apollo\Identity\Interfaces\RequireApolloSession;
+use Apollo\Identity\Interfaces\SessionBoundary;
+use Apollo\Identity\Interfaces\SessionController;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -25,8 +31,17 @@ final class IdentityServiceProvider extends ServiceProvider
         // Merge after it is loaded; mergeConfigFrom preserves a real cached value.
         $this->mergeConfigFrom(dirname(__DIR__).'/config/identity.php', 'apollo');
 
-        // No public entry point is installed here; the authenticated contract is exercised through the kernel.
-        Route::middleware(['web', 'auth:web'])->prefix('api/apollo/v1/identity')->group(function (): void {
+        RateLimiter::for('apollo-session', fn (Request $request) => Limit::perMinute(30)
+            ->by(hash('sha256', (string) $request->server('REMOTE_ADDR'))));
+        Route::middleware([SessionBoundary::class, 'web'])->prefix('api/apollo/v1/session')->group(function (): void {
+            Route::get('/', [SessionController::class, 'show']);
+            Route::post('/login', [SessionController::class, 'login'])->middleware('throttle:apollo-session');
+            Route::post('/logout', [SessionController::class, 'logout']);
+            Route::post('/revoke-others', [SessionController::class, 'revokeOthers'])
+                ->middleware([RequireApolloSession::class, 'throttle:apollo-session']);
+        });
+        // Still no production entry point; the isolated HTTP runner allowlists these routes only.
+        Route::middleware([SessionBoundary::class, 'web', 'auth:web', RequireApolloSession::class])->prefix('api/apollo/v1/identity')->group(function (): void {
             Route::get('/', [IdentityController::class, 'show']);
             Route::get('/context', [IdentityController::class, 'context']);
             Route::get('/areas/{area}', [IdentityController::class, 'area']);

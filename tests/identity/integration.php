@@ -6,12 +6,17 @@ use Apollo\Identity\Application\IdentityAccess;
 use Apollo\Identity\Domain\AccessDenied;
 use Apollo\Identity\Domain\Capability;
 use Apollo\Identity\Domain\ResourceScope;
+use Apollo\Identity\Infrastructure\SessionAuthentication;
+use Apollo\Identity\Interfaces\SessionBoundary;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Webkul\Security\Models\User;
@@ -24,6 +29,23 @@ $kernel->bootstrap();
 check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-identity-'), 'Use the disposable identity runner');
 check(DB::getDatabaseName() === 'apollo_identity_test' && DB::getDriverName() === 'pgsql', 'Unexpected database');
 check(Schema::hasTable('apollo_identity_memberships'), 'Identity migration registered');
+// Test-only routes exercise both thrown and already-rendered framework failures.
+// They never belong to the provider or the allowlisted HTTP test router.
+foreach (['throw', 'rendered'] as $failure) {
+    Route::get('/apollo-boundary-control-'.$failure, function () use ($failure) {
+        if ($failure === 'throw') {
+            throw new RuntimeException('Synthetic private diagnostic');
+        }
+
+        return response()->json(['exception' => 'Synthetic private diagnostic'], 500);
+    })->middleware(SessionBoundary::class);
+    $request = Request::create('/apollo-boundary-control-'.$failure, server: ['HTTP_ACCEPT' => 'application/json']);
+    $response = $kernel->handle($request);
+    $kernel->terminate($request, $response);
+    check($response->getStatusCode() === 500, 'Failure control must actually fail');
+    check(json_decode($response->getContent(), true) === ['error' => ['code' => 'server_error']], 'Boundary redacts thrown and rendered failures');
+    check($response->headers->get('Cache-Control') === 'no-store, private', 'Failure response remains private');
+}
 if (getenv('APOLLO_TEST_CACHED_CONFIG') === '1') {
     check($app->configurationIsCached(), 'Configuration cache must really be loaded');
     check(env('APOLLO_OPERATOR_ID') === null, 'Cached request must not rely on environment operator');
@@ -35,8 +57,9 @@ $ids = [];
 function user(): User
 {
     return User::withoutEvents(fn (): User => User::query()->forceCreate([
-        'name'     => 'Synthetic user', 'email' => Str::uuid().'@example.invalid',
-        'password' => bin2hex(random_bytes(24)), 'is_active' => true,
+        'name'                      => 'Synthetic user', 'email' => Str::uuid().'@example.invalid',
+        'password'                  => bin2hex(random_bytes(24)), 'is_active' => true,
+        'app_authentication_secret' => AppAuthentication::make()->generateSecret(),
     ]));
 }
 function membership(User $user, string $profile, array $overrides = []): string
@@ -58,6 +81,19 @@ function identityResponse(Kernel $kernel, string $path, ?User $user, ?string $me
     $request = Request::create('/api/apollo/v1/identity'.$path, 'GET', [], [], [], array_replace([
         'HTTP_ACCEPT' => 'application/json', 'HTTP_X_APOLLO_MEMBERSHIP' => $membershipId,
     ], $headers));
+    $request->setUserResolver(fn (?string $guard = null) => Auth::guard($guard)->user());
+    if ($user !== null && is_string(config('apollo.operator_id'))) {
+        // These matrix tests simulate a completed authentication, not credentials.
+        // The independent session suite tests login, MFA and real cookies over HTTP.
+        $session = app('session')->driver();
+        $session->setId(Str::random(40));
+        $session->start();
+        $request->setLaravelSession($session);
+        app(SessionAuthentication::class)->stamp($request, true);
+        $session->save();
+        $name = config('session.cookie');
+        $request->cookies->set($name, app('encrypter')->encrypt(CookieValuePrefix::create($name, app('encrypter')->getKey()).$session->getId(), false));
+    }
     $result = $kernel->handle($request);
     $kernel->terminate($request, $result);
 
@@ -129,17 +165,17 @@ check($status === 403, 'Revocation takes effect on next request without cached c
 DB::table('apollo_identity_memberships')->where('id', $adminId)->update(['active' => true]);
 DB::table('users')->where('id', $admin->id)->update(['is_active' => false]);
 [$status] = identityResponse($kernel, '/context', $admin, $adminId);
-check($status === 403, 'Disabled identity denied even with a cached authenticated user');
+check($status === 401, 'Disabled identity invalidates an authenticated session');
 DB::table('users')->where('id', $admin->id)->update(['is_active' => true, 'deleted_at' => gmdate('Y-m-d H:i:s')]);
 [$status] = identityResponse($kernel, '/context', $admin, $adminId);
-check($status === 403, 'Deleted canonical identity denied');
+check($status === 401, 'Deleted canonical identity invalidates the session');
 DB::table('users')->where('id', $admin->id)->update(['deleted_at' => null]);
 [$status] = identityResponse($kernel, '/areas/unknown', $admin, $adminId);
 check($status === 404, 'Unknown area not routable');
 $originalOperator = config('apollo.operator_id');
 config(['apollo.operator_id' => null]);
 [$status] = identityResponse($kernel, '', $admin);
-check($status === 403, 'Missing server context fails closed');
+check($status === 401, 'Missing server context fails closed');
 config(['apollo.operator_id' => $originalOperator]);
 fails(fn () => DB::table('users')->where('id', $admin->id)->delete(), QueryException::class);
 $before = DB::table('users')->count();

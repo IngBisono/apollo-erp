@@ -38,6 +38,7 @@ $matrix = [
 $authorization = new Authorization;
 $tested = 0;
 foreach (WorkProfile::cases() as $profile) {
+    check($profile->requiresMfa() === in_array($profile->value, ['administrator', 'finance'], true), 'Privileged MFA policy');
     $membership = member($profile);
     foreach (Capability::cases() as $capability) {
         $operation = fn () => $authorization->requireCapability($membership, $capability,
