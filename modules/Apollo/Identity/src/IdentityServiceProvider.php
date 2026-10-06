@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Apollo\Identity;
 
 use Apollo\Identity\Application\IdentityDirectory;
+use Apollo\Identity\Application\MembershipAdministrationStore;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
+use Apollo\Identity\Infrastructure\PostgresMembershipAdministrationStore;
 use Apollo\Identity\Interfaces\IdentityController;
+use Apollo\Identity\Interfaces\MembershipAdministrationController;
 use Apollo\Identity\Interfaces\MfaEnrollmentController;
 use Apollo\Identity\Interfaces\PasswordRecoveryController;
 use Apollo\Identity\Interfaces\RequireApolloSession;
@@ -24,6 +27,8 @@ final class IdentityServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(IdentityDirectory::class, fn (): AureusIdentityDirectory => new AureusIdentityDirectory(DB::connection()));
+        $this->app->bind(MembershipAdministrationStore::class,
+            fn (): PostgresMembershipAdministrationStore => new PostgresMembershipAdministrationStore(DB::connection()));
     }
 
     public function boot(): void
@@ -51,6 +56,8 @@ final class IdentityServiceProvider extends ServiceProvider
             Route::get('/', [IdentityController::class, 'show']);
             Route::get('/context', [IdentityController::class, 'context']);
             Route::get('/areas/{area}', [IdentityController::class, 'area']);
+            Route::post('/memberships', [MembershipAdministrationController::class, 'create'])->middleware('throttle:apollo-session');
+            Route::patch('/memberships/{membership}', [MembershipAdministrationController::class, 'revise'])->middleware('throttle:apollo-session');
         });
     }
 }

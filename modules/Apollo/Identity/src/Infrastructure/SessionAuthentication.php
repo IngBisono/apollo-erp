@@ -42,7 +42,7 @@ final readonly class SessionAuthentication
                 return false;
             }
             $mfa = AppAuthentication::make()->codeWindow(1);
-            $required = array_any($memberships, fn ($membership): bool => $membership->profile->requiresMfa());
+            $required = array_any($memberships, fn ($membership): bool => $membership->requiresMfa());
             if (! $mfa->isEnabled($user)) {
                 if ($required) {
                     $status = 'mfa_enrollment_required';
@@ -93,7 +93,7 @@ final readonly class SessionAuthentication
         } catch (AccessDenied) {
             return false;
         }
-        $privileged = array_any($memberships, fn ($membership): bool => $membership->profile->requiresMfa());
+        $privileged = array_any($memberships, fn ($membership): bool => $membership->requiresMfa());
         if ($privileged && blank($user->getAppAuthenticationSecret())) {
             return false;
         }

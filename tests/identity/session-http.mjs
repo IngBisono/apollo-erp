@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { checkPasswordRecovery } from './password-http.mjs';
+import { checkMembershipAdministration } from './administration-http.mjs';
 
-export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false) {
+export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false) {
   function client(initialCookies = []) {
     const cookies = new Map(initialCookies);
     let csrf;
@@ -36,6 +37,11 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         return this.request('/session/login', 'POST', { email: user.email, password, ...extra }, status);
       },
     };
+  }
+  if (administrationOnly) {
+    fixture('database-timezone');
+    await checkMembershipAdministration(client, users);
+    return;
   }
   if (passwordOnly) {
     await checkPasswordRecovery(client, users, password, fixture, restart, mail, base);
@@ -130,6 +136,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   await checkEnrollment(client, users, password, fixture, restart);
   fixture('clear-limits');
   await checkPasswordRecovery(client, users, password, fixture, restart, mail, base);
+  fixture('clear-limits');
+  await checkMembershipAdministration(client, users);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

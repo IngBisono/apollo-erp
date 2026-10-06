@@ -43,6 +43,7 @@ const files = Object.fromEntries(
       'docs/development/session-authentication.md',
       'docs/development/identity-foundation.md',
       'docs/development/password-recovery.md',
+      'docs/development/membership-administration.md',
       '.github/workflows/core.yml',
     ].map(async (path) => [path, await load(path)]),
   ),
@@ -104,5 +105,12 @@ for (const expected of ['No completa APOLLO-020', 'POST /session/password/reques
   'No existe aún esa pantalla', '@example.invalid']) {
   requireText(files['docs/development/password-recovery.md'], expected, 'password-recovery.md');
 }
+
+for (const expected of ['No completa APOLLO-020', 'reservation-payments:v1', 'expected_revision',
+  'operation_id', 'POST /memberships', 'PATCH /memberships/{id}', 'soporte técnico temporal',
+  'Ningún administrador puede modificar sus propias membresías']) {
+  requireText(files['docs/development/membership-administration.md'], expected, 'membership-administration.md');
+}
+requireText(files['docs/development/password-recovery.md'], 'integrado mediante PR #76', 'password-recovery.md');
 
 console.log('Apollo documentation coherence verified');

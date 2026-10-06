@@ -11,8 +11,9 @@ import { checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || process.argv[3] === 'password', 'Only the known password diagnostic phase is supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
 const passwordOnly = process.argv[3] === 'password';
+const administrationOnly = process.argv[3] === 'administration';
 assertCheckout();
 for (const path of ['bootstrap/cache/config.php', 'bootstrap/cache/routes-v7.php']) assert.ok(!existsSync(resolve(core, path)));
 const name = `apollo-session-${randomUUID()}`;
@@ -149,7 +150,7 @@ try {
       expectedRecoveryUnavailable = false;
     }
     Object.assign(env, overrides); await stop(); await start(base);
-  }, { drain: drainMail, messages: smtp.messages }, passwordOnly);
+  }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly);
   await stop(); await start(base, '0');
   assert.equal((await fetch(`${base}/api/apollo/v1/session`)).status, 404);
   assert.equal(errors, '', 'Unexpected sanitized server diagnostics');
@@ -166,4 +167,4 @@ try {
     }
   }
 }
-console.log(passwordOnly ? 'Apollo password recovery integration verified' : 'Apollo session authentication HTTP verified');
+console.log(passwordOnly ? 'Apollo password recovery integration verified' : administrationOnly ? 'Apollo membership administration integration verified' : 'Apollo session authentication HTTP verified');

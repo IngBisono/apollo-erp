@@ -6,9 +6,6 @@ namespace Apollo\Identity\Infrastructure;
 
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Domain\Membership;
-use Apollo\Identity\Domain\WorkProfile;
-use DateTimeImmutable;
-use DateTimeZone;
 use Illuminate\Database\ConnectionInterface;
 use Webkul\Security\Models\User;
 
@@ -28,7 +25,7 @@ final readonly class AureusIdentityDirectory implements IdentityDirectory
             ->where('operator_id', $operatorId)->orderBy('id')->get();
         $memberships = [];
         foreach ($rows as $row) {
-            $membership = $this->hydrate($row);
+            $membership = MembershipRecord::hydrate($row);
             if ($membership !== null) {
                 $memberships[] = $membership;
             }
@@ -42,18 +39,6 @@ final readonly class AureusIdentityDirectory implements IdentityDirectory
         $row = $this->database->table('apollo_identity_memberships')->where('user_id', $userId)
             ->where('operator_id', $operatorId)->where('id', $membershipId)->first();
 
-        return $row === null ? null : $this->hydrate($row);
-    }
-
-    private function hydrate(object $row): ?Membership
-    {
-        $profile = WorkProfile::tryFrom($row->profile);
-        if ($profile === null) {
-            return null;
-        }
-
-        return new Membership($row->id, (int) $row->user_id, $row->operator_id, $profile,
-            (int) $row->package_version, (bool) $row->active, new DateTimeImmutable($row->starts_at, new DateTimeZone('UTC')),
-            $row->ends_at === null ? null : new DateTimeImmutable($row->ends_at, new DateTimeZone('UTC')), $row->branch_id);
+        return $row === null ? null : MembershipRecord::hydrate($row);
     }
 }

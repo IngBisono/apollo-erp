@@ -11,7 +11,7 @@ final class Authorization
     public function requireCurrent(Membership $membership, string $operatorId, DateTimeImmutable $now): void
     {
         if ($membership->operatorId !== $operatorId || ! $membership->isCurrent($now) ||
-            $membership->profile->capabilities($membership->packageVersion) === []) {
+            $membership->capabilities() === []) {
             throw new AccessDenied;
         }
     }
@@ -23,7 +23,7 @@ final class Authorization
         DateTimeImmutable $now,
     ): void {
         $this->requireCurrent($membership, $resource->operatorId, $now);
-        if (! in_array($capability, $membership->profile->capabilities($membership->packageVersion), true)) {
+        if (! in_array($capability, $membership->capabilities(), true)) {
             throw new AccessDenied;
         }
         if ($membership->branchId !== null && $membership->branchId !== $resource->branchId) {

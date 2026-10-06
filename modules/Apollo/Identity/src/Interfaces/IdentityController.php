@@ -93,8 +93,9 @@ final readonly class IdentityController
     {
         return ['id'       => $membership->id, 'profile' => $membership->profile->value,
             'label'        => $membership->profile->label(), 'package_version' => $membership->packageVersion,
+            'revision'     => $membership->revision, 'additional_package' => $membership->additionalPackage?->value,
             'capabilities' => array_map(fn (Capability $capability): string => $capability->value,
-                $membership->profile->capabilities($membership->packageVersion)),
+                $membership->capabilities()),
             'scope' => $this->scope($membership)];
     }
 
