@@ -72,13 +72,13 @@ function membership(User $user, string $profile, array $overrides = []): string
 
     return $id;
 }
-function identityResponse(Kernel $kernel, string $path, ?User $user, ?string $membershipId = null, array $headers = []): array
+function identityResponse(Kernel $kernel, string $path, ?User $user, ?string $membershipId = null, array $headers = [], string $method = 'GET', array $body = []): array
 {
     Auth::forgetGuards();
     if ($user !== null) {
         Auth::guard('web')->setUser($user);
     }
-    $request = Request::create('/api/apollo/v1/identity'.$path, 'GET', [], [], [], array_replace([
+    $request = Request::create('/api/apollo/v1/identity'.$path, $method, $body, [], [], array_replace([
         'HTTP_ACCEPT' => 'application/json', 'HTTP_X_APOLLO_MEMBERSHIP' => $membershipId,
     ], $headers));
     $request->setUserResolver(fn (?string $guard = null) => Auth::guard($guard)->user());
@@ -178,7 +178,11 @@ config(['apollo.operator_id' => null]);
 check($status === 401, 'Missing server context fails closed');
 config(['apollo.operator_id' => $originalOperator]);
 fails(fn () => DB::table('users')->where('id', $admin->id)->delete(), QueryException::class);
+require __DIR__.'/administration-integration.php';
 $before = DB::table('users')->count();
+$administrationMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_06_000002_add_membership_administration.php';
+$administrationMigration->down();
+check(! Schema::hasTable('apollo_identity_membership_changes') && DB::table('users')->count() === $before, 'Administration rollback preserves canonical users');
 $auditMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_06_000001_create_identity_security_events.php';
 $auditMigration->down();
 check(! Schema::hasTable('apollo_identity_security_events') && DB::table('users')->count() === $before, 'Audit rollback preserves canonical users');
@@ -189,5 +193,7 @@ $migration->down();
 check(! Schema::hasTable('apollo_identity_memberships') && DB::table('users')->count() === $before, 'Rollback preserves canonical users');
 $migration->up();
 check(Schema::hasTable('apollo_identity_memberships'), 'Migration can be reapplied');
+$administrationMigration->up();
+check(Schema::hasColumn('apollo_identity_memberships', 'revision'), 'Administration migration can be reapplied');
 
 echo "Apollo identity PostgreSQL and HTTP permissions verified\n";

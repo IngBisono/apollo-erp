@@ -1,6 +1,6 @@
 # Recuperación de contraseña — APOLLO-020
 
-Estado: backend en desarrollo/verificación. No completa APOLLO-020, recuperación de todos los factores MFA, interfaz ni producción. No se configuran destinatarios ni SMTP reales en este incremento.
+Estado: backend integrado mediante PR #76 el 2026-10-06, tras revisión y cuatro pipelines aprobados sobre `148b3ef`; merge `9eafff2`. No completa APOLLO-020, recuperación de todos los factores MFA, interfaz ni producción. No se configuran destinatarios ni SMTP reales en este incremento.
 
 ## Modelo
 

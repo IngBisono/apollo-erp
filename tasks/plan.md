@@ -9,7 +9,7 @@ APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP 
 
 M1 está autorizado y en curso mientras se resuelve el plan de GitHub necesario para proteger `main`. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. M0 permanece abierto por APOLLO-010.
 
-El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75. `docs/development/session-authentication.md` conserva los controles y pruebas; recuperación de contraseña en desarrollo/verificación (`docs/development/password-recovery.md`). Recuperación de cuenta con pérdida de todos los factores, administración auditada y UI permanecen pendientes.
+El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está en desarrollo/verificación (`docs/development/membership-administration.md`); alta/consulta, recuperación de cuenta con pérdida de todos los factores y UI permanecen pendientes.
 
 ## 1. Resultado esperado
 
