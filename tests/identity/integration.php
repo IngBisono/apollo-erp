@@ -182,6 +182,7 @@ fails(fn () => DB::table('users')->where('id', $admin->id)->delete(), QueryExcep
 require __DIR__.'/administration-integration.php';
 require __DIR__.'/queries-integration.php';
 require __DIR__.'/onboarding-integration.php';
+require __DIR__.'/security-events-integration.php';
 $before = DB::table('users')->count();
 $onboardingMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_07_000001_add_onboarding_command_identity.php';
 $onboardingMigration->down();
