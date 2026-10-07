@@ -37,8 +37,15 @@ no prueban que la respuesta del backend cumpla el contrato.
 ## Conformidad HTTP y documentación local
 
 El modo `integration contracts` usa la suite HTTP completa existente y una base
-PostgreSQL desechable, sin datos reales. Ajv 2020 valida respuestas JSON sin
-coerción ni eliminación de campos. Exige una respuesta positiva y una negativa
+PostgreSQL desechable, sin datos reales. Ajv 2020 valida respuestas JSON y las
+solicitudes aceptadas sin coerción ni eliminación de campos. Cada solicitud se
+captura antes de que `fetch` consuma su cuerpo. Se comprueban datos JSON,
+encabezados requeridos, parámetros de ruta, paginación decimal y filtros
+declarados, además de presencia de la cookie cuando se requiere autenticación.
+La presencia de cookie no demuestra identidad: esa comprobación sigue siendo
+responsabilidad del backend real. Los datos inválidos de pruebas negativas sí
+llegan al servidor; el harness no sustituye su validación.
+Exige entrada aceptada, respuesta positiva y una negativa
 por operación y cobertura de los rechazos de autenticación, permisos, CSRF,
 conflictos, validación, límites y fallos controlados. No cuenta HEAD ni los
 rechazos previos al middleware como respuestas JSON exitosas. Los diagnósticos
@@ -89,8 +96,7 @@ un instante conocido con desfase `-04:00` y sesiones PostgreSQL en UTC y
 El esquema rechaza fechas locales, formatos de PostgreSQL y fechas inválidas.
 Esto ajusta el borrador inicial aún no ratificado, no una API estable publicada.
 
-Antes de cerrar APOLLO-022 faltan normalización de errores, conformidad de
-solicitudes aceptadas y
+Antes de cerrar APOLLO-022 faltan normalización de errores y
 revisión/integración con CI
 exitosa del head exacto. Documentación navegable y comparación de compatibilidad
 están implementadas localmente; no se confunden con publicación verificada.

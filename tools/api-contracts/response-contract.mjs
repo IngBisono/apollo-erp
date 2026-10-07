@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { checkReferences } from './verification.mjs';
+import { createRequestContract } from './request-contract.mjs';
 
 const methods = new Set(['get', 'post', 'patch', 'put', 'delete', 'options']);
 const errorStatuses = new Set([400, 401, 403, 404, 409, 419, 422, 429, 500, 503]);
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // The harness reports operation/status/keyword, never payloads, cookies or tokens.
-export function createResponseContract(document) {
+export function createResponseContract(document, { validateRequests = false } = {}) {
   checkReferences(document);
   const ajv = new Ajv2020({ strict: true, allErrors: false, coerceTypes: false,
     removeAdditional: false, useDefaults: false });
@@ -22,8 +23,9 @@ export function createResponseContract(document) {
   const definitions = schema(document.components.schemas);
   const resolveResponse = response => response.$ref
     ? response.$ref.slice(2).split('/').reduce((node, part) => node[part], document) : response;
-  const compile = response => ajv.compile({ $defs: definitions,
-    ...schema(resolveResponse(response).content['application/json'].schema) });
+  const compileSchema = value => ajv.compile({ $defs: definitions, ...schema(value) });
+  const compile = response => compileSchema(resolveResponse(response).content['application/json'].schema);
+  const observeRequest = validateRequests ? createRequestContract(document, compileSchema) : undefined;
   const entries = Object.entries(document.paths).map(([path, item]) => ({
     match: new RegExp(`^${path.split('/').map(segment => /^\{[^}]+\}$/.test(segment)
       ? '[^/]+' : escape(segment)).join('/')}/?$`),
@@ -34,6 +36,7 @@ export function createResponseContract(document) {
   const rejection = compile(document.components.responses.Failure);
   const successes = new Set();
   const failures = new Set();
+  const acceptedInputs = new Set();
   const statuses = new Set();
   const transportStatuses = new Set();
   let observations = 0;
@@ -42,7 +45,7 @@ export function createResponseContract(document) {
     if (!check(value)) throw new Error(`Contract mismatch: ${operation} status=${status} keyword=${check.errors[0].keyword}`);
   }
   return {
-    async observe(url, method, response) {
+    async observe(url, method, response, request) {
       const entry = entries.find(entry => entry.match.test(new URL(url).pathname));
       if (!entry) return; // Entrypoint guards outside the declared API are tested separately.
       const verb = method.toLowerCase();
@@ -61,6 +64,10 @@ export function createResponseContract(document) {
       const check = operation.responses.get(String(response.status)) ??
         (errorStatuses.has(response.status) ? operation.responses.get('default') : undefined);
       assert.ok(check, `Undeclared response status: ${operation.id} status=${response.status}`);
+      if (observeRequest && response.status < 300) {
+        await observeRequest(request, operation.id);
+        if (verb !== 'head') acceptedInputs.add(operation.id);
+      }
       if (verb === 'head') {
         assert.ok((await response.clone().text()).length === 0, 'HEAD must not expose a response body');
         return;
@@ -74,6 +81,7 @@ export function createResponseContract(document) {
       for (const entry of entries) for (const operation of entry.operations.values()) {
         assert.ok(successes.has(operation.id), `Missing real positive response: ${operation.id}`);
         assert.ok(failures.has(operation.id), `Missing real negative response: ${operation.id}`);
+        if (observeRequest) assert.ok(acceptedInputs.has(operation.id), `Missing real accepted input: ${operation.id}`);
       }
       for (const status of [401, 403, 404, 409, 419, 422, 429, 500]) {
         assert.ok(statuses.has(status), `Missing real error response: ${status}`);

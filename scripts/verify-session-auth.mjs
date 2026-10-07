@@ -18,7 +18,7 @@ const contractMode = process.argv[3] === 'contracts';
 let responseContract;
 if (contractMode) {
   const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
-  responseContract = createResponseContract(JSON.parse(readFileSync(resolve(root, 'docs/contracts/platform-v1.openapi.json'), 'utf8')));
+  responseContract = createResponseContract(JSON.parse(readFileSync(resolve(root, 'docs/contracts/platform-v1.openapi.json'), 'utf8')), { validateRequests: true });
 }
 assertCheckout();
 for (const path of ['bootstrap/cache/config.php', 'bootstrap/cache/routes-v7.php']) assert.ok(!existsSync(resolve(core, path)));
@@ -153,8 +153,9 @@ try {
     if (responseContract) globalThis.fetch = async (input, init) => {
       const request = new Request(input, init);
       assert.equal(new URL(request.url).origin, base, 'Contract exercise must stay on its disposable server');
+      const capturedRequest = request.clone();
       const response = await originalFetch(request);
-      try { await responseContract.observe(request.url, request.method, response); }
+      try { await responseContract.observe(request.url, request.method, response, capturedRequest); }
       catch (error) { error.name = 'ContractConformanceError'; throw error; }
       return response;
     };
@@ -189,3 +190,4 @@ try {
 }
 console.log(passwordOnly ? 'Apollo password recovery integration verified' : administrationOnly ? 'Apollo membership administration integration verified' : 'Apollo session authentication HTTP verified');
 if (responseContract) console.log('Apollo platform HTTP contract conformance verified');
+if (responseContract) console.log('Apollo platform accepted-request conformance verified');
