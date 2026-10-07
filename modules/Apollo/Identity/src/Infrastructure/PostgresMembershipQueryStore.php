@@ -6,6 +6,8 @@ namespace Apollo\Identity\Infrastructure;
 
 use Apollo\Identity\Application\MembershipQueries;
 use Apollo\Identity\Application\MembershipQueryStore;
+use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 use Webkul\Security\Models\User;
@@ -64,7 +66,8 @@ final readonly class PostgresMembershipQueryStore implements MembershipQueryStor
         $data = array_map(fn (object $row): array => ['operation_id' => $row->operation_id,
             'actor_user_id'                                          => (int) $row->actor_user_id, 'actor_membership_id' => $row->actor_membership_id,
             'reason'                                                 => $row->reason, 'before' => $row->before === null ? null : $this->snapshot($row->before),
-            'after'                                                  => $this->snapshot($row->after), 'occurred_at' => $row->occurred_at], array_slice($rows, 0, MembershipQueries::PAGE_SIZE));
+            'after'                                                  => $this->snapshot($row->after), 'occurred_at' => (new DateTimeImmutable($row->occurred_at))
+                ->setTimezone(new DateTimeZone('UTC'))->format('c')], array_slice($rows, 0, MembershipQueries::PAGE_SIZE));
 
         return ['data' => $data, 'page' => $page, 'has_more' => count($rows) > MembershipQueries::PAGE_SIZE];
     }

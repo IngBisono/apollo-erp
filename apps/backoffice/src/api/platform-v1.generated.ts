@@ -312,6 +312,11 @@ export interface components {
          * @description Offset required; request controller accepts whole seconds with explicit numeric offset, not local dates or Z shorthand.
          */
         readonly Instant: string;
+        /**
+         * Format: date-time
+         * @description History occurrence instant projected in UTC at whole-second journal precision, independent of the PostgreSQL session timezone.
+         */
+        readonly UtcInstant: string;
         readonly SessionResponse: {
             readonly data: {
                 readonly authenticated: boolean;
@@ -452,8 +457,7 @@ export interface components {
             readonly reason: string;
             readonly before: components["schemas"]["MembershipSnapshot"] | null;
             readonly after: components["schemas"]["MembershipSnapshot"];
-            /** @description Current adapter returns PostgreSQL timestamp with explicit offset. UTC RFC3339 normalization is required before the stable API contract is ratified. */
-            readonly occurred_at: string;
+            readonly occurred_at: components["schemas"]["UtcInstant"];
         };
         readonly SecurityEvent: {
             readonly id: components["schemas"]["Uuid"];

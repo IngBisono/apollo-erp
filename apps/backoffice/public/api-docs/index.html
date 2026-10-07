@@ -1314,6 +1314,13 @@ pre {
   &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$&quot;,
   &quot;description&quot;: &quot;Offset required; request controller accepts whole seconds with explicit numeric offset, not local dates or Z shorthand.&quot;
 }</code></pre></details></div>
+<div id="schemas-UtcInstant" tabindex="-1"><details><summary>UtcInstant</summary>
+<pre tabindex="0" aria-label="UtcInstant: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;format&quot;: &quot;date-time&quot;,
+  &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\+00:00$&quot;,
+  &quot;description&quot;: &quot;History occurrence instant projected in UTC at whole-second journal precision, independent of the PostgreSQL session timezone.&quot;
+}</code></pre></details></div>
 <div id="schemas-SessionResponse" tabindex="-1"><details><summary>SessionResponse</summary>
 <pre tabindex="0" aria-label="SessionResponse: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -1927,7 +1934,7 @@ pre {
   },
   &quot;additionalProperties&quot;: false
 }</code></pre></details></div>
-<div id="schemas-MembershipHistoryEvent" tabindex="-1"><details><summary>MembershipHistoryEvent</summary><p>Referencias: <a href="#schemas-MembershipSnapshot">MembershipSnapshot</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-MembershipHistoryEvent" tabindex="-1"><details><summary>MembershipHistoryEvent</summary><p>Referencias: <a href="#schemas-MembershipSnapshot">MembershipSnapshot</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="MembershipHistoryEvent: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -1968,8 +1975,7 @@ pre {
       &quot;$ref&quot;: &quot;#/components/schemas/MembershipSnapshot&quot;
     },
     &quot;occurred_at&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;description&quot;: &quot;Current adapter returns PostgreSQL timestamp with explicit offset. UTC RFC3339 normalization is required before the stable API contract is ratified.&quot;
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
     }
   }
 }</code></pre></details></div>

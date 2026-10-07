@@ -52,3 +52,20 @@ test('transport rejections and HEAD remain distinct from JSON operation coverage
   await assert.rejects(contract.observe(url, 'POST', response({ data: 'unexpected' }, 200)), /Unsupported method/);
   assert.throws(() => contract.assertCoverage(), /Missing real positive response/);
 });
+
+test('membership history rejects raw PostgreSQL and noncanonical occurrence instants', async () => {
+  const contract = createResponseContract(document);
+  const id = '00000000-0000-0000-0000-000000000001';
+  const after = { id, user_id: 1, operator_id: 'operator-a', profile: 'operations',
+    package_version: 1, additional_package: null, branch_id: null, active: true,
+    starts_at: '2026-10-07T10:00:00+00:00', ends_at: null, revision: 1 };
+  const event = { operation_id: id, actor_user_id: 1, actor_membership_id: id,
+    reason: 'Synthetic change', before: null, after, occurred_at: '2026-10-07T12:10:15+00:00' };
+  const history = url.replace('/session', `/identity/memberships/${id}/history`);
+  await contract.observe(history, 'GET', response({ data: [event], page: 1, has_more: false }));
+  for (const occurred_at of ['2026-10-07 12:10:15+00', '2026-10-07T08:10:15-04:00',
+    '2026-10-07T12:10:15Z', '2026-02-30T12:10:15+00:00', '2026-10-07T12:10:15', null]) {
+    await assert.rejects(contract.observe(history, 'GET', response({ data: [{ ...event, occurred_at }],
+      page: 1, has_more: false })), /Contract mismatch/);
+  }
+});

@@ -46,7 +46,7 @@ solo incluyen operación, estado y clase de incumplimiento, nunca cuerpos o
 credenciales. La ejecución local completa del 2026-10-07 aprobó los controles
 de respuestas positivas y negativas de las 17 operaciones actuales, junto con
 generación/compilación, rutas reales y licencias. No certifica todavía la
-normalización pendiente ni futuras rutas. El número de observaciones se mide
+normalización pendiente de errores ni futuras rutas. El número de observaciones se mide
 durante cada ejecución, no se fija como su propio criterio de aceptación.
 
 `generate` produce también `apps/backoffice/public/api-docs/index.html`, servida
@@ -82,7 +82,15 @@ negativas del comparador y la conformidad siguen siendo obligatorias.
 
 ## Límites pendientes
 
-Antes de cerrar APOLLO-022 faltan normalización de errores y fechas, y
+El historial de cambios de membresía proyecta `occurred_at` en UTC con precisión
+de segundos (`+00:00`), sin modificar los eventos almacenados. Las pruebas usan
+un instante conocido con desfase `-04:00` y sesiones PostgreSQL en UTC y
+`America/Santo_Domingo`; comprueban la misma proyección en la respuesta HTTP.
+El esquema rechaza fechas locales, formatos de PostgreSQL y fechas inválidas.
+Esto ajusta el borrador inicial aún no ratificado, no una API estable publicada.
+
+Antes de cerrar APOLLO-022 faltan normalización de errores, conformidad de
+solicitudes aceptadas y
 revisión/integración con CI
 exitosa del head exacto. Documentación navegable y comparación de compatibilidad
 están implementadas localmente; no se confunden con publicación verificada.
