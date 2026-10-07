@@ -68,8 +68,10 @@ export function createRequestContract(document, compile) {
         return cookies.some(cookie => cookie.startsWith(`${scheme.name}=`) && cookie.length > scheme.name.length + 1);
       })), `Request contract mismatch: ${id} location=session cookie`);
     }
-    if (operation.body) {
-      const text = await request.clone().text();
+    const text = await request.clone().text();
+    if (!operation.body) {
+      assert.equal(text.length, 0, `Request contract mismatch: ${id} location=body undeclared`);
+    } else {
       if (!text.length && !operation.body.required) return;
       assert.ok(/^application\/json(?:;|$)/i.test(request.headers.get('content-type') ?? ''),
         `Request contract mismatch: ${id} location=body content type`);

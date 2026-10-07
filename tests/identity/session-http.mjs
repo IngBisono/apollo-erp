@@ -63,7 +63,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   const guest = client();
   assert.equal((await guest.request()).data.authenticated, false);
   await guest.request('/session', 'GET', undefined, 403, { Origin: 'https://attacker.invalid' });
-  await client().request('/session/logout', 'POST', {}, 419);
+  await client().request('/session/logout', 'POST', undefined, 419);
   await guest.request('/identity', 'GET', undefined, 401);
   // Real HTTP, not a kernel test that disables Laravel CSRF in console testing.
   await client().request('/session/login', 'POST', { email: users.reservations.email, password }, 419);
@@ -101,7 +101,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   assert.equal((await other.request('/identity')).data.user_id, users.reservations.id);
   assert.equal((await holder.request()).data.authenticated, true);
   const loggedOut = holder.clone();
-  assert.equal((await holder.request('/session/logout', 'POST', {})).data.authenticated, false);
+  assert.equal((await holder.request('/session/logout', 'POST')).data.authenticated, false);
   await loggedOut.request('/identity', 'GET', undefined, 401);
   console.log('Apollo session cookies, CSRF and revocation checks passed');
 
@@ -209,7 +209,7 @@ async function checkEnrollment(client, users, password, fixture, restart) {
 
   fixture('clear-limits');
   const canceled = client(); await begin(canceled, users['enroll-cancel']);
-  await canceled.request('/session/logout', 'POST', {});
+  await canceled.request('/session/logout', 'POST');
   await canceled.request('/session/mfa/confirm', 'POST', { code: '123456' }, 409);
   await begin(canceled, users['enroll-cancel']);
   await canceled.login(users['switch-target']);

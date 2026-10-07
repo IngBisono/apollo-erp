@@ -42,6 +42,8 @@ solicitudes aceptadas sin coerción ni eliminación de campos. Cada solicitud se
 captura antes de que `fetch` consuma su cuerpo. Se comprueban datos JSON,
 encabezados requeridos, parámetros de ruta, paginación decimal y filtros
 declarados, además de presencia de la cookie cuando se requiere autenticación.
+Si la operación no declara cuerpo, solo se acepta una petición sin contenido;
+por ejemplo, cerrar sesión no envía un objeto JSON vacío.
 La presencia de cookie no demuestra identidad: esa comprobación sigue siendo
 responsabilidad del backend real. Los datos inválidos de pruebas negativas sí
 llegan al servidor; el harness no sustituye su validación.

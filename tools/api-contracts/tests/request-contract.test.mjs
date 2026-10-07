@@ -72,3 +72,19 @@ test('accepted path parameters and method must match the declared operation', as
   const request = new Request(`${base}/identity/memberships`, { method: 'POST', headers });
   await assert.rejects(oracle.observe(request.url, 'GET', page(), request), safeFailure);
 });
+
+test('operations without a declared body reject nonempty input and preserve empty requests', async () => {
+  const oracle = contract();
+  const url = `${base}/session/logout`;
+  for (const body of [undefined, '']) {
+    const request = new Request(url, { method: 'POST', headers, body });
+    await oracle.observe(url, 'POST', session(), request);
+    assert.equal(await request.text(), '');
+  }
+  for (const body of ['{}', ' ', '{malformed', JSON.stringify({ secret: 'never-log-this-value' })]) {
+    const request = new Request(url, { method: 'POST', headers, body });
+    await assert.rejects(oracle.observe(url, 'POST', session(), request), error =>
+      safeFailure(error) && error.message.includes('location=body undeclared'));
+    assert.equal(await request.text(), body, 'Oracle must not consume the captured request');
+  }
+});
