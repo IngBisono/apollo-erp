@@ -7,13 +7,13 @@ const document = JSON.parse(readFileSync(new URL('../../../docs/contracts/platfo
 const url = 'http://127.0.0.1:4000/api/apollo/v1/session';
 const response = (body, status = 200) => Response.json(body, { status });
 
-test('real contract compiles and accepts declared session success and failure variants', async () => {
+test('real contract compiles and accepts session success and the common failure envelope', async () => {
   const contract = createResponseContract(document);
   const good = response({ data: { authenticated: false, csrf_token: 'synthetic' } });
   await contract.observe(url, 'GET', good);
   assert.equal((await good.json()).data.csrf_token, 'synthetic', 'Observation must not consume caller response');
-  await contract.observe(url, 'GET', response({ error: { code: 'access_denied' } }, 403));
-  await contract.observe(url, 'GET', response({ message: 'Synthetic validation', errors: { form: ['Invalid'] } }, 422));
+  await contract.observe(url, 'GET', response({ error: { code: 'access_denied', message: 'Acceso no autorizado.' } }, 403));
+  await contract.observe(url, 'GET', response({ error: { code: 'validation_failed', message: 'Revisa los datos de la solicitud.' } }, 422));
   assert.throws(() => contract.assertCoverage(), /Missing real positive response/, 'One route cannot certify the whole API');
 });
 
@@ -43,7 +43,7 @@ test('date-time formats and bounded arrays reject invalid calendar dates and ove
 test('transport rejections and HEAD remain distinct from JSON operation coverage', async () => {
   const contract = createResponseContract(document);
   await contract.observe(url, 'HEAD', new Response(null, { status: 200 }));
-  await contract.observe(url, 'POST', response({ message: 'Unsupported method' }, 405));
+  await contract.observe(url, 'POST', response({ error: { code: 'method_not_allowed', message: 'Método no admitido.' } }, 405));
   await contract.observe(url, 'POST', new Response(null, { status: 413 }));
   await assert.rejects(contract.observe(url, 'HEAD', response({ data: 'never-log-this-value' })),
     error => /HEAD/.test(error.message) && !error.message.includes('never-log-this-value'));
@@ -51,6 +51,17 @@ test('transport rejections and HEAD remain distinct from JSON operation coverage
     error => /body limit/.test(error.message) && !error.message.includes('never-log-this-value'));
   await assert.rejects(contract.observe(url, 'POST', response({ data: 'unexpected' }, 200)), /Unsupported method/);
   assert.throws(() => contract.assertCoverage(), /Missing real positive response/);
+});
+
+test('legacy framework errors, missing messages, unknown codes and debug fields cannot satisfy the initial envelope', async () => {
+  const contract = createResponseContract(document);
+  for (const body of [{ message: 'never-log-this-value', errors: { password: ['never-log-this-value'] } },
+    { error: { code: 'access_denied' } }, { error: { code: 'access_denied', message: '' } },
+    { error: { code: 'unknown_private_code', message: 'Synthetic' } },
+    { error: { code: 'server_error', message: 'Synthetic', exception: 'never-log-this-value' } }]) {
+    await assert.rejects(contract.observe(url, 'GET', response(body, 422)), error =>
+      /Contract mismatch/.test(error.message) && !error.message.includes('never-log-this-value'));
+  }
 });
 
 test('membership history rejects raw PostgreSQL and noncanonical occurrence instants', async () => {

@@ -359,16 +359,11 @@ export interface components {
             readonly password: string;
             readonly password_confirmation: string;
         };
-        readonly DomainError: {
+        readonly ApiError: {
             readonly error: {
-                readonly code: string;
-                readonly message?: string;
-            };
-        };
-        readonly FrameworkError: {
-            readonly message: string;
-            readonly errors?: {
-                readonly [key: string]: readonly string[];
+                /** @enum {string} */
+                readonly code: "bad_request" | "unauthenticated" | "access_denied" | "not_found" | "method_not_allowed" | "conflict" | "csrf_mismatch" | "validation_failed" | "too_many_attempts" | "server_error" | "service_unavailable" | "already_authenticated" | "origin_denied" | "invalid_credentials" | "mfa_required" | "mfa_enrollment_required" | "enrollment_invalid" | "invalid_code" | "membership_conflict" | "invalid_membership" | "identity_conflict" | "invalid_invitation" | "reset_invalid";
+                readonly message: string;
             };
         };
         readonly Scope: {
@@ -482,7 +477,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description Domain/auth errors use error.code (optional localized message); Laravel field validation uses message/errors and CSRF 419 uses message. 401 session; 403 origin/scope; 404 unknown area; 409 conflicts/enrolment; 419 CSRF; 422 input/credentials; 429 shared limits; 500/503 sanitized server/unavailable. Method rejection 405 and oversized-body rejection 413 can occur before route middleware, so their transport body is not modeled as JSON here. No trace/SQL/credentials in application failure responses. */
+        /** @description Bootstrapped failures share error.code and safe Spanish error.message, without reflected input, raw framework errors, debug data or field values. 401 session; 403 origin/scope; 404 unknown resource; 405 unsupported method (Allow retained); 409 conflicts/enrolment; 419 CSRF; 422 input/credentials; 429 shared limits (Retry-After retained); 500/503 sanitized server/unavailable. HEAD remains bodyless. The disposable entrypoint's pre-bootstrap 413 is an empty transport response, not an application JSON failure. Bootstrap/process failures outside the kernel are not certified by this envelope. */
         readonly Failure: {
             headers: {
                 /** @description Seconds until another attempt when rate limited */
@@ -490,7 +485,7 @@ export interface components {
                 readonly [name: string]: unknown;
             };
             content: {
-                readonly "application/json": components["schemas"]["DomainError"] | components["schemas"]["FrameworkError"];
+                readonly "application/json": components["schemas"]["ApiError"];
             };
         };
     };

@@ -67,7 +67,7 @@ foreach ([...$history['data'], ...$historyTwo['data']] as $event) {
 foreach ([$queryForeign, $queryOtherBranch, (string) Str::uuid()] as $hidden) {
     fails(fn () => $queries->history($admin->id, 'operator-a', $queryBranch, $hidden, 1), AccessDenied::class);
     [$status, $denied] = identityResponse($kernel, '/memberships/'.$hidden.'/history', $admin, $queryBranch);
-    check($status === 403 && $denied === ['error' => ['code' => 'access_denied']], 'Unknown/foreign IDs are indistinguishable');
+    check($status === 403 && $denied === ['error' => ['code' => 'access_denied', 'message' => 'Acceso no autorizado.']], 'Unknown/foreign IDs are indistinguishable');
 }
 $queryCreation = new Membership((string) Str::uuid(), $queryUser->id, 'operator-a', WorkProfile::Operations, 1, true,
     new DateTimeImmutable('-1 minute'), branchId: 'query-branch');

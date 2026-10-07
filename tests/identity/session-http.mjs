@@ -25,6 +25,12 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
         assert.equal(response.headers.get('cache-control'), 'no-store, private');
         assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+        if (status >= 400) {
+          assert.deepEqual(Object.keys(value), ['error']);
+          assert.deepEqual(Object.keys(value.error), ['code', 'message']);
+          assert.equal(typeof value.error.message, 'string');
+          assert.ok(value.error.message.length > 0 && value.error.message.length <= 256);
+        }
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.

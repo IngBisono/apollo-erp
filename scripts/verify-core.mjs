@@ -37,6 +37,7 @@ if (mode === 'integrity') {
   assert.deepEqual(result, {
     application: 'Apollo', locale: 'es', business_timezone: 'America/Santo_Domingo', storage_timezone: 'UTC',
   });
+  console.log(run(php, [resolve(root, 'tests/core/api-failures.php')]));
   console.log('Apollo core quality verified');
 } else if (mode === 'audit') {
   console.log(composer(['audit', '--locked', '--no-interaction']));

@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Platform\Interfaces;
+
+use Closure;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+final class ApiFailureBoundary
+{
+    private const MESSAGES = [
+        'bad_request'             => 'Solicitud no válida.',
+        'unauthenticated'         => 'Inicia sesión para continuar.',
+        'access_denied'           => 'Acceso no autorizado.',
+        'not_found'               => 'Recurso no encontrado.',
+        'method_not_allowed'      => 'Método no admitido.',
+        'conflict'                => 'La solicitud entra en conflicto con el estado actual.',
+        'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
+        'validation_failed'       => 'Revisa los datos de la solicitud.',
+        'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',
+        'server_error'            => 'No fue posible completar la solicitud.',
+        'service_unavailable'     => 'El servicio no está disponible temporalmente.',
+        'already_authenticated'   => 'Ya existe una sesión autenticada.',
+        'origin_denied'           => 'Origen de la solicitud no autorizado.',
+        'invalid_credentials'     => 'Las credenciales no son válidas.',
+        'mfa_required'            => 'Se requiere un código de autenticación válido.',
+        'mfa_enrollment_required' => 'Debes configurar la autenticación de dos factores.',
+        'enrollment_invalid'      => 'La configuración de autenticación venció o no es válida.',
+        'invalid_code'            => 'El código de autenticación no es válido.',
+        'membership_conflict'     => 'La membresía cambió. Actualiza antes de continuar.',
+        'invalid_membership'      => 'Los datos de la membresía no son válidos.',
+        'identity_conflict'       => 'No fue posible crear la identidad con esos datos.',
+        'invalid_invitation'      => 'Los datos de la invitación no son válidos.',
+        'reset_invalid'           => 'La solicitud de recuperación venció o no es válida.',
+    ];
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $response = $next($request);
+        if (! $request->is('api/apollo/v1/*') || $response->getStatusCode() < 400) {
+            return $response;
+        }
+
+        $status = $response->getStatusCode();
+        $fallback = match ($status) {
+            400 => 'bad_request', 401 => 'unauthenticated', 403 => 'access_denied',
+            404 => 'not_found', 405 => 'method_not_allowed', 409 => 'conflict',
+            419 => 'csrf_mismatch', 422 => 'validation_failed', 429 => 'too_many_attempts',
+            503 => 'service_unavailable', default => 'server_error',
+        };
+        $body = $response instanceof JsonResponse ? $response->getData(true) : null;
+        $error = is_array($body) && is_array($body['error'] ?? null) ? $body['error'] : [];
+        $candidate = $error['code'] ?? null;
+        // Public codes are allowlisted. Never forward exception text, validation
+        // values, unknown codes or debug fields, even when APP_DEBUG is enabled.
+        $code = $status < 500 && is_string($candidate) && isset(self::MESSAGES[$candidate]) ? $candidate : $fallback;
+        $failure = new JsonResponse(['error' => ['code' => $code, 'message' => self::MESSAGES[$code]]], $status);
+        foreach (['Retry-After', 'Allow', 'WWW-Authenticate'] as $header) {
+            if ($response->headers->has($header)) {
+                $failure->headers->set($header, $response->headers->all($header));
+            }
+        }
+        foreach ($response->headers->getCookies() as $cookie) {
+            $failure->headers->setCookie($cookie);
+        }
+        $failure->headers->set('Cache-Control', 'no-store, private');
+        $failure->headers->set('X-Content-Type-Options', 'nosniff');
+        $failure->headers->set('Referrer-Policy', 'no-referrer');
+        $failure->headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+
+        return $failure->prepare($request);
+    }
+}

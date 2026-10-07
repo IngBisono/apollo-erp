@@ -52,8 +52,8 @@ rechazos previos al middleware como respuestas JSON exitosas. Los diagnósticos
 solo incluyen operación, estado y clase de incumplimiento, nunca cuerpos o
 credenciales. La ejecución local completa del 2026-10-07 aprobó los controles
 de respuestas positivas y negativas de las 17 operaciones actuales, junto con
-generación/compilación, rutas reales y licencias. No certifica todavía la
-normalización pendiente de errores ni futuras rutas. El número de observaciones se mide
+generación/compilación, rutas reales y licencias. No certifica futuras rutas.
+El número de observaciones se mide
 durante cada ejecución, no se fija como su propio criterio de aceptación.
 
 `generate` produce también `apps/backoffice/public/api-docs/index.html`, servida
@@ -87,7 +87,24 @@ matemática entre esquemas JSON arbitrarios. En la primera adición del borrador
 alta inicial y **no afirma compatibilidad con clientes anteriores**. Las pruebas
 negativas del comparador y la conformidad siguen siendo obligatorias.
 
-## Límites pendientes
+## Errores y límites del contrato inicial
+
+Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`
+como `{ error: { code, message } }`. Incluye validación, CSRF y rechazos de rutas
+o métodos antes del middleware de sesión. Conserva el estado HTTP,
+`Retry-After`, `Allow` y cookies cifradas con sus atributos; evita caché y agrega
+encabezados de seguridad. Los mensajes son seguros y están en español. No
+reenvía mensajes de excepción, errores de campos ni datos ingresados: por ahora
+la validación da un aviso general del formulario. Los códigos públicos existentes
+de MFA/conflictos permanecen; códigos desconocidos y fallos internos se reducen
+a un código seguro según el estado HTTP.
+
+Éxitos, rutas upstream y otras versiones permanecen intactos. HEAD nunca lleva
+cuerpo. El límite de 4096 bytes del router desechable sigue devolviendo 413 vacío
+antes del bootstrap; no es un error JSON del kernel. Esta normalización tampoco
+certifica fallos de proceso/bootstrap que impidan cargar el add-on. El núcleo
+de Aureus no se modifica. Es un ajuste del borrador inicial todavía no ratificado,
+no una migración silenciosa de clientes en producción.
 
 El historial de cambios de membresía proyecta `occurred_at` en UTC con precisión
 de segundos (`+00:00`), sin modificar los eventos almacenados. Las pruebas usan
@@ -96,8 +113,9 @@ un instante conocido con desfase `-04:00` y sesiones PostgreSQL en UTC y
 El esquema rechaza fechas locales, formatos de PostgreSQL y fechas inválidas.
 Esto ajusta el borrador inicial aún no ratificado, no una API estable publicada.
 
-Antes de cerrar APOLLO-022 faltan normalización de errores y
-revisión/integración con CI
+La suite local del 2026-10-07 verificó la normalización mediante controles
+directos, las 17 operaciones HTTP reales y permisos PostgreSQL con/sin caché.
+Antes de cerrar APOLLO-022 faltan revisión/integración con CI
 exitosa del head exacto. Documentación navegable y comparación de compatibilidad
 están implementadas localmente; no se confunden con publicación verificada.
 Toda futura ruta de soporte o recuperación debe ampliar el mismo contrato.

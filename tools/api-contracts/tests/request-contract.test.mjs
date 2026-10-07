@@ -21,7 +21,7 @@ test('accepted JSON input is validated without consuming the captured request or
   await oracle.observe(request.url, request.method, response, request);
   assert.equal((await request.json()).email, goodLogin.email);
   assert.equal((await response.json()).data.authenticated, true);
-  await oracle.observe(`${base}/session/login`, 'POST', Response.json({ error: { code: 'invalid_credentials' } }, { status: 422 }),
+  await oracle.observe(`${base}/session/login`, 'POST', Response.json({ error: { code: 'invalid_credentials', message: 'Credenciales no válidas.' } }, { status: 422 }),
     new Request(`${base}/session/login`, { method: 'POST', body: '{malformed-negative-input' }));
   assert.throws(() => oracle.assertCoverage(), /Missing real positive response/, 'One accepted request cannot certify all operations');
 });

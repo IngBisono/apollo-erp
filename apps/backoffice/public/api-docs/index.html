@@ -382,7 +382,7 @@ pre {
 <main id="main" tabindex="-1"><p class="eyebrow">APOLLO-022 · Documentación local</p>
 <h1>Contrato API de plataforma</h1><p>OpenAPI 3.1.0 · Versión 0.1.0</p>
 <p class="lab-notice">Borrador de plataforma interna. No completa M1 ni describe módulos de negocio pendientes. Esta página no ejecuta solicitudes ni solicita credenciales.</p>
-<p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Business modules and external portals are not implemented. Domain errors and current Laravel validation/CSRF bodies are explicitly separate variants until the error-normalization increment.</p>
+<p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Business modules and external portals are not implemented. Bootstrapped Apollo v1 failures share error.code and a safe Spanish error.message; original framework messages and field values are never forwarded.</p>
 <nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#getSession"><span class="api-method">GET</span> /api/apollo/v1/session</a></li>
 <li><a href="#login"><span class="api-method">POST</span> /api/apollo/v1/session/login</a></li>
 <li><a href="#logout"><span class="api-method">POST</span> /api/apollo/v1/session/logout</a></li>
@@ -1237,9 +1237,9 @@ pre {
   &quot;description&quot;: &quot;Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size.&quot;
 }</code></pre></details></div></section>
 <section aria-labelledby="components-responses"><h3 id="components-responses">responses</h3>
-<div id="responses-Failure" tabindex="-1"><details><summary>Failure</summary><p>Referencias: <a href="#schemas-DomainError">DomainError</a> · <a href="#schemas-FrameworkError">FrameworkError</a></p>
+<div id="responses-Failure" tabindex="-1"><details><summary>Failure</summary><p>Referencias: <a href="#schemas-ApiError">ApiError</a></p>
 <pre tabindex="0" aria-label="Failure: JSON" lang="en"><code>{
-  &quot;description&quot;: &quot;Domain/auth errors use error.code (optional localized message); Laravel field validation uses message/errors and CSRF 419 uses message. 401 session; 403 origin/scope; 404 unknown area; 409 conflicts/enrolment; 419 CSRF; 422 input/credentials; 429 shared limits; 500/503 sanitized server/unavailable. Method rejection 405 and oversized-body rejection 413 can occur before route middleware, so their transport body is not modeled as JSON here. No trace/SQL/credentials in application failure responses.&quot;,
+  &quot;description&quot;: &quot;Bootstrapped failures share error.code and safe Spanish error.message, without reflected input, raw framework errors, debug data or field values. 401 session; 403 origin/scope; 404 unknown resource; 405 unsupported method (Allow retained); 409 conflicts/enrolment; 419 CSRF; 422 input/credentials; 429 shared limits (Retry-After retained); 500/503 sanitized server/unavailable. HEAD remains bodyless. The disposable entrypoint&#39;s pre-bootstrap 413 is an empty transport response, not an application JSON failure. Bootstrap/process failures outside the kernel are not certified by this envelope.&quot;,
   &quot;headers&quot;: {
     &quot;Retry-After&quot;: {
       &quot;description&quot;: &quot;Seconds until another attempt when rate limited&quot;,
@@ -1251,14 +1251,7 @@ pre {
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
-        &quot;oneOf&quot;: [
-          {
-            &quot;$ref&quot;: &quot;#/components/schemas/DomainError&quot;
-          },
-          {
-            &quot;$ref&quot;: &quot;#/components/schemas/FrameworkError&quot;
-          }
-        ]
+        &quot;$ref&quot;: &quot;#/components/schemas/ApiError&quot;
       }
     }
   }
@@ -1511,8 +1504,8 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-DomainError" tabindex="-1"><details><summary>DomainError</summary>
-<pre tabindex="0" aria-label="DomainError: JSON" lang="en"><code>{
+<div id="schemas-ApiError" tabindex="-1"><details><summary>ApiError</summary>
+<pre tabindex="0" aria-label="ApiError: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
   &quot;required&quot;: [
@@ -1523,37 +1516,42 @@ pre {
       &quot;type&quot;: &quot;object&quot;,
       &quot;additionalProperties&quot;: false,
       &quot;required&quot;: [
-        &quot;code&quot;
+        &quot;code&quot;,
+        &quot;message&quot;
       ],
       &quot;properties&quot;: {
         &quot;code&quot;: {
           &quot;type&quot;: &quot;string&quot;,
-          &quot;pattern&quot;: &quot;^[a-z_]+$&quot;
+          &quot;enum&quot;: [
+            &quot;bad_request&quot;,
+            &quot;unauthenticated&quot;,
+            &quot;access_denied&quot;,
+            &quot;not_found&quot;,
+            &quot;method_not_allowed&quot;,
+            &quot;conflict&quot;,
+            &quot;csrf_mismatch&quot;,
+            &quot;validation_failed&quot;,
+            &quot;too_many_attempts&quot;,
+            &quot;server_error&quot;,
+            &quot;service_unavailable&quot;,
+            &quot;already_authenticated&quot;,
+            &quot;origin_denied&quot;,
+            &quot;invalid_credentials&quot;,
+            &quot;mfa_required&quot;,
+            &quot;mfa_enrollment_required&quot;,
+            &quot;enrollment_invalid&quot;,
+            &quot;invalid_code&quot;,
+            &quot;membership_conflict&quot;,
+            &quot;invalid_membership&quot;,
+            &quot;identity_conflict&quot;,
+            &quot;invalid_invitation&quot;,
+            &quot;reset_invalid&quot;
+          ]
         },
         &quot;message&quot;: {
-          &quot;type&quot;: &quot;string&quot;
-        }
-      }
-    }
-  }
-}</code></pre></details></div>
-<div id="schemas-FrameworkError" tabindex="-1"><details><summary>FrameworkError</summary>
-<pre tabindex="0" aria-label="FrameworkError: JSON" lang="en"><code>{
-  &quot;type&quot;: &quot;object&quot;,
-  &quot;additionalProperties&quot;: false,
-  &quot;required&quot;: [
-    &quot;message&quot;
-  ],
-  &quot;properties&quot;: {
-    &quot;message&quot;: {
-      &quot;type&quot;: &quot;string&quot;
-    },
-    &quot;errors&quot;: {
-      &quot;type&quot;: &quot;object&quot;,
-      &quot;additionalProperties&quot;: {
-        &quot;type&quot;: &quot;array&quot;,
-        &quot;items&quot;: {
-          &quot;type&quot;: &quot;string&quot;
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
         }
       }
     }
