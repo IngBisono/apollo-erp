@@ -179,6 +179,7 @@ check($status === 401, 'Missing server context fails closed');
 config(['apollo.operator_id' => $originalOperator]);
 fails(fn () => DB::table('users')->where('id', $admin->id)->delete(), QueryException::class);
 require __DIR__.'/administration-integration.php';
+require __DIR__.'/queries-integration.php';
 $before = DB::table('users')->count();
 $administrationMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_06_000002_add_membership_administration.php';
 $administrationMigration->down();

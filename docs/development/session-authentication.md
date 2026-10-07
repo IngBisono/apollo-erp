@@ -1,6 +1,6 @@
 # Autenticación de sesión — APOLLO-020
 
-Estado: login/sesiones integrado mediante PR #74 y enrolamiento backend mediante PR #75. Recuperación de contraseña en desarrollo/verificación. No completa APOLLO-020 ni habilita producción, portales o usuarios reales.
+Estado: login/sesiones integrado mediante PR #74, enrolamiento backend mediante PR #75, recuperación de contraseña mediante PR #76 y administración backend mediante PR #77. No completa APOLLO-020 ni habilita producción, portales o usuarios reales.
 
 ## Diseño y límites
 
@@ -70,8 +70,8 @@ Un lock compartido de la fixture demora una confirmación iniciada antes de la c
 
 ## Trabajo restante
 
-- Completar la interfaz de enrolamiento; [recuperación de contraseña](password-recovery.md) en desarrollo/verificación y recuperación de cuenta con pérdida de todos los factores aún pendiente.
-- Administración auditada de membresías/paquetes y eventos de seguridad, sin autoelevación.
+- Completar la interfaz de enrolamiento y de [recuperación de contraseña](password-recovery.md); sus backends están integrados. Recuperación de cuenta con pérdida de todos los factores aún pendiente.
+- Completar alta/invitación, soporte temporal y consulta de eventos de seguridad; administración auditada de membresías/paquetes integrada, consulta paginada e historial en verificación.
 - Interfaz de login/contexto y recorrido E2E de navegador, accesibilidad y revisión visual.
 - Contrato OpenAPI formal, endurecimiento del entrypoint/proxy de despliegue y observabilidad en los incrementos correspondientes de M1.
 

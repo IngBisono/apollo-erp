@@ -21,7 +21,9 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         assert.equal(response.headers.get('cache-control'), 'no-store, private');
         assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
         assert.ok(!text.includes(password), 'Password must never be reflected');
-        assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token|Synthetic session user/);
+        assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
+        // Only the authorized administrative directory may disclose canonical account names.
+        if (method !== 'GET' || !/^\/identity\/memberships(?:\?|$)/.test(path)) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');
           cookies.set(pair.slice(0, position), pair.slice(position + 1));

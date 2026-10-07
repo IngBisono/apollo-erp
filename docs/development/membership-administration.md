@@ -1,10 +1,10 @@
 # Administración auditada de membresías — APOLLO-020
 
-Estado: backend en desarrollo/verificación. No completa APOLLO-020 ni M1. No crea usuarios reales, portales ni un entrypoint de producción.
+Estado: administración backend integrada mediante PR #77 el 2026-10-06; consulta paginada e historial implementados en backend, con verificación e integración rastreadas en issue #9. No completa APOLLO-020 ni M1. No crea usuarios reales, portales ni un entrypoint de producción.
 
 ## Alcance y límites
 
-El Administrador general puede conceder, revisar, reactivar o revocar membresías de usuarios canónicos ya vinculados al operador. No copia usuarios ni modifica roles globales de Aureus. El alta/invitación de una identidad nueva, la consulta paginada de miembros e historial, el soporte técnico temporal, la recuperación tras perder todos los factores y la interfaz permanecen pendientes.
+El Administrador general puede conceder, revisar, reactivar o revocar membresías de usuarios canónicos ya vinculados al operador. No copia usuarios ni modifica roles globales de Aureus. El alta/invitación de una identidad nueva, el soporte técnico temporal, la recuperación tras perder todos los factores y la interfaz permanecen pendientes. El contrato de consultas se describe en [directorio e historial](membership-queries.md).
 
 Los perfiles base v1 conservan su matriz. El paquete adicional explícito `reservation-payments:v1` solo se combina con Reservaciones v1 y añade `reservations.collect_payment`, no reembolsos ni tesorería. También exige MFA: una sesión que no lo haya verificado deja de ser válida al conceder el paquete. Se versiona la concesión; no se modifica silenciosamente el significado del paquete base.
 

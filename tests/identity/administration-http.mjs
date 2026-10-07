@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { checkMembershipQueries } from './queries-http.mjs';
 
 export async function checkMembershipAdministration(client, users) {
   const admin = client();
@@ -57,5 +58,6 @@ export async function checkMembershipAdministration(client, users) {
   const paymentContext = (await verified.request('/identity/context', 'GET', undefined, 200, { 'X-Apollo-Membership': granted.id })).data;
   assert.ok(paymentContext.capabilities.includes('reservations.collect_payment'));
   assert.ok(!paymentContext.capabilities.includes('finance.refund'));
+  await checkMembershipQueries(client, admin, seller, users, headers, created.id);
   console.log('Apollo membership administration HTTP verified');
 }
