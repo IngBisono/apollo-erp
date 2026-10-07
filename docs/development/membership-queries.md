@@ -1,6 +1,6 @@
 # Directorio e historial de membresías — APOLLO-020
 
-Estado: backend implementado; la verificación e integración del incremento se rastrean en issue #9. No completa APOLLO-020 ni M1. No activa usuarios reales, interfaz ni producción.
+Estado: backend integrado mediante PR #79, con pruebas PostgreSQL/HTTP y los cuatro workflows de CI aprobados. No completa APOLLO-020 ni M1. No activa usuarios reales, interfaz ni producción.
 
 ## Consulta administrativa
 

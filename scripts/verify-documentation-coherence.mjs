@@ -45,6 +45,7 @@ const files = Object.fromEntries(
       'docs/development/password-recovery.md',
       'docs/development/membership-administration.md',
       'docs/development/membership-queries.md',
+      'docs/development/user-onboarding.md',
       '.github/workflows/core.yml',
     ].map(async (path) => [path, await load(path)]),
   ),
@@ -117,6 +118,12 @@ requireText(files['docs/development/membership-administration.md'], 'integrada m
 for (const expected of ['No completa APOLLO-020', 'GET /memberships?page=1', 'GET /memberships/{id}/history?page=1',
   'ambos', '25', 'no un error', 'queries-http.mjs', 'soporte temporal']) {
   requireText(files['docs/development/membership-queries.md'], expected, 'membership-queries.md');
+}
+
+for (const expected of ['No completa APOLLO-020', 'APOLLO_IDENTITY_BOOTSTRAP=true', '--no-interaction',
+  'operation_id', 'Partner', 'una sola conexión/transacción', 'endpoint HTTP de invitación aún no registrado',
+  'recuperación de todos los factores', 'PR #79']) {
+  requireText(files['docs/development/user-onboarding.md'], expected, 'user-onboarding.md');
 }
 
 console.log('Apollo documentation coherence verified');

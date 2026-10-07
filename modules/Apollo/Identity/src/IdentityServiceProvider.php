@@ -7,9 +7,13 @@ namespace Apollo\Identity;
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Application\MembershipAdministrationStore;
 use Apollo\Identity\Application\MembershipQueryStore;
+use Apollo\Identity\Application\UserOnboardingStore;
+use Apollo\Identity\Console\BootstrapAdministratorCommand;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
+use Apollo\Identity\Infrastructure\PasswordRecovery;
 use Apollo\Identity\Infrastructure\PostgresMembershipAdministrationStore;
 use Apollo\Identity\Infrastructure\PostgresMembershipQueryStore;
+use Apollo\Identity\Infrastructure\PostgresUserOnboardingStore;
 use Apollo\Identity\Interfaces\IdentityController;
 use Apollo\Identity\Interfaces\MembershipAdministrationController;
 use Apollo\Identity\Interfaces\MembershipQueriesController;
@@ -34,6 +38,8 @@ final class IdentityServiceProvider extends ServiceProvider
             fn (): PostgresMembershipAdministrationStore => new PostgresMembershipAdministrationStore(DB::connection()));
         $this->app->bind(MembershipQueryStore::class,
             fn (): PostgresMembershipQueryStore => new PostgresMembershipQueryStore(DB::connection()));
+        $this->app->bind(UserOnboardingStore::class,
+            fn (): PostgresUserOnboardingStore => new PostgresUserOnboardingStore(DB::connection(), $this->app->make(PasswordRecovery::class)));
     }
 
     public function boot(): void
@@ -42,6 +48,9 @@ final class IdentityServiceProvider extends ServiceProvider
         // Apollo providers are composed before Laravel loads configuration.
         // Merge after it is loaded; mergeConfigFrom preserves a real cached value.
         $this->mergeConfigFrom(dirname(__DIR__).'/config/identity.php', 'apollo');
+        if ($this->app->runningInConsole()) {
+            $this->commands([BootstrapAdministratorCommand::class]);
+        }
 
         RateLimiter::for('apollo-session', fn (Request $request) => Limit::perMinute(30)
             ->by(hash('sha256', (string) $request->server('REMOTE_ADDR'))));
