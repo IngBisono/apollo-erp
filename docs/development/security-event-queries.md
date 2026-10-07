@@ -22,6 +22,8 @@ Sesión ausente/inválida: 401; contexto/autoridad/alcance/origen inválidos: 40
 
 ## Verificación y límites
 
+La migración incremental `2026_10_07_000002_index_operator_security_history.php` añade el índice `(operator_id, occurred_at, id)` que corresponde al orden del endpoint, sin sustituir el índice histórico por usuario. La suite PostgreSQL comprueba su definición y el rollback/reaplicación conservando íntegro el journal.
+
 `security-events-unit.php` prueba denegación antes de almacenamiento; `security-events-integration.php` prueba PostgreSQL real, configuración cacheada/no cacheada, páginas estables, instantánea inalterada, operador ajeno, campos permitidos, UTC e historia de una identidad desactivada. `security-events-http.mjs` prueba cookies/MFA/contexto/origen reales, queries inválidas, páginas y rechazo de métodos de escritura junto al recorrido completo de invitación/sesiones/recuperación.
 
 Comandos: `node scripts/verify-identity.mjs unit`, `integration`, `quality` y `node scripts/verify-session-auth.mjs integration`. El diagnóstico `integration administration` es útil para aislar fallos, no reemplaza la suite completa. Solo cuentas sintéticas y recursos desechables.

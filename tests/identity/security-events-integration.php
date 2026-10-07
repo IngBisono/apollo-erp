@@ -24,6 +24,13 @@ DB::table('apollo_identity_security_events')->insert(['id' => $foreignEvent, 'us
 // Historical security events do not disappear when the current identity loses access.
 DB::table('users')->where('id', $eventUser->id)->update(['is_active' => false, 'deleted_at' => gmdate('c')]);
 $journalBefore = hash('sha256', json_encode(DB::table('apollo_identity_security_events')->orderBy('id')->get(), JSON_THROW_ON_ERROR));
+$eventIndexMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_07_000002_index_operator_security_history.php';
+$index = DB::selectOne("SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'apollo_identity_security_events' AND indexname = 'apollo_security_operator_history'");
+check($index !== null && str_contains($index->indexdef, '(operator_id, occurred_at, id)'), 'Security index supports operator-wide chronological ordering');
+$eventIndexMigration->down();
+check(DB::selectOne("SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'apollo_security_operator_history'") === null, 'Index rollback removes only the owned index');
+check(hash('sha256', json_encode(DB::table('apollo_identity_security_events')->orderBy('id')->get(), JSON_THROW_ON_ERROR)) === $journalBefore, 'Index rollback preserves the journal');
+$eventIndexMigration->up();
 $eventOne = $eventQueries->read($admin->id, 'operator-a', $adminId, 1);
 $eventTwo = $eventQueries->read($admin->id, 'operator-a', $adminId, 2);
 check(count($eventOne['data']) === 25 && $eventOne['has_more'] && count($eventTwo['data']) === 7 && ! $eventTwo['has_more'], 'Bounded security event pages');
