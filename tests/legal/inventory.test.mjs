@@ -42,6 +42,41 @@ test('inventory positive control and real negative policy/evidence cases use the
   } finally { rmSync(root, { recursive: true }); }
 });
 
+test('effective license resolutions are bound to the exact artifact and keep declared metadata', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'apollo-license-resolution-'));
+  try {
+    const text = 'Synthetic notice; this is not a license grant for a real package.';
+    writeFileSync(resolve(root, 'notice.txt'), text);
+    const item = { id: 'npm:fixture@1', name: 'fixture', version: '1', declaredLicense: 'MIT',
+      integrity: 'sha512-bound-fixture', scope: 'tooling', locations: [] };
+    const record = { id: item.id, declaredLicense: item.declaredLicense, integrity: item.integrity,
+      notices: [{ file: 'notice.txt', origin: 'fixture', sha256: sha256(text) }] };
+    const resolution = { id: item.id, integrity: item.integrity, license: 'MIT-0', reason: 'Reviewed exact artifact' };
+    const exception = { id: item.id, scope: 'tooling', license: 'MIT-0', reason: 'Reviewed tooling grant' };
+    const policy = { reviews: [], exceptions: [exception], metadataResolutions: [resolution] };
+    const verify = (input = item, rules = policy) => buildInventory([input],
+      { records: [{ ...record, id: input.id, integrity: input.integrity }] }, rules, root);
+    const result = verify();
+    assert.equal(result.findings.length, 0);
+    assert.equal(result.components[0].declaredLicense, 'MIT');
+    assert.equal(result.components[0].effectiveLicense, 'MIT-0');
+    assert.deepEqual(result.components[0].selectedLicenses, ['MIT-0']);
+    for (const change of [{ integrity: 'different' }, { id: 'npm:fixture@2' }, { reason: '' }]) {
+      const other = verify(item, { ...policy, metadataResolutions: [{ ...resolution, ...change }] });
+      assert.equal(other.components[0].effectiveLicense, undefined);
+      assert.deepEqual(other.components[0].selectedLicenses, ['MIT']);
+    }
+    assert.equal(verify({ ...item, scope: 'runtime' }).findings.length, 1);
+    assert.equal(verify(item, { ...policy, exceptions: [] }).findings.length, 1);
+    assert.equal(verify(item, { ...policy, metadataResolutions: [{ ...resolution, license: 'LicenseRef-Unknown' }] }).findings.length, 1);
+    assert.equal(verify({ ...item, integrity: undefined }, { ...policy,
+      metadataResolutions: [{ ...resolution, integrity: undefined }] }).components[0].effectiveLicense, undefined);
+    assert.throws(() => verify(item, { ...policy, metadataResolutions: [resolution, resolution] }), /Duplicate license resolution/);
+    writeFileSync(resolve(root, 'notice.txt'), 'tampered');
+    assert.equal(verify().findings.length, 1);
+  } finally { rmSync(root, { recursive: true }); }
+});
+
 test('copyleft fingerprints and modified sources must agree with the reviewed files', () => {
   const root = mkdtempSync(resolve(tmpdir(), 'apollo-copyleft-test-'));
   try {

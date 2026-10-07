@@ -27,19 +27,23 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "a4e1928ddc1c462e6b57030f9ee2470783447ba9a5e1695639524a510b170a80"
+        "value": "ce0f9c54bfc14d91a67d701048d1217181840d52e07bbba4985b19470f078ddd"
+      },
+      {
+        "name": "apollo:input:tools/api-contracts/package-lock.json",
+        "value": "652bfa99a7de0b5c510934ceafd298e6f2781fba6621f51c4a10488fee6a843c"
       },
       {
         "name": "apollo:input:config/licensing-policy.json",
-        "value": "67dd0dffe59762120d5eb2cb7bd8a655959f54e4274283c43ac8da3fcaa25202"
+        "value": "f737535a5bc7626242fb20417799427bc2ec6e510ab1dcfbf5316d31b5bef295"
       },
       {
         "name": "apollo:input:config/legal-source-pins.json",
-        "value": "bfb238b851d6e281cd74306a6526ff50d8b0af0594c0f91802ee8cbb7b138910"
+        "value": "b944c91dfbe9a9e80c189b9fb70e4722ad1cb69dc0b2e9b2013051b8648045b2"
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "c946669c51ff316d6e3764ac2d03df0ff15692b92f5ce54352c27d8736de6813"
+        "value": "79495a7e25fcbfbffd543e9a97fc8741dbd3f59eb1ba48377bb917248a913d3c"
       }
     ]
   },
@@ -10473,7 +10477,7 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/backoffice/package-lock.json#node_modules/@babel/code-frame\"]"
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@babel/code-frame\",\"tools/api-contracts/package-lock.json#node_modules/@babel/code-frame\"]"
         },
         {
           "name": "apollo:distribution-integrity",
@@ -10516,7 +10520,7 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/backoffice/package-lock.json#node_modules/@babel/helper-validator-identifier\"]"
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@babel/helper-validator-identifier\",\"tools/api-contracts/package-lock.json#node_modules/@babel/helper-validator-identifier\"]"
         },
         {
           "name": "apollo:distribution-integrity",
@@ -12714,6 +12718,135 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-oxMK4vllB9RK5NQ2l1pq1IfOf2AvnEuj/vYGDj0H2nMtmtZpKtCwt/l00GEO6xjGfpBNAvjovvYdCm50dRQkpQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@redocly/ajv",
+      "version": "8.11.2",
+      "bom-ref": "npm:@redocly/ajv@8.11.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@redocly/ajv/-/ajv-8.11.2.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/@redocly/ajv\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-io1JpnwtIcvojV7QKDUSIuMN/ikdOUd1ReEnUnMKGfDVridQZ31J0MmIuqwuRjWDZfmvr+Q0MqCcfHM2gTivOg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@redocly/config",
+      "version": "0.22.0",
+      "bom-ref": "npm:@redocly/config@0.22.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@redocly/config/-/config-0.22.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/@redocly/config\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-gAy93Ddo01Z3bHuVdPWfCwzgfaYgMdaZPcfL7JZ7hWJoK9V0lXDbigTWkhiPFAaLWzbOJ+kbUQG1+XwIm0KRGQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@redocly/openapi-core",
+      "version": "1.34.20",
+      "bom-ref": "npm:@redocly/openapi-core@1.34.20",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@redocly/openapi-core/-/openapi-core-1.34.20.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/@redocly/openapi-core\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-ypeBZ/6BKXR9+7/TtbKhbl4UgD7raHhPS12oknlKno2A8+lnFkxIwiE/Aklu6L2cd/ioH+fCWuMxi9/p3EyAPw=="
         }
       ]
     },
@@ -17019,6 +17152,92 @@
     },
     {
       "type": "library",
+      "name": "agent-base",
+      "version": "7.1.4",
+      "bom-ref": "npm:agent-base@7.1.4",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/agent-base\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ansi-colors",
+      "version": "4.1.3",
+      "bom-ref": "npm:ansi-colors@4.1.3",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/ansi-colors/-/ansi-colors-4.1.3.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/ansi-colors\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-/6w/C21Pm1A7aZitlI5Ni/2J6FFQN8i1Cvz3kHABAAbw93v/NlvKdVOqz7CCWz/3iv/JplRSEEZ83XION15ovw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "ansi-regex",
       "version": "5.0.1",
       "bom-ref": "npm:ansi-regex@5.0.1",
@@ -17143,6 +17362,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "argparse",
+      "version": "2.0.1",
+      "bom-ref": "npm:argparse@2.0.1",
+      "licenses": [
+        {
+          "expression": "Python-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/argparse/-/argparse-2.0.1.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "Python-2.0"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/argparse\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q=="
         }
       ]
     },
@@ -17411,6 +17673,49 @@
     },
     {
       "type": "library",
+      "name": "balanced-match",
+      "version": "1.0.2",
+      "bom-ref": "npm:balanced-match@1.0.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/balanced-match\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "bidi-js",
       "version": "1.1.0",
       "bom-ref": "npm:bidi-js@1.1.0",
@@ -17449,6 +17754,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-fX1Onk0tdVPC7obPWB5EbJ1z7NVhLq4m2xZLq2YXBkxzMXIGRpNMU88n0EPgWseKl12J7zXs7qrDxPK4sRs2fg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "brace-expansion",
+      "version": "2.1.7",
+      "bom-ref": "npm:brace-expansion@2.1.7",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.1.7.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/brace-expansion\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-uZbew1NqdmPDTMJ8ah1y+b+9QEJrfkXFk3RcTQw3X0jW/xRUvFKsg1CfQdSYGdTbXZWExtU3J3ccxtnfw1Fi0g=="
         }
       ]
     },
@@ -17669,6 +18017,49 @@
     },
     {
       "type": "library",
+      "name": "change-case",
+      "version": "5.4.4",
+      "bom-ref": "npm:change-case@5.4.4",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/change-case/-/change-case-5.4.4.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/change-case\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-HRQyTk2/YPEkt9TnUPbOpr64Uw3KOicFWPVBb+xiHvd6eBx/qPr9xqfBFDT8P2vWsvvz4jbEkfDe71W3VyNu2w=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "chownr",
       "version": "3.0.0",
       "bom-ref": "npm:chownr@3.0.0",
@@ -17836,6 +18227,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "colorette",
+      "version": "1.4.0",
+      "bom-ref": "npm:colorette@1.4.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/colorette/-/colorette-1.4.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/colorette\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-Y2oEozpomLn7Q3HFP7dpww7AtMJplbM9lGZP6RDfHqmbeRjiwRg4n6VM6j4KLmRke85uWEI7JqF17f3pqdRA0g=="
         }
       ]
     },
@@ -18051,6 +18485,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "debug",
+      "version": "4.4.3",
+      "bom-ref": "npm:debug@4.4.3",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/debug\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA=="
         }
       ]
     },
@@ -18916,6 +19393,49 @@
     },
     {
       "type": "library",
+      "name": "fast-deep-equal",
+      "version": "3.1.3",
+      "bom-ref": "npm:fast-deep-equal@3.1.3",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/fast-deep-equal/-/fast-deep-equal-3.1.3.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/fast-deep-equal\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "fdir",
       "version": "6.5.0",
       "bom-ref": "npm:fdir@6.5.0",
@@ -19604,6 +20124,92 @@
     },
     {
       "type": "library",
+      "name": "https-proxy-agent",
+      "version": "7.0.6",
+      "bom-ref": "npm:https-proxy-agent@7.0.6",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-7.0.6.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/https-proxy-agent\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "index-to-position",
+      "version": "1.2.0",
+      "bom-ref": "npm:index-to-position@1.2.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/index-to-position/-/index-to-position-1.2.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/index-to-position\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-Yg7+ztRkqslMAS2iFaU+Oa4KTSidr63OsFGlOrJoW981kIYO3CGCS3wA95P1mUi/IVSJkn0D479KTJpVpvFNuw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "is-fullwidth-code-point",
       "version": "3.0.0",
       "bom-ref": "npm:is-fullwidth-code-point@3.0.0",
@@ -19733,6 +20339,49 @@
     },
     {
       "type": "library",
+      "name": "js-levenshtein",
+      "version": "1.1.6",
+      "bom-ref": "npm:js-levenshtein@1.1.6",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/js-levenshtein/-/js-levenshtein-1.1.6.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/js-levenshtein\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-X2BB11YZtrRqY4EnQcLX5Rh373zbK4alC1FW7D7MBhL2gtcC17cTnr6DmfHZeS0s2rTHjUTMMHfG7gO8SSdw+g=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "js-tokens",
       "version": "4.0.0",
       "bom-ref": "npm:js-tokens@4.0.0",
@@ -19766,11 +20415,54 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/backoffice/package-lock.json#node_modules/js-tokens\"]"
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/js-tokens\",\"tools/api-contracts/package-lock.json#node_modules/js-tokens\"]"
         },
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "js-yaml",
+      "version": "4.3.2",
+      "bom-ref": "npm:js-yaml@4.3.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/js-yaml\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA=="
         }
       ]
     },
@@ -19814,6 +20506,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-0FFE/jE1rppmVfUrJUgxqXjcwolZYIGtAgj1pTussMhNZxIxi7W/PvfWaMNroGi2B36X1IKHbexpZ9DhkoOPiQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "json-schema-traverse",
+      "version": "1.0.0",
+      "bom-ref": "npm:json-schema-traverse@1.0.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/json-schema-traverse/-/json-schema-traverse-1.0.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/json-schema-traverse\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug=="
         }
       ]
     },
@@ -21972,6 +22707,49 @@
     },
     {
       "type": "library",
+      "name": "minimatch",
+      "version": "5.1.9",
+      "bom-ref": "npm:minimatch@5.1.9",
+      "licenses": [
+        {
+          "expression": "ISC"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-5.1.9.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "ISC"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/minimatch\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-7o1wEA2RyMP7Iu7GNba9vc0RWWGACJOCZBJX2GJWip0ikV+wcOsgVuY9uE8CPiyQhkGFSlhuSkZPavN7u1c2Fw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "minipass",
       "version": "7.1.2",
       "bom-ref": "npm:minipass@7.1.2",
@@ -22096,6 +22874,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-+NsyUUAZDmo6YVHzL/stxSu3t9YS1iljliy3BSDrXJ/dkn1KYdmtZODGGjLcc9XLgVVpH4KshHB8XmZgMhaBXg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ms",
+      "version": "2.1.3",
+      "bom-ref": "npm:ms@2.1.3",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/ms\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="
         }
       ]
     },
@@ -22316,6 +23137,178 @@
     },
     {
       "type": "library",
+      "name": "openapi-fetch",
+      "version": "0.17.0",
+      "bom-ref": "npm:openapi-fetch@0.17.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/openapi-fetch/-/openapi-fetch-0.17.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "true"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/openapi-fetch\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-PsbZR1wAPcG91eEthKhN+Zn92FMHxv+/faECIwjXdxfTODGSGegYv0sc1Olz+HYPvKOuoXfp+0pA2XVt2cI0Ig=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "openapi-typescript-helpers",
+      "version": "0.1.0",
+      "bom-ref": "npm:openapi-typescript-helpers@0.1.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/openapi-typescript-helpers/-/openapi-typescript-helpers-0.1.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/openapi-typescript-helpers\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-OKTGPthhivLw/fHz6c3OPtg72vi86qaMlqbJuVJ23qOvQ+53uw1n7HdmkJFibloF7QEjDrDkzJiOJuockM/ljw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "openapi-typescript",
+      "version": "7.13.0",
+      "bom-ref": "npm:openapi-typescript@7.13.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/openapi-typescript/-/openapi-typescript-7.13.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "true"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/openapi-typescript\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "parse-json",
+      "version": "8.3.0",
+      "bom-ref": "npm:parse-json@8.3.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/parse-json/-/parse-json-8.3.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/parse-json\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-ybiGyvspI+fAoRQbIPRddCcSTV9/LsJbf0e/S85VLowVGzRmokfneg2kwVW/KU5rOXrPSbF1qAKPMgNTqqROQQ=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "parse5",
       "version": "8.0.1",
       "bom-ref": "npm:parse5@8.0.1",
@@ -22392,7 +23385,7 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/core/package-lock.json#node_modules/picocolors\",\"apps/backoffice/package-lock.json#node_modules/picocolors\"]"
+          "value": "[\"apps/core/package-lock.json#node_modules/picocolors\",\"apps/backoffice/package-lock.json#node_modules/picocolors\",\"tools/api-contracts/package-lock.json#node_modules/picocolors\"]"
         },
         {
           "name": "apollo:distribution-integrity",
@@ -22569,6 +23562,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pluralize",
+      "version": "8.0.0",
+      "bom-ref": "npm:pluralize@8.0.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/pluralize/-/pluralize-8.0.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/pluralize\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-Nc3IT5yHzflTfbjgqWcCPpo7DaKy4FnpB0l/zCAW0Tc7jxAiuqSxHasntB3D7887LSrA93kDJ9IXovxJYxyLCA=="
         }
       ]
     },
@@ -23037,7 +24073,7 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/backoffice/package-lock.json#node_modules/require-from-string\"]"
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/require-from-string\",\"tools/api-contracts/package-lock.json#node_modules/require-from-string\"]"
         },
         {
           "name": "apollo:distribution-integrity",
@@ -23515,6 +24551,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "supports-color",
+      "version": "10.2.2",
+      "bom-ref": "npm:supports-color@10.2.2",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/supports-color/-/supports-color-10.2.2.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/supports-color\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g=="
         }
       ]
     },
@@ -24165,6 +25244,92 @@
     },
     {
       "type": "library",
+      "name": "type-fest",
+      "version": "4.41.0",
+      "bom-ref": "npm:type-fest@4.41.0",
+      "licenses": [
+        {
+          "expression": "(MIT OR CC0-1.0)"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/type-fest/-/type-fest-4.41.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/type-fest\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-TeTSQ6H5YHvpqVwBRcnLDCBnDOHWYu7IvGbHT6N8AOymcr9PJGjc1GTtiWZTYg0NCgYwvnYWEkVChQAr9bjfwA=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typescript",
+      "version": "5.9.3",
+      "bom-ref": "npm:typescript@5.9.3",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "Apache-2.0"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "true"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/typescript\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "typescript",
       "version": "7.0.2",
       "bom-ref": "npm:typescript@7.0.2",
@@ -24332,6 +25497,49 @@
         {
           "name": "apollo:distribution-integrity",
           "value": "sha512-UxhIZQ+QInVdunkDAaiazvvT/+fXL5Osr0JZlJulepYu6Jd7qJtDZjlur0emRlT71EN3ScPoE7gvsuIKKNavKw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uri-js-replace",
+      "version": "1.0.1",
+      "bom-ref": "npm:uri-js-replace@1.0.1",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/uri-js-replace/-/uri-js-replace-1.0.1.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT-0"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/uri-js-replace\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-W+C9NWNLFOoBI2QWDp4UT9pv65r2w5Cx+3sTYFvtMdDBxkKt1syCqsUdSFAChbEe1uK5TfS04wt/nGwmaeIQ0g=="
         }
       ]
     },
@@ -24939,6 +26147,49 @@
     },
     {
       "type": "library",
+      "name": "yaml-ast-parser",
+      "version": "0.0.43",
+      "bom-ref": "npm:yaml-ast-parser@0.0.43",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/yaml-ast-parser/-/yaml-ast-parser-0.0.43.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "Apache-2.0"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"tools/api-contracts/package-lock.json#node_modules/yaml-ast-parser\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-2PTINUwsRqSd+s8XxKaJWQlUuEMHJQyEuh2edBbW8KNJz0SJPwUSD2zRWqezFEdN7IzAgeuYHFUCF7o8zRdZ0A=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "yargs-parser",
       "version": "21.1.1",
       "bom-ref": "npm:yargs-parser@21.1.1",
@@ -24972,7 +26223,7 @@
         },
         {
           "name": "apollo:lock-locations",
-          "value": "[\"apps/core/package-lock.json#node_modules/yargs-parser\"]"
+          "value": "[\"apps/core/package-lock.json#node_modules/yargs-parser\",\"tools/api-contracts/package-lock.json#node_modules/yargs-parser\"]"
         },
         {
           "name": "apollo:distribution-integrity",

@@ -25,6 +25,12 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts
+      - name: Install isolated contract generator
+        run: npm ci --ignore-scripts
+        working-directory: tools/api-contracts
+      - name: Check generated API types and negative controls
+        run: npm run check && npm test && npm audit
+        working-directory: tools/api-contracts
       - run: npm run verify
       - run: npm test
       - run: npm audit

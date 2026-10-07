@@ -6,7 +6,8 @@
       "!!node_modules",
       "!!test-results",
       "!!playwright-report",
-      "!!package-lock.json"
+      "!!package-lock.json",
+      "!!src/api/platform-v1.generated.ts"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },

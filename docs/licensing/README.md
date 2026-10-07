@@ -25,7 +25,9 @@ eso es un aviso requerido, no la adopción de una dependencia exclusivamente GPL
 ## Reproducir
 
 Usar el entorno documentado, instalar el núcleo y ejecutar `npm ci --ignore-scripts`
-en `apps/backoffice`. Desde la raíz:
+en `apps/backoffice` y `tools/api-contracts`. Ambos locks npm se incluyen junto
+al lock npm de Aureus y su lock Composer; el compilador del generador es tooling
+aislado y no una segunda dependencia runtime del frontend. Desde la raíz:
 
 ```text
 node --test tests/legal/*.test.mjs

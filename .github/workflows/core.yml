@@ -51,6 +51,8 @@ jobs:
           node scripts/verify-identity.mjs integration
       - name: Verify real HTTP session login, CSRF, MFA and revocation
         run: node scripts/verify-session-auth.mjs integration
+      - name: Match platform contract to actual Laravel routes
+        run: node --test tests/contracts/platform-inventory.test.mjs
       - name: Verify laboratory architecture and PHP quality
         run: |
           node scripts/verify-lab.mjs unit

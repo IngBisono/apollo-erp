@@ -50,3 +50,13 @@ test('non-default permissive exceptions are exact package/version/scope and reas
   assert.deepEqual(selectLicense(component('MPL-2.0'), [{ ...review, id: undefined, ids: ['test@1'] }]), ['MPL-2.0']);
   assert.throws(() => selectLicense(component('MPL-2.0'), [review, { ...review, ids: ['test@1'] }]), /Duplicate/);
 });
+
+test('Python-2.0 owner exception is confined to argparse 2.0.1 tooling', () => {
+  const exception = { id: 'npm:argparse@2.0.1', scope: 'tooling', license: 'Python-2.0', reason: 'Explicit owner approval; ADR-0020' };
+  const item = { id: exception.id, scope: 'tooling', declaredLicense: exception.license };
+  assert.deepEqual(selectLicense(item, [], [exception]), ['Python-2.0']);
+  assert.throws(() => selectLicense(item));
+  assert.throws(() => selectLicense({ ...item, scope: 'runtime' }, [], [exception]));
+  assert.throws(() => selectLicense({ ...item, id: 'npm:argparse@2.0.2' }, [], [exception]));
+  assert.throws(() => selectLicense(item, [], [{ ...exception, reason: '' }]));
+});

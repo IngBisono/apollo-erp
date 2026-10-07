@@ -162,6 +162,18 @@
   ],
   "exceptions": [
     {
+      "id": "npm:argparse@2.0.1",
+      "scope": "tooling",
+      "license": "Python-2.0",
+      "reason": "Owner explicitly approved on 2026-10-07: unmodified generator-only dependency; retain the complete upstream license. No runtime or general/version-wide approval; ADR-0020."
+    },
+    {
+      "id": "npm:uri-js-replace@1.0.1",
+      "scope": "tooling",
+      "license": "MIT-0",
+      "reason": "Maintainer's pinned MIT No Attribution grant for unchanged version 1.0.1; preserve notice despite no attribution condition. Generator-only; ADR-0020."
+    },
+    {
       "id": "npm:@csstools/color-helpers@6.1.2",
       "scope": "tooling",
       "license": "MIT-0",
@@ -211,6 +223,12 @@
     }
   ],
   "metadataResolutions": [
+    {
+      "id": "npm:uri-js-replace@1.0.1",
+      "integrity": "sha512-W+C9NWNLFOoBI2QWDp4UT9pv65r2w5Cx+3sTYFvtMdDBxkKt1syCqsUdSFAChbEe1uK5TfS04wt/nGwmaeIQ0g==",
+      "license": "MIT-0",
+      "reason": "Published manifest declares MIT but later maintainer notice is MIT-0. Commit 06b35553cf4707fc87bbd9740c23c153e7086562 changes only LICENSE/package metadata; unchanged distribution and source trees verified against npm gitHead 38927505b51a74b53444dc723be10e0d2e53823c."
+    },
     {
       "id": "npm:tailwindcss@4.1.12",
       "integrity": "sha512-DzFtxOi+7NsFf7DBtI3BJsynR+0Yp6etH+nRPTbpWnS2pZBaSksv/JGctNwSWzbFjp0vxSqknaUylseZqMDGrA==",

@@ -4448,6 +4448,72 @@
       ]
     },
     {
+      "bom-ref": "openapi-fetch@0.17.0",
+      "type": "library",
+      "name": "openapi-fetch",
+      "version": "0.17.0",
+      "scope": "required",
+      "purl": "pkg:npm/openapi-fetch@0.17.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/openapi-fetch"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/openapi-fetch/-/openapi-fetch-0.17.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3ec6d9475c003dc1bdd5e12d84a84df999fdd85307c6ffbf7da1022308d77717d338319219e818bf4b1cd4e973f8760fbca3aea177e9fb4a40d9756dd9c23422"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "openapi-typescript-helpers@0.1.0",
+      "type": "library",
+      "name": "openapi-typescript-helpers",
+      "version": "0.1.0",
+      "scope": "required",
+      "purl": "pkg:npm/openapi-typescript-helpers@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/openapi-typescript-helpers"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/openapi-typescript-helpers/-/openapi-typescript-helpers-0.1.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "38a4c63ed8618af2f0fdf1f3e9cdce3ed83bdaf8bceaa68c96a6c9b95276dea3af43ee77bb0d67ec77669091626e5a05ed01230eb0e4cc988e26ea1c90cfe58f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "parse5@8.0.1",
       "type": "library",
       "name": "parse5",
@@ -5772,15 +5838,16 @@
     {
       "ref": "@apollo/backoffice@0.1.0",
       "dependsOn": [
+        "lucide-react@1.52.0",
+        "openapi-fetch@0.17.0",
         "react@19.3.0",
         "react-dom@19.3.0",
-        "lucide-react@1.52.0",
-        "@types/node@22.20.5",
         "@axe-core/playwright@4.13.0",
         "@biomejs/biome@2.5.15",
         "@playwright/test@1.63.0",
         "@testing-library/react@16.3.3",
         "@testing-library/user-event@14.6.7",
+        "@types/node@22.20.5",
         "@types/react@19.3.0",
         "@types/react-dom@19.3.0",
         "@vitejs/plugin-react@6.1.1",
@@ -6405,6 +6472,16 @@
     },
     {
       "ref": "obug@2.2.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "openapi-fetch@0.17.0",
+      "dependsOn": [
+        "openapi-typescript-helpers@0.1.0"
+      ]
+    },
+    {
+      "ref": "openapi-typescript-helpers@0.1.0",
       "dependsOn": []
     },
     {
