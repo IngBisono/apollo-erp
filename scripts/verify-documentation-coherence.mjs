@@ -121,7 +121,8 @@ for (const expected of ['No completa APOLLO-020', 'GET /memberships?page=1', 'GE
 }
 
 for (const expected of ['No completa APOLLO-020', 'APOLLO_IDENTITY_BOOTSTRAP=true', '--no-interaction',
-  'operation_id', 'Partner', 'una sola conexión/transacción', 'endpoint HTTP de invitación aún no registrado',
+  'operation_id', 'Partner', 'una sola conexión/transacción', 'POST /api/apollo/v1/identity/users/invite',
+  'onboarding-http.mjs', 'identity_conflict', 'MFA obligatorio',
   'recuperación de todos los factores', 'PR #79']) {
   requireText(files['docs/development/user-onboarding.md'], expected, 'user-onboarding.md');
 }

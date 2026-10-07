@@ -42,7 +42,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   }
   if (administrationOnly) {
     fixture('database-timezone');
-    await checkMembershipAdministration(client, users);
+    await checkMembershipAdministration(client, users, fixture, mail, base, password);
     return;
   }
   if (passwordOnly) {
@@ -139,7 +139,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   fixture('clear-limits');
   await checkPasswordRecovery(client, users, password, fixture, restart, mail, base);
   fixture('clear-limits');
-  await checkMembershipAdministration(client, users);
+  await checkMembershipAdministration(client, users, fixture, mail, base, password);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { checkMembershipQueries } from './queries-http.mjs';
+import { checkUserOnboarding } from './onboarding-http.mjs';
 
-export async function checkMembershipAdministration(client, users) {
+export async function checkMembershipAdministration(client, users, fixture, mail, base, password) {
   const admin = client();
   await admin.login(users['manage-admin'], { recovery_code: users['manage-admin'].recovery });
   const headers = { 'X-Apollo-Membership': users['manage-admin'].membership };
@@ -59,5 +60,6 @@ export async function checkMembershipAdministration(client, users) {
   assert.ok(paymentContext.capabilities.includes('reservations.collect_payment'));
   assert.ok(!paymentContext.capabilities.includes('finance.refund'));
   await checkMembershipQueries(client, admin, seller, users, headers, created.id);
+  await checkUserOnboarding(client, admin, seller, users, headers, fixture, mail, base, password);
   console.log('Apollo membership administration HTTP verified');
 }

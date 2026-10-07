@@ -1,6 +1,6 @@
 # Alta canónica y acceso inicial — APOLLO-020
 
-Estado: motor backend implementado y en verificación; endpoint HTTP de invitación aún no registrado en este incremento. No completa APOLLO-020 ni M1. No activa usuarios reales ni producción.
+Estado: motor backend integrado mediante PR #80; endpoint HTTP de invitación implementado en el incremento siguiente y en verificación. No completa APOLLO-020 ni M1. No activa usuarios reales ni producción.
 
 ## Una sola identidad
 
@@ -35,4 +35,16 @@ node scripts/verify-identity.mjs quality
 node scripts/verify-core.mjs integrity
 ```
 
-La invitación HTTP con CSRF/MFA/origen, la entrega SMTP real en loopback y el reset del destinatario requieren el siguiente incremento; las pruebas HTTP en elaboración no se consideran integradas aquí. También siguen pendientes UI/E2E/accesibilidad, soporte temporal, recuperación de todos los factores, consulta de eventos de seguridad y las otras cinco áreas de M1. El directorio e historial sí están integrados mediante PR #79.
+## Invitación HTTP
+
+`POST /api/apollo/v1/identity/users/invite` requiere sesión Apollo con MFA, `X-CSRF-TOKEN`, mismo origen y `X-Apollo-Membership` de un administrador vigente con `identity.members.manage`. El operador nunca se obtiene del cuerpo ni de una cabecera del cliente. Se aplica el límite compartido de treinta mutaciones por IP/minuto; el cliente debe conservar el mismo UUID al reintentar un resultado incierto.
+
+Campos: `operation_id`, `name`, `email`, `profile` y `reason` obligatorios; `branch_id`, `ends_at` y `additional_package` opcionales. No se admiten `password`, operador, rol global, URL de retorno ni campos desconocidos. Nombre/correo se recortan; el correo se normaliza a minúsculas. Nombre máximo 255 bytes, correo 254 bytes y motivo 500 caracteres; la fecha de fin exige offset explícito. El inicio es el instante del alta, no una fecha manipulable por el cliente. Paquete de cobros solo para Reservaciones.
+
+Resultado 200: `{ data: snapshot_de_membresía }`, únicamente ID, usuario numérico, perfil/versión, alcance, vigencia y revisión. No incluye nombre/correo, token ni credenciales. Conflicto/duplicado/reintento alterado: 409 `identity_conflict`; falta de autoridad/contexto: 403 `access_denied`; entrada inválida: 422; sesión ausente: 401; CSRF: 419. Respuestas privadas `no-store`. No hay borrado, importación de usuarios existentes ni cambio de contraseña por el administrador.
+
+El destinatario consume el enlace con caducidad mediante el endpoint existente de reset, establece su propia contraseña y después inicia sesión. Un enlace caducado/reutilizado no funciona; solicitar otro usa la recuperación genérica existente, no un segundo sistema de invitaciones. Finanzas/Administración no obtienen sesión sin MFA aunque hayan establecido contraseña. La creación no verifica por sí sola la propiedad de un correo: hasta recibir y consumir el enlace, el destinatario no conoce una contraseña válida.
+
+`onboarding-http.mjs` usa cookies/CSRF reales, administrador con MFA, controles negativos por rol/origen/contexto, worker separado y SMTP loopback. Comprueba un solo correo ante reintento, almacenamiento cifrado, reset único/caducado, login del nuevo usuario, denegación financiera y MFA obligatorio. Se incluye en la suite completa `node scripts/verify-session-auth.mjs integration`; el diagnóstico `integration administration` no sustituye ese recorrido completo. No se usan direcciones ni SMTP reales.
+
+También siguen pendientes UI/E2E/accesibilidad, soporte temporal, recuperación de todos los factores, consulta de eventos de seguridad y las otras cinco áreas de M1. El directorio e historial sí están integrados mediante PR #79.
