@@ -14,7 +14,12 @@ export async function checkSessions(base, users, password, fixture, restart, mai
             Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; '),
             ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}), ...headers },
           body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000),
-        }).catch(error => { throw new Error(`${method} ${path}: ${error.name}`); });
+        }).catch(error => {
+          // Contract diagnostics are deliberately payload-free; preserve the
+          // operation/status/keyword instead of reducing them to "Error".
+          if (error.name === 'ContractConformanceError') throw error;
+          throw new Error(`${method} ${path}: ${error.name}`);
+        });
         const text = await response.text();
         const value = JSON.parse(text);
         assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
@@ -51,6 +56,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   }
   const guest = client();
   assert.equal((await guest.request()).data.authenticated, false);
+  await guest.request('/session', 'GET', undefined, 403, { Origin: 'https://attacker.invalid' });
+  await client().request('/session/logout', 'POST', {}, 419);
   await guest.request('/identity', 'GET', undefined, 401);
   // Real HTTP, not a kernel test that disables Laravel CSRF in console testing.
   await client().request('/session/login', 'POST', { email: users.reservations.email, password }, 419);
@@ -72,6 +79,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   assert.equal(identity.data.user_id, users.reservations.id);
   const header = { 'X-Apollo-Membership': users.reservations.membership };
   await holder.request('/identity/areas/reservations', 'GET', undefined, 200, header);
+  await holder.request('/identity/areas/unknown', 'GET', undefined, 404, header);
   await holder.request('/identity/areas/finance', 'GET', undefined, 403, header);
   await holder.request('/identity/context', 'GET', undefined, 403, { 'X-Apollo-Membership': users.sales.membership });
   const other = client(); await other.login(users.reservations);
