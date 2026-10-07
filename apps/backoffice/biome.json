@@ -7,7 +7,8 @@
       "!!test-results",
       "!!playwright-report",
       "!!package-lock.json",
-      "!!src/api/platform-v1.generated.ts"
+      "!!src/api/platform-v1.generated.ts",
+      "!!public/api-docs/index.html"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },

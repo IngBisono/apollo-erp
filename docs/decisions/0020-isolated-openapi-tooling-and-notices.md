@@ -18,6 +18,12 @@ Se conserva íntegro su LICENSE, no se modifica ni se incluye en el runtime.
 Otras versiones, perfiles runtime o paquetes no reciben esta aprobación. Las
 pruebas de política deben demostrar esos rechazos.
 
+La conformidad de respuestas HTTP utiliza Ajv 8.20.0 y ajv-formats 3.0.1,
+ambos MIT y exclusivamente tooling. Se valida JSON Schema 2020-12 sin coerción
+ni descarte de campos; no se incorpora el validador al bundle del frontend.
+Sus avisos originales, versiones e integridades se conservan en el mismo
+inventario, sin solicitar nuevas excepciones de licencia.
+
 ## Avisos omitidos en paquetes publicados
 
 - `change-case` 5.4.4: aviso MIT de Blake Embrey recuperado del gitHead publicado
@@ -38,6 +44,9 @@ de fallar; estas decisiones no certifican una distribución comercial futura.
 
 Locks independientes, auditoría y firmas npm; colección de avisos, inventario/SBOM
 sin hallazgos y pruebas negativas de excepciones y resolución por integridad.
-Generación reproducible, compilación con el frontend real y controles negativos
-de tipos. Quedan pendientes conformidad HTTP completa, compatibilidad API en CI
-y documentación navegable antes de cerrar APOLLO-022.
+Generación reproducible de tipos y documentación, compilación con el frontend
+real, controles negativos de tipos y comparación con la base protegida. La
+documentación local no carga recursos externos ni ejecuta solicitudes. Quedan
+pendientes normalización, revisión e integración en CI antes de cerrar
+APOLLO-022. La conformidad de respuestas HTTP positivas/negativas de las 17
+operaciones actuales pasó localmente el 2026-10-07; no certifica rutas futuras.

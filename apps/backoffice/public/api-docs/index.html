@@ -1,0 +1,2084 @@
+<!doctype html>
+<!-- Generated from platform-v1.openapi.json. Do not edit. -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-qlaIYps11kmtO7h3BF0JLjCB7w4Rf+QRm7kDvYzjOrM='; base-uri 'none'; form-action 'none'">
+<title>Apollo · Contrato API de plataforma</title><style>:root {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--canvas);
+  --canvas: #f5f5f3;
+  --surface: #ffffff;
+  --text: #202423;
+  --muted: #565f5c;
+  --line: #d5d9d6;
+  --control-line: #7a837e;
+  --subtle: #ecefeb;
+  --action: #283e34;
+  --on-action: #ffffff;
+  --focus: #166848;
+  --error: #a12c26;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: var(--subtle);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+button.primary {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: var(--action);
+}
+button.primary:hover:not(:disabled) {
+  background: var(--text);
+}
+svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+h1 {
+  font-size: 30px;
+  line-height: 1.2;
+  margin: 8px 0;
+  font-weight: 650;
+  letter-spacing: -0.7px;
+}
+h2 {
+  font-size: 20px;
+  margin: 6px 0 12px;
+}
+p {
+  margin: 0 0 12px;
+}
+label span {
+  font-weight: 400;
+  font-size: 12px;
+}
+.app-header {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 32px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  gap: 16px;
+}
+.brand,
+.environment {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand {
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+.brand-detail {
+  color: var(--muted);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.environment {
+  font-size: 12px;
+  color: var(--muted);
+}
+main {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 38px 32px;
+  min-height: calc(100vh - 125px);
+}
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.eyebrow {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: 1.2px;
+  margin: 0;
+}
+.muted,
+.help {
+  color: var(--muted);
+}
+.lab-notice {
+  border-left: 3px solid var(--control-line);
+  padding: 10px 14px;
+  margin-top: 24px;
+  background: var(--subtle);
+}
+.status {
+  min-height: 21px;
+  margin: 14px 0;
+}
+.workspace {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+.workspace.with-editor {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+.list-panel,
+.editor {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  min-width: 0;
+}
+.list-toolbar,
+.pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  gap: 12px;
+}
+.list-toolbar > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+}
+th,
+td {
+  border-top: 1px solid var(--line);
+  padding: 13px 18px;
+}
+thead {
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--canvas);
+}
+tbody th {
+  font-weight: 500;
+}
+tbody tr:hover {
+  background: var(--canvas);
+}
+.code {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pagination {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.editor {
+  padding: 22px;
+}
+fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 18px 0 6px;
+}
+.input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: var(--surface);
+}
+.input:disabled {
+  background: var(--subtle);
+}
+.help {
+  font-size: 12px;
+  margin-top: 5px;
+}
+form .actions {
+  margin-top: 24px;
+}
+.error {
+  color: var(--error);
+  margin: 14px 0;
+}
+.list-state {
+  padding: 32px 18px;
+}
+footer {
+  padding: 14px 32px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.skip-link {
+  position: absolute;
+  top: -80px;
+  left: 16px;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: var(--text);
+  z-index: 1;
+}
+.skip-link:focus {
+  top: 12px;
+}
+@media (max-width: 1000px) {
+  .workspace.with-editor {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .app-header {
+    padding: 16px;
+    flex-wrap: wrap;
+  }
+  .brand-detail {
+    display: none;
+  }
+  main {
+    padding: 26px 16px;
+  }
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  h1 {
+    font-size: 26px;
+  }
+  th,
+  td {
+    padding: 10px;
+  }
+  .list-toolbar,
+  .pagination {
+    padding: 12px;
+    flex-wrap: wrap;
+  }
+  footer {
+    padding: 14px 16px;
+  }
+}
+
+a {
+  color: var(--action);
+}
+.api-navigation {
+  padding: 0;
+  list-style: none;
+}
+.api-navigation a {
+  display: block;
+  min-height: 40px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.api-method {
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  font-weight: 700;
+}
+.api-operation {
+  border-top: 1px solid var(--line);
+  margin-top: 32px;
+  padding-top: 24px;
+}
+.api-operation h2 {
+  overflow-wrap: anywhere;
+}
+details {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  margin: 12px 0;
+  padding: 8px 16px;
+}
+summary {
+  min-height: 40px;
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+pre {
+  max-width: 100%;
+  max-height: 480px;
+  overflow: auto;
+  padding: 16px;
+  background: var(--canvas);
+  border: 1px solid var(--control-line);
+  font-size: 12px;
+}
+:target {
+  scroll-margin-top: 16px;
+}
+</style></head><body>
+<a class="skip-link" href="#main">Saltar al contenido</a>
+<header class="app-header"><span class="brand">APOLLO / Contratos</span><a href="/">Volver al laboratorio</a></header>
+<main id="main" tabindex="-1"><p class="eyebrow">APOLLO-022 · Documentación local</p>
+<h1>Contrato API de plataforma</h1><p>OpenAPI 3.1.0 · Versión 0.1.0</p>
+<p class="lab-notice">Borrador de plataforma interna. No completa M1 ni describe módulos de negocio pendientes. Esta página no ejecuta solicitudes ni solicita credenciales.</p>
+<p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Business modules and external portals are not implemented. Domain errors and current Laravel validation/CSRF bodies are explicitly separate variants until the error-normalization increment.</p>
+<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#getSession"><span class="api-method">GET</span> /api/apollo/v1/session</a></li>
+<li><a href="#login"><span class="api-method">POST</span> /api/apollo/v1/session/login</a></li>
+<li><a href="#logout"><span class="api-method">POST</span> /api/apollo/v1/session/logout</a></li>
+<li><a href="#revokeOtherSessions"><span class="api-method">POST</span> /api/apollo/v1/session/revoke-others</a></li>
+<li><a href="#startMfaEnrolment"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/enroll</a></li>
+<li><a href="#confirmMfaEnrolment"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/confirm</a></li>
+<li><a href="#requestPasswordRecovery"><span class="api-method">POST</span> /api/apollo/v1/session/password/request</a></li>
+<li><a href="#resetPassword"><span class="api-method">POST</span> /api/apollo/v1/session/password/reset</a></li>
+<li><a href="#getIdentity"><span class="api-method">GET</span> /api/apollo/v1/identity</a></li>
+<li><a href="#getMembershipContext"><span class="api-method">GET</span> /api/apollo/v1/identity/context</a></li>
+<li><a href="#getAuthorizedArea"><span class="api-method">GET</span> /api/apollo/v1/identity/areas/{area}</a></li>
+<li><a href="#listMemberships"><span class="api-method">GET</span> /api/apollo/v1/identity/memberships</a></li>
+<li><a href="#createMembership"><span class="api-method">POST</span> /api/apollo/v1/identity/memberships</a></li>
+<li><a href="#reviseMembership"><span class="api-method">PATCH</span> /api/apollo/v1/identity/memberships/{membership}</a></li>
+<li><a href="#getMembershipHistory"><span class="api-method">GET</span> /api/apollo/v1/identity/memberships/{membership}/history</a></li>
+<li><a href="#inviteUser"><span class="api-method">POST</span> /api/apollo/v1/identity/users/invite</a></li>
+<li><a href="#listSecurityEvents"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</a></li></ul><a href="#components">Esquemas y componentes</a></nav>
+<section class="api-operation" aria-labelledby="getSession">
+<h2 id="getSession" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/session</h2>
+<p><code>getSession</code> · Sesión anónima permitida</p>
+<p lang="en">Safe bootstrap/read; never returns a private identity or an MFA secret. Invalid authenticated sessions are cleared. Always obtain current csrf_token after failed login.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<p class="muted">Sin parámetros declarados.</p>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-SessionResponse">SessionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Current session and CSRF token&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/SessionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="login">
+<h2 id="login" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/login</h2>
+<p><code>login</code> · Sesión anónima permitida</p>
+<p lang="en">Not automatically retryable. Valid password precedes MFA validation. Never pass both a nonempty code and recovery_code. Rate limits are shared and ignore untrusted forwarded IPs. Required but unenrolled MFA returns 409 mfa_enrollment_required; missing/invalid MFA returns 422 mfa_required. Already authenticated returns 409. Success rotates the session; no remember-me.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-LoginInput">LoginInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/LoginInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-SessionResponse">SessionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Authenticated session&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/SessionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="logout">
+<h2 id="logout" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/logout</h2>
+<p><code>logout</code> · Sesión anónima permitida</p>
+<p lang="en">Idempotent logout, also abandons pending enrolment. On uncertain result bootstrap GET /session before retrying with its current CSRF token.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-SessionResponse">SessionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Unauthenticated session with new CSRF token&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/SessionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="revokeOtherSessions">
+<h2 id="revokeOtherSessions" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/revoke-others</h2>
+<p><code>revokeOtherSessions</code> · Sesión autenticada</p>
+<p lang="en">Requires valid Apollo session and current password. Rehashing invalidates other session fingerprints; preserves current MFA proof. Not automatically retryable after an uncertain result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-LoginPassword">LoginPassword</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;required&quot;: [
+          &quot;password&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;password&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/LoginPassword&quot;
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-SessionResponse">SessionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Current session preserved&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/SessionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="startMfaEnrolment">
+<h2 id="startMfaEnrolment" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/enroll</h2>
+<p><code>startMfaEnrolment</code> · Sesión anónima permitida</p>
+<p lang="en">Not automatically retryable: a new start replaces this session&#39;s encrypted pending challenge. Valid credentials and active operator membership required; account must not already have MFA. Challenge lasts 300 seconds and does not authenticate.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-Credentials">Credentials</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Credentials&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-EnrolmentResponse">EnrolmentResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Pending challenge; display secret only for enrolment&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/EnrolmentResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="confirmMfaEnrolment">
+<h2 id="confirmMfaEnrolment" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/confirm</h2>
+<p><code>confirmMfaEnrolment</code> · Sesión anónima permitida</p>
+<p lang="en">Consumes this session&#39;s challenge/TOTP, atomically stores canonical encrypted MFA and audit and authenticates. Eight recovery codes returned once: never automatically retry after unknown outcome; check session and follow recovery procedure if codes were not received.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;code&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;code&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;pattern&quot;: &quot;^[0-9]{6}$&quot;,
+            &quot;writeOnly&quot;: true
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-EnrolmentConfirmation">EnrolmentConfirmation</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Authenticated session and one-time recovery codes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/EnrolmentConfirmation&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="requestPasswordRecovery">
+<h2 id="requestPasswordRecovery" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/password/request</h2>
+<p><code>requestPasswordRecovery</code> · Sesión anónima permitida</p>
+<p lang="en">Generic 202 regardless of email eligibility; encrypted delivery uses the canonical broker and queue. No token in response. Do not automatically resend after uncertainty; duplicate eligible mail is throttled. Does not remove MFA or recover lost-all-factor accounts.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-Email">Email</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;email&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;email&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/Email&quot;
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 202</summary>
+<pre tabindex="0" aria-label="Respuesta 202: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Request accepted without account disclosure&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;data&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;data&quot;: {
+            &quot;type&quot;: &quot;object&quot;,
+            &quot;additionalProperties&quot;: false,
+            &quot;required&quot;: [
+              &quot;status&quot;
+            ],
+            &quot;properties&quot;: {
+              &quot;status&quot;: {
+                &quot;const&quot;: &quot;reset_link_requested&quot;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="resetPassword">
+<h2 id="resetPassword" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/password/reset</h2>
+<p><code>resetPassword</code> · Sesión anónima permitida</p>
+<p lang="en">One-use token expires after 60 minutes. Atomic password/audit/token/queue update, then logout; no automatic login, no MFA/membership reset. Password: minimum 12 characters, at most 72 UTF-8 bytes, no NUL, exact confirmation. Token arrives in trusted mail URL fragment and must be cleared from browser URL. Never auto-retry after unknown result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-PasswordResetInput">PasswordResetInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PasswordResetInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Reset committed; sign in separately&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;data&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;data&quot;: {
+            &quot;type&quot;: &quot;object&quot;,
+            &quot;additionalProperties&quot;: false,
+            &quot;required&quot;: [
+              &quot;status&quot;,
+              &quot;csrf_token&quot;
+            ],
+            &quot;properties&quot;: {
+              &quot;status&quot;: {
+                &quot;const&quot;: &quot;password_reset&quot;
+              },
+              &quot;csrf_token&quot;: {
+                &quot;type&quot;: &quot;string&quot;,
+                &quot;minLength&quot;: 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getIdentity">
+<h2 id="getIdentity" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity</h2>
+<p><code>getIdentity</code> · Sesión autenticada</p>
+<p lang="en">Current operator memberships only; grants are not unioned. Safe to retry.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<p class="muted">Sin parámetros declarados.</p>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MembershipContext">MembershipContext</a> · <a href="#schemas-ScopeId">ScopeId</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Private scoped identity projection&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;data&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;data&quot;: {
+            &quot;type&quot;: &quot;object&quot;,
+            &quot;additionalProperties&quot;: false,
+            &quot;required&quot;: [
+              &quot;user_id&quot;,
+              &quot;operator_id&quot;,
+              &quot;memberships&quot;
+            ],
+            &quot;properties&quot;: {
+              &quot;user_id&quot;: {
+                &quot;type&quot;: &quot;integer&quot;,
+                &quot;minimum&quot;: 1
+              },
+              &quot;operator_id&quot;: {
+                &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+              },
+              &quot;memberships&quot;: {
+                &quot;type&quot;: &quot;array&quot;,
+                &quot;items&quot;: {
+                  &quot;$ref&quot;: &quot;#/components/schemas/MembershipContext&quot;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getMembershipContext">
+<h2 id="getMembershipContext" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity/context</h2>
+<p><code>getMembershipContext</code> · Sesión autenticada</p>
+<p lang="en">Selects exactly one current context; never mixes capabilities. Foreign, revoked, malformed or absent selection fails closed. Safe to retry.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MembershipContext">MembershipContext</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Authorized context&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;data&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;data&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/MembershipContext&quot;
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getAuthorizedArea">
+<h2 id="getAuthorizedArea" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity/areas/{area}</h2>
+<p><code>getAuthorizedArea</code> · Sesión autenticada</p>
+<p lang="en">Authorized navigation projection, not a business record query or an implemented module. Safe to retry.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;area&quot;,
+    &quot;in&quot;: &quot;path&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;reservations&quot;,
+        &quot;operations&quot;,
+        &quot;sales&quot;,
+        &quot;finance&quot;,
+        &quot;administration&quot;
+      ]
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-Scope">Scope</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Authorized area&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;data&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;data&quot;: {
+            &quot;type&quot;: &quot;object&quot;,
+            &quot;additionalProperties&quot;: false,
+            &quot;required&quot;: [
+              &quot;area&quot;,
+              &quot;membership_id&quot;,
+              &quot;scope&quot;
+            ],
+            &quot;properties&quot;: {
+              &quot;area&quot;: {
+                &quot;type&quot;: &quot;string&quot;
+              },
+              &quot;membership_id&quot;: {
+                &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+              },
+              &quot;scope&quot;: {
+                &quot;$ref&quot;: &quot;#/components/schemas/Scope&quot;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listMemberships">
+<h2 id="listMemberships" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity/memberships</h2>
+<p><code>listMemberships</code> · Sesión autenticada</p>
+<p lang="en">Admin directory within authorized operator/branch, including revoked memberships but excluding deleted users. No other query filters accepted. Maximum 25 rows/page, no global count. Safe to retry; concurrent writes require refreshing page 1.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MembershipPage">MembershipPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Scoped directory page&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createMembership">
+<h2 id="createMembership" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/identity/memberships</h2>
+<p><code>createMembership</code> · Sesión autenticada</p>
+<p lang="en">MFA-verified admin only, never own membership or foreign user. expected_revision must be 0. Exact same actor/operation_id/payload replay returns original result with no extra audit; changed intent conflicts. Keep UUID across retries; never generate a new one after unknown outcome. Delegation cannot exceed actor scope/expiry.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-MembershipChangeInput">MembershipChangeInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipChangeInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MembershipResponse">MembershipResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Committed or identically replayed membership&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseMembership">
+<h2 id="reviseMembership" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/identity/memberships/{membership}</h2>
+<p><code>reviseMembership</code> · Sesión autenticada</p>
+<p lang="en">Explicit desired-state command, not a sparse merge patch: all required input fields must be supplied. expected_revision 1..2147483646 prevents lost updates. Same operation_id and exact original actor/payload replay original result, even after later revisions. Changed intent/stale revision returns 409. Revocation retains history and never changes credentials; admin cannot revise own membership.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-TargetMembership">TargetMembership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/TargetMembership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-MembershipChangeInput">MembershipChangeInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipChangeInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MembershipResponse">MembershipResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Committed or identically replayed revision&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getMembershipHistory">
+<h2 id="getMembershipHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity/memberships/{membership}/history</h2>
+<p><code>getMembershipHistory</code> · Sesión autenticada</p>
+<p lang="en">Admin read-only audit. Both before/after scopes must be visible; moving a membership never reveals older broader history. Foreign and unknown IDs have identical 403. No mutation/rollback endpoint. Only page query accepted; 25/page, no global count. Safe to retry.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-TargetMembership">TargetMembership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/TargetMembership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MembershipHistoryPage">MembershipHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Membership revisions newest first&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="inviteUser">
+<h2 id="inviteUser" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/identity/users/invite</h2>
+<p><code>inviteUser</code> · Sesión autenticada</p>
+<p lang="en">MFA-verified admin creates canonical user/Partner/membership/audit/token/encrypted mail atomically. Never accepts password, operator, global role or return URL. Exact actor/operation_id/payload replay returns original snapshot and sends no additional mail; conflicting email/intent returns 409. Reuse UUID after uncertainty. Recipient chooses password via canonical recovery, preserving required MFA. No account import or impersonation.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-UserInvitationInput">UserInvitationInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/UserInvitationInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MembershipResponse">MembershipResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Committed or identically replayed membership; no credentials&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listSecurityEvents">
+<h2 id="listSecurityEvents" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</h2>
+<p><code>listSecurityEvents</code> · Sesión autenticada</p>
+<p lang="en">Operator-wide audit.view only; branch-limited admins denied because credential events are account-wide. GET/HEAD only, no writes or new read events. Historical events survive current identity revocation/deletion. Only page query accepted; 25/page, no global count. Safe to retry; concurrent new events require refreshing page 1.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-SecurityEventPage">SecurityEventPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Bounded private security journal&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/SecurityEventPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section><section aria-labelledby="components"><h2 id="components" tabindex="-1">Esquemas y componentes</h2><section aria-labelledby="components-securitySchemes"><h3 id="components-securitySchemes">securitySchemes</h3>
+<div id="securitySchemes-ApolloSession" tabindex="-1"><details><summary>ApolloSession</summary>
+<pre tabindex="0" aria-label="ApolloSession: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;apiKey&quot;,
+  &quot;in&quot;: &quot;cookie&quot;,
+  &quot;name&quot;: &quot;apollo_session&quot;,
+  &quot;description&quot;: &quot;HttpOnly SameSite cookie; secure under HTTPS. Generated clients must use browser credentials, never read the cookie or invent bearer tokens. Session valid for at most 8 hours, rechecked against canonical account/MFA/current memberships.&quot;
+}</code></pre></details></div></section>
+<section aria-labelledby="components-parameters"><h3 id="components-parameters">parameters</h3>
+<div id="parameters-Csrf" tabindex="-1"><details><summary>Csrf</summary>
+<pre tabindex="0" aria-label="Csrf: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;X-CSRF-TOKEN&quot;,
+  &quot;in&quot;: &quot;header&quot;,
+  &quot;required&quot;: true,
+  &quot;schema&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;minLength&quot;: 1
+  },
+  &quot;description&quot;: &quot;Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential.&quot;
+}</code></pre></details></div>
+<div id="parameters-Membership" tabindex="-1"><details><summary>Membership</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Membership: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;X-Apollo-Membership&quot;,
+  &quot;in&quot;: &quot;header&quot;,
+  &quot;required&quot;: true,
+  &quot;schema&quot;: {
+    &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+  },
+  &quot;description&quot;: &quot;Exactly one current membership of this user and server-configured operator. A client cannot select another operator.&quot;
+}</code></pre></details></div>
+<div id="parameters-TargetMembership" tabindex="-1"><details><summary>TargetMembership</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="TargetMembership: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;membership&quot;,
+  &quot;in&quot;: &quot;path&quot;,
+  &quot;required&quot;: true,
+  &quot;schema&quot;: {
+    &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+  }
+}</code></pre></details></div>
+<div id="parameters-Page" tabindex="-1"><details><summary>Page</summary>
+<pre tabindex="0" aria-label="Page: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;page&quot;,
+  &quot;in&quot;: &quot;query&quot;,
+  &quot;schema&quot;: {
+    &quot;type&quot;: &quot;integer&quot;,
+    &quot;minimum&quot;: 1,
+    &quot;maximum&quot;: 1000,
+    &quot;default&quot;: 1
+  },
+  &quot;description&quot;: &quot;Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size.&quot;
+}</code></pre></details></div></section>
+<section aria-labelledby="components-responses"><h3 id="components-responses">responses</h3>
+<div id="responses-Failure" tabindex="-1"><details><summary>Failure</summary><p>Referencias: <a href="#schemas-DomainError">DomainError</a> · <a href="#schemas-FrameworkError">FrameworkError</a></p>
+<pre tabindex="0" aria-label="Failure: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Domain/auth errors use error.code (optional localized message); Laravel field validation uses message/errors and CSRF 419 uses message. 401 session; 403 origin/scope; 404 unknown area; 409 conflicts/enrolment; 419 CSRF; 422 input/credentials; 429 shared limits; 500/503 sanitized server/unavailable. Method rejection 405 and oversized-body rejection 413 can occur before route middleware, so their transport body is not modeled as JSON here. No trace/SQL/credentials in application failure responses.&quot;,
+  &quot;headers&quot;: {
+    &quot;Retry-After&quot;: {
+      &quot;description&quot;: &quot;Seconds until another attempt when rate limited&quot;,
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      }
+    }
+  },
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;oneOf&quot;: [
+          {
+            &quot;$ref&quot;: &quot;#/components/schemas/DomainError&quot;
+          },
+          {
+            &quot;$ref&quot;: &quot;#/components/schemas/FrameworkError&quot;
+          }
+        ]
+      }
+    }
+  }
+}</code></pre></details></div></section>
+<section aria-labelledby="components-schemas"><h3 id="components-schemas">schemas</h3>
+<div id="schemas-Uuid" tabindex="-1"><details><summary>Uuid</summary>
+<pre tabindex="0" aria-label="Uuid: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;pattern&quot;: &quot;^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$&quot;
+}</code></pre></details></div>
+<div id="schemas-ScopeId" tabindex="-1"><details><summary>ScopeId</summary>
+<pre tabindex="0" aria-label="ScopeId: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;pattern&quot;: &quot;^[a-z0-9][a-z0-9-]{2,63}$&quot;
+}</code></pre></details></div>
+<div id="schemas-Email" tabindex="-1"><details><summary>Email</summary>
+<pre tabindex="0" aria-label="Email: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;format&quot;: &quot;email&quot;,
+  &quot;maxLength&quot;: 254
+}</code></pre></details></div>
+<div id="schemas-LoginPassword" tabindex="-1"><details><summary>LoginPassword</summary>
+<pre tabindex="0" aria-label="LoginPassword: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;minLength&quot;: 1,
+  &quot;maxLength&quot;: 1024,
+  &quot;writeOnly&quot;: true
+}</code></pre></details></div>
+<div id="schemas-Profile" tabindex="-1"><details><summary>Profile</summary>
+<pre tabindex="0" aria-label="Profile: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;administrator&quot;,
+    &quot;reservations&quot;,
+    &quot;operations&quot;,
+    &quot;sales&quot;,
+    &quot;finance&quot;
+  ]
+}</code></pre></details></div>
+<div id="schemas-AdditionalPackage" tabindex="-1"><details><summary>AdditionalPackage</summary>
+<pre tabindex="0" aria-label="AdditionalPackage: JSON" lang="en"><code>{
+  &quot;type&quot;: [
+    &quot;string&quot;,
+    &quot;null&quot;
+  ],
+  &quot;enum&quot;: [
+    &quot;reservation-payments:v1&quot;,
+    null
+  ],
+  &quot;description&quot;: &quot;Only reservations profile v1; adds collection, not refunds. Privileged package requires MFA.&quot;
+}</code></pre></details></div>
+<div id="schemas-Instant" tabindex="-1"><details><summary>Instant</summary>
+<pre tabindex="0" aria-label="Instant: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;format&quot;: &quot;date-time&quot;,
+  &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$&quot;,
+  &quot;description&quot;: &quot;Offset required; request controller accepts whole seconds with explicit numeric offset, not local dates or Z shorthand.&quot;
+}</code></pre></details></div>
+<div id="schemas-SessionResponse" tabindex="-1"><details><summary>SessionResponse</summary>
+<pre tabindex="0" aria-label="SessionResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;authenticated&quot;,
+        &quot;csrf_token&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;authenticated&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;csrf_token&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-Credentials" tabindex="-1"><details><summary>Credentials</summary><p>Referencias: <a href="#schemas-Email">Email</a> · <a href="#schemas-LoginPassword">LoginPassword</a></p>
+<pre tabindex="0" aria-label="Credentials: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;email&quot;,
+    &quot;password&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;email&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Email&quot;
+    },
+    &quot;password&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/LoginPassword&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-LoginInput" tabindex="-1"><details><summary>LoginInput</summary><p>Referencias: <a href="#schemas-Email">Email</a> · <a href="#schemas-LoginPassword">LoginPassword</a></p>
+<pre tabindex="0" aria-label="LoginInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;email&quot;,
+    &quot;password&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;email&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Email&quot;
+    },
+    &quot;password&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/LoginPassword&quot;
+    },
+    &quot;code&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ],
+      &quot;pattern&quot;: &quot;^[0-9]{6}$&quot;,
+      &quot;writeOnly&quot;: true
+    },
+    &quot;recovery_code&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ],
+      &quot;maxLength&quot;: 64,
+      &quot;writeOnly&quot;: true
+    }
+  },
+  &quot;description&quot;: &quot;Only one nonempty MFA method may be supplied; null/empty follows Laravel normalization.&quot;
+}</code></pre></details></div>
+<div id="schemas-EnrolmentResponse" tabindex="-1"><details><summary>EnrolmentResponse</summary>
+<pre tabindex="0" aria-label="EnrolmentResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;authenticated&quot;,
+        &quot;csrf_token&quot;,
+        &quot;secret&quot;,
+        &quot;expires_in&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;authenticated&quot;: {
+          &quot;const&quot;: false
+        },
+        &quot;csrf_token&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1
+        },
+        &quot;secret&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[A-Z2-7]{16}$&quot;,
+          &quot;readOnly&quot;: true
+        },
+        &quot;expires_in&quot;: {
+          &quot;const&quot;: 300
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-EnrolmentConfirmation" tabindex="-1"><details><summary>EnrolmentConfirmation</summary>
+<pre tabindex="0" aria-label="EnrolmentConfirmation: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;authenticated&quot;,
+        &quot;csrf_token&quot;,
+        &quot;recovery_codes&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;authenticated&quot;: {
+          &quot;const&quot;: true
+        },
+        &quot;csrf_token&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1
+        },
+        &quot;recovery_codes&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 8,
+          &quot;maxItems&quot;: 8,
+          &quot;uniqueItems&quot;: true,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;minLength&quot;: 1,
+            &quot;readOnly&quot;: true
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PasswordResetInput" tabindex="-1"><details><summary>PasswordResetInput</summary><p>Referencias: <a href="#schemas-Email">Email</a></p>
+<pre tabindex="0" aria-label="PasswordResetInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;email&quot;,
+    &quot;token&quot;,
+    &quot;password&quot;,
+    &quot;password_confirmation&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;email&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Email&quot;
+    },
+    &quot;token&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;,
+      &quot;writeOnly&quot;: true
+    },
+    &quot;password&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 12,
+      &quot;maxLength&quot;: 72,
+      &quot;pattern&quot;: &quot;^[^\u0000]*$&quot;,
+      &quot;writeOnly&quot;: true,
+      &quot;description&quot;: &quot;Also at most 72 UTF-8 bytes; maxLength is not sufficient for multibyte text. Server validates bytes and exact confirmation.&quot;
+    },
+    &quot;password_confirmation&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;writeOnly&quot;: true
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-DomainError" tabindex="-1"><details><summary>DomainError</summary>
+<pre tabindex="0" aria-label="DomainError: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z_]+$&quot;
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-FrameworkError" tabindex="-1"><details><summary>FrameworkError</summary>
+<pre tabindex="0" aria-label="FrameworkError: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;message&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;message&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;errors&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: {
+        &quot;type&quot;: &quot;array&quot;,
+        &quot;items&quot;: {
+          &quot;type&quot;: &quot;string&quot;
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-Scope" tabindex="-1"><details><summary>Scope</summary><p>Referencias: <a href="#schemas-ScopeId">ScopeId</a></p>
+<pre tabindex="0" aria-label="Scope: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operator_id&quot;,
+    &quot;branch_id&quot;,
+    &quot;assigned_user_id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operator_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;assigned_user_id&quot;: {
+      &quot;type&quot;: [
+        &quot;integer&quot;,
+        &quot;null&quot;
+      ],
+      &quot;minimum&quot;: 1
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MembershipContext" tabindex="-1"><details><summary>MembershipContext</summary><p>Referencias: <a href="#schemas-AdditionalPackage">AdditionalPackage</a> · <a href="#schemas-Profile">Profile</a> · <a href="#schemas-Scope">Scope</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="MembershipContext: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;profile&quot;,
+    &quot;label&quot;,
+    &quot;package_version&quot;,
+    &quot;revision&quot;,
+    &quot;additional_package&quot;,
+    &quot;capabilities&quot;,
+    &quot;scope&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;profile&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Profile&quot;
+    },
+    &quot;label&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;package_version&quot;: {
+      &quot;const&quot;: 1
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;additional_package&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/AdditionalPackage&quot;
+    },
+    &quot;capabilities&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;
+      }
+    },
+    &quot;scope&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Scope&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MembershipSnapshot" tabindex="-1"><details><summary>MembershipSnapshot</summary><p>Referencias: <a href="#schemas-AdditionalPackage">AdditionalPackage</a> · <a href="#schemas-Instant">Instant</a> · <a href="#schemas-Profile">Profile</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="MembershipSnapshot: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;user_id&quot;,
+    &quot;operator_id&quot;,
+    &quot;profile&quot;,
+    &quot;package_version&quot;,
+    &quot;additional_package&quot;,
+    &quot;branch_id&quot;,
+    &quot;active&quot;,
+    &quot;starts_at&quot;,
+    &quot;ends_at&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;operator_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+    },
+    &quot;profile&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Profile&quot;
+    },
+    &quot;package_version&quot;: {
+      &quot;const&quot;: 1
+    },
+    &quot;additional_package&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/AdditionalPackage&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;starts_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;ends_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MembershipResponse" tabindex="-1"><details><summary>MembershipResponse</summary><p>Referencias: <a href="#schemas-MembershipSnapshot">MembershipSnapshot</a></p>
+<pre tabindex="0" aria-label="MembershipResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/MembershipSnapshot&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MembershipChangeInput" tabindex="-1"><details><summary>MembershipChangeInput</summary><p>Referencias: <a href="#schemas-AdditionalPackage">AdditionalPackage</a> · <a href="#schemas-Instant">Instant</a> · <a href="#schemas-Profile">Profile</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="MembershipChangeInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;user_id&quot;,
+    &quot;profile&quot;,
+    &quot;package_version&quot;,
+    &quot;active&quot;,
+    &quot;starts_at&quot;,
+    &quot;expected_revision&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;profile&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Profile&quot;
+    },
+    &quot;package_version&quot;: {
+      &quot;const&quot;: 1
+    },
+    &quot;additional_package&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/AdditionalPackage&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;starts_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;ends_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    }
+  },
+  &quot;description&quot;: &quot;POST requires expected_revision=0; PATCH requires &gt;=1. Null ends_at permitted, otherwise strictly after starts_at. Additional package only for reservations, never own or foreign membership. Nonblank trimmed reason required.&quot;
+}</code></pre></details></div>
+<div id="schemas-UserInvitationInput" tabindex="-1"><details><summary>UserInvitationInput</summary><p>Referencias: <a href="#schemas-AdditionalPackage">AdditionalPackage</a> · <a href="#schemas-Email">Email</a> · <a href="#schemas-Instant">Instant</a> · <a href="#schemas-Profile">Profile</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="UserInvitationInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;name&quot;,
+    &quot;email&quot;,
+    &quot;profile&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 255,
+      &quot;description&quot;: &quot;Trimmed nonblank; domain maximum 255 UTF-8 bytes.&quot;
+    },
+    &quot;email&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Email&quot;
+    },
+    &quot;profile&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Profile&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;ends_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;additional_package&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/AdditionalPackage&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MembershipDirectoryRow" tabindex="-1"><details><summary>MembershipDirectoryRow</summary><p>Referencias: <a href="#schemas-AdditionalPackage">AdditionalPackage</a> · <a href="#schemas-Email">Email</a> · <a href="#schemas-Instant">Instant</a> · <a href="#schemas-Profile">Profile</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="MembershipDirectoryRow: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Snapshot fields plus canonical user projection; no credentials or upstream roles. Schema composition leaves additional properties to the outer boundary.&quot;,
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;user_id&quot;,
+    &quot;operator_id&quot;,
+    &quot;profile&quot;,
+    &quot;package_version&quot;,
+    &quot;additional_package&quot;,
+    &quot;branch_id&quot;,
+    &quot;active&quot;,
+    &quot;starts_at&quot;,
+    &quot;ends_at&quot;,
+    &quot;revision&quot;,
+    &quot;user&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;operator_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+    },
+    &quot;profile&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Profile&quot;
+    },
+    &quot;package_version&quot;: {
+      &quot;const&quot;: 1
+    },
+    &quot;additional_package&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/AdditionalPackage&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;starts_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;ends_at&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;user&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;name&quot;,
+        &quot;email&quot;,
+        &quot;active&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;name&quot;: {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        &quot;email&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Email&quot;
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        }
+      }
+    }
+  },
+  &quot;additionalProperties&quot;: false
+}</code></pre></details></div>
+<div id="schemas-MembershipHistoryEvent" tabindex="-1"><details><summary>MembershipHistoryEvent</summary><p>Referencias: <a href="#schemas-MembershipSnapshot">MembershipSnapshot</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="MembershipHistoryEvent: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_membership_id&quot;,
+    &quot;reason&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_membership_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/MembershipSnapshot&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/MembershipSnapshot&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;description&quot;: &quot;Current adapter returns PostgreSQL timestamp with explicit offset. UTC RFC3339 normalization is required before the stable API contract is ratified.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-SecurityEvent" tabindex="-1"><details><summary>SecurityEvent</summary><p>Referencias: <a href="#schemas-Instant">Instant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="SecurityEvent: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;user_id&quot;,
+    &quot;event&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;event&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;maxLength&quot;: 32
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MembershipPage" tabindex="-1"><details><summary>MembershipPage</summary><p>Referencias: <a href="#schemas-MembershipDirectoryRow">MembershipDirectoryRow</a></p>
+<pre tabindex="0" aria-label="MembershipPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipDirectoryRow&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MembershipHistoryPage" tabindex="-1"><details><summary>MembershipHistoryPage</summary><p>Referencias: <a href="#schemas-MembershipHistoryEvent">MembershipHistoryEvent</a></p>
+<pre tabindex="0" aria-label="MembershipHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MembershipHistoryEvent&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-SecurityEventPage" tabindex="-1"><details><summary>SecurityEventPage</summary><p>Referencias: <a href="#schemas-SecurityEvent">SecurityEvent</a></p>
+<pre tabindex="0" aria-label="SecurityEventPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/SecurityEvent&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div></section></section>
+</main><footer>Generado desde el contrato del repositorio · Sin recursos externos</footer></body></html>
