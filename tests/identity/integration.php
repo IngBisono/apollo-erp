@@ -182,6 +182,7 @@ fails(fn () => DB::table('users')->where('id', $admin->id)->delete(), QueryExcep
 require __DIR__.'/administration-integration.php';
 require __DIR__.'/queries-integration.php';
 require __DIR__.'/onboarding-integration.php';
+require __DIR__.'/security-events-integration.php';
 $before = DB::table('users')->count();
 $onboardingMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_07_000001_add_onboarding_command_identity.php';
 $onboardingMigration->down();
@@ -194,6 +195,7 @@ $auditMigration->down();
 check(! Schema::hasTable('apollo_identity_security_events') && DB::table('users')->count() === $before, 'Audit rollback preserves canonical users');
 $auditMigration->up();
 check(Schema::hasTable('apollo_identity_security_events'), 'Audit migration can be reapplied');
+$eventIndexMigration->up();
 $migration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_05_000001_create_apollo_identity_memberships.php';
 $migration->down();
 check(! Schema::hasTable('apollo_identity_memberships') && DB::table('users')->count() === $before, 'Rollback preserves canonical users');

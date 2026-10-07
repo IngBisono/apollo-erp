@@ -163,6 +163,16 @@ if ($action === 'password-literal') {
     DB::table('users')->where('id', $user->getKey())->update(['password' => Hash::make(Str::random(48))]);
 } elseif ($action === 'membership') {
     DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->update(['active' => false]);
+} elseif ($action === 'security-events') {
+    for ($index = 0; $index < 32; $index++) {
+        DB::table('apollo_identity_security_events')->insert(['id' => (string) Str::uuid(), 'user_id' => $user->getKey(),
+            'operator_id'                                          => 'operator-a', 'event' => 'mfa_enrolled', 'occurred_at' => gmdate('c')]);
+    }
+    DB::table('apollo_identity_security_events')->insert(['id' => (string) Str::uuid(), 'user_id' => $user->getKey(),
+        'operator_id'                                          => 'operator-b', 'event' => 'foreign-control', 'occurred_at' => gmdate('c')]);
+} elseif (in_array($action, ['audit-branch', 'audit-full'], true)) {
+    DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())
+        ->update(['branch_id' => $action === 'audit-branch' ? 'branch-a' : null]);
 } elseif ($action === 'mfa') {
     User::withoutEvents(fn () => $user->saveAppAuthenticationSecret(AppAuthentication::make()->generateSecret()));
 } elseif ($action === 'expire') {

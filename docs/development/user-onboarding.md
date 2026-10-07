@@ -1,6 +1,6 @@
 # Alta canónica y acceso inicial — APOLLO-020
 
-Estado: motor backend integrado mediante PR #80; endpoint HTTP de invitación implementado en el incremento siguiente y en verificación. No completa APOLLO-020 ni M1. No activa usuarios reales ni producción.
+Estado: motor backend integrado mediante PR #80 y endpoint HTTP de invitación integrado mediante PR #81, con los cuatro controles de CI exitosos. No completa APOLLO-020 ni M1. No activa usuarios reales ni producción.
 
 ## Una sola identidad
 

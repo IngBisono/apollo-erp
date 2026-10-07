@@ -11,7 +11,7 @@ M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub
 
 El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está integrada mediante PR #77 (`docs/development/membership-administration.md`); directorio e historial mediante PR #79 (`docs/development/membership-queries.md`). La verificación e integración de los incrementos siguientes se rastrean en issue #9.
 
-El directorio e historial backend quedaron integrados mediante PR #79 y el motor de alta canónica y bootstrap local explícito mediante PR #80 (`docs/development/user-onboarding.md`). La invitación HTTP está implementada en el incremento siguiente y en verificación, rastreada en issue #9. La UI, soporte temporal, recuperación de todos los factores y consulta de eventos de seguridad siguen pendientes; las seis áreas de M1 mantienen sus criterios completos.
+El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está implementada localmente y en verificación, rastreada en issue #9. La UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos.
 
 ## 1. Resultado esperado
 

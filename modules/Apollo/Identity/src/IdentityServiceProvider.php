@@ -7,12 +7,14 @@ namespace Apollo\Identity;
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Application\MembershipAdministrationStore;
 use Apollo\Identity\Application\MembershipQueryStore;
+use Apollo\Identity\Application\SecurityEventQueryStore;
 use Apollo\Identity\Application\UserOnboardingStore;
 use Apollo\Identity\Console\BootstrapAdministratorCommand;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Infrastructure\PasswordRecovery;
 use Apollo\Identity\Infrastructure\PostgresMembershipAdministrationStore;
 use Apollo\Identity\Infrastructure\PostgresMembershipQueryStore;
+use Apollo\Identity\Infrastructure\PostgresSecurityEventQueryStore;
 use Apollo\Identity\Infrastructure\PostgresUserOnboardingStore;
 use Apollo\Identity\Interfaces\IdentityController;
 use Apollo\Identity\Interfaces\MembershipAdministrationController;
@@ -20,6 +22,7 @@ use Apollo\Identity\Interfaces\MembershipQueriesController;
 use Apollo\Identity\Interfaces\MfaEnrollmentController;
 use Apollo\Identity\Interfaces\PasswordRecoveryController;
 use Apollo\Identity\Interfaces\RequireApolloSession;
+use Apollo\Identity\Interfaces\SecurityEventQueriesController;
 use Apollo\Identity\Interfaces\SessionBoundary;
 use Apollo\Identity\Interfaces\SessionController;
 use Apollo\Identity\Interfaces\UserOnboardingController;
@@ -39,6 +42,8 @@ final class IdentityServiceProvider extends ServiceProvider
             fn (): PostgresMembershipAdministrationStore => new PostgresMembershipAdministrationStore(DB::connection()));
         $this->app->bind(MembershipQueryStore::class,
             fn (): PostgresMembershipQueryStore => new PostgresMembershipQueryStore(DB::connection()));
+        $this->app->bind(SecurityEventQueryStore::class,
+            fn (): PostgresSecurityEventQueryStore => new PostgresSecurityEventQueryStore(DB::connection()));
         $this->app->bind(UserOnboardingStore::class,
             fn (): PostgresUserOnboardingStore => new PostgresUserOnboardingStore(DB::connection(), $this->app->make(PasswordRecovery::class)));
     }
@@ -73,6 +78,7 @@ final class IdentityServiceProvider extends ServiceProvider
             Route::get('/areas/{area}', [IdentityController::class, 'area']);
             Route::post('/memberships', [MembershipAdministrationController::class, 'create'])->middleware('throttle:apollo-session');
             Route::get('/memberships', [MembershipQueriesController::class, 'directory']);
+            Route::get('/security-events', [SecurityEventQueriesController::class, 'index']);
             Route::get('/memberships/{membership}/history', [MembershipQueriesController::class, 'history']);
             Route::post('/users/invite', [UserOnboardingController::class, 'invite'])->middleware('throttle:apollo-session');
             Route::patch('/memberships/{membership}', [MembershipAdministrationController::class, 'revise'])->middleware('throttle:apollo-session');
