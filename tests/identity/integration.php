@@ -102,6 +102,7 @@ function identityResponse(Kernel $kernel, string $path, ?User $user, ?string $me
 
 [$status] = identityResponse($kernel, '', null);
 check($status === 401, 'Unauthenticated HTTP access rejected');
+require __DIR__.'/bootstrap-integration.php';
 $areas = ['reservations', 'operations', 'sales', 'finance', 'administration'];
 foreach (['administrator', 'reservations', 'operations', 'sales', 'finance'] as $profile) {
     $user = user();
@@ -180,7 +181,11 @@ config(['apollo.operator_id' => $originalOperator]);
 fails(fn () => DB::table('users')->where('id', $admin->id)->delete(), QueryException::class);
 require __DIR__.'/administration-integration.php';
 require __DIR__.'/queries-integration.php';
+require __DIR__.'/onboarding-integration.php';
 $before = DB::table('users')->count();
+$onboardingMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_07_000001_add_onboarding_command_identity.php';
+$onboardingMigration->down();
+check(! Schema::hasColumn('apollo_identity_membership_changes', 'command_type') && DB::table('users')->count() === $before, 'Onboarding rollback preserves canonical users');
 $administrationMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_06_000002_add_membership_administration.php';
 $administrationMigration->down();
 check(! Schema::hasTable('apollo_identity_membership_changes') && DB::table('users')->count() === $before, 'Administration rollback preserves canonical users');
@@ -195,6 +200,8 @@ check(! Schema::hasTable('apollo_identity_memberships') && DB::table('users')->c
 $migration->up();
 check(Schema::hasTable('apollo_identity_memberships'), 'Migration can be reapplied');
 $administrationMigration->up();
+$onboardingMigration->up();
+check(Schema::hasColumn('apollo_identity_membership_changes', 'command_type'), 'Onboarding migration can be reapplied');
 check(Schema::hasColumn('apollo_identity_memberships', 'revision'), 'Administration migration can be reapplied');
 
 echo "Apollo identity PostgreSQL and HTTP permissions verified\n";

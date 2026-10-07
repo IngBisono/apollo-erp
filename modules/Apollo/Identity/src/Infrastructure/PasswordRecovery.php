@@ -89,6 +89,19 @@ final readonly class PasswordRecovery
         }
     }
 
+    public function initialLink(User $user): void
+    {
+        $this->configuration();
+        if (DB::transactionLevel() < 1 || $user->getConnection() !== DB::connection() || ! $this->eligible($user)) {
+            throw new RuntimeException('Initial access requires a canonical transaction and current membership.');
+        }
+        // Only onboarding calls this for the newly inserted, still uncommitted user.
+        // Do not acquire the recovery email cache lock after holding its user row:
+        // ordinary recovery locks cache first. The new row is not yet visible to it.
+        $token = $this->broker()->createToken($user);
+        $user->notify(new PasswordRecoveryMail($token, $this->origin()));
+    }
+
     public function validToken(User $user, #[SensitiveParameter] string $token): bool
     {
         return $this->broker()->tokenExists($user, $token);

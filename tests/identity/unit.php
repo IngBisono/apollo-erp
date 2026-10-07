@@ -121,3 +121,4 @@ fails(fn () => $access->memberships(10, 'operator-a', $now), AccessDenied::class
 echo "Apollo identity matrix verified: {$tested} profile/capability pairs plus contextual boundaries\n";
 require __DIR__.'/administration-unit.php';
 require __DIR__.'/queries-unit.php';
+require __DIR__.'/onboarding-unit.php';

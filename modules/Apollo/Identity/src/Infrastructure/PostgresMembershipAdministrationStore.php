@@ -69,6 +69,9 @@ final readonly class PostgresMembershipAdministrationStore implements Membership
     public function previous(string $operationId, string $operatorId): ?array
     {
         $row = $this->database->table('apollo_identity_membership_changes')->where('operation_id', $operationId)->where('operator_id', $operatorId)->first();
+        if ($row !== null && $row->command_type !== null) {
+            throw new MembershipConflict;
+        }
 
         return $row === null ? null : ['actor_user_id' => (int) $row->actor_user_id, 'fingerprint' => $row->fingerprint,
             'result'                                   => json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)];

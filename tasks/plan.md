@@ -11,6 +11,8 @@ M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub
 
 El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está integrada mediante PR #77 (`docs/development/membership-administration.md`); directorio e historial están implementados en el incremento de consultas (`docs/development/membership-queries.md`), con verificación/integración rastreadas en issue #9. Alta/invitación, soporte temporal, recuperación de cuenta con pérdida de todos los factores y UI permanecen pendientes.
 
+El directorio e historial backend quedaron integrados mediante PR #79. El siguiente tramo de APOLLO-020 implementa el motor de alta canónica y bootstrap local explícito (`docs/development/user-onboarding.md`); su verificación/integración se rastrea en issue #9. La invitación HTTP y la UI no se consideran terminadas por ese motor.
+
 ## 1. Resultado esperado
 
 Apollo será un ERP turístico modular, inicialmente desplegado para Alcega Travel y preparado para convertirse en un producto configurable para otros tour operadores dominicanos. Debe cubrir:
