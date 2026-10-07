@@ -65,3 +65,17 @@ for (const width of [320, 768, 1024, 1440]) {
     await page.screenshot({ path: info.outputPath(`api-docs-${width}.png`), fullPage: false });
   });
 }
+
+test("API technical prose reflows with wider fallback fonts at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.goto("/api-docs/index.html");
+  await page.evaluate(() => {
+    document.documentElement.style.fontFamily = "monospace";
+  });
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontFamily)).toBe(
+    "monospace",
+  );
+  await page.locator("#inviteUser").scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator("#inviteUser").locator("..").locator("p[lang=en]")).toBeVisible();
+});

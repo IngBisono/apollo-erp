@@ -1,6 +1,9 @@
 a {
   color: var(--action);
 }
+main {
+  overflow-wrap: anywhere;
+}
 .api-navigation {
   padding: 0;
   list-style: none;
