@@ -6,10 +6,13 @@ namespace Apollo\Identity;
 
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Application\MembershipAdministrationStore;
+use Apollo\Identity\Application\MembershipQueryStore;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Infrastructure\PostgresMembershipAdministrationStore;
+use Apollo\Identity\Infrastructure\PostgresMembershipQueryStore;
 use Apollo\Identity\Interfaces\IdentityController;
 use Apollo\Identity\Interfaces\MembershipAdministrationController;
+use Apollo\Identity\Interfaces\MembershipQueriesController;
 use Apollo\Identity\Interfaces\MfaEnrollmentController;
 use Apollo\Identity\Interfaces\PasswordRecoveryController;
 use Apollo\Identity\Interfaces\RequireApolloSession;
@@ -29,6 +32,8 @@ final class IdentityServiceProvider extends ServiceProvider
         $this->app->bind(IdentityDirectory::class, fn (): AureusIdentityDirectory => new AureusIdentityDirectory(DB::connection()));
         $this->app->bind(MembershipAdministrationStore::class,
             fn (): PostgresMembershipAdministrationStore => new PostgresMembershipAdministrationStore(DB::connection()));
+        $this->app->bind(MembershipQueryStore::class,
+            fn (): PostgresMembershipQueryStore => new PostgresMembershipQueryStore(DB::connection()));
     }
 
     public function boot(): void
@@ -57,6 +62,8 @@ final class IdentityServiceProvider extends ServiceProvider
             Route::get('/context', [IdentityController::class, 'context']);
             Route::get('/areas/{area}', [IdentityController::class, 'area']);
             Route::post('/memberships', [MembershipAdministrationController::class, 'create'])->middleware('throttle:apollo-session');
+            Route::get('/memberships', [MembershipQueriesController::class, 'directory']);
+            Route::get('/memberships/{membership}/history', [MembershipQueriesController::class, 'history']);
             Route::patch('/memberships/{membership}', [MembershipAdministrationController::class, 'revise'])->middleware('throttle:apollo-session');
         });
     }
