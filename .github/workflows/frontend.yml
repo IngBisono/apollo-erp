@@ -42,5 +42,9 @@ jobs:
       - run: npm test
       - run: npm audit
       - run: node ../../scripts/frontend-sbom.mjs --check
+      - name: Bound runner APT acquisition before browser provisioning
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v node)" ../../scripts/ci/configure-apt.mjs
+          apt-config dump Acquire::Retries Acquire::http::Timeout Acquire::https::Timeout
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
