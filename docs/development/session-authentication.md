@@ -71,7 +71,7 @@ Un lock compartido de la fixture demora una confirmación iniciada antes de la c
 ## Trabajo restante
 
 - Completar la interfaz de enrolamiento y de [recuperación de contraseña](password-recovery.md); sus backends están integrados. Recuperación de cuenta con pérdida de todos los factores aún pendiente.
-- Completar alta/invitación, soporte temporal y consulta de eventos de seguridad; administración auditada de membresías/paquetes integrada, consulta paginada e historial en verificación.
+- [Alta canónica e invitación](user-onboarding.md) implementada en los incrementos backend/HTTP; verificar su integración en issue #9. Completar soporte temporal y consulta de eventos de seguridad; administración auditada y directorio/historial integrados.
 - Interfaz de login/contexto y recorrido E2E de navegador, accesibilidad y revisión visual.
 - Contrato OpenAPI formal, endurecimiento del entrypoint/proxy de despliegue y observabilidad en los incrementos correspondientes de M1.
 

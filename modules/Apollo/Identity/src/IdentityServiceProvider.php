@@ -22,6 +22,7 @@ use Apollo\Identity\Interfaces\PasswordRecoveryController;
 use Apollo\Identity\Interfaces\RequireApolloSession;
 use Apollo\Identity\Interfaces\SessionBoundary;
 use Apollo\Identity\Interfaces\SessionController;
+use Apollo\Identity\Interfaces\UserOnboardingController;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,6 +74,7 @@ final class IdentityServiceProvider extends ServiceProvider
             Route::post('/memberships', [MembershipAdministrationController::class, 'create'])->middleware('throttle:apollo-session');
             Route::get('/memberships', [MembershipQueriesController::class, 'directory']);
             Route::get('/memberships/{membership}/history', [MembershipQueriesController::class, 'history']);
+            Route::post('/users/invite', [UserOnboardingController::class, 'invite'])->middleware('throttle:apollo-session');
             Route::patch('/memberships/{membership}', [MembershipAdministrationController::class, 'revise'])->middleware('throttle:apollo-session');
         });
     }
