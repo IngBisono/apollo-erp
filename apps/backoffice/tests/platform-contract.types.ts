@@ -1,5 +1,6 @@
 import type { createPlatformClient } from "../src/api/platform-client";
 import type { components } from "../src/api/platform-v1.generated";
+import type { createSessionApi } from "../src/api/session-api";
 
 // Compiled by the frontend's real TypeScript, never executed as an HTTP test.
 export function checkPlatformTypes(api: ReturnType<typeof createPlatformClient>) {
@@ -25,4 +26,22 @@ export function checkPlatformTypes(api: ReturnType<typeof createPlatformClient>)
     operator_id: "operator-b",
   };
   void invalidLogin;
+}
+
+export function checkSessionAdapterTypes(api: ReturnType<typeof createSessionApi>) {
+  void api.read();
+  void api.login("csrf", {
+    email: "synthetic@example.invalid",
+    password: "synthetic-only",
+    code: "123456",
+  });
+  void api.logout("csrf");
+  // @ts-expect-error A login cannot omit the required credentials.
+  void api.login("csrf", { email: "synthetic@example.invalid" });
+  void api.login("csrf", {
+    email: "synthetic@example.invalid",
+    password: "synthetic-only",
+    // @ts-expect-error The session boundary cannot select another operator.
+    operator_id: "other",
+  });
 }
