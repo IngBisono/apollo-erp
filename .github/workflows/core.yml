@@ -39,7 +39,9 @@ jobs:
       - name: PHP syntax, format, static analysis and Apollo bootstrap
         run: node scripts/verify-core.mjs quality
       - name: Verify dedicated runtime environments and real Laravel configuration caches
-        run: node scripts/verify-runtime-bootstrap.mjs
+        run: |
+          node scripts/verify-runtime-bootstrap.mjs
+          node scripts/verify-database-binding.mjs
       - name: Audit locked dependencies
         run: node scripts/verify-core.mjs audit
       - name: Test isolated PostgreSQL integration

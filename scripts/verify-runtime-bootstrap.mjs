@@ -5,8 +5,8 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSy
   symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { waitForPostgres } from './core/postgres.mjs';
-import { assertCheckout, assertCoreComposition, core, php, pin, root, run } from './core/runtime.mjs';
+import { assertCheckout, assertCoreComposition, core, php, pin, root } from './core/runtime.mjs';
+import { createBindingCluster, provisionBinding } from './platform/database-binding-fixture.mjs';
 import { prepareDeployment, runDeploymentCommand } from './platform/runtime-launcher.mjs';
 
 assertCheckout(); assertCoreComposition();
@@ -17,7 +17,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const protectedPaths = ['.env', '.env.testing', 'bootstrap/cache/config.php', 'bootstrap/cache/packages.php',
   'bootstrap/cache/services.php', 'bootstrap/cache/routes-v7.php', 'bootstrap/cache/events.php'];
 const before = protectedPaths.map(path => existsSync(join(core, path)) ? hash(readFileSync(join(core, path))) : null);
-const containers = [];
+let cluster;
 
 async function fixture(operator, environment = 'local') {
   const runtime = join(owned, operator);
@@ -26,31 +26,21 @@ async function fixture(operator, environment = 'local') {
     mkdirSync(join(runtime, part), { recursive: true });
   }
   const key = `base64:${randomBytes(32).toString('base64')}`;
-  // Upstream plugin discovery checks PostgreSQL during provider boot. Supply
-  // only an owned disposable database, never the developer's localhost:5432.
+  // One owned cluster, separate databases and limited roles. The administrative
+  // secret never enters the PHP environment and no binding is created by boot.
   const database = operator.replaceAll('-', '_');
-  const container = `apollo-runtime-${randomUUID()}`;
-  const password = `${sentinel}-${operator}`;
-  run('docker', ['run', '--detach', '--rm', '--name', container,
-    '--label', 'app=apollo-runtime-test', '-e', 'POSTGRES_PASSWORD',
-    '-e', `POSTGRES_DB=${database}`, '-p', '127.0.0.1::5432', 'postgres:16'], {
-    env: { ...process.env, POSTGRES_PASSWORD: password },
-  });
-  containers.push(container);
-  await waitForPostgres(run, container, database);
-  const endpoint = run('docker', ['port', container, '5432/tcp']);
-  assert.match(endpoint, /^127\.0\.0\.1:\d+$/);
   const environmentFile = join(runtime, 'environment', '.env.apollo');
   const sslmode = environment === 'local' ? 'prefer' : 'disable';
-  const text = `APP_KEY=${key}\nDB_HOST=127.0.0.1\nDB_PORT=${endpoint.split(':')[1]}\nDB_USERNAME=postgres\nDB_PASSWORD=${password}\nDB_SSLMODE=${sslmode}\n`;
-  writeFileSync(environmentFile, text, { mode: 0o600 });
   const descriptorFile = join(runtime, 'deployment.json');
   const descriptor = { schema_version: 1, operator_id: operator, installation_id: randomUUID(), environment,
     release_sha: 'a'.repeat(40), core_revision: pin, runtime_root: runtime,
     database_name: database, trusted_origin: `https://${operator}.example.invalid`,
     cookie_name: operator.replaceAll('-', '_'), key_reference: `keyref:${operator}/app-v1` };
+  const { role, password } = provisionBinding(cluster, descriptor, { bind: operator !== 'operator-unbound' });
+  const text = `APP_KEY=${key}\nDB_HOST=127.0.0.1\nDB_PORT=${cluster.port}\nDB_USERNAME=${role}\nDB_PASSWORD=${password}\nDB_SSLMODE=${sslmode}\n`;
+  writeFileSync(environmentFile, text, { mode: 0o600 });
   writeFileSync(descriptorFile, JSON.stringify(descriptor));
-  return { runtime, descriptorFile, descriptor, environmentFile, key, text, sslmode };
+  return { runtime, descriptorFile, descriptor, environmentFile, key, text, sslmode, role, password };
 }
 
 function probe(fixture, command = 'inspect', override = {}) {
@@ -64,6 +54,7 @@ function probe(fixture, command = 'inspect', override = {}) {
   assert.equal(child.signal, null);
   assert.ok(!`${child.stdout}${child.stderr}`.includes(sentinel), 'Probe must not disclose its synthetic credential');
   assert.ok(!`${child.stdout}${child.stderr}`.includes(fixture.key), 'Probe must not disclose its synthetic key');
+  assert.ok(!`${child.stdout}${child.stderr}`.includes(fixture.password), 'Probe must not disclose its database credential');
   return child;
 }
 
@@ -96,6 +87,7 @@ function denied(fixture, override = {}) {
 }
 
 try {
+  cluster = await createBindingCluster();
   const a = await fixture('operator-a'); const b = await fixture('operator-b', 'staging');
   const first = inspect(a, false); const second = inspect(b, false);
   assert.notEqual(first.key_fingerprint, second.key_fingerprint);
@@ -113,7 +105,8 @@ try {
   denied(b);
   runDeploymentCommand(b.descriptorFile, 'config:clear'); inspect(b, false);
   runDeploymentCommand(b.descriptorFile, 'config:clear'); inspect(b, false);
-  for (const command of ['tamper-key', 'tamper-path', 'tamper-key-history', 'tamper-driver', 'tamper-sslmode']) {
+  for (const command of ['tamper-key', 'tamper-path', 'tamper-key-history', 'tamper-driver', 'tamper-sslmode',
+    'tamper-read-connection', 'tamper-direct-connection']) {
     assert.equal(probe(b, command).status, 0);
     denied(b);
     runDeploymentCommand(b.descriptorFile, 'config:clear'); inspect(b, false);
@@ -134,6 +127,45 @@ try {
   }
   writeFileSync(b.environmentFile, b.text); inspect(b, false);
 
+  denied(await fixture('operator-unbound'));
+  for (const changes of [{ operator_id: 'operator-foreign' }, { installation_id: randomUUID() },
+    { database_name: a.descriptor.database_name }]) {
+    writeFileSync(b.descriptorFile, JSON.stringify({ ...b.descriptor, ...changes }));
+    denied(b);
+  }
+  // B credentials on B's DB still cannot certify a descriptor claiming A's operator.
+  writeFileSync(b.descriptorFile, JSON.stringify({ ...b.descriptor, operator_id: a.descriptor.operator_id }));
+  denied(b);
+  writeFileSync(b.descriptorFile, JSON.stringify(b.descriptor));
+  inspect(b, false);
+  for (const attribute of ['SUPERUSER', 'CREATEDB', 'CREATEROLE', 'REPLICATION', 'BYPASSRLS']) {
+    cluster.sql('postgres', `ALTER ROLE ${b.role} ${attribute};`);
+    denied(b);
+    cluster.sql('postgres', `ALTER ROLE ${b.role} NO${attribute};`);
+    inspect(b, false);
+  }
+  cluster.sql('postgres', `GRANT pg_read_all_data TO ${b.role};`); denied(b);
+  cluster.sql('postgres', `REVOKE pg_read_all_data FROM ${b.role};`); inspect(b, false);
+  cluster.sql(b.descriptor.database_name, `GRANT UPDATE ON apollo_platform.installation_binding TO ${b.role};`); denied(b);
+  cluster.sql(b.descriptor.database_name, `REVOKE UPDATE ON apollo_platform.installation_binding FROM ${b.role};`); inspect(b, false);
+  cluster.sql(b.descriptor.database_name, `GRANT UPDATE (operator_id) ON apollo_platform.installation_binding TO ${b.role};`); denied(b);
+  cluster.sql(b.descriptor.database_name, `REVOKE UPDATE (operator_id) ON apollo_platform.installation_binding FROM ${b.role};`); inspect(b, false);
+  for (const object of ['SCHEMA public', 'SCHEMA apollo_platform', `DATABASE ${b.descriptor.database_name}`]) {
+    cluster.sql(b.descriptor.database_name, `GRANT CREATE ON ${object} TO ${b.role};`); denied(b);
+    cluster.sql(b.descriptor.database_name, `REVOKE CREATE ON ${object} FROM ${b.role};`); inspect(b, false);
+  }
+  runDeploymentCommand(b.descriptorFile, 'config:cache'); inspect(b, true);
+  cluster.sql('postgres', `ALTER ROLE ${b.role} CREATEDB;`); denied(b);
+  cluster.sql('postgres', `ALTER ROLE ${b.role} NOCREATEDB;`); inspect(b, true);
+  // A stale config cache never bypasses a changed/missing persistent binding.
+  cluster.sql(b.descriptor.database_name, `ALTER TABLE apollo_platform.installation_binding DISABLE TRIGGER immutable_installation_binding;
+    UPDATE apollo_platform.installation_binding SET operator_id = 'operator-foreign';`);
+  denied(b);
+  cluster.sql(b.descriptor.database_name, `UPDATE apollo_platform.installation_binding SET operator_id = '${b.descriptor.operator_id}';
+    ALTER TABLE apollo_platform.installation_binding ENABLE TRIGGER immutable_installation_binding;`);
+  inspect(b, true);
+  runDeploymentCommand(b.descriptorFile, 'config:clear'); inspect(b, false);
+
   const link = join(b.runtime, 'cache/config.php');
   symlinkSync(a.runtime, link, process.platform === 'win32' ? 'junction' : 'dir');
   try {
@@ -152,12 +184,7 @@ try {
   console.log('Apollo dedicated runtime bootstrap verified');
 } finally {
   try {
-    let cleanupFailed = false;
-    for (const container of containers) {
-      try { run('docker', ['stop', container]); }
-      catch { cleanupFailed = true; }
-    }
-    assert.equal(cleanupFailed, false, 'Disposable PostgreSQL cleanup failed');
+    cluster?.close();
   } finally {
     assert.equal(dirname(owned), parent);
     assert.equal(realpathSync(owned), owned);

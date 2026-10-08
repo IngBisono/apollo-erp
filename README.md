@@ -18,6 +18,11 @@ incremento de APOLLO-021/APOLLO-024. Su consumidor CLI conecta el arranque,
 configuración y caché por instalación con ese contrato. No activa instalaciones ni demuestra
 por sí solo aislamiento físico, vinculación con la base, backup/restore o despliegue.
 
+El siguiente incremento comprueba el vínculo persistente operador/base en la
+conexión real de Laravel y rechaza roles administrativos en el runtime dedicado.
+Sus pruebas y límites están en `docs/development/database-binding.md`; no completa
+la suite multioperador, backup/restore ni M1.
+
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
 ## Documentos principales
@@ -41,6 +46,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Diagnósticos seguros del framework: pruebas y alcance pendiente](docs/development/safe-producer-diagnostics.md)
 - [Descriptor de instalación dedicado: contrato y límites](docs/development/deployment-descriptor.md)
 - [Arranque CLI dedicado: configuración, caché y límites](docs/development/dedicated-runtime-bootstrap.md)
+- [Vínculo operador/base y rol restringido: pruebas y límites](docs/development/database-binding.md)
 - [Contrato API inicial: cliente, pruebas y documentación navegable](docs/development/platform-api-contract.md)
 - [Matriz de adopción de AureusERP](docs/audits/aureus-adoption.md)
 - [Ejecutar el laboratorio React](docs/development/frontend-laboratory.md)
