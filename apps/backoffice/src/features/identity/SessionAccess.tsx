@@ -11,13 +11,27 @@ export function SessionAccess({ api }: { api: SessionApi }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const email = useRef<HTMLInputElement>(null);
   const previouslyAuthenticated = useRef(false);
+  const focusAfterCheck = useRef(false);
   const authenticated = state.session?.authenticated === true;
   useEffect(() => {
     if (state.notice) alert.current?.focus();
     else if (authenticated) heading.current?.focus();
-    else if (state.phase === "ready" && previouslyAuthenticated.current) email.current?.focus();
-    if (state.phase === "ready") previouslyAuthenticated.current = authenticated;
+    else if (
+      state.phase === "ready" &&
+      (previouslyAuthenticated.current || focusAfterCheck.current)
+    )
+      email.current?.focus();
+    if (state.phase === "ready") {
+      previouslyAuthenticated.current = authenticated;
+      focusAfterCheck.current = false;
+    }
   }, [state.notice, state.phase, authenticated]);
+
+  function verifySession() {
+    focusAfterCheck.current = true;
+    heading.current?.focus();
+    void check();
+  }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -66,7 +80,7 @@ export function SessionAccess({ api }: { api: SessionApi }) {
         )}
         {state.phase === "checking" && <p role="status">Comprobando sesión…</p>}
         {state.phase === "unavailable" && (
-          <button type="button" onClick={() => void check()}>
+          <button type="button" onClick={verifySession}>
             Verificar sesión
           </button>
         )}

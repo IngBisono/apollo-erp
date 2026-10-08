@@ -49,6 +49,7 @@ it("blocks credentials until a successful bootstrap and reconciles failed reads 
   expect(api.read).toHaveBeenCalledTimes(1);
   await userEvent.click(screen.getByRole("button", { name: "Verificar sesión" }));
   await screen.findByLabelText("Contraseña");
+  expect(document.activeElement).toBe(screen.getByLabelText("Correo electrónico"));
   expect(api.read).toHaveBeenCalledTimes(2);
   expect(api.login).not.toHaveBeenCalled();
 });
@@ -202,6 +203,20 @@ it("reconciles an uncertain logout without repeating it", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Verificar sesión" }));
   await screen.findByLabelText("Contraseña");
   expect(api.logout).toHaveBeenCalledTimes(1);
+});
+
+it("restores guest form focus after manual reconciliation of an uncertain rejected login", async () => {
+  const api = stub();
+  vi.mocked(api.login).mockRejectedValue(new SessionApiError("protocol", true, 422));
+  render(<SessionAccess api={api} />);
+  await credentials();
+  await submit();
+  await screen.findByRole("alert");
+  await userEvent.click(screen.getByRole("button", { name: "Verificar sesión" }));
+  await screen.findByLabelText("Contraseña");
+  expect(document.activeElement).toBe(screen.getByLabelText("Correo electrónico"));
+  expect(api.login).toHaveBeenCalledTimes(1);
+  expect(api.read).toHaveBeenCalledTimes(2);
 });
 
 it("aborts StrictMode bootstrap and ignores its stale success", async () => {

@@ -64,10 +64,10 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No horizontal overflow');
     }
     async function screenshot(name) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage: true }); }
-    async function enter(user, extra = {}) {
+    async function enter(user, extra = {}, submittedPassword = password) {
       await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
       await page.getByLabel('Correo electrónico').fill(user.email);
-      await page.getByLabel('Contraseña', { exact: true }).fill(password);
+      await page.getByLabel('Contraseña', { exact: true }).fill(submittedPassword);
       await page.getByLabel('Verificación adicional').selectOption(extra.code ? 'code' : extra.recovery_code ? 'recovery' : 'none');
       if (extra.code) await page.getByLabel('Código MFA', { exact: true }).fill(extra.code);
       if (extra.recovery_code) await page.getByLabel('Código de recuperación', { exact: true }).fill(extra.recovery_code);
@@ -84,6 +84,7 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     async function logout() {
       await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
       await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
+      await expect(page.getByLabel('Correo electrónico')).toBeFocused();
     }
     stage = 'bootstrap and responsive keyboard access';
     await page.goto(`${origin}/access`);
@@ -137,6 +138,20 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     await enter(users.administrator, { code }); await verified(); await logout();
     await enter(users.unenrolled);
     await expect(page.getByRole('alert')).toContainText('configurar MFA');
+
+    stage = 'uncertain rejected login and guest focus reconciliation';
+    await page.route('**/api/apollo/v1/session/login', async route => {
+      const response = await route.fetch();
+      assert.equal(response.status(), 422, 'Guest negative control must actually reject credentials');
+      await route.fulfill({ response, json: {} });
+    }, { times: 1 });
+    const beforeRejected = requests.length;
+    await enter(users.operations, {}, 'deliberately-invalid-synthetic');
+    await expect(page.getByRole('alert')).toContainText('confirmar el resultado');
+    await page.getByRole('button', { name: 'Verificar sesión' }).click();
+    await expect(page.getByLabel('Correo electrónico')).toBeFocused();
+    await expect(page.getByLabel('Contraseña', { exact: true })).toHaveValue('');
+    assert.equal(requests.length, beforeRejected + 1, 'Guest reconciliation cannot repeat credentials');
 
     stage = 'uncertain login and manual reconciliation without credential retry';
     // Negative protocol control forwards the real POST first. It cannot fake authentication.
