@@ -5,6 +5,9 @@ lectura, login (incluido código MFA o recuperación) y logout. Reutiliza el cli
 y tipos generados de OpenAPI; no modifica el backend ni habilita una pantalla.
 No completa APOLLO-020 ni M1.
 
+La primera pantalla local que consume este adaptador se describe en
+[session-access-ui.md](session-access-ui.md); tampoco completa la interfaz de identidad.
+
 Antes de exponer una sesión verifica JSON, estado HTTP declarado, campos exactos,
 booleano de autenticación y CSRF no vacío. Login exige autenticación verdadera y
 logout falsa. Los errores aceptan solamente el sobre y los códigos actuales del

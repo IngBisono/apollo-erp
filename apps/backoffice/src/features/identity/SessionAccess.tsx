@@ -1,0 +1,172 @@
+import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { LoginInput } from "../../api/session-api";
+import { Input } from "../../components/Input";
+import { type SessionApi, useSessionAccess } from "./use-session-access";
+
+export function SessionAccess({ api }: { api: SessionApi }) {
+  const { state, check, login, logout } = useSessionAccess(api);
+  const [method, setMethod] = useState("none");
+  const alert = useRef<HTMLParagraphElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const email = useRef<HTMLInputElement>(null);
+  const previouslyAuthenticated = useRef(false);
+  const authenticated = state.session?.authenticated === true;
+  useEffect(() => {
+    if (state.notice) alert.current?.focus();
+    else if (authenticated) heading.current?.focus();
+    else if (state.phase === "ready" && previouslyAuthenticated.current) email.current?.focus();
+    if (state.phase === "ready") previouslyAuthenticated.current = authenticated;
+  }, [state.notice, state.phase, authenticated]);
+
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const input: LoginInput = {
+      email: String(fields.get("email") ?? ""),
+      password: String(fields.get("password") ?? ""),
+      ...(method === "code" ? { code: String(fields.get("code") ?? "") } : {}),
+      ...(method === "recovery"
+        ? { recovery_code: String(fields.get("recovery_code") ?? "") }
+        : {}),
+    };
+    // Keep the email for correction, but no credentials in React state or storage.
+    for (const name of ["password", "code", "recovery_code"]) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement) field.value = "";
+    }
+    await login(input);
+  }
+
+  return (
+    <section className="access-workspace" aria-labelledby="access-heading">
+      <div>
+        <p className="eyebrow">PLATAFORMA INTERNA · APOLLO-020</p>
+        <h1 id="access-heading" ref={heading} tabIndex={-1}>
+          {authenticated ? "Sesión verificada" : "Acceso a Apollo"}
+        </h1>
+        <p className="muted">
+          Verifica tu identidad para continuar. Los permisos siempre se validan en el servidor.
+        </p>
+        <p className="lab-notice">
+          Entorno local de desarrollo: usa solo cuentas sintéticas. No habilita módulos turísticos
+          ni usuarios reales.
+        </p>
+      </div>
+      <div
+        className="editor access-panel"
+        aria-busy={state.phase === "checking" || state.phase === "submitting"}
+      >
+        <h2>{authenticated ? "Identidad autenticada" : "Iniciar sesión"}</h2>
+        {state.notice && (
+          <p role="alert" className="error" ref={alert} tabIndex={-1}>
+            {state.notice}
+          </p>
+        )}
+        {state.phase === "checking" && <p role="status">Comprobando sesión…</p>}
+        {state.phase === "unavailable" && (
+          <button type="button" onClick={() => void check()}>
+            Verificar sesión
+          </button>
+        )}
+        {authenticated && (
+          <>
+            <p>
+              <ShieldCheck aria-hidden="true" /> La sesión está activa. El contexto y la navegación
+              por áreas se habilitarán en su siguiente incremento.
+            </p>
+            <button
+              type="button"
+              disabled={state.phase === "submitting"}
+              onClick={() => void logout()}
+            >
+              <LogOut aria-hidden="true" />
+              {state.phase === "submitting" ? "Cerrando sesión…" : "Cerrar sesión"}
+            </button>
+          </>
+        )}
+        {!authenticated && state.session && (
+          <form onSubmit={submit}>
+            <fieldset disabled={state.phase === "submitting"}>
+              <legend className="sr-only">Credenciales de acceso</legend>
+              <label htmlFor="access-email">Correo electrónico</label>
+              <Input
+                id="access-email"
+                ref={email}
+                name="email"
+                type="email"
+                required
+                maxLength={254}
+                autoComplete="username"
+              />
+              <label htmlFor="access-password">Contraseña</label>
+              <Input
+                id="access-password"
+                name="password"
+                type="password"
+                required
+                maxLength={1024}
+                autoComplete="current-password"
+              />
+              <label htmlFor="access-method">Verificación adicional</label>
+              <select
+                id="access-method"
+                className="input"
+                value={method}
+                onChange={(event) => setMethod(event.target.value)}
+                aria-describedby="access-mfa-help"
+              >
+                <option value="none">Sin código adicional</option>
+                <option value="code">Código de la aplicación MFA</option>
+                <option value="recovery">Código de recuperación</option>
+              </select>
+              <p id="access-mfa-help" className="help">
+                MFA es obligatorio para administración y finanzas. Seleccionar «sin código» no omite
+                esa regla.
+              </p>
+              {method === "code" && (
+                <>
+                  <label htmlFor="access-code">Código MFA</label>
+                  <Input
+                    id="access-code"
+                    name="code"
+                    required
+                    pattern="[0-9]{6}"
+                    minLength={6}
+                    maxLength={6}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                  />
+                </>
+              )}
+              {method === "recovery" && (
+                <>
+                  <label htmlFor="access-recovery">Código de recuperación</label>
+                  <Input
+                    id="access-recovery"
+                    name="recovery_code"
+                    type="password"
+                    required
+                    maxLength={64}
+                    autoComplete="off"
+                    aria-describedby="access-recovery-help"
+                  />
+                  <p id="access-recovery-help" className="help">
+                    Cada código puede utilizarse una sola vez. Se permite pegarlo.
+                  </p>
+                </>
+              )}
+              <div className="actions">
+                <button type="submit" className="primary">
+                  <KeyRound aria-hidden="true" />
+                  {state.phase === "submitting" ? "Verificando…" : "Iniciar sesión"}
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
