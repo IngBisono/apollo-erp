@@ -47,4 +47,4 @@ El destinatario consume el enlace con caducidad mediante el endpoint existente d
 
 `onboarding-http.mjs` usa cookies/CSRF reales, administrador con MFA, controles negativos por rol/origen/contexto, worker separado y SMTP loopback. Comprueba un solo correo ante reintento, almacenamiento cifrado, reset único/caducado, login del nuevo usuario, denegación financiera y MFA obligatorio. Se incluye en la suite completa `node scripts/verify-session-auth.mjs integration`; el diagnóstico `integration administration` no sustituye ese recorrido completo. No se usan direcciones ni SMTP reales.
 
-También siguen pendientes UI/E2E/accesibilidad, soporte temporal, recuperación de todos los factores, consulta de eventos de seguridad y las otras cinco áreas de M1. El directorio e historial sí están integrados mediante PR #79.
+También siguen pendientes UI/E2E/accesibilidad, soporte temporal, recuperación de todos los factores y la aceptación completa de las otras cinco áreas de M1. El directorio e historial están integrados mediante PR #79, la consulta de eventos de seguridad mediante PR #82 y su contrato API inicial mediante PR #83.

@@ -6,6 +6,8 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 El desarrollo está iniciado por autorización del propietario. M0 está completado: base Aureus fijada con extensión externa, laboratorio React → API PHP → PostgreSQL + outbox transaccional, inventario legal/SBOM de 577 componentes y protección efectiva de `main` mediante PR y cuatro checks obligatorios. M1 sigue en curso; los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
 
+En M1, PR #82 integra la consulta interna de eventos de seguridad y PR #83 el contrato inicial de las 17 operaciones de identidad/sesión, cliente TypeScript, documentación API y controles de conformidad/compatibilidad. El inventario legal actual tiene 609 componentes; la cifra anterior corresponde al cierre de M0. Estos avances no completan M1 ni activan un servidor operativo.
+
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
 ## Documentos principales
@@ -25,6 +27,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Ejecutar y verificar la base de Apollo](docs/development/core-foundation.md)
 - [Identidad y permisos: avance de M1 y trabajo pendiente](docs/development/identity-foundation.md)
 - [Autenticación de sesión y MFA: controles, pruebas y límites](docs/development/session-authentication.md)
+- [Contrato API inicial: cliente, pruebas y documentación navegable](docs/development/platform-api-contract.md)
 - [Matriz de adopción de AureusERP](docs/audits/aureus-adoption.md)
 - [Ejecutar el laboratorio React](docs/development/frontend-laboratory.md)
 - [Verificar el recorrido persistente React, PHP y PostgreSQL](docs/development/persistent-laboratory.md)
