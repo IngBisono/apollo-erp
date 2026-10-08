@@ -1,6 +1,6 @@
 # Consulta de eventos de seguridad — APOLLO-020
 
-Estado: implementada y en verificación. No completa APOLLO-020 ni M1. No habilita usuarios reales ni un entrypoint de producción.
+Estado: backend integrado mediante PR #82, con revisión independiente y los cuatro checks de CI aprobados. No completa APOLLO-020 ni M1. No habilita usuarios reales ni un entrypoint de producción.
 
 ## Alcance y autorización
 
@@ -18,7 +18,7 @@ Los eventos antiguos continúan visibles para el administrador del operador si l
 
 Respuesta: `{ data: [...], page: 1, has_more: false }`. Cada evento contiene únicamente `id`, `user_id`, `event` y `occurred_at` normalizado a UTC con offset explícito. No serializa usuarios, nombres/correos, contraseñas, tokens, secretos/códigos MFA ni excepciones. Respuestas `no-store`; eventos por instante descendente e ID descendente para desempatar, 25 por página y sin total global. Una página vacía no es un error. Lecturas sucesivas no congelan el journal; ante nuevos eventos se debe refrescar desde la primera página.
 
-Sesión ausente/inválida: 401; contexto/autoridad/alcance/origen inválidos: 403; query no admitida: 422. Solo hay GET/HEAD; no existe endpoint de mutación de este journal. APOLLO-022 todavía debe formalizar OpenAPI y los errores transversales.
+Sesión ausente/inválida: 401; contexto/autoridad/alcance/origen inválidos: 403; query no admitida: 422. Solo hay GET/HEAD; no existe endpoint de mutación de este journal. PR #83 integra el contrato OpenAPI inicial y los errores transversales seguros; véase [contrato API de plataforma](platform-api-contract.md).
 
 ## Verificación y límites
 

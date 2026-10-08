@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-06
+Última actualización: 2026-10-07
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. `main` está protegida por el ruleset activo 24605906: PR, conversaciones resueltas y cuatro checks de Actions estrictos, sin bypass, borrado ni force-push. Evidencia de M0 en `docs/project/m0-verification-2026-10-06.md`.
@@ -11,7 +11,7 @@ M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub
 
 El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está integrada mediante PR #77 (`docs/development/membership-administration.md`); directorio e historial mediante PR #79 (`docs/development/membership-queries.md`). La verificación e integración de los incrementos siguientes se rastrean en issue #9.
 
-El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está implementada localmente y en verificación, rastreada en issue #9. La UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos.
+El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está integrada mediante PR #82, rastreada en issue #9. El contrato API inicial, cliente TypeScript, documentación navegable y comprobaciones de conformidad/compatibilidad están integrados mediante PR #83 (`docs/development/platform-api-contract.md`). La UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos y sus issues abiertos.
 
 ## 1. Resultado esperado
 

@@ -71,8 +71,8 @@ Un lock compartido de la fixture demora una confirmación iniciada antes de la c
 ## Trabajo restante
 
 - Completar la interfaz de enrolamiento y de [recuperación de contraseña](password-recovery.md); sus backends están integrados. Recuperación de cuenta con pérdida de todos los factores aún pendiente.
-- [Alta canónica e invitación](user-onboarding.md) implementada en los incrementos backend/HTTP; verificar su integración en issue #9. Completar soporte temporal y consulta de eventos de seguridad; administración auditada y directorio/historial integrados.
+- [Alta canónica e invitación](user-onboarding.md) integrada mediante PR #80/#81 y [consulta de eventos de seguridad](security-event-queries.md) mediante PR #82. Completar soporte temporal; administración auditada y directorio/historial integrados.
 - Interfaz de login/contexto y recorrido E2E de navegador, accesibilidad y revisión visual.
-- Contrato OpenAPI formal, endurecimiento del entrypoint/proxy de despliegue y observabilidad en los incrementos correspondientes de M1.
+- Ampliar el contrato OpenAPI inicial integrado mediante PR #83 al añadir rutas; completar endurecimiento del entrypoint/proxy de despliegue y observabilidad en los incrementos correspondientes de M1.
 
 No se certifican aún acceso operativo, aislamiento completo de APOLLO-021, producción ni cierre de M1.

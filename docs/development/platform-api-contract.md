@@ -1,6 +1,6 @@
 # Contrato API interno de plataforma
 
-Avance parcial de APOLLO-022 (#11), **no completa APOLLO-022 ni M1**.
+Avance integrado mediante PR #83 de APOLLO-022 (#11), **no completa APOLLO-022 ni M1**.
 El borrador `docs/contracts/platform-v1.openapi.json` describe los endpoints
 actuales de sesión e identidad. No cubre módulos de negocio todavía inexistentes.
 
@@ -105,21 +105,26 @@ a un código seguro según el estado HTTP.
 cuerpo. El límite de 4096 bytes del router desechable sigue devolviendo 413 vacío
 antes del bootstrap; no es un error JSON del kernel. Esta normalización tampoco
 certifica fallos de proceso/bootstrap que impidan cargar el add-on. El núcleo
-de Aureus no se modifica. Es un ajuste del borrador inicial todavía no ratificado,
-no una migración silenciosa de clientes en producción.
+de Aureus no se modifica. Es un ajuste del contrato inicial integrado mediante
+PR #83, no una migración silenciosa de clientes en producción.
 
 El historial de cambios de membresía proyecta `occurred_at` en UTC con precisión
 de segundos (`+00:00`), sin modificar los eventos almacenados. Las pruebas usan
 un instante conocido con desfase `-04:00` y sesiones PostgreSQL en UTC y
 `America/Santo_Domingo`; comprueban la misma proyección en la respuesta HTTP.
 El esquema rechaza fechas locales, formatos de PostgreSQL y fechas inválidas.
-Esto ajusta el borrador inicial aún no ratificado, no una API estable publicada.
+Esto ajusta el contrato inicial integrado, no una API estable de producción.
 
 La suite local del 2026-10-07 verificó la normalización mediante controles
 directos, las 17 operaciones HTTP reales y permisos PostgreSQL con/sin caché.
-Antes de cerrar APOLLO-022 faltan revisión/integración con CI
-exitosa del head exacto. Documentación navegable y comparación de compatibilidad
-están implementadas localmente; no se confunden con publicación verificada.
+PR #83 quedó integrada en `main` mediante `8dc8200f39cb5c7b590e1865dcaab63e64db6f34`.
+Su head `ede2c886ab051a5f3c9624b429535df7dbb2efeb` pasó los cuatro checks y
+revisión independiente, con la observación de cuerpos no declarados resuelta.
+Se verificaron las 17 operaciones/447 respuestas, 19 pruebas de tooling,
+11 unitarias del frontend y 13 de navegador. La documentación navegable y el
+comparador de compatibilidad están integrados, sin habilitar un servidor operativo.
+Antes de cerrar APOLLO-022 se reconciliará la aceptación final con las rutas
+pendientes de APOLLO-020; sus dependencias no quedan certificadas por este avance.
 Toda futura ruta de soporte o recuperación debe ampliar el mismo contrato.
 Las excepciones legales exactas y avisos están descritos en ADR-0020; no se
 extienden al runtime ni a otras versiones.

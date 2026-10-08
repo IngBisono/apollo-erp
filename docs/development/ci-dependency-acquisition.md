@@ -17,4 +17,8 @@ y las opciones documentadas por
 [Ubuntu APT](https://manpages.ubuntu.com/manpages/noble/man5/apt.conf.5.html).
 Limita esperas, pero no garantiza disponibilidad de una red externa. Solo una
 ejecución completa del head exacto puede demostrar la instalación y los E2E.
+En `ede2c886ab051a5f3c9624b429535df7dbb2efeb`, los jobs frontend-lab
+`113078289775` y core-foundation `113078289569` mostraron esos valores efectivos,
+instalaron Chromium y aprobaron las 13 pruebas existentes de navegador en ambos.
+La configuración quedó integrada mediante PR #83; no cambia máquinas de desarrollo.
 Este ajuste no completa el pipeline de despliegue/rollback de APOLLO-024.
