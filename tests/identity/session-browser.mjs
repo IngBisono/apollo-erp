@@ -86,6 +86,25 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
       await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
       await expect(page.getByLabel('Correo electrónico')).toBeFocused();
     }
+    async function pendingWrite(path, action, text) {
+      // Delay only delivery of the real backend response, never its authorization result.
+      let release;
+      const held = new Promise(done => { release = done; });
+      await page.route(`**/api/apollo/v1/session/${path}`, async route => {
+        const response = await route.fetch();
+        assert.equal(response.status(), 200, 'Pending control must execute a successful real mutation');
+        await held;
+        await route.fulfill({ response });
+      }, { times: 1 });
+      try {
+        await action();
+        const progress = page.getByRole('status');
+        await expect(progress).toHaveText(text);
+        await expect(progress).toBeFocused();
+        assert.equal(await progress.evaluate(element => element.closest('fieldset, [aria-busy=true]')), null);
+        await audit(); await screenshot(`pending-${path}`);
+      } finally { release(); }
+    }
     stage = 'bootstrap and responsive keyboard access';
     await page.goto(`${origin}/access`);
     await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
@@ -113,14 +132,16 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByLabel('Contraseña', { exact: true })).toHaveValue('');
     await audit(); await screenshot('denial');
-    await enter(users.reservations); await verified();
+    await pendingWrite('login', () => enter(users.reservations), 'Verificando credenciales…'); await verified();
     const identity = await context.request.get(`${origin}/api/apollo/v1/identity`, { headers: { Accept: 'application/json' } });
     assert.equal(identity.status(), 200); assert.equal((await identity.json()).data.user_id, users.reservations.id);
     const forbidden = await context.request.get(`${origin}/api/apollo/v1/identity/areas/finance`, {
       headers: { Accept: 'application/json', 'X-Apollo-Membership': users.reservations.membership },
     });
     assert.equal(forbidden.status(), 403, 'UI authentication must not grant another area');
-    await screenshot('authenticated'); await logout();
+    await screenshot('authenticated');
+    await pendingWrite('logout', () => page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click(), 'Cerrando sesión…');
+    await expect(page.getByLabel('Correo electrónico')).toBeFocused();
     const logoutRequest = requests.find(request => request.url().endsWith('/logout'));
     assert.ok(logoutRequest && logoutRequest.postData() === null && logoutRequest.headers()['x-csrf-token'], 'Logout must use current CSRF without a body');
 

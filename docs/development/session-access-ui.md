@@ -10,6 +10,8 @@ están en campos no controlados, se borran al enviarse y no se guardan en estado
 storage, logs ni URL. Se admite pegar contraseñas/códigos. Cada operación tiene
 un único dueño cancelable; al desmontar/cambiar API se aborta y se ignora cualquier
 respuesta antigua, incluso durante el bootstrap doble de React StrictMode.
+Durante login/logout, el foco pasa a un estado de progreso fuera de los controles
+deshabilitados y del panel ocupado; el resultado devuelve el foco a su destino útil.
 
 Un rechazo conocido refresca la sesión/CSRF antes de permitir otro intento. Un
 resultado incierto bloquea el formulario y exige pulsar **Verificar sesión**;

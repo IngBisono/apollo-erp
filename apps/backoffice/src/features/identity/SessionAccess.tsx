@@ -9,12 +9,14 @@ export function SessionAccess({ api }: { api: SessionApi }) {
   const [method, setMethod] = useState("none");
   const alert = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const progress = useRef<HTMLParagraphElement>(null);
   const email = useRef<HTMLInputElement>(null);
   const previouslyAuthenticated = useRef(false);
   const focusAfterCheck = useRef(false);
   const authenticated = state.session?.authenticated === true;
   useEffect(() => {
     if (state.notice) alert.current?.focus();
+    else if (state.phase === "submitting") progress.current?.focus();
     else if (authenticated) heading.current?.focus();
     else if (
       state.phase === "ready" &&
@@ -67,6 +69,11 @@ export function SessionAccess({ api }: { api: SessionApi }) {
           Entorno local de desarrollo: usa solo cuentas sintéticas. No habilita módulos turísticos
           ni usuarios reales.
         </p>
+        {state.phase === "submitting" && (
+          <p role="status" aria-atomic="true" ref={progress} tabIndex={-1}>
+            {authenticated ? "Cerrando sesión…" : "Verificando credenciales…"}
+          </p>
+        )}
       </div>
       <div
         className="editor access-panel"

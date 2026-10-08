@@ -191,6 +191,31 @@ it("ignores duplicate login/logout submits while owning a pending request", asyn
   await act(async () => exit.resolve(session()));
 });
 
+it("focuses and announces pending login/logout outside disabled and busy controls", async () => {
+  const api = stub();
+  const pending = deferred<Session>();
+  vi.mocked(api.login).mockReturnValue(pending.promise);
+  render(<SessionAccess api={api} />);
+  await credentials();
+  await submit();
+  const progress = screen.getByRole("status");
+  expect(progress.textContent).toBe("Verificando credenciales…");
+  expect(document.activeElement).toBe(progress);
+  expect(progress.closest("fieldset, [aria-busy=true]")).toBeNull();
+  expect(screen.getByLabelText<HTMLInputElement>("Contraseña").value).toBe("");
+  await act(async () => pending.resolve(session(true)));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Sesión verificada" }));
+  const exit = deferred<Session>();
+  vi.mocked(api.logout).mockReturnValue(exit.promise);
+  await userEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+  const closing = screen.getByRole("status");
+  expect(closing.textContent).toBe("Cerrando sesión…");
+  expect(document.activeElement).toBe(closing);
+  expect(closing.closest("fieldset, [aria-busy=true]")).toBeNull();
+  await act(async () => exit.resolve(session()));
+  expect(document.activeElement).toBe(screen.getByLabelText("Correo electrónico"));
+});
+
 it("reconciles an uncertain logout without repeating it", async () => {
   const api = stub();
   vi.mocked(api.read).mockResolvedValue(session(true));
