@@ -1,0 +1,125 @@
+# Contrato API interno de plataforma
+
+Avance parcial de APOLLO-022 (#11), **no completa APOLLO-022 ni M1**.
+El borrador `docs/contracts/platform-v1.openapi.json` describe los endpoints
+actuales de sesión e identidad. No cubre módulos de negocio todavía inexistentes.
+
+## Generación y cliente
+
+`tools/api-contracts` tiene un lock y compilador independientes del frontend.
+Desde la raíz del repositorio:
+
+```text
+npm --prefix tools/api-contracts ci --ignore-scripts
+npm --prefix apps/backoffice ci --ignore-scripts
+npm --prefix tools/api-contracts run generate
+npm --prefix tools/api-contracts run verify
+node --test tests/contracts/platform-inventory.test.mjs
+node scripts/verify-session-auth.mjs integration contracts
+```
+
+La generación solo permite referencias locales; rechaza referencias externas o
+inexistentes antes de invocar el generador. `check` compara el resultado exacto,
+sin editarlo. CI queda configurada para repetir esa comprobación, sus controles
+negativos y la comparación con las rutas reales de Laravel. Los tipos
+generados no se formatean manualmente, pero sí se compilan con TypeScript real
+del frontend. Los controles de tipos rechazan rutas y roles inexistentes,
+escrituras sobre el journal y solicitudes sin CSRF o membresía requerida.
+
+`createPlatformClient` acepta únicamente el origen confiable de despliegue,
+HTTPS (HTTP solo en loopback), sin credenciales, ruta, query ni fragmento.
+Envía cookies de mismo origen; no sigue redirecciones ni reintenta solicitudes.
+CSRF y contexto de membresía se proporcionan expresamente conforme al contrato.
+No guarda credenciales o tokens en almacenamiento del navegador ni registra
+cuerpos HTTP. El cliente no valida esquemas en runtime: los tipos por sí solos
+no prueban que la respuesta del backend cumpla el contrato.
+
+## Conformidad HTTP y documentación local
+
+El modo `integration contracts` usa la suite HTTP completa existente y una base
+PostgreSQL desechable, sin datos reales. Ajv 2020 valida respuestas JSON y las
+solicitudes aceptadas sin coerción ni eliminación de campos. Cada solicitud se
+captura antes de que `fetch` consuma su cuerpo. Se comprueban datos JSON,
+encabezados requeridos, parámetros de ruta, paginación decimal y filtros
+declarados, además de presencia de la cookie cuando se requiere autenticación.
+Si la operación no declara cuerpo, solo se acepta una petición sin contenido;
+por ejemplo, cerrar sesión no envía un objeto JSON vacío.
+La presencia de cookie no demuestra identidad: esa comprobación sigue siendo
+responsabilidad del backend real. Los datos inválidos de pruebas negativas sí
+llegan al servidor; el harness no sustituye su validación.
+Exige entrada aceptada, respuesta positiva y una negativa
+por operación y cobertura de los rechazos de autenticación, permisos, CSRF,
+conflictos, validación, límites y fallos controlados. No cuenta HEAD ni los
+rechazos previos al middleware como respuestas JSON exitosas. Los diagnósticos
+solo incluyen operación, estado y clase de incumplimiento, nunca cuerpos o
+credenciales. La ejecución local completa del 2026-10-07 aprobó los controles
+de respuestas positivas y negativas de las 17 operaciones actuales, junto con
+generación/compilación, rutas reales y licencias. No certifica futuras rutas.
+El número de observaciones se mide
+durante cada ejecución, no se fija como su propio criterio de aceptación.
+
+`generate` produce también `apps/backoffice/public/api-docs/index.html`, servida
+en `/api-docs/index.html` por el laboratorio local. Incluye navegación entre
+endpoints y componentes, parámetros, cuerpos, respuestas y autenticación.
+Utiliza el CSS semántico existente, controles HTML nativos y una CSP sin scripts.
+No ejecuta solicitudes API, no solicita credenciales ni carga recursos externos.
+`check` rechaza tanto tipos como documentación desactualizados. Las pruebas del
+navegador comprueban teclado, consola/red, ausencia de desbordamiento y axe AA
+en 320, 768, 1024 y 1440 px; esto no sustituye una auditoría manual completa de
+lector de pantalla para toda la aplicación.
+
+## Compatibilidad en CI
+
+`compatible` compara contra el SHA exacto de la base de la PR, o el commit
+anterior de un push. CI obtiene su historia con `fetch-depth: 0`; no compara
+contra un snapshot que la misma PR pueda sustituir. Para ejecutar localmente:
+
+```text
+node tools/api-contracts/check-compatibility.mjs <SHA-completo-de-la-base>
+```
+
+La política es conservadora: permite operaciones nuevas y componentes nuevos
+que no alteren contratos existentes. Rechaza cambios en operaciones previas,
+dependencias de esquemas, autenticación, encabezados, respuestas, paginación o
+políticas de reintento, incluso cuando una edición pueda parecer compatible.
+Esas modificaciones requieren revisión/versionado explícito; cambiar únicamente
+`info.version` no permite omitir el rechazo. No se intenta demostrar inclusión
+matemática entre esquemas JSON arbitrarios. En la primera adición del borrador
+0.1.0, si la base protegida todavía no contiene el archivo, CI lo informa como
+alta inicial y **no afirma compatibilidad con clientes anteriores**. Las pruebas
+negativas del comparador y la conformidad siguen siendo obligatorias.
+
+## Errores y límites del contrato inicial
+
+Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`
+como `{ error: { code, message } }`. Incluye validación, CSRF y rechazos de rutas
+o métodos antes del middleware de sesión. Conserva el estado HTTP,
+`Retry-After`, `Allow` y cookies cifradas con sus atributos; evita caché y agrega
+encabezados de seguridad. Los mensajes son seguros y están en español. No
+reenvía mensajes de excepción, errores de campos ni datos ingresados: por ahora
+la validación da un aviso general del formulario. Los códigos públicos existentes
+de MFA/conflictos permanecen; códigos desconocidos y fallos internos se reducen
+a un código seguro según el estado HTTP.
+
+Éxitos, rutas upstream y otras versiones permanecen intactos. HEAD nunca lleva
+cuerpo. El límite de 4096 bytes del router desechable sigue devolviendo 413 vacío
+antes del bootstrap; no es un error JSON del kernel. Esta normalización tampoco
+certifica fallos de proceso/bootstrap que impidan cargar el add-on. El núcleo
+de Aureus no se modifica. Es un ajuste del borrador inicial todavía no ratificado,
+no una migración silenciosa de clientes en producción.
+
+El historial de cambios de membresía proyecta `occurred_at` en UTC con precisión
+de segundos (`+00:00`), sin modificar los eventos almacenados. Las pruebas usan
+un instante conocido con desfase `-04:00` y sesiones PostgreSQL en UTC y
+`America/Santo_Domingo`; comprueban la misma proyección en la respuesta HTTP.
+El esquema rechaza fechas locales, formatos de PostgreSQL y fechas inválidas.
+Esto ajusta el borrador inicial aún no ratificado, no una API estable publicada.
+
+La suite local del 2026-10-07 verificó la normalización mediante controles
+directos, las 17 operaciones HTTP reales y permisos PostgreSQL con/sin caché.
+Antes de cerrar APOLLO-022 faltan revisión/integración con CI
+exitosa del head exacto. Documentación navegable y comparación de compatibilidad
+están implementadas localmente; no se confunden con publicación verificada.
+Toda futura ruta de soporte o recuperación debe ampliar el mismo contrato.
+Las excepciones legales exactas y avisos están descritos en ADR-0020; no se
+extienden al runtime ni a otras versiones.

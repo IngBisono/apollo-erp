@@ -49,6 +49,8 @@ export async function checkMembershipQueries(client, admin, seller, users, heade
   assert.equal(history.data[2].before, null);
   for (const event of history.data) {
     assert.equal(event.actor_user_id, users['manage-admin'].id);
+    assert.match(event.occurred_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/);
+    assert.ok(Number.isFinite(Date.parse(event.occurred_at)), 'History instant must be parseable');
     // A legitimate reason may mention the word "password"; check fields, not prose.
     assert.deepEqual(Object.keys(event).sort(), ['actor_membership_id', 'actor_user_id', 'after', 'before',
       'occurred_at', 'operation_id', 'reason']);

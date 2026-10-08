@@ -14,12 +14,23 @@ export async function checkSessions(base, users, password, fixture, restart, mai
             Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; '),
             ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}), ...headers },
           body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000),
-        }).catch(error => { throw new Error(`${method} ${path}: ${error.name}`); });
+        }).catch(error => {
+          // Contract diagnostics are deliberately payload-free; preserve the
+          // operation/status/keyword instead of reducing them to "Error".
+          if (error.name === 'ContractConformanceError') throw error;
+          throw new Error(`${method} ${path}: ${error.name}`);
+        });
         const text = await response.text();
         const value = JSON.parse(text);
         assert.equal(response.status, status, `${method} ${path}: expected ${status}, got ${response.status} (${value.error?.code ?? 'validation'})`);
         assert.equal(response.headers.get('cache-control'), 'no-store, private');
         assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+        if (status >= 400) {
+          assert.deepEqual(Object.keys(value), ['error']);
+          assert.deepEqual(Object.keys(value.error), ['code', 'message']);
+          assert.equal(typeof value.error.message, 'string');
+          assert.ok(value.error.message.length > 0 && value.error.message.length <= 256);
+        }
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
@@ -51,6 +62,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   }
   const guest = client();
   assert.equal((await guest.request()).data.authenticated, false);
+  await guest.request('/session', 'GET', undefined, 403, { Origin: 'https://attacker.invalid' });
+  await client().request('/session/logout', 'POST', undefined, 419);
   await guest.request('/identity', 'GET', undefined, 401);
   // Real HTTP, not a kernel test that disables Laravel CSRF in console testing.
   await client().request('/session/login', 'POST', { email: users.reservations.email, password }, 419);
@@ -72,6 +85,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   assert.equal(identity.data.user_id, users.reservations.id);
   const header = { 'X-Apollo-Membership': users.reservations.membership };
   await holder.request('/identity/areas/reservations', 'GET', undefined, 200, header);
+  await holder.request('/identity/areas/unknown', 'GET', undefined, 404, header);
   await holder.request('/identity/areas/finance', 'GET', undefined, 403, header);
   await holder.request('/identity/context', 'GET', undefined, 403, { 'X-Apollo-Membership': users.sales.membership });
   const other = client(); await other.login(users.reservations);
@@ -87,7 +101,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   assert.equal((await other.request('/identity')).data.user_id, users.reservations.id);
   assert.equal((await holder.request()).data.authenticated, true);
   const loggedOut = holder.clone();
-  assert.equal((await holder.request('/session/logout', 'POST', {})).data.authenticated, false);
+  assert.equal((await holder.request('/session/logout', 'POST')).data.authenticated, false);
   await loggedOut.request('/identity', 'GET', undefined, 401);
   console.log('Apollo session cookies, CSRF and revocation checks passed');
 
@@ -195,7 +209,7 @@ async function checkEnrollment(client, users, password, fixture, restart) {
 
   fixture('clear-limits');
   const canceled = client(); await begin(canceled, users['enroll-cancel']);
-  await canceled.request('/session/logout', 'POST', {});
+  await canceled.request('/session/logout', 'POST');
   await canceled.request('/session/mfa/confirm', 'POST', { code: '123456' }, 409);
   await begin(canceled, users['enroll-cancel']);
   await canceled.login(users['switch-target']);

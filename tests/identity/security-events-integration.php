@@ -51,7 +51,7 @@ foreach (['reservations', 'operations', 'sales', 'finance'] as $profile) {
 $eventBranch = membership($admin, 'administrator', ['branch_id' => 'branch-a']);
 fails(fn () => $eventQueries->read($admin->id, 'operator-a', $eventBranch, 1), AccessDenied::class);
 [$status, $eventDenied] = identityResponse($kernel, '/security-events', $admin, $eventBranch);
-check($status === 403 && $eventDenied === ['error' => ['code' => 'access_denied']], 'Branch membership does not reveal account-wide history');
+check($status === 403 && $eventDenied === ['error' => ['code' => 'access_denied', 'message' => 'Acceso no autorizado.']], 'Branch membership does not reveal account-wide history');
 [$status, $eventResponse] = identityResponse($kernel, '/security-events?page=2', $admin, $adminId, ['HTTP_X_APOLLO_OPERATOR' => 'operator-b']);
 check($status === 200 && $eventResponse === $eventTwo, 'Client operator header cannot change event query scope');
 [$status] = identityResponse($kernel, '/security-events?operator_id=operator-b', $admin, $adminId);

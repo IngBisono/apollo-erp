@@ -1,6 +1,8 @@
 {
   "schemaVersion": 1,
   "noticeSources": {
+    "npm:change-case@5.4.4": { "repository": "blakeembrey/change-case", "commit": "8aaff31471c918d3eac2b40939c601bee37375dd" },
+    "npm:uri-js-replace@1.0.1": { "repository": "andreinwald/uri-js-replace", "commit": "06b35553cf4707fc87bbd9740c23c153e7086562" },
     "npm:saxes@6.0.0": { "repository": "lddubeau/saxes", "commit": "00995588adf4ac35923c92a3df791b3457f79279" }
   },
   "filamentNotice": { "repository": "filamentphp/filament", "commit": "dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950", "version": "v5.8.3" },

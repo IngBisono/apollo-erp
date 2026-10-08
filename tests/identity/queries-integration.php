@@ -67,7 +67,7 @@ foreach ([...$history['data'], ...$historyTwo['data']] as $event) {
 foreach ([$queryForeign, $queryOtherBranch, (string) Str::uuid()] as $hidden) {
     fails(fn () => $queries->history($admin->id, 'operator-a', $queryBranch, $hidden, 1), AccessDenied::class);
     [$status, $denied] = identityResponse($kernel, '/memberships/'.$hidden.'/history', $admin, $queryBranch);
-    check($status === 403 && $denied === ['error' => ['code' => 'access_denied']], 'Unknown/foreign IDs are indistinguishable');
+    check($status === 403 && $denied === ['error' => ['code' => 'access_denied', 'message' => 'Acceso no autorizado.']], 'Unknown/foreign IDs are indistinguishable');
 }
 $queryCreation = new Membership((string) Str::uuid(), $queryUser->id, 'operator-a', WorkProfile::Operations, 1, true,
     new DateTimeImmutable('-1 minute'), branchId: 'query-branch');
@@ -80,6 +80,25 @@ DB::table('apollo_identity_membership_changes')->where('operation_id', $queryCre
     ->update(['after' => json_encode($snapshotControl, JSON_THROW_ON_ERROR)]);
 check(str_contains(DB::table('apollo_identity_membership_changes')->where('operation_id', $queryCreation->id)->value('after'), 'synthetic-private-control'), 'Snapshot private-field positive control is present');
 check(! str_contains(json_encode($queries->history($admin->id, 'operator-a', $queryBranch, $queryCreation->id, 1), JSON_THROW_ON_ERROR), 'synthetic-private-control'), 'Snapshot allowlist excludes uncontracted fields');
+DB::table('apollo_identity_membership_changes')->where('operation_id', $queryCreation->id)
+    ->update(['occurred_at' => '2026-10-07T08:10:15-04:00']);
+$databaseTimezone = DB::selectOne("SELECT current_setting('TimeZone') AS timezone")->timezone;
+$journalBeforeProjection = DB::table('apollo_identity_membership_changes')->where('operation_id', $queryCreation->id)->first();
+try {
+    foreach (['UTC', 'America/Santo_Domingo'] as $timezone) {
+        DB::select("SELECT set_config('TimeZone', ?, false)", [$timezone]);
+        $rawInstant = DB::table('apollo_identity_membership_changes')->where('operation_id', $queryCreation->id)->value('occurred_at');
+        check((new DateTimeImmutable($rawInstant))->getOffset() === ($timezone === 'UTC' ? 0 : -14400), 'Database timezone control is really active');
+        $projected = $queries->history($admin->id, 'operator-a', $queryBranch, $queryCreation->id, 1);
+        check($projected['data'][0]['occurred_at'] === '2026-10-07T12:10:15+00:00', 'History exposes the same UTC instant regardless of PostgreSQL timezone');
+        [$status, $httpHistory] = identityResponse($kernel, '/memberships/'.$queryCreation->id.'/history', $admin, $queryBranch);
+        check($status === 200 && $httpHistory === $projected, 'HTTP history preserves the normalized projection');
+    }
+} finally {
+    DB::select("SELECT set_config('TimeZone', ?, false)", [$databaseTimezone]);
+}
+check(DB::table('apollo_identity_membership_changes')->where('operation_id', $queryCreation->id)->first() == $journalBeforeProjection, 'UTC projection does not modify the stored journal');
+echo "Apollo membership history UTC projection verified\n";
 [$status, $page] = identityResponse($kernel, '/memberships?page=2', $admin, $queryBranch);
 check($status === 200 && $page['page'] === 2 && ! $page['has_more'], 'HTTP uses scoped query pagination');
 [$status] = identityResponse($kernel, '/memberships', $sales, $salesId);

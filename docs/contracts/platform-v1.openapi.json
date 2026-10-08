@@ -1,0 +1,236 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Apollo internal platform API",
+    "version": "0.1.0",
+    "description": "Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Business modules and external portals are not implemented. Bootstrapped Apollo v1 failures share error.code and a safe Spanish error.message; original framework messages and field values are never forwarded."
+  },
+  "servers": [{ "url": "/" }],
+  "security": [{ "ApolloSession": [] }],
+  "paths": {
+    "/api/apollo/v1/session": {
+      "get": {
+        "operationId": "getSession", "security": [],
+        "description": "Safe bootstrap/read; never returns a private identity or an MFA secret. Invalid authenticated sessions are cleared. Always obtain current csrf_token after failed login.",
+        "responses": {
+          "200": { "description": "Current session and CSRF token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/login": {
+      "post": {
+        "operationId": "login", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Not automatically retryable. Valid password precedes MFA validation. Never pass both a nonempty code and recovery_code. Rate limits are shared and ignore untrusted forwarded IPs. Required but unenrolled MFA returns 409 mfa_enrollment_required; missing/invalid MFA returns 422 mfa_required. Already authenticated returns 409. Success rotates the session; no remember-me.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginInput" } } } },
+        "responses": {
+          "200": { "description": "Authenticated session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/logout": {
+      "post": {
+        "operationId": "logout", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Idempotent logout, also abandons pending enrolment. On uncertain result bootstrap GET /session before retrying with its current CSRF token.",
+        "responses": {
+          "200": { "description": "Unauthenticated session with new CSRF token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/revoke-others": {
+      "post": {
+        "operationId": "revokeOtherSessions", "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Requires valid Apollo session and current password. Rehashing invalidates other session fingerprints; preserves current MFA proof. Not automatically retryable after an uncertain result.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["password"], "properties": { "password": { "$ref": "#/components/schemas/LoginPassword" } } } } } },
+        "responses": {
+          "200": { "description": "Current session preserved", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/mfa/enroll": {
+      "post": {
+        "operationId": "startMfaEnrolment", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Not automatically retryable: a new start replaces this session's encrypted pending challenge. Valid credentials and active operator membership required; account must not already have MFA. Challenge lasts 300 seconds and does not authenticate.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credentials" } } } },
+        "responses": {
+          "200": { "description": "Pending challenge; display secret only for enrolment", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnrolmentResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/mfa/confirm": {
+      "post": {
+        "operationId": "confirmMfaEnrolment", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Consumes this session's challenge/TOTP, atomically stores canonical encrypted MFA and audit and authenticates. Eight recovery codes returned once: never automatically retry after unknown outcome; check session and follow recovery procedure if codes were not received.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["code"], "properties": { "code": { "type": "string", "pattern": "^[0-9]{6}$", "writeOnly": true } } } } } },
+        "responses": {
+          "200": { "description": "Authenticated session and one-time recovery codes", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnrolmentConfirmation" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/password/request": {
+      "post": {
+        "operationId": "requestPasswordRecovery", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Generic 202 regardless of email eligibility; encrypted delivery uses the canonical broker and queue. No token in response. Do not automatically resend after uncertainty; duplicate eligible mail is throttled. Does not remove MFA or recover lost-all-factor accounts.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["email"], "properties": { "email": { "$ref": "#/components/schemas/Email" } } } } } },
+        "responses": {
+          "202": { "description": "Request accepted without account disclosure", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["status"], "properties": { "status": { "const": "reset_link_requested" } } } } } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/password/reset": {
+      "post": {
+        "operationId": "resetPassword", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "One-use token expires after 60 minutes. Atomic password/audit/token/queue update, then logout; no automatic login, no MFA/membership reset. Password: minimum 12 characters, at most 72 UTF-8 bytes, no NUL, exact confirmation. Token arrives in trusted mail URL fragment and must be cleared from browser URL. Never auto-retry after unknown result.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PasswordResetInput" } } } },
+        "responses": {
+          "200": { "description": "Reset committed; sign in separately", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["status", "csrf_token"], "properties": { "status": { "const": "password_reset" }, "csrf_token": { "type": "string", "minLength": 1 } } } } } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity": {
+      "get": {
+        "operationId": "getIdentity", "description": "Current operator memberships only; grants are not unioned. Safe to retry.",
+        "responses": {
+          "200": { "description": "Private scoped identity projection", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["user_id", "operator_id", "memberships"], "properties": { "user_id": { "type": "integer", "minimum": 1 }, "operator_id": { "$ref": "#/components/schemas/ScopeId" }, "memberships": { "type": "array", "items": { "$ref": "#/components/schemas/MembershipContext" } } } } } } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/context": {
+      "get": {
+        "operationId": "getMembershipContext", "parameters": [{ "$ref": "#/components/parameters/Membership" }],
+        "description": "Selects exactly one current context; never mixes capabilities. Foreign, revoked, malformed or absent selection fails closed. Safe to retry.",
+        "responses": {
+          "200": { "description": "Authorized context", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/MembershipContext" } } } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/areas/{area}": {
+      "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "name": "area", "in": "path", "required": true, "schema": { "type": "string", "enum": ["reservations", "operations", "sales", "finance", "administration"] } }],
+      "get": {
+        "operationId": "getAuthorizedArea", "description": "Authorized navigation projection, not a business record query or an implemented module. Safe to retry.",
+        "responses": {
+          "200": { "description": "Authorized area", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["area", "membership_id", "scope"], "properties": { "area": { "type": "string" }, "membership_id": { "$ref": "#/components/schemas/Uuid" }, "scope": { "$ref": "#/components/schemas/Scope" } } } } } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/memberships": {
+      "parameters": [{ "$ref": "#/components/parameters/Membership" }],
+      "get": {
+        "operationId": "listMemberships", "parameters": [{ "$ref": "#/components/parameters/Page" }],
+        "description": "Admin directory within authorized operator/branch, including revoked memberships but excluding deleted users. No other query filters accepted. Maximum 25 rows/page, no global count. Safe to retry; concurrent writes require refreshing page 1.",
+        "responses": {
+          "200": { "description": "Scoped directory page", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MembershipPage" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      },
+      "post": {
+        "operationId": "createMembership", "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "MFA-verified admin only, never own membership or foreign user. expected_revision must be 0. Exact same actor/operation_id/payload replay returns original result with no extra audit; changed intent conflicts. Keep UUID across retries; never generate a new one after unknown outcome. Delegation cannot exceed actor scope/expiry.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MembershipChangeInput" } } } },
+        "responses": {
+          "200": { "description": "Committed or identically replayed membership", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MembershipResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/memberships/{membership}": {
+      "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "$ref": "#/components/parameters/TargetMembership" }],
+      "patch": {
+        "operationId": "reviseMembership", "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Explicit desired-state command, not a sparse merge patch: all required input fields must be supplied. expected_revision 1..2147483646 prevents lost updates. Same operation_id and exact original actor/payload replay original result, even after later revisions. Changed intent/stale revision returns 409. Revocation retains history and never changes credentials; admin cannot revise own membership.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MembershipChangeInput" } } } },
+        "responses": {
+          "200": { "description": "Committed or identically replayed revision", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MembershipResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/memberships/{membership}/history": {
+      "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "$ref": "#/components/parameters/TargetMembership" }],
+      "get": {
+        "operationId": "getMembershipHistory", "parameters": [{ "$ref": "#/components/parameters/Page" }],
+        "description": "Admin read-only audit. Both before/after scopes must be visible; moving a membership never reveals older broader history. Foreign and unknown IDs have identical 403. No mutation/rollback endpoint. Only page query accepted; 25/page, no global count. Safe to retry.",
+        "responses": {
+          "200": { "description": "Membership revisions newest first", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MembershipHistoryPage" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/users/invite": {
+      "post": {
+        "operationId": "inviteUser", "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "$ref": "#/components/parameters/Csrf" }],
+        "description": "MFA-verified admin creates canonical user/Partner/membership/audit/token/encrypted mail atomically. Never accepts password, operator, global role or return URL. Exact actor/operation_id/payload replay returns original snapshot and sends no additional mail; conflicting email/intent returns 409. Reuse UUID after uncertainty. Recipient chooses password via canonical recovery, preserving required MFA. No account import or impersonation.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserInvitationInput" } } } },
+        "responses": {
+          "200": { "description": "Committed or identically replayed membership; no credentials", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MembershipResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/security-events": {
+      "get": {
+        "operationId": "listSecurityEvents", "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "$ref": "#/components/parameters/Page" }],
+        "description": "Operator-wide audit.view only; branch-limited admins denied because credential events are account-wide. GET/HEAD only, no writes or new read events. Historical events survive current identity revocation/deletion. Only page query accepted; 25/page, no global count. Safe to retry; concurrent new events require refreshing page 1.",
+        "responses": {
+          "200": { "description": "Bounded private security journal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SecurityEventPage" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "ApolloSession": { "type": "apiKey", "in": "cookie", "name": "apollo_session", "description": "HttpOnly SameSite cookie; secure under HTTPS. Generated clients must use browser credentials, never read the cookie or invent bearer tokens. Session valid for at most 8 hours, rechecked against canonical account/MFA/current memberships." } },
+    "parameters": {
+      "Csrf": { "name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": { "type": "string", "minLength": 1 }, "description": "Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential." },
+      "Membership": { "name": "X-Apollo-Membership", "in": "header", "required": true, "schema": { "$ref": "#/components/schemas/Uuid" }, "description": "Exactly one current membership of this user and server-configured operator. A client cannot select another operator." },
+      "TargetMembership": { "name": "membership", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Uuid" } },
+      "Page": { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 1 }, "description": "Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size." }
+    },
+    "responses": {
+      "Failure": {
+        "description": "Bootstrapped failures share error.code and safe Spanish error.message, without reflected input, raw framework errors, debug data or field values. 401 session; 403 origin/scope; 404 unknown resource; 405 unsupported method (Allow retained); 409 conflicts/enrolment; 419 CSRF; 422 input/credentials; 429 shared limits (Retry-After retained); 500/503 sanitized server/unavailable. HEAD remains bodyless. The disposable entrypoint's pre-bootstrap 413 is an empty transport response, not an application JSON failure. Bootstrap/process failures outside the kernel are not certified by this envelope.",
+        "headers": { "Retry-After": { "description": "Seconds until another attempt when rate limited", "schema": { "type": "string" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } }
+      }
+    },
+    "schemas": {
+      "Uuid": { "type": "string", "pattern": "^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$" },
+      "ScopeId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$" },
+      "Email": { "type": "string", "format": "email", "maxLength": 254 },
+      "LoginPassword": { "type": "string", "minLength": 1, "maxLength": 1024, "writeOnly": true },
+      "Profile": { "type": "string", "enum": ["administrator", "reservations", "operations", "sales", "finance"] },
+      "AdditionalPackage": { "type": ["string", "null"], "enum": ["reservation-payments:v1", null], "description": "Only reservations profile v1; adds collection, not refunds. Privileged package requires MFA." },
+      "Instant": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$", "description": "Offset required; request controller accepts whole seconds with explicit numeric offset, not local dates or Z shorthand." },
+      "UtcInstant": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\+00:00$", "description": "History occurrence instant projected in UTC at whole-second journal precision, independent of the PostgreSQL session timezone." },
+      "SessionResponse": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["authenticated", "csrf_token"], "properties": { "authenticated": { "type": "boolean" }, "csrf_token": { "type": "string", "minLength": 1 } } } } },
+      "Credentials": { "type": "object", "additionalProperties": false, "required": ["email", "password"], "properties": { "email": { "$ref": "#/components/schemas/Email" }, "password": { "$ref": "#/components/schemas/LoginPassword" } } },
+      "LoginInput": { "type": "object", "additionalProperties": false, "required": ["email", "password"], "properties": { "email": { "$ref": "#/components/schemas/Email" }, "password": { "$ref": "#/components/schemas/LoginPassword" }, "code": { "type": ["string", "null"], "pattern": "^[0-9]{6}$", "writeOnly": true }, "recovery_code": { "type": ["string", "null"], "maxLength": 64, "writeOnly": true } }, "description": "Only one nonempty MFA method may be supplied; null/empty follows Laravel normalization." },
+      "EnrolmentResponse": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["authenticated", "csrf_token", "secret", "expires_in"], "properties": { "authenticated": { "const": false }, "csrf_token": { "type": "string", "minLength": 1 }, "secret": { "type": "string", "pattern": "^[A-Z2-7]{16}$", "readOnly": true }, "expires_in": { "const": 300 } } } } },
+      "EnrolmentConfirmation": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["authenticated", "csrf_token", "recovery_codes"], "properties": { "authenticated": { "const": true }, "csrf_token": { "type": "string", "minLength": 1 }, "recovery_codes": { "type": "array", "minItems": 8, "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "readOnly": true } } } } } },
+      "PasswordResetInput": { "type": "object", "additionalProperties": false, "required": ["email", "token", "password", "password_confirmation"], "properties": { "email": { "$ref": "#/components/schemas/Email" }, "token": { "type": "string", "pattern": "^[a-f0-9]{64}$", "writeOnly": true }, "password": { "type": "string", "minLength": 12, "maxLength": 72, "pattern": "^[^\u0000]*$", "writeOnly": true, "description": "Also at most 72 UTF-8 bytes; maxLength is not sufficient for multibyte text. Server validates bytes and exact confirmation." }, "password_confirmation": { "type": "string", "writeOnly": true } } },
+      "ApiError": { "type": "object", "additionalProperties": false, "required": ["error"], "properties": { "error": { "type": "object", "additionalProperties": false, "required": ["code", "message"], "properties": { "code": { "type": "string", "enum": ["bad_request", "unauthenticated", "access_denied", "not_found", "method_not_allowed", "conflict", "csrf_mismatch", "validation_failed", "too_many_attempts", "server_error", "service_unavailable", "already_authenticated", "origin_denied", "invalid_credentials", "mfa_required", "mfa_enrollment_required", "enrollment_invalid", "invalid_code", "membership_conflict", "invalid_membership", "identity_conflict", "invalid_invitation", "reset_invalid"] }, "message": { "type": "string", "minLength": 1, "maxLength": 256 } } } } },
+      "Scope": { "type": "object", "additionalProperties": false, "required": ["operator_id", "branch_id", "assigned_user_id"], "properties": { "operator_id": { "$ref": "#/components/schemas/ScopeId" }, "branch_id": { "anyOf": [{ "$ref": "#/components/schemas/ScopeId" }, { "type": "null" }] }, "assigned_user_id": { "type": ["integer", "null"], "minimum": 1 } } },
+      "MembershipContext": { "type": "object", "additionalProperties": false, "required": ["id", "profile", "label", "package_version", "revision", "additional_package", "capabilities", "scope"], "properties": { "id": { "$ref": "#/components/schemas/Uuid" }, "profile": { "$ref": "#/components/schemas/Profile" }, "label": { "type": "string" }, "package_version": { "const": 1 }, "revision": { "type": "integer", "minimum": 1 }, "additional_package": { "$ref": "#/components/schemas/AdditionalPackage" }, "capabilities": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }, "scope": { "$ref": "#/components/schemas/Scope" } } },
+      "MembershipSnapshot": { "type": "object", "additionalProperties": false, "required": ["id", "user_id", "operator_id", "profile", "package_version", "additional_package", "branch_id", "active", "starts_at", "ends_at", "revision"], "properties": { "id": { "$ref": "#/components/schemas/Uuid" }, "user_id": { "type": "integer", "minimum": 1 }, "operator_id": { "$ref": "#/components/schemas/ScopeId" }, "profile": { "$ref": "#/components/schemas/Profile" }, "package_version": { "const": 1 }, "additional_package": { "$ref": "#/components/schemas/AdditionalPackage" }, "branch_id": { "anyOf": [{ "$ref": "#/components/schemas/ScopeId" }, { "type": "null" }] }, "active": { "type": "boolean" }, "starts_at": { "$ref": "#/components/schemas/Instant" }, "ends_at": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] }, "revision": { "type": "integer", "minimum": 1 } } },
+      "MembershipResponse": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/MembershipSnapshot" } } },
+      "MembershipChangeInput": { "type": "object", "additionalProperties": false, "required": ["operation_id", "user_id", "profile", "package_version", "active", "starts_at", "expected_revision", "reason"], "properties": { "operation_id": { "$ref": "#/components/schemas/Uuid" }, "user_id": { "type": "integer", "minimum": 1 }, "profile": { "$ref": "#/components/schemas/Profile" }, "package_version": { "const": 1 }, "additional_package": { "$ref": "#/components/schemas/AdditionalPackage" }, "branch_id": { "anyOf": [{ "$ref": "#/components/schemas/ScopeId" }, { "type": "null" }] }, "active": { "type": "boolean" }, "starts_at": { "$ref": "#/components/schemas/Instant" }, "ends_at": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] }, "expected_revision": { "type": "integer", "minimum": 0, "maximum": 2147483646 }, "reason": { "type": "string", "minLength": 1, "maxLength": 500 } }, "description": "POST requires expected_revision=0; PATCH requires >=1. Null ends_at permitted, otherwise strictly after starts_at. Additional package only for reservations, never own or foreign membership. Nonblank trimmed reason required." },
+      "UserInvitationInput": { "type": "object", "additionalProperties": false, "required": ["operation_id", "name", "email", "profile", "reason"], "properties": { "operation_id": { "$ref": "#/components/schemas/Uuid" }, "name": { "type": "string", "minLength": 1, "maxLength": 255, "description": "Trimmed nonblank; domain maximum 255 UTF-8 bytes." }, "email": { "$ref": "#/components/schemas/Email" }, "profile": { "$ref": "#/components/schemas/Profile" }, "reason": { "type": "string", "minLength": 1, "maxLength": 500 }, "branch_id": { "anyOf": [{ "$ref": "#/components/schemas/ScopeId" }, { "type": "null" }] }, "ends_at": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] }, "additional_package": { "$ref": "#/components/schemas/AdditionalPackage" } } },
+      "MembershipDirectoryRow": { "description": "Snapshot fields plus canonical user projection; no credentials or upstream roles. Schema composition leaves additional properties to the outer boundary.", "type": "object", "required": ["id", "user_id", "operator_id", "profile", "package_version", "additional_package", "branch_id", "active", "starts_at", "ends_at", "revision", "user"], "properties": { "id": { "$ref": "#/components/schemas/Uuid" }, "user_id": { "type": "integer", "minimum": 1 }, "operator_id": { "$ref": "#/components/schemas/ScopeId" }, "profile": { "$ref": "#/components/schemas/Profile" }, "package_version": { "const": 1 }, "additional_package": { "$ref": "#/components/schemas/AdditionalPackage" }, "branch_id": { "anyOf": [{ "$ref": "#/components/schemas/ScopeId" }, { "type": "null" }] }, "active": { "type": "boolean" }, "starts_at": { "$ref": "#/components/schemas/Instant" }, "ends_at": { "anyOf": [{ "$ref": "#/components/schemas/Instant" }, { "type": "null" }] }, "revision": { "type": "integer", "minimum": 1 }, "user": { "type": "object", "additionalProperties": false, "required": ["name", "email", "active"], "properties": { "name": { "type": "string" }, "email": { "$ref": "#/components/schemas/Email" }, "active": { "type": "boolean" } } } }, "additionalProperties": false },
+      "MembershipHistoryEvent": { "type": "object", "additionalProperties": false, "required": ["operation_id", "actor_user_id", "actor_membership_id", "reason", "before", "after", "occurred_at"], "properties": { "operation_id": { "$ref": "#/components/schemas/Uuid" }, "actor_user_id": { "type": "integer", "minimum": 1 }, "actor_membership_id": { "$ref": "#/components/schemas/Uuid" }, "reason": { "type": "string" }, "before": { "anyOf": [{ "$ref": "#/components/schemas/MembershipSnapshot" }, { "type": "null" }] }, "after": { "$ref": "#/components/schemas/MembershipSnapshot" }, "occurred_at": { "$ref": "#/components/schemas/UtcInstant" } } },
+      "SecurityEvent": { "type": "object", "additionalProperties": false, "required": ["id", "user_id", "event", "occurred_at"], "properties": { "id": { "$ref": "#/components/schemas/Uuid" }, "user_id": { "type": "integer", "minimum": 1 }, "event": { "type": "string", "maxLength": 32 }, "occurred_at": { "$ref": "#/components/schemas/Instant" } } },
+      "MembershipPage": { "type": "object", "additionalProperties": false, "required": ["data", "page", "has_more"], "properties": { "data": { "type": "array", "maxItems": 25, "items": { "$ref": "#/components/schemas/MembershipDirectoryRow" } }, "page": { "type": "integer", "minimum": 1, "maximum": 1000 }, "has_more": { "type": "boolean" } } },
+      "MembershipHistoryPage": { "type": "object", "additionalProperties": false, "required": ["data", "page", "has_more"], "properties": { "data": { "type": "array", "maxItems": 25, "items": { "$ref": "#/components/schemas/MembershipHistoryEvent" } }, "page": { "type": "integer", "minimum": 1, "maximum": 1000 }, "has_more": { "type": "boolean" } } },
+      "SecurityEventPage": { "type": "object", "additionalProperties": false, "required": ["data", "page", "has_more"], "properties": { "data": { "type": "array", "maxItems": 25, "items": { "$ref": "#/components/schemas/SecurityEvent" } }, "page": { "type": "integer", "minimum": 1, "maximum": 1000 }, "has_more": { "type": "boolean" } } }
+    }
+  }
+}

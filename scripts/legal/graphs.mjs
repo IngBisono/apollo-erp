@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { core, pin, root } from '../core/runtime.mjs';
 
 export const json = path => JSON.parse(readFileSync(path, 'utf8'));
-export const lockPaths = ['apps/core/composer.lock', 'apps/core/package-lock.json', 'apps/backoffice/package-lock.json'];
+const npmDirectories = ['apps/core', 'apps/backoffice', 'tools/api-contracts'];
+export const lockPaths = ['apps/core/composer.lock', ...npmDirectories.map(directory => `${directory}/package-lock.json`)];
 
 // Inventories the locked graph, including optional platform variants and dormant
 // Aureus build tools. It does not confuse package-declared licenses with approval.
@@ -45,7 +46,7 @@ export function components() {
         distribution: packageInfo.dist?.url, directory: resolve(core, 'vendor', packageInfo.name) });
     }
   }
-  for (const directory of ['apps/core', 'apps/backoffice']) {
+  for (const directory of npmDirectories) {
     const npmLock = json(resolve(root, directory, 'package-lock.json'));
     const own = json(resolve(root, directory, 'package.json'));
     const top = new Set([...Object.keys(own.dependencies ?? {}), ...Object.keys(own.devDependencies ?? {})]);

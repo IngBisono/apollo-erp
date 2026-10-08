@@ -3,7 +3,7 @@
 const permissive = new Set(['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC']);
 const controlled = new Set(['LGPL-2.1-only', 'LGPL-2.1-or-later', 'LGPL-3.0-only', 'LGPL-3.0-or-later', 'MPL-2.0']);
 const aliases = { 'LGPL-2.1': 'LGPL-2.1-only', 'LGPL-3.0': 'LGPL-3.0-only' };
-const exceptionLicenses = new Set(['MIT-0', 'BlueOak-1.0.0', 'CC0-1.0', 'CC-BY-4.0', '0BSD']);
+const exceptionLicenses = new Set(['MIT-0', 'BlueOak-1.0.0', 'CC0-1.0', 'CC-BY-4.0', '0BSD', 'Python-2.0']);
 
 export function parseLicense(expression) {
   if (typeof expression !== 'string' || !expression.trim() || expression.length > 2048) {

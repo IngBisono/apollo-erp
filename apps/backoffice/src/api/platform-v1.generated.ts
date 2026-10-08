@@ -1,0 +1,997 @@
+/** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
+export interface paths {
+    readonly "/api/apollo/v1/session": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description Safe bootstrap/read; never returns a private identity or an MFA secret. Invalid authenticated sessions are cleared. Always obtain current csrf_token after failed login. */
+        readonly get: operations["getSession"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/login": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Not automatically retryable. Valid password precedes MFA validation. Never pass both a nonempty code and recovery_code. Rate limits are shared and ignore untrusted forwarded IPs. Required but unenrolled MFA returns 409 mfa_enrollment_required; missing/invalid MFA returns 422 mfa_required. Already authenticated returns 409. Success rotates the session; no remember-me. */
+        readonly post: operations["login"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/logout": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Idempotent logout, also abandons pending enrolment. On uncertain result bootstrap GET /session before retrying with its current CSRF token. */
+        readonly post: operations["logout"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/revoke-others": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Requires valid Apollo session and current password. Rehashing invalidates other session fingerprints; preserves current MFA proof. Not automatically retryable after an uncertain result. */
+        readonly post: operations["revokeOtherSessions"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/mfa/enroll": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Not automatically retryable: a new start replaces this session's encrypted pending challenge. Valid credentials and active operator membership required; account must not already have MFA. Challenge lasts 300 seconds and does not authenticate. */
+        readonly post: operations["startMfaEnrolment"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/mfa/confirm": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Consumes this session's challenge/TOTP, atomically stores canonical encrypted MFA and audit and authenticates. Eight recovery codes returned once: never automatically retry after unknown outcome; check session and follow recovery procedure if codes were not received. */
+        readonly post: operations["confirmMfaEnrolment"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/password/request": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Generic 202 regardless of email eligibility; encrypted delivery uses the canonical broker and queue. No token in response. Do not automatically resend after uncertainty; duplicate eligible mail is throttled. Does not remove MFA or recover lost-all-factor accounts. */
+        readonly post: operations["requestPasswordRecovery"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/password/reset": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description One-use token expires after 60 minutes. Atomic password/audit/token/queue update, then logout; no automatic login, no MFA/membership reset. Password: minimum 12 characters, at most 72 UTF-8 bytes, no NUL, exact confirmation. Token arrives in trusted mail URL fragment and must be cleared from browser URL. Never auto-retry after unknown result. */
+        readonly post: operations["resetPassword"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description Current operator memberships only; grants are not unioned. Safe to retry. */
+        readonly get: operations["getIdentity"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/context": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description Selects exactly one current context; never mixes capabilities. Foreign, revoked, malformed or absent selection fails closed. Safe to retry. */
+        readonly get: operations["getMembershipContext"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/areas/{area}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly area: "reservations" | "operations" | "sales" | "finance" | "administration";
+            };
+            readonly cookie?: never;
+        };
+        /** @description Authorized navigation projection, not a business record query or an implemented module. Safe to retry. */
+        readonly get: operations["getAuthorizedArea"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/memberships": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description Admin directory within authorized operator/branch, including revoked memberships but excluding deleted users. No other query filters accepted. Maximum 25 rows/page, no global count. Safe to retry; concurrent writes require refreshing page 1. */
+        readonly get: operations["listMemberships"];
+        readonly put?: never;
+        /** @description MFA-verified admin only, never own membership or foreign user. expected_revision must be 0. Exact same actor/operation_id/payload replay returns original result with no extra audit; changed intent conflicts. Keep UUID across retries; never generate a new one after unknown outcome. Delegation cannot exceed actor scope/expiry. */
+        readonly post: operations["createMembership"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/memberships/{membership}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /** @description Explicit desired-state command, not a sparse merge patch: all required input fields must be supplied. expected_revision 1..2147483646 prevents lost updates. Same operation_id and exact original actor/payload replay original result, even after later revisions. Changed intent/stale revision returns 409. Revocation retains history and never changes credentials; admin cannot revise own membership. */
+        readonly patch: operations["reviseMembership"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/memberships/{membership}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        /** @description Admin read-only audit. Both before/after scopes must be visible; moving a membership never reveals older broader history. Foreign and unknown IDs have identical 403. No mutation/rollback endpoint. Only page query accepted; 25/page, no global count. Safe to retry. */
+        readonly get: operations["getMembershipHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/users/invite": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description MFA-verified admin creates canonical user/Partner/membership/audit/token/encrypted mail atomically. Never accepts password, operator, global role or return URL. Exact actor/operation_id/payload replay returns original snapshot and sends no additional mail; conflicting email/intent returns 409. Reuse UUID after uncertainty. Recipient chooses password via canonical recovery, preserving required MFA. No account import or impersonation. */
+        readonly post: operations["inviteUser"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/security-events": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description Operator-wide audit.view only; branch-limited admins denied because credential events are account-wide. GET/HEAD only, no writes or new read events. Historical events survive current identity revocation/deletion. Only page query accepted; 25/page, no global count. Safe to retry; concurrent new events require refreshing page 1. */
+        readonly get: operations["listSecurityEvents"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        readonly Uuid: string;
+        readonly ScopeId: string;
+        /** Format: email */
+        readonly Email: string;
+        readonly LoginPassword: string;
+        /** @enum {string} */
+        readonly Profile: "administrator" | "reservations" | "operations" | "sales" | "finance";
+        /**
+         * @description Only reservations profile v1; adds collection, not refunds. Privileged package requires MFA.
+         * @enum {string|null}
+         */
+        readonly AdditionalPackage: "reservation-payments:v1" | null;
+        /**
+         * Format: date-time
+         * @description Offset required; request controller accepts whole seconds with explicit numeric offset, not local dates or Z shorthand.
+         */
+        readonly Instant: string;
+        /**
+         * Format: date-time
+         * @description History occurrence instant projected in UTC at whole-second journal precision, independent of the PostgreSQL session timezone.
+         */
+        readonly UtcInstant: string;
+        readonly SessionResponse: {
+            readonly data: {
+                readonly authenticated: boolean;
+                readonly csrf_token: string;
+            };
+        };
+        readonly Credentials: {
+            readonly email: components["schemas"]["Email"];
+            readonly password: components["schemas"]["LoginPassword"];
+        };
+        /** @description Only one nonempty MFA method may be supplied; null/empty follows Laravel normalization. */
+        readonly LoginInput: {
+            readonly email: components["schemas"]["Email"];
+            readonly password: components["schemas"]["LoginPassword"];
+            readonly code?: string | null;
+            readonly recovery_code?: string | null;
+        };
+        readonly EnrolmentResponse: {
+            readonly data: {
+                /** @constant */
+                readonly authenticated: false;
+                readonly csrf_token: string;
+                readonly secret: string;
+                /** @constant */
+                readonly expires_in: 300;
+            };
+        };
+        readonly EnrolmentConfirmation: {
+            readonly data: {
+                /** @constant */
+                readonly authenticated: true;
+                readonly csrf_token: string;
+                readonly recovery_codes: readonly string[];
+            };
+        };
+        readonly PasswordResetInput: {
+            readonly email: components["schemas"]["Email"];
+            readonly token: string;
+            /** @description Also at most 72 UTF-8 bytes; maxLength is not sufficient for multibyte text. Server validates bytes and exact confirmation. */
+            readonly password: string;
+            readonly password_confirmation: string;
+        };
+        readonly ApiError: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "bad_request" | "unauthenticated" | "access_denied" | "not_found" | "method_not_allowed" | "conflict" | "csrf_mismatch" | "validation_failed" | "too_many_attempts" | "server_error" | "service_unavailable" | "already_authenticated" | "origin_denied" | "invalid_credentials" | "mfa_required" | "mfa_enrollment_required" | "enrollment_invalid" | "invalid_code" | "membership_conflict" | "invalid_membership" | "identity_conflict" | "invalid_invitation" | "reset_invalid";
+                readonly message: string;
+            };
+        };
+        readonly Scope: {
+            readonly operator_id: components["schemas"]["ScopeId"];
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly assigned_user_id: number | null;
+        };
+        readonly MembershipContext: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly profile: components["schemas"]["Profile"];
+            readonly label: string;
+            /** @constant */
+            readonly package_version: 1;
+            readonly revision: number;
+            readonly additional_package: components["schemas"]["AdditionalPackage"];
+            readonly capabilities: readonly string[];
+            readonly scope: components["schemas"]["Scope"];
+        };
+        readonly MembershipSnapshot: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly operator_id: components["schemas"]["ScopeId"];
+            readonly profile: components["schemas"]["Profile"];
+            /** @constant */
+            readonly package_version: 1;
+            readonly additional_package: components["schemas"]["AdditionalPackage"];
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly active: boolean;
+            readonly starts_at: components["schemas"]["Instant"];
+            readonly ends_at: components["schemas"]["Instant"] | null;
+            readonly revision: number;
+        };
+        readonly MembershipResponse: {
+            readonly data: components["schemas"]["MembershipSnapshot"];
+        };
+        /** @description POST requires expected_revision=0; PATCH requires >=1. Null ends_at permitted, otherwise strictly after starts_at. Additional package only for reservations, never own or foreign membership. Nonblank trimmed reason required. */
+        readonly MembershipChangeInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly profile: components["schemas"]["Profile"];
+            /** @constant */
+            readonly package_version: 1;
+            readonly additional_package?: components["schemas"]["AdditionalPackage"];
+            readonly branch_id?: components["schemas"]["ScopeId"] | null;
+            readonly active: boolean;
+            readonly starts_at: components["schemas"]["Instant"];
+            readonly ends_at?: components["schemas"]["Instant"] | null;
+            readonly expected_revision: number;
+            readonly reason: string;
+        };
+        readonly UserInvitationInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @description Trimmed nonblank; domain maximum 255 UTF-8 bytes. */
+            readonly name: string;
+            readonly email: components["schemas"]["Email"];
+            readonly profile: components["schemas"]["Profile"];
+            readonly reason: string;
+            readonly branch_id?: components["schemas"]["ScopeId"] | null;
+            readonly ends_at?: components["schemas"]["Instant"] | null;
+            readonly additional_package?: components["schemas"]["AdditionalPackage"];
+        };
+        /** @description Snapshot fields plus canonical user projection; no credentials or upstream roles. Schema composition leaves additional properties to the outer boundary. */
+        readonly MembershipDirectoryRow: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly operator_id: components["schemas"]["ScopeId"];
+            readonly profile: components["schemas"]["Profile"];
+            /** @constant */
+            readonly package_version: 1;
+            readonly additional_package: components["schemas"]["AdditionalPackage"];
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly active: boolean;
+            readonly starts_at: components["schemas"]["Instant"];
+            readonly ends_at: components["schemas"]["Instant"] | null;
+            readonly revision: number;
+            readonly user: {
+                readonly name: string;
+                readonly email: components["schemas"]["Email"];
+                readonly active: boolean;
+            };
+        };
+        readonly MembershipHistoryEvent: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_membership_id: components["schemas"]["Uuid"];
+            readonly reason: string;
+            readonly before: components["schemas"]["MembershipSnapshot"] | null;
+            readonly after: components["schemas"]["MembershipSnapshot"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly SecurityEvent: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly event: string;
+            readonly occurred_at: components["schemas"]["Instant"];
+        };
+        readonly MembershipPage: {
+            readonly data: readonly components["schemas"]["MembershipDirectoryRow"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly MembershipHistoryPage: {
+            readonly data: readonly components["schemas"]["MembershipHistoryEvent"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly SecurityEventPage: {
+            readonly data: readonly components["schemas"]["SecurityEvent"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+    };
+    responses: {
+        /** @description Bootstrapped failures share error.code and safe Spanish error.message, without reflected input, raw framework errors, debug data or field values. 401 session; 403 origin/scope; 404 unknown resource; 405 unsupported method (Allow retained); 409 conflicts/enrolment; 419 CSRF; 422 input/credentials; 429 shared limits (Retry-After retained); 500/503 sanitized server/unavailable. HEAD remains bodyless. The disposable entrypoint's pre-bootstrap 413 is an empty transport response, not an application JSON failure. Bootstrap/process failures outside the kernel are not certified by this envelope. */
+        readonly Failure: {
+            headers: {
+                /** @description Seconds until another attempt when rate limited */
+                readonly "Retry-After"?: string;
+                readonly [name: string]: unknown;
+            };
+            content: {
+                readonly "application/json": components["schemas"]["ApiError"];
+            };
+        };
+    };
+    parameters: {
+        /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+        readonly Csrf: string;
+        /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+        readonly Membership: components["schemas"]["Uuid"];
+        readonly TargetMembership: components["schemas"]["Uuid"];
+        /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+        readonly Page: number;
+    };
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    readonly getSession: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Current session and CSRF token */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly login: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["LoginInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Authenticated session */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly logout: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Unauthenticated session with new CSRF token */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly revokeOtherSessions: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    readonly password: components["schemas"]["LoginPassword"];
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Current session preserved */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly startMfaEnrolment: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        readonly responses: {
+            /** @description Pending challenge; display secret only for enrolment */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["EnrolmentResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly confirmMfaEnrolment: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    readonly code: string;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Authenticated session and one-time recovery codes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["EnrolmentConfirmation"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly requestPasswordRecovery: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    readonly email: components["schemas"]["Email"];
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Request accepted without account disclosure */
+            readonly 202: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            /** @constant */
+                            readonly status: "reset_link_requested";
+                        };
+                    };
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly resetPassword: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PasswordResetInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Reset committed; sign in separately */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            /** @constant */
+                            readonly status: "password_reset";
+                            readonly csrf_token: string;
+                        };
+                    };
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getIdentity: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Private scoped identity projection */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly user_id: number;
+                            readonly operator_id: components["schemas"]["ScopeId"];
+                            readonly memberships: readonly components["schemas"]["MembershipContext"][];
+                        };
+                    };
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getMembershipContext: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Authorized context */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: components["schemas"]["MembershipContext"];
+                    };
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getAuthorizedArea: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly area: "reservations" | "operations" | "sales" | "finance" | "administration";
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Authorized area */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly area: string;
+                            readonly membership_id: components["schemas"]["Uuid"];
+                            readonly scope: components["schemas"]["Scope"];
+                        };
+                    };
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listMemberships: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Scoped directory page */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MembershipPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createMembership: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["MembershipChangeInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Committed or identically replayed membership */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MembershipResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseMembership: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["MembershipChangeInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Committed or identically replayed revision */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MembershipResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getMembershipHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Membership revisions newest first */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MembershipHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly inviteUser: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["UserInvitationInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Committed or identically replayed membership; no credentials */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MembershipResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listSecurityEvents: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Bounded private security journal */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SecurityEventPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+}

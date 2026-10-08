@@ -14,16 +14,20 @@ export function buildInventory(items, evidence, policy, root) {
     let selectedLicenses = [];
     const errors = [];
     const declaredLicense = item.declaredLicense ?? record?.packageLicense;
+    const resolutions = policy.metadataResolutions.filter(resolution => resolution.id === item.id &&
+      typeof resolution.integrity === 'string' && resolution.integrity.trim() &&
+      resolution.integrity === item.integrity && resolution.reason?.trim());
+    if (resolutions.length > 1) throw new Error(`Duplicate license resolution: ${item.id}`);
+    const effectiveLicense = resolutions[0]?.license ?? declaredLicense;
     const review = findReview(item.id, policy.reviews);
     try {
       if (!record || record.distribution !== item.distribution || record.integrity !== item.integrity ||
           record.declaredLicense !== item.declaredLicense) throw new Error('Missing/stale artifact evidence');
-      if (!item.declaredLicense && !policy.metadataResolutions.some(resolution => resolution.id === item.id &&
-          resolution.integrity === item.integrity && resolution.license === declaredLicense && resolution.reason?.trim())) {
+      if (!item.declaredLicense && !resolutions.some(resolution => resolution.license === declaredLicense)) {
         throw new Error('License metadata absent; artifact-based resolution requires review');
       }
       verifyNotices(root, record);
-      selectedLicenses = selectLicense({ ...item, declaredLicense }, policy.reviews, policy.exceptions);
+      selectedLicenses = selectLicense({ ...item, declaredLicense: effectiveLicense }, policy.reviews, policy.exceptions);
       if (selectedLicenses.some(license => /^(LGPL|MPL)/.test(license))) {
         if (record.sourceUrl !== review.sourceUrl || record.sourceSha256 !== review.sourceSha256 || !record.sourceNotices?.length) {
           throw new Error('Corresponding source/notice evidence missing or stale');
@@ -53,7 +57,7 @@ export function buildInventory(items, evidence, policy, root) {
     } catch (error) { errors.push(error.message); }
     if (errors.length) findings.push({ id: item.id, errors });
     const { directory, ...publicItem } = item;
-    return { ...publicItem, declaredLicense, selectedLicenses, decision: errors.length ? 'blocked' : 'permitted-for-local-development',
+    return { ...publicItem, declaredLicense, ...(effectiveLicense !== declaredLicense ? { effectiveLicense } : {}), selectedLicenses, decision: errors.length ? 'blocked' : 'permitted-for-local-development',
       notices: record?.notices ?? [], sourceNotices: record?.sourceNotices ?? [],
       correspondingSource: record?.sourceUrl ? { url: record.sourceUrl, sha256: record.sourceSha256 } : undefined,
       modification: review?.modification ?? (item.id.startsWith('fragment:') ? 'modified' : 'unmodified'),

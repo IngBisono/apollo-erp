@@ -11,9 +11,15 @@ import { checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
 const passwordOnly = process.argv[3] === 'password';
 const administrationOnly = process.argv[3] === 'administration';
+const contractMode = process.argv[3] === 'contracts';
+let responseContract;
+if (contractMode) {
+  const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
+  responseContract = createResponseContract(JSON.parse(readFileSync(resolve(root, 'docs/contracts/platform-v1.openapi.json'), 'utf8')), { validateRequests: true });
+}
 assertCheckout();
 for (const path of ['bootstrap/cache/config.php', 'bootstrap/cache/routes-v7.php']) assert.ok(!existsSync(resolve(core, path)));
 const name = `apollo-session-${randomUUID()}`;
@@ -141,16 +147,31 @@ try {
   // The HTTP server and separate worker must share the trusted origin too.
   Object.assign(env, { APP_URL: base, APOLLO_FRONTEND_ORIGIN: base });
   await start(base);
-  await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
-    if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
-      expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
-    }
-    if ((overrides.MAIL_MAILER === 'smtp' || overrides.MAIL_URL === '(null)') && expectedRecoveryUnavailable) {
-      assert.ok(observedRecoveryUnavailable, 'Unsafe mail configuration must actually fail');
-      expectedRecoveryUnavailable = false;
-    }
-    Object.assign(env, overrides); await stop(); await start(base);
-  }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly);
+  const originalFetch = globalThis.fetch;
+  let contractCoverage;
+  try {
+    if (responseContract) globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      assert.equal(new URL(request.url).origin, base, 'Contract exercise must stay on its disposable server');
+      const capturedRequest = request.clone();
+      const response = await originalFetch(request);
+      try { await responseContract.observe(request.url, request.method, response, capturedRequest); }
+      catch (error) { error.name = 'ContractConformanceError'; throw error; }
+      return response;
+    };
+    await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
+      if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
+        expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
+      }
+      if ((overrides.MAIL_MAILER === 'smtp' || overrides.MAIL_URL === '(null)') && expectedRecoveryUnavailable) {
+        assert.ok(observedRecoveryUnavailable, 'Unsafe mail configuration must actually fail');
+        expectedRecoveryUnavailable = false;
+      }
+      Object.assign(env, overrides); await stop(); await start(base);
+    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly);
+    if (responseContract) contractCoverage = responseContract.assertCoverage();
+  } finally { globalThis.fetch = originalFetch; }
+  if (contractCoverage) console.log(`Validated platform operations=${contractCoverage.operations}, responses=${contractCoverage.observations}`);
   await stop(); await start(base, '0');
   assert.equal((await fetch(`${base}/api/apollo/v1/session`)).status, 404);
   assert.equal(errors, '', 'Unexpected sanitized server diagnostics');
@@ -168,3 +189,5 @@ try {
   }
 }
 console.log(passwordOnly ? 'Apollo password recovery integration verified' : administrationOnly ? 'Apollo membership administration integration verified' : 'Apollo session authentication HTTP verified');
+if (responseContract) console.log('Apollo platform HTTP contract conformance verified');
+if (responseContract) console.log('Apollo platform accepted-request conformance verified');
