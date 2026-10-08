@@ -1,8 +1,10 @@
 # Diagnósticos seguros del framework — APOLLO-025
 
-Incremento en desarrollo; no completa observabilidad ni M1. Solo entorno local
-y pruebas con datos sintéticos. No activa producción, proveedores externos ni
-usuarios reales.
+Incremento integrado mediante [PR #87](https://github.com/IngBisono/apollo-erp/pull/87)
+el 2026-10-08, merge `bbfe868aa209fba7c5ddd398a8ab0c1da38275bd`, tras revisión
+independiente y los cuatro checks del head `3239b351f01efd26954dd7ac68e40aeb20adb8ad`.
+No completa observabilidad ni M1. Solo entorno local y pruebas con datos sintéticos.
+No activa producción, proveedores externos ni usuarios reales.
 
 ## Problema y decisión
 
