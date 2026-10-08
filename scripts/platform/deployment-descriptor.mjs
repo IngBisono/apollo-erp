@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, join, normalize, parse, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, parse, relative, sep } from 'node:path';
 import { pin, root as checkoutRoot } from '../core/runtime.mjs';
 
 const MAX_DESCRIPTOR_BYTES = 16 * 1024;
@@ -65,13 +65,29 @@ function absolutePath(value, code) {
   // Reject device/UNC paths and Windows alternate streams or normalized-away names.
   if (process.platform === 'win32' && (!/^[A-Za-z]:\\/.test(value) ||
     segments.some(segment => /[:<>"|?*]/.test(segment) || /[. ]$/.test(segment) ||
-      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(segment)))) fail(code);
+      /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(segment)))) fail(code);
   return value;
 }
 
 function runtimeRoot(value, code) {
   absolutePath(value, code);
-  if (overlap(checkoutRoot, value) || overlap(realpathSync(checkoutRoot), value)) fail(code);
+  // Preflight also accepts future paths. Resolve their nearest existing ancestor
+  // so an alias into the checkout cannot hide behind an absent final directory.
+  let ancestor = value;
+  const absent = [];
+  while (true) {
+    try { lstatSync(ancestor); break; }
+    catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+      absent.unshift(basename(ancestor));
+      const parent = dirname(ancestor);
+      if (samePath(parent, ancestor)) fail(code);
+      ancestor = parent;
+    }
+  }
+  const candidate = join(realpathSync(ancestor), ...absent);
+  const canonicalCheckout = realpathSync(checkoutRoot);
+  if ([value, candidate].some(path => overlap(checkoutRoot, path) || overlap(canonicalCheckout, path))) fail(code);
   return value;
 }
 

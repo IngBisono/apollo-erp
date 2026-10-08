@@ -30,6 +30,8 @@ Se rechazan objetos con prototipo personalizado/nulo, getters, símbolos, campos
 
 Los orígenes deben coincidir exactamente con `URL.origin`: no barra final, mayúsculas de host ni puerto por defecto explícito. El UUID valida representación, no su generación ni unicidad. El SHA valida formato, no disponibilidad o autenticidad de un release.
 
+La validación preliminar resuelve la raíz existente o el ancestro existente más cercano si la ruta aún no existe, antes de comprobar su separación del checkout. Así también rechaza un alias hacia el código aunque termine en un directorio futuro. Esto no sustituye la validación completa del layout existente.
+
 ## Layout existente y lectura acotada
 
 ```text
@@ -53,7 +55,9 @@ Los errores inmutables tienen nombre `DeploymentDescriptorError`, un código fin
 node --test tests/platform/deployment-descriptor.test.mjs
 ```
 
-Los tests crean exclusivamente fixtures temporales propias y verifican el objetivo absoluto exacto de `mkdtemp` antes de borrarlo recursivamente. Cubren controles positivos, campos y tipos inválidos, inmutabilidad, errores constantes, límites UTF-8/JSON/tamaño, rutas ausentes/no regulares, no creación/escritura de rutas, alias de padres/directorios/archivos y solapamiento de pares. Windows utiliza junctions sin privilegio; POSIX utiliza symlinks. Un fallo al crear los enlaces hace fallar el test. La suite POSIX no acredita por sí sola la comparación de mayúsculas de Windows y viceversa.
+Los tests escriben solamente fixtures temporales propias y verifican el objetivo absoluto exacto de `mkdtemp` antes de borrarlo recursivamente. Un enlace negativo propio apunta al checkout para comprobar que se rechaza; no modifica su destino y elimina ese enlace exacto sin eliminación recursiva antes del cleanup. Cubren controles positivos, campos y tipos inválidos, inmutabilidad, errores constantes, límites UTF-8/JSON/tamaño, rutas ausentes/no regulares, no creación/escritura de rutas, alias de padres/directorios/archivos y solapamiento de pares. Windows utiliza junctions sin privilegio y prueba nombres de dispositivo, incluidos los dígitos en superíndice; POSIX utiliza symlinks. Un fallo al crear los enlaces hace fallar el test. La suite POSIX no acredita por sí sola la comparación de mayúsculas de Windows y viceversa.
+
+CI ejecuta esta suite en Windows y Linux. El job protegido `planning-baseline` exige un resultado exitoso del job Windows mediante una comprobación explícita que se ejecuta aun si la dependencia falló o fue omitida; no se acepta un job requerido omitido como prueba de portabilidad. Se conservan los cuatro contextos de protección existentes.
 
 ## Requisitos M1 que siguen completos y pendientes
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs, { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, parse, resolve, sep } from 'node:path';
@@ -137,6 +137,39 @@ test('rejects relative, traversing, noncanonical, bounded and code-checkout-rela
     `${root}${sep}`, `${root}\0secret`, `${root}${sep}${'x'.repeat(1024)}`, parse(root).root,
     checkoutRoot, dirname(checkoutRoot), join(checkoutRoot, 'runtime')];
   for (const value of invalidRoots) fails(() => validateDeploymentDescriptor({ ...good, runtime_root: value }), 'descriptor_invalid');
+  if (process.platform === 'win32') {
+    const absentDrive = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(letter => `${letter}:\\`).find(path => !fs.existsSync(path));
+    assert.ok(absentDrive, 'Windows negative control requires an unmounted drive');
+    fails(() => validateDeploymentDescriptor({ ...good, runtime_root: join(absentDrive, 'future') }), 'descriptor_invalid');
+    for (const name of ['CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$',
+      'COM1', 'COM9', 'COM¹', 'COM²', 'COM³', 'LPT1', 'LPT9', 'LPT¹', 'LPT²', 'LPT³']) {
+      for (const spelling of [name, name.toLowerCase(), `${name}.txt`]) {
+        fails(() => validateDeploymentDescriptor({ ...good, runtime_root: join(root, spelling) }), 'descriptor_invalid');
+      }
+    }
+    assert.equal(validateDeploymentDescriptor({ ...good, runtime_root: join(root, 'COM10') }).runtime_root, join(root, 'COM10'));
+  }
+});
+
+test('rejects checkout aliases during preflight, including missing descendants, without touching checkout contents', t => {
+  const root = ownedDirectory(t);
+  const alias = join(root, 'checkout-alias');
+  directoryLink(checkoutRoot, alias);
+  try {
+    assert.ok(lstatSync(alias).isSymbolicLink());
+    assert.equal(realpathSync(alias), realpathSync(checkoutRoot));
+    for (const value of [alias, join(alias, 'absent-runtime'), join(alias, 'apps', 'absent', 'child')]) {
+      fails(() => validateDeploymentDescriptor(descriptor(value)), 'descriptor_invalid');
+    }
+    // This positive control distinguishes missing paths from checkout overlap.
+    const unrelated = join(root, 'unrelated', 'missing', 'child');
+    assert.equal(validateDeploymentDescriptor(descriptor(unrelated)).runtime_root, unrelated);
+  } finally {
+    // Remove only this owned link, never recursively remove its external target.
+    assert.equal(dirname(alias), root);
+    assert.ok(lstatSync(alias).isSymbolicLink());
+    unlinkSync(alias);
+  }
 });
 
 test('loads fixed frozen layouts, permits same operator separate environments and never reads/writes environment content', t => {
