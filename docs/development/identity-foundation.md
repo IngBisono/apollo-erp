@@ -47,7 +47,7 @@ Los endpoints están registrados por `IdentityServiceProvider`, bajo el middlewa
 | `GET /api/apollo/v1/identity/context` | perfil, capacidades y alcance de la membresía seleccionada |
 | `GET /api/apollo/v1/identity/areas/{area}` | acceso autorizado a reservaciones, operaciones, ventas, finanzas o administración |
 
-Las dos últimas requieren `X-Apollo-Membership`. Sin autenticación devuelve 401; sin membresía válida o capacidad devuelve 403; área desconocida devuelve 404. Las respuestas no se almacenan en caché. Las futuras mutaciones siguen sujetas a CSRF y a autorización por caso de uso. APOLLO-022 formalizará el contrato OpenAPI y los errores transversales; no se trata de su cierre anticipado.
+Las dos últimas requieren `X-Apollo-Membership`. Sin autenticación devuelve 401; sin membresía válida o capacidad devuelve 403; área desconocida devuelve 404. Las respuestas no se almacenan en caché. Las futuras mutaciones siguen sujetas a CSRF y a autorización por caso de uso. PR #83 integra el contrato OpenAPI inicial y los errores transversales; las futuras rutas deben ampliar ese mismo contrato, sin anticipar el cierre de APOLLO-022.
 
 El primer incremento no añadió login. El incremento posterior de [autenticación de sesión](session-authentication.md) agrega cookies/CSRF, login, cierre, revocación y validación MFA mediante HTTP real, con un router exclusivamente de pruebas. Las pruebas de matriz del kernel simulan una autenticación completada; la suite independiente de sesiones comprueba credenciales y MFA. Todavía no hay entrypoint público ni interfaz de acceso operativa.
 
@@ -74,7 +74,7 @@ Repite la suite HTTP con una caché realmente generada por el CLI Apollo y sin `
 La composición incluye la remediación de seguridad [ADR-0019](../decisions/0019-filament-mfa-security-remediation.md): Filament v5.8.3, sin cambiar el pin Aureus ni incorporar dependencias móviles. Esto elimina el aviso de gestión MFA upstream; no implementa por sí solo MFA en Apollo.
 
 1. Completar recuperación de cuenta e interfaz de configuración. Login, cierre, revocación, throttling y CSRF están integrados mediante PR #74; enrolamiento backend mediante PR #75 y [recuperación de contraseña](password-recovery.md) mediante PR #76. Estos incrementos no sustituyen los recorridos pendientes.
-2. Completar [administración de miembros](membership-administration.md): concesión/revisión/revocación, paquete adicional, suplencias y auditoría backend integrados mediante PR #77; [directorio e historial](membership-queries.md) mediante PR #79 y [motor de alta/bootstrap](user-onboarding.md) mediante PR #80. Invitación HTTP implementada y en verificación; interfaz, consulta de eventos de seguridad y soporte temporal aún no están terminados.
+2. Completar [administración de miembros](membership-administration.md): concesión/revisión/revocación, paquete adicional, suplencias y auditoría backend integrados mediante PR #77; [directorio e historial](membership-queries.md) mediante PR #79 y [motor de alta/bootstrap](user-onboarding.md) mediante PR #80. Invitación HTTP integrada mediante PR #81 y [consulta de eventos de seguridad](security-event-queries.md) mediante PR #82; interfaz y soporte temporal aún no están terminados.
 3. Interfaz de acceso/contexto/navegación conectada al API real y pruebas E2E, accesibilidad, red, consola y revisión visual.
 
 APOLLO-021 verificará además aislamiento entre despliegues/bases y backup/restore. Los límites de contexto probados aquí no sustituyen esa certificación.

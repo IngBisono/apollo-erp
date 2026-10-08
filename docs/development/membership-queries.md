@@ -36,4 +36,4 @@ node scripts/verify-session-auth.mjs integration
 node scripts/verify-identity.mjs quality
 ```
 
-No sustituyen la interfaz/E2E/accesibilidad pendiente ni formalizan todavía APOLLO-022. Tampoco son una consulta general de todos los eventos de seguridad: ese incremento, soporte temporal y recuperación de todos los factores siguen pendientes. El motor de alta/bootstrap está integrado mediante PR #80; [invitación HTTP](user-onboarding.md) está implementada en su siguiente incremento y en verificación. Los tests usan exclusivamente cuentas sintéticas y bases desechables.
+No sustituyen la interfaz/E2E/accesibilidad pendiente ni completan APOLLO-022. La [consulta general de eventos de seguridad](security-event-queries.md) está integrada mediante PR #82; soporte temporal y recuperación de todos los factores siguen pendientes. El motor de alta/bootstrap está integrado mediante PR #80 e [invitación HTTP](user-onboarding.md) mediante PR #81. PR #83 integra el contrato inicial y normaliza los instantes del historial a UTC sin modificar el journal. Los tests usan exclusivamente cuentas sintéticas y bases desechables.

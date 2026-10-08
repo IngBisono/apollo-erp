@@ -46,7 +46,10 @@ Locks independientes, auditoría y firmas npm; colección de avisos, inventario/
 sin hallazgos y pruebas negativas de excepciones y resolución por integridad.
 Generación reproducible de tipos y documentación, compilación con el frontend
 real, controles negativos de tipos y comparación con la base protegida. La
-documentación local no carga recursos externos ni ejecuta solicitudes. Quedan
-pendientes normalización, revisión e integración en CI antes de cerrar
-APOLLO-022. La conformidad de respuestas HTTP positivas/negativas de las 17
-operaciones actuales pasó localmente el 2026-10-07; no certifica rutas futuras.
+documentación local no carga recursos externos ni ejecuta solicitudes.
+La normalización, revisión y CI quedaron verificadas en el head
+`ede2c886ab051a5f3c9624b429535df7dbb2efeb`, integrado mediante PR #83 el
+2026-10-07 (America/Santo_Domingo). La conformidad HTTP positiva/negativa y
+de entradas aceptadas cubrió las 17 operaciones actuales, sin certificar rutas
+futuras, el cierre de APOLLO-022 ni el M1 completo. La excepción de argparse
+permanece limitada exactamente a la versión y uso tooling aprobados.

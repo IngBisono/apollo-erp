@@ -76,7 +76,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-020 — Identidad, roles y permisos
 
-- Incremento actual: directorio/historial integrados mediante PR #79; motor de alta canónica y bootstrap local integrado mediante PR #80 e invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). Consulta de eventos de seguridad implementada localmente y en verificación; UI, soporte temporal y recuperación de todos los factores requieren sus siguientes entregas. Las seis áreas de M1 conservan sus criterios completos.
+- Incremento actual: directorio/historial integrados mediante PR #79; motor de alta canónica y bootstrap local integrado mediante PR #80 e invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). Consulta de eventos de seguridad integrada mediante PR #82; UI, soporte temporal y recuperación de todos los factores requieren sus siguientes entregas. Las seis áreas de M1 conservan sus criterios completos.
 - Estado: en curso desde 2026-10-05. Matriz/membresías y proyecciones integradas; sesiones mediante PR #74, enrolamiento backend mediante PR #75, recuperación de contraseña mediante PR #76, administración backend mediante PR #77, directorio/historial mediante PR #79 y motor de alta/bootstrap mediante PR #80. Los tramos restantes se rastrean en issue #9; ver `docs/development/identity-foundation.md`, `docs/development/session-authentication.md`, `docs/development/password-recovery.md`, `docs/development/membership-administration.md`, `docs/development/membership-queries.md` y `docs/development/user-onboarding.md`.
 - Descripción: definir usuarios, roles, permisos por recurso/acción y segregación financiera.
 - Aceptación: matriz autorizada y pruebas negativas para operador, ventas, reservas, contabilidad y administración.
@@ -92,6 +92,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-022 — Contrato API v1
 
+- Incremento integrado: PR #83 incorpora el contrato inicial de las 17 operaciones actuales, cliente TypeScript, errores seguros, historial UTC, documentación navegable y CI de conformidad/compatibilidad. Issue #11 sigue abierto para reconciliar su aceptación final con las futuras rutas de soporte/recuperación de APOLLO-020; no cierra M1.
 - Descripción: definir OpenAPI, autenticación, errores, paginación, filtros, concurrencia e idempotencia.
 - Aceptación: clientes TypeScript generados y compatibilidad validada en CI.
 - Verificación: contract tests positivos/negativos y documentación navegable.
