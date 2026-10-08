@@ -11,14 +11,19 @@ M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub
 
 El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está integrada mediante PR #77 (`docs/development/membership-administration.md`); directorio e historial mediante PR #79 (`docs/development/membership-queries.md`). La verificación e integración de los incrementos siguientes se rastrean en issue #9.
 
-El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está integrada mediante PR #82, rastreada en issue #9. El contrato API inicial, cliente TypeScript, documentación navegable y comprobaciones de conformidad/compatibilidad están integrados mediante PR #83 (`docs/development/platform-api-contract.md`). La UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos y sus issues abiertos.
+El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está integrada mediante PR #82, rastreada en issue #9. El contrato API inicial, cliente TypeScript, documentación navegable y comprobaciones de conformidad/compatibilidad están integrados mediante PR #83 (`docs/development/platform-api-contract.md`). El resto de UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos y sus issues abiertos.
 
 PR #86 integra el primer incremento de UI de acceso, con sesiones, MFA y pruebas
 de navegador reales (`docs/development/session-access-ui.md`). Siguen pendientes
 las interfaces de contexto/navegación, alta, administración, enrolamiento y
-recuperación. APOLLO-025 inicia los adaptadores externos de diagnósticos seguros
-(`docs/development/safe-producer-diagnostics.md`), aún en revisión; no completa
+recuperación. PR #87 integra los adaptadores externos de diagnósticos seguros de
+APOLLO-025 (`docs/development/safe-producer-diagnostics.md`); no completa
 correlación, métricas, salud, alertas ni la aceptación global de M1.
+
+APOLLO-021/APOLLO-024 inicia el contrato read-only de descriptor y layout dedicado
+(`docs/development/deployment-descriptor.md`), todavía en desarrollo. La validación
+de rutas/configuración no sustituye el binding inmutable de base, credenciales y
+recursos aislados, backup/restore ni el lifecycle local preview/staging pendiente.
 
 ## 1. Resultado esperado
 

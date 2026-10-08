@@ -1,0 +1,182 @@
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, normalize, parse, relative, sep } from 'node:path';
+import { pin, root as checkoutRoot } from '../core/runtime.mjs';
+
+const MAX_DESCRIPTOR_BYTES = 16 * 1024;
+const FIELDS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'release_sha',
+  'core_revision', 'runtime_root', 'database_name', 'trusted_origin', 'cookie_name', 'key_reference'];
+const LAYOUT_FIELDS = ['descriptor', 'descriptorFile', 'environmentFile', 'storageRoot', 'cacheRoot'];
+const ERRORS = Object.freeze({
+  descriptor_invalid: 'Deployment descriptor is invalid.',
+  descriptor_unreadable: 'Deployment descriptor cannot be read safely.',
+  layout_invalid: 'Deployment runtime layout is invalid.',
+  layout_overlap: 'Deployment runtime layouts overlap.',
+});
+const safeErrors = new WeakSet();
+
+class DescriptorError extends Error {
+  constructor(code) {
+    super(ERRORS[code]);
+    this.name = 'DeploymentDescriptorError';
+    this.code = code;
+    this.stack = undefined;
+    safeErrors.add(this);
+    Object.freeze(this);
+  }
+}
+
+function fail(code) { throw new DescriptorError(code); }
+function safely(code, operation) {
+  try { return operation(); }
+  catch (error) {
+    if (safeErrors.has(error)) throw error;
+    fail(code);
+  }
+}
+
+function exactObject(input, fields, code) {
+  if (input === null || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype) fail(code);
+  const properties = Object.getOwnPropertyDescriptors(input);
+  const keys = Reflect.ownKeys(properties);
+  if (keys.length !== fields.length || keys.some(key => typeof key !== 'string' || !fields.includes(key))) fail(code);
+  for (const field of fields) {
+    if (!properties[field]?.enumerable || !Object.hasOwn(properties[field], 'value')) fail(code);
+  }
+  // Snapshot data properties once; caller-owned proxies must not swap validated values later.
+  return Object.fromEntries(fields.map(field => [field, properties[field].value]));
+}
+
+function samePath(first, second) {
+  return process.platform === 'win32' ? first.toLowerCase() === second.toLowerCase() : first === second;
+}
+function inside(parent, child) {
+  const from = process.platform === 'win32' ? parent.toLowerCase() : parent;
+  const to = process.platform === 'win32' ? child.toLowerCase() : child;
+  const difference = relative(from, to);
+  return difference === '' || (!isAbsolute(difference) && difference !== '..' && !difference.startsWith(`..${sep}`));
+}
+function overlap(first, second) { return inside(first, second) || inside(second, first); }
+
+function absolutePath(value, code) {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 1024 || /[\x00-\x1f\x7f]/.test(value) ||
+    !isAbsolute(value) || normalize(value) !== value || value === parse(value).root) fail(code);
+  const segments = value.slice(parse(value).root.length).split(sep);
+  if (segments.some(segment => segment === '.' || segment === '..' || segment === '')) fail(code);
+  // Reject device/UNC paths and Windows alternate streams or normalized-away names.
+  if (process.platform === 'win32' && (!/^[A-Za-z]:\\/.test(value) ||
+    segments.some(segment => /[:<>"|?*]/.test(segment) || /[. ]$/.test(segment) ||
+      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(segment)))) fail(code);
+  return value;
+}
+
+function runtimeRoot(value, code) {
+  absolutePath(value, code);
+  if (overlap(checkoutRoot, value) || overlap(realpathSync(checkoutRoot), value)) fail(code);
+  return value;
+}
+
+function canonicalOrigin(value) {
+  if (typeof value !== 'string' || value.length > 2048 || /[\x00-\x20\x7f]/.test(value)) return false;
+  const origin = new URL(value);
+  return origin.origin === value && origin.username === '' && origin.password === '' &&
+    origin.pathname === '/' && origin.search === '' && origin.hash === '' &&
+    (origin.protocol === 'https:' || (origin.protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)));
+}
+
+export function validateDeploymentDescriptor(input) {
+  return safely('descriptor_invalid', () => {
+    input = exactObject(input, FIELDS, 'descriptor_invalid');
+    if (FIELDS.filter(field => field !== 'schema_version').some(field =>
+      typeof input[field] !== 'string' || /[\x00-\x1f\x7f]/.test(input[field]))) fail('descriptor_invalid');
+    if (input.schema_version !== 1 || typeof input.operator_id !== 'string' ||
+      !/^[a-z0-9][a-z0-9-]{2,63}$/.test(input.operator_id) || typeof input.installation_id !== 'string' ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.installation_id) ||
+      !['local', 'preview', 'staging'].includes(input.environment) || typeof input.release_sha !== 'string' ||
+      !/^[a-f0-9]{40}$/.test(input.release_sha) || input.core_revision !== pin ||
+      typeof input.database_name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_$]{0,62}$/.test(input.database_name) ||
+      !canonicalOrigin(input.trusted_origin) || typeof input.cookie_name !== 'string' ||
+      !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,64}$/.test(input.cookie_name) ||
+      typeof input.key_reference !== 'string' || !/^keyref:[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$/.test(input.key_reference) ||
+      input.key_reference.slice(7).split('/').some(part => part === '' || part === '.' || part === '..')) fail('descriptor_invalid');
+    runtimeRoot(input.runtime_root, 'descriptor_invalid');
+    return Object.freeze(Object.fromEntries(FIELDS.map(field => [field, input[field]])));
+  });
+}
+
+function regularPath(path, kind) {
+  absolutePath(path, 'layout_invalid');
+  const pathRoot = parse(path).root;
+  let current = pathRoot;
+  const segments = path.slice(pathRoot.length).split(sep);
+  if (lstatSync(pathRoot).isSymbolicLink()) fail('layout_invalid');
+  for (const [index, segment] of segments.entries()) {
+    current = join(current, segment);
+    const info = lstatSync(current);
+    const expectedDirectory = index < segments.length - 1 || kind === 'directory';
+    if (info.isSymbolicLink() || (expectedDirectory ? !info.isDirectory() : !info.isFile())) fail('layout_invalid');
+    if (!samePath(realpathSync(current), current)) fail('layout_invalid');
+  }
+}
+
+function expectedLayout(descriptor, descriptorFile) {
+  return { descriptor, descriptorFile, environmentFile: join(descriptor.runtime_root, 'environment', '.env.apollo'),
+    storageRoot: join(descriptor.runtime_root, 'storage'), cacheRoot: join(descriptor.runtime_root, 'cache') };
+}
+
+function verifyLayout(layout) {
+  layout = exactObject(layout, LAYOUT_FIELDS, 'layout_invalid');
+  const descriptor = validateDeploymentDescriptor(layout.descriptor);
+  const expected = expectedLayout(descriptor, join(descriptor.runtime_root, 'deployment.json'));
+  for (const field of LAYOUT_FIELDS.filter(field => field !== 'descriptor')) {
+    if (typeof layout[field] !== 'string' || !samePath(layout[field], expected[field])) fail('layout_invalid');
+  }
+  regularPath(descriptor.runtime_root, 'directory');
+  regularPath(layout.descriptorFile, 'file');
+  regularPath(layout.environmentFile, 'file');
+  regularPath(layout.storageRoot, 'directory');
+  regularPath(layout.cacheRoot, 'directory');
+  return descriptor.runtime_root;
+}
+
+function readDescriptor(file) {
+  let handle;
+  return safely('descriptor_unreadable', () => {
+    try {
+      handle = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const info = fstatSync(handle);
+      if (!info.isFile() || info.size > MAX_DESCRIPTOR_BYTES) fail('descriptor_unreadable');
+      const bytes = Buffer.alloc(MAX_DESCRIPTOR_BYTES + 1);
+      let length = 0;
+      while (length < bytes.length) {
+        const count = readSync(handle, bytes, length, bytes.length - length, null);
+        if (count === 0) break;
+        length += count;
+      }
+      if (length > MAX_DESCRIPTOR_BYTES) fail('descriptor_unreadable');
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)));
+    } finally { if (handle !== undefined) closeSync(handle); }
+  });
+}
+
+export function loadDeploymentDescriptor(absoluteFile) {
+  return safely('layout_invalid', () => {
+    absolutePath(absoluteFile, 'layout_invalid');
+    runtimeRoot(dirname(absoluteFile), 'layout_invalid');
+    if (!samePath(absoluteFile, join(dirname(absoluteFile), 'deployment.json'))) fail('layout_invalid');
+    regularPath(absoluteFile, 'file');
+    const descriptor = validateDeploymentDescriptor(readDescriptor(absoluteFile));
+    if (!samePath(descriptor.runtime_root, dirname(absoluteFile))) fail('layout_invalid');
+    const layout = expectedLayout(descriptor, absoluteFile);
+    verifyLayout(layout);
+    return Object.freeze(layout);
+  });
+}
+
+export function assertDisjointRuntimeLayouts(firstLayout, secondLayout) {
+  return safely('layout_invalid', () => {
+    const first = verifyLayout(firstLayout);
+    const second = verifyLayout(secondLayout);
+    if (overlap(first, second)) fail('layout_overlap');
+  });
+}
