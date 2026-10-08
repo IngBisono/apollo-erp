@@ -89,19 +89,20 @@ async function start(base, enabled = '1') {
       if (line.startsWith('{')) {
         try {
           const record = JSON.parse(line);
-          const exception = record.context?.exception;
-          if (expectedAuditFailure && exception?.class === 'Illuminate\\Database\\QueryException') {
-            observedAuditFailure = true;
+          if (record.schema_version === 1 && record.event === 'exception.reported') {
+            if (expectedAuditFailure && record.failure_category === 'database') {
+              observedAuditFailure = true;
+              continue;
+            }
+            if (expectedRecoveryUnavailable && record.failure_category === 'runtime') {
+              observedRecoveryUnavailable = true;
+              continue;
+            }
+            errors += 'Apollo unexpected producer failure\n';
             continue;
           }
-          if (expectedRecoveryUnavailable && (exception?.class ?? record.context?.type) === 'RuntimeException' &&
-            /PasswordRecovery\.php(?::[0-9]+)?$/.test(exception?.file ?? record.context?.location ?? '')) {
-            observedRecoveryUnavailable = true;
-            continue;
-          }
-          // Preserve root-cause class/location, never messages, SQL, arguments or codes.
-          errors += JSON.stringify({ event: record.message === 'apollo.session.failure' ? record.message : 'framework.failure',
-            type: exception?.class ?? record.context?.type, location: exception?.file ?? record.context?.location }) + '\n';
+          // A legacy diagnostic must not certify a producer guard regression.
+          errors += 'Apollo unsupported producer diagnostic\n';
         } catch { errors += 'Unreadable structured diagnostic\n'; }
       } else if (/Fatal error|PHP Warning|bootstrap failed/.test(line)) {
         errors += 'PHP process diagnostic failure\n';

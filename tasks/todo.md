@@ -114,6 +114,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-025 — Observabilidad base
 
+- Incremento en desarrollo: adaptadores externos de reporte/consola, almacenamiento de errores de jobs y salida de worker, con pruebas de fugas sintéticas. `docs/development/safe-producer-diagnostics.md` conserva los límites; correlación API/cola, métricas RED, salud, runbooks y alerta real siguen pendientes. No completa APOLLO-025 ni M1.
 - Descripción: logs estructurados, correlación, métricas RED, health checks y runbooks iniciales.
 - Aceptación: un error atravesando API/cola puede rastrearse sin exponer PII.
 - Verificación: incidente simulado y alerta accionable.

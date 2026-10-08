@@ -13,6 +13,13 @@ El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/c
 
 El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está integrada mediante PR #82, rastreada en issue #9. El contrato API inicial, cliente TypeScript, documentación navegable y comprobaciones de conformidad/compatibilidad están integrados mediante PR #83 (`docs/development/platform-api-contract.md`). La UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos y sus issues abiertos.
 
+PR #86 integra el primer incremento de UI de acceso, con sesiones, MFA y pruebas
+de navegador reales (`docs/development/session-access-ui.md`). Siguen pendientes
+las interfaces de contexto/navegación, alta, administración, enrolamiento y
+recuperación. APOLLO-025 inicia los adaptadores externos de diagnósticos seguros
+(`docs/development/safe-producer-diagnostics.md`), aún en revisión; no completa
+correlación, métricas, salud, alertas ni la aceptación global de M1.
+
 ## 1. Resultado esperado
 
 Apollo será un ERP turístico modular, inicialmente desplegado para Alcega Travel y preparado para convertirse en un producto configurable para otros tour operadores dominicanos. Debe cubrir:
