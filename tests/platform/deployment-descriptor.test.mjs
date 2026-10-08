@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs, { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -170,6 +171,38 @@ test('rejects checkout aliases during preflight, including missing descendants, 
     assert.ok(lstatSync(alias).isSymbolicLink());
     unlinkSync(alias);
   }
+});
+
+test('handles the Windows unsupported Unicode scalar in a child without process abort or diagnostic disclosure', t => {
+  const good = descriptor(join(ownedDirectory(t), 'future'));
+  // Construct the scalar inside the child; a literal in argv could trigger the
+  // same native conversion defect before our validator gets a chance to run.
+  const script = `
+    import assert from 'node:assert/strict';
+    import { join } from 'node:path';
+    import { validateDeploymentDescriptor, loadDeploymentDescriptor } from ${JSON.stringify(new URL('../../scripts/platform/deployment-descriptor.mjs', import.meta.url).href)};
+    const good = ${JSON.stringify(good)};
+    assert.deepEqual(validateDeploymentDescriptor(good), good);
+    const root = good.runtime_root + String.fromCodePoint(0x10ffff);
+    const invalid = { ...good, runtime_root: root };
+    if (process.platform === 'win32') {
+      assert.throws(() => validateDeploymentDescriptor(invalid), error =>
+        error.code === 'descriptor_invalid' && error.message === 'Deployment descriptor is invalid.' && error.stack === undefined && error.cause === undefined);
+    } else {
+      assert.equal(validateDeploymentDescriptor(invalid).runtime_root, root);
+    }
+    assert.throws(() => loadDeploymentDescriptor(join(root, 'deployment.json')), error =>
+      error.code === 'layout_invalid' && error.message === 'Deployment runtime layout is invalid.' && error.stack === undefined && error.cause === undefined);
+    console.log('Unicode path child verified');
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8', timeout: 10_000, maxBuffer: 64 * 1024, windowsHide: true,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.signal, null);
+  assert.equal(result.status, 0, 'Child must reject safely, not abort or time out');
+  assert.equal(result.stdout.trim(), 'Unicode path child verified');
+  assert.equal(result.stderr, '');
 });
 
 test('loads fixed frozen layouts, permits same operator separate environments and never reads/writes environment content', t => {

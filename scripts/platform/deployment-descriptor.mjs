@@ -63,7 +63,9 @@ function absolutePath(value, code) {
   const segments = value.slice(parse(value).root.length).split(sep);
   if (segments.some(segment => segment === '.' || segment === '..' || segment === '')) fail(code);
   // Reject device/UNC paths and Windows alternate streams or normalized-away names.
-  if (process.platform === 'win32' && (!/^[A-Za-z]:\\/.test(value) ||
+  // The pinned Windows libuv cannot safely convert U+10FFFF (nodejs/node#65060).
+  // Reject it before lstat/realpath/open; this failure cannot be caught afterward.
+  if (process.platform === 'win32' && (value.includes('\u{10ffff}') || !/^[A-Za-z]:\\/.test(value) ||
     segments.some(segment => /[:<>"|?*]/.test(segment) || /[. ]$/.test(segment) ||
       /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(segment)))) fail(code);
   return value;
