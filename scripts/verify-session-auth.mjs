@@ -11,10 +11,11 @@ import { checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
 const passwordOnly = process.argv[3] === 'password';
 const administrationOnly = process.argv[3] === 'administration';
 const contractMode = process.argv[3] === 'contracts';
+const browserMode = process.argv[3] === 'ui';
 let responseContract;
 if (contractMode) {
   const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
@@ -77,7 +78,7 @@ async function port() {
 }
 async function start(base, enabled = '1') {
   server = spawn(php, ['-d', 'display_errors=0', '-S', new URL(base).host, resolve(root, 'apps/apollo/session-test-router.php')], {
-    cwd: root, env: { ...env, APP_URL: base, APOLLO_FRONTEND_ORIGIN: base, APOLLO_AUTH_TEST_ENABLED: enabled },
+    cwd: root, env: { ...env, APP_URL: base, APOLLO_AUTH_TEST_ENABLED: enabled },
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
   server.stdout.on('data', () => {});
@@ -144,8 +145,9 @@ try {
   assert.throws(() => fixture('oracle-fail'), 'Failed PHP assertions must not certify an empty result');
   const users = JSON.parse(fixture('seed'));
   const base = `http://127.0.0.1:${await port()}`;
+  const frontend = browserMode ? `http://127.0.0.1:${await port()}` : base;
   // The HTTP server and separate worker must share the trusted origin too.
-  Object.assign(env, { APP_URL: base, APOLLO_FRONTEND_ORIGIN: base });
+  Object.assign(env, { APP_URL: base, APOLLO_FRONTEND_ORIGIN: frontend });
   await start(base);
   const originalFetch = globalThis.fetch;
   let contractCoverage;
@@ -159,7 +161,10 @@ try {
       catch (error) { error.name = 'ContractConformanceError'; throw error; }
       return response;
     };
-    await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
+    if (browserMode) {
+      const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
+      await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture });
+    } else await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
       if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
         expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
       }
@@ -188,6 +193,6 @@ try {
     }
   }
 }
-console.log(passwordOnly ? 'Apollo password recovery integration verified' : administrationOnly ? 'Apollo membership administration integration verified' : 'Apollo session authentication HTTP verified');
+console.log(browserMode ? 'Apollo session browser integration verified' : passwordOnly ? 'Apollo password recovery integration verified' : administrationOnly ? 'Apollo membership administration integration verified' : 'Apollo session authentication HTTP verified');
 if (responseContract) console.log('Apollo platform HTTP contract conformance verified');
 if (responseContract) console.log('Apollo platform accepted-request conformance verified');
