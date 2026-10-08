@@ -22,7 +22,7 @@ correlación, métricas, salud, alertas ni la aceptación global de M1.
 
 PR #88 integra el contrato read-only de descriptor y layout dedicado de
 APOLLO-021/APOLLO-024 (`docs/development/deployment-descriptor.md`). El consumidor
-CLI de configuración y caché por instalación se desarrolla en
+CLI implementa configuración y caché por instalación; sus controles y límites están en
 `docs/development/dedicated-runtime-bootstrap.md`. Ninguno sustituye el binding
 inmutable de base, credenciales y recursos aislados, backup/restore ni el
 lifecycle local preview/staging pendiente. Los seis issues de M1 siguen abiertos.

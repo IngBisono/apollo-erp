@@ -14,8 +14,8 @@ PR #87 integra los adaptadores de diagnósticos seguros de APOLLO-025, con revis
 y los cuatro checks verificados. No certifica correlación, métricas, salud ni alertas.
 
 PR #88 integra el contrato read-only de descriptor/layout dedicado como primer
-incremento de APOLLO-021/APOLLO-024. Su consumidor CLI de arranque, configuración
-y caché por instalación está en desarrollo. No activa instalaciones ni demuestra
+incremento de APOLLO-021/APOLLO-024. Su consumidor CLI conecta el arranque,
+configuración y caché por instalación con ese contrato. No activa instalaciones ni demuestra
 por sí solo aislamiento físico, vinculación con la base, backup/restore o despliegue.
 
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
