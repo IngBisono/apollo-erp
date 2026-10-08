@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Platform\Runtime;
+
+use Dotenv\Dotenv;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\LoadConfiguration;
+use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
+use Illuminate\Support\Env;
+use RuntimeException;
+use Throwable;
+
+final class RuntimeBootstrap
+{
+    private const FIELDS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'release_sha',
+        'core_revision', 'runtime_root', 'database_name', 'trusted_origin', 'cookie_name', 'key_reference'];
+
+    private const ENV_FIELDS = ['APP_KEY', 'DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SSLMODE'];
+
+    /** @var array<string, string>|null */
+    private ?array $credentials = null;
+
+    /** @param array<string, mixed> $descriptor */
+    private function __construct(private readonly array $descriptor) {}
+
+    public static function attach(Application $app, string $json): void
+    {
+        try {
+            if (strlen($json) > 16384) {
+                self::fail();
+            }
+            $descriptor = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+            if (! is_array($descriptor)) {
+                self::fail();
+            }
+            $keys = array_keys($descriptor);
+            $expected = self::FIELDS;
+            sort($keys);
+            sort($expected);
+            if ($keys !== $expected || $descriptor['schema_version'] !== 1) {
+                self::fail();
+            }
+            foreach (self::FIELDS as $field) {
+                if ($field !== 'schema_version' && (! is_string($descriptor[$field]) ||
+                    strlen($descriptor[$field]) < 1 || strlen($descriptor[$field]) > 4096 ||
+                    preg_match('/[\x00-\x1f\x7f]/', $descriptor[$field]))) {
+                    self::fail();
+                }
+            }
+            if (! in_array($descriptor['environment'], ['local', 'preview', 'staging'], true)) {
+                self::fail();
+            }
+            ksort($descriptor);
+            $context = new self($descriptor);
+            $context->configurePaths($app);
+            $app->instance(self::class, $context);
+            // Never let --env or .env.apollo.<environment> select another file.
+            // The dedicated loader also validates the private file on cached boots.
+            $app->singleton(LoadEnvironmentVariables::class, RuntimeEnvironmentLoader::class);
+            $app->afterBootstrapping(LoadConfiguration::class, fn (Application $application) => $context->guardConfiguration($application));
+        } catch (Throwable) {
+            self::fail();
+        }
+    }
+
+    private function configurePaths(Application $app): void
+    {
+        $root = $this->descriptor['runtime_root'];
+        $this->directory($root);
+        $checkout = dirname(__DIR__, 5);
+        $canonical = self::path($root);
+        $code = self::path($checkout);
+        if ($canonical === $code || str_starts_with($canonical, $code.DIRECTORY_SEPARATOR) ||
+            str_starts_with($code, $canonical.DIRECTORY_SEPARATOR)) {
+            self::fail();
+        }
+        foreach (['environment', 'cache', 'storage', 'storage/app/private', 'storage/app/public',
+            'storage/framework/cache/data', 'storage/framework/sessions', 'storage/framework/views', 'storage/logs'] as $part) {
+            $this->directory($this->file($part));
+        }
+        foreach (['config.php', 'packages.php', 'services.php', 'routes-v7.php', 'events.php'] as $name) {
+            $file = $this->file('cache/'.$name);
+            if (file_exists($file) || is_link($file)) {
+                $this->regularFile($file);
+            }
+        }
+        $this->regularFile($this->file('environment/.env.apollo'));
+        $app->useEnvironmentPath($this->file('environment'))->loadEnvironmentFrom('.env.apollo');
+        $app->useStoragePath($this->file('storage'));
+        if (PHP_OS_FAMILY === 'Windows') {
+            // Laravel otherwise treats a drive-root cache path as relative.
+            $app->addAbsoluteCachePathPrefix(substr($root, 0, 3));
+        }
+        foreach (['getCachedConfigPath' => 'config.php', 'getCachedPackagesPath' => 'packages.php',
+            'getCachedServicesPath'     => 'services.php', 'getCachedRoutesPath' => 'routes-v7.php',
+            'getCachedEventsPath'       => 'events.php'] as $method => $name) {
+            if (self::path($app->$method()) !== self::path($this->file('cache/'.$name))) {
+                self::fail();
+            }
+        }
+    }
+
+    public function loadEnvironment(): void
+    {
+        try {
+            $file = $this->file('environment/.env.apollo');
+            $this->regularFile($file);
+            $contents = @file_get_contents($file, false, null, 0, 65537);
+            if (! is_string($contents) || strlen($contents) > 65536) {
+                self::fail();
+            }
+            $values = Dotenv::parse($contents);
+            if (array_diff(array_keys($values), self::ENV_FIELDS) !== []) {
+                self::fail();
+            }
+            foreach (['APP_KEY', 'DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD'] as $key) {
+                if (! isset($values[$key]) || $values[$key] === '') {
+                    self::fail();
+                }
+            }
+            $key = str_starts_with($values['APP_KEY'], 'base64:') ? base64_decode(substr($values['APP_KEY'], 7), true) : false;
+            if (! is_string($key) || strlen($key) !== 32 || ! ctype_digit($values['DB_PORT']) ||
+                (int) $values['DB_PORT'] < 1 || (int) $values['DB_PORT'] > 65535) {
+                self::fail();
+            }
+            $values['DB_SSLMODE'] ??= 'prefer';
+            if (! in_array($values['DB_SSLMODE'], ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
+                self::fail();
+            }
+            foreach ($values as $name => $value) {
+                $repository = Env::getRepository();
+                if (! $repository->set($name, $value) && $repository->get($name) !== $value) {
+                    // A second operator must not reuse the same PHP process/environment.
+                    self::fail();
+                }
+            }
+            $this->credentials = $values;
+        } catch (Throwable) {
+            self::fail();
+        }
+    }
+
+    private function guardConfiguration(Application $app): void
+    {
+        $config = $app['config'];
+        if ($this->credentials === null || ($app->make('config_loaded_from_cache') &&
+            $config->get('apollo_runtime') !== $this->descriptor)) {
+            self::fail();
+        }
+        if (! $app->make('config_loaded_from_cache')) {
+            // Upstream hardcodes "prefer". Adapt the explicit private profile
+            // before providers open a connection; cached values must still match.
+            $config->set('database.connections.pgsql.sslmode', $this->credentials['DB_SSLMODE']);
+        }
+        $expected = [
+            'app.env'                             => $this->descriptor['environment'], 'app.debug' => false,
+            'app.url'                             => $this->descriptor['trusted_origin'], 'app.key' => $this->credentials['APP_KEY'],
+            'app.cipher'                          => 'AES-256-CBC', 'app.previous_keys' => [], 'database.default' => 'pgsql',
+            'database.connections.pgsql.driver'   => 'pgsql',
+            'database.connections.pgsql.database' => $this->descriptor['database_name'],
+            'database.connections.pgsql.host'     => $this->credentials['DB_HOST'],
+            'database.connections.pgsql.port'     => $this->credentials['DB_PORT'],
+            'database.connections.pgsql.username' => $this->credentials['DB_USERNAME'],
+            'database.connections.pgsql.password' => $this->credentials['DB_PASSWORD'],
+            'database.connections.pgsql.sslmode'  => $this->credentials['DB_SSLMODE'],
+            'session.driver'                      => 'database', 'session.cookie' => $this->descriptor['cookie_name'],
+            'session.http_only'                   => true, 'session.same_site' => 'lax',
+            'session.secure'                      => str_starts_with($this->descriptor['trusted_origin'], 'https:'),
+            'cache.default'                       => 'file', 'queue.default' => 'database',
+        ];
+        foreach ($expected as $name => $value) {
+            if ($config->get($name) !== $value) {
+                self::fail();
+            }
+        }
+        foreach (['database.connections.pgsql.url', 'session.domain'] as $name) {
+            if (! in_array($config->get($name), [null, ''], true)) {
+                self::fail();
+            }
+        }
+        foreach (['session.connection', 'queue.connections.database.connection'] as $name) {
+            if (! in_array($config->get($name), [null, 'pgsql'], true)) {
+                self::fail();
+            }
+        }
+        foreach (['cache.stores.file.path' => 'storage/framework/cache/data',
+            'cache.stores.file.lock_path'  => 'storage/framework/cache/data',
+            'session.files'                => 'storage/framework/sessions', 'view.compiled' => 'storage/framework/views',
+            'filesystems.disks.local.root' => 'storage/app/private', 'filesystems.disks.public.root' => 'storage/app/public'] as $name => $part) {
+            if (self::path((string) $config->get($name)) !== self::path($this->file($part))) {
+                self::fail();
+            }
+        }
+        $config->set('apollo_runtime', $this->descriptor);
+        $config->set('apollo.operator_id', $this->descriptor['operator_id']);
+        $config->set('apollo.frontend_origin', $this->descriptor['trusted_origin']);
+        $config->set('filesystems.links', []);
+    }
+
+    private function file(string $part): string
+    {
+        return $this->descriptor['runtime_root'].DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $part);
+    }
+
+    private function directory(string $path): void
+    {
+        if (! is_dir($path) || is_link($path) || self::path((string) realpath($path)) !== self::path($path)) {
+            self::fail();
+        }
+    }
+
+    private function regularFile(string $path): void
+    {
+        $info = @lstat($path);
+        if (! is_array($info) || ! is_file($path) || is_link($path) || $info['nlink'] !== 1 ||
+            self::path((string) realpath($path)) !== self::path($path)) {
+            self::fail();
+        }
+    }
+
+    private static function path(string $path): string
+    {
+        $path = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path);
+
+        return PHP_OS_FAMILY === 'Windows' ? mb_strtolower($path, 'UTF-8') : $path;
+    }
+
+    private static function fail(): never
+    {
+        throw new RuntimeException('Deployment bootstrap unavailable.');
+    }
+}

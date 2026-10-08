@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Cache;
+
+if (PHP_SAPI !== 'cli' || getenv('APOLLO_RUNTIME_TEST_ENABLED') !== '1' ||
+    ! in_array($argv[1] ?? '', ['inspect', 'write-cache', 'read-cache', 'tamper-key', 'tamper-path',
+        'tamper-key-history', 'tamper-driver', 'tamper-sslmode'], true)) {
+    exit(1);
+}
+
+try {
+    $app = require dirname(__DIR__, 2).'/apps/apollo/bootstrap.php';
+    $app->make(Kernel::class)->bootstrap();
+    $command = $argv[1];
+    if ($command === 'write-cache') {
+        Cache::put('runtime-isolation-control', config('apollo.operator_id'), 600);
+    }
+    if (str_starts_with($command, 'tamper-')) {
+        $config = config()->all();
+        if ($command === 'tamper-key') {
+            $config['app']['key'] = 'base64:'.base64_encode(str_repeat('z', 32));
+        } elseif ($command === 'tamper-path') {
+            $config['cache']['stores']['file']['path'] = dirname($app->storagePath());
+        } elseif ($command === 'tamper-key-history') {
+            $config['app']['previous_keys'] = ['base64:'.base64_encode(str_repeat('z', 32))];
+        } elseif ($command === 'tamper-driver') {
+            $config['database']['connections']['pgsql']['driver'] = 'mysql';
+        } else {
+            $config['database']['connections']['pgsql']['sslmode'] = 'require';
+        }
+        file_put_contents($app->getCachedConfigPath(), '<?php return '.var_export($config, true).';');
+        echo "Synthetic cache changed.\n";
+        exit(0);
+    }
+    echo json_encode([
+        'operator'       => config('apollo.operator_id'), 'database' => config('database.connections.pgsql.database'),
+        'environment'    => $app->environment(), 'environment_file' => $app->environmentFilePath(),
+        'storage'        => $app->storagePath(), 'config_cache' => $app->getCachedConfigPath(),
+        'packages_cache' => $app->getCachedPackagesPath(), 'services_cache' => $app->getCachedServicesPath(),
+        'routes_cache'   => $app->getCachedRoutesPath(), 'events_cache' => $app->getCachedEventsPath(),
+        'file_cache'     => config('cache.stores.file.path'), 'compiled_views' => config('view.compiled'),
+        'private_files'  => config('filesystems.disks.local.root'), 'cookie' => config('session.cookie'),
+        'cached'         => $app->make('config_loaded_from_cache'), 'key_fingerprint' => hash('sha256', config('app.key')),
+        'sslmode'        => config('database.connections.pgsql.sslmode'),
+        'cache_value'    => $command === 'read-cache' ? Cache::get('runtime-isolation-control') : null,
+    ], JSON_THROW_ON_ERROR);
+} catch (Throwable) {
+    fwrite(STDERR, "Synthetic runtime probe unavailable.\n");
+    exit(1);
+}

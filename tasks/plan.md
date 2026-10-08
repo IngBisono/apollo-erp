@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-07
+Última actualización: 2026-10-08
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. `main` está protegida por el ruleset activo 24605906: PR, conversaciones resueltas y cuatro checks de Actions estrictos, sin bypass, borrado ni force-push. Evidencia de M0 en `docs/project/m0-verification-2026-10-06.md`.
@@ -20,10 +20,12 @@ recuperación. PR #87 integra los adaptadores externos de diagnósticos seguros 
 APOLLO-025 (`docs/development/safe-producer-diagnostics.md`); no completa
 correlación, métricas, salud, alertas ni la aceptación global de M1.
 
-APOLLO-021/APOLLO-024 inicia el contrato read-only de descriptor y layout dedicado
-(`docs/development/deployment-descriptor.md`), todavía en desarrollo. La validación
-de rutas/configuración no sustituye el binding inmutable de base, credenciales y
-recursos aislados, backup/restore ni el lifecycle local preview/staging pendiente.
+PR #88 integra el contrato read-only de descriptor y layout dedicado de
+APOLLO-021/APOLLO-024 (`docs/development/deployment-descriptor.md`). El consumidor
+CLI de configuración y caché por instalación se desarrolla en
+`docs/development/dedicated-runtime-bootstrap.md`. Ninguno sustituye el binding
+inmutable de base, credenciales y recursos aislados, backup/restore ni el
+lifecycle local preview/staging pendiente. Los seis issues de M1 siguen abiertos.
 
 ## 1. Resultado esperado
 

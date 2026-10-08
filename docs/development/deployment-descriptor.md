@@ -1,6 +1,6 @@
 # Descriptor de despliegue dedicado — incremento APOLLO-021/APOLLO-024
 
-Este incremento valida un descriptor y sus rutas existentes en modo lectura. Sigue la estrategia aceptada de despliegues/bases dedicados de ADR-0003. No activa un entorno ni completa M1. El consumidor de bootstrap/entornos todavía debe integrar este contrato antes de usarlo.
+PR #88 integra la validación de un descriptor y sus rutas existentes en modo lectura. Sigue la estrategia aceptada de despliegues/bases dedicados de ADR-0003. No activa un entorno ni completa M1. El [consumidor CLI de arranque dedicado](dedicated-runtime-bootstrap.md) desarrolla la integración con Laravel; sus límites y pruebas son independientes de este contrato.
 
 ## Contrato versión 1
 

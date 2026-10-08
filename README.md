@@ -13,9 +13,10 @@ contra PHP/PostgreSQL reales. El resto de interfaces de usuarios sigue pendiente
 PR #87 integra los adaptadores de diagnósticos seguros de APOLLO-025, con revisión
 y los cuatro checks verificados. No certifica correlación, métricas, salud ni alertas.
 
-El contrato read-only de descriptor/layout dedicado se desarrolla como primer
-incremento de APOLLO-021/APOLLO-024. No activa instalaciones ni demuestra por sí
-solo aislamiento físico, vinculación con la base, backup/restore o despliegue.
+PR #88 integra el contrato read-only de descriptor/layout dedicado como primer
+incremento de APOLLO-021/APOLLO-024. Su consumidor CLI de arranque, configuración
+y caché por instalación está en desarrollo. No activa instalaciones ni demuestra
+por sí solo aislamiento físico, vinculación con la base, backup/restore o despliegue.
 
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
@@ -39,6 +40,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Pantalla local de acceso: verificación y límites](docs/development/session-access-ui.md)
 - [Diagnósticos seguros del framework: pruebas y alcance pendiente](docs/development/safe-producer-diagnostics.md)
 - [Descriptor de instalación dedicado: contrato y límites](docs/development/deployment-descriptor.md)
+- [Arranque CLI dedicado: configuración, caché y límites](docs/development/dedicated-runtime-bootstrap.md)
 - [Contrato API inicial: cliente, pruebas y documentación navegable](docs/development/platform-api-contract.md)
 - [Matriz de adopción de AureusERP](docs/audits/aureus-adoption.md)
 - [Ejecutar el laboratorio React](docs/development/frontend-laboratory.md)
