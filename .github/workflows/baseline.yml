@@ -25,7 +25,7 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Verify Windows drive paths, junctions, devices and case boundaries
-        run: node --test tests/platform/deployment-descriptor.test.mjs
+        run: node --test tests/platform/*.test.mjs
   planning-baseline:
     needs: deployment-descriptor-windows
     # A failed/skipped dependency must fail the existing protected context,
@@ -51,7 +51,7 @@ jobs:
       - name: Verify documentation coherence
         run: node scripts/verify-documentation-coherence.mjs
       - name: Verify dedicated deployment descriptor and filesystem boundaries
-        run: node --test tests/platform/deployment-descriptor.test.mjs
+        run: node --test tests/platform/*.test.mjs
       - name: Test GitHub tracker verifier
         run: node scripts/test-github-tracker-remote.mjs
       - name: Verify GitHub tracker mapping
