@@ -72,3 +72,5 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Verify real PostgreSQL, HTTP contract and browser flow
         run: node scripts/verify-lab.mjs integration
+      - name: Verify built session access screen with real PHP, MFA and PostgreSQL
+        run: node scripts/verify-session-auth.mjs integration ui

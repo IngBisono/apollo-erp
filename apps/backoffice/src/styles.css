@@ -23,7 +23,8 @@ body {
   line-height: 1.5;
 }
 button,
-input {
+input,
+select {
   font: inherit;
 }
 button {
@@ -150,6 +151,21 @@ main {
 }
 .workspace.with-editor {
   grid-template-columns: minmax(0, 1fr) 340px;
+}
+.access-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  gap: 32px;
+  align-items: start;
+}
+.access-panel {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 768px) {
+  .access-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
 }
 .list-panel,
 .editor {

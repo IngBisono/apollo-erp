@@ -1,13 +1,22 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { createSessionApi } from "./api/session-api";
 import { createZonesApi } from "./api/zones-client";
+import { ApplicationShell } from "./components/ApplicationShell";
+import { SessionAccess } from "./features/identity/SessionAccess";
 import "./styles.css";
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing application root");
 createRoot(element).render(
   <StrictMode>
-    <App api={createZonesApi()} />
+    {window.location.pathname === "/access" ? (
+      <ApplicationShell>
+        <SessionAccess api={createSessionApi()} />
+      </ApplicationShell>
+    ) : (
+      <App api={createZonesApi()} />
+    )}
   </StrictMode>,
 );
