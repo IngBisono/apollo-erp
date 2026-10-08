@@ -49,6 +49,12 @@ jobs:
           node scripts/verify-identity.mjs unit
           node scripts/verify-identity.mjs quality
           node scripts/verify-identity.mjs integration
+      - name: Verify safe framework, queue and failed-job diagnostics
+        run: |
+          php tests/observability/diagnostics.php
+          node scripts/verify-observability.mjs unit
+          node scripts/verify-observability.mjs quality
+          node scripts/verify-observability.mjs integration
       - name: Verify real HTTP session login, CSRF, MFA and revocation
         run: |
           npm --prefix tools/api-contracts ci --ignore-scripts

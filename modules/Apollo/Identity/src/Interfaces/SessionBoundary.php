@@ -23,10 +23,10 @@ final class SessionBoundary
             try {
                 $response = $next($request);
             } catch (Throwable $error) {
-                $response = app(ExceptionHandler::class)->render($request, $error);
+                $handler = app(ExceptionHandler::class);
+                $handler->report($error);
+                $response = $handler->render($request, $error);
                 if ($response->getStatusCode() >= 500) {
-                    logger()->error('apollo.session.failure', ['type' => $error::class,
-                        'location'                                    => basename($error->getFile()).':'.$error->getLine()]);
                     $response = response()->json(['error' => ['code' => 'server_error']], 500);
                 }
             }

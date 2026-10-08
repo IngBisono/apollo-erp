@@ -8,6 +8,11 @@ El desarrollo está iniciado por autorización del propietario. M0 está complet
 
 En M1, PR #82 integra la consulta interna de eventos de seguridad y PR #83 el contrato inicial de las 17 operaciones de identidad/sesión, cliente TypeScript, documentación API y controles de conformidad/compatibilidad. El inventario legal actual tiene 609 componentes; la cifra anterior corresponde al cierre de M0. Estos avances no completan M1 ni activan un servidor operativo.
 
+PR #86 integra la pantalla local de acceso con sesiones/MFA y pruebas de navegador
+contra PHP/PostgreSQL reales. El resto de interfaces de usuarios sigue pendiente.
+Los adaptadores de diagnósticos seguros de APOLLO-025 están en desarrollo y no
+certifican correlación, métricas, salud ni alertas.
+
 El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y tarifas, reservaciones de traslados y excursiones, operaciones manuales, CRM esencial y Finanzas básica. Portal de agencias, PWA de choferes, venta B2C, optimización avanzada, nómina, finanzas avanzadas y emisión e-CF real son posteriores.
 
 ## Documentos principales
@@ -27,6 +32,8 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Ejecutar y verificar la base de Apollo](docs/development/core-foundation.md)
 - [Identidad y permisos: avance de M1 y trabajo pendiente](docs/development/identity-foundation.md)
 - [Autenticación de sesión y MFA: controles, pruebas y límites](docs/development/session-authentication.md)
+- [Pantalla local de acceso: verificación y límites](docs/development/session-access-ui.md)
+- [Diagnósticos seguros del framework: pruebas y alcance pendiente](docs/development/safe-producer-diagnostics.md)
 - [Contrato API inicial: cliente, pruebas y documentación navegable](docs/development/platform-api-contract.md)
 - [Matriz de adopción de AureusERP](docs/audits/aureus-adoption.md)
 - [Ejecutar el laboratorio React](docs/development/frontend-laboratory.md)
