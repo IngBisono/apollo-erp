@@ -30,6 +30,10 @@ sintéticas y servidores PHP/Vite en puertos loopback propios; elimina únicamen
 sus recursos al finalizar. No usa el servidor abierto por el usuario ni abre
 sesiones de cuentas reales.
 
+La documentación API incorpora los estilos comunes. Después de cambiarlos,
+ejecutar `npm --prefix tools/api-contracts run generate` y comprobar
+`npm --prefix tools/api-contracts run check` antes del build y del push.
+
 Los casos positivos usan cookies, CSRF y MFA reales, sin sustituir respuestas del
 backend. Los controles negativos de resultado incierto envían primero el POST
 real y solo deforman su respuesta al navegador: la reconciliación debe comprobar

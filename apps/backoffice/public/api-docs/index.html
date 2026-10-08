@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-DuMFLOtfdMsEykzoeflK+q7jsYVDz711Mqjolf1HQ4w='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-J7ASxDgmN/JftfcNfOmCjR1cYcomr7CD/7byTILIAHc='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   font-family: "Segoe UI", system-ui, sans-serif;
   color: var(--text);
@@ -27,7 +27,8 @@ body {
   line-height: 1.5;
 }
 button,
-input {
+input,
+select {
   font: inherit;
 }
 button {
@@ -154,6 +155,21 @@ main {
 }
 .workspace.with-editor {
   grid-template-columns: minmax(0, 1fr) 340px;
+}
+.access-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  gap: 32px;
+  align-items: start;
+}
+.access-panel {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 768px) {
+  .access-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
 }
 .list-panel,
 .editor {
