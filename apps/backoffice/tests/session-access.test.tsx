@@ -39,10 +39,13 @@ async function submit() {
 
 it("blocks credentials until a successful bootstrap and reconciles failed reads explicitly", async () => {
   const api = stub();
-  vi.mocked(api.read).mockRejectedValueOnce(new Error("synthetic-private-message"));
+  const bootstrap = deferred<Session>();
+  vi.mocked(api.read).mockReturnValueOnce(bootstrap.promise);
   render(<SessionAccess api={api} />);
   expect(screen.getByRole("status").textContent).toContain("Comprobando");
-  const alert = await screen.findByRole("alert");
+  // A rendered alert can precede passive effects; flush the owned read first.
+  await act(async () => bootstrap.reject(new Error("synthetic-private-message")));
+  const alert = screen.getByRole("alert");
   expect(document.activeElement).toBe(alert);
   expect(alert.textContent).not.toContain("synthetic-private-message");
   expect(screen.queryByLabelText("Contraseña")).toBeNull();
