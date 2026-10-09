@@ -17,7 +17,9 @@ paquete de cobros solo se admite en Reservaciones; Ventas exige asignación al
 usuario actual y los demás perfiles no admiten asignación individual. El contexto
 debe coincidir con la membresía solicitada y el operador/usuario conocidos;
 su revisión o sucursal pueden cambiar legítimamente respecto a la lista anterior.
-El área autorizada debe coincidir con la membresía, área y alcance seleccionados.
+El paquete de cobros exige su capacidad y viceversa, salvo Administración, que
+recibe esa capacidad en su paquete base. El área autorizada debe coincidir con la
+membresía, área y alcance seleccionados y su capacidad de consulta vigente.
 
 Errores válidos conservan solo código/estado; los mensajes visibles son locales.
 No se reflejan cuerpos, diagnósticos de transporte o razones de cancelación. Un

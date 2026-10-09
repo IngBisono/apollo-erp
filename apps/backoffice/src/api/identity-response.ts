@@ -63,6 +63,10 @@ function isMembership(value: unknown): value is Membership {
     Array.isArray(value.capabilities) &&
     value.capabilities.every((item) => typeof item === "string") &&
     new Set(value.capabilities).size === value.capabilities.length &&
+    // Administration receives payment capability from its base package, not this add-on.
+    (value.profile === "administrator" ||
+      value.capabilities.includes("reservations.collect_payment") ===
+        (value.additional_package === "reservation-payments:v1")) &&
     isScope(value.scope) &&
     (value.profile === "sales"
       ? isPositiveInteger(value.scope.assigned_user_id)
@@ -121,7 +125,8 @@ export function areaResponse(
     return null;
   const data = value.data;
   const scope = value.data.scope;
-  return data.area === area &&
+  return membership.capabilities.includes(`${area}.view`) &&
+    data.area === area &&
     data.membership_id === membership.id &&
     scope.operator_id === membership.scope.operator_id &&
     scope.branch_id === membership.scope.branch_id &&

@@ -58,8 +58,17 @@ it.each([
 });
 
 it.each([
-  { ...membership, additional_package: "reservation-payments:v1" as const },
+  {
+    ...membership,
+    additional_package: "reservation-payments:v1" as const,
+    capabilities: [...membership.capabilities, "reservations.collect_payment"],
+  },
   { ...membership, profile: "sales" as const, scope: { ...membership.scope, assigned_user_id: 1 } },
+  {
+    ...membership,
+    profile: "administrator" as const,
+    capabilities: ["administration.view", "reservations.collect_payment"],
+  },
 ])("accepts canonical package/profile and assigned-user relationships: %#", async (valid) => {
   const expected = { ...identity, memberships: [valid] };
   const transport = vi
@@ -69,6 +78,39 @@ it.each([
   const api = createIdentityApi(origin, transport);
   expect(await api.identity()).toEqual(expected);
   expect(await api.context(expected, valid.id)).toEqual(valid);
+});
+
+it.each([
+  { ...membership, additional_package: "reservation-payments:v1" },
+  ...(["reservations", "operations", "sales", "finance"] as const).map((profile) => ({
+    ...membership,
+    profile,
+    capabilities: ["reservations.collect_payment"],
+    scope: { ...membership.scope, assigned_user_id: profile === "sales" ? 1 : null },
+  })),
+])("rejects mismatched reservation payment capabilities: %#", async (invalid) => {
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(json({ data: { ...identity, memberships: [invalid] } }))
+    .mockResolvedValueOnce(json({ data: invalid }));
+  const api = createIdentityApi(origin, transport);
+  await expect(api.identity()).rejects.toMatchObject({ kind: "protocol" });
+  await expect(api.context(identity, membership.id)).rejects.toMatchObject({ kind: "protocol" });
+});
+
+it("rejects a matching area envelope without its selected membership view capability", async () => {
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(
+    json({
+      data: {
+        area: "finance",
+        membership_id: membership.id,
+        scope: membership.scope,
+      },
+    }),
+  );
+  await expect(
+    createIdentityApi(origin, transport).area(membership, "finance"),
+  ).rejects.toMatchObject({ kind: "protocol" });
 });
 
 it("reads one scoped context and revalidates each area using a header, never storage or query credentials", async () => {
