@@ -21,6 +21,56 @@ const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 const origin = "http://127.0.0.1:4173";
 
+it.each(["administrator", "operations", "sales", "finance"] as const)(
+  "rejects the reservations-only package on %s",
+  async (profile) => {
+    const invalid = {
+      ...membership,
+      profile,
+      additional_package: "reservation-payments:v1",
+      scope: { ...membership.scope, assigned_user_id: profile === "sales" ? 1 : null },
+    };
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: { ...identity, memberships: [invalid] } }))
+      .mockResolvedValueOnce(json({ data: invalid }));
+    const api = createIdentityApi(origin, transport);
+    await expect(api.identity()).rejects.toMatchObject({ kind: "protocol" });
+    await expect(api.context(identity, membership.id)).rejects.toMatchObject({ kind: "protocol" });
+  },
+);
+
+it.each([
+  { ...membership, profile: "sales", scope: membership.scope },
+  ...(["administrator", "reservations", "operations", "finance"] as const).map((profile) => ({
+    ...membership,
+    profile,
+    scope: { ...membership.scope, assigned_user_id: 1 },
+  })),
+])("rejects a profile with noncanonical user assignment: %#", async (invalid) => {
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(json({ data: { ...identity, memberships: [invalid] } }))
+    .mockResolvedValueOnce(json({ data: invalid }));
+  const api = createIdentityApi(origin, transport);
+  await expect(api.identity()).rejects.toMatchObject({ kind: "protocol" });
+  await expect(api.context(identity, membership.id)).rejects.toMatchObject({ kind: "protocol" });
+});
+
+it.each([
+  { ...membership, additional_package: "reservation-payments:v1" as const },
+  { ...membership, profile: "sales" as const, scope: { ...membership.scope, assigned_user_id: 1 } },
+])("accepts canonical package/profile and assigned-user relationships: %#", async (valid) => {
+  const expected = { ...identity, memberships: [valid] };
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(json({ data: expected }))
+    .mockResolvedValueOnce(json({ data: valid }));
+  const api = createIdentityApi(origin, transport);
+  expect(await api.identity()).toEqual(expected);
+  expect(await api.context(expected, valid.id)).toEqual(valid);
+});
+
 it("reads one scoped context and revalidates each area using a header, never storage or query credentials", async () => {
   const transport = vi
     .fn<typeof fetch>()

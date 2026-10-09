@@ -57,11 +57,16 @@ function isMembership(value: unknown): value is Membership {
     typeof value.label === "string" &&
     value.package_version === 1 &&
     isPositiveInteger(value.revision) &&
-    (value.additional_package === null || value.additional_package === "reservation-payments:v1") &&
+    (value.additional_package === null ||
+      (value.additional_package === "reservation-payments:v1" &&
+        value.profile === "reservations")) &&
     Array.isArray(value.capabilities) &&
     value.capabilities.every((item) => typeof item === "string") &&
     new Set(value.capabilities).size === value.capabilities.length &&
-    isScope(value.scope)
+    isScope(value.scope) &&
+    (value.profile === "sales"
+      ? isPositiveInteger(value.scope.assigned_user_id)
+      : value.scope.assigned_user_id === null)
   );
 }
 

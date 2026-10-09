@@ -13,7 +13,9 @@ cancelación y un límite de quince segundos, sin reintentos.
 Las respuestas deben tener estado 200, JSON y claves exactas. Se verifican tipos,
 perfiles/versiones, UUID, alcances, capacidades únicas y membresías sin duplicados.
 La identidad no puede contener otro operador o asignaciones de otro usuario. El
-contexto debe coincidir con la membresía solicitada y el operador/usuario conocidos;
+paquete de cobros solo se admite en Reservaciones; Ventas exige asignación al
+usuario actual y los demás perfiles no admiten asignación individual. El contexto
+debe coincidir con la membresía solicitada y el operador/usuario conocidos;
 su revisión o sucursal pueden cambiar legítimamente respecto a la lista anterior.
 El área autorizada debe coincidir con la membresía, área y alcance seleccionados.
 
