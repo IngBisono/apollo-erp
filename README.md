@@ -10,6 +10,8 @@ En M1, PR #82 integra la consulta interna de eventos de seguridad y PR #83 el co
 
 PR #86 integra la pantalla local de acceso con sesiones/MFA y pruebas de navegador
 contra PHP/PostgreSQL reales. El resto de interfaces de usuarios sigue pendiente.
+El incremento de contexto de esa pantalla selecciona un perfil vigente, muestra
+su alcance y revalida cada área sin unir permisos. [Controles y límites](docs/development/session-access-ui.md).
 PR #87 integra los adaptadores de diagnósticos seguros de APOLLO-025, con revisión
 y los cuatro checks verificados. No certifica correlación, métricas, salud ni alertas.
 

@@ -75,6 +75,6 @@ La composición incluye la remediación de seguridad [ADR-0019](../decisions/001
 
 1. Completar recuperación de cuenta e interfaz de configuración. Login, cierre, revocación, throttling y CSRF están integrados mediante PR #74; enrolamiento backend mediante PR #75 y [recuperación de contraseña](password-recovery.md) mediante PR #76. Estos incrementos no sustituyen los recorridos pendientes.
 2. Completar [administración de miembros](membership-administration.md): concesión/revisión/revocación, paquete adicional, suplencias y auditoría backend integrados mediante PR #77; [directorio e historial](membership-queries.md) mediante PR #79 y [motor de alta/bootstrap](user-onboarding.md) mediante PR #80. Invitación HTTP integrada mediante PR #81 y [consulta de eventos de seguridad](security-event-queries.md) mediante PR #82; interfaz y soporte temporal aún no están terminados.
-3. Interfaz de acceso/contexto/navegación conectada al API real y pruebas E2E, accesibilidad, red, consola y revisión visual.
+3. Completar las interfaces restantes. [Acceso/contexto/navegación](session-access-ui.md) consume el API real con un único perfil vigente y pruebas de navegador, accesibilidad, red y consola; no sustituye alta, administración, historial o recuperación UI.
 
 APOLLO-021 verificará además aislamiento entre despliegues/bases y backup/restore. Los límites de contexto probados aquí no sustituyen esa certificación.
