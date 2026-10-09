@@ -16,7 +16,9 @@ es texto escapado, conserva motivo/actor/revisión y ambos snapshots; no tiene
 rollback ni edición. Eventos de credenciales requieren alcance de todo el operador
 porque no conservan sucursal histórica.
 
-Directorio compacto con detalles expandibles mediante teclado. Actualizar una
+Directorio compacto con detalles expandibles mediante teclado. El área autenticada
+aprovecha el ancho disponible: historial anterior/nuevo lado a lado en escritorio
+y apilado en móvil, sin cambiar la distribución del formulario de acceso. Actualizar una
 consulta vuelve a la primera página para no tratar el journal como una instantánea
 congelada. Paginación manual de 25 registros como máximo, sin inventar totales; puede haber
 páginas cortas con continuación por el filtrado del backend. Estado vacío, carga,

@@ -67,7 +67,10 @@ export function SessionAccess({
   }
 
   return (
-    <section className="access-workspace" aria-labelledby="access-heading">
+    <section
+      className={authenticated ? "access-workspace authenticated" : "access-workspace"}
+      aria-labelledby="access-heading"
+    >
       <div>
         <p className="eyebrow">PLATAFORMA INTERNA · APOLLO-020</p>
         <h1 id="access-heading" ref={heading} tabIndex={-1}>

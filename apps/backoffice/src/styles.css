@@ -158,6 +158,9 @@ main {
   gap: 32px;
   align-items: start;
 }
+.access-workspace.authenticated {
+  grid-template-columns: minmax(0, 1fr);
+}
 .access-panel {
   overflow-wrap: anywhere;
 }

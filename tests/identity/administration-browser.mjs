@@ -36,7 +36,15 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
     assert.equal(await page.locator('.administrative-workspace script').count(), 0);
     assert.deepEqual(await page.locator('.administrative-records > li > p > strong').allTextContents(), ['Revisión 2', 'Revisión 1']);
     await expect(page.getByText('Alta inicial: no existía una versión anterior.')).toBeVisible();
-    await audit(); await screenshot('administration-history', false);
+    for (const width of [320, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 }); await audit();
+      const snapshots = await page.locator('.snapshot-comparison').first().locator(':scope > div').evaluateAll(elements =>
+        elements.map(element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y }; }));
+      assert.equal(snapshots.length, 2);
+      if (width === 1440) assert.ok(snapshots[1].x > snapshots[0].x && Math.abs(snapshots[1].y - snapshots[0].y) < 1, 'Desktop history must compare snapshots side by side');
+      if (width === 320) assert.ok(snapshots[1].y > snapshots[0].y, 'Mobile history must stack snapshots');
+      await screenshot(`administration-history-${width}`, false);
+    }
   }
   await open(); await findHistory();
   await page.getByRole('button', { name: 'Eventos de seguridad', exact: true }).focus(); await page.keyboard.press('Enter');
