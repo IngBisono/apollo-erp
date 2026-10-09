@@ -93,6 +93,32 @@ it("requires choosing among multiple profiles and never unions their navigation"
   expect(screen.getByText("branch-a")).toBeTruthy();
 });
 
+it.each([false, true])(
+  "shows the fresh scope in the selected option (multiple=%s)",
+  async (multiple) => {
+    const api = stub(multiple ? [reservation, sales] : [reservation]);
+    const fresh: Membership = {
+      ...reservation,
+      label: "Reservaciones vigentes",
+      revision: 2,
+      scope: { ...reservation.scope, branch_id: "branch-b" },
+    };
+    vi.mocked(api.context).mockResolvedValueOnce(fresh);
+    render(<MembershipContextAccess api={api} />);
+    const select = (await screen.findByLabelText("Perfil disponible")) as HTMLSelectElement;
+    if (multiple) await userEvent.selectOptions(select, reservation.id);
+    await screen.findByRole("button", { name: "Reservaciones" });
+    expect(select.selectedOptions[0].textContent).toBe("Reservaciones vigentes · branch-b");
+    expect(screen.getByText("branch-b", { exact: true })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Reservaciones" }));
+    expect(api.area).toHaveBeenCalledExactlyOnceWith(
+      fresh,
+      "reservations",
+      expect.any(AbortSignal),
+    );
+  },
+);
+
 it.each([401, 403, 409])(
   "retires context after server denial %s and reloads only on explicit action",
   async (status) => {

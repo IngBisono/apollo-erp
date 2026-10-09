@@ -70,13 +70,15 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
   const operations = memberships.find(item => item.profile === 'operations');
   assert.ok(operations);
   await audit(); await screenshot('context-choose');
+  fixture('context-move-operations', users.sales.id);
   await select.focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('navigation')).toBeVisible();
   await select.selectOption(operations.id);
   await navigation(['operations']);
-  await expect(page.getByText('branch-a', { exact: true })).toBeVisible();
+  await expect(page.getByText('branch-b', { exact: true })).toBeVisible();
+  assert.equal(await select.locator('option:checked').textContent(), 'Operaciones · branch-b');
   await select.selectOption(users.sales.membership);
   await navigation(['sales']);
   await expect(page.getByRole('button', { name: 'Operaciones', exact: true })).toHaveCount(0);
@@ -89,7 +91,7 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
   await expect(page.getByRole('alert')).toContainText('acceso ya no está disponible');
   await expect(page.getByRole('alert')).toBeFocused();
   await expect(page.getByRole('navigation')).toHaveCount(0);
-  await expect(page.getByText('branch-a', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('branch-b', { exact: true })).toHaveCount(0);
   await audit(); await screenshot('context-revoked');
   await page.getByRole('button', { name: 'Actualizar perfiles' }).click();
   await navigation(['sales']);

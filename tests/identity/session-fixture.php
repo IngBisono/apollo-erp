@@ -171,6 +171,11 @@ if ($action === 'password-literal') {
         'active'  => true, 'starts_at' => gmdate('Y-m-d H:i:s', time() - 60),
     ]);
     check(DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->count() === 2, 'Two distinct synthetic contexts');
+} elseif ($action === 'context-move-operations') {
+    $changed = DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())
+        ->where('operator_id', 'operator-a')->where('profile', 'operations')->where('active', true)
+        ->update(['branch_id' => 'branch-b', 'revision' => 2]);
+    check($changed === 1, 'Must move exactly the synthetic operations context');
 } elseif ($action === 'context-revoke-operations') {
     $changed = DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())
         ->where('operator_id', 'operator-a')->where('profile', 'operations')->where('active', true)->update(['active' => false]);

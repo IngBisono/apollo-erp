@@ -46,11 +46,14 @@ export function MembershipContextAccess({ api }: { api: IdentityApi }) {
             <option value="" disabled>
               Selecciona un perfil
             </option>
-            {state.identity.memberships.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label} · {item.scope.branch_id ?? "Todo el operador"}
-              </option>
-            ))}
+            {state.identity.memberships.map((item) => {
+              const option = membership?.id === item.id ? membership : item;
+              return (
+                <option key={item.id} value={item.id}>
+                  {option.label} · {option.scope.branch_id ?? "Todo el operador"}
+                </option>
+              );
+            })}
           </select>
           <p id="membership-help" className="help">
             Seleccionar un perfil consulta sus permisos vigentes en el servidor.
