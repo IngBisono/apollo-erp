@@ -223,6 +223,29 @@ it("accepts descending history with revision gaps caused by scoped filtering", (
 });
 
 it.each([
+  { active: true },
+  { profile: "sales" },
+  { branch_id: "branch-b" },
+  { additional_package: "reservation-payments:v1" },
+  { starts_at: "2026-10-08T09:00:00-04:00" },
+])("rejects inconsistent snapshots between consecutive history revisions: %#", (change) => {
+  const newer = historyEvent(3, event.operation_id);
+  const older = historyEvent(2, operation2);
+  expect(historyResponse(envelope([newer, older]), actor, target, 1)).not.toBeNull();
+  const changed = { ...newer, before: { ...newer.before, ...change } };
+  expect(historyResponse(envelope([changed, older]), actor, target, 1)).toBeNull();
+});
+it("compares consecutive history dates as instants instead of rejecting equivalent offsets", () => {
+  const newer = historyEvent(3, event.operation_id);
+  const equivalent = {
+    ...newer,
+    before: { ...newer.before, starts_at: "2026-10-09T13:00:00+00:00" },
+  };
+  const events = [equivalent, historyEvent(2, operation2)];
+  expect(historyResponse(envelope(events), actor, target, 1)).toEqual(envelope(events));
+});
+
+it.each([
   { events: [security, { ...security, id: operation2, occurred_at: "2026-10-09T14:00:00+00:00" }] },
   { events: [security, { ...security, id: operation2 }] },
 ])("rejects security pages with ascending timestamps or tie-breaker IDs: %#", ({ events }) => {

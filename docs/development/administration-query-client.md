@@ -21,7 +21,9 @@ descendente e ID descendente en empates, como las consultas PostgreSQL publicada
 Directorio conserva cuentas desactivadas y concesiones revocadas, porque sirven
 para administración. Historial comprueba ambos snapshots dentro del alcance,
 usuario inmutable y secuencia de revisiones. Toda la página conserva un único
-usuario y revisiones estrictamente descendentes; admite saltos por el filtro de
+usuario y revisiones estrictamente descendentes; para revisiones consecutivas,
+el snapshot anterior de la más nueva debe coincidir íntegramente con el posterior
+de la precedente (fechas comparadas como instantes). Admite saltos por el filtro de
 sucursal, pero no duplicaciones ni inversiones. Los eventos de credenciales carecen
 de sucursal histórica: solo se admite auditoría del operador completo; no se
 atribuye una sucursal usando las membresías actuales.

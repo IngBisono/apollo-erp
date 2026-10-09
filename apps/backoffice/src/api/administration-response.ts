@@ -13,7 +13,7 @@ export type DirectoryPage = components["schemas"]["MembershipPage"];
 export type HistoryPage = components["schemas"]["MembershipHistoryPage"];
 export type SecurityPage = components["schemas"]["SecurityEventPage"];
 type Snapshot = components["schemas"]["MembershipSnapshot"];
-const snapshotKeys = [
+const snapshotKeys: (keyof Snapshot)[] = [
   "id",
   "user_id",
   "operator_id",
@@ -164,11 +164,24 @@ export function historyResponse(
   )
     return null;
   const data = value.data as HistoryPage["data"];
-  const coherent = data.every(
-    (event, index) =>
-      event.after.user_id === data[0].after.user_id &&
-      (index === 0 || data[index - 1].after.revision > event.after.revision),
-  );
+  const coherent = data.every((event, index) => {
+    if (event.after.user_id !== data[0].after.user_id) return false;
+    if (index === 0) return true;
+    const newer = data[index - 1];
+    if (newer.after.revision <= event.after.revision) return false;
+    if (newer.after.revision !== event.after.revision + 1) return true;
+    return snapshotKeys.every((key) => {
+      const before = newer.before?.[key];
+      const after = event.after[key];
+      if (
+        (key === "starts_at" || key === "ends_at") &&
+        typeof before === "string" &&
+        typeof after === "string"
+      )
+        return Date.parse(before) === Date.parse(after);
+      return before === after;
+    });
+  });
   return coherent && new Set(data.map((event) => event.operation_id)).size === data.length
     ? (value as HistoryPage)
     : null;
