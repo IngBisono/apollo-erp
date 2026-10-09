@@ -162,7 +162,12 @@ export function historyResponse(
   )
     return null;
   const data = value.data as HistoryPage["data"];
-  return new Set(data.map((event) => event.operation_id)).size === data.length
+  const coherent = data.every(
+    (event, index) =>
+      event.after.user_id === data[0].after.user_id &&
+      (index === 0 || data[index - 1].after.revision > event.after.revision),
+  );
+  return coherent && new Set(data.map((event) => event.operation_id)).size === data.length
     ? (value as HistoryPage)
     : null;
 }

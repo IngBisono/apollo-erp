@@ -201,6 +201,27 @@ it("rejects security projections with unknown fields, invalid times, oversized e
   expect(historyResponse(envelope([event, event]), actor, target, 1)).toBeNull();
 });
 
+function historyEvent(revision: number, operation: string, user = 2) {
+  return {
+    ...event,
+    operation_id: operation,
+    before: { ...snapshot, revision: revision - 1, user_id: user },
+    after: { ...snapshot, revision, user_id: user },
+  };
+}
+const operation2 = "42345678-1234-1234-1234-123456789abc";
+it.each([
+  { events: [historyEvent(4, event.operation_id), historyEvent(2, operation2, 3)] },
+  { events: [historyEvent(2, event.operation_id), historyEvent(2, operation2)] },
+  { events: [historyEvent(2, event.operation_id), historyEvent(4, operation2)] },
+])("rejects cross-event user and revision inconsistencies: %#", ({ events }) => {
+  expect(historyResponse(envelope(events), actor, target, 1)).toBeNull();
+});
+it("accepts descending history with revision gaps caused by scoped filtering", () => {
+  const events = [historyEvent(4, event.operation_id), historyEvent(2, operation2)];
+  expect(historyResponse(envelope(events), actor, target, 1)).toEqual(envelope(events));
+});
+
 it("shares safe errors, aborts without retries and rejects malformed successful transport", async () => {
   const transport = vi
     .fn<typeof fetch>()

@@ -18,7 +18,9 @@ inválidas o historial de otra membresía se rechazan, no se filtran silenciosam
 
 Directorio conserva cuentas desactivadas y concesiones revocadas, porque sirven
 para administración. Historial comprueba ambos snapshots dentro del alcance,
-usuario inmutable y secuencia de revisiones. Los eventos de credenciales carecen
+usuario inmutable y secuencia de revisiones. Toda la página conserva un único
+usuario y revisiones estrictamente descendentes; admite saltos por el filtro de
+sucursal, pero no duplicaciones ni inversiones. Los eventos de credenciales carecen
 de sucursal histórica: solo se admite auditoría del operador completo; no se
 atribuye una sucursal usando las membresías actuales.
 
