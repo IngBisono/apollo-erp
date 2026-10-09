@@ -47,7 +47,10 @@ un camino controlado separado, no habilitar el rol administrativo en el runtime.
 `DatabaseBinding`. No abre una conexión de prueba distinta. Rechaza superusuario,
 CREATE DATABASE/ROLE, REPLICATION, BYPASSRLS, membresías en cualquier otro rol,
 CREATE en la base/esquemas y escritura total o por columna sobre el vínculo.
-Requiere una tabla ordinaria que no pertenezca a la aplicación.
+Rechaza también miembros que hereden el rol de aplicación y el permiso directo
+TEMPORARY sobre su base. Requiere una tabla ordinaria que no pertenezca a la
+aplicación. Detectar permisos indebidos no los revoca automáticamente: el plano
+de control debe corregirlos antes de permitir el arranque.
 
 Solo se conserva la conexión `pgsql`, con los campos exactos del perfil
 certificado: sin réplicas read/write, connect_via_database, PDO options ni rutas
@@ -69,6 +72,11 @@ solo en loopback. A/B tienen bases, roles, contraseñas y claves separados; ning
 secreto administrativo entra al proceso PHP. Se comprueban lecturas/escrituras
 locales positivas, rechazo de CONNECT cruzado, alteración/DML/DDL del vínculo,
 metadata ajena/ausente, privilegios peligrosos y conexiones cacheadas alternativas.
+El control de herencia demuestra primero que B puede leer el vínculo de A con
+ese grant indebido, exige rechazo del arranque de A y verifica la denegación de
+CONNECT después de revocarlo. El control TEMPORARY crea una tabla temporal como
+positivo, exige rechazo del arranque y comprueba que la creación se niega tras
+revocar el permiso. Ambos controles fallan si se elimina su protección.
 Se verifica rollback del aprovisionamiento fallido y persistencia de ambos
 vínculos. Los recursos propios se retiran incluso al fallar; no se usan bases
 externas ni se altera el núcleo fijado. CI ejecuta ambas integraciones en Linux.

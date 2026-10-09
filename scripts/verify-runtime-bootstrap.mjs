@@ -146,6 +146,22 @@ try {
   }
   cluster.sql('postgres', `GRANT pg_read_all_data TO ${b.role};`); denied(b);
   cluster.sql('postgres', `REVOKE pg_read_all_data FROM ${b.role};`); inspect(b, false);
+  // Reproduce the incoming-membership leak: B can inherit A's direct grants.
+  cluster.sql('postgres', `GRANT ${a.role} TO ${b.role};`);
+  assert.equal(cluster.sql(a.descriptor.database_name, 'SELECT operator_id FROM apollo_platform.installation_binding;',
+    { user: b.role, password: b.password }), a.descriptor.operator_id);
+  denied(a);
+  cluster.sql('postgres', `REVOKE ${a.role} FROM ${b.role};`); inspect(a, true);
+  assert.throws(() => cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }),
+    /Synthetic database control failed/);
+  cluster.sql(b.descriptor.database_name, `GRANT TEMPORARY ON DATABASE ${b.descriptor.database_name} TO ${b.role};`);
+  assert.equal(cluster.sql(b.descriptor.database_name, 'CREATE TEMPORARY TABLE synthetic_temp (id integer); SELECT 1;',
+    { user: b.role, password: b.password }), 'CREATE TABLE\n1');
+  denied(b);
+  cluster.sql(b.descriptor.database_name, `REVOKE TEMPORARY ON DATABASE ${b.descriptor.database_name} FROM ${b.role};`);
+  inspect(b, false);
+  assert.throws(() => cluster.sql(b.descriptor.database_name, 'CREATE TEMPORARY TABLE synthetic_temp (id integer);',
+    { user: b.role, password: b.password }), /Synthetic database control failed/);
   cluster.sql(b.descriptor.database_name, `GRANT UPDATE ON apollo_platform.installation_binding TO ${b.role};`); denied(b);
   cluster.sql(b.descriptor.database_name, `REVOKE UPDATE ON apollo_platform.installation_binding FROM ${b.role};`); inspect(b, false);
   cluster.sql(b.descriptor.database_name, `GRANT UPDATE (operator_id) ON apollo_platform.installation_binding TO ${b.role};`); denied(b);

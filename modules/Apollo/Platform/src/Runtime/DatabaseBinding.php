@@ -15,12 +15,14 @@ final class DatabaseBinding
     {
         try {
             // Check the actual Laravel PDO, not a manifest or separate probe connection.
-            // No membership in migration/admin/predefined read-all roles is permitted.
+            // Neither membership in another role nor principals inheriting this
+            // role are permitted: both can carry privileges across operators.
             $role = $connection->query(<<<'SQL'
                 SELECT current_database() AS database_name, current_user = session_user AS direct_login,
                     NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls) AS restricted,
-                    NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member = r.oid) AS ungrouped,
+                    NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member = r.oid OR m.roleid = r.oid) AS ungrouped,
                     NOT pg_catalog.has_database_privilege(current_user, current_database(), 'CREATE') AS no_database_create,
+                    NOT pg_catalog.has_database_privilege(current_user, current_database(), 'TEMPORARY') AS no_temporary,
                     NOT pg_catalog.has_schema_privilege(current_user, 'public', 'CREATE') AS no_public_create,
                     NOT pg_catalog.has_schema_privilege(current_user, 'apollo_platform', 'CREATE') AS no_binding_create
                 FROM pg_catalog.pg_roles r WHERE r.rolname = session_user
@@ -28,7 +30,7 @@ final class DatabaseBinding
             if (! is_array($role) || $role['database_name'] !== $descriptor['database_name']) {
                 self::fail();
             }
-            foreach (['direct_login', 'restricted', 'ungrouped', 'no_database_create', 'no_public_create', 'no_binding_create'] as $field) {
+            foreach (['direct_login', 'restricted', 'ungrouped', 'no_database_create', 'no_temporary', 'no_public_create', 'no_binding_create'] as $field) {
                 if ($role[$field] !== true) {
                     self::fail();
                 }
