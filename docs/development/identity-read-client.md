@@ -12,6 +12,10 @@ cancelación y un límite de quince segundos, sin reintentos.
 
 Las respuestas deben tener estado 200, JSON y claves exactas. Se verifican tipos,
 perfiles/versiones, UUID, alcances, capacidades únicas y membresías sin duplicados.
+Las capacidades se limitan al perfil/paquete v1 publicado: se rechazan capacidades
+desconocidas o de otra área. No se inventan capacidades ausentes ni se conceden
+permisos; el servidor sigue autorizando cada solicitud. La suite de navegador con
+los cinco perfiles reales verifica la compatibilidad de esta frontera con PHP.
 La identidad no puede contener otro operador o asignaciones de otro usuario. El
 paquete de cobros solo se admite en Reservaciones; Ventas exige asignación al
 usuario actual y los demás perfiles no admiten asignación individual. El contexto

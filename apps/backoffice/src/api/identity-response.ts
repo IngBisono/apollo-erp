@@ -9,13 +9,64 @@ export type Area = operations["getAuthorizedArea"]["parameters"]["path"]["area"]
 export type AuthorizedArea =
   operations["getAuthorizedArea"]["responses"][200]["content"]["application/json"]["data"];
 
-const profiles: Record<Membership["profile"], true> = {
-  administrator: true,
-  reservations: true,
-  operations: true,
-  sales: true,
-  finance: true,
+// Published v1 projection limits, not an authorization engine. The server owns grants.
+const baseCapabilities: Record<
+  Exclude<Membership["profile"], "administrator">,
+  readonly string[]
+> = {
+  reservations: [
+    "reservations.view",
+    "reservations.write",
+    "reservations.cancel",
+    "reservations.suspend",
+  ],
+  operations: [
+    "operations.view",
+    "operations.dispatch",
+    "operations.transition",
+    "operations.costs",
+  ],
+  sales: ["sales.view", "sales.write", "sales.quote", "sales.handoff"],
+  finance: [
+    "finance.view",
+    "finance.invoice",
+    "finance.receivable",
+    "finance.payable",
+    "finance.treasury",
+    "finance.refund",
+  ],
 };
+const profileCapabilities: Record<Membership["profile"], readonly string[]> = {
+  ...baseCapabilities,
+  administrator: [
+    ...Object.values(baseCapabilities).flat(),
+    "reservations.collect_payment",
+    "administration.view",
+    "identity.members.manage",
+    "configuration.manage",
+    "audit.view",
+    "approvals.manager",
+  ],
+};
+const isProfile = (value: unknown): value is Membership["profile"] =>
+  typeof value === "string" && Object.hasOwn(profileCapabilities, value);
+
+function hasAllowedCapabilities(
+  profile: Membership["profile"],
+  additionalPackage: unknown,
+  capabilities: unknown,
+): capabilities is string[] {
+  return (
+    Array.isArray(capabilities) &&
+    capabilities.every(
+      (capability) =>
+        typeof capability === "string" &&
+        (profileCapabilities[profile].includes(capability) ||
+          (additionalPackage === "reservation-payments:v1" &&
+            capability === "reservations.collect_payment")),
+    )
+  );
+}
 
 export function isMembershipId(value: unknown): value is string {
   return (
@@ -52,16 +103,14 @@ function isMembership(value: unknown): value is Membership {
       "scope",
     ]) &&
     isMembershipId(value.id) &&
-    typeof value.profile === "string" &&
-    Object.hasOwn(profiles, value.profile) &&
+    isProfile(value.profile) &&
     typeof value.label === "string" &&
     value.package_version === 1 &&
     isPositiveInteger(value.revision) &&
     (value.additional_package === null ||
       (value.additional_package === "reservation-payments:v1" &&
         value.profile === "reservations")) &&
-    Array.isArray(value.capabilities) &&
-    value.capabilities.every((item) => typeof item === "string") &&
+    hasAllowedCapabilities(value.profile, value.additional_package, value.capabilities) &&
     new Set(value.capabilities).size === value.capabilities.length &&
     // Administration receives payment capability from its base package, not this add-on.
     (value.profile === "administrator" ||
@@ -118,6 +167,7 @@ export function areaResponse(
   area: Area,
 ): AuthorizedArea | null {
   if (
+    !isMembership(membership) ||
     !exactObject(value, ["data"]) ||
     !exactObject(value.data, ["area", "membership_id", "scope"]) ||
     !isScope(value.data.scope)

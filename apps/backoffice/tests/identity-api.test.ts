@@ -21,6 +21,33 @@ const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 const origin = "http://127.0.0.1:4173";
 
+it.each(["administrator", "reservations", "operations", "sales", "finance"] as const)(
+  "rejects unknown and crossed capabilities on %s",
+  async (profile) => {
+    for (const capability of [
+      "unpublished.view",
+      profile === "finance" ? "sales.view" : "finance.view",
+    ]) {
+      if (profile === "administrator" && capability === "finance.view") continue;
+      const invalid = {
+        ...membership,
+        profile,
+        capabilities: [capability],
+        scope: { ...membership.scope, assigned_user_id: profile === "sales" ? 1 : null },
+      };
+      const transport = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(json({ data: { ...identity, memberships: [invalid] } }))
+        .mockResolvedValueOnce(json({ data: invalid }));
+      const api = createIdentityApi(origin, transport);
+      await expect(api.identity()).rejects.toMatchObject({ kind: "protocol" });
+      await expect(api.context(identity, membership.id)).rejects.toMatchObject({
+        kind: "protocol",
+      });
+    }
+  },
+);
+
 it.each(["administrator", "operations", "sales", "finance"] as const)(
   "rejects the reservations-only package on %s",
   async (profile) => {
@@ -63,7 +90,12 @@ it.each([
     additional_package: "reservation-payments:v1" as const,
     capabilities: [...membership.capabilities, "reservations.collect_payment"],
   },
-  { ...membership, profile: "sales" as const, scope: { ...membership.scope, assigned_user_id: 1 } },
+  {
+    ...membership,
+    profile: "sales" as const,
+    capabilities: ["sales.view"],
+    scope: { ...membership.scope, assigned_user_id: 1 },
+  },
   {
     ...membership,
     profile: "administrator" as const,
@@ -111,6 +143,22 @@ it("rejects a matching area envelope without its selected membership view capabi
   await expect(
     createIdentityApi(origin, transport).area(membership, "finance"),
   ).rejects.toMatchObject({ kind: "protocol" });
+});
+
+it("rejects a crossed profile capability even when passed directly to the area adapter", async () => {
+  const invalid = { ...membership, capabilities: ["finance.view"] };
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(
+    json({
+      data: {
+        area: "finance",
+        membership_id: invalid.id,
+        scope: invalid.scope,
+      },
+    }),
+  );
+  await expect(createIdentityApi(origin, transport).area(invalid, "finance")).rejects.toMatchObject(
+    { kind: "protocol" },
+  );
 });
 
 it("reads one scoped context and revalidates each area using a header, never storage or query credentials", async () => {
