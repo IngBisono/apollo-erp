@@ -48,7 +48,7 @@ const profileCapabilities: Record<Membership["profile"], readonly string[]> = {
     "approvals.manager",
   ],
 };
-const isProfile = (value: unknown): value is Membership["profile"] =>
+export const isProfile = (value: unknown): value is Membership["profile"] =>
   typeof value === "string" && Object.hasOwn(profileCapabilities, value);
 
 function hasAllowedCapabilities(
@@ -76,9 +76,9 @@ export function isMembershipId(value: unknown): value is string {
   );
 }
 
-const isPositiveInteger = (value: unknown): value is number =>
+export const isPositiveInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-const isScopeId = (value: unknown): value is string =>
+export const isScopeId = (value: unknown): value is string =>
   typeof value === "string" && !/[\r\n]/.test(value) && /^[a-z0-9][a-z0-9-]{2,63}$/.test(value);
 
 function isScope(value: unknown): value is Scope {
@@ -90,7 +90,7 @@ function isScope(value: unknown): value is Scope {
   );
 }
 
-function isMembership(value: unknown): value is Membership {
+export function isMembership(value: unknown): value is Membership {
   return (
     exactObject(value, [
       "id",

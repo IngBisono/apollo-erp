@@ -27,45 +27,46 @@ export class IdentityApiError extends Error {
 
 type Result = { response: Response; data?: unknown; error?: unknown };
 
+export async function readIdentityProjection<T>(
+  operation: (signal: AbortSignal) => Promise<Result>,
+  validate: (value: unknown) => T | null,
+  signal?: AbortSignal,
+): Promise<T> {
+  try {
+    signal?.throwIfAborted();
+    const bounded = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+      : AbortSignal.timeout(15000);
+    const { response, data, error } = await operation(bounded);
+    if (!/^application\/json\s*(?:;|$)/i.test(response.headers.get("Content-Type") ?? ""))
+      throw new IdentityApiError("protocol", response.status);
+    if (!response.ok) {
+      if (response.status < 400 || !isApiError(error))
+        throw new IdentityApiError("protocol", response.status);
+      throw new IdentityApiError("api", response.status, error.error.code);
+    }
+    const projection = response.status === 200 ? validate(data) : null;
+    if (!projection) throw new IdentityApiError("protocol", response.status);
+    return projection;
+  } catch (error) {
+    if (error instanceof IdentityApiError) throw error;
+    // No server bodies, transport details, abort reasons or retries.
+    throw new IdentityApiError("unavailable");
+  }
+}
+
 export function createIdentityApi(
   origin = window.location.origin,
   transport: typeof fetch = fetch,
 ) {
   const client = createPlatformClient(origin, transport);
-  async function read<T>(
-    operation: (signal: AbortSignal) => Promise<Result>,
-    validate: (value: unknown) => T | null,
-    signal?: AbortSignal,
-  ): Promise<T> {
-    try {
-      signal?.throwIfAborted();
-      const bounded = signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-        : AbortSignal.timeout(15000);
-      const { response, data, error } = await operation(bounded);
-      if (!/^application\/json\s*(?:;|$)/i.test(response.headers.get("Content-Type") ?? ""))
-        throw new IdentityApiError("protocol", response.status);
-      if (!response.ok) {
-        if (response.status < 400 || !isApiError(error))
-          throw new IdentityApiError("protocol", response.status);
-        throw new IdentityApiError("api", response.status, error.error.code);
-      }
-      const projection = response.status === 200 ? validate(data) : null;
-      if (!projection) throw new IdentityApiError("protocol", response.status);
-      return projection;
-    } catch (error) {
-      if (error instanceof IdentityApiError) throw error;
-      // No server bodies, transport details, abort reasons or retries.
-      throw new IdentityApiError("unavailable");
-    }
-  }
   function membershipHeader(id: string) {
     if (!isMembershipId(id)) throw new IdentityApiError("input");
     return { "X-Apollo-Membership": id };
   }
   return {
     identity: (signal?: AbortSignal) =>
-      read(
+      readIdentityProjection(
         (bounded) => client.GET("/api/apollo/v1/identity", { signal: bounded }),
         identityResponse,
         signal,
@@ -74,7 +75,7 @@ export function createIdentityApi(
       const header = membershipHeader(id);
       if (!identity.memberships.some((membership) => membership.id === id))
         throw new IdentityApiError("input");
-      return read(
+      return readIdentityProjection(
         (bounded) =>
           client.GET("/api/apollo/v1/identity/context", { params: { header }, signal: bounded }),
         (value) => contextResponse(value, identity, id),
@@ -83,7 +84,7 @@ export function createIdentityApi(
     },
     area: (membership: Membership, area: Area, signal?: AbortSignal) => {
       const header = membershipHeader(membership.id);
-      return read(
+      return readIdentityProjection(
         (bounded) =>
           client.GET("/api/apollo/v1/identity/areas/{area}", {
             params: { header, path: { area } },
