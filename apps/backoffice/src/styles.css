@@ -327,6 +327,45 @@ footer {
   white-space: nowrap;
   border: 0;
 }
+.administrative-workspace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.administrative-workspace h4,
+.administrative-workspace h5,
+.administrative-workspace h6 {
+  font-size: 1rem;
+  margin: 1rem 0 0.75rem;
+}
+.administrative-records {
+  list-style: none;
+  padding: 0;
+}
+.administrative-records > li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+.administrative-records summary {
+  min-height: 40px;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+.administrative-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.5rem;
+}
+.administrative-details dt {
+  color: var(--muted);
+}
+.administrative-details dd {
+  margin: 0;
+}
+.snapshot-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
 .skip-link {
   position: absolute;
   top: -80px;

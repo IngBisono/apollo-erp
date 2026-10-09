@@ -1,5 +1,6 @@
 import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { IdentityApi } from "../../api/identity-api";
 import type { LoginInput } from "../../api/session-api";
 import { Input } from "../../components/Input";
@@ -9,9 +10,11 @@ import { type SessionApi, useSessionAccess } from "./use-session-access";
 export function SessionAccess({
   api,
   identityApi,
+  administrationApi,
 }: {
   api: SessionApi;
   identityApi?: IdentityApi;
+  administrationApi?: AdministrationQueriesApi;
 }) {
   const { state, check, login, logout } = useSessionAccess(api);
   const [method, setMethod] = useState("none");
@@ -105,7 +108,7 @@ export function SessionAccess({
               <ShieldCheck aria-hidden="true" /> La sesión está activa.
             </p>
             {state.phase === "ready" && identityApi && (
-              <MembershipContextAccess api={identityApi} />
+              <MembershipContextAccess api={identityApi} administrationApi={administrationApi} />
             )}
             <button
               type="button"

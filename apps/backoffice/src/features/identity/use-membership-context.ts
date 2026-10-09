@@ -23,7 +23,9 @@ const initial: State = {
 export function useMembershipContext(api: IdentityApi) {
   const [state, setState] = useState<State>(initial);
   const owner = useRef<AbortController | null>(null);
+  const activeArea = useRef<AuthorizedArea | null>(null);
   const begin = useCallback(() => {
+    activeArea.current = null;
     owner.current?.abort();
     const request = new AbortController();
     owner.current = request;
@@ -65,6 +67,7 @@ export function useMembershipContext(api: IdentityApi) {
   useEffect(() => {
     void refresh();
     return () => {
+      activeArea.current = null;
       owner.current?.abort();
       owner.current = null;
     };
@@ -95,11 +98,23 @@ export function useMembershipContext(api: IdentityApi) {
     setState({ ...state, phase: "area-loading", area: null, notice: null });
     try {
       const projection = await api.area(membership, area, request.signal);
-      if (current(request)) setState({ ...state, phase: "ready", area: projection });
+      if (current(request)) {
+        activeArea.current = projection;
+        setState({ ...state, phase: "ready", area: projection });
+      }
     } catch (error) {
       failure(error, request);
     }
   }
 
-  return { state, refresh, select, open };
+  const retire = useCallback(
+    (projection: AuthorizedArea, error: unknown) => {
+      // An older child cannot invalidate a later selection or authorization.
+      if (activeArea.current !== projection) return;
+      const request = begin();
+      failure(error, request);
+    },
+    [begin, failure],
+  );
+  return { state, refresh, select, open, retire };
 }

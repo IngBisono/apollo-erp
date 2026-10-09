@@ -9,8 +9,8 @@ ERP por sí solo. El laboratorio de zonas sigue separado en `/`.
 
 Después de autenticar, se consulta la identidad del operador configurado. Si hay
 un único perfil se verifica su contexto vigente; si hay varios, el usuario debe
-seleccionar uno. Nunca se unen capacidades de distintas membresías. La pantalla
-muestra perfil, operador, sucursal y restricción a registros asignados, sin
+seleccionar uno. Nunca se unen capacidades de distintas membresías. El resumen
+del contexto muestra perfil, operador, sucursal y restricción a registros asignados, sin
 correo, proveedores, precios ni datos de negocio.
 
 Las áreas visibles provienen solo de capacidades publicadas. Cada botón consulta
@@ -27,7 +27,9 @@ canceladas no restauran permisos. Cada lectura está limitada a quince segundos.
 
 El resultado de abrir un área es una **proyección de autorización**, no una pantalla
 de reservas, ventas o contabilidad simulada. Explica que el módulo turístico aún
-no existe. Se mantienen tokens semánticos, iconos Lucide y componentes existentes;
+no existe. Administración conecta las [consultas de directorio, historial y
+seguridad](administration-query-ui.md), de solo lectura y alcance verificado.
+Se mantienen tokens semánticos, iconos Lucide y componentes existentes;
 no se incorporan dependencias ni fragmentos externos nuevos.
 El [cliente de lecturas de identidad](identity-read-client.md) se revisa por separado
 de la interfaz, sin cambiar el contrato backend ni su política de autorización.
@@ -76,7 +78,7 @@ rellenos ni trazas con cuerpos, quedan en `apps/backoffice/test-results/session-
 ## Límites
 
 No completa APOLLO-020 ni M1. Faltan interfaces
-de alta, enrolamiento y recuperación de contraseña, administración/historial,
+de alta, enrolamiento y recuperación de contraseña, administración de escritura,
 soporte temporal y recuperación de todos los factores, además de las otras áreas
 de M1. La prueba automatizada/teclado no certifica por sí sola compatibilidad
 completa con lectores de pantalla. No es un entrypoint de producción; sigue
