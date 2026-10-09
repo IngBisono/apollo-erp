@@ -154,6 +154,28 @@ try {
   cluster.sql('postgres', `REVOKE ${a.role} FROM ${b.role};`); inspect(a, true);
   assert.throws(() => cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }),
     /Synthetic database control failed/);
+  // A direct foreign CONNECT can drift after provisioning, without role membership.
+  cluster.sql(a.descriptor.database_name, `GRANT CONNECT ON DATABASE ${a.descriptor.database_name} TO ${b.role};`);
+  assert.equal(cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }), '1');
+  denied(a);
+  cluster.sql(a.descriptor.database_name, `REVOKE CONNECT ON DATABASE ${a.descriptor.database_name} FROM ${b.role};`);
+  inspect(a, true);
+  assert.throws(() => cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }),
+    /Synthetic database control failed/);
+  cluster.sql(a.descriptor.database_name, `GRANT CONNECT ON DATABASE ${a.descriptor.database_name} TO PUBLIC;`);
+  assert.equal(cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }), '1');
+  denied(a);
+  cluster.sql(a.descriptor.database_name, `REVOKE CONNECT ON DATABASE ${a.descriptor.database_name} FROM PUBLIC;`);
+  inspect(a, true);
+  cluster.sql(a.descriptor.database_name, `GRANT CONNECT ON DATABASE ${a.descriptor.database_name} TO ${a.role} WITH GRANT OPTION;`);
+  denied(a);
+  cluster.sql(a.descriptor.database_name, `GRANT CONNECT ON DATABASE ${a.descriptor.database_name} TO ${b.role};`,
+    { user: a.role, password: a.password });
+  assert.equal(cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }), '1');
+  cluster.sql(a.descriptor.database_name, `REVOKE GRANT OPTION FOR CONNECT ON DATABASE ${a.descriptor.database_name} FROM ${a.role} CASCADE;`);
+  inspect(a, true);
+  assert.throws(() => cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }),
+    /Synthetic database control failed/);
   cluster.sql(b.descriptor.database_name, `GRANT TEMPORARY ON DATABASE ${b.descriptor.database_name} TO ${b.role};`);
   assert.equal(cluster.sql(b.descriptor.database_name, 'CREATE TEMPORARY TABLE synthetic_temp (id integer); SELECT 1;',
     { user: b.role, password: b.password }), 'CREATE TABLE\n1');

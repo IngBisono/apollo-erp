@@ -28,6 +28,10 @@ El ejemplo enumera argumentos; no es una orden para aplicar a bases existentes.
 Las contraseñas no van en argumentos, descriptor ni Git: usar un archivo pgpass
 privado o el entorno protegido del plano de control. Revisar destino y permisos
 antes de ejecutar; revocar CONNECT público afecta a quienes dependan de él.
+Antes de crear objetos, el script psql rechaza un CONNECT explícito de cualquier
+rol distinto del propietario confiable y del runtime previsto. No revoca ese
+grant ajeno: el administrador debe revisarlo y corregirlo explícitamente. El
+fallo revierte toda la transacción y conserva los permisos anteriores.
 
 El SQL crea el esquema privado `apollo_platform` y una sola fila de vínculo.
 La fila no se puede cambiar, eliminar ni truncar mediante DML normal; la clave
@@ -51,6 +55,12 @@ Rechaza también miembros que hereden el rol de aplicación y el permiso directo
 TEMPORARY sobre su base. Requiere una tabla ordinaria que no pertenezca a la
 aplicación. Detectar permisos indebidos no los revoca automáticamente: el plano
 de control debe corregirlos antes de permitir el arranque.
+También rechaza CONNECT público o concedido a otro rol no propietario en la ACL
+de la base, incluso si apareció después del aprovisionamiento. No basta revisar
+las membresías del runtime para detectar este acceso directo.
+El runtime tampoco puede conservar GRANT OPTION sobre CONNECT, que le permitiría
+conceder acceso a otro rol; la corrección de privilegios pertenece al plano de
+control confiable, no a la aplicación.
 
 Solo se conserva la conexión `pgsql`, con los campos exactos del perfil
 certificado: sin réplicas read/write, connect_via_database, PDO options ni rutas
@@ -77,6 +87,11 @@ ese grant indebido, exige rechazo del arranque de A y verifica la denegación de
 CONNECT después de revocarlo. El control TEMPORARY crea una tabla temporal como
 positivo, exige rechazo del arranque y comprueba que la creación se niega tras
 revocar el permiso. Ambos controles fallan si se elimina su protección.
+El caso de base preexistente concede CONNECT a B, demuestra su conexión, exige
+fallo del aprovisionamiento sin crear esquema ni eliminar el grant, y completa
+el aprovisionamiento solo después de revocarlo explícitamente. Otro control
+concede CONNECT a B o PUBLIC después de vincular A: el arranque cacheado de A
+debe detenerse y volver a funcionar únicamente tras corregir la ACL.
 Se verifica rollback del aprovisionamiento fallido y persistencia de ambos
 vínculos. Los recursos propios se retiran incluso al fallar; no se usan bases
 externas ni se altera el núcleo fijado. CI ejecuta ambas integraciones en Linux.

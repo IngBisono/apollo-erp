@@ -2,6 +2,20 @@
 -- Run with psql --no-psqlrc --set=ON_ERROR_STOP=1 --single-transaction and
 -- database_name/operator_id/installation_id/runtime_role variables supplied.
 -- The dedicated runtime role must already exist and must not own this database.
+-- PUBLIC defaults are revoked below; other pre-existing CONNECT grants require
+-- explicit control-plane review, never silent adoption or automatic revocation.
+SELECT NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_database d
+    CROSS JOIN LATERAL pg_catalog.aclexplode(COALESCE(d.datacl, pg_catalog.acldefault('d', d.datdba))) acl
+    WHERE d.datname = current_database() AND acl.privilege_type = 'CONNECT'
+        AND acl.grantee <> 0 AND acl.grantee <> d.datdba
+        AND acl.grantee <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = :'runtime_role')
+) AS apollo_binding_acl_safe \gset
+\if :apollo_binding_acl_safe
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Dedicated database access is not exclusive.'; END; $$;
+\endif
+
 CREATE SCHEMA apollo_platform;
 REVOKE ALL ON SCHEMA apollo_platform FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;

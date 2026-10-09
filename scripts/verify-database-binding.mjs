@@ -64,6 +64,22 @@ try {
   assert.equal(cluster.sql(unbound.database_name, "SELECT count(*) FROM pg_namespace WHERE nspname = 'apollo_platform';"), '0');
   assert.throws(() => cluster.sql(installations[0].database_name, 'SELECT 1;', { user: role.role, password: role.password }),
     /Synthetic database control failed/);
+  // Pre-existing direct CONNECT must not be silently adopted or revoked.
+  const legacy = { database_name: 'binding_legacy', operator_id: 'operator-legacy', installation_id: randomUUID() };
+  const legacyRole = provisionBinding(cluster, legacy, { bind: false });
+  const foreign = installations[1];
+  const foreignCredentials = { user: foreign.role, password: foreign.password };
+  cluster.sql(legacy.database_name, `GRANT CONNECT ON DATABASE ${legacy.database_name} TO ${foreign.role};`);
+  assert.equal(cluster.sql(legacy.database_name, 'SELECT 1;', foreignCredentials), '1');
+  const legacyVariables = { ...legacy, runtime_role: legacyRole.role };
+  assert.throws(() => cluster.sql(legacy.database_name, `BEGIN;\n${definition}\nCOMMIT;`, { variables: legacyVariables }),
+    /Synthetic database control failed/);
+  assert.equal(cluster.sql(legacy.database_name, "SELECT count(*) FROM pg_namespace WHERE nspname = 'apollo_platform';"), '0');
+  assert.equal(cluster.sql(legacy.database_name, 'SELECT 1;', foreignCredentials), '1');
+  cluster.sql(legacy.database_name, `REVOKE CONNECT ON DATABASE ${legacy.database_name} FROM ${foreign.role};`);
+  cluster.sql(legacy.database_name, `BEGIN;\n${definition}\nCOMMIT;`, { variables: legacyVariables });
+  assert.equal(cluster.sql(legacy.database_name, projection, { user: legacyRole.role, password: legacyRole.password }), expected(legacy));
+  assert.throws(() => cluster.sql(legacy.database_name, 'SELECT 1;', foreignCredentials), /Synthetic database control failed/);
   for (const own of installations) {
     assert.equal(cluster.sql(own.database_name, projection), expected(own));
     assert.equal(cluster.sql(own.database_name, 'SELECT count(*) FROM public.synthetic_services;'), '2');
