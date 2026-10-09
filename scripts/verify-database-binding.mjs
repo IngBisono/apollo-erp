@@ -69,6 +69,7 @@ try {
   const legacyRole = provisionBinding(cluster, legacy, { bind: false });
   const foreign = installations[1];
   const foreignCredentials = { user: foreign.role, password: foreign.password };
+  cluster.sql(legacy.database_name, `REVOKE CONNECT ON DATABASE ${legacy.database_name} FROM PUBLIC;`);
   cluster.sql(legacy.database_name, `GRANT CONNECT ON DATABASE ${legacy.database_name} TO ${foreign.role};`);
   assert.equal(cluster.sql(legacy.database_name, 'SELECT 1;', foreignCredentials), '1');
   const legacyVariables = { ...legacy, runtime_role: legacyRole.role };
@@ -80,6 +81,24 @@ try {
   cluster.sql(legacy.database_name, `BEGIN;\n${definition}\nCOMMIT;`, { variables: legacyVariables });
   assert.equal(cluster.sql(legacy.database_name, projection, { user: legacyRole.role, password: legacyRole.password }), expected(legacy));
   assert.throws(() => cluster.sql(legacy.database_name, 'SELECT 1;', foreignCredentials), /Synthetic database control failed/);
+  const tainted = { database_name: 'binding_tainted', operator_id: 'operator-tainted', installation_id: randomUUID() };
+  const taintedRole = provisionBinding(cluster, tainted, { bind: false });
+  const taintedCredentials = { user: taintedRole.role, password: taintedRole.password };
+  cluster.sql(foreign.database_name, `GRANT CONNECT ON DATABASE ${foreign.database_name} TO ${taintedRole.role};
+    GRANT USAGE ON SCHEMA apollo_platform TO ${taintedRole.role};
+    GRANT SELECT ON apollo_platform.installation_binding TO ${taintedRole.role};`);
+  assert.equal(cluster.sql(foreign.database_name, projection, taintedCredentials), expected(foreign));
+  const taintedVariables = { ...tainted, runtime_role: taintedRole.role };
+  assert.throws(() => cluster.sql(tainted.database_name, `BEGIN;\n${definition}\nCOMMIT;`, { variables: taintedVariables }),
+    /Synthetic database control failed/);
+  assert.equal(cluster.sql(tainted.database_name, "SELECT count(*) FROM pg_namespace WHERE nspname = 'apollo_platform';"), '0');
+  assert.equal(cluster.sql(foreign.database_name, projection, taintedCredentials), expected(foreign));
+  cluster.sql(foreign.database_name, `REVOKE CONNECT ON DATABASE ${foreign.database_name} FROM ${taintedRole.role};
+    REVOKE SELECT ON apollo_platform.installation_binding FROM ${taintedRole.role};
+    REVOKE USAGE ON SCHEMA apollo_platform FROM ${taintedRole.role};`);
+  cluster.sql(tainted.database_name, `BEGIN;\n${definition}\nCOMMIT;`, { variables: taintedVariables });
+  assert.equal(cluster.sql(tainted.database_name, projection, taintedCredentials), expected(tainted));
+  assert.throws(() => cluster.sql(foreign.database_name, 'SELECT 1;', taintedCredentials), /Synthetic database control failed/);
   for (const own of installations) {
     assert.equal(cluster.sql(own.database_name, projection), expected(own));
     assert.equal(cluster.sql(own.database_name, 'SELECT count(*) FROM public.synthetic_services;'), '2');

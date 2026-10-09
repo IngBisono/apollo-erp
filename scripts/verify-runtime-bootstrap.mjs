@@ -176,6 +176,24 @@ try {
   inspect(a, true);
   assert.throws(() => cluster.sql(a.descriptor.database_name, 'SELECT 1;', { user: b.role, password: b.password }),
     /Synthetic database control failed/);
+  // The runtime must not have effective CONNECT on another operator's database.
+  cluster.sql(b.descriptor.database_name, `GRANT CONNECT ON DATABASE ${b.descriptor.database_name} TO ${a.role};
+    GRANT USAGE ON SCHEMA apollo_platform TO ${a.role};
+    GRANT SELECT ON apollo_platform.installation_binding TO ${a.role};`);
+  assert.equal(cluster.sql(b.descriptor.database_name, 'SELECT operator_id FROM apollo_platform.installation_binding;',
+    { user: a.role, password: a.password }), b.descriptor.operator_id);
+  denied(a);
+  cluster.sql(b.descriptor.database_name, `REVOKE CONNECT ON DATABASE ${b.descriptor.database_name} FROM ${a.role};
+    REVOKE SELECT ON apollo_platform.installation_binding FROM ${a.role};
+    REVOKE USAGE ON SCHEMA apollo_platform FROM ${a.role};`);
+  inspect(a, true);
+  assert.throws(() => cluster.sql(b.descriptor.database_name, 'SELECT 1;', { user: a.role, password: a.password }),
+    /Synthetic database control failed/);
+  cluster.sql('postgres', 'GRANT CONNECT ON DATABASE postgres TO PUBLIC;');
+  assert.equal(cluster.sql('postgres', 'SELECT 1;', { user: a.role, password: a.password }), '1');
+  denied(a);
+  cluster.sql('postgres', 'REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;');
+  inspect(a, true);
   cluster.sql(b.descriptor.database_name, `GRANT TEMPORARY ON DATABASE ${b.descriptor.database_name} TO ${b.role};`);
   assert.equal(cluster.sql(b.descriptor.database_name, 'CREATE TEMPORARY TABLE synthetic_temp (id integer); SELECT 1;',
     { user: b.role, password: b.password }), 'CREATE TABLE\n1');

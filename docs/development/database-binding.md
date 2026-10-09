@@ -32,6 +32,8 @@ Antes de crear objetos, el script psql rechaza un CONNECT explícito de cualquie
 rol distinto del propietario confiable y del runtime previsto. No revoca ese
 grant ajeno: el administrador debe revisarlo y corregirlo explícitamente. El
 fallo revierte toda la transacción y conserva los permisos anteriores.
+Rechaza también que el runtime previsto ya tenga CONNECT efectivo sobre otra
+base conectable, ya sea directo, heredado o público.
 
 El SQL crea el esquema privado `apollo_platform` y una sola fila de vínculo.
 La fila no se puede cambiar, eliminar ni truncar mediante DML normal; la clave
@@ -61,6 +63,12 @@ las membresías del runtime para detectar este acceso directo.
 El runtime tampoco puede conservar GRANT OPTION sobre CONNECT, que le permitiría
 conceder acceso a otro rol; la corrección de privilegios pertenece al plano de
 control confiable, no a la aplicación.
+Su rol efectivo no debe tener CONNECT sobre ninguna otra base conectable del
+clúster, incluidas las bases de mantenimiento. Hay que revisar y cerrar los
+grants públicos o directos existentes desde el plano de control antes de
+aprovisionar. No se ejecuta una revocación global automática: afectaría a otras
+aplicaciones que compartan el clúster. Si no puede garantizarse esa exclusividad,
+debe utilizarse un clúster dedicado en lugar de aceptar un arranque inseguro.
 
 Solo se conserva la conexión `pgsql`, con los campos exactos del perfil
 certificado: sin réplicas read/write, connect_via_database, PDO options ni rutas
@@ -92,6 +100,12 @@ fallo del aprovisionamiento sin crear esquema ni eliminar el grant, y completa
 el aprovisionamiento solo después de revocarlo explícitamente. Otro control
 concede CONNECT a B o PUBLIC después de vincular A: el arranque cacheado de A
 debe detenerse y volver a funcionar únicamente tras corregir la ACL.
+La regresión inversa concede al rol de A acceso y lectura del vínculo en B,
+demuestra la lectura ajena y exige rechazo del arranque de A; tras revocar los
+grants, A funciona y no puede conectar B. También se comprueba CONNECT público
+de una base de mantenimiento y aprovisionamiento con un rol contaminado por
+acceso a otra base. Los defaults públicos se cierran solo en los clústeres
+sintéticos propios, nunca automáticamente en un clúster existente.
 Se verifica rollback del aprovisionamiento fallido y persistencia de ambos
 vínculos. Los recursos propios se retiran incluso al fallar; no se usan bases
 externas ni se altera el núcleo fijado. CI ejecuta ambas integraciones en Linux.

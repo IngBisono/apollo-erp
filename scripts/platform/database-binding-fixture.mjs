@@ -30,6 +30,8 @@ export async function createBindingCluster() {
     });
     started = true;
     await waitForPostgres(run, container, 'postgres');
+    // Close maintenance PUBLIC defaults only inside this owned disposable cluster.
+    sql('postgres', 'REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;');
     const endpoint = run('docker', ['port', container, '5432/tcp']);
     assert.match(endpoint, /^127\.0\.0\.1:\d+$/);
     return { container, port: endpoint.split(':')[1], sql, close };
@@ -42,6 +44,7 @@ export function provisionBinding(cluster, descriptor, { bind = true } = {}) {
   assert.ok(role.length <= 63);
   const password = randomBytes(32).toString('hex');
   cluster.sql('postgres', `CREATE DATABASE ${descriptor.database_name};\nCREATE ROLE ${role} LOGIN PASSWORD '${password}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;`);
+  cluster.sql(descriptor.database_name, `REVOKE CONNECT ON DATABASE ${descriptor.database_name} FROM PUBLIC;`);
   if (bind) {
     const source = readFileSync(join(root, 'modules/Apollo/Platform/database/installation-binding.sql'), 'utf8');
     cluster.sql(descriptor.database_name, `BEGIN;\n${source}\nCOMMIT;`, { variables: {

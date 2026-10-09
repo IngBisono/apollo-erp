@@ -28,6 +28,11 @@ final class DatabaseBinding
                             AND ((acl.grantee <> d.datdba AND acl.grantee <> r.oid)
                                 OR (acl.grantee = r.oid AND acl.is_grantable))
                     ) AS exclusive_access,
+                    NOT EXISTS (
+                        SELECT 1 FROM pg_catalog.pg_database d
+                        WHERE d.datallowconn AND d.datname <> current_database()
+                            AND pg_catalog.has_database_privilege(r.oid, d.oid, 'CONNECT')
+                    ) AS no_foreign_connect,
                     NOT pg_catalog.has_database_privilege(current_user, current_database(), 'CREATE') AS no_database_create,
                     NOT pg_catalog.has_database_privilege(current_user, current_database(), 'TEMPORARY') AS no_temporary,
                     NOT pg_catalog.has_schema_privilege(current_user, 'public', 'CREATE') AS no_public_create,
@@ -37,7 +42,7 @@ final class DatabaseBinding
             if (! is_array($role) || $role['database_name'] !== $descriptor['database_name']) {
                 self::fail();
             }
-            foreach (['direct_login', 'restricted', 'ungrouped', 'exclusive_access', 'no_database_create', 'no_temporary', 'no_public_create', 'no_binding_create'] as $field) {
+            foreach (['direct_login', 'restricted', 'ungrouped', 'exclusive_access', 'no_foreign_connect', 'no_database_create', 'no_temporary', 'no_public_create', 'no_binding_create'] as $field) {
                 if ($role[$field] !== true) {
                     self::fail();
                 }

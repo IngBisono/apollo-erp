@@ -10,6 +10,10 @@ SELECT NOT EXISTS (
     WHERE d.datname = current_database() AND acl.privilege_type = 'CONNECT'
         AND acl.grantee <> 0 AND acl.grantee <> d.datdba
         AND acl.grantee <> (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = :'runtime_role')
+) AND NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_database d
+    WHERE d.datallowconn AND d.datname <> current_database()
+        AND pg_catalog.has_database_privilege(:'runtime_role', d.oid, 'CONNECT')
 ) AS apollo_binding_acl_safe \gset
 \if :apollo_binding_acl_safe
 \else
