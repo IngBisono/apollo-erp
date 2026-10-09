@@ -35,8 +35,13 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
       await page.getByRole('button', { name: labels[area], exact: true }).focus();
       await page.keyboard.press('Enter');
       const result = page.getByRole('region', { name: `${labels[area]}: acceso verificado` });
-      await expect(result).toBeVisible(); await expect(result).toBeFocused();
-      await expect(result).toContainText('todavía no está implementado');
+      await expect(result).toBeVisible();
+      if (area === 'administration') {
+        await expect(page.getByRole('heading', { name: 'Consultas administrativas', exact: true })).toBeVisible();
+      } else {
+        await expect(result).toBeFocused();
+        await expect(result).toContainText('todavía no está implementado');
+      }
     }
     if (profile !== 'administrator') {
       const forbidden = await context.request.get(`${origin}/api/apollo/v1/identity/areas/${profile === 'finance' ? 'administration' : 'finance'}`, {

@@ -1,11 +1,25 @@
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { IdentityApi } from "../../api/identity-api";
+import { AdministrationQueries } from "./AdministrationQueries";
 import { areas, profiles } from "./context-navigation";
 import { useMembershipContext } from "./use-membership-context";
 
-export function MembershipContextAccess({ api }: { api: IdentityApi }) {
-  const { state, refresh, select, open } = useMembershipContext(api);
+export function MembershipContextAccess({
+  api,
+  administrationApi,
+}: {
+  api: IdentityApi;
+  administrationApi?: AdministrationQueriesApi;
+}) {
+  const { state, refresh, select, open, retire } = useMembershipContext(api);
+  const queryFailure = useCallback(
+    (error: unknown) => {
+      if (state.area) retire(state.area, error);
+    },
+    [state.area, retire],
+  );
   const alert = useRef<HTMLParagraphElement>(null);
   const result = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -107,10 +121,18 @@ export function MembershipContextAccess({ api }: { api: IdentityApi }) {
             <ShieldCheck aria-hidden="true" />
             {areas.find((area) => area.id === state.area?.area)?.label}: acceso verificado
           </h3>
-          <p>
-            El servidor autorizó este perfil y alcance. El módulo turístico de esta área todavía no
-            está implementado.
-          </p>
+          {state.area.area === "administration" && administrationApi && membership ? (
+            <AdministrationQueries
+              api={administrationApi}
+              actor={membership}
+              onFailure={queryFailure}
+            />
+          ) : (
+            <p>
+              El servidor autorizó este perfil y alcance. El módulo turístico de esta área todavía
+              no está implementado.
+            </p>
+          )}
         </section>
       )}
       <button type="button" onClick={() => void refresh()}>

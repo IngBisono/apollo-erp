@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { checkContextBrowser } from './context-browser.mjs';
+import { checkAdministrationBrowser } from './administration-browser.mjs';
 
 export async function checkSessionBrowser({ root, backend, origin, users, password, fixture }) {
   const directory = resolve(root, 'apps/backoffice');
@@ -64,7 +65,7 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
       assert.equal(result.violations.length, 0, 'Rendered state must have no automated AA violations');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No horizontal overflow');
     }
-    async function screenshot(name) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage: true }); }
+    async function screenshot(name, fullPage = true) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage }); }
     async function enter(user, extra = {}, submittedPassword = password) {
       await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
       await page.getByLabel('Correo electrónico').fill(user.email);
@@ -205,6 +206,9 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     stage = 'scoped profiles and context navigation';
     fixture('clear-limits');
     await checkContextBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, secrets, expect });
+    stage = 'administrative read workspace';
+    fixture('clear-limits');
+    await checkAdministrationBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, expect });
     stage = 'privacy and diagnostics';
     const storage = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
     assert.deepEqual(storage, { local: 0, session: 0 });

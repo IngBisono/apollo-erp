@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-msY/dcopAzGMyviLBwHUX1Y5DwRZZHvxCEvtnx+gch4='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-ljZhHPlkaURD8iiOdly/SSFVL1TIeGxMBAPFMqlvX+o='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   font-family: "Segoe UI", system-ui, sans-serif;
   color: var(--text);
@@ -161,6 +161,9 @@ main {
   grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
   gap: 32px;
   align-items: start;
+}
+.access-workspace.authenticated {
+  grid-template-columns: minmax(0, 1fr);
 }
 .access-panel {
   overflow-wrap: anywhere;
@@ -330,6 +333,45 @@ footer {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+.administrative-workspace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.administrative-workspace h4,
+.administrative-workspace h5,
+.administrative-workspace h6 {
+  font-size: 1rem;
+  margin: 1rem 0 0.75rem;
+}
+.administrative-records {
+  list-style: none;
+  padding: 0;
+}
+.administrative-records > li {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+.administrative-records summary {
+  min-height: 40px;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+.administrative-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.5rem;
+}
+.administrative-details dt {
+  color: var(--muted);
+}
+.administrative-details dd {
+  margin: 0;
+}
+.snapshot-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
 }
 .skip-link {
   position: absolute;

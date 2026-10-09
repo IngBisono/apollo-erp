@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { createAdministrationQueriesApi } from "./api/administration-api";
 import { createIdentityApi } from "./api/identity-api";
 import { createSessionApi } from "./api/session-api";
 import { createZonesApi } from "./api/zones-client";
@@ -14,7 +15,11 @@ createRoot(element).render(
   <StrictMode>
     {window.location.pathname === "/access" ? (
       <ApplicationShell>
-        <SessionAccess api={createSessionApi()} identityApi={createIdentityApi()} />
+        <SessionAccess
+          api={createSessionApi()}
+          identityApi={createIdentityApi()}
+          administrationApi={createAdministrationQueriesApi()}
+        />
       </ApplicationShell>
     ) : (
       <App api={createZonesApi()} />
