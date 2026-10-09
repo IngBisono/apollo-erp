@@ -27,6 +27,12 @@ CLI implementa configuración y caché por instalación; sus controles y límite
 inmutable de base, credenciales y recursos aislados, backup/restore ni el
 lifecycle local preview/staging pendiente. Los seis issues de M1 siguen abiertos.
 
+El incremento de binding valida operador/instalación/base en el PDO real antes
+de cargar proveedores y exige un rol PostgreSQL restringido. Su aprovisionamiento
+explícito y pruebas desechables están en `docs/development/database-binding.md`.
+No certifica aún la suite completa HTTP/colas/OS, backup/restore, migraciones o
+el cierre de APOLLO-021; no cambia los criterios completos de M1.
+
 ## 1. Resultado esperado
 
 Apollo será un ERP turístico modular, inicialmente desplegado para Alcega Travel y preparado para convertirse en un producto configurable para otros tour operadores dominicanos. Debe cubrir:

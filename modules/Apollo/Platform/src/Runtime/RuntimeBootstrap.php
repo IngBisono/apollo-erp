@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Platform\Runtime;
 
 use Dotenv\Dotenv;
+use Illuminate\Database\DatabaseServiceProvider;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
@@ -122,7 +123,9 @@ final class RuntimeBootstrap
             }
             $key = str_starts_with($values['APP_KEY'], 'base64:') ? base64_decode(substr($values['APP_KEY'], 7), true) : false;
             if (! is_string($key) || strlen($key) !== 32 || ! ctype_digit($values['DB_PORT']) ||
-                (int) $values['DB_PORT'] < 1 || (int) $values['DB_PORT'] > 65535) {
+                (int) $values['DB_PORT'] < 1 || (int) $values['DB_PORT'] > 65535 ||
+                ! preg_match('/\A[A-Za-z0-9._:-]{1,253}\z/', $values['DB_HOST']) ||
+                ! preg_match('/\A[A-Za-z_][A-Za-z0-9_$]{0,62}\z/', $values['DB_USERNAME'])) {
                 self::fail();
             }
             $values['DB_SSLMODE'] ??= 'prefer';
@@ -175,6 +178,19 @@ final class RuntimeBootstrap
                 self::fail();
             }
         }
+        // Read/write hosts, PDO options or connect_via_database could make the
+        // framework use a different connection from the one being certified.
+        $connection = $config->get('database.connections.pgsql');
+        $keys = is_array($connection) ? array_keys($connection) : [];
+        $allowed = ['driver', 'url', 'host', 'port', 'database', 'username', 'password',
+            'charset', 'prefix', 'prefix_indexes', 'search_path', 'sslmode'];
+        sort($keys);
+        sort($allowed);
+        if ($keys !== $allowed || $connection['charset'] !== 'utf8' || $connection['prefix'] !== '' ||
+            $connection['prefix_indexes'] !== true || $connection['search_path'] !== 'public') {
+            self::fail();
+        }
+        $config->set('database.connections', ['pgsql' => $connection]);
         foreach (['database.connections.pgsql.url', 'session.domain'] as $name) {
             if (! in_array($config->get($name), [null, ''], true)) {
                 self::fail();
@@ -197,6 +213,14 @@ final class RuntimeBootstrap
         $config->set('apollo.operator_id', $this->descriptor['operator_id']);
         $config->set('apollo.frontend_origin', $this->descriptor['trusted_origin']);
         $config->set('filesystems.links', []);
+        try {
+            // Resolve and verify the shared framework connection before any upstream
+            // provider can inspect application tables. Never bind on first use.
+            $app->register(DatabaseServiceProvider::class);
+            DatabaseBinding::assert($app->make('db')->connection('pgsql')->getPdo(), $this->descriptor);
+        } catch (Throwable) {
+            self::fail();
+        }
     }
 
     private function file(string $part): string

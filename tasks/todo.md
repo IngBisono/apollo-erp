@@ -86,6 +86,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 ### APOLLO-021 — Límite de operador/tenant
 
 - Incrementos: PR #88 integra el descriptor/layout read-only. El consumidor CLI conecta ese contrato con el arranque Laravel y las cachés/entornos dedicados (`docs/development/dedicated-runtime-bootstrap.md`). No activa operadores ni certifica binding, roles PG/OS, aislamiento completo, colas o backup/restore; APOLLO-021 y M1 siguen abiertos.
+- Incremento de binding: verificación persistente de operador/instalación/base sobre el PDO real y rol restringido, con aprovisionamiento explícito y pruebas sintéticas (`docs/development/database-binding.md`). No sustituye la suite completa API/colas/OS, backup/restore ni revisión final; issue #10 conserva sus criterios y sigue abierto.
 - Descripción: implementar la estrategia de aislamiento aprobada sin supuestos específicos de Alcega.
 - Aceptación: un operador no puede consultar, inferir ni modificar datos de otro.
 - Verificación: suite automática de aislamiento, backup/restore y revisión de seguridad.

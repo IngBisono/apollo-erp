@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Cache;
 
 if (PHP_SAPI !== 'cli' || getenv('APOLLO_RUNTIME_TEST_ENABLED') !== '1' ||
     ! in_array($argv[1] ?? '', ['inspect', 'write-cache', 'read-cache', 'tamper-key', 'tamper-path',
-        'tamper-key-history', 'tamper-driver', 'tamper-sslmode'], true)) {
+        'tamper-key-history', 'tamper-driver', 'tamper-sslmode', 'tamper-read-connection', 'tamper-direct-connection'], true)) {
     exit(1);
 }
 
@@ -28,6 +28,10 @@ try {
             $config['app']['previous_keys'] = ['base64:'.base64_encode(str_repeat('z', 32))];
         } elseif ($command === 'tamper-driver') {
             $config['database']['connections']['pgsql']['driver'] = 'mysql';
+        } elseif ($command === 'tamper-read-connection') {
+            $config['database']['connections']['pgsql']['read'] = ['database' => 'foreign_database'];
+        } elseif ($command === 'tamper-direct-connection') {
+            $config['database']['connections']['pgsql']['connect_via_database'] = 'foreign_database';
         } else {
             $config['database']['connections']['pgsql']['sslmode'] = 'require';
         }
