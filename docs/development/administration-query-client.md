@@ -15,6 +15,8 @@ se envía como decimal canónico, y la respuesta debe corresponder a esa página
 con máximo 25 filas, sin total global ni campos adicionales. IDs repetidos,
 snapshot de otro operador/sucursal, paquete incompatible, secretos, fechas
 inválidas o historial de otra membresía se rechazan, no se filtran silenciosamente.
+Directorio exige UUID ascendente; los eventos de seguridad comprueban instante
+descendente e ID descendente en empates, como las consultas PostgreSQL publicadas.
 
 Directorio conserva cuentas desactivadas y concesiones revocadas, porque sirven
 para administración. Historial comprueba ambos snapshots dentro del alcance,

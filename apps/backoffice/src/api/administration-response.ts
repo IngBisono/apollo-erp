@@ -119,7 +119,9 @@ export function directoryResponse(
   )
     return null;
   const data = rows as DirectoryPage["data"];
-  return new Set(data.map((row) => row.id)).size === data.length ? (value as DirectoryPage) : null;
+  return data.every((row, index) => index === 0 || data[index - 1].id < row.id)
+    ? (value as DirectoryPage)
+    : null;
 }
 
 export function historyResponse(
@@ -193,7 +195,14 @@ export function securityResponse(
   )
     return null;
   const data = value.data as SecurityPage["data"];
-  return new Set(data.map((event) => event.id)).size === data.length
+  const ordered = data.every((event, index) => {
+    if (index === 0) return true;
+    const previous = data[index - 1];
+    const previousTime = Date.parse(previous.occurred_at);
+    const time = Date.parse(event.occurred_at);
+    return previousTime > time || (previousTime === time && previous.id > event.id);
+  });
+  return ordered && new Set(data.map((event) => event.id)).size === data.length
     ? (value as SecurityPage)
     : null;
 }

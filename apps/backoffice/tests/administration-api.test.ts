@@ -222,6 +222,26 @@ it("accepts descending history with revision gaps caused by scoped filtering", (
   expect(historyResponse(envelope(events), actor, target, 1)).toEqual(envelope(events));
 });
 
+it.each([
+  { events: [security, { ...security, id: operation2, occurred_at: "2026-10-09T14:00:00+00:00" }] },
+  { events: [security, { ...security, id: operation2 }] },
+])("rejects security pages with ascending timestamps or tie-breaker IDs: %#", ({ events }) => {
+  expect(securityResponse(envelope(events), actor, 1)).toBeNull();
+});
+it("accepts descending security instants and UUID ties", () => {
+  const events = [
+    { ...security, id: operation2, occurred_at: "2026-10-09T14:00:00+00:00" },
+    { ...security, id: event.operation_id },
+    security,
+  ];
+  expect(securityResponse(envelope(events), actor, 1)).toEqual(envelope(events));
+});
+it("rejects inverted directory UUID order while accepting its ascending positive control", () => {
+  const next = { ...row, id: operation2 };
+  expect(directoryResponse(envelope([next, row]), actor, 1)).toBeNull();
+  expect(directoryResponse(envelope([row, next]), actor, 1)).toEqual(envelope([row, next]));
+});
+
 it("shares safe errors, aborts without retries and rejects malformed successful transport", async () => {
   const transport = vi
     .fn<typeof fetch>()
