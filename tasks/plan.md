@@ -15,8 +15,10 @@ El directorio e historial backend quedaron integrados mediante PR #79, el motor 
 
 PR #86 integra el primer incremento de UI de acceso, con sesiones, MFA y pruebas
 de navegador reales (`docs/development/session-access-ui.md`). Siguen pendientes
-las interfaces de contexto/navegación, alta, administración, enrolamiento y
-recuperación. PR #87 integra los adaptadores externos de diagnósticos seguros de
+las interfaces de alta, administración, enrolamiento y recuperación. El incremento
+de contexto/navegación usa un solo perfil vigente, revalida cada área y retira
+el contexto ante rechazo; controles y límites en `docs/development/session-access-ui.md`.
+PR #87 integra los adaptadores externos de diagnósticos seguros de
 APOLLO-025 (`docs/development/safe-producer-diagnostics.md`); no completa
 correlación, métricas, salud, alertas ni la aceptación global de M1.
 

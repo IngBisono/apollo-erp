@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { checkContextBrowser } from './context-browser.mjs';
 
 export async function checkSessionBrowser({ root, backend, origin, users, password, fixture }) {
   const directory = resolve(root, 'apps/backoffice');
@@ -201,6 +202,9 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     await page.getByRole('button', { name: 'Verificar sesión' }).click();
     await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
     assert.equal(requests.length, beforeLogout + 1, 'No automatic logout retry');
+    stage = 'scoped profiles and context navigation';
+    fixture('clear-limits');
+    await checkContextBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, secrets, expect });
     stage = 'privacy and diagnostics';
     const storage = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
     assert.deepEqual(storage, { local: 0, session: 0 });

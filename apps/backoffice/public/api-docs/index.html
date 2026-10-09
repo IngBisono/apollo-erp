@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-J7ASxDgmN/JftfcNfOmCjR1cYcomr7CD/7byTILIAHc='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-msY/dcopAzGMyviLBwHUX1Y5DwRZZHvxCEvtnx+gch4='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   font-family: "Segoe UI", system-ui, sans-serif;
   color: var(--text);
@@ -164,6 +164,49 @@ main {
 }
 .access-panel {
   overflow-wrap: anywhere;
+}
+.membership-context {
+  margin: 20px 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.membership-context h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.context-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 16px 0;
+}
+.context-details dt {
+  color: var(--muted);
+}
+.context-details dd {
+  margin: 0;
+}
+.context-navigation {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.context-navigation button {
+  justify-content: space-between;
+}
+.context-navigation button[aria-current="page"],
+.authorized-area {
+  background: var(--subtle);
+}
+.authorized-area {
+  padding: 12px;
+  margin-bottom: 16px;
+  border-left: 3px solid var(--control-line);
+}
+.authorized-area h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 @media (max-width: 768px) {
   .access-workspace {
