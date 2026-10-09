@@ -44,7 +44,7 @@ export function hasAdministrationQueryAccess(
   );
 }
 
-function isInstant(value: unknown): value is string {
+export function isMembershipInstant(value: unknown): value is string {
   if (
     typeof value !== "string" ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(value)
@@ -58,7 +58,11 @@ function isInstant(value: unknown): value is string {
   );
 }
 
-function snapshot(value: unknown, actor: Membership, id?: string): value is Snapshot {
+export function isMembershipSnapshot(
+  value: unknown,
+  actor: Membership,
+  id?: string,
+): value is Snapshot {
   return (
     exactObject(value, snapshotKeys) &&
     isMembershipId(value.id) &&
@@ -74,9 +78,10 @@ function snapshot(value: unknown, actor: Membership, id?: string): value is Snap
         value.additional_package === "reservation-payments:v1")) &&
     typeof value.active === "boolean" &&
     isPositiveInteger(value.revision) &&
-    isInstant(value.starts_at) &&
+    isMembershipInstant(value.starts_at) &&
     (value.ends_at === null ||
-      (isInstant(value.ends_at) && Date.parse(value.ends_at) > Date.parse(value.starts_at)))
+      (isMembershipInstant(value.ends_at) &&
+        Date.parse(value.ends_at) > Date.parse(value.starts_at)))
   );
 }
 
@@ -107,7 +112,7 @@ export function directoryResponse(
       if (!exactObject(row, [...snapshotKeys, "user"])) return false;
       const { user, ...membership } = row;
       return (
-        snapshot(membership, actor) &&
+        isMembershipSnapshot(membership, actor) &&
         exactObject(user, ["name", "email", "active"]) &&
         typeof user.name === "string" &&
         typeof user.email === "string" &&
@@ -152,12 +157,12 @@ export function historyResponse(
         isPositiveInteger(event.actor_user_id) &&
         isMembershipId(event.actor_membership_id) &&
         typeof event.reason === "string" &&
-        isInstant(event.occurred_at) &&
+        isMembershipInstant(event.occurred_at) &&
         event.occurred_at.endsWith("+00:00") &&
-        snapshot(event.after, actor, id) &&
+        isMembershipSnapshot(event.after, actor, id) &&
         (event.before === null
           ? event.after.revision === 1
-          : snapshot(event.before, actor, id) &&
+          : isMembershipSnapshot(event.before, actor, id) &&
             event.before.user_id === event.after.user_id &&
             event.before.revision + 1 === event.after.revision),
     )
@@ -203,7 +208,7 @@ export function securityResponse(
         isPositiveInteger(event.user_id) &&
         typeof event.event === "string" &&
         [...event.event].length <= 32 &&
-        isInstant(event.occurred_at),
+        isMembershipInstant(event.occurred_at),
     )
   )
     return null;
