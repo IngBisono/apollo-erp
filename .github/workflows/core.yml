@@ -38,6 +38,8 @@ jobs:
         run: node --test tests/core/*.test.mjs
       - name: PHP syntax, format, static analysis and Apollo bootstrap
         run: node scripts/verify-core.mjs quality
+      - name: Acquire PostgreSQL image with bounded transient retries
+        run: node scripts/ci/acquire-postgres.mjs
       - name: Verify dedicated runtime environments and real Laravel configuration caches
         run: |
           node scripts/verify-runtime-bootstrap.mjs
