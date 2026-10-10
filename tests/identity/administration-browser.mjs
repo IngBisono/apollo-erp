@@ -71,7 +71,7 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
     await page.setViewportSize({ width, height: 900 }); await audit(); await screenshot(`administration-directory-${width}`, false);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await checkAdministrationChanges({ page, context, origin, headers, audit, screenshot, expect });
+  await checkAdministrationChanges({ page, context, origin, headers, actor: operator, audit, screenshot, expect });
   // Hold a real response: prior rows must disappear until delivery, not look current.
   let release;
   const held = new Promise(done => { release = done; });
