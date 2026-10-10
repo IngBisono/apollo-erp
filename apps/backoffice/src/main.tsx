@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { createAdministrationQueriesApi } from "./api/administration-api";
+import { createAdministrationWritesApi } from "./api/administration-write-api";
 import { createIdentityApi } from "./api/identity-api";
 import { createSessionApi } from "./api/session-api";
 import { createZonesApi } from "./api/zones-client";
@@ -19,6 +20,7 @@ createRoot(element).render(
           api={createSessionApi()}
           identityApi={createIdentityApi()}
           administrationApi={createAdministrationQueriesApi()}
+          administrationWrites={createAdministrationWritesApi()}
         />
       </ApplicationShell>
     ) : (

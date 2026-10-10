@@ -61,8 +61,15 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
       else if (response.status() >= 400) failures.push(`unexpected HTTP ${response.request().method()} ${new URL(response.url()).pathname} status ${response.status()} during ${stage}`);
     });
     async function audit() {
-      const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']).analyze();
       assert.equal(result.violations.length, 0, 'Rendered state must have no automated AA violations');
+      // axe marks label-content-name-mismatch experimental; explicitly cover
+      // the visible button text used by speech-input users (WCAG 2.5.3).
+      assert.ok(await page.locator('button[aria-label]').evaluateAll(buttons => buttons.every(button => {
+        const normalized = value => value.replace(/\s+/g, ' ').trim().toLowerCase();
+        const text = normalized(button.textContent ?? '');
+        return !text || normalized(button.getAttribute('aria-label') ?? '').includes(text);
+      })), 'Accessible button names must contain their visible labels');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No horizontal overflow');
     }
     async function screenshot(name, fullPage = true) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage }); }
