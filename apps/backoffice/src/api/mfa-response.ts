@@ -38,8 +38,9 @@ export function isEnrollmentCredentials(value: unknown): value is EnrollmentCred
   return (
     exactObject(value, ["email", "password"]) &&
     typeof value.email === "string" &&
+    value.email.length > 0 &&
     [...value.email].length <= 254 &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email) &&
+    // Laravel owns RFC email validation; a local regex must not exclude valid accounts.
     typeof value.password === "string" &&
     [...value.password].length > 0 &&
     [...value.password].length <= 1024

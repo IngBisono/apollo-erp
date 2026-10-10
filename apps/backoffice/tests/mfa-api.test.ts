@@ -116,7 +116,8 @@ describe("MFA enrolment transport", () => {
     const api = createSessionApi(origin, transport);
     for (const input of [
       { ...credentials, code: "123456" },
-      { ...credentials, email: "invalid" },
+      { ...credentials, email: "" },
+      { ...credentials, email: "x".repeat(255) },
       { ...credentials, password: "" },
       { ...credentials, password: "x".repeat(1025) },
     ])
@@ -136,6 +137,42 @@ describe("MFA enrolment transport", () => {
       uncertain: false,
     });
     expect(transport).not.toHaveBeenCalled();
+  });
+
+  it.each(["user@intranet", '"quoted local"@example.invalid'])(
+    "delegates RFC email validation to the authoritative backend: %s",
+    async (email) => {
+      const transport = vi.fn<typeof fetch>().mockResolvedValue(json({ data: pending }));
+      await expect(
+        createSessionApi(origin, transport).startEnrollment("csrf", { ...credentials, email }),
+      ).resolves.toEqual(pending);
+      const request = transport.mock.calls[0][0] as Request;
+      expect(await request.clone().json()).toEqual({ ...credentials, email });
+      expect(transport).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("preserves the backend's known validation denial for malformed email", async () => {
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        json(
+          { error: { code: "validation_failed", message: "Revisa los datos de la solicitud." } },
+          422,
+        ),
+      );
+    await expect(
+      createSessionApi(origin, transport).startEnrollment("csrf", {
+        ...credentials,
+        email: "invalid",
+      }),
+    ).rejects.toMatchObject({
+      kind: "api",
+      uncertain: false,
+      status: 422,
+      code: "validation_failed",
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 
   it("never repeats a transport failure or a success with invalid JSON/status", async () => {
