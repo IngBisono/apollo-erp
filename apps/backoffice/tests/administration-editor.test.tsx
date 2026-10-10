@@ -8,7 +8,7 @@ import {
   type AdministrationWritesApi,
 } from "../src/api/administration-write-api";
 import type { MembershipSnapshot } from "../src/api/administration-write-response";
-import type { IdentityApi } from "../src/api/identity-api";
+import { type IdentityApi, IdentityApiError } from "../src/api/identity-api";
 import { AdministrationWorkspace } from "../src/features/identity/AdministrationWorkspace";
 import { MembershipContextAccess } from "../src/features/identity/MembershipContextAccess";
 import { administrator, concession } from "./administration-editor-fixture";
@@ -181,8 +181,12 @@ it.each([401, 403, 419])(
   async (status) => {
     const api = apis();
     vi.mocked(api.writes.invite).mockRejectedValueOnce(
-      new AdministrationWriteError("api", false, status),
+      new AdministrationWriteError("api", false, status, "access_denied"),
     );
+    if (status === 403)
+      vi.mocked(api.queries.directory)
+        .mockResolvedValueOnce({ ...empty, data: [row] })
+        .mockRejectedValueOnce(new IdentityApiError("api", 403, "access_denied"));
     render(
       <MembershipContextAccess
         api={api.identity}
@@ -201,6 +205,89 @@ it.each([401, 403, 419])(
     expect(api.writes.invite).toHaveBeenCalledTimes(1);
   },
 );
+it("keeps the valid administrative context when a command is denied but directory access remains authorized", async () => {
+  const api = apis();
+  vi.mocked(api.writes.invite).mockRejectedValueOnce(
+    new AdministrationWriteError("api", false, 403, "access_denied"),
+  );
+  render(
+    <MembershipContextAccess
+      api={api.identity}
+      administrationApi={api.queries}
+      administrationWrites={api.writes}
+      csrf="synthetic-csrf"
+    />,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Administración" }));
+  await screen.findByText("Cuenta sintética");
+  await userEvent.click(await invitation());
+  await screen.findByText(/Cambio rechazado/);
+  expect(screen.getByRole("navigation")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Cambio de acceso" })).toBeTruthy();
+  expect(api.queries.directory).toHaveBeenCalledTimes(2);
+  expect(api.writes.invite).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Reintentar la misma operación" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Cerrar sin otro intento" }));
+  expect(screen.getByRole("button", { name: "Invitar nueva cuenta" })).toBeTruthy();
+});
+it("hides the rejected intent while revalidating and aborts an obsolete directory check", async () => {
+  const api = apis();
+  const pending = deferred<typeof empty>();
+  vi.mocked(api.queries.directory)
+    .mockResolvedValueOnce({ ...empty, data: [row] })
+    .mockReturnValueOnce(pending.promise);
+  vi.mocked(api.writes.invite).mockRejectedValueOnce(
+    new AdministrationWriteError("api", false, 403, "access_denied"),
+  );
+  const { unmount } = render(
+    <AdministrationWorkspace
+      {...api}
+      actor={administrator}
+      csrf="synthetic-csrf"
+      onFailure={vi.fn()}
+    />,
+  );
+  await screen.findByText("Cuenta sintética");
+  await userEvent.click(await invitation());
+  await screen.findByText("Verificando autorización administrativa…");
+  expect(screen.queryByText("Cuenta invitada · invite@example.invalid")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirmar cambio de acceso" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Invitar nueva cuenta" })).toBeNull();
+  const signal = vi.mocked(api.queries.directory).mock.calls[1][2];
+  unmount();
+  expect(signal?.aborted).toBe(true);
+  await act(async () => pending.resolve(empty));
+  expect(screen.queryByText(/Cambio rechazado/)).toBeNull();
+  expect(api.writes.invite).toHaveBeenCalledTimes(1);
+});
+it.each([
+  new IdentityApiError("api", 401, "unauthenticated"),
+  new IdentityApiError("protocol", 200),
+  new IdentityApiError("unavailable"),
+])("retires context when command-denial revalidation cannot be verified %#", async (denial) => {
+  const api = apis();
+  vi.mocked(api.queries.directory)
+    .mockResolvedValueOnce({ ...empty, data: [row] })
+    .mockRejectedValueOnce(denial);
+  vi.mocked(api.writes.invite).mockRejectedValueOnce(
+    new AdministrationWriteError("api", false, 403, "access_denied"),
+  );
+  render(
+    <MembershipContextAccess
+      api={api.identity}
+      administrationApi={api.queries}
+      administrationWrites={api.writes}
+      csrf="synthetic-csrf"
+    />,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Administración" }));
+  await screen.findByText("Cuenta sintética");
+  await userEvent.click(await invitation());
+  await waitFor(() => expect(screen.queryByRole("navigation")).toBeNull());
+  expect(screen.queryByRole("heading", { name: "Cambio de acceso" })).toBeNull();
+  expect(api.writes.invite).toHaveBeenCalledTimes(1);
+  expect(api.queries.directory).toHaveBeenCalledTimes(2);
+});
 it("aborts on unmount and does not publish a late success", async () => {
   const { writes, unmount, failure } = workspace();
   const pending = deferred<MembershipSnapshot>();

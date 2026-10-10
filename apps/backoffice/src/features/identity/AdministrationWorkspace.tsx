@@ -39,6 +39,9 @@ export function AdministrationWorkspace({
           onClose={() => setEditor(null)}
           onFailure={onFailure}
           onSaved={() => setRefresh((value) => value + 1)}
+          verifyAccess={async (signal) => {
+            await queries.directory(actor, 1, signal);
+          }}
         />
       )}
       <AdministrationQueries

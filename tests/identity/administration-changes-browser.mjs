@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-export async function checkAdministrationChanges({ page, context, origin, headers, audit, screenshot, expect }) {
+export async function checkAdministrationChanges({ page, context, origin, headers, actor, audit, screenshot, expect }) {
   const writes = [];
   const observe = request => {
     if (['POST', 'PATCH'].includes(request.method()) && request.url().includes('/api/apollo/v1/identity/'))
@@ -86,6 +86,23 @@ export async function checkAdministrationChanges({ page, context, origin, header
     assert.equal(writes.at(-1).postDataJSON().expected_revision, 0);
     await screenshot('administration-add-concession', false);
     await page.getByRole('button', { name: 'Cerrar cambio confirmado', exact: true }).click();
+    // A self-target command is genuinely denied; the administrator stays authorized.
+    await (await findButton(new RegExp(`^Revisar o revocar acceso de .*membresía ${actor.membership}$`))).click();
+    await page.getByLabel('Concesión habilitada').uncheck(); await review();
+    const denied = page.waitForResponse(response => response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname === `/api/apollo/v1/identity/memberships/${actor.membership}`);
+    const beforeDenied = writes.length;
+    await page.keyboard.press('Enter');
+    assert.equal((await denied).status(), 403);
+    await expect(page.getByRole('alert')).toContainText('Cambio rechazado');
+    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByRole('navigation', { name: 'Áreas autorizadas' })).toBeVisible();
+    assert.equal(writes.length, beforeDenied + 1, 'Command revalidation cannot repeat a rejected write');
+    await expect(page.getByRole('button', { name: 'Reintentar la misma operación' })).toHaveCount(0);
+    const stillAuthorized = await context.request.get(`${origin}/api/apollo/v1/identity/memberships?page=1`, { headers });
+    assert.equal(stillAuthorized.status(), 200);
+    await audit(); await screenshot('administration-command-denied', false);
+    await page.getByRole('button', { name: 'Cerrar sin otro intento' }).click();
     assert.ok(writes.every(request => request.headers()['x-csrf-token'] && request.headers()['x-apollo-membership'] === headers['X-Apollo-Membership']));
     console.log('Apollo administrative invitation, review, revocation and idempotent retry browser verified');
   } finally { page.off('request', observe); }

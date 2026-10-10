@@ -22,6 +22,7 @@ export function AdministrationEditor({
   onClose,
   onFailure,
   onSaved,
+  verifyAccess,
 }: {
   api: AdministrationWritesApi;
   actor: Membership;
@@ -30,10 +31,11 @@ export function AdministrationEditor({
   onClose: () => void;
   onFailure: (error: unknown) => void;
   onSaved: () => void;
+  verifyAccess: (signal: AbortSignal) => Promise<void>;
 }) {
   const [intent, setIntent] = useState<AdministrationIntent | null>(null);
   const [phase, setPhase] = useState<
-    "editing" | "prepared" | "submitting" | "uncertain" | "rejected" | "saved"
+    "editing" | "prepared" | "submitting" | "revalidating" | "uncertain" | "rejected" | "saved"
   >("editing");
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<MembershipSnapshot | null>(null);
@@ -50,7 +52,7 @@ export function AdministrationEditor({
     };
   }, []);
   useEffect(() => {
-    if (notice || phase === "submitting") status.current?.focus();
+    if (notice || phase === "submitting" || phase === "revalidating") status.current?.focus();
     else if (phase === "prepared") heading.current?.focus();
   }, [notice, phase]);
   function prepare(fields: FormData) {
@@ -86,7 +88,24 @@ export function AdministrationEditor({
     } catch (error) {
       if (!alive.current) return;
       const known = error instanceof AdministrationWriteError;
-      if (known && [401, 403, 419].includes(error.status ?? 0)) {
+      if (
+        known &&
+        error.kind === "api" &&
+        !error.uncertain &&
+        error.status === 403 &&
+        error.code === "access_denied"
+      ) {
+        // A command denial may concern its target, not the actor's live mandate.
+        // Recheck MembersManage through the published read contract, never retry the write.
+        setPhase("revalidating");
+        try {
+          await verifyAccess(control.signal);
+        } catch (denial) {
+          if (alive.current) onFailure(denial);
+          return;
+        }
+        if (!alive.current) return;
+      } else if (known && [401, 403, 419].includes(error.status ?? 0)) {
         onFailure(error);
         return;
       }
@@ -124,7 +143,12 @@ export function AdministrationEditor({
           onCancel={onClose}
         />
       )}
-      {intent && phase !== "editing" && phase !== "saved" && (
+      {phase === "revalidating" && (
+        <p role="status" ref={status} tabIndex={-1}>
+          Verificando autorización administrativa…
+        </p>
+      )}
+      {intent && phase !== "editing" && phase !== "saved" && phase !== "revalidating" && (
         <>
           <AdministrationIntentDetails intent={intent} actor={actor} />
           {phase === "submitting" ? (
