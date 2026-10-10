@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { checkAdministrationChanges } from './administration-changes-browser.mjs';
 
 export async function checkAdministrationBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, expect }) {
   const operator = users['manage-admin'];
@@ -24,7 +25,7 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
     await expect(page.getByText('Cargando consulta administrativa…')).toHaveCount(0);
   }
   async function findHistory() {
-    const button = page.getByRole('button', { name: new RegExp(`membresía ${target.id}$`) });
+    const button = page.getByRole('button', { name: new RegExp(`^Ver historial de .*membresía ${target.id}$`) });
     for (let count = 0; count < 5 && await button.count() === 0; count++) {
       await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeEnabled();
       await page.getByRole('button', { name: 'Página siguiente' }).click();
@@ -70,6 +71,7 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
     await page.setViewportSize({ width, height: 900 }); await audit(); await screenshot(`administration-directory-${width}`, false);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  await checkAdministrationChanges({ page, context, origin, headers, audit, screenshot, expect });
   // Hold a real response: prior rows must disappear until delivery, not look current.
   let release;
   const held = new Promise(done => { release = done; });
