@@ -1,3 +1,9 @@
+import {
+  type EnrollmentCredentials,
+  isEnrollment,
+  isEnrollmentConfirmation,
+  isEnrollmentCredentials,
+} from "./mfa-response";
 import { createPlatformClient } from "./platform-client";
 import { type ErrorCode, exactObject, isApiError } from "./platform-response";
 import type { components } from "./platform-v1.generated";
@@ -40,12 +46,12 @@ type Result = { response: Response; data?: unknown; error?: unknown };
 export function createSessionApi(origin = window.location.origin, transport: typeof fetch = fetch) {
   const client = createPlatformClient(origin, transport);
 
-  async function request(
+  async function request<T>(
     operation: (signal: AbortSignal) => Promise<Result>,
-    expectedAuthenticated: boolean | undefined,
+    valid: (value: unknown) => value is { data: T },
     write: boolean,
     signal?: AbortSignal,
-  ): Promise<Session> {
+  ): Promise<T> {
     let dispatched = false;
     try {
       signal?.throwIfAborted();
@@ -68,12 +74,7 @@ export function createSessionApi(origin = window.location.origin, transport: typ
           result.error.error.code,
         );
       }
-      if (
-        response.status !== 200 ||
-        !isSessionResponse(result.data) ||
-        (expectedAuthenticated !== undefined &&
-          result.data.data.authenticated !== expectedAuthenticated)
-      ) {
+      if (response.status !== 200 || !valid(result.data)) {
         throw new SessionApiError("protocol", write, response.status);
       }
       return result.data.data;
@@ -88,11 +89,17 @@ export function createSessionApi(origin = window.location.origin, transport: typ
     return { header: { "X-CSRF-TOKEN": token } };
   }
 
+  const sessionResponse =
+    (authenticated?: boolean) =>
+    (value: unknown): value is { data: Session } =>
+      isSessionResponse(value) &&
+      (authenticated === undefined || value.data.authenticated === authenticated);
+
   return {
     read: (signal?: AbortSignal) =>
       request(
         (bounded) => client.GET("/api/apollo/v1/session", { signal: bounded }),
-        undefined,
+        sessionResponse(),
         false,
         signal,
       ),
@@ -101,7 +108,7 @@ export function createSessionApi(origin = window.location.origin, transport: typ
       return request(
         (bounded) =>
           client.POST("/api/apollo/v1/session/login", { params, body: input, signal: bounded }),
-        true,
+        sessionResponse(true),
         true,
         signal,
       );
@@ -110,7 +117,38 @@ export function createSessionApi(origin = window.location.origin, transport: typ
       const params = csrfHeader(csrf);
       return request(
         (bounded) => client.POST("/api/apollo/v1/session/logout", { params, signal: bounded }),
-        false,
+        sessionResponse(false),
+        true,
+        signal,
+      );
+    },
+    startEnrollment: (csrf: string, input: EnrollmentCredentials, signal?: AbortSignal) => {
+      const params = csrfHeader(csrf);
+      if (!isEnrollmentCredentials(input)) throw new SessionApiError("input", false);
+      return request(
+        (bounded) =>
+          client.POST("/api/apollo/v1/session/mfa/enroll", {
+            params,
+            body: input,
+            signal: bounded,
+          }),
+        isEnrollment,
+        true,
+        signal,
+      );
+    },
+    confirmEnrollment: (csrf: string, code: string, signal?: AbortSignal) => {
+      const params = csrfHeader(csrf);
+      if (typeof code !== "string" || !/^[0-9]{6}$/.test(code))
+        throw new SessionApiError("input", false);
+      return request(
+        (bounded) =>
+          client.POST("/api/apollo/v1/session/mfa/confirm", {
+            params,
+            body: { code },
+            signal: bounded,
+          }),
+        isEnrollmentConfirmation,
         true,
         signal,
       );
