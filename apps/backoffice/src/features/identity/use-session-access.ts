@@ -6,7 +6,7 @@ import {
   SessionApiError,
 } from "../../api/session-api";
 
-export type SessionApi = ReturnType<typeof createSessionApi>;
+export type SessionApi = Pick<ReturnType<typeof createSessionApi>, "read" | "login" | "logout">;
 type State =
   | { phase: "checking"; session: null; notice: string }
   | { phase: "ready" | "submitting"; session: Session; notice: string }
