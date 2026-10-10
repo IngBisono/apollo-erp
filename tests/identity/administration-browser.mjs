@@ -18,6 +18,13 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
     headers, data: { ...grant, operation_id: randomUUID(), expected_revision: 1, active: false, reason: 'Synthetic <script>plain text</script>' },
   });
   assert.equal(changed.status(), 200); assert.equal((await changed.json()).data.revision, 2);
+  // Earlier real MFA scenarios legitimately append operator-wide audit events.
+  // Preserve them; measure the baseline before adding the pagination control.
+  const baselineResponse = await context.request.get(`${origin}/api/apollo/v1/identity/security-events?page=1`, { headers });
+  assert.equal(baselineResponse.status(), 200);
+  const baseline = await baselineResponse.json();
+  assert.equal(baseline.has_more, false, 'Synthetic baseline must fit on one page');
+  assert.ok(baseline.data.length <= 18, 'Pagination control must still span exactly two pages');
   fixture('security-events', operator.id);
   async function open() {
     await page.getByRole('button', { name: 'Administración', exact: true }).click();
@@ -57,7 +64,7 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
   }
   await page.getByRole('button', { name: 'Página siguiente' }).click();
   await expect(page.getByRole('heading', { name: 'Eventos de seguridad · Página 2' })).toBeFocused();
-  assert.equal(await page.locator('.administrative-records > li').count(), 7);
+  assert.equal(await page.locator('.administrative-records > li').count(), 32 + baseline.data.length - 25);
   await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
   await page.getByRole('button', { name: 'Página anterior' }).click();
   await expect(page.getByRole('heading', { name: 'Eventos de seguridad · Página 1' })).toBeFocused();
