@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { checkContextBrowser } from './context-browser.mjs';
 import { checkAdministrationBrowser } from './administration-browser.mjs';
+import { checkMfaBrowser } from './mfa-browser.mjs';
 
 export async function checkSessionBrowser({ root, backend, origin, users, password, fixture }) {
   const directory = resolve(root, 'apps/backoffice');
@@ -72,7 +73,7 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
       })), 'Accessible button names must contain their visible labels');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No horizontal overflow');
     }
-    async function screenshot(name, fullPage = true) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage }); }
+    async function screenshot(name, fullPage = true, mask = []) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage, mask }); }
     async function enter(user, extra = {}, submittedPassword = password) {
       await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
       await page.getByLabel('Correo electrónico').fill(user.email);
@@ -168,6 +169,9 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     await enter(users.administrator, { code }); await verified(); await logout();
     await enter(users.unenrolled);
     await expect(page.getByRole('alert')).toContainText('configurar MFA');
+
+    stage = 'MFA enrollment and one-time recovery';
+    await checkMfaBrowser({ page, context, origin, users, password, fixture, audit, screenshot, enter, verified, logout, secrets, expect });
 
     stage = 'uncertain rejected login and guest focus reconciliation';
     await page.route('**/api/apollo/v1/session/login', async route => {

@@ -7,7 +7,7 @@ import { createIdentityApi } from "./api/identity-api";
 import { createSessionApi } from "./api/session-api";
 import { createZonesApi } from "./api/zones-client";
 import { ApplicationShell } from "./components/ApplicationShell";
-import { SessionAccess } from "./features/identity/SessionAccess";
+import { AccessWorkspace } from "./features/identity/AccessWorkspace";
 import "./styles.css";
 
 const element = document.getElementById("root");
@@ -16,7 +16,7 @@ createRoot(element).render(
   <StrictMode>
     {window.location.pathname === "/access" ? (
       <ApplicationShell>
-        <SessionAccess
+        <AccessWorkspace
           api={createSessionApi()}
           identityApi={createIdentityApi()}
           administrationApi={createAdministrationQueriesApi()}
