@@ -28,6 +28,23 @@ $upstream = new JsonResponse(['message' => 'Synthetic upstream response'], 422);
 check($boundary->handle(Request::create('/api/apollo/v10/session'), fn () => $upstream) === $upstream, 'Other API versions remain unchanged');
 check($boundary->handle(Request::create('/admin'), fn () => $upstream) === $upstream, 'Upstream UI remains unchanged');
 
+foreach ([null, 'text/html', '*/*', 'application/json'] as $accept) {
+    $input = Request::create('/api/apollo/v1/identity', server: $accept === null ? [] : ['HTTP_ACCEPT' => $accept]);
+    $boundary->handle($input, function (Request $request) use ($success) {
+        check($request->expectsJson(), 'Apollo JSON negotiation must precede framework authentication');
+
+        return $success;
+    });
+}
+foreach (['/admin', '/api/apollo/v10/session'] as $path) {
+    $input = Request::create($path, server: ['HTTP_ACCEPT' => 'text/html']);
+    $boundary->handle($input, function (Request $request) use ($success) {
+        check(! $request->expectsJson() && $request->header('Accept') === 'text/html', 'Non-Apollo negotiation remains unchanged');
+
+        return $success;
+    });
+}
+
 foreach ([400 => 'bad_request', 401 => 'unauthenticated', 403 => 'access_denied', 404 => 'not_found',
     405       => 'method_not_allowed', 409 => 'conflict', 419 => 'csrf_mismatch', 422 => 'validation_failed',
     429       => 'too_many_attempts', 500 => 'server_error', 503 => 'service_unavailable'] as $status => $code) {

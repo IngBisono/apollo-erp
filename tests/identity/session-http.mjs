@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { anonymousWithoutAccept } from './anonymous-request.mjs';
 import { checkPasswordRecovery } from './password-http.mjs';
 import { checkMembershipAdministration } from './administration-http.mjs';
 
@@ -65,6 +66,19 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   await guest.request('/session', 'GET', undefined, 403, { Origin: 'https://attacker.invalid' });
   await client().request('/session/logout', 'POST', undefined, 419);
   await guest.request('/identity', 'GET', undefined, 401);
+  for (const accept of [undefined, 'text/html', '*/*', 'application/json']) {
+    for (const path of ['/identity', '/identity/context', '/identity/memberships', '/identity/security-events', '/identity/areas/reservations']) {
+      const url = `${base}/api/apollo/v1${path}`;
+      const response = accept === undefined ? await anonymousWithoutAccept(url) : await fetch(url, {
+        headers: { Accept: accept }, redirect: 'manual', signal: AbortSignal.timeout(15000),
+      });
+      assert.equal(response.status, 401, `Anonymous ${path} must reject independently of Accept`);
+      assert.equal(response.headers.get('location'), null, 'Apollo API cannot redirect anonymous callers');
+      assert.match(response.headers.get('content-type'), /^application\/json/);
+      assert.equal(response.headers.get('cache-control'), 'no-store, private');
+      assert.deepEqual(await response.json(), { error: { code: 'unauthenticated', message: 'Inicia sesión para continuar.' } });
+    }
+  }
   // Real HTTP, not a kernel test that disables Laravel CSRF in console testing.
   await client().request('/session/login', 'POST', { email: users.reservations.email, password }, 419);
   await guest.request('/session/login', 'POST', { email: users.reservations.email, password }, 403, { Origin: 'https://attacker.invalid' });

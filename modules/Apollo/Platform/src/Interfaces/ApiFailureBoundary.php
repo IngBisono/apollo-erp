@@ -39,8 +39,14 @@ final class ApiFailureBoundary
 
     public function handle(Request $request, Closure $next): Response
     {
+        $apollo = $request->is('api/apollo/v1/*');
+        if ($apollo) {
+            // v1 publishes JSON only. Negotiate before auth/web middleware can
+            // resolve an upstream HTML login route absent from the dedicated API.
+            $request->headers->set('Accept', 'application/json');
+        }
         $response = $next($request);
-        if (! $request->is('api/apollo/v1/*') || $response->getStatusCode() < 400) {
+        if (! $apollo || $response->getStatusCode() < 400) {
             return $response;
         }
 
