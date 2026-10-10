@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, History, RefreshCw, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
+import type { MembershipSnapshot } from "../../api/administration-write-response";
 import type { Membership } from "../../api/identity-response";
 import { AdministrativeInstant, MembershipSnapshotDetails } from "./AdministrativeRecords";
 import { profiles } from "./context-navigation";
@@ -11,10 +12,14 @@ export function AdministrationQueries({
   api,
   actor,
   onFailure,
+  onEdit,
+  onAdd,
 }: {
   api: AdministrationQueriesApi;
   actor: Membership;
   onFailure: (error: unknown) => void;
+  onEdit?: (snapshot: MembershipSnapshot) => void;
+  onAdd?: (snapshot: MembershipSnapshot) => void;
 }) {
   const { query, phase, result, load } = useAdministrationQueries(api, actor, onFailure);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -96,6 +101,31 @@ export function AdministrationQueries({
                     <summary>Detalles de membresía</summary>
                     <MembershipSnapshotDetails snapshot={row} />
                   </details>
+                  {onEdit && (
+                    <button
+                      type="button"
+                      aria-label={`Revisar o revocar acceso de ${row.user.email}, membresía ${row.id}`}
+                      onClick={() => {
+                        const { user: _user, ...snapshot } = row;
+                        onEdit(snapshot);
+                      }}
+                    >
+                      Revisar o revocar acceso
+                    </button>
+                  )}
+                  {onAdd && (
+                    <button
+                      type="button"
+                      disabled={!row.user.active}
+                      aria-label={`Agregar otro perfil a ${row.user.email}`}
+                      onClick={() => {
+                        const { user: _user, ...snapshot } = row;
+                        onAdd(snapshot);
+                      }}
+                    >
+                      Agregar otro perfil
+                    </button>
+                  )}
                   {auditing && (
                     <button
                       type="button"

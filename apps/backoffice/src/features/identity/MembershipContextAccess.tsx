@@ -1,17 +1,23 @@
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
+import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import type { IdentityApi } from "../../api/identity-api";
 import { AdministrationQueries } from "./AdministrationQueries";
+import { AdministrationWorkspace } from "./AdministrationWorkspace";
 import { areas, profiles } from "./context-navigation";
 import { useMembershipContext } from "./use-membership-context";
 
 export function MembershipContextAccess({
   api,
   administrationApi,
+  administrationWrites,
+  csrf,
 }: {
   api: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
+  administrationWrites?: AdministrationWritesApi;
+  csrf?: string;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
   const queryFailure = useCallback(
@@ -122,11 +128,22 @@ export function MembershipContextAccess({
             {areas.find((area) => area.id === state.area?.area)?.label}: acceso verificado
           </h3>
           {state.area.area === "administration" && administrationApi && membership ? (
-            <AdministrationQueries
-              api={administrationApi}
-              actor={membership}
-              onFailure={queryFailure}
-            />
+            administrationWrites && csrf ? (
+              <AdministrationWorkspace
+                key={JSON.stringify([membership, csrf])}
+                queries={administrationApi}
+                writes={administrationWrites}
+                actor={membership}
+                csrf={csrf}
+                onFailure={queryFailure}
+              />
+            ) : (
+              <AdministrationQueries
+                api={administrationApi}
+                actor={membership}
+                onFailure={queryFailure}
+              />
+            )
           ) : (
             <p>
               El servidor autorizó este perfil y alcance. El módulo turístico de esta área todavía
