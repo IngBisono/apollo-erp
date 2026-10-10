@@ -56,7 +56,7 @@ export function MfaEnrollment({ api, onExit }: { api: MfaEnrollmentApi; onExit: 
         {(state.phase === "credentials" || state.phase === "starting") && (
           <MfaCredentialsForm busy={busy} onSubmit={start} />
         )}
-        {(state.phase === "challenge" || state.phase === "confirming") && (
+        {state.phase === "challenge" && (
           <MfaChallengeForm challenge={state.challenge} busy={busy} onConfirm={confirm} />
         )}
         {state.phase === "confirmed" && (

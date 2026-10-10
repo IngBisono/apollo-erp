@@ -28,7 +28,8 @@ export function MfaCredentialsForm({
         <Input
           id="enrollment-email"
           name="email"
-          type="email"
+          type="text"
+          inputMode="email"
           required
           maxLength={254}
           autoComplete="username"

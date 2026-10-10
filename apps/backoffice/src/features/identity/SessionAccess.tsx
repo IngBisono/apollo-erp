@@ -142,7 +142,8 @@ export function SessionAccess({
                 id="access-email"
                 ref={email}
                 name="email"
-                type="email"
+                type="text"
+                inputMode="email"
                 required
                 maxLength={254}
                 autoComplete="username"

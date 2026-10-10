@@ -205,6 +205,60 @@ it("never automatically repeats a rejected or unknown start", async () => {
   expect(api.startEnrollment).toHaveBeenCalledTimes(1);
 });
 
+it.each(["user@intranet", '"quoted local"@example.invalid'])(
+  "does not impose HTML email restrictions before canonical validation: %s",
+  async (email) => {
+    const api = stub();
+    render(<MfaEnrollment api={api} onExit={vi.fn()} />);
+    await screen.findByLabelText("Contraseña");
+    fireEvent.change(screen.getByLabelText("Correo electrónico"), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "synthetic-password" },
+    });
+    const form = screen.getByLabelText("Contraseña").closest("form") as HTMLFormElement;
+    expect(form.checkValidity()).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Iniciar configuración MFA" }));
+    expect(api.startEnrollment).toHaveBeenCalledExactlyOnceWith(
+      "initial-csrf",
+      { email, password: "synthetic-password" },
+      expect.any(AbortSignal),
+    );
+  },
+);
+
+it("hides the pending secret before expiry while allowing an authoritative late confirmation", async () => {
+  vi.useFakeTimers();
+  const api = stub();
+  const late = deferred<EnrollmentConfirmation>();
+  vi.mocked(api.confirmEnrollment).mockReturnValue(late.promise);
+  render(<MfaEnrollment api={api} onExit={vi.fn()} />);
+  await act(async () => {});
+  fireEvent.change(screen.getByLabelText("Correo electrónico"), {
+    target: { value: "mfa@example.invalid" },
+  });
+  fireEvent.change(screen.getByLabelText("Contraseña"), {
+    target: { value: "synthetic-password" },
+  });
+  await act(async () =>
+    fireEvent.submit(screen.getByLabelText("Contraseña").closest("form") as HTMLFormElement),
+  );
+  await act(async () => vi.advanceTimersByTime(299000));
+  await confirm();
+  const signal = vi.mocked(api.confirmEnrollment).mock.calls[0][2];
+  expect(signal?.aborted).toBe(false);
+  expect(screen.queryByText(challenge.secret)).toBeNull();
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(signal?.aborted).toBe(false);
+  expect(screen.getByRole("status").textContent).toContain("Confirmando");
+  expect(screen.queryByText(challenge.secret)).toBeNull();
+  expect(screen.queryByLabelText("Código MFA de configuración")).toBeNull();
+  await act(async () => late.resolve(confirmation));
+  expect(screen.getByRole("list", { name: "Códigos de recuperación MFA" }).children.length).toBe(8);
+  expect(api.confirmEnrollment).toHaveBeenCalledTimes(1);
+  expect(api.startEnrollment).toHaveBeenCalledTimes(1);
+  expect(api.read).toHaveBeenCalledTimes(1);
+});
+
 it("retires the secret at expiry and does not send a code after the deadline", async () => {
   vi.useFakeTimers();
   const api = stub();

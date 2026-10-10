@@ -34,6 +34,8 @@ La pantalla `/access` permite iniciar una configuración MFA con credenciales ve
 
 La clave pendiente se retira al vencer los cinco minutos, cambiar de pantalla/contexto o quedar incierto el resultado. Contraseña y código se vacían al enviar. El servidor conserva la autoridad sobre elegibilidad, vigencia y límites. Solo un `invalid_code` contractual permite corregir el código antes de vencer; no se reintenta automáticamente una configuración o confirmación.
 
+Al enviar la confirmación se oculta inmediatamente la clave pendiente. Si el servidor confirma válidamente después del límite visual, se muestran sus códigos de recuperación; ocultar la clave no cancela ni repite una operación ya enviada. Los campos de correo no imponen una segunda gramática HTML: la validación RFC definitiva sigue en Laravel.
+
 Después de activar MFA, los ocho códigos de recuperación se muestran una sola vez y se requiere confirmar que fueron guardados. No se almacenan en localStorage/sessionStorage, URLs ni logs. Si el servidor activó MFA pero la respuesta se perdió, se verifica explícitamente la sesión; no se revelan otra vez los códigos ni se repite la activación.
 
 Las pruebas unitarias cubren contrato, expiración, incertidumbre, cancelación y respuestas tardías. La prueba de navegador usa PostgreSQL/HTTP reales y una zona dominicana en la base, valida almacenamiento cifrado/hash, códigos de un uso, respuesta alterada tras una confirmación real, teclado, cuatro tamaños y controles automatizados A/AA. Las capturas enmascaran secretos. Esto no completa la recuperación tras pérdida de todos los factores ni certifica todo M1.
