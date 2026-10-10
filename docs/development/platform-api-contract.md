@@ -101,6 +101,14 @@ la validación da un aviso general del formulario. Los códigos públicos existe
 de MFA/conflictos permanecen; códigos desconocidos y fallos internos se reducen
 a un código seguro según el estado HTTP.
 
+La API v1 publica únicamente JSON. Su frontera fija esa negociación antes de
+los middlewares de autenticación, también cuando el cliente omite `Accept`,
+pide HTML o usa un comodín. Así una solicitud anónima devuelve el rechazo
+contractual 401, sin intentar resolver una página de login del ERP upstream.
+No cambia permisos, CSRF, cookies ni negociación de rutas externas u otras
+versiones. Los controles HTTP prueban los cinco endpoints de consulta de
+identidad con esas variantes, además de la conformidad completa existente.
+
 Éxitos, rutas upstream y otras versiones permanecen intactos. HEAD nunca lleva
 cuerpo. El límite de 4096 bytes del router desechable sigue devolviendo 413 vacío
 antes del bootstrap; no es un error JSON del kernel. Esta normalización tampoco
