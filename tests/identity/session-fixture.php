@@ -40,12 +40,12 @@ if ($action === 'seed') {
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
-                'id'              => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
-                'profile'         => match ($profile) {
+                'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
+                'profile' => match ($profile) {
                     'manage-admin' => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
                     default        => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile),
                 },
-                'package_version' => 1, 'active' => true, 'starts_at' => gmdate('Y-m-d H:i:s', time() - 60),
+                'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', time() - 60),
             ]);
         }
         $recovery = $mfa->generateRecoveryCodes()[0];
@@ -168,7 +168,7 @@ if ($action === 'password-literal') {
     DB::table('apollo_identity_memberships')->insert([
         'id'      => (string) Str::uuid(), 'user_id' => $user->getKey(), 'operator_id' => 'operator-a',
         'profile' => 'operations', 'branch_id' => 'branch-a', 'package_version' => 1,
-        'active'  => true, 'starts_at' => gmdate('Y-m-d H:i:s', time() - 60),
+        'active'  => true, 'starts_at' => gmdate('c', time() - 60),
     ]);
     check(DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->count() === 2, 'Two distinct synthetic contexts');
 } elseif ($action === 'context-move-operations') {

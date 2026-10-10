@@ -20,7 +20,7 @@ function denial(failure: SessionApiError) {
     case "invalid_code":
       return "Se requiere un código de verificación válido. Puedes usar un código de recuperación.";
     case "mfa_enrollment_required":
-      return "Esta cuenta requiere configurar MFA antes de acceder. Contacta al administrador para continuar con su configuración.";
+      return "Esta cuenta requiere configurar MFA antes de acceder. Usa la opción de configuración y vuelve a verificar tus credenciales.";
     case "too_many_attempts":
       return "Hay demasiados intentos. Espera antes de volver a iniciar sesión.";
     case "csrf_mismatch":

@@ -13,11 +13,13 @@ export function SessionAccess({
   identityApi,
   administrationApi,
   administrationWrites,
+  onConfigureMfa,
 }: {
   api: SessionApi;
   identityApi?: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
+  onConfigureMfa?: () => void;
 }) {
   const { state, check, login, logout } = useSessionAccess(api);
   const [method, setMethod] = useState("none");
@@ -140,7 +142,8 @@ export function SessionAccess({
                 id="access-email"
                 ref={email}
                 name="email"
-                type="email"
+                type="text"
+                inputMode="email"
                 required
                 maxLength={254}
                 autoComplete="username"
@@ -210,6 +213,13 @@ export function SessionAccess({
               </div>
             </fieldset>
           </form>
+        )}
+        {!authenticated && state.phase === "ready" && onConfigureMfa && (
+          <div className="actions">
+            <button type="button" onClick={onConfigureMfa}>
+              Configurar MFA
+            </button>
+          </div>
         )}
       </div>
     </section>

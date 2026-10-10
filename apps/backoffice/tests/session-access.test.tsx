@@ -80,6 +80,28 @@ it("uses current CSRF, clears secrets, focuses authentication and logs out with 
   expect(document.activeElement).toBe(screen.getByLabelText("Correo electrónico"));
 });
 
+it.each(["user@intranet", '"quoted local"@example.invalid'])(
+  "lets the backend validate RFC email syntax during login: %s",
+  async (email) => {
+    const api = stub();
+    render(<SessionAccess api={api} />);
+    await screen.findByLabelText("Contraseña");
+    fireEvent.change(screen.getByLabelText("Correo electrónico"), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "synthetic-password" },
+    });
+    expect(
+      (screen.getByLabelText("Contraseña").closest("form") as HTMLFormElement).checkValidity(),
+    ).toBe(true);
+    await submit();
+    expect(api.login).toHaveBeenCalledExactlyOnceWith(
+      "synthetic-csrf",
+      { email, password: "synthetic-password" },
+      expect.any(AbortSignal),
+    );
+  },
+);
+
 it.each(["code", "recovery"])("submits just the selected MFA method: %s", async (method) => {
   const api = stub();
   render(<SessionAccess api={api} />);
