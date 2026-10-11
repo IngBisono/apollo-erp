@@ -22,6 +22,15 @@ verificación ni crea un circuito automático de aprobación.
 - La autorización es una operación explícita, idempotente y auditable, limitada
   al operador y alcance vigentes. Exige una sesión del administrador con MFA;
   soporte técnico y otros perfiles no pueden autorizarla.
+- Los factores canónicos residen en el usuario, no en su concesión. Por eso el
+  MVP dedicado rechaza la recuperación si existe cualquier membresía del usuario
+  en un operador distinto, incluso inactiva o histórica. No basta ser administrador
+  de un operador para revocar factores o sesiones de una identidad compartida.
+  Se comprueba en autorización, inicio y confirmación, bajo la misma frontera
+  transaccional, y también en el rescate local del propietario. El rechazo no
+  borra factores, sesiones, concesiones ni constancias previas. No se implementa
+  una recuperación entre operadores: requeriría autoridad conjunta o factores
+  separados y una decisión arquitectónica explícita, sin ampliar privilegios.
 - Apollo revoca sesiones, desafíos y factores anteriores, y deja la cuenta en
   recuperación pendiente. Ningún perfil puede entrar solo con contraseña durante
   ese estado. Se exige nueva inscripción MFA antes de recuperar acceso.
@@ -75,6 +84,9 @@ También deben rechazarse inscripción con solo contraseña, autorización ajena
 caducada, consumida o de una revisión anterior, y confirmación con un desafío
 ajeno. Estos controles se aplican tanto a la autorización administrativa como
 al rescate local; token y desafío no aparecen en URL, logs, historial o auditoría.
+Debe existir un control positivo de usuario exclusivo del operador y negativos
+con membresía de otro operador activa, inactiva y añadida después de autorizar:
+se rechaza sin modificar factores, sesiones, permisos o auditoría previa.
 
 Este mecanismo depende de la diligencia de la verificación humana y del control
 seguro del host. Una constancia registrada no demuestra por sí sola que una

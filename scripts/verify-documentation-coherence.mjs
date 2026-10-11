@@ -93,6 +93,7 @@ for (const expected of ['Implementación: pendiente', 'verifica personalmente la
   'Ningún perfil puede entrar solo con contraseña', 'No cambia perfiles, paquetes, alcances ni permisos',
   'autorización aleatoria de un solo uso', 'caducidad de diez minutos',
   'Conocer la contraseña no basta', 'usuario, operador, revisión de recuperación',
+  'MVP dedicado rechaza la recuperación', 'en un operador distinto', 'también en el rescate local',
   'procedimiento local', 'expone por HTTP ni se habilita recuperación automática por correo']) {
   requireText(files['docs/decisions/0021-personally-verified-mfa-recovery.md'], expected, 'ADR-0021');
 }
@@ -120,6 +121,18 @@ for (const expected of ['No completa APOLLO-020', 'POST /session/password/reques
   requireText(files['docs/development/password-recovery.md'], expected, 'password-recovery.md');
 }
 rejectText(files['docs/development/password-recovery.md'], 'No existe aún esa pantalla', 'password-recovery.md');
+for (const source of ['tasks/todo.md', 'docs/development/session-authentication.md']) {
+  requireText(files[source], 'PR #98/#101/#103', source);
+  requireText(files[source], 'aceptación integral', source);
+}
+for (const rejected of ['UI, soporte temporal y recuperación de todos los factores requieren sus siguientes entregas',
+  'No completa alta/administración/enrolamiento/recuperación UI']) {
+  rejectText(files['tasks/todo.md'], rejected, 'tasks/todo.md');
+}
+for (const rejected of ['La futura interfaz lo mostrará', 'Completar la interfaz de enrolamiento',
+  'completar las interfaces de administración, alta, enrolamiento y recuperación pendientes']) {
+  rejectText(sessionDoc, rejected, 'session-authentication.md');
+}
 
 for (const expected of ['No completa APOLLO-020', 'reservation-payments:v1', 'expected_revision',
   'operation_id', 'POST /memberships', 'PATCH /memberships/{id}', 'soporte técnico temporal',
