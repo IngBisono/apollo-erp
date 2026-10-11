@@ -89,7 +89,8 @@ function identityResponse(Kernel $kernel, string $path, ?User $user, ?string $me
         $session->setId(Str::random(40));
         $session->start();
         $request->setLaravelSession($session);
-        app(SessionAuthentication::class)->stamp($request, true);
+        $authentication = app(SessionAuthentication::class);
+        $authentication->stamp($request, true, $authentication->fingerprint($user));
         $session->save();
         $name = config('session.cookie');
         $request->cookies->set($name, app('encrypter')->encrypt(CookieValuePrefix::create($name, app('encrypter')->getKey()).$session->getId(), false));

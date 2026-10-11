@@ -42,8 +42,22 @@ bloqueado, controles positivos/negativos y rollback de migración sin borrar usu
 El provisionador dedicado concede permisos explícitos sobre estas dos tablas; el rol
 runtime no recibe DDL. Este incremento **no habilita recuperación**: no tiene endpoints,
 desafío persistente de inscripción, revocación de sesiones/factores ni rescate local.
-La revisión persistente todavía no forma parte del fingerprint de sesión. El flujo
-no podrá habilitarse hasta integrar y probar esos bloqueos; M1 sigue abierto.
+El incremento posterior liga el fingerprint de sesión a la revisión canónica y
+rechaza login e inscripción ordinaria mientras la recuperación esté pendiente.
+Laravel conserva la validación de contraseña/MFA; el lock del usuario protege
+también consumo de códigos y rehash. Login, desafío de inscripción, activación y
+revocación de otras sesiones capturan su fingerprint bajo ese lock, y escribir la
+prueba en sesión no lo vuelve a calcular con una revisión más reciente. La
+validación relee credenciales canónicas para no confiar en un guard antiguo.
+
+Cambiar contraseña no libera el bloqueo MFA. Las sesiones anteriores permanecen
+inválidas después de retirar pending; al desplegar este nuevo formato de prueba,
+las sesiones del formato previo necesitan iniciar sesión otra vez. Las pruebas
+ejercitan HTTP/PG reales, snapshots de credenciales y estado simulado begin/finish;
+no representan autorización personal ni recuperación de factores completa. Los
+intercalados de autenticación son secuenciales, no pruebas de carrera multiproceso.
+El flujo no podrá habilitarse hasta implementar y probar autorización, revocación,
+consumo/challenge atómico, inscripción personal y rescate local; M1 sigue abierto.
 
 ## Formularios administrativos
 
