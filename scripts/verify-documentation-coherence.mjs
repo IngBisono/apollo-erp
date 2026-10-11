@@ -105,9 +105,11 @@ requireText(files['.github/workflows/core.yml'], 'node scripts/verify-session-au
 rejectText(files['docs/development/identity-foundation.md'], 'no prueban todavía la captura de credenciales', 'identity-foundation.md');
 for (const expected of ['No completa APOLLO-020', 'POST /session/password/request', 'POST /session/password/reset',
   'password_reset_tokens', 'QUEUE_CONNECTION=database', 'MFA y membresías no se modifican',
-  'No existe aún esa pantalla', '@example.invalid']) {
+  '## Pantalla de recuperación', 'limpia fragmento, query e historial',
+  '422/reset_invalid', 'no ofrece repetir el reset', '@example.invalid']) {
   requireText(files['docs/development/password-recovery.md'], expected, 'password-recovery.md');
 }
+rejectText(files['docs/development/password-recovery.md'], 'No existe aún esa pantalla', 'password-recovery.md');
 
 for (const expected of ['No completa APOLLO-020', 'reservation-payments:v1', 'expected_revision',
   'operation_id', 'POST /memberships', 'PATCH /memberships/{id}', 'soporte técnico temporal',
