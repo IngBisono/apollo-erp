@@ -91,6 +91,8 @@ requireText(files['docs/decisions/0016-initial-administration-audit-and-approval
 requireText(files['tasks/plan.md'], 'ADR-0021 aprueba la recuperación', 'tasks/plan.md');
 for (const expected of ['Implementación: pendiente', 'verifica personalmente la identidad fuera del ERP',
   'Ningún perfil puede entrar solo con contraseña', 'No cambia perfiles, paquetes, alcances ni permisos',
+  'autorización aleatoria de un solo uso', 'caducidad de diez minutos',
+  'Conocer la contraseña no basta', 'usuario, operador, revisión de recuperación',
   'procedimiento local', 'expone por HTTP ni se habilita recuperación automática por correo']) {
   requireText(files['docs/decisions/0021-personally-verified-mfa-recovery.md'], expected, 'ADR-0021');
 }

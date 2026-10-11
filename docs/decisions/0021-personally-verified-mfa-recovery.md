@@ -25,6 +25,15 @@ verificación ni crea un circuito automático de aprobación.
 - Apollo revoca sesiones, desafíos y factores anteriores, y deja la cuenta en
   recuperación pendiente. Ningún perfil puede entrar solo con contraseña durante
   ese estado. Se exige nueva inscripción MFA antes de recuperar acceso.
+- La inscripción queda vinculada a la persona verificada mediante una
+  autorización aleatoria de un solo uso, entregada personalmente por el aprobador,
+  no por correo automático. Se muestra una sola vez y el servidor conserva solo
+  su hash, usuario, operador, revisión de recuperación y caducidad de diez minutos.
+  Conocer la contraseña no basta: iniciar la inscripción exige también esa
+  autorización vigente. Su consumo y la creación del desafío están ligados
+  atómicamente; confirmar exige el desafío propio vigente y TOTP correcto.
+  Abandonar o vencer el desafío no habilita login ni reutiliza la autorización:
+  se necesita una nueva autorización personal, que invalida la anterior.
 - Se reutilizan usuario, credenciales, broker y enrolamiento canónicos. No se
   duplican identidades ni se entregan secretos al administrador. Si también se
   perdió la contraseña, su recuperación es un paso distinto y no libera el
@@ -38,6 +47,8 @@ verificación ni crea un circuito automático de aprobación.
   control del host y la verificación personal son su límite de confianza; no se
   expone por HTTP ni se habilita recuperación automática por correo. No reutiliza
   el bootstrap de primer usuario como bypass ni habilita permisos nuevos.
+  Emite la misma autorización limitada, vinculada y de un uso para la persona
+  verificada; no omite su validación ni entrega acceso con contraseña sola.
 - Cambios críticos y constancia se confirman atómicamente. Un fallo no deja la
   cuenta sin factores y sin bloqueo ni registra un éxito inexistente.
 
@@ -60,6 +71,10 @@ operador ajenos, constancia ausente, idempotencia, concurrencia, rollback de
 auditoría y denegación de acceso hasta la nueva inscripción. El procedimiento
 local debe probarse con cuentas sintéticas, controles negativos y registro del
 propietario; nunca contra cuentas reales durante el desarrollo.
+También deben rechazarse inscripción con solo contraseña, autorización ajena,
+caducada, consumida o de una revisión anterior, y confirmación con un desafío
+ajeno. Estos controles se aplican tanto a la autorización administrativa como
+al rescate local; token y desafío no aparecen en URL, logs, historial o auditoría.
 
 Este mecanismo depende de la diligencia de la verificación humana y del control
 seguro del host. Una constancia registrada no demuestra por sí sola que una
