@@ -24,6 +24,6 @@ final class SafeExceptionHandler extends Handler
 
     public function renderForConsole($output, Throwable $error): void
     {
-        $output->writeln(SafeDiagnostics::encode('console.failed', $error));
+        $output->writeln(SafeDiagnostics::encode('console.failed', $error, trace: $this->container->make(TraceContext::class)));
     }
 }

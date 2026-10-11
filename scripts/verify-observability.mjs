@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 import { checkSafeProducers } from '../tests/observability/http.mjs';
 
-const mode = process.argv[2];
+const mode = process.argv[2] ?? 'integration';
 const testRoot = resolve(root, 'tests/observability');
 const moduleRoot = resolve(root, 'modules/Apollo/Platform');
 assertCheckout();
@@ -35,18 +37,41 @@ if (mode === 'unit') {
     `--autoload-file=${resolve(root, 'apps/apollo/bootstrap.php')}`, '--level=5', '--no-progress', '--memory-limit=512M'], { env }));
   console.log('Apollo safe producer quality verified');
 } else if (mode === 'integration') {
+  const storage = realpathSync(mkdtempSync(resolve(tmpdir(), 'apollo-observation-')));
+  for (const directory of ['app/private', 'logs', 'framework/cache', 'framework/views', 'framework/sessions']) mkdirSync(resolve(storage, directory), { recursive: true });
   const name = `apollo-observation-${randomUUID()}`;
   const password = randomBytes(24).toString('hex');
   const markerFile = resolve(core, '.env.testing');
   const marker = `# Disposable observation integration: ${name}\n`;
   const integrationEnv = { ...env, POSTGRES_PASSWORD: password, DB_PASSWORD: password, DB_CONNECTION: 'pgsql',
     DB_HOST: '127.0.0.1', DB_USERNAME: 'postgres', DB_DATABASE: 'apollo_observation_test',
-    APOLLO_TEST_CONTAINER: name, QUEUE_CONNECTION: 'database', CACHE_STORE: 'database',
+    APOLLO_TEST_CONTAINER: name, QUEUE_CONNECTION: 'database', CACHE_STORE: 'database', APOLLO_OBSERVATION_STORAGE: storage,
     APOLLO_DIAGNOSTIC_SENTINEL: `synthetic-private-${randomUUID()}@example.invalid /reset#token=synthetic-private-value` };
   let started = false;
   let created = false;
   let stage = 'owned-marker';
   try {
+    stage = 'safe-diagnostic-schema';
+    assert.match(run(php, [resolve(testRoot, 'diagnostics.php')], { env: integrationEnv }), /Apollo safe diagnostic schema verified/);
+    stage = 'concurrent-telemetry';
+    const writers = Array.from({ length: 4 }, () => new Promise((done, reject) => {
+      const child = spawn(php, [resolve(testRoot, 'concurrent.php')], { cwd: root, env: integrationEnv, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] });
+      let failed = false;
+      const timer = setTimeout(() => { failed = true; child.kill('SIGKILL'); }, 30000);
+      child.once('error', () => { failed = true; });
+      // Settle only after this exact child is terminal. A failed sibling must
+      // never trigger storage cleanup while another writer still owns it.
+      child.once('close', code => { clearTimeout(timer); !failed && code === 0 ? done() : reject(new Error('Concurrent telemetry failed.')); });
+    }));
+    const settled = await Promise.allSettled(writers);
+    assert.ok(settled.every(result => result.status === 'fulfilled'), 'All owned telemetry writers must finish');
+    const concurrent = JSON.parse(readFileSync(resolve(storage, 'app/private/observability-concurrent/red.json'), 'utf8'));
+    assert.equal(Object.values(concurrent.minutes).reduce((sum, routes) => sum + routes.queue.requests, 0), 400);
+    stage = 'observation-edge-cases';
+    assert.match(run(php, [resolve(testRoot, 'edge-cases.php')], { env: integrationEnv }), /Apollo observation edge cases verified/);
+    stage = 'telemetry-primitives';
+    assert.match(run(php, [resolve(testRoot, 'telemetry.php')], { env: integrationEnv }), /Apollo telemetry primitives verified/);
+    stage = 'owned-marker';
     writeFileSync(markerFile, marker, { flag: 'wx' });
     created = true;
     stage = 'postgres-start';
@@ -63,6 +88,7 @@ if (mode === 'unit') {
     stage = 'http-worker-fixture';
     await checkSafeProducers(integrationEnv);
     console.log('Apollo safe producer integration verified');
+    console.log('Safe producer diagnostics verified');
   } catch (error) {
     // Do not relay exception output from a diagnostic leakage test.
     const observed = typeof error.actual === 'number' ? `; observed=${error.actual}` : '';
@@ -71,6 +97,10 @@ if (mode === 'unit') {
     throw new Error(`Safe producer integration failed at ${error.observationStage ?? stage}${observed}${expected}${fixtureLine ? `; fixture-line=${fixtureLine}` : ''}.`);
   } finally {
     try { if (started) run('docker', ['stop', name]); }
-    finally { if (created && readFileSync(markerFile, 'utf8') === marker) unlinkSync(markerFile); }
+    finally {
+      if (created && readFileSync(markerFile, 'utf8') === marker) unlinkSync(markerFile);
+      assert.ok(realpathSync(storage) === storage && storage.startsWith(realpathSync(tmpdir())) && storage.includes('apollo-observation-'));
+      rmSync(storage, { recursive: true });
+    }
   }
 } else throw new Error('Usage: node scripts/verify-observability.mjs unit|quality|integration');

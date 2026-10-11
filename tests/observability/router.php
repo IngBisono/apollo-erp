@@ -18,6 +18,9 @@ Route::post('/api/apollo/v1/diagnostic-fixture', function () {
     return response()->json(['data' => ['queued' => true]], 202);
 });
 Route::get('/api/apollo/v1/diagnostic-fixture', function () {
-    DB::select('SELECT CAST(? AS integer)', [(string) getenv('APOLLO_DIAGNOSTIC_SENTINEL')]);
+    $fail = DB::table('apollo_observation_failure_control')->value('fail');
+    DB::select('SELECT CAST(? AS integer)', [$fail ? (string) getenv('APOLLO_DIAGNOSTIC_SENTINEL') : '1']);
+
+    return response()->json(['data' => ['ok' => true]]);
 });
 $app->handleRequest(Request::capture());

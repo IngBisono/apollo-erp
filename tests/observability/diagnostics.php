@@ -148,6 +148,11 @@ $plain = json_decode(SafeDiagnostics::encode('queue.attempt', outcome: 'starting
 check(! isset($plain['failure_category']) && $plain['level'] === 'info' && $plain['outcome'] === 'starting', 'No exception means no failure category');
 check(json_decode(SafeDiagnostics::encode('queue.attempt', outcome: 'failed'), true)['level'] === 'error', 'Terminal failure must have error severity');
 check(json_decode(SafeDiagnostics::encode('queue.attempt', outcome: 'released_after_exception'), true)['level'] === 'warning', 'Retry must have warning severity');
+check(json_decode(SafeDiagnostics::encode('api.completed', outcome: 'success'), true)['level'] === 'info', 'Successful API telemetry must not be classified as an error');
+check(json_decode(SafeDiagnostics::encode('api.completed', outcome: 'failed'), true)['level'] === 'error', 'Failed API telemetry must have error severity');
+foreach (['exception.reported', 'console.failed', 'observation.degraded'] as $event) {
+    check(json_decode(SafeDiagnostics::encode($event), true)['level'] === 'error', 'Failure-only event must keep error severity');
+}
 
 foreach ([[$private, null], ['queue.attempt', $private], ['', null], ['queue.attempt', '']] as [$event, $outcome]) {
     $stream = fopen('php://memory', 'w+b');

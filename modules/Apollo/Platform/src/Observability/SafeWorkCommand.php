@@ -20,12 +20,12 @@ final class SafeWorkCommand extends WorkCommand
 
     protected function writeOutput(Job $job, $status, ?Throwable $exception = null): void
     {
-        if ($this->output->isQuiet() || $this->output->isSilent()) {
-            return;
-        }
         // Both JSON and CLI modes must avoid raw names, queues and messages.
         $outcome = in_array($status, ['starting', 'success', 'released_after_exception', 'failed'], true) ? $status : 'failed';
-        $this->output->writeln(SafeDiagnostics::encode('queue.attempt', $exception, $outcome));
+        $line = $this->laravel->make(DiagnosticWriter::class)->record('queue.attempt', $exception, $outcome);
+        if (! $this->output->isQuiet() && ! $this->output->isSilent()) {
+            $this->output->writeln($line);
+        }
     }
 
     protected function writeQueueStatus($queue, $status): void

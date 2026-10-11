@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+use Apollo\Platform\Observability\DiagnosticRetention;
+use Apollo\Platform\Observability\ObservationStore;
+use Apollo\Platform\Observability\RedMetrics;
+use Apollo\Platform\Observability\SafeDiagnostics;
+use Apollo\Platform\Observability\TraceContext;
+
+$loader = require dirname(__DIR__, 2).'/apps/core/vendor/autoload.php';
+$loader->addPsr4('Apollo\\Platform\\', dirname(__DIR__, 2).'/modules/Apollo/Platform/src');
+function telemetryCheck(bool $condition): void
+{
+    if (! $condition) {
+        throw new RuntimeException('Telemetry assertion failed.');
+    }
+}
+$trace = new TraceContext;
+$trace->start('api');
+$initial = $trace->fields();
+$signed = $trace->envelope('synthetic-test-key');
+telemetryCheck($trace->receive($signed, 'synthetic-test-key') && $trace->fields() === $initial);
+foreach (['signature', 'trace_id', 'entry_point', 'schema_version'] as $field) {
+    $tampered = $signed;
+    $tampered[$field] = $field === 'schema_version' ? 2 : 'private@example.invalid';
+    telemetryCheck(! $trace->receive($tampered, 'synthetic-test-key') && $trace->fields() !== $initial && $trace->fields()['entry_point'] === 'cli');
+}
+telemetryCheck(! $trace->receive($signed, 'another-operator-key'));
+telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private/history') === 'membership_history');
+telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');
+telemetryCheck(RedMetrics::route('api/apollo/v1/private@example.invalid') === 'other');
+$rejected = false;
+try {
+    RedMetrics::sample('private@example.invalid', 200, 3);
+} catch (InvalidArgumentException) {
+    $rejected = true;
+}
+telemetryCheck($rejected);
+$directory = (string) getenv('APOLLO_OBSERVATION_STORAGE').'/app/private/observability-unit';
+telemetryCheck(str_contains($directory, 'apollo-observation-'));
+$store = new ObservationStore($directory);
+for ($i = 0; $i < 20; $i++) {
+    telemetryCheck($store->record('session_show', 500, 100));
+}
+telemetryCheck($store->evaluate()['state'] === 'incident' && $store->evaluate() === []);
+$state = $store->snapshot();
+telemetryCheck($state['alert_active'] && count($state['alerts']) === 1);
+$state['minutes'] = [(string) (intdiv(time(), 60) - 6) => reset($state['minutes'])];
+file_put_contents($directory.'/red.json', json_encode($state, JSON_THROW_ON_ERROR));
+telemetryCheck($store->evaluate() === [] && $store->snapshot()['alert_active']);
+for ($i = 0; $i < 20; $i++) {
+    telemetryCheck($store->record('session_show', 200, 50));
+}
+telemetryCheck($store->evaluate()['state'] === 'recovered' && $store->evaluate() === []);
+telemetryCheck(! $store->snapshot()['alert_active'] && count($store->snapshot()['alerts']) === 2);
+$state['minutes'] = [(string) (intdiv(time(), 60) - 61) => reset($state['minutes'])];
+file_put_contents($directory.'/red.json', json_encode($state, JSON_THROW_ON_ERROR));
+telemetryCheck($store->snapshot()['minutes'] === [] && $store->snapshot()['alert_active']);
+telemetryCheck($store->evaluate() === [] && $store->snapshot()['alert_active']);
+telemetryCheck($store->record('queue', 200, 2) && count($store->snapshot()['minutes']) === 1);
+$corrupt = $store->snapshot();
+$valid = $corrupt;
+foreach (['0'.intdiv(time(), 60), (string) (intdiv(time(), 60) + 60), str_repeat('9', 30), '-1'] as $minute) {
+    $corrupt = $valid;
+    $corrupt['minutes'] = [$minute => reset($valid['minutes'])];
+    file_put_contents($directory.'/red.json', json_encode($corrupt, JSON_THROW_ON_ERROR));
+    telemetryCheck(! $store->record('queue', 200, 2));
+}
+foreach (['2026-02-30T12:00:00Z', '2026-01-01T24:00:00Z', '2026-01-01T12:60:00Z'] as $timestamp) {
+    $corrupt = $valid;
+    $corrupt['alerts'][0]['timestamp'] = $timestamp;
+    file_put_contents($directory.'/red.json', json_encode($corrupt, JSON_THROW_ON_ERROR));
+    telemetryCheck(! $store->record('queue', 200, 2));
+}
+$corrupt = $valid;
+$corrupt['alert_active'] = ! $corrupt['alert_active'];
+file_put_contents($directory.'/red.json', json_encode($corrupt, JSON_THROW_ON_ERROR));
+telemetryCheck(! $store->record('queue', 200, 2));
+file_put_contents($directory.'/red.json', json_encode($valid, JSON_THROW_ON_ERROR));
+telemetryCheck($store->record('queue', 200, 2));
+$corrupt = $store->snapshot();
+$corrupt['minutes'][(string) intdiv(time(), 60)]['private@example.invalid'] = [];
+file_put_contents($directory.'/red.json', json_encode($corrupt, JSON_THROW_ON_ERROR));
+telemetryCheck(! $store->record('queue', 200, 2));
+$retention = new DiagnosticRetention($directory.'/diagnostics');
+$line = SafeDiagnostics::encode('api.completed', outcome: 'success', trace: $trace)."\n";
+for ($i = 0; $i < 500; $i++) {
+    telemetryCheck($retention->retain($line));
+}
+telemetryCheck(filesize($directory.'/diagnostics/events.jsonl') <= 65536 && filesize($directory.'/diagnostics/events.previous.jsonl') <= 65536);
+telemetryCheck(! $retention->retain("{\"email\":\"private@example.invalid\"}\n"));
+$expired = json_decode(trim($line), true, flags: JSON_THROW_ON_ERROR);
+$expired['timestamp'] = gmdate('Y-m-d\TH:i:s\Z', time() - 86500);
+file_put_contents($directory.'/diagnostics/events.previous.jsonl', json_encode($expired, JSON_THROW_ON_ERROR)."\n");
+telemetryCheck($retention->prune() && ! file_exists($directory.'/diagnostics/events.previous.jsonl'));
+$saturated = ['schema_version' => 1, 'minutes' => [], 'alert_active' => false, 'alerts' => []];
+$maxSample = ['requests' => 1000000000, 'errors' => 1000000000,
+    'histogram'          => array_fill_keys(RedMetrics::BUCKETS, 1000000000), 'over_5000' => 0];
+for ($i = 0; $i < 60; $i++) {
+    $saturated['minutes'][(string) (intdiv(time(), 60) - $i)] = array_fill_keys(RedMetrics::ROUTES, $maxSample);
+}
+$encoded = json_encode($saturated, JSON_THROW_ON_ERROR);
+telemetryCheck(strlen($encoded) < 262144);
+file_put_contents($directory.'/red.json', $encoded);
+telemetryCheck($store->record('queue', 500, 9000) && $store->snapshot()['minutes'][(string) intdiv(time(), 60)]['queue'] === $maxSample);
+$linked = $directory.'/linked-json';
+telemetryCheck(link($directory.'/red.json', $linked));
+telemetryCheck(! $store->record('queue', 200, 1));
+unlink($linked);
+$target = $directory.'/directory-target';
+mkdir($target);
+$linkedDirectory = @symlink($target, $directory.'/directory-link');
+telemetryCheck($linkedDirectory || PHP_OS_FAMILY === 'Windows');
+if ($linkedDirectory) {
+    telemetryCheck(! (new ObservationStore($directory.'/directory-link'))->record('queue', 200, 1));
+}
+echo "Apollo telemetry primitives verified\n";
