@@ -53,7 +53,7 @@ export function AdministrationEditor({
   }, []);
   useEffect(() => {
     if (notice || phase === "submitting" || phase === "revalidating") status.current?.focus();
-    else if (phase === "prepared") heading.current?.focus();
+    else if (phase === "editing" || phase === "prepared") heading.current?.focus();
   }, [notice, phase]);
   function prepare(fields: FormData) {
     try {
