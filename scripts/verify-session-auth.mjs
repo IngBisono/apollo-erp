@@ -9,6 +9,7 @@ import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 import { checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
+import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
 assert.equal(process.argv[2], 'integration');
 assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
@@ -65,7 +66,7 @@ async function stop() {
   const child = server;
   await new Promise((done, reject) => {
     const timer = globalThis.setTimeout(() => reject(new Error('Owned PHP server did not stop')), 10000);
-    child.once('exit', () => { globalThis.clearTimeout(timer); done(); });
+    child.once('close', () => { globalThis.clearTimeout(timer); done(); });
     child.kill();
   });
 }
@@ -88,8 +89,9 @@ async function start(base, enabled = '1') {
     for (const line of lines) {
       if (line.startsWith('{')) {
         try {
-          const record = JSON.parse(line);
-          if (record.schema_version === 1 && record.event === 'exception.reported') {
+          const record = sessionDiagnostic(line);
+          if (record.event === 'api.completed') continue;
+          if (record.event === 'exception.reported') {
             if (expectedAuditFailure && record.failure_category === 'database') {
               observedAuditFailure = true;
               continue;

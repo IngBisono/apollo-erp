@@ -1,0 +1,45 @@
+# Observabilidad privada de Apollo
+
+La plataforma responde cuatro preguntas: qué solicitud falló; si su trabajo en cola falló o se reintentó; cuántas solicitudes fallan o tardan; y si el despliegue y su telemetría siguen disponibles.
+
+## Contratos y privacidad
+
+`ObservabilityMiddleware` genera un UUID v4 nuevo para cada solicitud Apollo v1 y devuelve `X-Apollo-Trace`. Ignora identificadores enviados por el cliente. El boundary interior sigue sanitizando errores, incluidos 404/405. No se guardan URL, parámetros, cabeceras, IP, usuario, operador, SQL, clase, stack ni mensaje de excepción.
+
+`TraceContext` conserva `trace_id` y `entry_point` (`api` o `cli`). El payload de cola lleva un sobre versión1 firmado HMAC-SHA256 con la clave privada de aplicación; su validación estricta rechaza cambios, campos adicionales y firmas de otro operador. El payload del trabajo sigue cifrado por el contrato existente `ShouldBeEncrypted`. Una firma inválida crea traza CLI nueva y señal finita `observation.degraded`, sin propagar el dato inválido. El siguiente intento y los reintentos conservan el sobre original. Antes de cada solicitud y cada trabajo, y al volver al bucle/terminar el worker, se reinicia contexto; no se hereda el trabajo anterior.
+
+Los diagnósticos estructurados versión 2 agregan esos dos campos al esquema seguro. Los consumidores sin contexto mantienen versión 1 por compatibilidad. La retención privada usa `storage/app/private/observability`, dos archivos JSONL de máximo 64 KiB cada uno; elimina segmentos cuyo primer evento supera 24 h, al escribir o al ejecutar `apollo:observe`. El supervisor debe ejecutar esa consola periódicamente incluso sin tráfico: la aplicación no borra archivos por sí sola mientras todos sus procesos están apagados. Son archivos de telemetría, no el historial de auditoría del negocio. STDERR sigue siendo una salida segura; el administrador del proceso debe imponer su propia retención al capturarlo. Nunca publicar esos archivos mediante filesystem links.
+
+`api.completed` conserva sus siete campos en respuestas normales y excepciones que escapan; la categoría corresponde únicamente a `exception.reported`. La retención acepta fechas UTC exactas mediante round-trip, tanto al ingresar como al leer el primer registro: rechaza fechas imposibles, formas alternativas y fechas futuras sin normalizarlas, agregarlas ni borrar el segmento corrupto.
+
+## RED y health
+
+Si el store RED falla en API o cola se emite `observation.degraded` con contexto técnico seguro; el trabajo no se aborta. Si también falla la retención, el writer realiza únicamente una salida constante por intento al STDERR, sin recursión. Los minutos deben ser enteros canónicos no futuros; fechas inválidas o estados contradictorios de alerta degradan el health, no se normalizan silenciosamente.
+
+Solo la ausencia de `red.json` permite inicializar un store nuevo. Si un archivo
+existente queda vacío, se considera corrupción: escrituras y consultas se rechazan,
+health devuelve `degraded` y el archivo no se sobrescribe ni borra. Una truncación
+no demuestra recuperación del incidente anterior. La regresión `empty-red.php`
+prueba ambos casos; la integración prueba también el comando real sobre un
+incidente previo y el retorno a ese mismo estado al restaurar su archivo propio.
+
+El store conserva60 minutos con contadores acumulados por cada una de las17 operaciones API publicadas, más etiquetas finitas `other` y `queue`. No utiliza identificadores arbitrarios como etiquetas. Duración se mide con `hrtime` monotónico; histogramas acumulados de50,100,250,500,1000,2500,5000ms permiten estimar límites superiores de p50/p95/p99, no promedios. Los errores RED son respuestas5xx o intentos fallidos en cola;4xx no se clasifican como falla técnica.
+
+La actualización de métricas usa un lock exclusivo y reemplazo atómico de archivo propio, máximo256KiB; rechaza corrupción, enlaces y esquemas inesperados. Lecturas, evaluación y escritura eliminan minutos de más de59min; quitar muestras antiguas no cierra un incidente. Evaluación y snapshot se capturan bajo un único lock para que `metrics.alert_active` siempre concuerde con la transición devuelta. `parseObservationReport` es el contrato de lectura estricto publicado para el launcher: rechaza contenido adicional, inconsistencia y salidas mayores de300KiB. Permisos Unix0700/0600 son adicionales al aislamiento de usuario/montaje del despliegue. Windows requiere ACL dedicada fuera de la aplicación; los checks de rutas no equivalen a aislamiento OS.
+
+`apollo:observe` es una consola **privada** para el operador del despliegue: comprueba conectividad con `SELECT 1` y legibilidad del store. Devuelve exclusivamente `healthy`/`degraded`, métricas acotadas y traza técnica. No hay endpoint HTTP de health ni exposición pública de base, credenciales o detalles. `--evaluate` registra transición local de alerta; el launcher debe admitir explícitamente este comando, no comandos arbitrarios. La evaluación periódica la realiza el supervisor local del despliegue, no cada usuario.
+
+## Runbook apollo-red
+
+La alerta `page` indica que, entre al menos 20 muestras de los últimos 5 minutos, 5% o más fallaron o superaron 1 s. Son guardrails iniciales ajustables tras medir tráfico, **no** un SLO productivo demostrado. Una reducción de tráfico o el silencio no cierran un incidente: recuperación requiere una ventana con al menos 20 muestras por debajo de esos límites. Cada cambio produce exactamente `incident` o `recovered`, máximo 32 transiciones retenidas. El receptor inicial es el registro privado local, sin email/servicio externo.
+
+1. Ejecutar `apollo:observe --evaluate` en el despliegue autorizado. Leer contadores por operación/cola y percentiles con `scripts/observability/report.mjs`; comparar contra la versión desplegada y las migraciones registradas.
+2. Usar la traza mostrada por la API para localizar eventos `api.completed`, `exception.reported`, `queue.attempt` en los JSONL privados. La categoría finita permite distinguir base, transporte o runtime sin abrir datos de pasajeros. No copiar payloads de trabajo ni credenciales a tickets.
+3. Ante health degradado revisar servicio de base, permisos/espacio de almacenamiento privado y logs seguros del proceso. Ante incremento tras despliegue consultar el runbook de rollback, preservando backups/cola; no borrar registros ni reejecutar acciones monetarias para depurar.
+4. Escalar al administrador técnico autorizado. Registrar el incidente con traza técnica, versión y contadores; después del arreglo ejecutar evaluación de nuevo y confirmar transición `recovered`. Si la causa fue un paso incorrecto, corregir este runbook junto con el incidente.
+
+## Pruebas
+
+`node --test tests/observability/*.test.mjs` verifica esquemas, cardinalidad, histogramas, exclusión de datos arbitrarios y envejecimiento. `node scripts/verify-observability.mjs` crea exclusivamente PostgreSQL y almacenamiento temporales propios: valida firma, tampering y otra clave; incidente/recuperación y retención; provoca error SQL real desde API; sigue un trabajo cifrado en worker y retry por la misma traza; comprueba RED, health privado y ausencia del dato sintético en salidas. El token de éxito se imprime solo tras todas esas verificaciones. Los modos `unit`, `quality`, `integration` existentes siguen admitidos. La aceptación de M1 exige además integración independiente con lifecycle dedicado y aislamiento OS; las pruebas sintéticas no certifican producción.
+
+La prueba de incidente utiliza solicitudes HTTP reales que fallan en la base desechable. Luego repara esa dependencia sintética y realiza solicitudes exitosas a la misma ruta hasta demostrar la recuperación, sin inyectar métricas ni vaciar la ventana. `edge-cases.php` prueba además el catch que preserva la excepción original, su registro contractual, correlación, RED y rechazo de fechas corruptas sin modificar datos válidos.

@@ -21,7 +21,7 @@ final class SafeFailedJobProvider extends DatabaseUuidFailedJobProvider
         // behavior. Only the diagnostic exception column changes.
         $this->getTable()->insert([
             'uuid'      => $uuid, 'connection' => $connection, 'queue' => $queue,
-            'payload'   => $payload, 'exception' => SafeDiagnostics::encode('exception.reported', $exception),
+            'payload'   => $payload, 'exception' => SafeDiagnostics::encode('exception.reported', $exception, trace: app(TraceContext::class)),
             'failed_at' => Date::now(),
         ]);
 

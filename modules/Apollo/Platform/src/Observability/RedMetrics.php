@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Platform\Observability;
+
+use InvalidArgumentException;
+
+final class RedMetrics
+{
+    public const BUCKETS = [50, 100, 250, 500, 1000, 2500, 5000];
+
+    public const ROUTES = ['session_show', 'session_login', 'session_logout', 'session_revoke',
+        'mfa_enroll', 'mfa_confirm', 'password_request', 'password_reset', 'identity_show',
+        'identity_context', 'identity_area', 'membership_create', 'membership_directory',
+        'membership_history', 'membership_revise', 'user_invite', 'security_events', 'other', 'queue'];
+
+    public static function route(string $path, string $method = 'GET'): string
+    {
+        // Never retain URLs, identifiers, query strings or dynamically named routes.
+        $routes = [
+            'GET session'                   => 'session_show', 'POST session/login' => 'session_login',
+            'POST session/logout'           => 'session_logout', 'POST session/revoke-others' => 'session_revoke',
+            'POST session/mfa/enroll'       => 'mfa_enroll', 'POST session/mfa/confirm' => 'mfa_confirm',
+            'POST session/password/request' => 'password_request', 'POST session/password/reset' => 'password_reset',
+            'GET identity'                  => 'identity_show', 'GET identity/context' => 'identity_context',
+            'POST identity/memberships'     => 'membership_create', 'GET identity/memberships' => 'membership_directory',
+            'POST identity/users/invite'    => 'user_invite', 'GET identity/security-events' => 'security_events',
+        ];
+        $relative = preg_replace('~\Aapi/apollo/v1/~', '', $path);
+        $key = $method.' '.rtrim($relative, '/');
+        if (isset($routes[$key])) {
+            return $routes[$key];
+        }
+        foreach (['GET identity/areas/[^/]+'         => 'identity_area',
+            'GET identity/memberships/[^/]+/history' => 'membership_history',
+            'PATCH identity/memberships/[^/]+'       => 'membership_revise'] as $pattern => $label) {
+            if (preg_match('~\A'.$pattern.'\z~', $key) === 1) {
+                return $label;
+            }
+        }
+
+        return 'other';
+    }
+
+    public static function sample(string $route, int $status, float $milliseconds): array
+    {
+        if (! in_array($route, self::ROUTES, true) || $status < 100 || $status > 599 ||
+            ! is_finite($milliseconds) || $milliseconds < 0) {
+            throw new InvalidArgumentException('Invalid metric sample.');
+        }
+        $histogram = [];
+        foreach (self::BUCKETS as $bucket) {
+            $histogram[(string) $bucket] = $milliseconds <= $bucket ? 1 : 0;
+        }
+
+        return ['route' => $route, 'requests' => 1, 'errors' => $status >= 500 ? 1 : 0,
+            'histogram' => $histogram, 'over_5000' => $milliseconds > 5000 ? 1 : 0];
+    }
+}
