@@ -19,6 +19,15 @@ Pruebas: `npm test` y `npm run verify` desde `apps/backoffice`. Las nuevas prueb
 
 La pantalla de recuperación de contraseña está integrada mediante PR #103; véase `password-recovery.md`. La recuperación tras perder todos los factores está aprobada en [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md), pero pendiente de implementación y pruebas. También siguen pendientes soporte técnico temporal, pruebas negativas completas de API/UI y segregación financiera. La aceptación conjunta y sus evidencias permanecen en el ledger original de M1.
 
+El primer incremento de ADR-0021 define únicamente contratos de dominio:
+`MfaRecoveryAuthorization` valida constancia, revisión y autoridad del perfil;
+`MfaRecoveryGrant` conserva solo el hash de una autorización personal, ligada a
+usuario/operador/revisión, de un uso y con diez minutos de vigencia. Sus pruebas
+unitarias cubren límites, alteraciones y consumo. No introduce migraciones,
+endpoints, recuperación automática ni cambios a sesiones/factores. La exclusividad
+de la cuenta, MFA real del administrador, persistencia y revocación atómica deben
+comprobarse en el siguiente incremento; no están garantizados por estos objetos.
+
 ## Formularios administrativos
 
 `AdministrationWorkspace` combina el directorio autorizado con invitación de cuenta y alta/revisión/revocación de concesiones. La selección de cuenta existente proviene del directorio, sin copiar datos de contacto al contrato de concesión. Revocar una concesión no desactiva al usuario ni sus demás perfiles.
