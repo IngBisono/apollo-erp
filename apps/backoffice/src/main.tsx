@@ -8,13 +8,27 @@ import { createSessionApi } from "./api/session-api";
 import { createZonesApi } from "./api/zones-client";
 import { ApplicationShell } from "./components/ApplicationShell";
 import { AccessWorkspace } from "./features/identity/AccessWorkspace";
+import { PasswordRecovery } from "./features/identity/PasswordRecovery";
+import { consumePasswordRecoveryLink } from "./features/identity/password-link";
 import "./styles.css";
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing application root");
+const takeRecoveryLink =
+  window.location.pathname === "/recuperar-acceso"
+    ? consumePasswordRecoveryLink(window.location, window.history)
+    : undefined;
 createRoot(element).render(
   <StrictMode>
-    {window.location.pathname === "/access" ? (
+    {takeRecoveryLink ? (
+      <ApplicationShell>
+        <PasswordRecovery
+          api={createSessionApi()}
+          takeLink={takeRecoveryLink}
+          onExit={() => window.location.assign("/access")}
+        />
+      </ApplicationShell>
+    ) : window.location.pathname === "/access" ? (
       <ApplicationShell>
         <AccessWorkspace
           api={createSessionApi()}

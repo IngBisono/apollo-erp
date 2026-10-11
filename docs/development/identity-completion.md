@@ -17,7 +17,7 @@ Pruebas: `npm test` y `npm run verify` desde `apps/backoffice`. Las nuevas prueb
 
 ## Todavía pendiente
 
-Recuperación de contraseña desde el navegador; recuperación tras perder factores; soporte técnico temporal; pruebas negativas completas de API/UI y segregación financiera. La aceptación conjunta y sus evidencias permanecen en el ledger original de M1.
+La pantalla de recuperación de contraseña está implementada y en verificación de integración; véase `password-recovery.md`. Siguen pendientes la recuperación tras perder todos los factores, soporte técnico temporal, pruebas negativas completas de API/UI y segregación financiera. La aceptación conjunta y sus evidencias permanecen en el ledger original de M1.
 
 ## Formularios administrativos
 

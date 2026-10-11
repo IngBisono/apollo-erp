@@ -164,7 +164,8 @@ try {
     };
     if (browserMode) {
       const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
-      await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture });
+      await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture,
+        mail: { drain: drainMail, messages: smtp.messages } });
     } else await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
       if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
         expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;

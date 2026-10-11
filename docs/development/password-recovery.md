@@ -1,6 +1,6 @@
 # Recuperación de contraseña — APOLLO-020
 
-Estado: backend integrado mediante PR #76 el 2026-10-06, tras revisión y cuatro pipelines aprobados sobre `148b3ef`; merge `9eafff2`. No completa APOLLO-020, recuperación de todos los factores MFA, interfaz ni producción. No se configuran destinatarios ni SMTP reales en este incremento.
+Estado: backend integrado mediante PR #76 y cliente de navegador mediante PR #102. Este incremento añade la pantalla de solicitud/reset; su aceptación exige las verificaciones de navegador y CI descritas abajo. No completa APOLLO-020, recuperación de todos los factores MFA ni producción. No se configuran destinatarios ni SMTP reales.
 
 ## Modelo
 
@@ -20,7 +20,7 @@ Solicitud y reset usan el mismo lock compartido por correo, y bloqueo de la fila
 - El aviso de un cambio de contraseña ya confirmado sí se entrega aunque después se desactive la cuenta o se revoque su membresía: es una alerta de seguridad, no un enlace que conceda acceso. Sigue sujeto al origen/transporte seguro y no incluye credenciales.
 - Desplegar requiere SMTP real autorizado, HTTPS, worker supervisado, tratamiento privado de fallos y limpieza de tokens expirados con `auth:clear-resets`. Esa operación de producción no se ejecuta aquí.
 
-El enlace `/recuperar-acceso#token=...&email=...` deriva solo de configuración, nunca de `Host` ni un `return_url` del cliente. La interfaz futura debe consumir y limpiar el fragmento antes de mostrar la pantalla, no almacenarlo ni incluir servicios externos/analítica. No existe aún esa pantalla.
+El enlace `/recuperar-acceso#token=...&email=...` deriva solo de configuración, nunca de `Host` ni un `return_url` del cliente. La pantalla limpia fragmento, query e historial antes de renderizar o iniciar la lectura de sesión. Solo acepta un fragmento exacto con correo y token; rechaza parámetros de consulta, duplicados y datos adicionales. No incorpora servicios externos ni analítica.
 
 ## Contrato provisional
 
@@ -39,14 +39,24 @@ No se aceptan campos adicionales. Contraseña: mínimo 12 caracteres, máximo 72
 
 Se validan campos adicionales, longitud del correo (sin una segunda gramática RFC), token hexadecimal exacto y contraseña de al menos 12 caracteres, máximo 72 bytes UTF-8, sin nulos y confirmación idéntica. No se recortan espacios ni se truncan contraseñas. CSRF, cookies de mismo origen, no-store, rechazo de redirecciones y deadline de 15 segundos reutilizan la frontera de sesión.
 
-Una cancelación previa no envía nada. Después de enviar, un fallo de transporte, 5xx o respuesta inválida conserva un resultado incierto; nunca se repite la escritura automáticamente ni se refleja el cuerpo del servidor. Los errores contractuales 4xx son rechazos conocidos. Los datos solo se envían en el cuerpo JSON, no en URL ni almacenamiento del navegador. Este incremento de cliente no habilita todavía la pantalla `/recuperar-acceso` ni certifica el flujo completo.
+Una cancelación previa no envía nada. Después de enviar, un fallo de transporte, 5xx o respuesta inválida conserva un resultado incierto; nunca se repite la escritura automáticamente ni se refleja el cuerpo del servidor. Los errores contractuales 4xx son rechazos conocidos. Los datos solo se envían en el cuerpo JSON, no en URL ni almacenamiento del navegador.
 
-`npm test -- --reporter=dot tests/password-api.test.ts tests/session-api.test.ts tests/mfa-api.test.ts` comprueba estos límites, controles negativos, bytes multibyte, cancelación y timeout. La interfaz y su verificación HTTP/PostgreSQL/navegador se entregan como siguiente incremento de APOLLO-020.
+`npm test -- --reporter=dot tests/password-api.test.ts tests/session-api.test.ts tests/mfa-api.test.ts` comprueba estos límites, controles negativos, bytes multibyte, cancelación y timeout.
+
+## Pantalla de recuperación
+
+Desde `/access`, «Recuperar contraseña» solicita el correo y devuelve un mensaje genérico. `/recuperar-acceso` consume el enlace una sola vez, tras un bootstrap vigente con CSRF. Una sesión autenticada no puede cambiar otra cuenta desde esa pantalla: se debe cerrar explícitamente y volver a abrir el enlace.
+
+El token solo permanece en memoria. Se retira al enviar, desmontar, cambiar el cliente de API o alcanzar los 60 minutos de inactividad visual. El broker conserva la autoridad sobre la caducidad original del enlace: abrir la página no renueva su vigencia. Contraseña y confirmación se vacían antes de validar/enviar; un error de longitud o coincidencia permite corregirlas sin consumir el token.
+
+Mientras se envía, se impiden clics duplicados y salidas de la pantalla. Un resultado incierto retira el formulario y no ofrece repetir el reset; se indica comprobar el correo o iniciar sesión. Un éxito tampoco inicia sesión, cambia MFA ni modifica permisos. Volver al acceso es una acción explícita.
+
+Las pruebas del fragmento, hook y formulario incluyen StrictMode, bootstrap fallido, API reemplazada, desmontaje, expiración, validación y respuestas tardías. `node scripts/verify-session-auth.mjs integration ui` ejercita PostgreSQL/HTTP, cola y SMTP propios: solicitud genérica, reset real, revocación de sesión anterior, MFA conservado, login posterior y respuesta alterada después de un reset confirmado. Replay y caducidad deben producir exactamente `422/reset_invalid`, una única escritura y estado de credenciales/auditoría intacto; un mensaje genérico no basta como evidencia. Incluye teclado, controles automatizados AA, cuatro anchos, capturas y revisión de consola/red. La revisión visual y CI del commit aislado siguen siendo condiciones de integración.
 
 ## Verificación y límites
 
 `node scripts/verify-session-auth.mjs integration` usará PostgreSQL desechable, HTTP real, un worker PHP separado y un SMTP temporal solo en loopback. Los destinatarios serán `@example.invalid`; los mensajes quedarán solo en memoria. Se exigen controles de CSRF/origen, respuestas genéricas, trabajos cifrados con control positivo, throttling, caducidad/replay, revocación de sesiones, MFA conservado, rechazo de identidades revocadas y rollback real si la auditoría falla. Los resultados se registran después de ejecutar, no se presuponen.
 
-La administración auditada de membresías está integrada mediante PR #77. [Alta canónica e invitación](user-onboarding.md) reutiliza este broker y entrega inicial; su integración se rastrea en issue #9. La recuperación tras perder autenticador **y** todos los códigos, UI/E2E/accesibilidad, observabilidad/retención y APOLLO-021 siguen pendientes. Un reset de contraseña no prueba recuperación segura de una cuenta comprometida ni sustituye el circuito de verificación del propietario.
+La administración auditada de membresías está integrada mediante PR #77. [Alta canónica e invitación](user-onboarding.md) reutiliza este broker y entrega inicial; su integración se rastrea en issue #9. La recuperación tras perder autenticador **y** todos los códigos, soporte temporal, segregación financiera, aceptación global de API/UI, observabilidad/retención y APOLLO-021 siguen pendientes. Un reset de contraseña no prueba recuperación segura de una cuenta comprometida ni sustituye el circuito de verificación del propietario.
 
 Referencias revisadas: [broker y reset de Laravel](https://laravel.com/docs/12.x/passwords), [notificaciones en cola](https://laravel.com/docs/12.x/notifications#queueing-notifications) y [controles de recuperación de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html). La implementación se contrasta además con el código instalado del pin aprobado.

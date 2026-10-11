@@ -7,8 +7,9 @@ import { setTimeout } from 'node:timers/promises';
 import { checkContextBrowser } from './context-browser.mjs';
 import { checkAdministrationBrowser } from './administration-browser.mjs';
 import { checkMfaBrowser } from './mfa-browser.mjs';
+import { checkPasswordBrowser } from './password-browser.mjs';
 
-export async function checkSessionBrowser({ root, backend, origin, users, password, fixture }) {
+export async function checkSessionBrowser({ root, backend, origin, users, password, fixture, mail }) {
   const directory = resolve(root, 'apps/backoffice');
   const require = createRequire(resolve(directory, 'package.json'));
   const { chromium, expect } = require('@playwright/test');
@@ -220,6 +221,9 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     stage = 'administrative read workspace';
     fixture('clear-limits');
     await checkAdministrationBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, expect });
+    stage = 'password recovery, SMTP and preserved MFA';
+    fixture('clear-limits');
+    await checkPasswordBrowser({ page, context, origin, users, password, fixture, mail, audit, screenshot, enter, verified, logout, secrets, expect });
     stage = 'privacy and diagnostics';
     const storage = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
     assert.deepEqual(storage, { local: 0, session: 0 });
