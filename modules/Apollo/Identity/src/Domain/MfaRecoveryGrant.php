@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Identity\Domain;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use SensitiveParameter;
 
@@ -23,7 +24,7 @@ final readonly class MfaRecoveryGrant
     ) {
         if ($targetUserId < 1 || ! preg_match('/^[a-z0-9][a-z0-9-]{2,63}$/D', $operatorId) ||
             $revision < 1 || $revision > 2147483647 || ! preg_match('/^[a-f0-9]{64}$/D', $tokenHash) ||
-            $expiresAt != $issuedAt->modify('+'.self::TTL_SECONDS.' seconds') ||
+            $expiresAt != $issuedAt->setTimezone(new DateTimeZone('UTC'))->modify('+'.self::TTL_SECONDS.' seconds') ||
             ($consumedAt !== null && ($consumedAt < $issuedAt || $consumedAt >= $expiresAt))) {
             throw new InvalidArgumentException('Invalid MFA recovery grant.');
         }
@@ -39,7 +40,7 @@ final readonly class MfaRecoveryGrant
         }
 
         return new self($targetUserId, $operatorId, $revision, hash('sha256', $token), $now,
-            $now->modify('+'.self::TTL_SECONDS.' seconds'));
+            $now->setTimezone(new DateTimeZone('UTC'))->modify('+'.self::TTL_SECONDS.' seconds'));
     }
 
     public function requireUsable(#[SensitiveParameter] string $token, int $targetUserId,

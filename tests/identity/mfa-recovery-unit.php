@@ -66,6 +66,22 @@ foreach ([['targetUserId' => 0], ['operatorId' => ''], ['revision' => 0], ['revi
     ], $change)), InvalidArgumentException::class);
 }
 $grant->requireUsable($token, 11, 'operator-a', 1, $instant->setTimezone(new DateTimeZone('America/Santo_Domingo')));
+foreach (['2026-11-01T01:55:00-04:00', '2026-03-08T01:55:00-05:00'] as $transition) {
+    $issued = (new DateTimeImmutable($transition))->setTimezone(new DateTimeZone('America/New_York'));
+    $dstGrant = MfaRecoveryGrant::issue(11, 'operator-a', 1, $token, $issued);
+    check($dstGrant->expiresAt->getTimestamp() - $issued->getTimestamp() === 600, 'TTL is elapsed seconds across DST');
+    new MfaRecoveryGrant(11, 'operator-a', 1, $grant->tokenHash, $issued,
+        $issued->setTimezone(new DateTimeZone('UTC'))->modify('+600 seconds'));
+    fails(fn () => new MfaRecoveryGrant(11, 'operator-a', 1, $grant->tokenHash, $issued,
+        $issued->setTimezone(new DateTimeZone('UTC'))->modify('+4200 seconds')), InvalidArgumentException::class);
+    fails(fn () => $dstGrant->requireUsable($token, 11, 'operator-a', 1,
+        $issued->setTimestamp($issued->getTimestamp() + 600)), AccessDenied::class);
+}
+$precise = new DateTimeImmutable('2026-10-11T16:00:00.123456Z');
+$preciseGrant = MfaRecoveryGrant::issue(11, 'operator-a', 1, $token, $precise);
+check($preciseGrant->expiresAt->format('u') === '123456', 'TTL retains instant precision');
+fails(fn () => new MfaRecoveryGrant(11, 'operator-a', 1, $grant->tokenHash, $precise,
+    new DateTimeImmutable('2026-10-11T16:10:00Z')), InvalidArgumentException::class);
 foreach ([['tokenHash' => 'invalid'], ['expiresAt' => $instant->modify('+599 seconds')],
     ['consumedAt'                                  => $instant->modify('-1 second')], ['consumedAt' => $instant->modify('+600 seconds')]] as $change) {
     fails(fn () => new MfaRecoveryGrant(...array_replace([
