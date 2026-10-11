@@ -39,6 +39,7 @@ const files = Object.fromEntries(
       'docs/decisions/0014-github-execution-tracking.md',
       'docs/decisions/0015-local-first-environments-and-production-transition.md',
       'docs/decisions/0016-initial-administration-audit-and-approvals.md',
+      'docs/decisions/0021-personally-verified-mfa-recovery.md',
       'docs/project/github-tracking.md',
       'docs/development/session-authentication.md',
       'docs/development/identity-foundation.md',
@@ -60,6 +61,7 @@ for (const adr of [
   'docs/decisions/0014-github-execution-tracking.md',
   'docs/decisions/0015-local-first-environments-and-production-transition.md',
   'docs/decisions/0016-initial-administration-audit-and-approvals.md',
+  'docs/decisions/0021-personally-verified-mfa-recovery.md',
 ]) {
   requireText(files[adr], 'Estado: Aceptado', adr);
 }
@@ -86,6 +88,12 @@ requireText(files['docs/project/github-tracking.md'], 'consulta la API de GitHub
 requireText(files['docs/decisions/0009-commercial-opportunity-quote-handoff.md'], 'excepción operativa de Reservaciones', 'ADR-0009');
 requireText(files['docs/decisions/0015-local-first-environments-and-production-transition.md'], 'Supabase es una opción futura de PostgreSQL administrado', 'ADR-0015');
 requireText(files['docs/decisions/0016-initial-administration-audit-and-approvals.md'], 'Consulta y Auditoría son capacidades integradas en el Administrador general', 'ADR-0016');
+requireText(files['tasks/plan.md'], 'ADR-0021 aprueba la recuperación', 'tasks/plan.md');
+for (const expected of ['Implementación: pendiente', 'verifica personalmente la identidad fuera del ERP',
+  'Ningún perfil puede entrar solo con contraseña', 'No cambia perfiles, paquetes, alcances ni permisos',
+  'procedimiento local', 'no se', 'recuperación automática por correo']) {
+  requireText(files['docs/decisions/0021-personally-verified-mfa-recovery.md'], expected, 'ADR-0021');
+}
 
 rejectText(files['docs/decisions/0003-tenancy-strategy.md'], 'Estado: Propuesto', 'ADR-0003');
 rejectText(files['tasks/plan.md'], 'La decisión definitiva depende', 'tasks/plan.md');

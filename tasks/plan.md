@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-08
+Última actualización: 2026-10-10
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. `main` está protegida por el ruleset activo 24605906: PR, conversaciones resueltas y cuatro checks de Actions estrictos, sin bypass, borrado ni force-push. Evidencia de M0 en `docs/project/m0-verification-2026-10-06.md`.
@@ -537,6 +537,7 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. 
 - El acceso visual a todas las áreas no concede escritura directa sobre tablas ni permite saltar los casos de uso, motivos, historial o reglas de estado.
 - Los perfiles y paquetes son versionados. Cambiarlos registra actor, fecha, motivo, versión anterior/nueva y membresías afectadas.
 - ADR-0016 fija la decisión inicial; APOLLO-020 la convierte en una matriz ejecutable de capacidades, alcances y pruebas negativas antes de implementar funciones sensibles.
+- ADR-0021 aprueba la recuperación tras perder autenticador y todos los códigos: verificación personal externa y constancia del Administrador general, revocación de sesiones y nueva inscripción MFA obligatoria, sin cambiar permisos. Si el único administrador perdió acceso, corresponde un procedimiento local exclusivo del propietario, auditable y sin recuperación automática por correo. La implementación y sus pruebas siguen pendientes de APOLLO-020.
 
 ### Controles transversales
 
