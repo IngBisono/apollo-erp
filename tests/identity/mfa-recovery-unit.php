@@ -49,7 +49,7 @@ check($grant->expiresAt == $instant->modify('+600 seconds'), 'Ten-minute TTL');
 check(! str_contains(json_encode($grant, JSON_THROW_ON_ERROR), $token), 'Grant holds no plaintext token');
 foreach ([['token' => bin2hex(random_bytes(32))], ['targetUserId' => 12], ['operatorId' => 'operator-b'],
     ['revision'                                                   => 2], ['now' => $instant->modify('-1 second')], ['now' => $instant->modify('+600 seconds')],
-    ['token'                                                      => ''], ['token' => strtoupper($token)], ['token' => str_repeat('x', 64)]] as $change) {
+    ['token'                                                      => ''], ['token' => str_repeat('A', 64)], ['token' => str_repeat('x', 64)]] as $change) {
     fails(fn () => $grant->requireUsable(...array_replace([
         'token' => $token, 'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'now' => $instant,
     ], $change)), AccessDenied::class);
@@ -63,6 +63,14 @@ foreach ([['targetUserId' => 0], ['operatorId' => ''], ['revision' => 0], ['revi
     ['token'                                   => ''], ['token' => str_repeat('x', 64)]] as $change) {
     fails(fn () => MfaRecoveryGrant::issue(...array_replace([
         'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'token' => $token, 'now' => $instant,
+    ], $change)), InvalidArgumentException::class);
+}
+$grant->requireUsable($token, 11, 'operator-a', 1, $instant->setTimezone(new DateTimeZone('America/Santo_Domingo')));
+foreach ([['tokenHash' => 'invalid'], ['expiresAt' => $instant->modify('+599 seconds')],
+    ['consumedAt'                                  => $instant->modify('-1 second')], ['consumedAt' => $instant->modify('+600 seconds')]] as $change) {
+    fails(fn () => new MfaRecoveryGrant(...array_replace([
+        'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'tokenHash' => $grant->tokenHash,
+        'issuedAt'     => $instant, 'expiresAt' => $instant->modify('+600 seconds'), 'consumedAt' => null,
     ], $change)), InvalidArgumentException::class);
 }
 
