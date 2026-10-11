@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+use Dotenv\Dotenv;
+use Illuminate\Cache\CacheServiceProvider;
+use Illuminate\Config\Repository;
+use Illuminate\Database\Capsule\Manager;
+use Illuminate\Database\Migrations\DatabaseMigrationRepository;
+use Illuminate\Database\Migrations\Migrator;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Filesystem\FilesystemServiceProvider;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Translation\TranslationServiceProvider;
+
+// A separate, short-lived control process. Never boot Aureus providers with the
+// provisioning principal or pass its credentials to the HTTP application.
+try {
+    if (PHP_SAPI !== 'cli' || count($argv) !== 2 || getenv('APOLLO_RUNTIME_CONTEXT') === false) {
+        throw new RuntimeException;
+    }
+    $root = dirname(__DIR__, 5);
+    require $root.'/apps/core/vendor/autoload.php';
+    $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
+    $file = $argv[1];
+    $info = lstat($file);
+    if (! is_array($info) || ! is_file($file) || is_link($file) || $info['nlink'] !== 1 ||
+        $info['size'] > 16384 || realpath($file) !== $file) {
+        throw new RuntimeException;
+    }
+    $control = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+    $keys = array_keys($control);
+    sort($keys);
+    if ($keys !== ['host', 'password', 'port', 'sslmode', 'username'] ||
+        ! is_string($control['host']) || ! preg_match('/\A[A-Za-z0-9._:-]{1,253}\z/', $control['host']) ||
+        ! is_string($control['username']) || ! preg_match('/\A[A-Za-z_][A-Za-z0-9_$]{0,62}\z/', $control['username']) ||
+        ! is_string($control['password']) || $control['password'] === '' ||
+        ! is_int($control['port']) || $control['port'] < 1 || $control['port'] > 65535 ||
+        ! in_array($control['sslmode'], ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
+        throw new RuntimeException;
+    }
+    $runtime = Dotenv::parse((string) file_get_contents($descriptor['runtime_root'].'/environment/.env.apollo'));
+    if ($runtime['DB_HOST'] !== $control['host'] || (int) $runtime['DB_PORT'] !== $control['port'] ||
+        $runtime['DB_USERNAME'] === $control['username']) {
+        throw new RuntimeException;
+    }
+    // Facades require a Foundation application. This control container is never
+    // bootstrapped: no configured Aureus or Apollo providers receive its role.
+    $controlApplication = new Application($root.'/apps/core');
+    $controlApplication->instance('config', new Repository([
+        'app'        => ['locale' => 'es', 'fallback_locale' => 'en'],
+        'permission' => require $root.'/apps/core/config/permission.php',
+        'cache'      => ['default' => 'database', 'stores' => ['database' => [
+            'driver'          => 'database', 'connection' => 'default', 'table' => 'cache',
+            'lock_connection' => 'default', 'lock_table' => 'cache_locks',
+        ]]],
+    ]));
+    $capsule = new Manager($controlApplication);
+    $capsule->addConnection(['driver' => 'pgsql', 'host' => $control['host'], 'port' => $control['port'],
+        'database'                    => $descriptor['database_name'], 'username' => $control['username'],
+        'password'                    => $control['password'], 'sslmode' => $control['sslmode'], 'charset' => 'utf8',
+        'prefix'                      => '', 'search_path' => 'public']);
+    $capsule->setAsGlobal();
+    $controlApplication->instance('db', $capsule->getDatabaseManager());
+    $controlApplication->bind('db.schema', fn () => $capsule->getConnection()->getSchemaBuilder());
+    Facade::setFacadeApplication($controlApplication);
+    $controlApplication->register(CacheServiceProvider::class);
+    $controlApplication->register(FilesystemServiceProvider::class);
+    $controlApplication->register(TranslationServiceProvider::class);
+    $connection = $capsule->getConnection();
+    $owner = $connection->selectOne('SELECT current_database() AS db, current_user = pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = current_database()');
+    $binding = $connection->select('SELECT schema_version, operator_id, installation_id::text, database_name::text FROM apollo_platform.installation_binding LIMIT 2');
+    if ($owner->db !== $descriptor['database_name'] || $owner->owner !== true || count($binding) !== 1 ||
+        (array) $binding[0] !== ['schema_version' => 1, 'operator_id' => $descriptor['operator_id'],
+            'installation_id'                     => $descriptor['installation_id'], 'database_name' => $descriptor['database_name']]) {
+        throw new RuntimeException;
+    }
+    $repository = new DatabaseMigrationRepository($capsule->getDatabaseManager(), 'migrations');
+    $migrator = new Migrator($repository, $capsule->getDatabaseManager(), new Filesystem);
+    $paths = [
+        $root.'/apps/core/database/migrations/0001_01_01_000000_create_users_table.php',
+        $root.'/apps/core/database/migrations/0001_01_01_000001_create_cache_table.php',
+        $root.'/apps/core/database/migrations/0001_01_01_000002_create_jobs_table.php',
+        $root.'/apps/core/database/migrations/2024_11_04_132945_create_permission_tables.php',
+        $root.'/apps/core/database/migrations/2024_11_26_053234_add_resource_permission_column_to_users_table.php',
+        $root.'/apps/core/plugins/webkul/fields/database/migrations/2024_11_13_052541_create_custom_fields_table.php',
+        $root.'/apps/core/plugins/webkul/support/database/migrations/2024_12_06_061927_create_currencies_table.php',
+        $root.'/apps/core/plugins/webkul/support/database/migrations/2024_12_10_092657_create_companies_table.php',
+        $root.'/apps/core/plugins/webkul/support/database/migrations/2024_12_10_100944_create_user_allowed_companies_table.php',
+        $root.'/apps/core/plugins/webkul/partners/database/migrations/2024_12_11_101127_create_partners_titles_table.php',
+        $root.'/apps/core/plugins/webkul/partners/database/migrations/2024_12_11_101127_create_partners_industries_table.php',
+        $root.'/apps/core/plugins/webkul/partners/database/migrations/2024_12_11_101220_create_partners_partners_table.php',
+        $root.'/apps/core/plugins/webkul/chatter/database/migrations/2024_12_11_101222_create_chatter_followers_table.php',
+        $root.'/apps/core/plugins/webkul/security/database/migrations/2024_12_10_101127_add_default_company_id_column_to_users_table.php',
+        $root.'/apps/core/plugins/webkul/security/database/migrations/2024_12_13_130906_add_partner_id_to_users_table.php',
+        $root.'/apps/core/plugins/webkul/security/database/migrations/2025_08_01_073954_alter_users_table.php',
+        $root.'/apps/core/plugins/webkul/security/database/migrations/2025_08_21_101646_alter_users_table.php',
+        $root.'/apps/core/plugins/webkul/security/database/migrations/2026_01_23_074142_add_multi_factor_auth_columns_in_users_table.php',
+        $root.'/modules/Apollo/Identity/database/migrations',
+    ];
+    $role = $runtime['DB_USERNAME'];
+    if (! preg_match('/\A[A-Za-z_][A-Za-z0-9_$]{0,62}\z/', $role)) {
+        throw new RuntimeException;
+    }
+    $role = '"'.str_replace('"', '""', $role).'"';
+    $connection->transaction(function () use ($connection, $repository, $migrator, $paths, $role): void {
+        // Concurrent upgrades cannot interleave migrations or publish half a batch.
+        $connection->statement("SET LOCAL lock_timeout = '5s'");
+        $connection->select('SELECT pg_advisory_xact_lock(1095782476)');
+        if (! $repository->repositoryExists()) {
+            $repository->createRepository();
+        }
+        $migrator->run($paths);
+        // Grants are explicit and table-scoped, in the same atomic batch.
+        // The immutable binding and migration history remain read-only to runtime.
+        $tables = ['users', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
+            'apollo_identity_memberships', 'apollo_identity_security_events', 'apollo_identity_membership_changes',
+            'partners_partners', 'chatter_followers'];
+        foreach ($tables as $table) {
+            $connection->statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.'.$table.' TO '.$role);
+        }
+        foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
+            $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);
+        }
+        foreach (['custom_fields', 'currencies', 'companies', 'user_allowed_companies', 'partners_titles', 'partners_industries',
+            'roles', 'permissions', 'model_has_roles', 'model_has_permissions', 'role_has_permissions'] as $table) {
+            $connection->statement('GRANT SELECT ON TABLE public.'.$table.' TO '.$role);
+        }
+    });
+    echo "Apollo deployment migrations completed.\n";
+} catch (Throwable) {
+    fwrite(STDERR, "Apollo deployment migrations unavailable.\n");
+    exit(1);
+}

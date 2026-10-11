@@ -46,3 +46,9 @@ Al enviar la confirmación se oculta inmediatamente la clave pendiente. Si el se
 Después de activar MFA, los ocho códigos de recuperación se muestran una sola vez y se requiere confirmar que fueron guardados. No se almacenan en localStorage/sessionStorage, URLs ni logs. Si el servidor activó MFA pero la respuesta se perdió, se verifica explícitamente la sesión; no se revelan otra vez los códigos ni se repite la activación.
 
 Las pruebas unitarias cubren contrato, expiración, incertidumbre, cancelación y respuestas tardías. La prueba de navegador usa PostgreSQL/HTTP reales y una zona dominicana en la base, valida almacenamiento cifrado/hash, códigos de un uso, respuesta alterada tras una confirmación real, teclado, cuatro tamaños y controles automatizados A/AA. Las capturas enmascaran secretos. Esto no completa la recuperación tras pérdida de todos los factores ni certifica todo M1.
+
+## Entrega local de acceso
+
+El runtime dedicado puede publicar la capacidad de configuración `apollo.local_delivery`, con exactamente `origin`, `smtp_host` y `smtp_port`, después de validar su entorno privado y binding de base. Identidad acepta esa excepción únicamente en `local`, `preview` o `staging`, con origen HTTP en `127.0.0.1` y puerto explícito, coincidente con `app.url` y `apollo.frontend_origin`; SMTP debe ser el mismo host y puerto entero. No basta declarar un entorno preview para habilitarla.
+
+La capacidad permite probar invitaciones y recuperación contra un receptor SMTP local propio, sin correos externos. Sin ella, permanecen las reglas anteriores: origen HTTPS y TLS verificado para SMTP remoto. La cola cifrada, token canónico, autorización y auditoría no cambian. La suite de transporte prueba capacidades ausentes/manipuladas, origen distinto, puerto inválido, host remoto y rechazo en producción; la verificación dedicada debe probar también la entrega real.

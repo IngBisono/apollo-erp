@@ -59,6 +59,7 @@ test('copies only OS data properties and derives immutable runtime settings with
   assert.equal(e.SESSION_SECURE_COOKIE, 'true');
   assert.equal(e.SESSION_HTTP_ONLY, 'true');
   assert.equal(e.APP_DEBUG, 'false');
+  assert.equal(e.CACHE_STORE, 'database');
   assert.equal(e.APOLLO_IDENTITY_BOOTSTRAP, 'false');
   assert.doesNotMatch(JSON.stringify(result), /SYNTHETIC-HOST|SYNTHETIC-DB|SYNTHETIC-FOREIGN|SYNTHETIC-UNREADABLE/);
 });
@@ -70,7 +71,8 @@ test('rejects toolchain accessors/duplicates, malformed descriptors and unsuppor
   privateFailure(() => prepareDeployment(f.file, { PATH: 'one', Path: 'two' }));
   privateFailure(() => prepareDeployment(f.file, { PATH: 4 }));
   privateFailure(() => prepareDeployment('SYNTHETIC-PRIVATE-PATH', {}));
-  for (const command of ['migrate:fresh', '--env=production', 'config:clear;other', '', undefined]) {
+  for (const command of ['migrate:fresh', '--env=production', 'config:clear;other',
+    'apollo:observe --other', 'apollo:observe --evaluate --no-interaction', 'apollo:observe;other', '', undefined]) {
     privateFailure(() => runDeploymentCommand(f.file, command, {}));
   }
 });

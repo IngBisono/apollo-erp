@@ -1,0 +1,172 @@
+# Lifecycle local dedicado — APOLLO-024
+
+Apollo dispone de un perfil operativo **API de plataforma M1**, local y dedicado
+por operador. Es válido para preview/staging en loopback; no instala una compañía
+real, no activa hosting, SMTP externo, producción ni los módulos empresariales
+completos de Aureus. Travel Easy sigue siendo la fuente operativa oficial.
+
+## Flujo y controles
+
+1. Validar descriptor, directorios privados, revisión exacta de Aureus y parche.
+2. Autenticar `release_sha` contra el HEAD real, tipo commit y árbol rastreado
+   limpio. Se rechaza código runtime adicional sin rastrear, incluido
+   `scripts/observability/**`, dependencia del parser del launcher. Calcular fingerprint
+   de los archivos reales; el SHA escrito en JSON no constituye una prueba.
+3. Comprobar sintaxis PHP y ejecutar el build real TypeScript/Vite. Copiar los
+   assets a una release privada, registrar SHA/fingerprint/hashes de cada archivo.
+   El directorio de trabajo debe permanecer limpio durante la construcción.
+4. Migrar mediante un proceso de control separado. Su JSON privado contiene
+   exactamente `host`, `port` entero, `username`, `password` y `sslmode`; reside
+   fuera del repositorio y del runtime. El host/puerto deben coincidir con la
+   aplicación, el usuario debe ser distinto y propietario de la base vinculada.
+5. Ejecutar migraciones reales users/cache/jobs, columnas MFA upstream e Identity,
+   y dependencias canónicas mínimas de User/Partner: permisos, campos personalizados,
+   monedas/compañías, títulos/industrias, Partner, followers y columnas de relación.
+   Un lock transaccional impide intercalar upgrades. Toda la tanda, historial y
+   grants explícitos se confirman juntos o se revierten juntos en PostgreSQL.
+6. Construir la caché privada de configuración, iniciar HTTP en la dirección
+   `http://127.0.0.1:<puerto>` del descriptor y comprobar la sesión anónima real.
+   Se distingue la instancia propia mediante un identificador único de listener.
+   Arrancar también un worker de la cola canónica database bajo el mismo rol
+   limitado, binding y configuración privada. El ready proviene de su loop real
+   después de verificar lectura de jobs; no de un timer ni un PID supuesto.
+7. Guardar checkpoint privado de descriptor, fingerprint del entorno y caché.
+
+No hay comandos arbitrarios, flags heredados del operador, `migrate:fresh`,
+cuentas administrativas en HTTP ni fallback a una base sin vínculo. La aplicación
+continúa usando un rol limitado; las tablas y secuencias reciben solo grants
+necesarios, no propiedad ni CREATE/TRUNCATE. El historial de migraciones y el
+vínculo no reciben escritura de runtime. La caché lógica es `database` para
+compartir rate limiters y locks de MFA; las cachés PHP siguen fuera del checkout.
+
+El perfil excluye exactamente los PanelProvider Admin/Customer upstream mediante
+un adapter propio de RegisterProviders. Mantiene Security y los servicios de
+dominio. Esto evita cargar sus ajustes/paneles empresariales no instalados; no
+simula consola ni modifica Aureus. Una caché que reinserte esos paneles se rechaza.
+Un contexto propio de autenticación conecta los hooks de Partner con el mismo
+guard `web`. No entra en `Panel::id/make/configure/register/boot`, no registra
+paneles, recursos, plugins ni rutas, y no omite observadores o autorización.
+
+La entrega de correo local se habilita únicamente mediante
+`APOLLO_LOCAL_SMTP_PORT` en el entorno privado (entero decimal sin ceros iniciales,
+1–65535), con origen `http://127.0.0.1:<puerto>` y SMTP fijo `127.0.0.1`.
+Publica `apollo.local_delivery` después de validar el vínculo de base. Sin esa
+opción, la capability es nula y el mailer sigue en `log`: recuperación/invitación
+no simulan una entrega. Con ella, el remitente es `apollo@example.invalid`, no hay
+credenciales, relay externo, TLS automático ni fallback. Una caché debe coincidir
+exactamente con puerto, capability, remitente y configuración SMTP del archivo
+privado; no se acepta un cambio silencioso. Este perfil solo sirve para un sink
+local controlado, no para correo productivo.
+
+El listener procesa solo `/api/apollo/v1/`; no entrega archivos estáticos del
+repositorio, paneles upstream, `/up` o fixtures. Exige Host exacto, descarta claims
+Forwarded y fuerza negociación JSON para evitar redirects a un login HTML. Los
+contratos, sesión, CSRF y capacidades siguen en sus providers normales.
+
+```text
+node scripts/platform/lifecycle/cli.mjs deploy <descriptor-absoluto> <control-json-privado>
+node scripts/platform/lifecycle/cli.mjs rollback <descriptor-absoluto> <checkpoint-privado>
+```
+
+El comando deploy registra cancelación antes del arranque y la propaga a ambos
+launchers; si se cancela antes de ready, retira los hijos propios y no crea el
+checkpoint. Después supervisa HTTP y worker en primer plano; SIGINT/SIGTERM detiene
+ambos hijos propios. Cualquier salida espontánea, incluso con código cero, falla
+el despliegue, detiene al hermano y devuelve exit 1 al caller. El worker usa un
+entrypoint privado sin argumentos: queue:work database con sleep 1, tries 1,
+timeout 30 y quiet; nunca acepta comandos, conexión o flags del descriptor.
+No hay reinicio silencioso que oculte una caída; el responsable debe revisar el
+diagnóstico privado y arrancar de nuevo. No abre ventanas ni afecta el portal 4173.
+Los errores públicos son constantes y no incluyen contraseñas, Dotenv, SQL o stacks.
+Incluso un fallo de bootstrap anterior a los middleware se convierte en un cuerpo
+finito por el entrypoint; un fallo al terminar no añade otro cuerpo a una respuesta
+ya enviada.
+
+La consulta privada de salud está disponible sin una ruta HTTP pública:
+
+```text
+node scripts/platform/deployment-artisan.mjs <descriptor-absoluto> "apollo:observe"
+node scripts/platform/deployment-artisan.mjs <descriptor-absoluto> "apollo:observe --evaluate"
+```
+
+El launcher acepta exactamente esos comandos, valida campos, UUID técnico,
+contadores/histogramas acotados y runbook conocido, y devuelve un objeto inmutable.
+El wrapper imprime solo ese contrato validado, nunca stdout crudo del framework.
+La consulta degradada conserva su reporte finito y devuelve exit 1; la saludable,
+exit 0. Los comandos about/cache mantienen su contrato previo silencioso.
+
+## Rollback
+
+Detener el listener propio antes de cambiar configuración. El coordinador debe
+restaurar primero el código de la release anterior en un checkout limpio y volver
+a instalar sus dependencias verificadas; el rollback **no resetea Git**. Después,
+restaurar el checkpoint de esa misma instalación. Se verifican fingerprint real,
+identidad, base, clave referenciada y fingerprint del archivo privado. No se acepta
+un checkpoint ajeno ni uno anterior a una rotación de clave no reconciliada.
+
+El checkpoint contiene configuración sensible y debe tratarse como un secreto:
+ubicación privada no publicada, acceso exclusivo y nunca Git/logs. Restaurarlo no
+borra usuarios, pagos ni servicios, no rota claves y no ejecuta down migrations.
+Las futuras migraciones deben ser expand/contract y compatibles con la release
+anterior antes de una promoción. Si hay una migración irreversible, no promover
+sin un procedimiento de recuperación probado y decisión explícita del responsable.
+Este incremento prueba rollback de un candidato fallido sobre la misma release
+de código y atomicidad DDL; la promoción entre diferentes SHAs requiere conservar
+ambos checkouts/dependencias y la evaluación de compatibilidad anterior.
+
+Para promover de preview a staging sobre el mismo runtime, conservar primero
+el checkpoint anterior y detener el listener propio. Ejecutar `config:clear`
+contra el descriptor vigente **antes** de cambiar `environment` en el descriptor:
+
+```text
+node scripts/platform/deployment-artisan.mjs <descriptor-absoluto> "config:clear"
+```
+
+Después guardar el descriptor staging y ejecutar deploy con el provisionador
+privado válido. No se relaja la comparación estricta descriptor/caché: arrancar
+staging con una caché preview sigue siendo un rechazo legítimo, no una prueba de
+fallo del provisionador. Si deploy falla después de `config:cache`, la caché
+puede pertenecer ya al candidato. La recuperación es explícita con el checkpoint
+anterior; deploy no promete rollback automático. Liberar únicamente el listener
+o socket propio que impidió el arranque antes de verificar la recuperación HTTP.
+
+## Evidencia
+
+```text
+node --test tests/platform/lifecycle/*.test.mjs
+node scripts/verify-deployment-lifecycle.mjs
+```
+
+El runner completo exige código comprometido limpio; no tiene bypass para source
+en desarrollo. Crea sus propios clústeres PostgreSQL 16, puertos aleatorios y
+directorios temporales externos, sin `.env.testing` compartido. Comprueba build,
+migraciones reales, sesión persistida, rutas privadas bloqueadas, rechazo de
+origen ajeno, caché sin paneles, rechazo de contraseña del provisionador con
+descriptor/caché compatibles, fallo de listener **posterior** a `config:cache`
+por un puerto ocupado por un socket propio, rollback de descriptor/caché con
+snapshot íntegro de usuarios conservado, despliegue staging positivo y retorno
+explícito a preview,
+fallo DDL con tabla preexistente intacta y retirada de procesos/containers propios.
+También crea User/Partner reales sin desactivar eventos, invita con auditoría e
+idempotencia, entrega la cola cifrada mediante el worker propio del despliegue al SMTP sink y
+restablece la contraseña por HTTP: token de un solo uso, MFA/membresía conservados
+y aviso de cambio, sin invocar queue:work desde fixtures. Comprueba además caída
+espontánea HTTP/worker y teardown del hermano. El probe sintético adicional comprueba perfiles frescos y
+cacheados y rechazo de puertos inválidos o diferentes al puerto cacheado; no
+certifica por sí solo autenticidad de release.
+Los tests puros prueban SHA falso/source sucio/source runtime sin rastrear,
+dependencias de observabilidad rastreadas como control positivo y archivos
+de observabilidad sin rastrear tanto en la raíz del directorio como anidados,
+destinos/flags no autorizados y ausencia de overrides de fixtures.
+
+Los permisos de OS/mounts y backup/restore completo pertenecen a APOLLO-021. El
+pipeline CI debe invocar este runner como paso bloqueante; la configuración del
+check protegido y el cierre de #13 corresponden al coordinador. No se declara M1
+completo por este incremento.
+
+El job protegido conserva un límite de 30 minutos para incluir los tres builds
+locales y el ejercicio real de migración/rollback, además de las suites previas.
+
+Una terminación forzosa del host (SIGKILL o TerminateProcess en Windows) no puede
+ejecutar cleanup en Node; no se promete supervivencia ni recuperación automática
+ante ese caso. La supervisión del host/servicio sigue siendo un criterio aparte.
