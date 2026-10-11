@@ -183,7 +183,22 @@ require __DIR__.'/administration-integration.php';
 require __DIR__.'/queries-integration.php';
 require __DIR__.'/onboarding-integration.php';
 require __DIR__.'/security-events-integration.php';
+try {
+    require __DIR__.'/mfa-recovery-integration.php';
+} catch (Throwable $error) {
+    // Finite fixture diagnostics: never expose SQL, connection details or grants.
+    echo 'MFA persistence fixture failed: '.$error::class.' at '.$recoveryStage.PHP_EOL;
+    if ($error::class === RuntimeException::class &&
+        (preg_match('/^(?:Unexpected|Expected) failure: [A-Za-z\\\\]+$/D', $error->getMessage()) ||
+            $error->getMessage() === 'Failure leaves no recovery epoch or receipt')) {
+        echo $error->getMessage().PHP_EOL;
+    }
+    throw $error;
+}
 $before = DB::table('users')->count();
+$recoveryMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_11_000001_create_mfa_recovery_persistence.php';
+$recoveryMigration->down();
+check(! Schema::hasTable('apollo_identity_mfa_recovery_states') && ! Schema::hasTable('apollo_identity_mfa_recovery_grants') && DB::table('users')->count() === $before, 'Recovery migration rollback preserves canonical users');
 $onboardingMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_07_000001_add_onboarding_command_identity.php';
 $onboardingMigration->down();
 check(! Schema::hasColumn('apollo_identity_membership_changes', 'command_type') && DB::table('users')->count() === $before, 'Onboarding rollback preserves canonical users');
@@ -205,5 +220,7 @@ $administrationMigration->up();
 $onboardingMigration->up();
 check(Schema::hasColumn('apollo_identity_membership_changes', 'command_type'), 'Onboarding migration can be reapplied');
 check(Schema::hasColumn('apollo_identity_memberships', 'revision'), 'Administration migration can be reapplied');
+$recoveryMigration->up();
+check(Schema::hasTable('apollo_identity_mfa_recovery_states') && Schema::hasTable('apollo_identity_mfa_recovery_grants'), 'Recovery migration can be reapplied');
 
 echo "Apollo identity PostgreSQL and HTTP permissions verified\n";
