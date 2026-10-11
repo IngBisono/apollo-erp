@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+use Apollo\Identity\Domain\AccessDenied;
+use Apollo\Identity\Domain\MfaRecoveryAuthorization;
+use Apollo\Identity\Domain\MfaRecoveryGrant;
+use Apollo\Identity\Domain\WorkProfile;
+
+require_once __DIR__.'/support.php';
+
+$instant = new DateTimeImmutable('2026-10-11T16:00:00Z');
+$command = new MfaRecoveryAuthorization('d0dddddd-dddd-dddd-dddd-dddddddddddd', 11, 0,
+    'Identidad verificada personalmente', 'CONSTANCIA-001');
+check($command->fingerprint('operator-a') === $command->fingerprint('operator-a'), 'Stable command replay');
+foreach ([
+    new MfaRecoveryAuthorization($command->operationId, 12, 0, $command->reason, $command->evidenceReference),
+    new MfaRecoveryAuthorization($command->operationId, 11, 1, $command->reason, $command->evidenceReference),
+    new MfaRecoveryAuthorization($command->operationId, 11, 0, 'Otra constancia', $command->evidenceReference),
+    new MfaRecoveryAuthorization($command->operationId, 11, 0, $command->reason, 'CONSTANCIA-002'),
+] as $altered) {
+    check($command->fingerprint('operator-a') !== $altered->fingerprint('operator-a'), 'Changed command cannot replay');
+}
+check($command->fingerprint('operator-a') !== $command->fingerprint('operator-b'), 'Operator-bound command');
+foreach ([['operationId' => 'invalid'], ['targetUserId' => 0], ['expectedRevision' => -1],
+    ['expectedRevision'                                 => 2147483647], ['reason' => ''], ['reason' => " \n"], ['reason' => str_repeat('x', 2001)],
+    ['evidenceReference'                                => ''], ['evidenceReference' => str_repeat('x', 201)], ['evidenceReference' => "record\nforged"]] as $change) {
+    fails(fn () => new MfaRecoveryAuthorization(...array_replace([
+        'operationId' => $command->operationId, 'targetUserId' => 11, 'expectedRevision' => 0,
+        'reason'      => $command->reason, 'evidenceReference' => $command->evidenceReference,
+    ], $change)), InvalidArgumentException::class);
+}
+$admin = member(WorkProfile::Administrator, ['startsAt' => $instant->modify('-1 hour')]);
+$command->requireAllowed($admin, 'operator-a', $instant);
+foreach ([['userId' => 11], ['branchId' => 'branch-a'], ['active' => false], ['operatorId' => 'operator-b'],
+    ['startsAt'                         => $instant->modify('+1 second')], ['endsAt' => $instant]] as $change) {
+    fails(fn () => $command->requireAllowed(member(WorkProfile::Administrator,
+        ['startsAt' => $instant->modify('-1 hour'), ...$change]), 'operator-a', $instant), AccessDenied::class);
+}
+foreach ([WorkProfile::Finance, WorkProfile::Operations, WorkProfile::Reservations, WorkProfile::Sales] as $profile) {
+    fails(fn () => $command->requireAllowed(member($profile, ['startsAt' => $instant->modify('-1 hour')]),
+        'operator-a', $instant), AccessDenied::class);
+}
+$token = bin2hex(random_bytes(32));
+$grant = MfaRecoveryGrant::issue(11, 'operator-a', 1, $token, $instant);
+$grant->requireUsable($token, 11, 'operator-a', 1, $instant);
+$grant->requireUsable($token, 11, 'operator-a', 1, $instant->modify('+599 seconds'));
+check($grant->expiresAt == $instant->modify('+600 seconds'), 'Ten-minute TTL');
+check(! str_contains(json_encode($grant, JSON_THROW_ON_ERROR), $token), 'Grant holds no plaintext token');
+foreach ([['token' => bin2hex(random_bytes(32))], ['targetUserId' => 12], ['operatorId' => 'operator-b'],
+    ['revision'                                                   => 2], ['now' => $instant->modify('-1 second')], ['now' => $instant->modify('+600 seconds')],
+    ['token'                                                      => ''], ['token' => strtoupper($token)], ['token' => str_repeat('x', 64)]] as $change) {
+    fails(fn () => $grant->requireUsable(...array_replace([
+        'token' => $token, 'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'now' => $instant,
+    ], $change)), AccessDenied::class);
+}
+$consumed = $grant->consume($token, 11, 'operator-a', 1, $instant->modify('+1 second'));
+check($consumed->consumedAt == $instant->modify('+1 second'), 'Consumption creates immutable next state');
+check($grant->consumedAt === null, 'Previous snapshot remains immutable');
+fails(fn () => $consumed->requireUsable($token, 11, 'operator-a', 1, $instant->modify('+2 seconds')), AccessDenied::class);
+fails(fn () => $consumed->consume($token, 11, 'operator-a', 1, $instant->modify('+2 seconds')), AccessDenied::class);
+foreach ([['targetUserId' => 0], ['operatorId' => ''], ['revision' => 0], ['revision' => 2147483648],
+    ['token'                                   => ''], ['token' => str_repeat('x', 64)]] as $change) {
+    fails(fn () => MfaRecoveryGrant::issue(...array_replace([
+        'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'token' => $token, 'now' => $instant,
+    ], $change)), InvalidArgumentException::class);
+}
+
+echo "Apollo MFA recovery domain verified\n";
