@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:net';
 import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,7 @@ import { assertCheckout, assertCoreComposition, root, run } from './core/runtime
 import { launchDeploymentHttp } from './platform/lifecycle/http.mjs';
 import { checkAndBuildDeployment, deployLocal, rollbackDeployment } from './platform/lifecycle/deploy.mjs';
 import { runDeploymentMigrations } from './platform/lifecycle/migrations.mjs';
+import { superviseDeployment } from './platform/lifecycle/supervision.mjs';
 import { verifyRelease } from './platform/lifecycle/release.mjs';
 import { runDeploymentCommand } from './platform/runtime-launcher.mjs';
 import { lifecycleFixture } from '../tests/platform/lifecycle/fixture.mjs';
@@ -23,7 +25,7 @@ async function origin() {
   const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve)); return `http://127.0.0.1:${port}`;
 }
-let fixture; let failed; let server; let mail; let occupied;
+let fixture; let failed; let server; let deployment; let mail; let occupied;
 try {
   fixture = await lifecycleFixture(owned, await origin());
   mail = await smtpSink();
@@ -33,6 +35,7 @@ try {
   assert.throws(() => checkAndBuildDeployment(fixture.descriptorFile), { code: 'build_failed' });
   writeFileSync(fixture.descriptorFile, original);
   const deployed = await deployLocal(fixture.descriptorFile, fixture.controlFile);
+  deployment = deployed;
   server = deployed.server;
   assert.equal(deployed.receipt.release_sha, sha); assert.equal(deployed.receipt.environment, 'preview');
   assert.match(deployed.receipt.source_fingerprint, /^[a-f0-9]{64}$/);
@@ -91,7 +94,9 @@ try {
   fixture.sql("INSERT INTO users(name,email,password) VALUES ('Synthetic lifecycle survivor','survivor@example.invalid','not-loginable')");
   const usersSnapshot = () => hash(fixture.sql("SELECT coalesce(jsonb_agg(to_jsonb(u) ORDER BY id), '[]'::jsonb)::text FROM users u"));
   const survivor = usersSnapshot();
-  await server.stop(); server = undefined;
+  const workerFailure = assert.rejects(superviseDeployment(deployed, new EventEmitter()), { code: 'child_exited' });
+  await deployed.worker.stop(); await workerFailure;
+  await deployed.stop(); deployment = undefined; server = undefined;
 
   // Keep descriptor and cached preview identical: an unrelated cache mismatch
   // must not masquerade as a provisioning failure. The JSON schema, destination
@@ -143,12 +148,15 @@ try {
   runDeploymentCommand(fixture.descriptorFile, 'config:clear');
   writeFileSync(fixture.descriptorFile, JSON.stringify(candidate));
   const staging = await deployLocal(fixture.descriptorFile, fixture.controlFile);
+  deployment = staging;
   server = staging.server;
   assert.equal(staging.receipt.environment, 'staging');
   assert.equal(server.descriptor.environment, 'staging');
   assert.equal((await request('/api/apollo/v1/session')).status, 200);
   assert.equal(usersSnapshot(), survivor);
-  await server.stop(); server = undefined;
+  const httpFailure = assert.rejects(superviseDeployment(staging, new EventEmitter()), { code: 'child_exited' });
+  await staging.server.stop(); await httpFailure;
+  await staging.stop(); deployment = undefined; server = undefined;
   rollbackDeployment(fixture.descriptorFile, deployed.checkpoint);
   assert.deepEqual(JSON.parse(readFileSync(fixture.descriptorFile)), fixture.descriptor);
   assert.equal(hash(readFileSync(config)), configBefore);
@@ -171,7 +179,7 @@ try {
   try {
     if (occupied?.listening) await new Promise((resolve, reject) => occupied.close(error => error ? reject(error) : resolve()));
   } finally {
-    try { await server?.stop(); } finally {
+    try { try { await deployment?.stop(); } finally { await server?.stop(); } } finally {
       try { await mail?.close(); } finally {
         try { try { failed?.close(); } finally { fixture?.close(); } } finally {
           assert.equal(dirname(realpathSync(owned)), parent); assert.equal(realpathSync(owned), owned);

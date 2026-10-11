@@ -15,7 +15,7 @@ use Webkul\Security\Models\User;
 
 $stage = 'bootstrap';
 try {
-    if (PHP_SAPI !== 'cli' || count($argv) !== 2 || ! in_array($argv[1], ['invite', 'drain', 'verify'], true) ||
+    if (PHP_SAPI !== 'cli' || count($argv) !== 2 || ! in_array($argv[1], ['invite', 'verify'], true) ||
         getenv('APOLLO_RUNTIME_CONTEXT') === false) {
         throw new RuntimeException;
     }
@@ -40,19 +40,12 @@ try {
         $user = User::findOrFail($result['user_id']);
         $user->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXP');
         foreach (['invite-partner' => (bool) $user->partner_id && $user->partner()->exists(),
-            'invite-job'           => DB::table('jobs')->count() === 1,
             'invite-audit'         => DB::table('apollo_identity_membership_changes')->where('operation_id', $input->operationId)->count() === 1,
             'invite-replay'        => app(UserOnboarding::class)->invite((int) $admin->id, config('apollo.operator_id'), $membership->id, $input) == $result,
-            'invite-job-replay'    => DB::table('jobs')->count() === 1] as $stage => $valid) {
+            'invite-token'         => DB::table('password_reset_tokens')->where('email', $user->email)->count() === 1] as $stage => $valid) {
             if (! $valid) {
                 throw new RuntimeException;
             }
-        }
-    } elseif ($stage === 'drain') {
-        if ($kernel->call('queue:work', ['connection' => 'database', '--once' => true, '--stop-when-empty' => true,
-            '--sleep'                                 => 0, '--tries' => 1, '--timeout' => 10, '--force' => true]) !== 0 ||
-            DB::table('jobs')->count() !== 0 || DB::table('failed_jobs')->count() !== 0) {
-            throw new RuntimeException;
         }
     } else {
         $user = User::where('email', 'lifecycle-access@example.invalid')->firstOrFail();

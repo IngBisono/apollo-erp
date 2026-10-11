@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { assertCheckout, assertCoreComposition, php, root } from '../../core/runtime.mjs';
 import { prepareDeployment, runDeploymentCommand } from '../runtime-launcher.mjs';
 import { launchDeploymentHttp } from './http.mjs';
+import { launchDeploymentWorker } from './worker.mjs';
 import { runDeploymentMigrations } from './migrations.mjs';
 import { lifecycleFailure, verifyRelease } from './release.mjs';
 
@@ -120,15 +121,22 @@ export function rollbackDeployment(absoluteDescriptor, checkpointFile, systemEnv
 
 export async function deployLocal(absoluteDescriptor, absoluteControlFile, systemEnvironment = process.env) {
   let server;
+  let worker;
+  let stopping;
+  const stop = () => stopping ??= (async () => {
+    const results = await Promise.allSettled([server?.stop(), worker?.stop()]);
+    if (results.some(result => result.status === 'rejected')) lifecycleFailure('deployment_stop_failed');
+  })();
   try {
     const build = checkAndBuildDeployment(absoluteDescriptor, systemEnvironment);
     runDeploymentMigrations(absoluteDescriptor, absoluteControlFile, systemEnvironment);
     runDeploymentCommand(absoluteDescriptor, 'config:cache', systemEnvironment);
     server = await launchDeploymentHttp(absoluteDescriptor, { systemEnvironment });
+    worker = await launchDeploymentWorker(absoluteDescriptor, { systemEnvironment });
     const checkpoint = createDeploymentCheckpoint(absoluteDescriptor, systemEnvironment);
-    return Object.freeze({ ...build, checkpoint, server });
+    return Object.freeze({ ...build, checkpoint, server, worker, stop });
   } catch {
-    await server?.stop();
+    await stop();
     lifecycleFailure('deployment_failed');
   }
 }

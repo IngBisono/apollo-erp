@@ -4,22 +4,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import { assertCheckout, assertCoreComposition, php, root } from '../../core/runtime.mjs';
 import { prepareDeployment } from '../runtime-launcher.mjs';
+import { ownChild } from './owned-child.mjs';
 import { lifecycleFailure, verifyRelease } from './release.mjs';
 
 export async function launchDeploymentHttp(absoluteDescriptor, { systemEnvironment = process.env,
   readyTimeoutMs = 15000 } = {}) {
   let child;
-  let exited;
-  const stop = async () => {
-    if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
-    child.kill();
-    await Promise.race([exited, delay(3000, undefined, { ref: false })]);
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGKILL');
-      await Promise.race([exited, delay(3000, undefined, { ref: false })]);
-    }
-    if (child.exitCode === null && child.signalCode === null) lifecycleFailure('http_stop_failed');
-  };
+  let owned;
   try {
     if (!Number.isInteger(readyTimeoutMs) || readyTimeoutMs < 100 || readyTimeoutMs > 60000) lifecycleFailure();
     const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
@@ -33,7 +24,8 @@ export async function launchDeploymentHttp(absoluteDescriptor, { systemEnvironme
       cwd: root, env: { ...environment, APOLLO_HTTP_INSTANCE: instance }, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'],
     });
     let failed = false;
-    exited = new Promise(resolve => { child.once('exit', resolve); child.once('error', () => { failed = true; resolve(); }); });
+    owned = ownChild(child);
+    child.once('error', () => { failed = true; });
     const deadline = Date.now() + readyTimeoutMs;
     while (Date.now() < deadline) {
       if (failed || child.exitCode !== null || child.signalCode !== null) lifecycleFailure('http_start_failed');
@@ -44,7 +36,7 @@ export async function launchDeploymentHttp(absoluteDescriptor, { systemEnvironme
         if (response.status === 200 && response.headers.get('X-Apollo-Listener') === instance) {
           const value = await response.json();
           if (value?.data?.authenticated === false) {
-            return Object.freeze({ origin: origin.origin, descriptor, pid: child.pid, stop });
+            return Object.freeze({ origin: origin.origin, descriptor, pid: child.pid, ...owned });
           }
         }
       } catch { /* Startup connection failures are bounded by the owned deadline. */ }
@@ -52,7 +44,7 @@ export async function launchDeploymentHttp(absoluteDescriptor, { systemEnvironme
     }
     lifecycleFailure('http_start_failed');
   } catch {
-    await stop();
+    await owned?.stop();
     lifecycleFailure('http_start_failed');
   }
 }

@@ -27,6 +27,9 @@ completos de Aureus. Travel Easy sigue siendo la fuente operativa oficial.
 6. Construir la caché privada de configuración, iniciar HTTP en la dirección
    `http://127.0.0.1:<puerto>` del descriptor y comprobar la sesión anónima real.
    Se distingue la instancia propia mediante un identificador único de listener.
+   Arrancar también un worker de la cola canónica database bajo el mismo rol
+   limitado, binding y configuración privada. El ready proviene de su loop real
+   después de verificar lectura de jobs; no de un timer ni un PID supuesto.
 7. Guardar checkpoint privado de descriptor, fingerprint del entorno y caché.
 
 No hay comandos arbitrarios, flags heredados del operador, `migrate:fresh`,
@@ -65,8 +68,13 @@ node scripts/platform/lifecycle/cli.mjs deploy <descriptor-absoluto> <control-js
 node scripts/platform/lifecycle/cli.mjs rollback <descriptor-absoluto> <checkpoint-privado>
 ```
 
-El comando deploy mantiene su listener en primer plano; SIGINT/SIGTERM detiene
-únicamente su proceso hijo. No abre ventanas, no afecta el portal 4173 del usuario.
+El comando deploy supervisa HTTP y worker en primer plano; SIGINT/SIGTERM detiene
+ambos hijos propios. Cualquier salida espontánea, incluso con código cero, falla
+el despliegue, detiene al hermano y devuelve exit 1 al caller. El worker usa un
+entrypoint privado sin argumentos: queue:work database con sleep 1, tries 1,
+timeout 30 y quiet; nunca acepta comandos, conexión o flags del descriptor.
+No hay reinicio silencioso que oculte una caída; el responsable debe revisar el
+diagnóstico privado y arrancar de nuevo. No abre ventanas ni afecta el portal 4173.
 Los errores públicos son constantes y no incluyen contraseñas, Dotenv, SQL o stacks.
 Incluso un fallo de bootstrap anterior a los middleware se convierte en un cuerpo
 finito por el entrypoint; un fallo al terminar no añade otro cuerpo a una respuesta
@@ -138,9 +146,10 @@ snapshot íntegro de usuarios conservado, despliegue staging positivo y retorno
 explícito a preview,
 fallo DDL con tabla preexistente intacta y retirada de procesos/containers propios.
 También crea User/Partner reales sin desactivar eventos, invita con auditoría e
-idempotencia, entrega la cola cifrada mediante un worker real al SMTP sink y
+idempotencia, entrega la cola cifrada mediante el worker propio del despliegue al SMTP sink y
 restablece la contraseña por HTTP: token de un solo uso, MFA/membresía conservados
-y aviso de cambio. El probe sintético adicional comprueba perfiles frescos y
+y aviso de cambio, sin invocar queue:work desde fixtures. Comprueba además caída
+espontánea HTTP/worker y teardown del hermano. El probe sintético adicional comprueba perfiles frescos y
 cacheados y rechazo de puertos inválidos o diferentes al puerto cacheado; no
 certifica por sí solo autenticidad de release.
 Los tests puros prueban SHA falso/source sucio/source runtime sin rastrear,

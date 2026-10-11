@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { php, root } from '../../../scripts/core/runtime.mjs';
 import { prepareDeployment } from '../../../scripts/platform/runtime-launcher.mjs';
 import { recoveryLink } from '../../identity/smtp-sink.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export async function runIdentityFixture(descriptor, file, action) {
-  assert.ok(file === 'canonical-user.php' || (file === 'identity-delivery.php' && ['invite', 'drain', 'verify'].includes(action)));
+  assert.ok(file === 'canonical-user.php' || (file === 'identity-delivery.php' && ['invite', 'verify'].includes(action)));
   const { environment } = prepareDeployment(descriptor);
   return new Promise((done, reject) => {
     const child = spawn(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
@@ -32,10 +33,16 @@ export async function runIdentityFixture(descriptor, file, action) {
 }
 
 export async function checkDedicatedIdentity(fixture, origin, mail, { canonical = true } = {}) {
+  async function delivered(count) {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline && (mail.messages.length < count || fixture.sql('SELECT count(*) FROM jobs') !== '0')) await delay(100);
+    assert.equal(mail.messages.length, count, 'The deployment worker must deliver mail without a fixture drain');
+    assert.equal(fixture.sql('SELECT count(*) FROM jobs'), '0');
+    assert.equal(fixture.sql('SELECT count(*) FROM failed_jobs'), '0');
+  }
   if (canonical) await runIdentityFixture(fixture.descriptorFile, 'canonical-user.php');
   await runIdentityFixture(fixture.descriptorFile, 'identity-delivery.php', 'invite');
-  await runIdentityFixture(fixture.descriptorFile, 'identity-delivery.php', 'drain');
-  assert.equal(mail.messages.length, 1);
+  await delivered(1);
   const link = recoveryLink(mail.messages[0], origin);
   assert.equal(link.email, 'lifecycle-access@example.invalid');
   const session = await fetch(origin + '/api/apollo/v1/session', { signal: AbortSignal.timeout(15000) });
@@ -62,7 +69,6 @@ export async function checkDedicatedIdentity(fixture, origin, mail, { canonical 
   assert.equal(refreshed.status, 200); absorb(refreshed); data = (await refreshed.json()).data;
   const replay = await reset(); assert.equal(replay.status, 422);
   await runIdentityFixture(fixture.descriptorFile, 'identity-delivery.php', 'verify');
-  await runIdentityFixture(fixture.descriptorFile, 'identity-delivery.php', 'drain');
-  assert.equal(mail.messages.length, 2);
+  await delivered(2);
   assert.equal(mail.messages[1].recipient, link.email);
 }
