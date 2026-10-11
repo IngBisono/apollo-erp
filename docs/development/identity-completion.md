@@ -23,6 +23,8 @@ La pantalla de recuperación de contraseña está integrada mediante PR #103; v�
 
 `AdministrationWorkspace` combina el directorio autorizado con invitación de cuenta y alta/revisión/revocación de concesiones. La selección de cuenta existente proviene del directorio, sin copiar datos de contacto al contrato de concesión. Revocar una concesión no desactiva al usuario ni sus demás perfiles.
 
+Al abrir el editor, el foco por teclado pasa a su encabezado. Al cerrarlo vuelve al control que lo abrió, si sigue disponible dentro del mismo workspace; si desapareció o no acepta foco por estar deshabilitado, permanece en ese workspace. No se retiene un nodo desconectado ni se enfoca otra sesión o área.
+
 La edición prepara una intención inmutable y exige confirmación explícita antes del envío. Un resultado incierto conserva UUID y contenido para un reintento manual idempotente; un conflicto no incrementa la revisión por cuenta propia. Un cambio de perfil o CSRF retira el editor anterior y aborta su solicitud. Las fechas se muestran en `America/Santo_Domingo` y se envían con desplazamiento UTC explícito conforme al contrato v1.
 
 Un rechazo contractual `403 access_denied` puede corresponder al destinatario del cambio, no a la pérdida del permiso del administrador. El editor bloquea nuevas escrituras y revalida el acceso al directorio: si sigue autorizado, muestra el rechazo sin expulsarlo; si no puede verificarlo, retira el contexto. Nunca reenvía el cambio ni ajusta su revisión automáticamente.

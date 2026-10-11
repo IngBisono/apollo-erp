@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, History, RefreshCw, Users } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { MembershipSnapshot } from "../../api/administration-write-response";
@@ -23,6 +23,7 @@ export function AdministrationQueries({
 }) {
   const { query, phase, result, load } = useAdministrationQueries(api, actor, onFailure);
   const heading = useRef<HTMLHeadingElement>(null);
+  const triggerPrefix = useId();
   useEffect(() => {
     if (phase === "ready") heading.current?.focus();
   }, [phase]);
@@ -103,6 +104,7 @@ export function AdministrationQueries({
                   </details>
                   {onEdit && (
                     <button
+                      id={`${triggerPrefix}-revise-${row.id}`}
                       type="button"
                       aria-label={`Revisar o revocar acceso de ${row.user.email}, membresía ${row.id}`}
                       onClick={() => {
@@ -115,6 +117,7 @@ export function AdministrationQueries({
                   )}
                   {onAdd && (
                     <button
+                      id={`${triggerPrefix}-create-${row.id}`}
                       type="button"
                       disabled={!row.user.active}
                       aria-label={`Agregar otro perfil a ${row.user.email}`}
