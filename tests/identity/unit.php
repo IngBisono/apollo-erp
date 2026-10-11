@@ -123,3 +123,4 @@ require __DIR__.'/administration-unit.php';
 require __DIR__.'/queries-unit.php';
 require __DIR__.'/onboarding-unit.php';
 require __DIR__.'/security-events-unit.php';
+require __DIR__.'/mfa-recovery-unit.php';
