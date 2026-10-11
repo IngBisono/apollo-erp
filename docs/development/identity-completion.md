@@ -49,7 +49,14 @@ no podrá habilitarse hasta integrar y probar esos bloqueos; M1 sigue abierto.
 
 `AdministrationWorkspace` combina el directorio autorizado con invitación de cuenta y alta/revisión/revocación de concesiones. La selección de cuenta existente proviene del directorio, sin copiar datos de contacto al contrato de concesión. Revocar una concesión no desactiva al usuario ni sus demás perfiles.
 
+Al abrir el editor, el foco por teclado pasa a su encabezado. Al cerrarlo vuelve al control que lo abrió, si sigue disponible dentro del mismo workspace; si desapareció o no acepta foco por estar deshabilitado, permanece en ese workspace. No se retiene un nodo desconectado ni se enfoca otra sesión o área.
+
 La edición prepara una intención inmutable y exige confirmación explícita antes del envío. Un resultado incierto conserva UUID y contenido para un reintento manual idempotente; un conflicto no incrementa la revisión por cuenta propia. Un cambio de perfil o CSRF retira el editor anterior y aborta su solicitud. Las fechas se muestran en `America/Santo_Domingo` y se envían con desplazamiento UTC explícito conforme al contrato v1.
+
+El foco entra al encabezado del editor al abrirlo. Al cerrar, vuelve a la acción
+equivalente del mismo workspace, incluso si guardar recreó el directorio; si ya
+no existe o está deshabilitada, usa el contenedor como alternativa. Una respuesta
+lenta del directorio no toma el foco mientras el editor esté abierto.
 
 Un rechazo contractual `403 access_denied` puede corresponder al destinatario del cambio, no a la pérdida del permiso del administrador. El editor bloquea nuevas escrituras y revalida el acceso al directorio: si sigue autorizado, muestra el rechazo sin expulsarlo; si no puede verificarlo, retira el contexto. Nunca reenvía el cambio ni ajusta su revisión automáticamente.
 

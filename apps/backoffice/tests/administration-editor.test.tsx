@@ -76,6 +76,81 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+it.each(["invite", "create", "revise"] as const)(
+  "moves keyboard focus into the %s editor and back to its opener",
+  async (kind) => {
+    workspace();
+    const name =
+      kind === "invite"
+        ? "Invitar nueva cuenta"
+        : kind === "create"
+          ? /^Agregar otro perfil a/
+          : /^Revisar o revocar acceso de/;
+    const opener = await screen.findByRole("button", { name });
+    await userEvent.click(opener);
+    const heading = screen.getByRole("heading", { name: "Cambio de acceso" });
+    expect(document.activeElement).toBe(heading);
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar edición" }));
+    expect(document.activeElement).toBe(await screen.findByRole("button", { name }));
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  },
+);
+it.each(["disabled", "removed"] as const)(
+  "returns focus to its own workspace when the opener is %s after a directory refresh",
+  async (change) => {
+    const api = apis();
+    const { container } = workspace(api);
+    await userEvent.click(await screen.findByRole("button", { name: /^Agregar otro perfil a/ }));
+    vi.mocked(api.queries.directory).mockResolvedValueOnce({
+      ...empty,
+      data: change === "removed" ? [] : [{ ...row, user: { ...row.user, active: false } }],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Actualizar consulta" }));
+    await screen.findByText(
+      change === "removed" ? "No hay registros en esta página." : "Cuenta: Desactivada",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar edición" }));
+    expect(document.activeElement).toBe(container.firstElementChild);
+  },
+);
+it.each(["create", "revise"] as const)(
+  "restores the equivalent %s opener after a successful keyed refresh",
+  async (kind) => {
+    workspace();
+    const name = kind === "create" ? /^Agregar otro perfil a/ : /^Revisar o revocar acceso de/;
+    const opener = await screen.findByRole("button", { name });
+    const id = opener.id;
+    await userEvent.click(opener);
+    await userEvent.type(
+      screen.getByLabelText("Motivo del cambio"),
+      "Cambio aprobado personalmente",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Revisar antes de confirmar" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Confirmar cambio de acceso" }),
+    );
+    await screen.findByText("Cambio confirmado por el servidor. Consulta actualizada.");
+    await screen.findByText("Cuenta sintética");
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar cambio confirmado" }));
+    const restored = await screen.findByRole("button", { name });
+    expect(restored.id).toBe(id);
+    expect(document.activeElement).toBe(restored);
+  },
+);
+it("does not let a delayed directory response steal the invitation editor focus", async () => {
+  const api = apis();
+  const pending = deferred<{ data: (typeof row)[]; page: number; has_more: boolean }>();
+  vi.mocked(api.queries.directory).mockReturnValueOnce(pending.promise);
+  workspace(api);
+  await userEvent.click(screen.getByRole("button", { name: "Invitar nueva cuenta" }));
+  const heading = screen.getByRole("heading", { name: "Cambio de acceso" });
+  expect(document.activeElement).toBe(heading);
+  await act(async () => pending.resolve({ ...empty, data: [row] }));
+  await screen.findByText("Cuenta sintética");
+  expect(document.activeElement).toBe(heading);
+  await userEvent.tab();
+  expect(document.activeElement).toBe(screen.getByLabelText("Nombre de la cuenta"));
+});
 it("keeps each visible directory action inside its accessible name for speech input", async () => {
   workspace();
   await screen.findByRole("button", { name: /^Revisar o revocar acceso de/ });
