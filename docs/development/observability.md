@@ -12,6 +12,14 @@ Los diagnósticos estructurados versión 2 agregan esos dos campos al esquema se
 
 `api.completed` conserva sus siete campos en respuestas normales y excepciones que escapan; la categoría corresponde únicamente a `exception.reported`. La retención acepta fechas UTC exactas mediante round-trip, tanto al ingresar como al leer el primer registro: rechaza fechas imposibles, formas alternativas y fechas futuras sin normalizarlas, agregarlas ni borrar el segmento corrupto.
 
+Cada escritura prepara y hace flush de un segmento temporal completo antes de
+rotar/reemplazar archivos, bajo el mismo lock. Un write parcial o flush fallido
+conserva los segmentos vigentes y elimina únicamente su temporal propio. La lectura
+valida todos los registros de ambos segmentos acotados, no solo el primero: una
+cola JSONL incompleta degrada health y se conserva sin agregar más registros.
+`retention-write-failure.php` provoca ambos fallos de I/O controlados mediante una
+intercepción exclusiva de pruebas y comprueba conservación, rotación y recuperación.
+
 ## RED y health
 
 Si el store RED falla en API o cola se emite `observation.degraded` con contexto técnico seguro; el trabajo no se aborta. Si también falla la retención, el writer realiza únicamente una salida constante por intento al STDERR, sin recursión. Los minutos deben ser enteros canónicos no futuros; fechas inválidas o estados contradictorios de alerta degradan el health, no se normalizan silenciosamente.

@@ -37,7 +37,7 @@ Hay dos límites compartidos: cinco intentos por correo/IP de conexión durante 
 
 Inicio requiere contraseña válida y membresía actual del operador configurado. Se rechazan cuentas desactivadas, ajenas/sin membresía y cuentas con MFA ya habilitado con el mismo error genérico. Una sesión ya autenticada debe cerrarse antes de iniciar este recorrido; no permite cambiar o desactivar MFA existente.
 
-El desafío se guarda **cifrado en la sesión del servidor**, ligado al usuario, operador y huella de contraseña/MFA, durante cinco minutos. No se guarda contraseña ni se concede identidad/capacidad. El secreto se entrega únicamente al iniciar, con `no-store`; no aparece en `GET /session`, logs ni auditoría. La futura interfaz lo mostrará al propietario para configurar su autenticador, sin servicios externos de QR ni persistencia en localStorage. Caducidad se comprueba al confirmar; el cifrado pendiente desaparece al cerrar/reemplazar la sesión o completar otro login y queda sujeto a la limpieza de sesiones de Laravel.
+El desafío se guarda **cifrado en la sesión del servidor**, ligado al usuario, operador y huella de contraseña/MFA, durante cinco minutos. No se guarda contraseña ni se concede identidad/capacidad. El secreto se entrega únicamente al iniciar, con `no-store`; no aparece en `GET /session`, logs ni auditoría. La interfaz integrada mediante PR #101 lo muestra al propietario para configurar su autenticador, sin servicios externos de QR ni persistencia en localStorage. Caducidad se comprueba al confirmar; el cifrado pendiente desaparece al cerrar/reemplazar la sesión o completar otro login y queda sujeto a la limpieza de sesiones de Laravel.
 
 Confirmación vuelve a consultar identidad/membresía/huella, bloquea la fila canónica y comprueba TOTP con prevención de reutilización. La caducidad se revalida después de obtener los locks, antes de activar, por si el desafío expiró durante la espera. Se guardan secreto cifrado, códigos de recuperación **hasheados y cifrados** y un evento `mfa_enrolled` en una sola transacción. Si falla la auditoría, todo se revierte y no se autentica. Una segunda sesión pendiente no puede sobrescribir el secreto ni duplicar el evento. Después de confirmar se rota la sesión y se concede únicamente el acceso permitido por sus membresías vigentes.
 
@@ -70,9 +70,9 @@ Un lock compartido de la fixture demora una confirmación iniciada antes de la c
 
 ## Trabajo restante
 
-- Completar la interfaz de enrolamiento y de [recuperación de contraseña](password-recovery.md); sus backends están integrados. Recuperación de cuenta con pérdida de todos los factores aún pendiente.
+- Las interfaces de enrolamiento y [recuperación de contraseña](password-recovery.md) están integradas mediante PR #101/#103. Recuperación de cuenta con pérdida de todos los factores aprobada en ADR-0021, aún pendiente de implementación y pruebas.
 - [Alta canónica e invitación](user-onboarding.md) integrada mediante PR #80/#81 y [consulta de eventos de seguridad](security-event-queries.md) mediante PR #82. Completar soporte temporal; administración auditada y directorio/historial integrados.
-- [Interfaz local de login/contexto](session-access-ui.md) con navegador y permisos reales; completar las interfaces de administración, alta, enrolamiento y recuperación pendientes.
+- [Interfaz local de login/contexto](session-access-ui.md) con navegador y permisos reales; alta/administración integrada mediante PR #98. Sigue pendiente la aceptación integral negativa de API/UI, no volver a entregar las pantallas ya integradas mediante PR #98/#101/#103.
 - Ampliar el contrato OpenAPI inicial integrado mediante PR #83 al añadir rutas; completar endurecimiento del entrypoint/proxy de despliegue y observabilidad en los incrementos correspondientes de M1.
 
 No se certifican aún acceso operativo, aislamiento completo de APOLLO-021, producción ni cierre de M1.

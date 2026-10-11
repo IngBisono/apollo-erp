@@ -27,23 +27,8 @@ final class DiagnosticRetention
     {
         $lock = null;
         try {
-            if ($line !== null) {
-                if (strlen($line) > 1024 || ! str_ends_with($line, "\n") || substr_count($line, "\n") !== 1) {
-                    return false;
-                }
-                $record = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
-                $keys = ['schema_version', 'timestamp', 'event', 'level', 'failure_category', 'outcome', 'trace_id', 'entry_point'];
-                if (! is_array($record) || array_diff(array_keys($record), $keys) !== [] ||
-                    ($record['schema_version'] ?? null) !== 2 ||
-                    $this->timestamp($record['timestamp'] ?? null) === null ||
-                    ! in_array($record['event'] ?? null, ['exception.reported', 'console.failed', 'queue.attempt', 'api.completed', 'observation.degraded'], true) ||
-                    ! in_array($record['level'] ?? null, ['info', 'warning', 'error'], true) ||
-                    (isset($record['failure_category']) && ! in_array($record['failure_category'], ['database', 'transport', 'runtime', 'application'], true)) ||
-                    (isset($record['outcome']) && ! in_array($record['outcome'], ['starting', 'success', 'released_after_exception', 'failed'], true)) ||
-                    ! is_string($record['trace_id'] ?? null) || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $record['trace_id']) !== 1 ||
-                    ! in_array($record['entry_point'] ?? null, ['api', 'cli'], true)) {
-                    return false;
-                }
+            if ($line !== null && $this->recordTimestamp($line) === null) {
+                return false;
             }
             if (! is_dir($this->directory) && ! @mkdir($this->directory, 0700, true) && ! is_dir($this->directory)) {
                 return false;
@@ -74,51 +59,64 @@ final class DiagnosticRetention
                 return false;
             }
             @chmod($lockPath, 0600);
+            $contents = '';
             foreach ([$current, $previous] as $path) {
                 if (file_exists($path)) {
-                    $first = @fopen($path, 'rb');
-                    if (! is_resource($first)) {
+                    $bytes = @file_get_contents($path, false, null, 0, 65537);
+                    if ($bytes === false || $bytes === '' || strlen($bytes) > 65536 || ! str_ends_with($bytes, "\n")) {
                         return false;
                     }
-                    try {
-                        $oldest = json_decode((string) fgets($first, 1025), true, flags: JSON_THROW_ON_ERROR);
-                        $instant = $this->timestamp($oldest['timestamp'] ?? null);
+                    $firstInstant = null;
+                    // Validate every bounded record, including a pre-existing
+                    // malformed tail; a good first line cannot certify health.
+                    foreach (explode("\n", substr($bytes, 0, -1)) as $stored) {
+                        $instant = $this->recordTimestamp($stored."\n");
                         if ($instant === null) {
                             return false;
                         }
-                        // File mtime changes with each append and is not a TTL.
-                        // Expire the whole bounded segment from its first event.
-                        $expired = $instant < time() - 86400;
-                    } finally {
-                        @fclose($first);
+                        $firstInstant ??= $instant;
                     }
+                    // File mtime changes with each append and is not a TTL.
+                    $expired = $firstInstant < time() - 86400;
                     if ($expired && ! @unlink($path)) {
                         return false;
+                    }
+                    if ($path === $current && ! $expired) {
+                        $contents = $bytes;
                     }
                 }
             }
             if ($line === null) {
                 return true;
             }
-            clearstatcache(true, $current);
-            if (file_exists($current) && filesize($current) + strlen($line) > 65536) {
-                if (file_exists($previous) && ! @unlink($previous)) {
-                    return false;
-                }
-                if (! @rename($current, $previous)) {
-                    return false;
-                }
-            }
-            $stream = @fopen($current, 'ab');
+            $rotate = strlen($contents) + strlen($line) > 65536;
+            $candidate = $rotate ? $line : $contents.$line;
+            $temporary = $current.'.'.bin2hex(random_bytes(12)).'.tmp';
+            $stream = @fopen($temporary, 'xb');
             if (! is_resource($stream)) {
                 return false;
             }
             try {
-                @chmod($current, 0600);
-
-                return @fwrite($stream, $line) === strlen($line) && @fflush($stream);
-            } finally {
+                @chmod($temporary, 0600);
+                // Prepare the whole bounded segment before rotating/replacing.
+                // Short writes and flush failures never alter retained records.
+                if (@fwrite($stream, $candidate) !== strlen($candidate) || ! @fflush($stream)) {
+                    return false;
+                }
                 @fclose($stream);
+                $stream = null;
+                if ($rotate && ! @rename($current, $previous)) {
+                    return false;
+                }
+
+                return @rename($temporary, $current);
+            } finally {
+                if (is_resource($stream)) {
+                    @fclose($stream);
+                }
+                if (is_file($temporary)) {
+                    @unlink($temporary);
+                }
             }
         } catch (Throwable) {
             return false;
@@ -128,6 +126,27 @@ final class DiagnosticRetention
                 @fclose($lock);
             }
         }
+    }
+
+    private function recordTimestamp(string $line): ?int
+    {
+        if (strlen($line) > 1024 || ! str_ends_with($line, "\n") || substr_count($line, "\n") !== 1) {
+            return null;
+        }
+        $record = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+        $keys = ['schema_version', 'timestamp', 'event', 'level', 'failure_category', 'outcome', 'trace_id', 'entry_point'];
+        if (! is_array($record) || array_diff(array_keys($record), $keys) !== [] ||
+            ($record['schema_version'] ?? null) !== 2 ||
+            ! in_array($record['event'] ?? null, ['exception.reported', 'console.failed', 'queue.attempt', 'api.completed', 'observation.degraded'], true) ||
+            ! in_array($record['level'] ?? null, ['info', 'warning', 'error'], true) ||
+            (isset($record['failure_category']) && ! in_array($record['failure_category'], ['database', 'transport', 'runtime', 'application'], true)) ||
+            (isset($record['outcome']) && ! in_array($record['outcome'], ['starting', 'success', 'released_after_exception', 'failed'], true)) ||
+            ! is_string($record['trace_id'] ?? null) || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/', $record['trace_id']) !== 1 ||
+            ! in_array($record['entry_point'] ?? null, ['api', 'cli'], true)) {
+            return null;
+        }
+
+        return $this->timestamp($record['timestamp'] ?? null);
     }
 
     private function timestamp(mixed $value): ?int

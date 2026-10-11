@@ -60,6 +60,7 @@ jobs:
           node --test tests/observability/*.test.mjs
           php tests/observability/diagnostics.php
           php tests/observability/empty-red.php
+          php tests/observability/retention-write-failure.php
           node scripts/verify-observability.mjs unit
           node scripts/verify-observability.mjs quality
           node scripts/verify-observability.mjs integration
