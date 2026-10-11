@@ -1,6 +1,6 @@
 # Recuperación de contraseña — APOLLO-020
 
-Estado: backend integrado mediante PR #76 y cliente de navegador mediante PR #102. Este incremento añade la pantalla de solicitud/reset; su aceptación exige las verificaciones de navegador y CI descritas abajo. No completa APOLLO-020, recuperación de todos los factores MFA ni producción. No se configuran destinatarios ni SMTP reales.
+Estado: backend integrado mediante PR #76, cliente de navegador mediante PR #102 y pantalla de solicitud/reset mediante PR #103. Los cuatro checks protegidos pasaron sobre `6bda88f94713a6dda82e023c0db84fae56397d50`; la integración produjo `f24e8b046b1f8116fdecb6e8c5e51aae64cfa863`. No completa APOLLO-020, recuperación de todos los factores MFA ni producción. No se configuran destinatarios ni SMTP reales.
 
 ## Modelo
 
@@ -51,7 +51,7 @@ El token solo permanece en memoria. Se retira al enviar, desmontar, cambiar el c
 
 Mientras se envía, se impiden clics duplicados y salidas de la pantalla. Un resultado incierto retira el formulario y no ofrece repetir el reset; se indica comprobar el correo o iniciar sesión. Un éxito tampoco inicia sesión, cambia MFA ni modifica permisos. Volver al acceso es una acción explícita.
 
-Las pruebas del fragmento, hook y formulario incluyen StrictMode, bootstrap fallido, API reemplazada, desmontaje, expiración, validación y respuestas tardías. `node scripts/verify-session-auth.mjs integration ui` ejercita PostgreSQL/HTTP, cola y SMTP propios: solicitud genérica, reset real, revocación de sesión anterior, MFA conservado, login posterior y respuesta alterada después de un reset confirmado. Replay y caducidad deben producir exactamente `422/reset_invalid`, una única escritura y estado de credenciales/auditoría intacto; un mensaje genérico no basta como evidencia. Incluye teclado, controles automatizados AA, cuatro anchos, capturas y revisión de consola/red. La revisión visual y CI del commit aislado siguen siendo condiciones de integración.
+Las pruebas del fragmento, hook y formulario incluyen StrictMode, bootstrap fallido, API reemplazada, desmontaje, expiración, validación y respuestas tardías. `node scripts/verify-session-auth.mjs integration ui` ejercita PostgreSQL/HTTP, cola y SMTP propios: solicitud genérica, reset real, revocación de sesión anterior, MFA conservado, login posterior y respuesta alterada después de un reset confirmado. Replay y caducidad deben producir exactamente `422/reset_invalid`, una única escritura y estado de credenciales/auditoría intacto; un mensaje genérico no basta como evidencia. Incluye teclado, controles automatizados AA, cuatro anchos, capturas y revisión de consola/red. La revisión independiente y visual se completó; CI del HEAD aislado pasó también la integración real de navegador antes de integrar PR #103.
 
 ## Verificación y límites
 
