@@ -152,3 +152,6 @@ Los permisos de OS/mounts y backup/restore completo pertenecen a APOLLO-021. El
 pipeline CI debe invocar este runner como paso bloqueante; la configuración del
 check protegido y el cierre de #13 corresponden al coordinador. No se declara M1
 completo por este incremento.
+
+El job protegido conserva un límite de 30 minutos para incluir los tres builds
+locales y el ejercicio real de migración/rollback, además de las suites previas.
