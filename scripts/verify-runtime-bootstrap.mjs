@@ -37,6 +37,10 @@ async function fixture(operator, environment = 'local') {
     database_name: database, trusted_origin: `https://${operator}.example.invalid`,
     cookie_name: operator.replaceAll('-', '_'), key_reference: `keyref:${operator}/app-v1` };
   const { role, password } = provisionBinding(cluster, descriptor, { bind: operator !== 'operator-unbound' });
+  // Dedicated shared cache persists only inside this operator's owned database.
+  cluster.sql(database, `CREATE TABLE public.cache (key varchar(255) PRIMARY KEY, value text NOT NULL, expiration integer NOT NULL);
+    CREATE TABLE public.cache_locks (key varchar(255) PRIMARY KEY, owner varchar(255) NOT NULL, expiration integer NOT NULL);
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.cache, public.cache_locks TO ${role};`);
   const text = `APP_KEY=${key}\nDB_HOST=127.0.0.1\nDB_PORT=${cluster.port}\nDB_USERNAME=${role}\nDB_PASSWORD=${password}\nDB_SSLMODE=${sslmode}\n`;
   writeFileSync(environmentFile, text, { mode: 0o600 });
   writeFileSync(descriptorFile, JSON.stringify(descriptor));
@@ -70,6 +74,10 @@ function inspect(fixture, cached) {
   assert.equal(result.cached, cached);
   assert.equal(result.key_fingerprint, hash(fixture.key));
   assert.equal(result.sslmode, fixture.sslmode);
+  assert.equal(result.cache_driver, 'database');
+  assert.ok(result.cache_connection === null || result.cache_connection === 'pgsql');
+  assert.equal(result.cache_table, 'cache');
+  assert.equal(result.cache_lock_table, 'cache_locks');
   for (const [field, part] of Object.entries({ environment_file: 'environment/.env.apollo', storage: 'storage',
     config_cache: 'cache/config.php', packages_cache: 'cache/packages.php', services_cache: 'cache/services.php',
     routes_cache: 'cache/routes-v7.php', events_cache: 'cache/events.php', file_cache: 'storage/framework/cache/data',

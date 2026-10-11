@@ -89,3 +89,7 @@ jobs:
         run: node scripts/verify-lab.mjs integration
       - name: Verify built session access screen with real PHP, MFA and PostgreSQL
         run: node scripts/verify-session-auth.mjs integration ui
+      - name: Verify committed local release, migrations, dedicated HTTP and controlled rollback
+        run: |
+          node --test tests/platform/lifecycle/*.test.mjs
+          node scripts/verify-deployment-lifecycle.mjs

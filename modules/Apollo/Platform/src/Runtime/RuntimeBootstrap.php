@@ -9,6 +9,7 @@ use Illuminate\Database\DatabaseServiceProvider;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
+use Illuminate\Foundation\Bootstrap\RegisterProviders;
 use Illuminate\Support\Env;
 use RuntimeException;
 use Throwable;
@@ -18,7 +19,7 @@ final class RuntimeBootstrap
     private const FIELDS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'release_sha',
         'core_revision', 'runtime_root', 'database_name', 'trusted_origin', 'cookie_name', 'key_reference'];
 
-    private const ENV_FIELDS = ['APP_KEY', 'DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SSLMODE'];
+    private const ENV_FIELDS = ['APP_KEY', 'DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SSLMODE', 'APOLLO_LOCAL_SMTP_PORT'];
 
     /** @var array<string, string>|null */
     private ?array $credentials = null;
@@ -60,6 +61,8 @@ final class RuntimeBootstrap
             // Never let --env or .env.apollo.<environment> select another file.
             // The dedicated loader also validates the private file on cached boots.
             $app->singleton(LoadEnvironmentVariables::class, RuntimeEnvironmentLoader::class);
+            $app->singleton(RegisterProviders::class, RuntimeRegisterProviders::class);
+            $app->afterBootstrapping(RegisterProviders::class, RuntimeCanonicalAuth::attach(...));
             $app->afterBootstrapping(LoadConfiguration::class, fn (Application $application) => $context->guardConfiguration($application));
         } catch (Throwable) {
             self::fail();
@@ -129,6 +132,11 @@ final class RuntimeBootstrap
                 self::fail();
             }
             $values['DB_SSLMODE'] ??= 'prefer';
+            if (isset($values['APOLLO_LOCAL_SMTP_PORT']) &&
+                (! preg_match('/\A[1-9][0-9]{0,4}\z/', $values['APOLLO_LOCAL_SMTP_PORT']) ||
+                    (int) $values['APOLLO_LOCAL_SMTP_PORT'] > 65535)) {
+                self::fail();
+            }
             if (! in_array($values['DB_SSLMODE'], ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
                 self::fail();
             }
@@ -171,7 +179,7 @@ final class RuntimeBootstrap
             'session.driver'                      => 'database', 'session.cookie' => $this->descriptor['cookie_name'],
             'session.http_only'                   => true, 'session.same_site' => 'lax',
             'session.secure'                      => str_starts_with($this->descriptor['trusted_origin'], 'https:'),
-            'cache.default'                       => 'file', 'queue.default' => 'database',
+            'cache.default'                       => 'database', 'queue.default' => 'database',
         ];
         foreach ($expected as $name => $value) {
             if ($config->get($name) !== $value) {
@@ -196,10 +204,16 @@ final class RuntimeBootstrap
                 self::fail();
             }
         }
-        foreach (['session.connection', 'queue.connections.database.connection'] as $name) {
+        foreach (['session.connection', 'queue.connections.database.connection',
+            'cache.stores.database.connection', 'cache.stores.database.lock_connection'] as $name) {
             if (! in_array($config->get($name), [null, 'pgsql'], true)) {
                 self::fail();
             }
+        }
+        if ($config->get('cache.stores.database.driver') !== 'database' ||
+            $config->get('cache.stores.database.table') !== 'cache' ||
+            ! in_array($config->get('cache.stores.database.lock_table'), [null, 'cache_locks'], true)) {
+            self::fail();
         }
         foreach (['cache.stores.file.path' => 'storage/framework/cache/data',
             'cache.stores.file.lock_path'  => 'storage/framework/cache/data',
@@ -218,6 +232,7 @@ final class RuntimeBootstrap
             // provider can inspect application tables. Never bind on first use.
             $app->register(DatabaseServiceProvider::class);
             DatabaseBinding::assert($app->make('db')->connection('pgsql')->getPdo(), $this->descriptor);
+            $this->guardLocalDelivery($app);
         } catch (Throwable) {
             self::fail();
         }
@@ -226,6 +241,38 @@ final class RuntimeBootstrap
     private function file(string $part): string
     {
         return $this->descriptor['runtime_root'].DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $part);
+    }
+
+    private function guardLocalDelivery(Application $app): void
+    {
+        $config = $app['config'];
+        $port = $this->credentials['APOLLO_LOCAL_SMTP_PORT'] ?? null;
+        $delivery = null;
+        $smtp = null;
+        if ($port !== null) {
+            if (! preg_match('/\Ahttp:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\z/', $this->descriptor['trusted_origin'], $origin) ||
+                (int) $origin[1] > 65535) {
+                self::fail();
+            }
+            $delivery = ['origin' => $this->descriptor['trusted_origin'], 'smtp_host' => '127.0.0.1', 'smtp_port' => (int) $port];
+            $smtp = ['transport' => 'smtp', 'scheme' => 'smtp', 'url' => null, 'host' => '127.0.0.1',
+                'port'           => (int) $port, 'username' => null, 'password' => null, 'timeout' => 10,
+                'local_domain'   => 'localhost', 'auto_tls' => false, 'require_tls' => false, 'verify_peer' => true];
+        }
+        if (! $app->make('config_loaded_from_cache')) {
+            $config->set('apollo.local_delivery', $delivery);
+            $config->set('mail.default', $delivery === null ? 'log' : 'smtp');
+            if ($smtp !== null) {
+                $config->set('mail.mailers.smtp', $smtp);
+                $config->set('mail.from', ['address' => 'apollo@example.invalid', 'name' => 'Apollo']);
+            }
+        }
+        if ($config->get('apollo.local_delivery') !== $delivery ||
+            $config->get('mail.default') !== ($delivery === null ? 'log' : 'smtp') ||
+            ($smtp !== null && ($config->get('mail.mailers.smtp') !== $smtp ||
+                $config->get('mail.from') !== ['address' => 'apollo@example.invalid', 'name' => 'Apollo']))) {
+            self::fail();
+        }
     }
 
     private function directory(string $path): void
