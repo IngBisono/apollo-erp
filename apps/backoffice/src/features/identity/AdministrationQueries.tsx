@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, History, RefreshCw, Users } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { MembershipSnapshot } from "../../api/administration-write-response";
@@ -14,18 +14,24 @@ export function AdministrationQueries({
   onFailure,
   onEdit,
   onAdd,
+  actionPrefix,
+  focusResults = true,
 }: {
   api: AdministrationQueriesApi;
   actor: Membership;
   onFailure: (error: unknown) => void;
   onEdit?: (snapshot: MembershipSnapshot) => void;
   onAdd?: (snapshot: MembershipSnapshot) => void;
+  actionPrefix?: string;
+  focusResults?: boolean;
 }) {
   const { query, phase, result, load } = useAdministrationQueries(api, actor, onFailure);
   const heading = useRef<HTMLHeadingElement>(null);
+  const localPrefix = useId();
+  const triggerPrefix = actionPrefix ?? localPrefix;
   useEffect(() => {
-    if (phase === "ready") heading.current?.focus();
-  }, [phase]);
+    if (phase === "ready" && focusResults) heading.current?.focus();
+  }, [phase, focusResults]);
   const security = hasAdministrationQueryAccess(actor, "audit.view", true);
   const auditing = hasAdministrationQueryAccess(actor, "audit.view");
   function page(number: number) {
@@ -103,6 +109,7 @@ export function AdministrationQueries({
                   </details>
                   {onEdit && (
                     <button
+                      id={`${triggerPrefix}-revise-${row.id}`}
                       type="button"
                       aria-label={`Revisar o revocar acceso de ${row.user.email}, membresía ${row.id}`}
                       onClick={() => {
@@ -115,6 +122,7 @@ export function AdministrationQueries({
                   )}
                   {onAdd && (
                     <button
+                      id={`${triggerPrefix}-create-${row.id}`}
                       type="button"
                       disabled={!row.user.active}
                       aria-label={`Agregar otro perfil a ${row.user.email}`}
