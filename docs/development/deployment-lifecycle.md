@@ -68,7 +68,9 @@ node scripts/platform/lifecycle/cli.mjs deploy <descriptor-absoluto> <control-js
 node scripts/platform/lifecycle/cli.mjs rollback <descriptor-absoluto> <checkpoint-privado>
 ```
 
-El comando deploy supervisa HTTP y worker en primer plano; SIGINT/SIGTERM detiene
+El comando deploy registra cancelación antes del arranque y la propaga a ambos
+launchers; si se cancela antes de ready, retira los hijos propios y no crea el
+checkpoint. Después supervisa HTTP y worker en primer plano; SIGINT/SIGTERM detiene
 ambos hijos propios. Cualquier salida espontánea, incluso con código cero, falla
 el despliegue, detiene al hermano y devuelve exit 1 al caller. El worker usa un
 entrypoint privado sin argumentos: queue:work database con sleep 1, tries 1,
@@ -164,3 +166,7 @@ completo por este incremento.
 
 El job protegido conserva un límite de 30 minutos para incluir los tres builds
 locales y el ejercicio real de migración/rollback, además de las suites previas.
+
+Una terminación forzosa del host (SIGKILL o TerminateProcess en Windows) no puede
+ejecutar cleanup en Node; no se promete supervivencia ni recuperación automática
+ante ese caso. La supervisión del host/servicio sigue siendo un criterio aparte.

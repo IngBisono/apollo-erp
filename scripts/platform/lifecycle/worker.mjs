@@ -7,9 +7,10 @@ import { ownChild } from './owned-child.mjs';
 import { lifecycleFailure, verifyRelease } from './release.mjs';
 
 export async function launchDeploymentWorker(absoluteDescriptor, { systemEnvironment = process.env,
-  readyTimeoutMs = 15000 } = {}) {
+  readyTimeoutMs = 15000, signal } = {}) {
   let child; let owned;
   try {
+    signal?.throwIfAborted();
     if (!Number.isInteger(readyTimeoutMs) || readyTimeoutMs < 100 || readyTimeoutMs > 60000) lifecycleFailure();
     const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
     verifyRelease(layout.descriptor.release_sha); assertCheckout(); assertCoreComposition();
@@ -25,6 +26,7 @@ export async function launchDeploymentWorker(absoluteDescriptor, { systemEnviron
     });
     const deadline = Date.now() + readyTimeoutMs;
     while (Date.now() < deadline) {
+      signal?.throwIfAborted();
       if (failed || child.exitCode !== null || child.signalCode !== null) lifecycleFailure();
       if (stdout === 'Apollo deployment worker ready.\n') {
         return Object.freeze({ pid: child.pid, ...owned });

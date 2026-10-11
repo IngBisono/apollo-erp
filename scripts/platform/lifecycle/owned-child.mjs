@@ -11,10 +11,10 @@ export function ownChild(child) {
   let stopping;
   const stop = () => stopping ??= (async () => {
     if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
-    child.kill();
+    try { child.kill(); } catch { lifecycleFailure('child_stop_failed'); }
     await Promise.race([exited, delay(3000, undefined, { ref: false })]);
     if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGKILL');
+      try { child.kill('SIGKILL'); } catch { lifecycleFailure('child_stop_failed'); }
       await Promise.race([exited, delay(3000, undefined, { ref: false })]);
     }
     if (child.exitCode === null && child.signalCode === null) lifecycleFailure('child_stop_failed');

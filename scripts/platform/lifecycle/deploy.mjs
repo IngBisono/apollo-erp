@@ -6,6 +6,7 @@ import { assertCheckout, assertCoreComposition, php, root } from '../../core/run
 import { prepareDeployment, runDeploymentCommand } from '../runtime-launcher.mjs';
 import { launchDeploymentHttp } from './http.mjs';
 import { launchDeploymentWorker } from './worker.mjs';
+import { startRuntimeChildren } from './runtime-children.mjs';
 import { runDeploymentMigrations } from './migrations.mjs';
 import { lifecycleFailure, verifyRelease } from './release.mjs';
 
@@ -119,24 +120,24 @@ export function rollbackDeployment(absoluteDescriptor, checkpointFile, systemEnv
   } catch { lifecycleFailure('rollback_failed'); }
 }
 
-export async function deployLocal(absoluteDescriptor, absoluteControlFile, systemEnvironment = process.env) {
-  let server;
-  let worker;
-  let stopping;
-  const stop = () => stopping ??= (async () => {
-    const results = await Promise.allSettled([server?.stop(), worker?.stop()]);
-    if (results.some(result => result.status === 'rejected')) lifecycleFailure('deployment_stop_failed');
-  })();
+export async function deployLocal(absoluteDescriptor, absoluteControlFile, systemEnvironment = process.env, { signal } = {}) {
+  let runtime;
   try {
+    signal?.throwIfAborted();
     const build = checkAndBuildDeployment(absoluteDescriptor, systemEnvironment);
     runDeploymentMigrations(absoluteDescriptor, absoluteControlFile, systemEnvironment);
     runDeploymentCommand(absoluteDescriptor, 'config:cache', systemEnvironment);
-    server = await launchDeploymentHttp(absoluteDescriptor, { systemEnvironment });
-    worker = await launchDeploymentWorker(absoluteDescriptor, { systemEnvironment });
+    signal?.throwIfAborted();
+    runtime = await startRuntimeChildren(
+      signal => launchDeploymentHttp(absoluteDescriptor, { systemEnvironment, signal }),
+      signal => launchDeploymentWorker(absoluteDescriptor, { systemEnvironment, signal }), signal);
+    signal?.throwIfAborted();
     const checkpoint = createDeploymentCheckpoint(absoluteDescriptor, systemEnvironment);
-    return Object.freeze({ ...build, checkpoint, server, worker, stop });
-  } catch {
-    await stop();
+    return Object.freeze({ ...build, checkpoint, ...runtime });
+  } catch (error) {
+    await runtime?.stop();
+    if (error?.code === 'deployment_stop_failed') throw error;
+    if (signal?.aborted) lifecycleFailure('deployment_cancelled');
     lifecycleFailure('deployment_failed');
   }
 }

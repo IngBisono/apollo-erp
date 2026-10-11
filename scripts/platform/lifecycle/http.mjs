@@ -8,10 +8,11 @@ import { ownChild } from './owned-child.mjs';
 import { lifecycleFailure, verifyRelease } from './release.mjs';
 
 export async function launchDeploymentHttp(absoluteDescriptor, { systemEnvironment = process.env,
-  readyTimeoutMs = 15000 } = {}) {
+  readyTimeoutMs = 15000, signal } = {}) {
   let child;
   let owned;
   try {
+    signal?.throwIfAborted();
     if (!Number.isInteger(readyTimeoutMs) || readyTimeoutMs < 100 || readyTimeoutMs > 60000) lifecycleFailure();
     const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
     const descriptor = layout.descriptor;
@@ -28,6 +29,7 @@ export async function launchDeploymentHttp(absoluteDescriptor, { systemEnvironme
     child.once('error', () => { failed = true; });
     const deadline = Date.now() + readyTimeoutMs;
     while (Date.now() < deadline) {
+      signal?.throwIfAborted();
       if (failed || child.exitCode !== null || child.signalCode !== null) lifecycleFailure('http_start_failed');
       try {
         const response = await fetch(`${origin.origin}/api/apollo/v1/session`, {
