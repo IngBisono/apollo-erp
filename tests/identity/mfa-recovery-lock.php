@@ -41,6 +41,9 @@ try {
         $state = proc_get_status($recoveryProcess);
         if (! $state['running']) {
             $recoveryExit = $state['exitcode'];
+            // Exit may occur after the reads above; collect the child's final bytes.
+            $recoveryOutput .= stream_get_contents($recoveryPipes[1]);
+            $recoveryErrors .= stream_get_contents($recoveryPipes[2]);
             break;
         }
         usleep(100000);
