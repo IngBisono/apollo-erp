@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Apollo\Identity\Domain\AccessDenied;
 use Apollo\Identity\Domain\MfaRecoveryAuthorization;
 use Apollo\Identity\Domain\MfaRecoveryGrant;
+use Apollo\Identity\Domain\MfaRecoveryState;
 use Apollo\Identity\Domain\WorkProfile;
 
 require_once __DIR__.'/support.php';
@@ -89,5 +90,17 @@ foreach ([['tokenHash' => 'invalid'], ['expiresAt' => $instant->modify('+599 sec
         'issuedAt'     => $instant, 'expiresAt' => $instant->modify('+600 seconds'), 'consumedAt' => null,
     ], $change)), InvalidArgumentException::class);
 }
+
+$initial = new MfaRecoveryState(11);
+$pending = $initial->begin();
+$finished = $pending->finish();
+check($initial->revision === 0 && ! $initial->pending && $pending->revision === 1 && $pending->pending &&
+    $finished->revision === 2 && ! $finished->pending, 'Recovery transitions advance an immutable account epoch');
+check($pending->begin()->revision === 2, 'New personal authorization fences a previous pending grant');
+fails(fn () => $initial->finish(), AccessDenied::class);
+foreach ([[0, 0, false], [11, -1, false], [11, 0, true], [11, 2147483648, false]] as $invalidState) {
+    fails(fn () => new MfaRecoveryState(...$invalidState), InvalidArgumentException::class);
+}
+fails(fn () => (new MfaRecoveryState(11, 2147483647))->begin(), InvalidArgumentException::class);
 
 echo "Apollo MFA recovery domain verified\n";
