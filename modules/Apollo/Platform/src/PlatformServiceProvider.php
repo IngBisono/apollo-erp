@@ -23,6 +23,7 @@ use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobTimedOut;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Queue\Failed\DatabaseUuidFailedJobProvider;
@@ -66,12 +67,18 @@ final class PlatformServiceProvider extends ServiceProvider
                 if (! $this->app->make(ObservationStore::class)->record('queue', $success ? 200 : 500, (hrtime(true) - $started[$id]) / 1000000)) {
                     $this->app->make(DiagnosticWriter::class)->write('observation.degraded', outcome: 'failed');
                 }
+                // A retryable deadline bypasses WorkCommand's failure events.
+                // Terminal timeouts already finished via JobFailed, so the
+                // started guard also prevents duplicate records and RED samples.
+                if ($event instanceof JobTimedOut) {
+                    $this->app->make(DiagnosticWriter::class)->write('queue.attempt', outcome: 'failed');
+                }
                 unset($started[$id]);
             }
-            // WorkCommand listeners still emit the attempt record on this event;
+            // Except for JobTimedOut above, WorkCommand emits the attempt record;
             // the next JobProcessing resets context before any subsequent job.
         };
-        foreach ([JobProcessed::class, JobFailed::class, JobExceptionOccurred::class] as $event) {
+        foreach ([JobProcessed::class, JobFailed::class, JobExceptionOccurred::class, JobTimedOut::class] as $event) {
             $this->app['events']->listen($event, $finish);
         }
         foreach ([Looping::class, WorkerStopping::class] as $event) {

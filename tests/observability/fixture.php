@@ -12,6 +12,7 @@ if (! is_string($storage) || ! is_dir($storage) || ! str_contains($storage, 'apo
 }
 $app->useStoragePath($storage);
 require __DIR__.'/SyntheticDiagnosticJob.php';
+require __DIR__.'/SyntheticTimeoutJob.php';
 $app->make(Kernel::class)->bootstrap();
 if (! $app->environment('testing') || ! str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-observation-') ||
     DB::getDriverName() !== 'pgsql' || DB::getDatabaseName() !== 'apollo_observation_test') {
