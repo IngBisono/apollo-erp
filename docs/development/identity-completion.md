@@ -27,6 +27,11 @@ Al abrir el editor, el foco por teclado pasa a su encabezado. Al cerrarlo vuelve
 
 La edición prepara una intención inmutable y exige confirmación explícita antes del envío. Un resultado incierto conserva UUID y contenido para un reintento manual idempotente; un conflicto no incrementa la revisión por cuenta propia. Un cambio de perfil o CSRF retira el editor anterior y aborta su solicitud. Las fechas se muestran en `America/Santo_Domingo` y se envían con desplazamiento UTC explícito conforme al contrato v1.
 
+El foco entra al encabezado del editor al abrirlo. Al cerrar, vuelve a la acción
+equivalente del mismo workspace, incluso si guardar recreó el directorio; si ya
+no existe o está deshabilitada, usa el contenedor como alternativa. Una respuesta
+lenta del directorio no toma el foco mientras el editor esté abierto.
+
 Un rechazo contractual `403 access_denied` puede corresponder al destinatario del cambio, no a la pérdida del permiso del administrador. El editor bloquea nuevas escrituras y revalida el acceso al directorio: si sigue autorizado, muestra el rechazo sin expulsarlo; si no puede verificarlo, retira el contexto. Nunca reenvía el cambio ni ajusta su revisión automáticamente.
 
 Las pruebas del formulario incluyen preparación sin escritura, altas y revocaciones, conflictos, duplicación de clics, denegaciones, rotación de sesión y respuestas tardías. El escenario `administration-changes-browser.mjs` comprueba PostgreSQL/HTTP reales, respuesta alterada después de una invitación aplicada y repetición idempotente, además del rechazo real de una modificación sobre el propio administrador. Su mera existencia no prueba ejecución: el cierre exige evidencia vigente de `node scripts/verify-session-auth.mjs integration ui`, accesibilidad, consola/red y revisión visual. Este incremento no completa M1.

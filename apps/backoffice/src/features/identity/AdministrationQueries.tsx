@@ -14,19 +14,24 @@ export function AdministrationQueries({
   onFailure,
   onEdit,
   onAdd,
+  actionPrefix,
+  focusResults = true,
 }: {
   api: AdministrationQueriesApi;
   actor: Membership;
   onFailure: (error: unknown) => void;
   onEdit?: (snapshot: MembershipSnapshot) => void;
   onAdd?: (snapshot: MembershipSnapshot) => void;
+  actionPrefix?: string;
+  focusResults?: boolean;
 }) {
   const { query, phase, result, load } = useAdministrationQueries(api, actor, onFailure);
   const heading = useRef<HTMLHeadingElement>(null);
-  const triggerPrefix = useId();
+  const localPrefix = useId();
+  const triggerPrefix = actionPrefix ?? localPrefix;
   useEffect(() => {
-    if (phase === "ready") heading.current?.focus();
-  }, [phase]);
+    if (phase === "ready" && focusResults) heading.current?.focus();
+  }, [phase, focusResults]);
   const security = hasAdministrationQueryAccess(actor, "audit.view", true);
   const auditing = hasAdministrationQueryAccess(actor, "audit.view");
   function page(number: number) {

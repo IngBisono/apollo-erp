@@ -66,6 +66,8 @@ export function AdministrationWorkspace({
         key={refresh}
         api={queries}
         actor={actor}
+        actionPrefix={inviteTrigger}
+        focusResults={!editor}
         onFailure={onFailure}
         onEdit={managing && !editor ? (snapshot) => edit({ kind: "revise", snapshot }) : undefined}
         onAdd={managing && !editor ? (snapshot) => edit({ kind: "create", snapshot }) : undefined}
