@@ -4,6 +4,14 @@ import {
   isEnrollmentConfirmation,
   isEnrollmentCredentials,
 } from "./mfa-response";
+import {
+  isPasswordRecoveryAccepted,
+  isPasswordRecoveryInput,
+  isPasswordResetCompleted,
+  isPasswordResetInput,
+  type PasswordRecoveryInput,
+  type PasswordResetInput,
+} from "./password-response";
 import { createPlatformClient } from "./platform-client";
 import { type ErrorCode, exactObject, isApiError } from "./platform-response";
 import type { components } from "./platform-v1.generated";
@@ -51,6 +59,7 @@ export function createSessionApi(origin = window.location.origin, transport: typ
     valid: (value: unknown) => value is { data: T },
     write: boolean,
     signal?: AbortSignal,
+    successStatus: 200 | 202 = 200,
   ): Promise<T> {
     let dispatched = false;
     try {
@@ -74,7 +83,7 @@ export function createSessionApi(origin = window.location.origin, transport: typ
           result.error.error.code,
         );
       }
-      if (response.status !== 200 || !valid(result.data)) {
+      if (response.status !== successStatus || !valid(result.data)) {
         throw new SessionApiError("protocol", write, response.status);
       }
       return result.data.data;
@@ -96,6 +105,37 @@ export function createSessionApi(origin = window.location.origin, transport: typ
       (authenticated === undefined || value.data.authenticated === authenticated);
 
   return {
+    requestPasswordRecovery: (csrf: string, input: PasswordRecoveryInput, signal?: AbortSignal) => {
+      const params = csrfHeader(csrf);
+      if (!isPasswordRecoveryInput(input)) throw new SessionApiError("input", false);
+      return request(
+        (bounded) =>
+          client.POST("/api/apollo/v1/session/password/request", {
+            params,
+            body: input,
+            signal: bounded,
+          }),
+        isPasswordRecoveryAccepted,
+        true,
+        signal,
+        202,
+      );
+    },
+    resetPassword: (csrf: string, input: PasswordResetInput, signal?: AbortSignal) => {
+      const params = csrfHeader(csrf);
+      if (!isPasswordResetInput(input)) throw new SessionApiError("input", false);
+      return request(
+        (bounded) =>
+          client.POST("/api/apollo/v1/session/password/reset", {
+            params,
+            body: input,
+            signal: bounded,
+          }),
+        isPasswordResetCompleted,
+        true,
+        signal,
+      );
+    },
     read: (signal?: AbortSignal) =>
       request(
         (bounded) => client.GET("/api/apollo/v1/session", { signal: bounded }),

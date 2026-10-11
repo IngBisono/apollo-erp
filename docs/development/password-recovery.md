@@ -33,6 +33,16 @@ Rutas bajo `/api/apollo/v1`, con cookie y `X-CSRF-TOKEN`, mismo `Origin`, respue
 
 No se aceptan campos adicionales. Contraseña: mínimo 12 caracteres, máximo 72 bytes para evitar truncamiento bcrypt, sin nulos y confirmada. Los errores de validación no reflejan el valor introducido. El límite compartido es cinco intentos por correo/IP de conexión y acción en cinco minutos, además de treinta mutaciones por IP/minuto. Reinicio o `X-Forwarded-For` arbitrario no reinician contadores. Una configuración insegura falla para cualquier correo, sin revelar existencia.
 
+## Cliente de navegador
+
+`createSessionApi` incorpora `requestPasswordRecovery` y `resetPassword` usando los tipos generados del contrato v1. Cada operación acepta únicamente su status y objeto exactos: 202 genérico para la solicitud y 200 con CSRF nuevo para el reset. El cliente no interpreta la solicitud como prueba de existencia de cuenta ni el reset como inicio de sesión.
+
+Se validan campos adicionales, longitud del correo (sin una segunda gramática RFC), token hexadecimal exacto y contraseña de al menos 12 caracteres, máximo 72 bytes UTF-8, sin nulos y confirmación idéntica. No se recortan espacios ni se truncan contraseñas. CSRF, cookies de mismo origen, no-store, rechazo de redirecciones y deadline de 15 segundos reutilizan la frontera de sesión.
+
+Una cancelación previa no envía nada. Después de enviar, un fallo de transporte, 5xx o respuesta inválida conserva un resultado incierto; nunca se repite la escritura automáticamente ni se refleja el cuerpo del servidor. Los errores contractuales 4xx son rechazos conocidos. Los datos solo se envían en el cuerpo JSON, no en URL ni almacenamiento del navegador. Este incremento de cliente no habilita todavía la pantalla `/recuperar-acceso` ni certifica el flujo completo.
+
+`npm test -- --reporter=dot tests/password-api.test.ts tests/session-api.test.ts tests/mfa-api.test.ts` comprueba estos límites, controles negativos, bytes multibyte, cancelación y timeout. La interfaz y su verificación HTTP/PostgreSQL/navegador se entregan como siguiente incremento de APOLLO-020.
+
 ## Verificación y límites
 
 `node scripts/verify-session-auth.mjs integration` usará PostgreSQL desechable, HTTP real, un worker PHP separado y un SMTP temporal solo en loopback. Los destinatarios serán `@example.invalid`; los mensajes quedarán solo en memoria. Se exigen controles de CSRF/origen, respuestas genéricas, trabajos cifrados con control positivo, throttling, caducidad/replay, revocación de sesiones, MFA conservado, rechazo de identidades revocadas y rollback real si la auditoría falla. Los resultados se registran después de ejecutar, no se presuponen.
