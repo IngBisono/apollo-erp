@@ -113,7 +113,7 @@ final readonly class PasswordRecovery
         $parts = is_string($origin) ? parse_url($origin) : false;
         if (! is_array($parts) || ! isset($parts['scheme'], $parts['host']) ||
             array_diff(array_keys($parts), ['scheme', 'host', 'port']) !== [] ||
-            ($parts['scheme'] !== 'https' && ! ($parts['scheme'] === 'http' && app()->environment(['local', 'testing']) &&
+            ($parts['scheme'] !== 'https' && ! ($parts['scheme'] === 'http' && (app()->environment(['local', 'testing']) || $this->localRuntimeDelivery()) &&
                 in_array($parts['host'], ['localhost', '127.0.0.1'], true)))) {
             throw new RuntimeException('Password recovery requires a trusted HTTPS frontend origin.');
         }
@@ -133,7 +133,7 @@ final readonly class PasswordRecovery
             ! in_array(config('queue.connections.database.connection'), [null, config('database.default')], true)) {
             throw new RuntimeException('Password recovery requires SMTP and a same-database queue.');
         }
-        $localSink = app()->environment(['local', 'testing']) &&
+        $localSink = (app()->environment(['local', 'testing']) || $this->localRuntimeDelivery()) &&
             in_array(config('mail.mailers.smtp.host'), ['localhost', '127.0.0.1'], true);
         $scheme = config('mail.mailers.smtp.scheme') ?: (config('mail.mailers.smtp.port') == 465 ? 'smtps' : 'smtp');
         // Opportunistic STARTTLS (or legacy MAIL_ENCRYPTION) can fall back to
@@ -143,6 +143,30 @@ final readonly class PasswordRecovery
             throw new RuntimeException('Password recovery requires verified TLS for SMTP.');
         }
         $this->broker();
+    }
+
+    private function localRuntimeDelivery(): bool
+    {
+        // Published by the dedicated runtime after validating its private
+        // environment and immutable database binding. Never infer this privilege
+        // from APP_ENV=preview/staging or a request-supplied origin alone.
+        $capability = config('apollo.local_delivery');
+        if (! is_array($capability) || count($capability) !== 3 ||
+            ! isset($capability['origin'], $capability['smtp_host'], $capability['smtp_port']) ||
+            ! app()->environment(['local', 'preview', 'staging']) ||
+            $capability['origin'] !== config('apollo.frontend_origin') || $capability['origin'] !== config('app.url') ||
+            $capability['smtp_host'] !== '127.0.0.1' || ! is_int($capability['smtp_port']) ||
+            $capability['smtp_port'] < 1 || $capability['smtp_port'] > 65535 ||
+            config('mail.mailers.smtp.host') !== $capability['smtp_host'] ||
+            config('mail.mailers.smtp.port') !== $capability['smtp_port']) {
+            return false;
+        }
+        $parts = is_string($capability['origin']) ? parse_url($capability['origin']) : false;
+
+        return is_array($parts) && ($parts['scheme'] ?? null) === 'http' &&
+            ($parts['host'] ?? null) === '127.0.0.1' && isset($parts['port']) &&
+            $parts['port'] >= 1 &&
+            array_diff(array_keys($parts), ['scheme', 'host', 'port']) === [];
     }
 
     private function broker(): PasswordBroker

@@ -97,7 +97,8 @@ test('workflow prefetch precedes runtime PostgreSQL and preserves every verifica
   assert.ok(workflow.indexOf('acquire-postgres.mjs') < workflow.indexOf('verify-runtime-bootstrap.mjs'));
   for (const check of ['verify-database-binding.mjs', 'verify-core.mjs integration',
     'verify-identity.mjs integration', 'verify-observability.mjs integration',
-    'verify-session-auth.mjs integration ui', 'verify-lab.mjs integration']) {
+    'verify-session-auth.mjs integration ui', 'verify-lab.mjs integration',
+    'node --test tests/observability/*.test.mjs', 'verify-deployment-lifecycle.mjs']) {
     assert.ok(workflow.includes(check), `Missing required verification: ${check}`);
   }
   assert.doesNotMatch(workflow, /continue-on-error|insecure-registry|docker login|registry-mirror/);

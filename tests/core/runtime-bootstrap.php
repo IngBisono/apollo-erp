@@ -17,6 +17,10 @@ try {
     $command = $argv[1];
     if ($command === 'write-cache') {
         Cache::put('runtime-isolation-control', config('apollo.operator_id'), 600);
+        $lock = Cache::lock('runtime-isolation-lock-control', 10);
+        if (! $lock->get() || ! $lock->release()) {
+            throw new RuntimeException('Synthetic cache lock failed.');
+        }
     }
     if (str_starts_with($command, 'tamper-')) {
         $config = config()->all();
@@ -40,16 +44,20 @@ try {
         exit(0);
     }
     echo json_encode([
-        'operator'       => config('apollo.operator_id'), 'database' => config('database.connections.pgsql.database'),
-        'environment'    => $app->environment(), 'environment_file' => $app->environmentFilePath(),
-        'storage'        => $app->storagePath(), 'config_cache' => $app->getCachedConfigPath(),
-        'packages_cache' => $app->getCachedPackagesPath(), 'services_cache' => $app->getCachedServicesPath(),
-        'routes_cache'   => $app->getCachedRoutesPath(), 'events_cache' => $app->getCachedEventsPath(),
-        'file_cache'     => config('cache.stores.file.path'), 'compiled_views' => config('view.compiled'),
-        'private_files'  => config('filesystems.disks.local.root'), 'cookie' => config('session.cookie'),
-        'cached'         => $app->make('config_loaded_from_cache'), 'key_fingerprint' => hash('sha256', config('app.key')),
-        'sslmode'        => config('database.connections.pgsql.sslmode'),
-        'cache_value'    => $command === 'read-cache' ? Cache::get('runtime-isolation-control') : null,
+        'operator'         => config('apollo.operator_id'), 'database' => config('database.connections.pgsql.database'),
+        'environment'      => $app->environment(), 'environment_file' => $app->environmentFilePath(),
+        'storage'          => $app->storagePath(), 'config_cache' => $app->getCachedConfigPath(),
+        'packages_cache'   => $app->getCachedPackagesPath(), 'services_cache' => $app->getCachedServicesPath(),
+        'routes_cache'     => $app->getCachedRoutesPath(), 'events_cache' => $app->getCachedEventsPath(),
+        'file_cache'       => config('cache.stores.file.path'), 'compiled_views' => config('view.compiled'),
+        'private_files'    => config('filesystems.disks.local.root'), 'cookie' => config('session.cookie'),
+        'cached'           => $app->make('config_loaded_from_cache'), 'key_fingerprint' => hash('sha256', config('app.key')),
+        'sslmode'          => config('database.connections.pgsql.sslmode'),
+        'cache_driver'     => config('cache.default'),
+        'cache_connection' => config('cache.stores.database.connection'),
+        'cache_table'      => config('cache.stores.database.table'),
+        'cache_lock_table' => config('cache.stores.database.lock_table') ?? 'cache_locks',
+        'cache_value'      => $command === 'read-cache' ? Cache::get('runtime-isolation-control') : null,
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable) {
     fwrite(STDERR, "Synthetic runtime probe unavailable.\n");
