@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { SessionApiError } from "../src/api/session-api";
@@ -30,7 +30,7 @@ it("requires bootstrap before presenting either form and offers safe retry after
   render(<PasswordRecovery api={api} onExit={vi.fn()} />);
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).not.toContain(link.token);
-  expect(document.activeElement).toBe(alert);
+  await waitFor(() => expect(document.activeElement).toBe(alert));
   expect(screen.queryByLabelText("Correo electrónico de acceso")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Verificar sesión de recuperación" }));
   await screen.findByLabelText("Correo electrónico de acceso");

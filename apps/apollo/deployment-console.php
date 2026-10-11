@@ -8,8 +8,9 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Console\ConfigCacheCommand;
 use Symfony\Component\Console\Input\ArgvInput;
 
-// Managed CLI entry point only. No HTTP/worker/deployment activation is implied.
-if (PHP_SAPI !== 'cli' || count($argv) !== 2 || ! in_array($argv[1], ['apollo:about', 'config:cache'], true) ||
+// Fixed managed operations; never accept arbitrary Artisan commands or flags.
+if (PHP_SAPI !== 'cli' || ! in_array(array_slice($argv, 1), [['apollo:about'], ['config:cache'],
+    ['apollo:observe'], ['apollo:observe', '--evaluate']], true) ||
     getenv('APOLLO_RUNTIME_CONTEXT') === false) {
     fwrite(STDERR, "Deployment bootstrap unavailable.\n");
     exit(1);

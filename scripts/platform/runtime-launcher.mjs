@@ -3,10 +3,11 @@ import { lstatSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertCheckout, assertCoreComposition, php, root } from '../core/runtime.mjs';
 import { loadDeploymentDescriptor } from './deployment-descriptor.mjs';
+import { parseObservationReport } from './lifecycle/observation-report.mjs';
 
 const SYSTEM_KEYS = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR',
   'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
-const COMMANDS = new Set(['apollo:about', 'config:cache', 'config:clear']);
+const COMMANDS = new Set(['apollo:about', 'config:cache', 'config:clear', 'apollo:observe', 'apollo:observe --evaluate']);
 
 function fail(code) {
   const error = new Error(code === 'runtime_invalid'
@@ -38,7 +39,7 @@ export function prepareDeployment(absoluteDescriptor, systemEnvironment = proces
       APOLLO_IDENTITY_BOOTSTRAP: 'false', DB_CONNECTION: 'pgsql', DB_DATABASE: d.database_name,
       SESSION_COOKIE: d.cookie_name, SESSION_DOMAIN: '', SESSION_SECURE_COOKIE: String(d.trusted_origin.startsWith('https:')),
       SESSION_HTTP_ONLY: 'true', SESSION_SAME_SITE: 'lax', SESSION_DRIVER: 'database',
-      CACHE_STORE: 'file', QUEUE_CONNECTION: 'database', MAIL_MAILER: 'log', LOG_CHANNEL: 'stderr',
+      CACHE_STORE: 'database', QUEUE_CONNECTION: 'database', MAIL_MAILER: 'log', LOG_CHANNEL: 'stderr',
       LOG_STDERR_FORMATTER: 'Monolog\\Formatter\\JsonFormatter',
       LARAVEL_STORAGE_PATH: layout.storageRoot,
       APP_CONFIG_CACHE: join(layout.cacheRoot, 'config.php'),
@@ -70,12 +71,15 @@ export function runDeploymentCommand(absoluteDescriptor, command, systemEnvironm
       }
       return;
     }
+    const observe = command === 'apollo:observe' || command === 'apollo:observe --evaluate';
     const child = spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
-      join(root, 'apps/apollo/deployment-console.php'), command], {
+      join(root, 'apps/apollo/deployment-console.php'), ...command.split(' ')], {
       cwd: root, env: environment, encoding: 'utf8', timeout: 60_000,
-      windowsHide: true, maxBuffer: 64 * 1024,
+      windowsHide: true, maxBuffer: observe ? 300000 : 64 * 1024,
     });
     // Framework/Dotenv errors can contain file values; never forward raw output.
-    if (child.error || child.signal || child.status !== 0 || child.stderr !== '') fail('runtime_command_failed');
+    if (child.error || child.signal || child.stderr !== '') fail('runtime_command_failed');
+    if (observe) return parseObservationReport(child.stdout, child.status);
+    if (child.status !== 0) fail('runtime_command_failed');
   } catch { fail('runtime_command_failed'); }
 }

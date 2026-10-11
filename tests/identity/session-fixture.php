@@ -110,6 +110,47 @@ if ($action === 'password-transport') {
     $app->instance('env', $environment);
     Mail::purge('smtp');
     $recovery->configuration();
+
+    $applicationUrl = config('app.url');
+    $localDelivery = config('apollo.local_delivery');
+    $localOrigin = 'http://127.0.0.1:49999';
+    $localSmtp = array_replace($original, ['host' => '127.0.0.1', 'port' => (int) $original['port']]);
+    $capability = ['origin' => $localOrigin, 'smtp_host' => '127.0.0.1', 'smtp_port' => $localSmtp['port']];
+    // The deployment publishes an exact capability; a preview environment alone
+    // is not permission for plaintext mail or a non-HTTPS recovery link.
+    foreach ([
+        [[], 'preview', true], [[], 'staging', true],
+        [['apollo.local_delivery' => null], 'preview', false],
+        [['apollo.local_delivery' => $capability + ['extra' => true]], 'preview', false],
+        [['apollo.local_delivery' => array_replace($capability, ['smtp_port' => 0])], 'preview', false],
+        [['apollo.local_delivery' => array_replace($capability, ['smtp_port' => (string) $localSmtp['port']])], 'preview', false],
+        [['app.url' => 'http://127.0.0.1:49998'], 'preview', false],
+        [['mail.mailers.smtp.host' => 'smtp.example.invalid'], 'preview', false],
+        [['mail.mailers.smtp.port' => $localSmtp['port'] + 1], 'preview', false],
+        [['apollo.frontend_origin' => $localOrigin.'/unsafe'], 'preview', false],
+        [['apollo.frontend_origin'  => 'http://127.0.0.1:0', 'app.url' => 'http://127.0.0.1:0',
+            'apollo.local_delivery' => array_replace($capability, ['origin' => 'http://127.0.0.1:0'])], 'preview', false],
+        [['apollo.frontend_origin'  => 'http://127.0.0.1:65536', 'app.url' => 'http://127.0.0.1:65536',
+            'apollo.local_delivery' => array_replace($capability, ['origin' => 'http://127.0.0.1:65536'])], 'preview', false],
+        [[], 'production', false],
+    ] as [$overrides, $testEnvironment, $accepted]) {
+        config(['mail.mailers.smtp' => $localSmtp, 'apollo.frontend_origin' => $localOrigin,
+            'app.url'               => $localOrigin, 'apollo.local_delivery' => $capability]);
+        config($overrides);
+        $app->instance('env', $testEnvironment);
+        $allowed = true;
+        try {
+            $recovery->configuration();
+        } catch (RuntimeException) {
+            $allowed = false;
+        }
+        check($allowed === $accepted, 'Dedicated local delivery must match its exact origin and SMTP capability');
+    }
+    config(['mail.mailers.smtp' => $original, 'apollo.frontend_origin' => $origin,
+        'app.url'               => $applicationUrl, 'apollo.local_delivery' => $localDelivery]);
+    $app->instance('env', $environment);
+    Mail::purge('smtp');
+    $recovery->configuration();
     echo 'Fixture action verified';
     exit;
 }
