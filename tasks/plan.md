@@ -14,10 +14,14 @@ El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/c
 El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está integrada mediante PR #82, rastreada en issue #9. El contrato API inicial, cliente TypeScript, documentación navegable y comprobaciones de conformidad/compatibilidad están integrados mediante PR #83 (`docs/development/platform-api-contract.md`). El resto de UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos y sus issues abiertos.
 
 PR #86 integra el primer incremento de UI de acceso, con sesiones, MFA y pruebas
-de navegador reales (`docs/development/session-access-ui.md`). Siguen pendientes
-las interfaces de alta, administración, enrolamiento y recuperación. El incremento
+de navegador reales (`docs/development/session-access-ui.md`). Ese primer incremento
+no incluía las interfaces de alta, administración, enrolamiento y recuperación. El incremento
 de contexto/navegación usa un solo perfil vigente, revalida cada área y retira
 el contexto ante rechazo; controles y límites en `docs/development/session-access-ui.md`.
+Las interfaces administrativas, de enrolamiento MFA y de recuperación de contraseña
+se integraron después mediante PR #98/#101/#103. Su integración no cierra la aceptación
+integral de Identidad; siguen pendientes soporte temporal, recuperación completa y
+segregación financiera, además de las otras cinco áreas de M1.
 PR #87 integra los adaptadores externos de diagnósticos seguros de
 APOLLO-025 (`docs/development/safe-producer-diagnostics.md`); no completa
 correlación, métricas, salud, alertas ni la aceptación global de M1.
