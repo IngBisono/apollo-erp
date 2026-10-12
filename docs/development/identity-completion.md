@@ -56,8 +56,41 @@ las sesiones del formato previo necesitan iniciar sesión otra vez. Las pruebas
 ejercitan HTTP/PG reales, snapshots de credenciales y estado simulado begin/finish;
 no representan autorización personal ni recuperación de factores completa. Los
 intercalados de autenticación son secuenciales, no pruebas de carrera multiproceso.
-El flujo no podrá habilitarse hasta implementar y probar autorización, revocación,
+El flujo no podrá habilitarse hasta integrar y probar autorización HTTP/UI,
 consumo/challenge atómico, inscripción personal y rescate local; M1 sigue abierto.
+
+## Caso de autorización personal MFA
+
+`MfaRecoveryAdministration` coordina la transición bajo el mismo lock
+operator-first y usuarios ordenados de administración. Un puerto pequeño,
+`MfaRecoveryCredentials`, mantiene Request, modelos y sesiones del framework
+fuera de Application. Su adapter se resuelve por request, nunca como singleton:
+revalida dentro del lock la prueba canónica MFA del aprobador, usuario y operador.
+El dominio exige administrador global vigente y distinto del beneficiario.
+
+La cuenta afectada debe ser activa, vigente y exclusiva del operador, incluida
+toda historia de concesiones ajenas. La revisión esperada evita sobrescribir otra
+recuperación y deja espacio para la revisión de su posterior finalización.
+Revocar secreto/códigos anteriores, rotar remember credentials, eliminar sesiones,
+incrementar pending/epoch y guardar grant/constancia es una sola transacción.
+Un fallo de auditoría revierte también sesiones y factores. No se cambian perfiles,
+alcances, contraseña ni datos del usuario. El adapter conserva casts canónicos
+pero omite hooks de sincronización de partners para esta operación de seguridad.
+
+La primera respuesta incluye una autorización aleatoria de 32 bytes para entrega
+personal; el caller no debe registrarla ni enviarla por correo. El store conserva
+solo su hash. Replay del mismo actor e intención devuelve metadata y vencimiento
+original, con token nulo, sin repetir la revocación. Una nueva autorización personal
+incrementa epoch y vuelve inválida la anterior; nunca libera pending. Aunque una
+solicitud en vuelo vuelva a escribir una sesión eliminada, el fingerprint anterior
+sigue denegado por el bloqueo y la revisión canónica.
+
+Las pruebas del caso usan PostgreSQL real normal/cacheado, constancia, rollback,
+replay, roles, sesión vencida/no-MFA/cambiada, operador, identidad compartida activa
+e inactiva y revisión límite. Simulan una prueba MFA ya completada del aprobador;
+no sustituyen una autorización con login/TOTP y cookies reales. No hay endpoint,
+pantalla, consumo/challenge personal, nueva inscripción ni rescate del propietario
+en este incremento. C20B y M1 siguen pendientes de esos flujos e integración completa.
 
 ## Formularios administrativos
 
