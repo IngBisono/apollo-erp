@@ -3,7 +3,7 @@
 - Estado: Aceptado
 - Fecha: 2026-10-10 (America/Santo_Domingo)
 - Autorización: aprobación expresa del propietario en esta conversación.
-- Implementación: pendiente; esta decisión no certifica APOLLO-020 ni M1.
+- Implementación: parcial (dominio, persistencia y bloqueo de sesiones; caso de autorización local bajo pruebas). La recuperación completa sigue pendiente; esta decisión no certifica APOLLO-020 ni M1.
 
 ## Contexto
 

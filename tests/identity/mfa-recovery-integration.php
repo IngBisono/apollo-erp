@@ -151,4 +151,5 @@ $recoveryStore->atomic('operator-a', [$recoveryTarget->id], function () use ($re
 });
 DB::statement("SET TIME ZONE 'UTC'");
 require __DIR__.'/mfa-recovery-authentication.php';
+require __DIR__.'/mfa-recovery-authorization.php';
 echo "Apollo MFA recovery persistence verified\n";
