@@ -7,6 +7,7 @@ namespace Apollo\Identity;
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Application\MembershipAdministrationStore;
 use Apollo\Identity\Application\MembershipQueryStore;
+use Apollo\Identity\Application\MfaRecoveryActivation;
 use Apollo\Identity\Application\MfaRecoveryChallengeFactory;
 use Apollo\Identity\Application\MfaRecoveryCredentials;
 use Apollo\Identity\Application\MfaRecoveryStore;
@@ -14,6 +15,7 @@ use Apollo\Identity\Application\SecurityEventQueryStore;
 use Apollo\Identity\Application\UserOnboardingStore;
 use Apollo\Identity\Console\BootstrapAdministratorCommand;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
+use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryActivation;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryChallengeFactory;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryCredentials;
 use Apollo\Identity\Infrastructure\PasswordRecovery;
@@ -53,6 +55,8 @@ final class IdentityServiceProvider extends ServiceProvider
             fn (): PostgresMfaRecoveryStore => new PostgresMfaRecoveryStore(DB::connection(), $this->app->make(MembershipAdministrationStore::class)));
         $this->app->bind(MfaRecoveryChallengeFactory::class,
             fn (): CanonicalMfaRecoveryChallengeFactory => new CanonicalMfaRecoveryChallengeFactory($this->app->make(SessionAuthentication::class), DB::connection()));
+        $this->app->bind(MfaRecoveryActivation::class,
+            fn (): CanonicalMfaRecoveryActivation => new CanonicalMfaRecoveryActivation($this->app->make(SessionAuthentication::class), DB::connection()));
         // Request-scoped adapter must not retain one approver across requests.
         $this->app->bind(MfaRecoveryCredentials::class, fn (): CanonicalMfaRecoveryCredentials => new CanonicalMfaRecoveryCredentials($this->app->make(SessionAuthentication::class),
             $this->app->make('request'), DB::connection()));

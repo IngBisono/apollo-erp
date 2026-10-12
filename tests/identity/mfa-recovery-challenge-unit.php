@@ -30,3 +30,12 @@ fails(fn () => new MfaRecoveryChallenge('invalid', 10, 'operator-a', 1, $challen
 fails(fn () => new MfaRecoveryChallenge($challenge->id, 10, 'operator-a', 1, $challengeSession, $challengeFingerprint,
     'synthetic-ciphertext', $challengeNow, $challengeNow->modify('+301 seconds')), InvalidArgumentException::class);
 echo "Apollo recovery challenge domain verified\n";
+
+$exhausted = new MfaRecoveryChallenge($challenge->id, 10, 'operator-a', 1, $challengeSession, $challengeFingerprint,
+    'synthetic-ciphertext', $challengeNow, $challengeNow->modify('+300 seconds'), attempts: 5);
+fails(fn () => $exhausted->requireUsable(10, 'operator-a', 1, $challengeSession, $challengeFingerprint, $challengeNow), AccessDenied::class);
+foreach ([-1, 6] as $invalidBudget) {
+    fails(fn () => new MfaRecoveryChallenge($challenge->id, 10, 'operator-a', 1, $challengeSession, $challengeFingerprint,
+        'synthetic-ciphertext', $challengeNow, $challengeNow->modify('+300 seconds'), attempts: $invalidBudget), InvalidArgumentException::class);
+}
+echo "Apollo recovery confirmation domain verified\n";
