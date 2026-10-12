@@ -120,6 +120,35 @@ es un probe sintético, no certificación de release. El contexto de sesión aqu
 es simulado. Falta integrar confirmación TOTP, HTTP/UI, autorización con MFA real,
 limpieza periódica y rescate del propietario. C20B y M1 siguen abiertos.
 
+## Confirmación nativa de recuperación MFA
+
+`MfaRecoveryChallengeConfirm` exige el desafío propio vigente, revisión/grant
+consumido, fingerprint canónico y cuenta exclusiva del operador. El TOTP lo
+verifica Filament. Cada desafío conserva cinco intentos en PostgreSQL: un código
+inválido confirma su contador antes de devolver el rechazo; otra sesión o
+contexto no gasta los intentos de la víctima. El quinto intento todavía puede
+ser válido; después de agotarlo hace falta otra autorización personal.
+
+La confirmación guarda factores y códigos nuevos en el usuario canónico, usando
+casts cifrados y hashes del framework, finaliza el epoch y retira pending,
+borra ciphertext del desafío y registra `mfa_recovered` en una sola transacción.
+Conserva permisos y contraseña. Un fallo de auditoría revierte esos cambios y
+el intento. El fingerprint final se captura dentro de la transacción, después
+de activar MFA y avanzar la revisión. Los códigos se devuelven una sola vez;
+replay no los regenera ni revela. El caso todavía no crea una sesión por sí solo.
+
+Las pruebas PostgreSQL normales/cacheadas ejercitan TOTP real, contexto ajeno,
+expiración, intento final, agotamiento, rollback y posterior recuperación del
+mismo desafío, además de dos procesos con espera de lock observada y un único
+evento final. El probe dedicado comprueba migración/default del contador y
+permisos de tabla sin DDL. Los contextos de sesión siguen simulados.
+
+El rollback probado usa cache database. Con Redis, el marcador anti-reuso de
+Filament puede sobrevivir al rollback de PostgreSQL y exigir el siguiente TOTP;
+esa composición aún necesita verificación. No se certifica rollback de Redis.
+Siguen pendientes HTTP/cookies/UI, autorización MFA real del aprobador, rescate
+local, limpieza periódica, soporte temporal y aceptación conjunta de M1.
+
 ## Formularios administrativos
 
 `AdministrationWorkspace` combina el directorio autorizado con invitación de cuenta y alta/revisión/revocación de concesiones. La selección de cuenta existente proviene del directorio, sin copiar datos de contacto al contrato de concesión. Revocar una concesión no desactiva al usuario ni sus demás perfiles.

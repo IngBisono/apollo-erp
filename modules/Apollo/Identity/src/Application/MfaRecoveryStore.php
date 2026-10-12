@@ -35,6 +35,10 @@ interface MfaRecoveryStore
 
     public function challenge(int $userId, string $operatorId, int $revision): ?MfaRecoveryChallenge;
 
+    public function recordChallengeAttempt(MfaRecoveryChallenge $challenge): void;
+
+    public function completeChallenge(MfaRecoveryChallenge $challenge): void;
+
     public function pruneChallenges(string $operatorId, DateTimeImmutable $now): void;
 
     /** Metadata only: an identical replay must never reveal or recreate the token.

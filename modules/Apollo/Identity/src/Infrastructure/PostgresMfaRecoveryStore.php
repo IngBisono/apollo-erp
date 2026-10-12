@@ -198,7 +198,7 @@ final class PostgresMfaRecoveryStore implements MfaRecoveryStore
         try {
             return new MfaRecoveryChallenge($row->id, $userId, $operatorId, (int) $row->revision,
                 $row->session_hash, $row->fingerprint, $row->encrypted_secret,
-                new DateTimeImmutable($row->issued_at), new DateTimeImmutable($row->expires_at));
+                new DateTimeImmutable($row->issued_at), new DateTimeImmutable($row->expires_at), attempts: (int) $row->attempts);
         } catch (InvalidArgumentException) {
             throw new AccessDenied;
         }
@@ -211,6 +211,34 @@ final class PostgresMfaRecoveryStore implements MfaRecoveryStore
             ->whereNotNull('encrypted_secret')->where(function ($query) use ($now): void {
                 $query->where('expires_at', '<=', $now->format('Y-m-d H:i:s.uP'))->orWhereNotNull('completed_at');
             })->update(['encrypted_secret' => null]);
+    }
+
+    public function recordChallengeAttempt(MfaRecoveryChallenge $challenge): void
+    {
+        $this->requireLocked($challenge->targetUserId, $challenge->operatorId);
+        if ($challenge->completedAt !== null || $challenge->attempts >= MfaRecoveryChallenge::MAX_ATTEMPTS ||
+            $this->database->table('apollo_identity_mfa_recovery_challenges')->where('id', $challenge->id)
+                ->where('user_id', $challenge->targetUserId)->where('operator_id', $challenge->operatorId)
+                ->where('revision', $challenge->revision)->where('attempts', $challenge->attempts)
+                ->where('session_hash', $challenge->sessionHash)->where('fingerprint', $challenge->fingerprint)
+                ->where('encrypted_secret', $challenge->encryptedSecret)->whereNull('completed_at')
+                ->update(['attempts' => $challenge->attempts + 1]) !== 1) {
+            throw new MembershipConflict;
+        }
+    }
+
+    public function completeChallenge(MfaRecoveryChallenge $challenge): void
+    {
+        $this->requireLocked($challenge->targetUserId, $challenge->operatorId);
+        if ($challenge->completedAt === null ||
+            $this->database->table('apollo_identity_mfa_recovery_challenges')->where('id', $challenge->id)
+                ->where('user_id', $challenge->targetUserId)->where('operator_id', $challenge->operatorId)
+                ->where('revision', $challenge->revision)->where('attempts', $challenge->attempts + 1)
+                ->where('session_hash', $challenge->sessionHash)->where('fingerprint', $challenge->fingerprint)
+                ->where('encrypted_secret', $challenge->encryptedSecret)->whereNull('completed_at')
+                ->update(['completed_at' => $challenge->completedAt->format('Y-m-d H:i:s.uP'), 'encrypted_secret' => null]) !== 1) {
+            throw new MembershipConflict;
+        }
     }
 
     private function requireLocked(int $userId, ?string $operatorId = null): void

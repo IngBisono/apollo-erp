@@ -23,6 +23,11 @@ try {
   assert.equal(command.stderr, ''); assert.equal(command.stdout, 'Apollo deployment migrations completed.\n');
   assert.ok(fixture.secrets.every(secret => !`${command.stdout}${command.stderr}`.includes(secret)));
   assert.equal(fixture.sql("SELECT count(*) FROM migrations WHERE migration = '2026_10_12_000001_create_mfa_recovery_challenges'"), '1');
+  assert.equal(fixture.sql("SELECT count(*) FROM migrations WHERE migration = '2026_10_12_000002_add_mfa_recovery_attempt_budget'"), '1');
+  const budgetColumn = JSON.parse(fixture.sql("SELECT json_build_object('type', data_type, 'default', column_default)::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'apollo_identity_mfa_recovery_challenges' AND column_name = 'attempts'"));
+  const isZeroDefault = value => /^(?:0|'0'::smallint)$/.test(value);
+  assert.equal(isZeroDefault('1'), false); assert.equal(isZeroDefault("'1'::smallint"), false);
+  assert.equal(budgetColumn.type, 'smallint'); assert.ok(isZeroDefault(budgetColumn.default));
   for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
     assert.equal(fixture.sql(`SELECT has_table_privilege('lifecycle_runtime', 'public.apollo_identity_mfa_recovery_challenges', '${privilege}')`), 't');
   }

@@ -153,4 +153,5 @@ DB::statement("SET TIME ZONE 'UTC'");
 require __DIR__.'/mfa-recovery-authentication.php';
 require __DIR__.'/mfa-recovery-authorization.php';
 require __DIR__.'/mfa-recovery-challenge-integration.php';
+require __DIR__.'/mfa-recovery-confirmation-integration.php';
 echo "Apollo MFA recovery persistence verified\n";

@@ -197,6 +197,9 @@ try {
     throw $error;
 }
 $before = DB::table('users')->count();
+$attemptBudgetMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_12_000002_add_mfa_recovery_attempt_budget.php';
+$attemptBudgetMigration->down();
+check(! Schema::hasColumn('apollo_identity_mfa_recovery_challenges', 'attempts') && DB::table('users')->count() === $before, 'Attempt budget rollback preserves accounts and challenge metadata');
 $challengeMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_12_000001_create_mfa_recovery_challenges.php';
 $challengeMigration->down();
 check(! Schema::hasTable('apollo_identity_mfa_recovery_challenges') && DB::table('users')->count() === $before, 'Challenge rollback preserves canonical users');
@@ -228,5 +231,7 @@ $recoveryMigration->up();
 check(Schema::hasTable('apollo_identity_mfa_recovery_states') && Schema::hasTable('apollo_identity_mfa_recovery_grants'), 'Recovery migration can be reapplied');
 $challengeMigration->up();
 check(Schema::hasTable('apollo_identity_mfa_recovery_challenges'), 'Challenge migration can be reapplied after its grant dependency');
+$attemptBudgetMigration->up();
+check(Schema::hasColumn('apollo_identity_mfa_recovery_challenges', 'attempts'), 'Attempt budget migration can be reapplied');
 
 echo "Apollo identity PostgreSQL and HTTP permissions verified\n";
