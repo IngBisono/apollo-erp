@@ -12,7 +12,8 @@ import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui', 'fencing'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+const fencingOnly = process.argv[3] === 'fencing';
 const passwordOnly = process.argv[3] === 'password';
 const administrationOnly = process.argv[3] === 'administration';
 const contractMode = process.argv[3] === 'contracts';
@@ -177,7 +178,7 @@ try {
         expectedRecoveryUnavailable = false;
       }
       Object.assign(env, overrides); await stop(); await start(base);
-    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly);
+    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly, fencingOnly);
     if (responseContract) contractCoverage = responseContract.assertCoverage();
   } finally { globalThis.fetch = originalFetch; }
   if (contractCoverage) console.log(`Validated platform operations=${contractCoverage.operations}, responses=${contractCoverage.observations}`);
@@ -197,6 +198,6 @@ try {
     }
   }
 }
-console.log(browserMode ? 'Apollo session browser integration verified' : passwordOnly ? 'Apollo password recovery integration verified' : administrationOnly ? 'Apollo membership administration integration verified' : 'Apollo session authentication HTTP verified');
+console.log(fencingOnly ? 'Apollo MFA recovery session fencing verified' : browserMode ? 'Apollo session browser integration verified' : passwordOnly ? 'Apollo password recovery integration verified' : administrationOnly ? 'Apollo membership administration integration verified' : 'Apollo session authentication HTTP verified');
 if (responseContract) console.log('Apollo platform HTTP contract conformance verified');
 if (responseContract) console.log('Apollo platform accepted-request conformance verified');

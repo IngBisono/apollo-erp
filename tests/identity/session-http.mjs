@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { anonymousWithoutAccept } from './anonymous-request.mjs';
 import { checkPasswordRecovery } from './password-http.mjs';
 import { checkMembershipAdministration } from './administration-http.mjs';
+import { checkRecoveryFencing } from './mfa-recovery-fencing-http.mjs';
 
-export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false) {
+export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false, fencingOnly = false) {
   function client(initialCookies = []) {
     const cookies = new Map(initialCookies);
     let csrf;
@@ -51,6 +52,10 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         return this.request('/session/login', 'POST', { email: user.email, password, ...extra }, status);
       },
     };
+  }
+  if (fencingOnly) {
+    await checkRecoveryFencing(client, users, password, fixture, restart, mail, base);
+    return;
   }
   if (administrationOnly) {
     fixture('database-timezone');
@@ -168,6 +173,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   await checkPasswordRecovery(client, users, password, fixture, restart, mail, base);
   fixture('clear-limits');
   await checkMembershipAdministration(client, users, fixture, mail, base, password);
+  fixture('clear-limits');
+  await checkRecoveryFencing(client, users, password, fixture, restart, mail, base);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

@@ -5,26 +5,46 @@ declare(strict_types=1);
 namespace Apollo\Identity\Infrastructure;
 
 use Apollo\Identity\Application\IdentityAccess;
+use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Domain\AccessDenied;
+use Apollo\Identity\Domain\EnrollmentRejected;
 use DateTimeImmutable;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use SensitiveParameter;
 use Webkul\Security\Models\User;
 
 final readonly class SessionAuthentication
 {
-    public function __construct(private IdentityAccess $access) {}
+    public function __construct(private IdentityAccess $access, private MfaRecoveryStore $recovery) {}
 
-    /** @param array<string, string|null> $input
-     * @return array{status: string, mfa_verified: bool}
+    /** @param array{email: string, password: string, code?: ?string, recovery_code?: ?string} $input
+     * @return array{status: string, mfa_verified: bool, fingerprint: string}
      */
     public function login(#[SensitiveParameter] array $input): array
+    {
+        return DB::transaction(function () use ($input): array {
+            // Hold the canonical row through credential validation, MFA code consumption
+            // and Laravel's password rehash; recovery must not interleave those writes.
+            $user = $this->currentUser($input['email'], lock: true);
+
+            return $this->attempt($input, $user instanceof User ? (int) $user->getAuthIdentifier() : null);
+        });
+    }
+
+    /** @param array{email: string, password: string, code?: ?string, recovery_code?: ?string} $input
+     * @return array{status: string, mfa_verified: bool, fingerprint: string}
+     */
+    private function attempt(#[SensitiveParameter] array $input, ?int $lockedUserId): array
     {
         $status = 'invalid_credentials';
         $verified = false;
@@ -32,7 +52,11 @@ final readonly class SessionAuthentication
         // The callback runs only after the password is valid, before guard login.
         $success = $this->guard()->attemptWhen([
             'email' => $input['email'], 'password' => $input['password'], 'is_active' => true,
-        ], function (User $user) use ($input, &$status, &$verified): bool {
+        ], function (User $user) use ($input, $lockedUserId, &$status, &$verified): bool {
+            if ((int) $user->getAuthIdentifier() !== $lockedUserId ||
+                $this->recovery->state($lockedUserId)->pending) {
+                return false;
+            }
             try {
                 $memberships = $this->access->memberships((int) $user->getAuthIdentifier(), $this->operatorId(), new DateTimeImmutable);
             } catch (AccessDenied) {
@@ -66,15 +90,22 @@ final readonly class SessionAuthentication
             return $verified;
         }, remember: false);
 
-        return ['status' => $success ? 'authenticated' : $status, 'mfa_verified' => $verified];
+        $user = $this->guard()->user();
+        if ($success && ! ($user instanceof User)) {
+            throw new RuntimeException('Apollo requires the canonical user provider.');
+        }
+
+        return ['status'  => $success ? 'authenticated' : $status, 'mfa_verified' => $verified,
+            'fingerprint' => $success ? $this->fingerprint($user) : ''];
     }
 
-    public function stamp(Request $request, bool $mfaVerified): void
+    public function stamp(Request $request, bool $mfaVerified, string $fingerprint): void
     {
         // Completing any login abandons pre-authentication challenges for other accounts.
         $request->session()->forget('apollo.enrollment');
         $request->session()->put('apollo.authentication', [
-            'fingerprint' => $this->fingerprint($request->user('web')),
+            // A response after recovery must never re-seal older credentials with a newer epoch.
+            'fingerprint' => $fingerprint,
             'issued_at'   => time(), 'mfa_verified' => $mfaVerified,
         ]);
     }
@@ -88,7 +119,15 @@ final readonly class SessionAuthentication
             $proof['issued_at'] < time() - 8 * 3600) {
             return false;
         }
+        // A guard may carry a model loaded before a competing canonical write.
+        $user = $this->currentUser((int) $user->getAuthIdentifier());
+        if (! ($user instanceof User)) {
+            return false;
+        }
         try {
+            if ($this->recovery->state((int) $user->getAuthIdentifier())->pending) {
+                return false;
+            }
             $memberships = $this->access->memberships((int) $user->getAuthIdentifier(), $this->operatorId(), new DateTimeImmutable);
         } catch (AccessDenied) {
             return false;
@@ -112,29 +151,51 @@ final readonly class SessionAuthentication
 
     public function fingerprint(User $user): string
     {
-        return hash_hmac('sha256', $user->getAuthIdentifier().'|'.$this->operatorId().'|'.$user->getAuthPassword().'|'.$user->getAppAuthenticationSecret(), (string) config('app.key'));
+        $revision = $this->recovery->state((int) $user->getAuthIdentifier())->revision;
+
+        return hash_hmac('sha256', $user->getAuthIdentifier().'|'.$this->operatorId().'|'.$user->getAuthPassword().'|'.$user->getAppAuthenticationSecret().'|'.$revision, (string) config('app.key'));
     }
 
     public function revokeOthers(Request $request, #[SensitiveParameter] string $password): void
     {
         $verified = $request->session()->get('apollo.authentication.mfa_verified') === true;
-        $this->guard()->logoutOtherDevices($password);
-        $this->stamp($request, $verified);
+        $result = DB::transaction(function () use ($request, $password): array {
+            $user = $this->currentUser((int) $request->user('web')->getAuthIdentifier(), lock: true);
+            if (! ($user instanceof User)) {
+                throw new AuthenticationException;
+            }
+            $this->guard()->setUser($user);
+            if (! $this->valid($request)) {
+                throw new AuthenticationException;
+            }
+            if (! Hash::check($password, $user->getAuthPassword())) {
+                throw ValidationException::withMessages(['password' => 'Credenciales incorrectas.']);
+            }
+            $this->guard()->logoutOtherDevices($password);
+
+            return ['fingerprint' => $this->fingerprint($user)];
+        });
+        $this->stamp($request, $verified, $result['fingerprint']);
     }
 
-    public function enrollmentCandidate(string $email, #[SensitiveParameter] string $password): ?User
+    /** @return array{user: User, fingerprint: string}|null */
+    public function enrollmentCandidate(string $email, #[SensitiveParameter] string $password): ?array
     {
-        if (! $this->guard()->validate(['email' => $email, 'password' => $password, 'is_active' => true])) {
-            return null;
-        }
-        $user = $this->guard()->getLastAttempted();
+        return DB::transaction(function () use ($email, $password): ?array {
+            $locked = $this->currentUser($email, lock: true);
+            if (! $this->guard()->validate(['email' => $email, 'password' => $password, 'is_active' => true])) {
+                return null;
+            }
+            $user = $this->guard()->getLastAttempted();
 
-        return $user instanceof User && $this->eligibleForEnrollment($user) ? $user : null;
+            return $user instanceof User && $locked instanceof User && $user->getKey() === $locked->getKey() &&
+                $this->eligibleForEnrollment($user) ? ['user' => $user, 'fingerprint' => $this->fingerprint($user)] : null;
+        });
     }
 
     public function eligibleForEnrollment(User $user): bool
     {
-        if (filled($user->getAppAuthenticationSecret())) {
+        if (filled($user->getAppAuthenticationSecret()) || $this->recovery->state((int) $user->getAuthIdentifier())->pending) {
             return false;
         }
         try {
@@ -144,11 +205,32 @@ final readonly class SessionAuthentication
         }
     }
 
-    public function completeEnrollment(Request $request, User $user): void
+    public function completeEnrollment(Request $request, User $user, string $fingerprint): void
     {
         $this->guard()->login($user, remember: false);
         $request->session()->regenerate();
-        $this->stamp($request, true);
+        $this->stamp($request, true, $fingerprint);
+        if (! $this->valid($request)) {
+            $this->logout($request);
+            throw new EnrollmentRejected('enrollment_invalid');
+        }
+    }
+
+    private function currentUser(string|int $identity, bool $lock = false): ?User
+    {
+        $query = (new User)->newQuery();
+        if (is_int($identity)) {
+            $query->whereKey($identity);
+        } else {
+            $query->where('email', $identity);
+        }
+        $query->where('is_active', true);
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+        $user = $query->first();
+
+        return $user instanceof User ? $user : null;
     }
 
     private function guard(): SessionGuard

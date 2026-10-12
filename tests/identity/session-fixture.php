@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Infrastructure\PasswordRecovery;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Contracts\Console\Kernel;
@@ -30,20 +31,22 @@ if ($action === 'seed') {
         'enroll-expire', 'enroll-password', 'enroll-membership', 'enroll-disabled', 'enroll-rate', 'enroll-rollback',
         'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target',
         'reset-success', 'reset-finance', 'reset-literal', 'reset-expire', 'reset-disable', 'reset-member', 'reset-audit', 'reset-queued',
-        'reset-notice-disabled', 'reset-notice-member', 'manage-admin', 'manage-reservations', 'manage-sales', 'manage-foreign', 'manage-mfa'] as $profile) {
+        'reset-notice-disabled', 'reset-notice-member', 'manage-admin', 'manage-reservations', 'manage-sales', 'manage-foreign', 'manage-mfa',
+        'fence-session', 'fence-factors', 'fence-enroll', 'fence-reset'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
             'password'                  => Hash::make((string) getenv('APOLLO_AUTH_TEST_PASSWORD')), 'is_active' => $profile !== 'disabled',
-            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa'], true) ? $mfa->generateSecret() : null,
+            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors'], true) ? $mfa->generateSecret() : null,
         ]));
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
                 'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
                 'profile' => match ($profile) {
-                    'manage-admin' => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
-                    default        => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile),
+                    'fence-session', 'fence-reset' => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
+                    'manage-admin'                 => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
+                    default                        => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile),
                 },
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', time() - 60),
             ]);
@@ -155,7 +158,21 @@ if ($action === 'password-transport') {
     exit;
 }
 $user = User::query()->whereKey($argv[2] ?? null)->where('name', 'Synthetic session user')->firstOrFail();
-if ($action === 'password-literal') {
+if (in_array($action, ['recovery-begin', 'recovery-finish', 'recovery-pending'], true)) {
+    check(DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->where('operator_id', 'operator-a')->exists(), 'Synthetic own account required');
+    $store = $app->make(MfaRecoveryStore::class);
+    if ($action === 'recovery-pending') {
+        check($store->state((int) $user->getKey())->pending, 'Password reset must not release pending MFA recovery');
+    } else {
+        // State simulation only: no authorization API or production recovery is invoked.
+        $store->atomic('operator-a', [(int) $user->getKey()], function () use ($store, $user, $action): array {
+            $old = $store->state((int) $user->getKey());
+            $store->saveState($action === 'recovery-begin' ? $old->begin() : $old->finish(), $old->revision);
+
+            return [];
+        });
+    }
+} elseif ($action === 'password-literal') {
     // A public synthetic phrase's hash is the literal new password, not a stored user hash.
     echo Hash::make('Synthetic public phrase');
     exit;
