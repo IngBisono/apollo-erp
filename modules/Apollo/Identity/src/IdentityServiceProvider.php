@@ -7,6 +7,7 @@ namespace Apollo\Identity;
 use Apollo\Identity\Application\IdentityDirectory;
 use Apollo\Identity\Application\MembershipAdministrationStore;
 use Apollo\Identity\Application\MembershipQueryStore;
+use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Application\SecurityEventQueryStore;
 use Apollo\Identity\Application\UserOnboardingStore;
 use Apollo\Identity\Console\BootstrapAdministratorCommand;
@@ -14,6 +15,7 @@ use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Infrastructure\PasswordRecovery;
 use Apollo\Identity\Infrastructure\PostgresMembershipAdministrationStore;
 use Apollo\Identity\Infrastructure\PostgresMembershipQueryStore;
+use Apollo\Identity\Infrastructure\PostgresMfaRecoveryStore;
 use Apollo\Identity\Infrastructure\PostgresSecurityEventQueryStore;
 use Apollo\Identity\Infrastructure\PostgresUserOnboardingStore;
 use Apollo\Identity\Interfaces\IdentityController;
@@ -42,6 +44,8 @@ final class IdentityServiceProvider extends ServiceProvider
             fn (): PostgresMembershipAdministrationStore => new PostgresMembershipAdministrationStore(DB::connection()));
         $this->app->bind(MembershipQueryStore::class,
             fn (): PostgresMembershipQueryStore => new PostgresMembershipQueryStore(DB::connection()));
+        $this->app->bind(MfaRecoveryStore::class,
+            fn (): PostgresMfaRecoveryStore => new PostgresMfaRecoveryStore(DB::connection(), $this->app->make(MembershipAdministrationStore::class)));
         $this->app->bind(SecurityEventQueryStore::class,
             fn (): PostgresSecurityEventQueryStore => new PostgresSecurityEventQueryStore(DB::connection()));
         $this->app->bind(UserOnboardingStore::class,

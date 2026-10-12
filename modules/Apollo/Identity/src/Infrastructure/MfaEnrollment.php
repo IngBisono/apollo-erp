@@ -25,15 +25,16 @@ final readonly class MfaEnrollment
     public function start(Request $request, string $email, #[SensitiveParameter] string $password): array
     {
         $request->session()->forget('apollo.enrollment');
-        $user = $this->authentication->enrollmentCandidate($email, $password);
-        if ($user === null) {
+        $candidate = $this->authentication->enrollmentCandidate($email, $password);
+        if ($candidate === null) {
             throw new EnrollmentRejected('invalid_credentials');
         }
+        $user = $candidate['user'];
         $secret = AppAuthentication::make()->generateSecret();
         $request->session()->regenerate();
         // Database sessions are encoded, not encrypted. Encrypt the pending secret too.
         $request->session()->put('apollo.enrollment', Crypt::encryptString(json_encode([
-            'user_id' => (int) $user->getAuthIdentifier(), 'fingerprint' => $this->authentication->fingerprint($user),
+            'user_id' => (int) $user->getAuthIdentifier(), 'fingerprint' => $candidate['fingerprint'],
             'secret'  => $secret, 'issued_at' => time(),
         ], JSON_THROW_ON_ERROR)));
 
@@ -73,7 +74,7 @@ final readonly class MfaEnrollment
         }
         RateLimiter::hit($key, 300);
         try {
-            [$user, $recovery] = DB::transaction(function () use ($challenge, $code): array {
+            [$user, $recovery, $fingerprint] = DB::transaction(function () use ($challenge, $code): array {
                 $query = (new User)->newQuery();
                 $query->whereKey($challenge['user_id']);
                 $query->lockForUpdate();
@@ -96,7 +97,7 @@ final readonly class MfaEnrollment
                     'occurred_at' => gmdate('c'),
                 ]);
 
-                return [$user, $recovery];
+                return [$user, $recovery, $this->authentication->fingerprint($user)];
             });
         } catch (EnrollmentRejected $error) {
             if ($error->reason !== 'invalid_code') {
@@ -105,7 +106,7 @@ final readonly class MfaEnrollment
             throw $error;
         }
         $request->session()->forget('apollo.enrollment');
-        $this->authentication->completeEnrollment($request, $user);
+        $this->authentication->completeEnrollment($request, $user, $fingerprint);
 
         return $recovery;
     }

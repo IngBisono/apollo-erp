@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -67,7 +67,8 @@ it("blocks credentials until bootstrap and focuses explicit recovery from a fail
   render(<MfaEnrollment api={api} onExit={vi.fn()} />);
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).not.toContain("private-sentinel");
-  expect(document.activeElement).toBe(alert);
+  // Finding the alert observes the DOM commit, not the subsequent focus effect.
+  await waitFor(() => expect(document.activeElement).toBe(alert));
   expect(screen.queryByLabelText("Contraseña")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Verificar sesión MFA" }));
   await screen.findByLabelText("Contraseña");

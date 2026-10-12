@@ -28,6 +28,37 @@ endpoints, recuperación automática ni cambios a sesiones/factores. La exclusiv
 de la cuenta, MFA real del administrador, persistencia y revocación atómica deben
 comprobarse en el siguiente incremento; no están garantizados por estos objetos.
 
+El incremento de persistencia agrega `MfaRecoveryState` y `MfaRecoveryStore`, con
+tablas propias para revisión/bloqueo de la cuenta canónica y autorizaciones personales
+hasheadas. Reutiliza la transacción y el orden de locks de administración de membresías;
+las escrituras requieren ese contexto y revisión esperada. El consumo es condicional
+y único, conserva microsegundos y se revierte si falla la transacción. La constancia y
+la intención permanecen junto al grant; la consulta de replay devuelve solo metadata,
+nunca el token. Una membresía ajena, incluso inactiva/histórica o añadida después,
+impide guardar o consumir el grant. No duplica usuarios ni cambia el núcleo Aureus.
+
+Las pruebas PostgreSQL usan cuentas sintéticas, un segundo proceso PHP realmente
+bloqueado, controles positivos/negativos y rollback de migración sin borrar usuarios.
+El provisionador dedicado concede permisos explícitos sobre estas dos tablas; el rol
+runtime no recibe DDL. Este incremento **no habilita recuperación**: no tiene endpoints,
+desafío persistente de inscripción, revocación de sesiones/factores ni rescate local.
+El incremento posterior liga el fingerprint de sesión a la revisión canónica y
+rechaza login e inscripción ordinaria mientras la recuperación esté pendiente.
+Laravel conserva la validación de contraseña/MFA; el lock del usuario protege
+también consumo de códigos y rehash. Login, desafío de inscripción, activación y
+revocación de otras sesiones capturan su fingerprint bajo ese lock, y escribir la
+prueba en sesión no lo vuelve a calcular con una revisión más reciente. La
+validación relee credenciales canónicas para no confiar en un guard antiguo.
+
+Cambiar contraseña no libera el bloqueo MFA. Las sesiones anteriores permanecen
+inválidas después de retirar pending; al desplegar este nuevo formato de prueba,
+las sesiones del formato previo necesitan iniciar sesión otra vez. Las pruebas
+ejercitan HTTP/PG reales, snapshots de credenciales y estado simulado begin/finish;
+no representan autorización personal ni recuperación de factores completa. Los
+intercalados de autenticación son secuenciales, no pruebas de carrera multiproceso.
+El flujo no podrá habilitarse hasta implementar y probar autorización, revocación,
+consumo/challenge atómico, inscripción personal y rescate local; M1 sigue abierto.
+
 ## Formularios administrativos
 
 `AdministrationWorkspace` combina el directorio autorizado con invitación de cuenta y alta/revisión/revocación de concesiones. La selección de cuenta existente proviene del directorio, sin copiar datos de contacto al contrato de concesión. Revocar una concesión no desactiva al usuario ni sus demás perfiles.

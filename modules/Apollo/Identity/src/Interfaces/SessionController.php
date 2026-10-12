@@ -8,7 +8,6 @@ use Apollo\Identity\Infrastructure\SessionAuthentication;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -56,7 +55,7 @@ final readonly class SessionController
         }
         RateLimiter::clear($key);
         $request->session()->regenerate();
-        $this->authentication->stamp($request, $result['mfa_verified']);
+        $this->authentication->stamp($request, $result['mfa_verified'], $result['fingerprint']);
 
         return $this->show($request);
     }
@@ -71,9 +70,6 @@ final readonly class SessionController
     public function revokeOthers(Request $request): JsonResponse
     {
         $input = $request->validate(['password' => ['required', 'string', 'max:1024']]);
-        if (! Hash::check($input['password'], $request->user('web')->getAuthPassword())) {
-            throw ValidationException::withMessages(['password' => 'Credenciales incorrectas.']);
-        }
         // Laravel rehashes the canonical password; previous session fingerprints no longer match.
         $this->authentication->revokeOthers($request, $input['password']);
 
