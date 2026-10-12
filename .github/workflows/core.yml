@@ -28,7 +28,7 @@ jobs:
         uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
         with:
           php-version: '8.3.35'
-          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
           tools: composer:2.10.3
           coverage: none
       - name: Materialize pinned core
@@ -64,7 +64,9 @@ jobs:
           php tests/observability/retention-write-failure.php
           node scripts/verify-observability.mjs unit
           node scripts/verify-observability.mjs quality
+          node scripts/verify-observability.mjs timeouts
           node scripts/verify-observability.mjs integration
+          node scripts/verify-observability.mjs timeout-worker
       - name: Verify real HTTP session login, CSRF, MFA and revocation
         run: |
           node --test tests/identity/diagnostic-record.test.mjs

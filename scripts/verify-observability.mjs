@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 import { checkSafeProducers } from '../tests/observability/http.mjs';
+import { checkQueueTimeoutWorker } from '../tests/observability/timeout-worker.mjs';
 
 const mode = process.argv[2] ?? 'integration';
 const testRoot = resolve(root, 'tests/observability');
@@ -29,6 +30,19 @@ if (mode === 'unit') {
   const output = run(php, [resolve(testRoot, 'composition.php')], { env });
   assert.match(output, /Apollo safe producer composition verified/);
   console.log(output);
+} else if (mode === 'timeouts') {
+  const storage = realpathSync(mkdtempSync(resolve(tmpdir(), 'apollo-observation-timeouts-')));
+  try {
+    for (const directory of ['app/private', 'logs', 'framework/cache', 'framework/views', 'framework/sessions']) mkdirSync(resolve(storage, directory), { recursive: true });
+    const output = run(php, [resolve(testRoot, 'timeout-events.php')], {
+      env: { ...env, APOLLO_OBSERVATION_STORAGE: storage },
+    });
+    assert.match(output, /Apollo queue timeout event integration verified/);
+    console.log(output);
+  } finally {
+    assert.ok(realpathSync(storage) === storage && storage.startsWith(realpathSync(tmpdir())) && storage.includes('apollo-observation-timeouts-'));
+    rmSync(storage, { recursive: true });
+  }
 } else if (mode === 'quality') {
   for (const path of [moduleRoot, testRoot].flatMap(files).filter(path => path.endsWith('.php'))) run(php, ['-l', path]);
   console.log(run(php, ['vendor/bin/pint', '--test', moduleRoot, testRoot,
@@ -36,7 +50,10 @@ if (mode === 'unit') {
   console.log(run(php, ['vendor/bin/phpstan', 'analyse', resolve(moduleRoot, 'src'),
     `--autoload-file=${resolve(root, 'apps/apollo/bootstrap.php')}`, '--level=5', '--no-progress', '--memory-limit=512M'], { env }));
   console.log('Apollo safe producer quality verified');
-} else if (mode === 'integration') {
+} else if (mode === 'integration' || mode === 'timeout-worker') {
+  if (mode === 'timeout-worker') {
+    assert.match(run(php, ['-r', 'if (!extension_loaded("pcntl")) { fwrite(STDERR, "Real queue deadline verification requires PCNTL.\\n"); exit(1); } echo "PCNTL available";']), /PCNTL available/);
+  }
   const storage = realpathSync(mkdtempSync(resolve(tmpdir(), 'apollo-observation-')));
   for (const directory of ['app/private', 'logs', 'framework/cache', 'framework/views', 'framework/sessions']) mkdirSync(resolve(storage, directory), { recursive: true });
   const name = `apollo-observation-${randomUUID()}`;
@@ -51,26 +68,28 @@ if (mode === 'unit') {
   let created = false;
   let stage = 'owned-marker';
   try {
-    stage = 'safe-diagnostic-schema';
-    assert.match(run(php, [resolve(testRoot, 'diagnostics.php')], { env: integrationEnv }), /Apollo safe diagnostic schema verified/);
-    stage = 'concurrent-telemetry';
-    const writers = Array.from({ length: 4 }, () => new Promise((done, reject) => {
-      const child = spawn(php, [resolve(testRoot, 'concurrent.php')], { cwd: root, env: integrationEnv, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] });
-      let failed = false;
-      const timer = setTimeout(() => { failed = true; child.kill('SIGKILL'); }, 30000);
-      child.once('error', () => { failed = true; });
-      // Settle only after this exact child is terminal. A failed sibling must
-      // never trigger storage cleanup while another writer still owns it.
-      child.once('close', code => { clearTimeout(timer); !failed && code === 0 ? done() : reject(new Error('Concurrent telemetry failed.')); });
-    }));
-    const settled = await Promise.allSettled(writers);
-    assert.ok(settled.every(result => result.status === 'fulfilled'), 'All owned telemetry writers must finish');
-    const concurrent = JSON.parse(readFileSync(resolve(storage, 'app/private/observability-concurrent/red.json'), 'utf8'));
-    assert.equal(Object.values(concurrent.minutes).reduce((sum, routes) => sum + routes.queue.requests, 0), 400);
-    stage = 'observation-edge-cases';
-    assert.match(run(php, [resolve(testRoot, 'edge-cases.php')], { env: integrationEnv }), /Apollo observation edge cases verified/);
-    stage = 'telemetry-primitives';
-    assert.match(run(php, [resolve(testRoot, 'telemetry.php')], { env: integrationEnv }), /Apollo telemetry primitives verified/);
+    if (mode === 'integration') {
+      stage = 'safe-diagnostic-schema';
+      assert.match(run(php, [resolve(testRoot, 'diagnostics.php')], { env: integrationEnv }), /Apollo safe diagnostic schema verified/);
+      stage = 'concurrent-telemetry';
+      const writers = Array.from({ length: 4 }, () => new Promise((done, reject) => {
+        const child = spawn(php, [resolve(testRoot, 'concurrent.php')], { cwd: root, env: integrationEnv, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] });
+        let failed = false;
+        const timer = setTimeout(() => { failed = true; child.kill('SIGKILL'); }, 30000);
+        child.once('error', () => { failed = true; });
+        // Settle only after this exact child is terminal. A failed sibling must
+        // never trigger storage cleanup while another writer still owns it.
+        child.once('close', code => { clearTimeout(timer); !failed && code === 0 ? done() : reject(new Error('Concurrent telemetry failed.')); });
+      }));
+      const settled = await Promise.allSettled(writers);
+      assert.ok(settled.every(result => result.status === 'fulfilled'), 'All owned telemetry writers must finish');
+      const concurrent = JSON.parse(readFileSync(resolve(storage, 'app/private/observability-concurrent/red.json'), 'utf8'));
+      assert.equal(Object.values(concurrent.minutes).reduce((sum, routes) => sum + routes.queue.requests, 0), 400);
+      stage = 'observation-edge-cases';
+      assert.match(run(php, [resolve(testRoot, 'edge-cases.php')], { env: integrationEnv }), /Apollo observation edge cases verified/);
+      stage = 'telemetry-primitives';
+      assert.match(run(php, [resolve(testRoot, 'telemetry.php')], { env: integrationEnv }), /Apollo telemetry primitives verified/);
+    }
     stage = 'owned-marker';
     writeFileSync(markerFile, marker, { flag: 'wx' });
     created = true;
@@ -85,15 +104,20 @@ if (mode === 'unit') {
     await waitForPostgres(run, name, 'apollo_observation_test');
     stage = 'migrate';
     run(php, [resolve(root, 'apps/apollo/artisan'), 'migrate', '--force', '--no-interaction'], { env: integrationEnv });
-    stage = 'http-worker-fixture';
-    await checkSafeProducers(integrationEnv);
-    console.log('Apollo safe producer integration verified');
-    console.log('Safe producer diagnostics verified');
+    if (mode === 'timeout-worker') {
+      stage = 'pcntl-timeout-worker';
+      checkQueueTimeoutWorker(integrationEnv);
+    } else {
+      stage = 'http-worker-fixture';
+      await checkSafeProducers(integrationEnv);
+      console.log('Apollo safe producer integration verified');
+      console.log('Safe producer diagnostics verified');
+    }
   } catch (error) {
     // Do not relay exception output from a diagnostic leakage test.
     const observed = typeof error.actual === 'number' ? `; observed=${error.actual}` : '';
     const expected = typeof error.expected === 'number' ? `; expected=${error.expected}` : '';
-    const fixtureLine = /Observation fixture failed at line (\d+)/.exec(error.stderr ?? '')?.[1];
+    const fixtureLine = /(?:Observation|Queue timeout worker) fixture failed at line (\d+)/.exec(error.stderr ?? '')?.[1];
     throw new Error(`Safe producer integration failed at ${error.observationStage ?? stage}${observed}${expected}${fixtureLine ? `; fixture-line=${fixtureLine}` : ''}.`);
   } finally {
     try { if (started) run('docker', ['stop', name]); }
@@ -103,4 +127,4 @@ if (mode === 'unit') {
       rmSync(storage, { recursive: true });
     }
   }
-} else throw new Error('Usage: node scripts/verify-observability.mjs unit|quality|integration');
+} else throw new Error('Usage: node scripts/verify-observability.mjs unit|quality|integration|timeouts|timeout-worker');
