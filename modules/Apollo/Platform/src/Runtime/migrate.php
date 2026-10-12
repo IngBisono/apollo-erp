@@ -117,6 +117,7 @@ try {
         $tables = ['users', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs',
             'apollo_identity_memberships', 'apollo_identity_security_events', 'apollo_identity_membership_changes',
             'apollo_identity_mfa_recovery_states', 'apollo_identity_mfa_recovery_grants',
+            'apollo_identity_mfa_recovery_challenges',
             'partners_partners', 'chatter_followers'];
         foreach ($tables as $table) {
             $connection->statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.'.$table.' TO '.$role);
