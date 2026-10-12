@@ -9,6 +9,7 @@ use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Domain\AccessDenied;
 use Apollo\Identity\Domain\MembershipConflict;
 use Apollo\Identity\Domain\MfaRecoveryAuthorization;
+use Apollo\Identity\Domain\MfaRecoveryChallenge;
 use Apollo\Identity\Domain\MfaRecoveryGrant;
 use Apollo\Identity\Domain\MfaRecoveryState;
 use DateTimeImmutable;
@@ -164,6 +165,52 @@ final class PostgresMfaRecoveryStore implements MfaRecoveryStore
 
         return $row === null ? null : ['actor_user_id' => (int) $row->actor_user_id,
             'fingerprint'                              => $row->fingerprint, 'user_id' => (int) $row->user_id, 'revision' => (int) $row->revision];
+    }
+
+    public function saveChallenge(MfaRecoveryChallenge $challenge): void
+    {
+        $this->requireLocked($challenge->targetUserId, $challenge->operatorId);
+        $state = $this->state($challenge->targetUserId);
+        $grant = $this->grant($challenge->targetUserId, $challenge->operatorId, $challenge->revision);
+        if (! $this->exclusiveUser($challenge->targetUserId, $challenge->operatorId, $challenge->issuedAt)) {
+            throw new AccessDenied;
+        }
+        if (! $state->pending || $state->revision !== $challenge->revision || $grant === null ||
+            $grant->consumedAt != $challenge->issuedAt || $challenge->completedAt !== null) {
+            throw new MembershipConflict;
+        }
+        $this->database->table('apollo_identity_mfa_recovery_challenges')->insert([
+            'id'               => $challenge->id, 'user_id' => $challenge->targetUserId, 'operator_id' => $challenge->operatorId,
+            'revision'         => $challenge->revision, 'session_hash' => $challenge->sessionHash, 'fingerprint' => $challenge->fingerprint,
+            'encrypted_secret' => $challenge->encryptedSecret, 'issued_at' => $challenge->issuedAt->format('Y-m-d H:i:s.uP'),
+            'expires_at'       => $challenge->expiresAt->format('Y-m-d H:i:s.uP'), 'completed_at' => null,
+        ]);
+    }
+
+    public function challenge(int $userId, string $operatorId, int $revision): ?MfaRecoveryChallenge
+    {
+        $this->requireLocked($userId, $operatorId);
+        $row = $this->database->table('apollo_identity_mfa_recovery_challenges')->where('user_id', $userId)
+            ->where('operator_id', $operatorId)->where('revision', $revision)->first();
+        if ($row === null || $row->encrypted_secret === null || $row->completed_at !== null) {
+            return null;
+        }
+        try {
+            return new MfaRecoveryChallenge($row->id, $userId, $operatorId, (int) $row->revision,
+                $row->session_hash, $row->fingerprint, $row->encrypted_secret,
+                new DateTimeImmutable($row->issued_at), new DateTimeImmutable($row->expires_at));
+        } catch (InvalidArgumentException) {
+            throw new AccessDenied;
+        }
+    }
+
+    public function pruneChallenges(string $operatorId, DateTimeImmutable $now): void
+    {
+        // Expiration never releases the pending fence or restores a spent grant.
+        $this->database->table('apollo_identity_mfa_recovery_challenges')->where('operator_id', $operatorId)
+            ->whereNotNull('encrypted_secret')->where(function ($query) use ($now): void {
+                $query->where('expires_at', '<=', $now->format('Y-m-d H:i:s.uP'))->orWhereNotNull('completed_at');
+            })->update(['encrypted_secret' => null]);
     }
 
     private function requireLocked(int $userId, ?string $operatorId = null): void

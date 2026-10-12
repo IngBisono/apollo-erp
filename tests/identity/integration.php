@@ -197,6 +197,9 @@ try {
     throw $error;
 }
 $before = DB::table('users')->count();
+$challengeMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_12_000001_create_mfa_recovery_challenges.php';
+$challengeMigration->down();
+check(! Schema::hasTable('apollo_identity_mfa_recovery_challenges') && DB::table('users')->count() === $before, 'Challenge rollback preserves canonical users');
 $recoveryMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_11_000001_create_mfa_recovery_persistence.php';
 $recoveryMigration->down();
 check(! Schema::hasTable('apollo_identity_mfa_recovery_states') && ! Schema::hasTable('apollo_identity_mfa_recovery_grants') && DB::table('users')->count() === $before, 'Recovery migration rollback preserves canonical users');
@@ -223,5 +226,7 @@ check(Schema::hasColumn('apollo_identity_membership_changes', 'command_type'), '
 check(Schema::hasColumn('apollo_identity_memberships', 'revision'), 'Administration migration can be reapplied');
 $recoveryMigration->up();
 check(Schema::hasTable('apollo_identity_mfa_recovery_states') && Schema::hasTable('apollo_identity_mfa_recovery_grants'), 'Recovery migration can be reapplied');
+$challengeMigration->up();
+check(Schema::hasTable('apollo_identity_mfa_recovery_challenges'), 'Challenge migration can be reapplied after its grant dependency');
 
 echo "Apollo identity PostgreSQL and HTTP permissions verified\n";

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Identity\Application;
 
 use Apollo\Identity\Domain\MfaRecoveryAuthorization;
+use Apollo\Identity\Domain\MfaRecoveryChallenge;
 use Apollo\Identity\Domain\MfaRecoveryGrant;
 use Apollo\Identity\Domain\MfaRecoveryState;
 use DateTimeImmutable;
@@ -29,6 +30,12 @@ interface MfaRecoveryStore
     public function grant(int $userId, string $operatorId, int $revision): ?MfaRecoveryGrant;
 
     public function consumeGrant(MfaRecoveryGrant $consumed): void;
+
+    public function saveChallenge(MfaRecoveryChallenge $challenge): void;
+
+    public function challenge(int $userId, string $operatorId, int $revision): ?MfaRecoveryChallenge;
+
+    public function pruneChallenges(string $operatorId, DateTimeImmutable $now): void;
 
     /** Metadata only: an identical replay must never reveal or recreate the token.
      * @return array{actor_user_id: int, fingerprint: string, user_id: int, revision: int}|null

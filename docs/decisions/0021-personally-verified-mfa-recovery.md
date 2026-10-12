@@ -3,7 +3,7 @@
 - Estado: Aceptado
 - Fecha: 2026-10-10 (America/Santo_Domingo)
 - Autorización: aprobación expresa del propietario en esta conversación.
-- Implementación: pendiente de completar. Dominio, persistencia y bloqueo de sesiones integrados; caso de autorización local bajo pruebas. Estos avances parciales no certifican la recuperación completa, APOLLO-020 ni M1.
+- Implementación: pendiente de completar. Dominio, persistencia, bloqueo de sesiones y autorización personal integrados; inicio con desafío persistente bajo pruebas. Estos avances parciales no certifican la recuperación completa, APOLLO-020 ni M1.
 
 ## Contexto
 

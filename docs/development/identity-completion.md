@@ -92,6 +92,34 @@ no sustituyen una autorización con login/TOTP y cookies reales. No hay endpoint
 pantalla, consumo/challenge personal, nueva inscripción ni rescate del propietario
 en este incremento. C20B y M1 siguen pendientes de esos flujos e integración completa.
 
+## Inicio persistente de recuperación MFA
+
+`MfaRecoveryChallengeStart` valida contraseña canónica más autorización personal
+vigente, bajo el mismo orden de locks. Captura el instante después de validar la
+contraseña y exige estado pendiente, revisión actual y cuenta exclusiva del
+operador. Consume la autorización y guarda el desafío en una sola transacción;
+un fallo de inserción conserva la autorización sin consumir. La revisión única
+impide crear un segundo desafío con la misma autorización, incluso entre procesos.
+
+El desafío dura cinco minutos y queda ligado a usuario, operador, revisión,
+fingerprint canónico y hash de sesión. Usa el generador TOTP de Filament y cifrado
+canónico; no guarda la autorización ni el secreto en claro. Iniciar este paso no
+activa MFA, no autentica ni modifica permisos. El hash de sesión debe producirlo
+el adapter confiable, nunca un campo enviado por el cliente.
+
+`pruneChallenges` retira solo el cifrado vencido o completado; conserva metadata,
+constancia, cuenta y bloqueo pendiente. Existe la operación de limpieza, pero su
+ejecución periódica todavía no está conectada. Abandonar o vencer el desafío no
+restaura el grant: requiere otra autorización personal.
+
+La suite `node scripts/verify-identity.mjs integration` usa PostgreSQL normal y
+cacheado, negativos, rollback real, migración reversible y dos procesos con
+espera de lock observada. `node tests/identity/mfa-recovery-challenge-runtime.mjs`
+comprueba el migrador y permisos efectivos del rol dedicado sin conceder DDL;
+es un probe sintético, no certificación de release. El contexto de sesión aquí
+es simulado. Falta integrar confirmación TOTP, HTTP/UI, autorización con MFA real,
+limpieza periódica y rescate del propietario. C20B y M1 siguen abiertos.
+
 ## Formularios administrativos
 
 `AdministrationWorkspace` combina el directorio autorizado con invitación de cuenta y alta/revisión/revocación de concesiones. La selección de cuenta existente proviene del directorio, sin copiar datos de contacto al contrato de concesión. Revocar una concesión no desactiva al usuario ni sus demás perfiles.
