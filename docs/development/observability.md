@@ -48,6 +48,25 @@ La alerta `page` indica que, entre al menos 20 muestras de los últimos 5 minuto
 
 ## Pruebas
 
+Los deadlines de cola también finalizan RED: Laravel emite `JobTimedOut` antes
+de terminar el daemon, incluso si quedan intentos y no emite `JobFailed`.
+Apollo registra una única muestra fallida y un cierre seguro `queue.attempt`
+con la traza existente. Si `JobFailed` ya finalizó un timeout terminal, no se
+duplica la muestra ni el cierre. No se registran nombres de trabajos, payloads,
+mensajes ni límites recibidos como etiquetas.
+
+`node scripts/verify-observability.mjs timeouts` prueba los listeners reales
+con eventos del dispatcher y trabajos canónicos: timeout reintentable, evento
+duplicado, timeout terminal y siguiente éxito. Es portable, pero no demuestra
+una señal real. `node scripts/verify-observability.mjs timeout-worker` exige
+PCNTL, PostgreSQL y un daemon real, sin `--once`: prueba un plazo de un segundo,
+payload cifrado conservado, reintento exitoso y timeout terminal sin doble
+conteo. Solo envejece la reserva de cola de su fixture sintético para no esperar
+`retry_after`. Luego procesa un trabajo distinto sin heredar su contexto.
+Windows sin PCNTL rechaza este modo; no omite silenciosamente la prueba.
+El workflow Linux incluye ambos modos. La ejecución futura de CI no se presume
+aprobada por la existencia del test ni por el éxito del modo portable.
+
 `node --test tests/observability/*.test.mjs` verifica esquemas, cardinalidad, histogramas, exclusión de datos arbitrarios y envejecimiento. `node scripts/verify-observability.mjs` crea exclusivamente PostgreSQL y almacenamiento temporales propios: valida firma, tampering y otra clave; incidente/recuperación y retención; provoca error SQL real desde API; sigue un trabajo cifrado en worker y retry por la misma traza; comprueba RED, health privado y ausencia del dato sintético en salidas. El token de éxito se imprime solo tras todas esas verificaciones. Los modos `unit`, `quality`, `integration` existentes siguen admitidos. La aceptación de M1 exige además integración independiente con lifecycle dedicado y aislamiento OS; las pruebas sintéticas no certifican producción.
 
 La prueba de incidente utiliza solicitudes HTTP reales que fallan en la base desechable. Luego repara esa dependencia sintética y realiza solicitudes exitosas a la misma ruta hasta demostrar la recuperación, sin inyectar métricas ni vaciar la ventana. `edge-cases.php` prueba además el catch que preserva la excepción original, su registro contractual, correlación, RED y rechazo de fechas corruptas sin modificar datos válidos.
