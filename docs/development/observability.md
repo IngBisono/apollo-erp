@@ -65,6 +65,12 @@ siendo un fallo. El supervisor cancela la observación antes de retirar HTTP/wor
 y mantiene visible un teardown fallido. Caídas reales de HTTP/worker son parte
 de esa supervisión, no una conclusión obtenida de `SELECT 1`.
 
+Si el retiro falla después de una caída o de un fallo de arranque del observador,
+el supervisor devuelve `deployment_stop_failed`, igual que al recibir una señal.
+Solo un retiro acreditado conserva `child_exited`, `observation_exited` u
+`observation_start_failed`. Un cierre no acreditado exige reconciliar los recursos
+propios antes de reiniciar; el error finito no significa que dejaron de existir.
+
 ## Runbook apollo-red
 
 La alerta `page` indica que, entre al menos 20 muestras de los últimos 5 minutos, 5% o más fallaron o superaron 1 s. Son guardrails iniciales ajustables tras medir tráfico, **no** un SLO productivo demostrado. Una reducción de tráfico o el silencio no cierran un incidente: recuperación requiere una ventana con al menos 20 muestras por debajo de esos límites. Cada cambio produce exactamente `incident` o `recovered`, máximo 32 transiciones retenidas. El receptor inicial es el registro privado local, sin email/servicio externo.

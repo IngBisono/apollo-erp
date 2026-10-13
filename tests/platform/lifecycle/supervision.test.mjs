@@ -89,6 +89,27 @@ for (const terminal of ['observationExit', 'observationFailure']) {
     assert.equal(f.signals.listenerCount('SIGINT') + f.signals.listenerCount('SIGTERM'), 0);
   });
 }
+for (const terminal of ['httpExit', 'workerExit', 'observationExit', 'observationFailure']) {
+  for (const failure of ['stopFails', 'observationStopFails']) {
+    test(`unexpected ${terminal} with ${failure} preserves unverified retirement`, async () => {
+      const f = fixture({ [failure]: true });
+      const waiting = superviseDeployment(f.deployment, f.signals, f.options);
+      f[terminal](new Error('SYNTHETIC-PRIVATE-CRASH'));
+      await assert.rejects(waiting, error => {
+        assert.equal(error.code, 'deployment_stop_failed'); assert.equal(error.stack, undefined);
+        assert.doesNotMatch(error.message, /SYNTHETIC/); return true;
+      });
+      assert.equal(f.stops(), 1); assert.equal(f.observationStops(), 1);
+      assert.equal(f.signals.listenerCount('SIGINT') + f.signals.listenerCount('SIGTERM'), 0);
+    });
+  }
+}
+test('observer startup failure with failed deployment retirement preserves cleanup failure', async () => {
+  const f = fixture({ observationStartFails: true, stopFails: true });
+  await assert.rejects(superviseDeployment(f.deployment, f.signals, f.options), { code: 'deployment_stop_failed' });
+  assert.equal(f.stops(), 1); assert.equal(f.observationStops(), 0);
+  assert.equal(f.signals.listenerCount('SIGINT') + f.signals.listenerCount('SIGTERM'), 0);
+});
 test('startup handoff retains the owned observer and closes it on a steady-state signal', async () => {
   const f = fixture();
   const waiting = runSupervisedDeployment(async () => f.deployment, f.signals, f.options);

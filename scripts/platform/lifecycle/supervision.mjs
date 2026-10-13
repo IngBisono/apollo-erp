@@ -48,7 +48,7 @@ export async function superviseDeployment(deployment, signals = process, { start
     try {
       observer = startObserver(join(deployment.server.descriptor.runtime_root, 'deployment.json'));
     } catch {
-      await retire();
+      if (!await retire()) lifecycleFailure('deployment_stop_failed');
       lifecycleFailure('observation_start_failed');
     }
     const terminal = await Promise.race([
@@ -62,7 +62,7 @@ export async function superviseDeployment(deployment, signals = process, { start
     }
     // Even code zero is unexpected unless our own signal handler began teardown.
     // Stop the sibling too, rather than leaving a degraded partial deployment.
-    await retire();
+    if (!await retire()) lifecycleFailure('deployment_stop_failed');
     lifecycleFailure(terminal === 'observation' ? 'observation_exited' : 'child_exited');
   } finally {
     signals.removeListener('SIGINT', close); signals.removeListener('SIGTERM', close);
