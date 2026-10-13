@@ -121,7 +121,9 @@ if (mode === 'dedicated') {
     const observed = typeof error.actual === 'number' ? `; observed=${error.actual}` : '';
     const expected = typeof error.expected === 'number' ? `; expected=${error.expected}` : '';
     const fixtureLine = /(?:Observation|Queue timeout worker) fixture failed at line (\d+)/.exec(error.stderr ?? '')?.[1];
-    throw new Error(`Safe producer integration failed at ${error.observationStage ?? stage}${observed}${expected}${fixtureLine ? `; fixture-line=${fixtureLine}` : ''}.`);
+    const recovery = error.code === 'recovery_unproven' && ['sent', 'requests', 'errors', 'slow'].every(key => Number.isSafeInteger(error[key]) && error[key] >= 0)
+      ? `; sent=${error.sent}; requests=${error.requests}; errors=${error.errors}; slow=${error.slow}` : '';
+    throw new Error(`Safe producer integration failed at ${error.observationStage ?? stage}${observed}${expected}${recovery}${fixtureLine ? `; fixture-line=${fixtureLine}` : ''}.`);
   } finally {
     try { if (started) run('docker', ['stop', name]); }
     finally {
