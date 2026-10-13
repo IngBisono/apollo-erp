@@ -141,3 +141,35 @@ test('failed owned cleanup rejects read and observer stop finitely, never claims
   assert.equal(pendingChild.exitCode, null);
   assert.equal(pendingChild.stdout.listenerCount('data') + pendingChild.stderr.listenerCount('data'), 0);
 });
+
+test('an exited process with streams still open cannot leave observation waiting forever', async () => {
+  let kills = 0;
+  const child = Object.assign(new EventEmitter(), { pid: 1, exitCode: 0, signalCode: null,
+    stdout: new PassThrough(), stderr: new PassThrough(), kill: () => { kills++; },
+  });
+  const reading = readObservationProcess(child, { timeoutMs: 10 });
+  try {
+    await assert.rejects(Promise.race([reading, delay(1800).then(() => {
+      throw new Error('Close deadline did not settle');
+    })]), { code: 'observation_stop_failed' });
+    assert.equal(kills, 0, 'Never signal a process already known to have exited');
+    assert.equal(child.stdout.destroyed, true); assert.equal(child.stderr.destroyed, true);
+    assert.equal(child.stdout.listenerCount('data') + child.stderr.listenerCount('data'), 0);
+  } finally {
+    child.emit('close', 0, null); await reading.catch(() => {});
+    child.stdout.destroy(); child.stderr.destroy();
+  }
+});
+
+test('observer cancellation does not hide missing close after its console exited', async () => {
+  const child = Object.assign(new EventEmitter(), { pid: 1, exitCode: 0, signalCode: null,
+    stdout: new PassThrough(), stderr: new PassThrough(), kill: () => assert.fail('Exited PID must not be signalled'),
+  });
+  const observer = startDeploymentObserver('owned-descriptor', {
+    runCycle: (_descriptor, { signal }) => readObservationProcess(child, { signal }),
+    onReport: () => assert.fail('Cancellation must not publish'),
+  });
+  const stopped = assert.rejects(observer.stopped, { code: 'observation_stop_failed' });
+  try { await assert.rejects(observer.stop(), { code: 'observation_stop_failed' }); await stopped; }
+  finally { child.emit('close', 0, null); child.stdout.destroy(); child.stderr.destroy(); }
+});

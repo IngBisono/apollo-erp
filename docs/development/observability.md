@@ -58,7 +58,10 @@ externo; su captura requiere retención del administrador del proceso.
 El handle exportado tiene `stop()` y `stopped`: cancelar retira el timer,
 termina su consola propia y espera el cierre de streams. Si ese cierre falla,
 ambos rechazan `observation_stop_failed`; no continúa ciclos ni afirma que el
-proceso murió. El supervisor cancela la observación antes de retirar HTTP/worker
+proceso murió. Si ya salió pero sus pipes no cerraron, se espera como máximo un
+segundo adicional y se retiran únicamente los streams propios, sin señalizar un
+PID salido ni procesos descendientes desconocidos; el cierre no acreditado sigue
+siendo un fallo. El supervisor cancela la observación antes de retirar HTTP/worker
 y mantiene visible un teardown fallido. Caídas reales de HTTP/worker son parte
 de esa supervisión, no una conclusión obtenida de `SELECT 1`.
 
@@ -112,3 +115,10 @@ inaccesibles por HTTP y ausencia de credenciales, email y token conocidos en los
 registros retenidos. Sus cuentas, roles, contenedor, puertos y archivos son
 exclusivamente temporales. Estas pruebas no sustituyen el aislamiento entre
 usuarios OS/ACL y despliegues de APOLLO-021 ni certifican producción o todo M1.
+
+El cleanup del simulacro intenta restauraciones y retiro por separado. Antes de
+cerrar PostgreSQL o eliminar runtime exige cierre del observador y de los dos
+hijos propios. Si no puede acreditarlo, conserva los recursos sintéticos para
+reconciliación y falla con un error finito; no declara limpieza por ausencia de
+un handle ni omite un fallo del supervisor. Los negativos de
+`dedicated-cleanup.test.mjs` verifican esa secuencia sin afectar recursos reales.

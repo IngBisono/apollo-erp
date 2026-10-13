@@ -20,9 +20,29 @@ const degraded = () => Object.freeze({ event: 'observation.health', status: 'deg
 export async function readObservationProcess(child, { signal, timeoutMs = 15000 } = {}) {
   const owned = ownChild(child);
   let output = ''; let errors = ''; let size = 0; let rejected = false;
+  let stopping; let closeFailed = false;
   let cleanupFailed;
   const cleanupFailure = new Promise(resolve => { cleanupFailed = resolve; });
-  const stop = () => { rejected = true; void owned.stop().catch(() => cleanupFailed(null)); };
+  const stop = () => {
+    rejected = true;
+    stopping ??= (async () => {
+      try {
+        await owned.stop();
+        // exitCode does not prove inherited pipes closed. Bound that separate
+        // observation too, without signalling an exited PID or unknown child.
+        let closeTimer;
+        const closed = await Promise.race([owned.exited.then(() => true),
+          new Promise(resolve => { closeTimer = setTimeout(() => resolve(false), 1000); })]);
+        clearTimeout(closeTimer);
+        if (closed) return;
+      } catch { /* Retirement is not credited below. */ }
+      closeFailed = true;
+      for (const stream of [child.stdout, child.stderr]) {
+        try { stream.destroy(); } catch { /* Only owned capture streams. */ }
+      }
+      cleanupFailed(null);
+    })();
+  };
   const capture = append => bytes => {
     size += bytes.length;
     if (size > 300000) { stop(); return; }
@@ -42,6 +62,8 @@ export async function readObservationProcess(child, { signal, timeoutMs = 15000 
   finally {
     clearTimeout(timer); signal?.removeEventListener('abort', stop);
     child.stdout.removeListener('data', stdout); child.stderr.removeListener('data', stderr);
+    await stopping;
+    if (closeFailed) throw unavailable('observation_stop_failed');
     try { await owned.stop(); } catch { throw unavailable('observation_stop_failed'); }
   }
 }

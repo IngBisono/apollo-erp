@@ -17,6 +17,7 @@ import { lifecycleFixture } from '../platform/lifecycle/fixture.mjs';
 import { runIdentityFixture } from '../platform/lifecycle/identity.mjs';
 import { recoveryLink } from '../identity/smtp-sink.mjs';
 import { controlledSmtp } from './smtp-control.mjs';
+import { cleanupDedicatedFixture } from './dedicated-cleanup.mjs';
 
 const tracePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 async function waitFor(check, message, timeoutMs = 45000) {
@@ -35,9 +36,9 @@ export async function checkDedicatedObservation() {
   verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root }));
   const parent = realpathSync(tmpdir());
   const owned = mkdtempSync(join(parent, 'apollo-observation-dedicated-'));
-  let fixture; let mail; let deployment; let supervised;
+  let fixture; let mail; let deployment; let supervised; let observer;
   const signals = new EventEmitter(); const reports = [];
-  let renamed = false; let disabled = false; let stage = 'owned-setup';
+  let renamed = false; let disabled = false; let startupCleanupFailed = false; let stage = 'owned-setup';
   const password = randomBytes(32).toString('hex');
   const recipient = 'observation-private@example.invalid';
   try {
@@ -66,7 +67,7 @@ export async function checkDedicatedObservation() {
     // The REAL supervisor owns the REAL observer; only its private report sink
     // is captured by this fixture. No clock override or injected observation.
     supervised = superviseDeployment(deployment, signals, { startObserver: descriptor =>
-      startDeploymentObserver(descriptor, { onReport: report => {
+      observer = startDeploymentObserver(descriptor, { onReport: report => {
         assert.ok(reports.length < 64); reports.push({ report, observedAt: Date.now() });
       } }),
     });
@@ -167,24 +168,36 @@ export async function checkDedicatedObservation() {
     for (const value of forbidden) assert.ok(!JSON.stringify(reports).includes(value));
     retained();
     stage = 'owned-teardown';
-    signals.emit('SIGTERM'); await supervised; supervised = undefined; deployment = undefined;
+    signals.emit('SIGTERM'); await supervised;
     verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root }));
-    console.log('Apollo dedicated observation lifecycle verified');
-  } catch {
+  } catch (error) {
+    // A failed partial launch may never return its handles. The launcher reports
+    // unverified retirement explicitly; absence of a handle is not proof of it.
+    startupCleanupFailed = !deployment && ['deployment_stop_failed', 'child_stop_failed'].includes(error?.code);
     throw new Error(`Dedicated observation verification failed at ${stage}.`);
   } finally {
-    try {
-      if (renamed) fixture.sql('ALTER TABLE observation_users_before_failure RENAME TO users;');
-      if (disabled) fixture.sql('ALTER ROLE lifecycle_runtime LOGIN;');
-      if (supervised) { signals.emit('SIGTERM'); await supervised.catch(() => {}); }
-      await deployment?.stop();
-    } finally {
-      try { await mail?.close(); } finally {
-        try { fixture?.close(); } finally {
-          assert.equal(dirname(realpathSync(owned)), parent); assert.equal(realpathSync(owned), owned);
-          rmSync(owned, { recursive: true });
-        }
-      }
-    }
+    await cleanupDedicatedFixture({
+      restore: [() => { if (renamed) fixture.sql('ALTER TABLE observation_users_before_failure RENAME TO users;'); },
+        () => { if (disabled) fixture.sql('ALTER ROLE lifecycle_runtime LOGIN;'); }],
+      stopSupervisor: async () => { if (supervised) { signals.emit('SIGTERM'); await supervised; } },
+      stopObserver: async () => { await observer?.stop(); },
+      stopDeployment: async () => { await deployment?.stop(); },
+      confirmClosed: async () => {
+        assert.equal(startupCleanupFailed, false);
+        if (!deployment) return;
+        let timer;
+        try {
+          await Promise.race([Promise.all([deployment.server.exited, deployment.worker.exited]),
+            new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Owned close unavailable')), 3000); })]);
+        } finally { clearTimeout(timer); }
+      },
+      closeMail: async () => { await mail?.close(); },
+      closeDatabase: () => { fixture?.close(); },
+      removeRuntime: () => {
+        assert.equal(dirname(realpathSync(owned)), parent); assert.equal(realpathSync(owned), owned);
+        rmSync(owned, { recursive: true });
+      },
+    });
   }
+  console.log('Apollo dedicated observation lifecycle verified');
 }
