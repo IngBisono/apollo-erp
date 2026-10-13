@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Apollo\Identity\Application;
 
 use Apollo\Identity\Domain\AccessDenied;
+use Apollo\Identity\Domain\Capability;
 use Apollo\Identity\Domain\MembershipConflict;
 use Apollo\Identity\Domain\MfaRecoveryAuthorization;
 use Apollo\Identity\Domain\MfaRecoveryGrant;
+use Apollo\Identity\Domain\WorkProfile;
 use DateTimeImmutable;
 use DateTimeZone;
 use SensitiveParameter;
@@ -16,6 +18,24 @@ final readonly class MfaRecoveryAdministration
 {
     public function __construct(private IdentityAccess $access, private MfaRecoveryStore $store,
         private MfaRecoveryCredentials $credentials) {}
+
+    /** @return array{user_id:int,revision:int,pending:bool} */
+    public function status(int $actorUserId, string $operatorId, string $actorMembershipId, int $targetUserId): array
+    {
+        return $this->store->atomic($operatorId, [$actorUserId, $targetUserId], function () use ($actorUserId, $operatorId, $actorMembershipId, $targetUserId): array {
+            $now = new DateTimeImmutable;
+            $this->credentials->requireVerifiedApprover($actorUserId, $operatorId);
+            $actor = $this->access->select($actorUserId, $operatorId, $actorMembershipId, $now);
+            if ($actor->profile !== WorkProfile::Administrator || $actor->branchId !== null ||
+                ! in_array(Capability::MembersManage, $actor->capabilities(), true) ||
+                ! $this->store->exclusiveUser($targetUserId, $operatorId, $now)) {
+                throw new AccessDenied;
+            }
+            $state = $this->store->state($targetUserId);
+
+            return ['user_id' => $state->userId, 'revision' => $state->revision, 'pending' => $state->pending];
+        });
+    }
 
     /** The caller must disclose the token once, personally; never log this result.
      * @return array{user_id:int,revision:int,expires_at:string,authorization_token:?string,replayed:bool}

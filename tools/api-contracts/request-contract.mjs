@@ -50,10 +50,11 @@ export function createRequestContract(document, compile) {
       }
       if (parameter.in === 'query') {
         assert.ok(url.searchParams.getAll(parameter.name).length === 1, `Request contract mismatch: ${id} location=query duplicate`);
-        if (parameter.schema.type === 'integer') {
-          assert.ok(/^[1-9][0-9]*$/.test(value), `Request contract mismatch: ${id} location=query canonical integer`);
-          value = Number(value);
-        }
+      }
+      if (['query', 'path'].includes(parameter.in) && parameter.schema.type === 'integer') {
+        assert.ok(/^[1-9][0-9]*$/.test(value), `Request contract mismatch: ${id} location=${parameter.in} canonical integer`);
+        value = Number(value);
+        assert.ok(Number.isSafeInteger(value), `Request contract mismatch: ${id} location=${parameter.in} safe integer`);
       }
       validate(parameter.validate, value, id, parameter.in);
     }

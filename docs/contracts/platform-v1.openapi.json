@@ -177,6 +177,27 @@
         }
       }
     },
+    "/api/apollo/v1/identity/users/{user}/mfa-recovery": {
+      "get": {
+        "operationId": "getMfaRecoveryState", "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "name": "user", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1, "maximum": 2147483647 }, "description": "Canonical positive decimal user ID; no leading zeros." }],
+        "description": "MFA-verified operator-wide General Administrator only. Safe read, no query filters. Returns only current recovery revision and pending flag, never factors, grants or evidence. Any foreign membership, including inactive/historical, or unknown target has the same 403. Use revision as expected_revision for a new authorization.",
+        "responses": {
+          "200": { "description": "Minimal private recovery metadata", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MfaRecoveryStateResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/identity/mfa-recovery/authorizations": {
+      "post": {
+        "operationId": "authorizeMfaRecovery", "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "$ref": "#/components/parameters/Csrf" }],
+        "description": "After personal identity verification outside Apollo, an MFA-verified operator-wide General Administrator records reason/evidence reference. Never self, branch-only or shared/foreign identity. Atomically revokes sessions/factors and blocks password-only access without changing permissions. Authorization token expires in 600 seconds, disclosed only on first response, delivered personally, not by email. Exact actor/operation_id/payload replay returns immutable metadata with token=null and replayed=true; changed intent/stale revision conflicts. Keep operation_id after unknown outcome; if first token was lost issue a NEW personal authorization using refreshed revision, never expect replay to recover it. This endpoint authorizes recovery, not completed enrollment.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MfaRecoveryAuthorizationInput" } } } },
+        "responses": {
+          "200": { "description": "Committed personal authorization or secret-free replay", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MfaRecoveryAuthorizationResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/apollo/v1/identity/security-events": {
       "get": {
         "operationId": "listSecurityEvents", "parameters": [{ "$ref": "#/components/parameters/Membership" }, { "$ref": "#/components/parameters/Page" }],
@@ -204,6 +225,9 @@
       }
     },
     "schemas": {
+      "MfaRecoveryStateResponse": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["user_id", "revision", "pending"], "properties": { "user_id": { "type": "integer", "minimum": 1, "maximum": 2147483647 }, "revision": { "type": "integer", "minimum": 0, "maximum": 2147483647 }, "pending": { "type": "boolean" } } } } },
+      "MfaRecoveryAuthorizationInput": { "type": "object", "additionalProperties": false, "required": ["operation_id", "user_id", "expected_revision", "reason", "evidence_reference"], "properties": { "operation_id": { "$ref": "#/components/schemas/Uuid" }, "user_id": { "type": "integer", "minimum": 1, "maximum": 2147483647 }, "expected_revision": { "type": "integer", "minimum": 0, "maximum": 2147483646 }, "reason": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "Nonblank; domain limit also 2000 UTF-8 bytes. Record verification, never secrets or identity-document contents." }, "evidence_reference": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\x00-\\x1f\\x7f]+$", "description": "Reference only, also at most 200 UTF-8 bytes. No document uploads or credentials." } } },
+      "MfaRecoveryAuthorizationResponse": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["user_id", "revision", "expires_at", "authorization_token", "replayed"], "properties": { "user_id": { "type": "integer", "minimum": 1 }, "revision": { "type": "integer", "minimum": 1, "maximum": 2147483646 }, "expires_at": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$" }, "authorization_token": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$", "readOnly": true }, "replayed": { "type": "boolean" } } } } },
       "Uuid": { "type": "string", "pattern": "^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$" },
       "ScopeId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$" },
       "Email": { "type": "string", "format": "email", "maxLength": 254 },

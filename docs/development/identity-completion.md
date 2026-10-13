@@ -94,6 +94,11 @@ en este incremento. C20B y M1 siguen pendientes de esos flujos e integración co
 
 ## Inicio persistente de recuperación MFA
 
+El incremento HTTP posterior publica la consulta mínima y autorización personal
+administrativa descritas en [mfa-recovery.md](mfa-recovery.md). Usa la sesión real
+del aprobador con MFA, contratos v1 y el mismo caso transaccional. La inscripción
+HTTP/UI y el rescate local siguen pendientes: la autorización no los sustituye.
+
 `MfaRecoveryChallengeStart` valida contraseña canónica más autorización personal
 vigente, bajo el mismo orden de locks. Captura el instante después de validar la
 contraseña y exige estado pendiente, revisión actual y cuenta exclusiva del

@@ -73,6 +73,17 @@ test('accepted path parameters and method must match the declared operation', as
   await assert.rejects(oracle.observe(request.url, 'GET', page(), request), safeFailure);
 });
 
+test('accepted numeric user paths validate canonical text against the integer schema', async () => {
+  const oracle = contract();
+  const response = () => Response.json({ data: { user_id: 1, revision: 0, pending: false } });
+  const request = new Request(`${base}/identity/users/1/mfa-recovery`, { headers });
+  await oracle.observe(request.url, 'GET', response(), request);
+  for (const user of ['01', '0', '1.5', '1e2', '2147483648', '9007199254740993']) {
+    const bad = new Request(`${base}/identity/users/${user}/mfa-recovery`, { headers });
+    await assert.rejects(oracle.observe(bad.url, 'GET', response(), bad), safeFailure);
+  }
+});
+
 test('operations without a declared body reject nonempty input and preserve empty requests', async () => {
   const oracle = contract();
   const url = `${base}/session/logout`;

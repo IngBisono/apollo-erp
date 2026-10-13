@@ -12,7 +12,8 @@ import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui', 'fencing'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui', 'fencing', 'mfa-administration'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+const mfaAdministrationOnly = process.argv[3] === 'mfa-administration';
 const fencingOnly = process.argv[3] === 'fencing';
 const passwordOnly = process.argv[3] === 'password';
 const administrationOnly = process.argv[3] === 'administration';
@@ -137,13 +138,13 @@ try {
   await waitForPostgres(run, name, 'apollo_session_test');
   run(php, [resolve(root, 'apps/apollo/artisan'), 'migrate', '--force', '--no-interaction'], { env });
   const fixture = (action, userId, input = {}) => {
-    if (action === 'audit-fail') { expectedAuditFailure = true; observedAuditFailure = false; }
+    if (['audit-fail', 'mfa-admin-reject-grant'].includes(action)) { expectedAuditFailure = true; observedAuditFailure = false; }
     const result = run(php, [resolve(root, 'tests/identity/session-fixture.php'), action,
       ...(userId === undefined ? [] : [String(userId)])], { env, input: JSON.stringify(input) });
     if (['code', 'enrollment-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
     else if (action === 'password-literal') assert.match(result, /^\$2y\$04\$.{53}$/);
-    else if (!['seed', 'password-state'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
-    if (action === 'audit-restore') { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
+    else if (!['seed', 'password-state', 'mfa-admin-state'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
+    if (['audit-restore', 'mfa-admin-restore-grant'].includes(action)) { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
     return result;
   };
   assert.throws(() => fixture('oracle-fail'), 'Failed PHP assertions must not certify an empty result');
@@ -178,7 +179,7 @@ try {
         expectedRecoveryUnavailable = false;
       }
       Object.assign(env, overrides); await stop(); await start(base);
-    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly, fencingOnly);
+    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly, fencingOnly, mfaAdministrationOnly);
     if (responseContract) contractCoverage = responseContract.assertCoverage();
   } finally { globalThis.fetch = originalFetch; }
   if (contractCoverage) console.log(`Validated platform operations=${contractCoverage.operations}, responses=${contractCoverage.observations}`);
