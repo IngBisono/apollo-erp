@@ -70,9 +70,13 @@ node scripts/platform/lifecycle/cli.mjs rollback <descriptor-absoluto> <checkpoi
 
 El comando deploy registra cancelación antes del arranque y la propaga a ambos
 launchers; si se cancela antes de ready, retira los hijos propios y no crea el
-checkpoint. Después supervisa HTTP y worker en primer plano; SIGINT/SIGTERM detiene
-ambos hijos propios. Cualquier salida espontánea, incluso con código cero, falla
-el despliegue, detiene al hermano y devuelve exit 1 al caller. El worker usa un
+checkpoint. Después supervisa HTTP, worker y un observador privado en primer plano.
+El observador deriva `deployment.json` del runtime validado, evalúa salud al iniciar
+y después de cada pausa de 30 segundos; no solapa consultas. SIGINT/SIGTERM cancela
+primero la consulta propia y después detiene ambos hijos. Un fallo de cierre no
+se convierte en éxito. Cualquier salida espontánea de HTTP, worker u observador,
+incluso con código cero, falla el despliegue, retira los demás y devuelve exit 1.
+El worker usa un
 entrypoint privado sin argumentos: queue:work database con sleep 1, tries 1,
 timeout 30 y quiet; nunca acepta comandos, conexión o flags del descriptor.
 No hay reinicio silencioso que oculte una caída; el responsable debe revisar el
@@ -82,7 +86,7 @@ Incluso un fallo de bootstrap anterior a los middleware se convierte en un cuerp
 finito por el entrypoint; un fallo al terminar no añade otro cuerpo a una respuesta
 ya enviada.
 
-La consulta privada de salud está disponible sin una ruta HTTP pública:
+La consulta privada de salud también está disponible manualmente, sin una ruta HTTP pública:
 
 ```text
 node scripts/platform/deployment-artisan.mjs <descriptor-absoluto> "apollo:observe"
@@ -94,6 +98,9 @@ contadores/histogramas acotados y runbook conocido, y devuelve un objeto inmutab
 El wrapper imprime solo ese contrato validado, nunca stdout crudo del framework.
 La consulta degradada conserva su reporte finito y devuelve exit 1; la saludable,
 exit 0. Los comandos about/cache mantienen su contrato previo silencioso.
+El supervisor publica solo estado, correlación técnica y transición de alerta;
+no imprime el reporte crudo ni secretos. Si una consulta falla publica degradación
+finita; la cancelación normal no publica otra alerta ni deja un ciclo posterior.
 
 ## Rollback
 
