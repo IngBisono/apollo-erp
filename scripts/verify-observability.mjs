@@ -8,6 +8,7 @@ import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 import { checkSafeProducers } from '../tests/observability/http.mjs';
 import { checkQueueTimeoutWorker } from '../tests/observability/timeout-worker.mjs';
+import { checkDedicatedObservation } from '../tests/observability/dedicated.mjs';
 
 const mode = process.argv[2] ?? 'integration';
 const testRoot = resolve(root, 'tests/observability');
@@ -26,7 +27,9 @@ function files(directory) {
     return entry.isDirectory() ? files(path) : [path];
   });
 }
-if (mode === 'unit') {
+if (mode === 'dedicated') {
+  await checkDedicatedObservation();
+} else if (mode === 'unit') {
   const output = run(php, [resolve(testRoot, 'composition.php')], { env });
   assert.match(output, /Apollo safe producer composition verified/);
   console.log(output);
@@ -127,4 +130,4 @@ if (mode === 'unit') {
       rmSync(storage, { recursive: true });
     }
   }
-} else throw new Error('Usage: node scripts/verify-observability.mjs unit|quality|integration|timeouts|timeout-worker');
+} else throw new Error('Usage: node scripts/verify-observability.mjs unit|quality|integration|timeouts|timeout-worker|dedicated');

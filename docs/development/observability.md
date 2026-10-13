@@ -37,6 +37,31 @@ La actualización de métricas usa un lock exclusivo y reemplazo atómico de arc
 
 `apollo:observe` es una consola **privada** para el operador del despliegue: comprueba conectividad con `SELECT 1` y legibilidad del store. Devuelve exclusivamente `healthy`/`degraded`, métricas acotadas y traza técnica. No hay endpoint HTTP de health ni exposición pública de base, credenciales o detalles. `--evaluate` registra transición local de alerta; el launcher debe admitir explícitamente este comando, no comandos arbitrarios. La evaluación periódica la realiza el supervisor local del despliegue, no cada usuario.
 
+## Supervisión dedicada
+
+El supervisor lifecycle inicia `startDeploymentObserver(absoluteDescriptorFile)`
+al poseer HTTP y worker. Ejecuta inmediatamente y luego cada treinta segundos
+tras finalizar el ciclo anterior: nunca hay dos evaluaciones simultáneas. El
+comando es exclusivamente `deployment-console.php apollo:observe --evaluate`,
+con entorno privado preparado por el descriptor y comprobación del release
+limpio; no recibe comandos de API ni reutiliza variables APP/DB del host.
+
+La consola es asíncrona, sin shell, con timeout de quince segundos y captura
+máxima de 300000 bytes. Solo se acepta el reporte contractual y un exit coherente;
+STDERR, contenido adicional o errores producen un estado finito `degraded`,
+nunca su texto crudo. El callback privado recibe únicamente `event`, `status`,
+`trace_id`, `entry_point` y `transition` validados (sin métricas ni datos de
+negocio). Si el reporte no pudo obtenerse, el estado degradado no inventa una
+traza. El receptor inicial es STDERR privado del supervisor, no un servicio
+externo; su captura requiere retención del administrador del proceso.
+
+El handle exportado tiene `stop()` y `stopped`: cancelar retira el timer,
+termina su consola propia y espera el cierre de streams. Si ese cierre falla,
+ambos rechazan `observation_stop_failed`; no continúa ciclos ni afirma que el
+proceso murió. El supervisor cancela la observación antes de retirar HTTP/worker
+y mantiene visible un teardown fallido. Caídas reales de HTTP/worker son parte
+de esa supervisión, no una conclusión obtenida de `SELECT 1`.
+
 ## Runbook apollo-red
 
 La alerta `page` indica que, entre al menos 20 muestras de los últimos 5 minutos, 5% o más fallaron o superaron 1 s. Son guardrails iniciales ajustables tras medir tráfico, **no** un SLO productivo demostrado. Una reducción de tráfico o el silencio no cierran un incidente: recuperación requiere una ventana con al menos 20 muestras por debajo de esos límites. Cada cambio produce exactamente `incident` o `recovered`, máximo 32 transiciones retenidas. El receptor inicial es el registro privado local, sin email/servicio externo.
@@ -70,3 +95,20 @@ aprobada por la existencia del test ni por el éxito del modo portable.
 `node --test tests/observability/*.test.mjs` verifica esquemas, cardinalidad, histogramas, exclusión de datos arbitrarios y envejecimiento. `node scripts/verify-observability.mjs` crea exclusivamente PostgreSQL y almacenamiento temporales propios: valida firma, tampering y otra clave; incidente/recuperación y retención; provoca error SQL real desde API; sigue un trabajo cifrado en worker y retry por la misma traza; comprueba RED, health privado y ausencia del dato sintético en salidas. El token de éxito se imprime solo tras todas esas verificaciones. Los modos `unit`, `quality`, `integration` existentes siguen admitidos. La aceptación de M1 exige además integración independiente con lifecycle dedicado y aislamiento OS; las pruebas sintéticas no certifican producción.
 
 La prueba de incidente utiliza solicitudes HTTP reales que fallan en la base desechable. Luego repara esa dependencia sintética y realiza solicitudes exitosas a la misma ruta hasta demostrar la recuperación, sin inyectar métricas ni vaciar la ventana. `edge-cases.php` prueba además el catch que preserva la excepción original, su registro contractual, correlación, RED y rechazo de fechas corruptas sin modificar datos válidos.
+
+`node scripts/verify-observability.mjs dedicated` exige un release Git limpio y
+usa los launchers y el runtime privados reales, con el rol de base dedicado.
+Solicita recuperación de contraseña por la API publicada; SMTP loopback falla
+realmente, el worker consume el payload canónico cifrado y conserva la misma
+traza en dos reintentos y el fallo terminal. Una fixture privada reencola solo
+ese trabajo propio mediante `queue:retry` después de reparar SMTP; no ejecuta
+trabajos ni instala rutas diagnósticas en la API. El worker real entrega el correo.
+
+El simulacro provoca y repara un fallo SQL propio, observa `incident/recovered`
+desde el supervisor con su periodo real de treinta segundos y tráfico HTTP nuevo,
+sin evaluar alertas manualmente ni escribir métricas. Comprueba también health
+degradado/restaurado al retirar/restaurar LOGIN al rol sintético, archivos/health
+inaccesibles por HTTP y ausencia de credenciales, email y token conocidos en los
+registros retenidos. Sus cuentas, roles, contenedor, puertos y archivos son
+exclusivamente temporales. Estas pruebas no sustituyen el aislamiento entre
+usuarios OS/ACL y despliegues de APOLLO-021 ni certifican producción o todo M1.
