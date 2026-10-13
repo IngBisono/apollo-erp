@@ -1,7 +1,9 @@
 import { lifecycleFailure } from './release.mjs';
+import { join } from 'node:path';
+import { startDeploymentObserver } from '../../observability/deployment-observer.mjs';
 
 // Install cancellation before any asynchronous startup can own a child.
-export async function runSupervisedDeployment(start, signals = process) {
+export async function runSupervisedDeployment(start, signals = process, options = {}) {
   const cancellation = new AbortController();
   const cancel = () => cancellation.abort();
   signals.once('SIGINT', cancel); signals.once('SIGTERM', cancel);
@@ -12,7 +14,7 @@ export async function runSupervisedDeployment(start, signals = process) {
       return;
     }
     // The steady-state handlers are installed synchronously before handoff.
-    const supervised = superviseDeployment(deployment, signals);
+    const supervised = superviseDeployment(deployment, signals, options);
     signals.removeListener('SIGINT', cancel); signals.removeListener('SIGTERM', cancel);
     await supervised;
   } catch (error) {
@@ -23,26 +25,45 @@ export async function runSupervisedDeployment(start, signals = process) {
   }
 }
 
-export async function superviseDeployment(deployment, signals = process) {
+export async function superviseDeployment(deployment, signals = process, { startObserver = startDeploymentObserver } = {}) {
+  let observer;
+  let retirement;
   let closing;
   let signalComplete;
   const stoppedBySignal = new Promise(resolve => { signalComplete = resolve; });
+  const retire = () => retirement ??= Promise.resolve().then(async () => {
+    let failed = false;
+    // Observation owns subprocesses too; cancel it before retiring the runtime.
+    try { await observer?.stop(); } catch { failed = true; }
+    try { await deployment.stop(); } catch { failed = true; }
+    return !failed;
+  });
   const close = () => {
     if (closing) return;
-    closing = Promise.resolve().then(() => deployment.stop()).then(() => true, () => false);
+    closing = retire();
     void closing.then(signalComplete);
   };
   signals.once('SIGINT', close); signals.once('SIGTERM', close);
   try {
-    await Promise.race([deployment.server.exited, deployment.worker.exited, stoppedBySignal]);
+    try {
+      observer = startObserver(join(deployment.server.descriptor.runtime_root, 'deployment.json'));
+    } catch {
+      if (!await retire()) lifecycleFailure('deployment_stop_failed');
+      lifecycleFailure('observation_start_failed');
+    }
+    const terminal = await Promise.race([
+      deployment.server.exited.then(() => 'child'), deployment.worker.exited.then(() => 'child'),
+      stoppedBySignal.then(() => 'signal'),
+      observer.stopped.then(() => 'observation', () => 'observation'),
+    ]);
     if (closing) {
       if (!await closing) lifecycleFailure('deployment_stop_failed');
       return;
     }
     // Even code zero is unexpected unless our own signal handler began teardown.
     // Stop the sibling too, rather than leaving a degraded partial deployment.
-    try { await deployment.stop(); } catch { /* Preserve the original failure. */ }
-    lifecycleFailure('child_exited');
+    if (!await retire()) lifecycleFailure('deployment_stop_failed');
+    lifecycleFailure(terminal === 'observation' ? 'observation_exited' : 'child_exited');
   } finally {
     signals.removeListener('SIGINT', close); signals.removeListener('SIGTERM', close);
   }
