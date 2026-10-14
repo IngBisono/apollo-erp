@@ -4,8 +4,9 @@ import { checkPasswordRecovery } from './password-http.mjs';
 import { checkMembershipAdministration } from './administration-http.mjs';
 import { checkRecoveryFencing } from './mfa-recovery-fencing-http.mjs';
 import { checkMfaAdministration } from './mfa-administration-http.mjs';
+import { checkMfaRecoveryEnrollment } from './mfa-recovery-enrollment-http.mjs';
 
-export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false, fencingOnly = false, mfaAdministrationOnly = false) {
+export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false, fencingOnly = false, mfaAdministrationOnly = false, mfaRecoveryOnly = false) {
   function client(initialCookies = []) {
     const cookies = new Map(initialCookies);
     let csrf;
@@ -53,6 +54,10 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         return this.request('/session/login', 'POST', { email: user.email, password, ...extra }, status);
       },
     };
+  }
+  if (mfaRecoveryOnly) {
+    await checkMfaRecoveryEnrollment(client, users, password, fixture, restart, mail);
+    return;
   }
   if (mfaAdministrationOnly) {
     await checkMfaAdministration(client, users, password, fixture, restart, mail);
@@ -182,6 +187,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   await checkRecoveryFencing(client, users, password, fixture, restart, mail, base);
   fixture('clear-limits');
   await checkMfaAdministration(client, users, password, fixture, restart, mail);
+  fixture('clear-limits');
+  await checkMfaRecoveryEnrollment(client, users, password, fixture, restart, mail);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

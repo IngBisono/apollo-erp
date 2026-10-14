@@ -490,6 +490,8 @@ pre {
 <li><a href="#revokeOtherSessions"><span class="api-method">POST</span> /api/apollo/v1/session/revoke-others</a></li>
 <li><a href="#startMfaEnrolment"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/enroll</a></li>
 <li><a href="#confirmMfaEnrolment"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/confirm</a></li>
+<li><a href="#startMfaRecoveryEnrolment"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/recovery/start</a></li>
+<li><a href="#confirmMfaRecoveryEnrolment"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/recovery/confirm</a></li>
 <li><a href="#requestPasswordRecovery"><span class="api-method">POST</span> /api/apollo/v1/session/password/request</a></li>
 <li><a href="#resetPassword"><span class="api-method">POST</span> /api/apollo/v1/session/password/reset</a></li>
 <li><a href="#getIdentity"><span class="api-method">GET</span> /api/apollo/v1/identity</a></li>
@@ -689,6 +691,95 @@ pre {
 <h2 id="confirmMfaEnrolment" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/confirm</h2>
 <p><code>confirmMfaEnrolment</code> · Sesión anónima permitida</p>
 <p lang="en">Consumes this session&#39;s challenge/TOTP, atomically stores canonical encrypted MFA and audit and authenticates. Eight recovery codes returned once: never automatically retry after unknown outcome; check session and follow recovery procedure if codes were not received.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;additionalProperties&quot;: false,
+        &quot;required&quot;: [
+          &quot;code&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;code&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;pattern&quot;: &quot;^[0-9]{6}$&quot;,
+            &quot;writeOnly&quot;: true
+          }
+        }
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-EnrolmentConfirmation">EnrolmentConfirmation</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Authenticated session and one-time recovery codes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/EnrolmentConfirmation&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="startMfaRecoveryEnrolment">
+<h2 id="startMfaRecoveryEnrolment" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/recovery/start</h2>
+<p><code>startMfaRecoveryEnrolment</code> · Sesión anónima permitida</p>
+<p lang="en">Password alone cannot recover MFA. Requires the personally delivered one-use authorization for this account, operator and recovery revision, valid for 600 seconds. Atomically consumes authorization and creates a persistent encrypted challenge bound to the rotated server session for 300 seconds. Requires active exclusive operator identity, including no foreign historical memberships. No automatic retries: lost response requires renewed personal authorization. Does not authenticate; secret shown only in the first private response. Shared per-email/IP start budget ignores forwarded IPs.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-MfaRecoveryEnrolmentInput">MfaRecoveryEnrolmentInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MfaRecoveryEnrolmentInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-EnrolmentResponse">EnrolmentResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Private pending recovery challenge&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/EnrolmentResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="confirmMfaRecoveryEnrolment">
+<h2 id="confirmMfaRecoveryEnrolment" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/session/mfa/recovery/confirm</h2>
+<p><code>confirmMfaRecoveryEnrolment</code> · Sesión anónima permitida</p>
+<p lang="en">Only this server session&#39;s challenge can be confirmed. User/operator/challenge/revision are server-owned, never accepted as fields. Requires current exclusive active identity, unchanged canonical credentials, unexpired challenge and a new valid TOTP. Five invalid codes exhaust the persistent challenge budget. Atomically advances recovery epoch, installs canonical encrypted MFA and hashed one-use recovery codes, removes pending fence and records audit; then authenticates with the fingerprint captured at commit. Eight codes displayed once; never auto-retry after unknown result. Check session/login with new authenticator instead; codes are not replayable. Cancel/logout cannot restore a spent authorization or release pending recovery.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[]</code></pre></details>
 <details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a></p>
@@ -1674,6 +1765,29 @@ pre {
     },
     &quot;password&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/LoginPassword&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MfaRecoveryEnrolmentInput" tabindex="-1"><details><summary>MfaRecoveryEnrolmentInput</summary><p>Referencias: <a href="#schemas-Email">Email</a> · <a href="#schemas-LoginPassword">LoginPassword</a></p>
+<pre tabindex="0" aria-label="MfaRecoveryEnrolmentInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;email&quot;,
+    &quot;password&quot;,
+    &quot;authorization_token&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;email&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Email&quot;
+    },
+    &quot;password&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/LoginPassword&quot;
+    },
+    &quot;authorization_token&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;,
+      &quot;writeOnly&quot;: true
     }
   }
 }</code></pre></details></div>
