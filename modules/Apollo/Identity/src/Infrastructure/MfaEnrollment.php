@@ -24,7 +24,7 @@ final readonly class MfaEnrollment
     /** @return array{secret: string, expires_in: int} */
     public function start(Request $request, string $email, #[SensitiveParameter] string $password): array
     {
-        $request->session()->forget('apollo.enrollment');
+        $request->session()->forget(['apollo.enrollment', 'apollo.recovery']);
         $candidate = $this->authentication->enrollmentCandidate($email, $password);
         if ($candidate === null) {
             throw new EnrollmentRejected('invalid_credentials');

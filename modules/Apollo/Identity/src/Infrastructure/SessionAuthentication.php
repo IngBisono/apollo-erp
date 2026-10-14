@@ -102,7 +102,7 @@ final readonly class SessionAuthentication
     public function stamp(Request $request, bool $mfaVerified, string $fingerprint): void
     {
         // Completing any login abandons pre-authentication challenges for other accounts.
-        $request->session()->forget('apollo.enrollment');
+        $request->session()->forget(['apollo.enrollment', 'apollo.recovery']);
         $request->session()->put('apollo.authentication', [
             // A response after recovery must never re-seal older credentials with a newer epoch.
             'fingerprint' => $fingerprint,

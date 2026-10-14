@@ -1,8 +1,10 @@
 # Recuperación MFA con verificación personal
 
 Decisión aprobada: [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
-Este incremento publica autorización administrativa, **no** la recuperación
-completa, una pantalla operativa ni el rescate local del propietario.
+Estos incrementos publican autorización administrativa e inscripción HTTP tras
+entrega personal, **no** la recuperación completa con pantalla operativa,
+limpieza periódica y rescate local del propietario. Su aceptación sigue pendiente
+de los gates de cada incremento y de la composición final de M1.
 
 ## Contrato administrativo
 
@@ -48,6 +50,40 @@ emitir token o habilitar la recuperación. Sigue exigiendo autoridad y MFA vigen
 del aprobador original. Toda autorización nueva, consulta actual, inicio y
 confirmación conservan la denegación de cuentas ajenas/compartidas o inactivas.
 
+## Inscripción tras entrega personal
+
+El usuario obtiene una sesión anónima y CSRF mediante `GET /api/apollo/v1/session`.
+`POST /session/mfa/recovery/start` recibe únicamente `email`, `password` y
+`authorization_token`, nunca operador, usuario ni permisos. Contraseña sola no
+sirve. El caso canónico consume el grant y crea el desafío bajo lock en una misma
+transacción, después de validar identidad activa/exclusiva, revisión y vigencia.
+El ID de sesión se rota y el desafío se liga a su HMAC. Solo el servidor conserva
+las coordenadas del desafío; no guarda el token ni el secreto en esa sesión.
+
+Las denegaciones de cuentas desconocidas y credenciales incorrectas atraviesan
+el `Timebox` canónico de Laravel con el mismo mínimo de 200 ms del login, sin
+salida anticipada. Es una mitigación de diferencias temporales de validación,
+no una promesa de latencia constante de red, base o hash bajo cualquier carga.
+
+La primera respuesta privada muestra el secreto para configurar el autenticador
+y `expires_in=300`, sin autenticar. Tras una respuesta perdida no se repite
+automáticamente: el grant pudo consumirse y debe renovarse la verificación
+personal. Ninguna consulta recupera el secreto.
+
+`POST /session/mfa/recovery/confirm` recibe exclusivamente un `code` TOTP de seis
+dígitos. El desafío vigente de esa sesión conserva un presupuesto persistente de
+cinco intentos incorrectos; otra sesión, identidad compartida, cambio de contraseña,
+renovación de autorización o caducidad lo invalida. Activación, revisión, retiro
+del bloqueo y auditoría son atómicos. La sesión nueva usa el fingerprint capturado
+durante el commit, no una revisión reconstruida posteriormente. Se muestran una
+sola vez ocho códigos nuevos; contraseña y permisos permanecen intactos.
+
+Si se perdió esa confirmación, consultar la sesión o iniciar sesión con el nuevo
+autenticador no vuelve a entregar los códigos. Cancelar mediante logout abandona
+la sesión, pero no libera pending ni devuelve el grant a estado reutilizable.
+Los desafíos caducados requieren renovación personal; no hay fallback por correo.
+La limpieza periódica de sus secretos cifrados se mantiene pendiente.
+
 ## Verificación y límites
 
 `node scripts/verify-session-auth.mjs integration mfa-administration` prepara
@@ -62,7 +98,13 @@ Los mismos casos forman parte de la suite completa y del modo de conformidad
 HTTP de contratos. La existencia del test no certifica ejecución: los resultados
 vigentes se conservan en el ledger de este incremento.
 
-Siguen dentro del alcance pendiente de M1: inicio/confirmación HTTP de nueva MFA
+`node scripts/verify-session-auth.mjs integration mfa-recovery` usa PostgreSQL,
+cookies/TOTP y APIs canónicas reales para la inscripción posterior. Incluye
+controles positivos, CSRF/origen, grant consumido/caducado, desafío de sesión ajena,
+cancelación, cambio de contraseña/identidad, límite persistente y rollback de
+auditoría. No comunica con cuentas reales ni con servicios de correo externos.
+
+Siguen dentro del alcance pendiente de M1: aceptación integrada de recuperación
 con sesión y autorización personal, interfaz accesible, limpieza periódica,
 rescate local exclusivo del propietario, soporte temporal y aceptación conjunta.
 No habilitar este flujo con cuentas reales hasta su validación completa.

@@ -102,6 +102,40 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/session/mfa/recovery/start": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Password alone cannot recover MFA. Requires the personally delivered one-use authorization for this account, operator and recovery revision, valid for 600 seconds. Atomically consumes authorization and creates a persistent encrypted challenge bound to the rotated server session for 300 seconds. Requires active exclusive operator identity, including no foreign historical memberships. No automatic retries: lost response requires renewed personal authorization. Does not authenticate; secret shown only in the first private response. Shared per-email/IP start budget ignores forwarded IPs. */
+        readonly post: operations["startMfaRecoveryEnrolment"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/session/mfa/recovery/confirm": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description Only this server session's challenge can be confirmed. User/operator/challenge/revision are server-owned, never accepted as fields. Requires current exclusive active identity, unchanged canonical credentials, unexpired challenge and a new valid TOTP. Five invalid codes exhaust the persistent challenge budget. Atomically advances recovery epoch, installs canonical encrypted MFA and hashed one-use recovery codes, removes pending fence and records audit; then authenticates with the fingerprint captured at commit. Eight codes displayed once; never auto-retry after unknown result. Check session/login with new authenticator instead; codes are not replayable. Cancel/logout cannot restore a spent authorization or release pending recovery. */
+        readonly post: operations["confirmMfaRecoveryEnrolment"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/session/password/request": {
         readonly parameters: {
             readonly query?: never;
@@ -386,6 +420,11 @@ export interface components {
         readonly Credentials: {
             readonly email: components["schemas"]["Email"];
             readonly password: components["schemas"]["LoginPassword"];
+        };
+        readonly MfaRecoveryEnrolmentInput: {
+            readonly email: components["schemas"]["Email"];
+            readonly password: components["schemas"]["LoginPassword"];
+            readonly authorization_token: string;
         };
         /** @description Only one nonempty MFA method may be supplied; null/empty follows Laravel normalization. */
         readonly LoginInput: {
@@ -696,6 +735,64 @@ export interface operations {
         };
     };
     readonly confirmMfaEnrolment: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    readonly code: string;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Authenticated session and one-time recovery codes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["EnrolmentConfirmation"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly startMfaRecoveryEnrolment: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["MfaRecoveryEnrolmentInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Private pending recovery challenge */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["EnrolmentResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly confirmMfaRecoveryEnrolment: {
         readonly parameters: {
             readonly query?: never;
             readonly header: {

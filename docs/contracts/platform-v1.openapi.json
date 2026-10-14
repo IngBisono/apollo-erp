@@ -72,6 +72,28 @@
         }
       }
     },
+    "/api/apollo/v1/session/mfa/recovery/start": {
+      "post": {
+        "operationId": "startMfaRecoveryEnrolment", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Password alone cannot recover MFA. Requires the personally delivered one-use authorization for this account, operator and recovery revision, valid for 600 seconds. Atomically consumes authorization and creates a persistent encrypted challenge bound to the rotated server session for 300 seconds. Requires active exclusive operator identity, including no foreign historical memberships. No automatic retries: lost response requires renewed personal authorization. Does not authenticate; secret shown only in the first private response. Shared per-email/IP start budget ignores forwarded IPs.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MfaRecoveryEnrolmentInput" } } } },
+        "responses": {
+          "200": { "description": "Private pending recovery challenge", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnrolmentResponse" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
+    "/api/apollo/v1/session/mfa/recovery/confirm": {
+      "post": {
+        "operationId": "confirmMfaRecoveryEnrolment", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
+        "description": "Only this server session's challenge can be confirmed. User/operator/challenge/revision are server-owned, never accepted as fields. Requires current exclusive active identity, unchanged canonical credentials, unexpired challenge and a new valid TOTP. Five invalid codes exhaust the persistent challenge budget. Atomically advances recovery epoch, installs canonical encrypted MFA and hashed one-use recovery codes, removes pending fence and records audit; then authenticates with the fingerprint captured at commit. Eight codes displayed once; never auto-retry after unknown result. Check session/login with new authenticator instead; codes are not replayable. Cancel/logout cannot restore a spent authorization or release pending recovery.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["code"], "properties": { "code": { "type": "string", "pattern": "^[0-9]{6}$", "writeOnly": true } } } } } },
+        "responses": {
+          "200": { "description": "Authenticated session and one-time recovery codes", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnrolmentConfirmation" } } } },
+          "default": { "$ref": "#/components/responses/Failure" }
+        }
+      }
+    },
     "/api/apollo/v1/session/password/request": {
       "post": {
         "operationId": "requestPasswordRecovery", "security": [], "parameters": [{ "$ref": "#/components/parameters/Csrf" }],
@@ -238,6 +260,7 @@
       "UtcInstant": { "type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\+00:00$", "description": "History occurrence instant projected in UTC at whole-second journal precision, independent of the PostgreSQL session timezone." },
       "SessionResponse": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["authenticated", "csrf_token"], "properties": { "authenticated": { "type": "boolean" }, "csrf_token": { "type": "string", "minLength": 1 } } } } },
       "Credentials": { "type": "object", "additionalProperties": false, "required": ["email", "password"], "properties": { "email": { "$ref": "#/components/schemas/Email" }, "password": { "$ref": "#/components/schemas/LoginPassword" } } },
+      "MfaRecoveryEnrolmentInput": { "type": "object", "additionalProperties": false, "required": ["email", "password", "authorization_token"], "properties": { "email": { "$ref": "#/components/schemas/Email" }, "password": { "$ref": "#/components/schemas/LoginPassword" }, "authorization_token": { "type": "string", "pattern": "^[a-f0-9]{64}$", "writeOnly": true } } },
       "LoginInput": { "type": "object", "additionalProperties": false, "required": ["email", "password"], "properties": { "email": { "$ref": "#/components/schemas/Email" }, "password": { "$ref": "#/components/schemas/LoginPassword" }, "code": { "type": ["string", "null"], "pattern": "^[0-9]{6}$", "writeOnly": true }, "recovery_code": { "type": ["string", "null"], "maxLength": 64, "writeOnly": true } }, "description": "Only one nonempty MFA method may be supplied; null/empty follows Laravel normalization." },
       "EnrolmentResponse": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["authenticated", "csrf_token", "secret", "expires_in"], "properties": { "authenticated": { "const": false }, "csrf_token": { "type": "string", "minLength": 1 }, "secret": { "type": "string", "pattern": "^[A-Z2-7]{16}$", "readOnly": true }, "expires_in": { "const": 300 } } } } },
       "EnrolmentConfirmation": { "type": "object", "additionalProperties": false, "required": ["data"], "properties": { "data": { "type": "object", "additionalProperties": false, "required": ["authenticated", "csrf_token", "recovery_codes"], "properties": { "authenticated": { "const": true }, "csrf_token": { "type": "string", "minLength": 1 }, "recovery_codes": { "type": "array", "minItems": 8, "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "readOnly": true } } } } } },
