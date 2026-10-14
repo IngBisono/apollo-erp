@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Apollo\Platform\Contracts\VerifiedInstallation;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
 
@@ -14,6 +15,15 @@ if (PHP_SAPI !== 'cli' || getenv('APOLLO_RUNTIME_TEST_ENABLED') !== '1' ||
 try {
     $app = require dirname(__DIR__, 2).'/apps/apollo/bootstrap.php';
     $app->make(Kernel::class)->bootstrap();
+    if (! $app->bound(VerifiedInstallation::class)) {
+        throw new RuntimeException('Verified installation must be explicitly published by runtime bootstrap.');
+    }
+    $installation = $app->make(VerifiedInstallation::class);
+    if (array_keys(get_object_vars($installation)) !== ['operatorId', 'installationId'] ||
+        $installation->operatorId !== config('apollo.operator_id') ||
+        $installation->installationId !== config('apollo_runtime.installation_id')) {
+        throw new RuntimeException('Verified installation must match the bound dedicated context.');
+    }
     $command = $argv[1];
     if ($command === 'write-cache') {
         Cache::put('runtime-isolation-control', config('apollo.operator_id'), 600);
