@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { php, root, run } from '../../scripts/core/runtime.mjs';
 import { validateMetrics, summarizeMetrics, parseObservationReport } from '../../scripts/observability/report.mjs';
+import { driveRecoveryTraffic } from './recovery-traffic.mjs';
 
 export async function checkSafeProducers(env) {
   let stage = 'seed';
@@ -199,17 +200,15 @@ export async function checkSafeProducers(env) {
     stage = 'coherent-health-recovery';
     assert.match(run(php, [fixture, 'restore-http'], { env }), /HTTP dependency fixture restored/);
     const summary = summarizeMetrics(incident.metrics);
-    const slow = Object.values(incident.metrics.minutes).reduce((total, routes) => total +
-      Object.values(routes).reduce((subtotal, sample) => subtotal + sample.requests - sample.histogram['1000'], 0), 0);
-    const recoveryRequests = Math.max(20, summary.errors * 20 + 20, slow * 20 + 20);
-    assert.ok(recoveryRequests <= 1000, 'Synthetic recovery traffic must remain bounded');
-    let recoveryTrace;
-    for (let request = 0; request < recoveryRequests; request++) {
-      const response = await fetch(`${base}/api/apollo/v1/diagnostic-fixture`, { signal: AbortSignal.timeout(5000) });
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { data: { ok: true } });
-      recoveryTrace = response.headers.get('X-Apollo-Trace');
-    }
+    const { trace: recoveryTrace } = await driveRecoveryTraffic({
+      snapshot: async () => parseObservationReport(command(['apollo:observe', '--no-interaction'])).metrics,
+      request: async () => {
+        const response = await fetch(`${base}/api/apollo/v1/diagnostic-fixture`, { signal: AbortSignal.timeout(5000) });
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { data: { ok: true } });
+        return response.headers.get('X-Apollo-Trace');
+      },
+    });
     const recovered = parseObservationReport(command(['apollo:observe', '--evaluate', '--no-interaction']));
     assert.equal(recovered.transition.state, 'recovered');
     assert.equal(recovered.metrics.alert_active, false);

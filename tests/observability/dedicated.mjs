@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { driveRecoveryTraffic } from './recovery-traffic.mjs';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -12,7 +13,6 @@ import { verifyRelease } from '../../scripts/platform/lifecycle/release.mjs';
 import { superviseDeployment } from '../../scripts/platform/lifecycle/supervision.mjs';
 import { prepareDeployment, runDeploymentCommand } from '../../scripts/platform/runtime-launcher.mjs';
 import { startDeploymentObserver } from '../../scripts/observability/deployment-observer.mjs';
-import { summarizeMetrics } from '../../scripts/observability/report.mjs';
 import { lifecycleFixture } from '../platform/lifecycle/fixture.mjs';
 import { runIdentityFixture } from '../platform/lifecycle/identity.mjs';
 import { recoveryLink } from '../identity/smtp-sink.mjs';
@@ -142,14 +142,13 @@ export async function checkDedicatedObservation() {
     const repaired = await request('/api/apollo/v1/session/login', { method: 'POST', headers,
       body: JSON.stringify({ email: recipient, password }) });
     assert.equal(repaired.status, 200); assert.equal((await repaired.json()).data.authenticated, true);
-    const summary = summarizeMetrics(incident.metrics);
-    const slow = Object.values(incident.metrics.minutes).reduce((total, routes) => total +
-      Object.values(routes).reduce((sum, sample) => sum + sample.requests - sample.histogram['1000'], 0), 0);
-    const samples = Math.max(20, summary.errors * 20 + 20, slow * 20 + 20);
-    assert.ok(samples <= 1000);
-    for (let index = 0; index < samples; index++) {
-      const response = await request('/api/apollo/v1/session'); assert.equal(response.status, 200); await response.json();
-    }
+    await driveRecoveryTraffic({
+      snapshot: async () => runDeploymentCommand(fixture.descriptorFile, 'apollo:observe').metrics,
+      request: async () => {
+        const response = await request('/api/apollo/v1/session'); assert.equal(response.status, 200); await response.json();
+        return response.headers.get('X-Apollo-Trace');
+      },
+    });
     await waitFor(() => reports.some(({ report }) => report.transition?.state === 'recovered'), 'New real healthy traffic must produce supervisor recovery');
     const recoveredEvent = reports.find(({ report }) => report.transition?.state === 'recovered');
     assert.ok(recoveredEvent.observedAt > incidentEvent.observedAt);
