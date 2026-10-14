@@ -2,7 +2,8 @@
 
 Decisión aprobada: [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
 Estos incrementos publican autorización administrativa e inscripción HTTP tras
-entrega personal, **no** la recuperación completa con pantalla operativa,
+entrega personal. La interfaz de inscripción se encuentra en verificación local,
+**no** equivale a recuperación completa con autorización administrativa visual,
 limpieza periódica y rescate local del propietario. Su aceptación sigue pendiente
 de los gates de cada incremento y de la composición final de M1.
 
@@ -85,6 +86,39 @@ Los desafíos caducados requieren renovación personal; no hay fallback por corr
 La limpieza periódica de sus secretos cifrados se mantiene pendiente.
 
 ## Verificación y límites
+
+### Interfaz de inscripción personal
+
+Desde `/access`, «Recuperar acceso MFA» abre un flujo distinto de «Configurar MFA».
+Exige correo, contraseña y autorización entregada personalmente. El formulario
+vacía contraseña y autorización antes de enviar y no las conserva en estado React,
+storage, URL o logs. El cliente utiliza exclusivamente los contratos generados
+`startRecoveryEnrollment` y `confirmRecoveryEnrollment`, sin campos de autoridad.
+
+El panel y la máquina de estados se comparten con la inscripción inicial. Retiran
+el secreto al vencer, salir, cambiar API o quedar incierto el resultado. Solo un
+`invalid_code` contractual permite corregir explícitamente el TOTP. No hay reintento
+automático, ni recuperación por correo, ni devolución del grant consumido al salir.
+Tras vencimiento o consumo incierto se solicita nueva autorización personal;
+consultar la sesión no vuelve a entregar claves o códigos.
+
+Los ocho códigos nuevos requieren reconocimiento explícito antes de continuar.
+Una confirmación ya enviada se reconcilia con la respuesta válida del servidor,
+incluso si llega después del límite visual; el panel no vuelve a mostrar la clave
+pendiente mientras espera. Una respuesta perdida solo habilita consultar la sesión.
+
+Las pruebas `mfa-recovery-api.test.ts` y `mfa-recovery-enrollment.test.tsx` cubren
+contratos y componentes. El escenario `mfa-recovery-browser.mjs`, dentro de
+`node scripts/verify-session-auth.mjs integration ui`, usa un aprobador con TOTP,
+autorización HTTP real, cookies/PostgreSQL, factores canónicos, permisos intactos,
+códigos de un uso, teclado, axe A/AA y cuatro anchos. Sus capturas enmascaran
+secretos. La respuesta perdida se representa alterando el payload después de una
+mutación real, no cortando una conexión TCP. Su existencia no certifica ejecución
+ni accesibilidad completa con lector de pantalla.
+
+La pantalla para emitir la autorización administrativa sigue pendiente; esta
+interfaz solo recibe la autorización ya entregada. También permanecen pendientes
+el rescate local, limpieza periódica, soporte temporal y aceptación global de M1.
 
 `node scripts/verify-session-auth.mjs integration mfa-administration` prepara
 PostgreSQL/HTTP/SMTP loopback propios. Usa TOTP y cookies reales del aprobador;
