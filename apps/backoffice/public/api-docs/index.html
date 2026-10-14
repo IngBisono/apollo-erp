@@ -1300,7 +1300,7 @@ pre {
 <section class="api-operation" aria-labelledby="authorizeMfaRecovery">
 <h2 id="authorizeMfaRecovery" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/identity/mfa-recovery/authorizations</h2>
 <p><code>authorizeMfaRecovery</code> · Sesión autenticada</p>
-<p lang="en">After personal identity verification outside Apollo, an MFA-verified operator-wide General Administrator records reason/evidence reference. Never self, branch-only or shared/foreign identity. Atomically revokes sessions/factors and blocks password-only access without changing permissions. Authorization token expires in 600 seconds, disclosed only on first response, delivered personally, not by email. Exact actor/operation_id/payload replay returns immutable metadata with token=null and replayed=true; changed intent/stale revision conflicts. Keep operation_id after unknown outcome; if first token was lost issue a NEW personal authorization using refreshed revision, never expect replay to recover it. This endpoint authorizes recovery, not completed enrollment.</p>
+<p lang="en">After personal identity verification outside Apollo, an MFA-verified operator-wide General Administrator records reason/evidence reference. New authorizations never target self, branch-only or shared/foreign identity. Atomically revokes sessions/factors and blocks password-only access without changing permissions. Authorization token expires in 600 seconds, disclosed only on first response, delivered personally, not by email. Exact actor/operation_id/payload replay returns immutable metadata with token=null and replayed=true, even if the target was later disabled/shared; original approver must still have current authority and MFA, no new mutation or token occurs. Changed intent/stale revision conflicts. Keep operation_id after unknown outcome; if first token was lost issue a NEW personal authorization using refreshed revision, never expect replay to recover it. This endpoint authorizes recovery, not completed enrollment.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1513,7 +1513,8 @@ pre {
       &quot;type&quot;: &quot;string&quot;,
       &quot;minLength&quot;: 1,
       &quot;maxLength&quot;: 2000,
-      &quot;description&quot;: &quot;Nonblank; domain limit also 2000 UTF-8 bytes. Record verification, never secrets or identity-document contents.&quot;
+      &quot;pattern&quot;: &quot;^[^\u0000]*$&quot;,
+      &quot;description&quot;: &quot;Nonblank, no NUL; multiline text permitted. Domain limit also 2000 UTF-8 bytes. Record verification, never secrets or identity-document contents.&quot;
     },
     &quot;evidence_reference&quot;: {
       &quot;type&quot;: &quot;string&quot;,

@@ -24,7 +24,7 @@ foreach ([
 }
 check($command->fingerprint('operator-a') !== $command->fingerprint('operator-b'), 'Operator-bound command');
 foreach ([['operationId' => 'invalid'], ['targetUserId' => 0], ['expectedRevision' => -1],
-    ['expectedRevision'                                 => 2147483647], ['reason' => ''], ['reason' => " \n"], ['reason' => str_repeat('x', 2001)],
+    ['expectedRevision'                                 => 2147483647], ['reason' => ''], ['reason' => " \n"], ['reason' => str_repeat('x', 2001)], ['reason' => "verified\0reference"],
     ['evidenceReference'                                => ''], ['evidenceReference' => str_repeat('x', 201)], ['evidenceReference' => "record\nforged"]] as $change) {
     fails(fn () => new MfaRecoveryAuthorization(...array_replace([
         'operationId' => $command->operationId, 'targetUserId' => 11, 'expectedRevision' => 0,

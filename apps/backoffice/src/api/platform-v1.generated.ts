@@ -300,7 +300,7 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** @description After personal identity verification outside Apollo, an MFA-verified operator-wide General Administrator records reason/evidence reference. Never self, branch-only or shared/foreign identity. Atomically revokes sessions/factors and blocks password-only access without changing permissions. Authorization token expires in 600 seconds, disclosed only on first response, delivered personally, not by email. Exact actor/operation_id/payload replay returns immutable metadata with token=null and replayed=true; changed intent/stale revision conflicts. Keep operation_id after unknown outcome; if first token was lost issue a NEW personal authorization using refreshed revision, never expect replay to recover it. This endpoint authorizes recovery, not completed enrollment. */
+        /** @description After personal identity verification outside Apollo, an MFA-verified operator-wide General Administrator records reason/evidence reference. New authorizations never target self, branch-only or shared/foreign identity. Atomically revokes sessions/factors and blocks password-only access without changing permissions. Authorization token expires in 600 seconds, disclosed only on first response, delivered personally, not by email. Exact actor/operation_id/payload replay returns immutable metadata with token=null and replayed=true, even if the target was later disabled/shared; original approver must still have current authority and MFA, no new mutation or token occurs. Changed intent/stale revision conflicts. Keep operation_id after unknown outcome; if first token was lost issue a NEW personal authorization using refreshed revision, never expect replay to recover it. This endpoint authorizes recovery, not completed enrollment. */
         readonly post: operations["authorizeMfaRecovery"];
         readonly delete?: never;
         readonly options?: never;
@@ -340,7 +340,7 @@ export interface components {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly user_id: number;
             readonly expected_revision: number;
-            /** @description Nonblank; domain limit also 2000 UTF-8 bytes. Record verification, never secrets or identity-document contents. */
+            /** @description Nonblank, no NUL; multiline text permitted. Domain limit also 2000 UTF-8 bytes. Record verification, never secrets or identity-document contents. */
             readonly reason: string;
             /** @description Reference only, also at most 200 UTF-8 bytes. No document uploads or credentials. */
             readonly evidence_reference: string;

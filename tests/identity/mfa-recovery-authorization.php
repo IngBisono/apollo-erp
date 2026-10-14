@@ -173,6 +173,30 @@ $recoveryStore->atomic('operator-a', [$personal->id], function () use ($recovery
 });
 check($case->authorize($admin->id, 'operator-a', $adminId, $personalCommand)['authorization_token'] === null, 'Old intent replay never reveals its superseded token');
 
+$recoveryStage = 'personal authorization reconciliation after target changes';
+foreach (['disabled', 'shared-active', 'shared-inactive'] as $change) {
+    $foreignId = null;
+    if ($change === 'disabled') {
+        DB::table('users')->where('id', $personal->id)->update(['is_active' => false]);
+    } else {
+        $foreignId = membership($personal, 'operations', ['operator_id' => 'operator-b', 'active' => $change === 'shared-active']);
+    }
+    $before = personalSnapshot($personal);
+    try {
+        $historical = $case->authorize($admin->id, 'operator-a', $adminId, $personalCommand);
+        check($historical === [...$personalResult, 'authorization_token' => null, 'replayed' => true], 'Same-actor receipt is reconcilable without a new token');
+        fails(fn () => $case->authorize($admin->id, 'operator-a', $adminId,
+            personalCommand($personal, $recoveryStore->state($personal->id)->revision)), AccessDenied::class);
+        check(personalSnapshot($personal) == $before, 'Historical reconciliation cannot modify an ineligible account');
+    } finally {
+        if ($foreignId !== null) {
+            DB::table('apollo_identity_memberships')->where('id', $foreignId)->delete();
+        } else {
+            DB::table('users')->where('id', $personal->id)->update(['is_active' => true]);
+        }
+    }
+}
+
 $recoveryStage = 'personal authorization rollback after credential revocation';
 [$target] = personalTarget();
 [$case] = personalAuthorizationCase($admin);

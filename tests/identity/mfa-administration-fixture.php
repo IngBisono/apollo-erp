@@ -21,7 +21,12 @@ if ($action === 'mfa-admin-state') {
     return;
 }
 $input = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
-if ($action === 'mfa-admin-foreign') {
+if ($action === 'mfa-admin-active') {
+    check(is_bool($input['active'] ?? null), 'Known synthetic account state');
+    DB::table('users')->where('id', $user->getKey())->update(['is_active' => $input['active']]);
+} elseif ($action === 'mfa-admin-unshare') {
+    DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->where('operator_id', 'operator-b')->delete();
+} elseif ($action === 'mfa-admin-foreign') {
     check(is_bool($input['active'] ?? null), 'Known synthetic membership state');
     DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->where('operator_id', 'operator-b')->delete();
     DB::table('apollo_identity_memberships')->insert(['id' => (string) Str::uuid(), 'user_id' => $user->getKey(),

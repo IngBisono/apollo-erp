@@ -49,7 +49,7 @@ final readonly class MfaRecoveryAdministrationController
             'operation_id'       => ['required', 'string', 'regex:/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D'],
             'user_id'            => ['required', 'integer', 'min:1', 'max:2147483647'],
             'expected_revision'  => ['required', 'integer', 'min:0', 'max:2147483646'],
-            'reason'             => ['required', 'string', 'max:2000'],
+            'reason'             => ['required', 'string', 'max:2000', 'regex:/^[^\x00]*$/D'],
             'evidence_reference' => ['required', 'string', 'max:200', 'regex:/^[^\x00-\x1f\x7f]+$/D'],
         ]);
         try {

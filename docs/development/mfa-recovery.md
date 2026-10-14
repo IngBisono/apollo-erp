@@ -22,6 +22,8 @@ ni contraseñas.
   Exige sesión, MFA vigente, contexto y CSRF. Actor, operador y momento los fija
   el servidor; no admite autorización propia ni administración solo de sucursal.
   Los enteros son números JSON, no texto, fracciones ni booleanos.
+  El motivo admite texto multilínea pero no NUL; la referencia no admite
+  caracteres de control. La misma validación se conserva en el dominio.
 
 Se reutiliza el caso nativo transaccional: revocar factores/sesiones, rotar
 credenciales recordadas, avanzar revisión, bloquear acceso y guardar constancia
@@ -38,6 +40,13 @@ obsoleta devuelve conflicto. Si se perdió la primera respuesta, repetir el UUID
 sirve para reconciliar el resultado, **no** para recuperar el secreto. Se debe
 renovar la verificación personal y emitir una autorización nueva con UUID nuevo
 y revisión consultada; pending nunca se retira por esa renovación.
+
+El replay de una operación ya confirmada se puede reconciliar incluso si después
+la cuenta fue desactivada o adquirió una membresía de otro operador. Devuelve
+solo el recibo histórico propio, no su estado actual; nunca vuelve a revocar,
+emitir token o habilitar la recuperación. Sigue exigiendo autoridad y MFA vigentes
+del aprobador original. Toda autorización nueva, consulta actual, inicio y
+confirmación conservan la denegación de cuentas ajenas/compartidas o inactivas.
 
 ## Verificación y límites
 

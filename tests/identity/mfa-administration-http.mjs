@@ -9,7 +9,7 @@ export async function checkMfaAdministration(client, users, password, fixture, r
   const adminUser = users['mfa-admin-approver'];
   const headers = { 'X-Apollo-Membership': adminUser.membership };
   const command = { operation_id: randomUUID(), user_id: target.id, expected_revision: 0,
-    reason: 'Synthetic personal verification', evidence_reference: 'SYNTHETIC-001' };
+    reason: 'Synthetic personal verification\nInternal reference', evidence_reference: 'SYNTHETIC-001' };
   const snapshot = user => JSON.parse(fixture('mfa-admin-state', user.id));
   const before = snapshot(target);
   assert.equal(before.secret, true); assert.equal(before.codes, true);
@@ -56,7 +56,7 @@ export async function checkMfaAdministration(client, users, password, fixture, r
   for (const override of [{ reason: '' }, { evidence_reference: '' }, { evidence_reference: 'bad\nref' },
     { operation_id: 'not-uuid' }, { user_id: String(target.id) }, { expected_revision: '0' },
     { user_id: true }, { expected_revision: 0.5 }, { expected_revision: -1 }, { expected_revision: 2147483647 },
-    { operator_id: 'operator-b' }, { actor_user_id: adminUser.id }, { reason: 'é'.repeat(1100) }]) {
+    { operator_id: 'operator-b' }, { actor_user_id: adminUser.id }, { reason: 'é'.repeat(1100) }, { reason: 'verified\u0000reference' }]) {
     await admin.request(authorizations, 'POST', { ...command, ...override }, 422, headers);
   }
   await admin.request(path + '?operator_id=operator-b', 'GET', undefined, 422, headers);
@@ -96,6 +96,29 @@ export async function checkMfaAdministration(client, users, password, fixture, r
   await admin.request(authorizations, 'POST', { ...command, operation_id: randomUUID() }, 409, headers);
   assert.deepEqual((await admin.request(path, 'GET', undefined, 200, headers)).data,
     { user_id: target.id, revision: 1, pending: true });
+  fixture('clear-limits');
+  for (const state of ['disabled', 'shared-active', 'shared-inactive']) {
+    if (state === 'disabled') fixture('mfa-admin-active', target.id, { active: false });
+    else fixture('mfa-admin-foreign', target.id, { active: state === 'shared-active' });
+    const changed = snapshot(target);
+    try {
+      await admin.request(path, 'GET', undefined, 403, headers);
+      assert.deepEqual((await admin.request(authorizations, 'POST', command, 200, headers)).data, replay,
+        'An identical committed intent remains reconcilable without new authority over the changed target');
+      await admin.request(authorizations, 'POST', { ...command, operation_id: randomUUID(), expected_revision: 1 }, 403, headers);
+      assert.deepEqual(snapshot(target), changed, 'Metadata replay cannot revoke or modify changed target');
+    } finally {
+      if (state === 'disabled') fixture('mfa-admin-active', target.id, { active: true });
+      else fixture('mfa-admin-unshare', target.id);
+    }
+  }
+  const unchanged = snapshot(target);
+  fixture('audit-branch', adminUser.id);
+  try { await admin.request(authorizations, 'POST', command, 403, headers); }
+  finally { fixture('audit-full', adminUser.id); }
+  fixture('mfa', adminUser.id);
+  await admin.request(authorizations, 'POST', command, 401, headers);
+  assert.deepEqual(snapshot(target), unchanged, 'Replay requires the original approver current scope and valid canonical MFA proof');
   await mail.drain(); assert.equal(mail.messages.length, mailCount, 'Personal authorization never emails a token');
   console.log('Apollo MFA administration HTTP verified');
 }

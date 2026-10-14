@@ -48,9 +48,6 @@ final readonly class MfaRecoveryAdministration
             $this->credentials->requireVerifiedApprover($actorUserId, $operatorId);
             $actor = $this->access->select($actorUserId, $operatorId, $actorMembershipId, $now);
             $authorization->requireAllowed($actor, $operatorId, $now);
-            if (! $this->store->exclusiveUser($authorization->targetUserId, $operatorId, $now)) {
-                throw new AccessDenied;
-            }
             $previous = $this->store->previous($authorization->operationId, $operatorId);
             if ($previous !== null) {
                 if ($previous['actor_user_id'] !== $actorUserId ||
@@ -63,6 +60,11 @@ final readonly class MfaRecoveryAdministration
                 }
 
                 return $this->receipt($grant, null, true);
+            }
+            // Reconciliation returns only this approver's committed receipt.
+            // A changed target must still fail eligibility for every new write.
+            if (! $this->store->exclusiveUser($authorization->targetUserId, $operatorId, $now)) {
+                throw new AccessDenied;
             }
             $before = $this->store->state($authorization->targetUserId);
             // Reserve one more epoch for successful re-enrollment; never issue
