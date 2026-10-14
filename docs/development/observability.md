@@ -122,6 +122,16 @@ registros retenidos. Sus cuentas, roles, contenedor, puertos y archivos son
 exclusivamente temporales. Estas pruebas no sustituyen el aislamiento entre
 usuarios OS/ACL y despliegues de APOLLO-021 ni certifican producción o todo M1.
 
+Ambos simulacros calculan el tráfico de recuperación por lotes, leyendo de nuevo
+la ventana real de cinco minutos después de cada lote. Una respuesta exitosa
+también puede superar un segundo: no se presume que todo tráfico nuevo es rápido.
+Se exigen al menos veinte solicitudes nuevas exitosas y una ventana realmente
+por debajo de ambos umbrales, con un presupuesto máximo de mil solicitudes.
+Si persiste la lentitud, la prueba falla con contadores agregados seguros; no
+cambia umbrales, borra métricas ni declara recuperación por expirar las muestras.
+La transición final sigue siendo decisión del evaluador real; en el simulacro
+dedicado solo la publica el observador periódico del supervisor.
+
 El cleanup del simulacro intenta restauraciones y retiro por separado. Antes de
 cerrar PostgreSQL o eliminar runtime exige cierre del observador y de los dos
 hijos propios. Si no puede acreditarlo, conserva los recursos sintéticos para
