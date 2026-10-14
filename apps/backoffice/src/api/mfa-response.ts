@@ -4,6 +4,7 @@ import type { components } from "./platform-v1.generated";
 export type Enrollment = components["schemas"]["EnrolmentResponse"]["data"];
 export type EnrollmentConfirmation = components["schemas"]["EnrolmentConfirmation"]["data"];
 export type EnrollmentCredentials = components["schemas"]["Credentials"];
+export type MfaRecoveryEnrolmentInput = components["schemas"]["MfaRecoveryEnrolmentInput"];
 
 export function isEnrollment(value: unknown): value is { data: Enrollment } {
   return (
@@ -44,5 +45,14 @@ export function isEnrollmentCredentials(value: unknown): value is EnrollmentCred
     typeof value.password === "string" &&
     [...value.password].length > 0 &&
     [...value.password].length <= 1024
+  );
+}
+
+export function isRecoveryEnrollmentInput(value: unknown): value is MfaRecoveryEnrolmentInput {
+  return (
+    exactObject(value, ["email", "password", "authorization_token"]) &&
+    isEnrollmentCredentials({ email: value.email, password: value.password }) &&
+    typeof value.authorization_token === "string" &&
+    /^[a-f0-9]{64}$/.test(value.authorization_token)
   );
 }
