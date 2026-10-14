@@ -10,6 +10,9 @@ export type MfaEnrollmentApi = Pick<
   ReturnType<typeof createSessionApi>,
   "read" | "startEnrollment" | "confirmEnrollment"
 >;
+export type MfaEnrollmentFlow<Input> = Omit<MfaEnrollmentApi, "startEnrollment"> & {
+  startEnrollment: (csrf: string, input: Input, signal?: AbortSignal) => Promise<Enrollment>;
+};
 type State =
   | { phase: "checking" }
   | { phase: "credentials" | "starting"; csrf: string; notice: string }
@@ -21,8 +24,17 @@ type State =
 const unknownOutcome =
   "Resultado no verificado. No se repetirá el enrolamiento. Verifica la sesión; si MFA se activó sin recibir los códigos, sigue el procedimiento de recuperación con el administrador.";
 
-export function useMfaEnrollment(api: MfaEnrollmentApi) {
-  const [owned, setOwned] = useState<{ api: MfaEnrollmentApi; state: State }>({
+export function useMfaEnrollment<Input = EnrollmentCredentials>(
+  api: MfaEnrollmentFlow<Input>,
+  recovery = false,
+) {
+  const expiredNotice = recovery
+    ? "El desafío MFA venció. Solicita una nueva autorización personal al administrador; verificar la sesión no recupera el desafío ni libera el bloqueo."
+    : "El desafío MFA venció. Verifica la sesión antes de iniciar una nueva configuración.";
+  const uncertainNotice = recovery
+    ? "Resultado no verificado. No se repetirá la recuperación. Verifica la sesión; si no se activó MFA, solicita una nueva autorización personal al administrador. Los códigos no se muestran otra vez."
+    : unknownOutcome;
+  const [owned, setOwned] = useState<{ api: MfaEnrollmentFlow<Input>; state: State }>({
     api,
     state: { phase: "checking" },
   });
@@ -74,15 +86,14 @@ export function useMfaEnrollment(api: MfaEnrollmentApi) {
       () =>
         update({
           phase: "unavailable",
-          notice:
-            "El desafío MFA venció. Verifica la sesión antes de iniciar una nueva configuración.",
+          notice: expiredNotice,
         }),
       Math.max(0, expiresAt - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [expiresAt, state.phase, update]);
+  }, [expiresAt, state.phase, update, expiredNotice]);
 
-  async function start(input: EnrollmentCredentials) {
+  async function start(input: Input) {
     if (owner.current || state.phase !== "credentials") return;
     const controller = new AbortController();
     owner.current = controller;
@@ -103,8 +114,10 @@ export function useMfaEnrollment(api: MfaEnrollmentApi) {
           phase: "unavailable",
           notice:
             failure instanceof SessionApiError && !failure.uncertain
-              ? "No se pudo iniciar MFA. Verifica la sesión y revisa tus credenciales, la elegibilidad de la cuenta o el límite de intentos."
-              : unknownOutcome,
+              ? recovery
+                ? "No se pudo iniciar la recuperación. Verifica la sesión y revisa las credenciales y la autorización personal con el administrador; respeta el límite de intentos."
+                : "No se pudo iniciar MFA. Verifica la sesión y revisa tus credenciales, la elegibilidad de la cuenta o el límite de intentos."
+              : uncertainNotice,
         });
     } finally {
       if (owner.current === controller) owner.current = null;
@@ -116,8 +129,7 @@ export function useMfaEnrollment(api: MfaEnrollmentApi) {
     if (Date.now() >= state.expiresAt) {
       update({
         phase: "unavailable",
-        notice:
-          "El desafío MFA venció. Verifica la sesión antes de iniciar una nueva configuración.",
+        notice: expiredNotice,
       });
       return;
     }
@@ -149,8 +161,10 @@ export function useMfaEnrollment(api: MfaEnrollmentApi) {
           phase: "unavailable",
           notice:
             failure instanceof SessionApiError && !failure.uncertain
-              ? "El desafío ya no puede usarse. Verifica la sesión antes de continuar; respeta el límite de intentos."
-              : unknownOutcome,
+              ? recovery
+                ? "El desafío ya no puede usarse. Verifica la sesión y solicita una nueva autorización personal al administrador; respeta el límite de intentos."
+                : "El desafío ya no puede usarse. Verifica la sesión antes de continuar; respeta el límite de intentos."
+              : uncertainNotice,
         });
     } finally {
       if (owner.current === controller) owner.current = null;

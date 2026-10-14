@@ -4,6 +4,7 @@ import type { AdministrationWritesApi } from "../../api/administration-write-api
 import type { IdentityApi } from "../../api/identity-api";
 import type { createSessionApi } from "../../api/session-api";
 import { MfaEnrollment } from "./MfaEnrollment";
+import { MfaRecoveryEnrollment } from "./MfaRecoveryEnrollment";
 import { PasswordRecovery } from "./PasswordRecovery";
 import { SessionAccess } from "./SessionAccess";
 
@@ -16,10 +17,12 @@ export function AccessWorkspace({
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
 }) {
-  const [mode, setMode] = useState<"access" | "mfa" | "recovery">("access");
+  const [mode, setMode] = useState<"access" | "mfa" | "recovery" | "mfa-recovery">("access");
   // Different screens unmount their requests and secrets before the next read.
   return mode === "mfa" ? (
     <MfaEnrollment api={api} onExit={() => setMode("access")} />
+  ) : mode === "mfa-recovery" ? (
+    <MfaRecoveryEnrollment api={api} onExit={() => setMode("access")} />
   ) : mode === "recovery" ? (
     <PasswordRecovery api={api} onExit={() => setMode("access")} />
   ) : (
@@ -28,6 +31,7 @@ export function AccessWorkspace({
       {...queries}
       onConfigureMfa={() => setMode("mfa")}
       onRecoverPassword={() => setMode("recovery")}
+      onRecoverMfa={() => setMode("mfa-recovery")}
     />
   );
 }

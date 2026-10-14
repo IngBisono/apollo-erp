@@ -15,6 +15,7 @@ export function SessionAccess({
   administrationWrites,
   onConfigureMfa,
   onRecoverPassword,
+  onRecoverMfa,
 }: {
   api: SessionApi;
   identityApi?: IdentityApi;
@@ -22,6 +23,7 @@ export function SessionAccess({
   administrationWrites?: AdministrationWritesApi;
   onConfigureMfa?: () => void;
   onRecoverPassword?: () => void;
+  onRecoverMfa?: () => void;
 }) {
   const { state, check, login, logout } = useSessionAccess(api);
   const [method, setMethod] = useState("none");
@@ -226,6 +228,11 @@ export function SessionAccess({
         {!authenticated && state.phase === "ready" && onRecoverPassword && (
           <button type="button" onClick={onRecoverPassword}>
             Recuperar contraseña
+          </button>
+        )}
+        {!authenticated && state.phase === "ready" && onRecoverMfa && (
+          <button type="button" onClick={onRecoverMfa}>
+            Recuperar acceso MFA
           </button>
         )}
       </div>
