@@ -17,7 +17,17 @@ Pruebas: `npm test` y `npm run verify` desde `apps/backoffice`. Las nuevas prueb
 
 ## Todavía pendiente
 
-La pantalla de recuperación de contraseña está integrada mediante PR #103; véase `password-recovery.md`. La recuperación tras perder todos los factores está aprobada en [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md), pero pendiente de implementación y pruebas. También siguen pendientes soporte técnico temporal, pruebas negativas completas de API/UI y segregación financiera. La aceptación conjunta y sus evidencias permanecen en el ledger original de M1.
+La pantalla de recuperación de contraseña está integrada mediante PR #103; véase
+`password-recovery.md`. La recuperación tras perder todos los factores está
+aprobada en [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
+Sus casos nativos y la autorización administrativa HTTP están integrados; PR #116
+verifica constancia personal, revocación atómica, aislamiento y reconciliación sin
+secreto. La inscripción posterior HTTP sigue en desarrollo/revisión y no se
+certifica completa. Véase [recuperación MFA](mfa-recovery.md).
+Continúan pendientes la interfaz integrada, rescate local del propietario,
+limpieza periódica, soporte técnico temporal, pruebas negativas completas API/UI
+y segregación financiera. La aceptación conjunta permanece en el ledger original
+de M1; los incrementos históricos siguientes no sustituyen esos criterios.
 
 El primer incremento de ADR-0021 define únicamente contratos de dominio:
 `MfaRecoveryAuthorization` valida constancia, revisión y autoridad del perfil;
