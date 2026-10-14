@@ -500,6 +500,8 @@ pre {
 <li><a href="#reviseMembership"><span class="api-method">PATCH</span> /api/apollo/v1/identity/memberships/{membership}</a></li>
 <li><a href="#getMembershipHistory"><span class="api-method">GET</span> /api/apollo/v1/identity/memberships/{membership}/history</a></li>
 <li><a href="#inviteUser"><span class="api-method">POST</span> /api/apollo/v1/identity/users/invite</a></li>
+<li><a href="#getMfaRecoveryState"><span class="api-method">GET</span> /api/apollo/v1/identity/users/{user}/mfa-recovery</a></li>
+<li><a href="#authorizeMfaRecovery"><span class="api-method">POST</span> /api/apollo/v1/identity/mfa-recovery/authorizations</a></li>
 <li><a href="#listSecurityEvents"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</a></li></ul><a href="#components">Esquemas y componentes</a></nav>
 <section class="api-operation" aria-labelledby="getSession">
 <h2 id="getSession" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/session</h2>
@@ -1251,6 +1253,96 @@ pre {
   &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
 }</code></pre></details>
 </section>
+<section class="api-operation" aria-labelledby="getMfaRecoveryState">
+<h2 id="getMfaRecoveryState" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity/users/{user}/mfa-recovery</h2>
+<p><code>getMfaRecoveryState</code> · Sesión autenticada</p>
+<p lang="en">MFA-verified operator-wide General Administrator only. Safe read, no query filters. Returns only current recovery revision and pending flag, never factors, grants or evidence. Any foreign membership, including inactive/historical, or unknown target has the same 403. Use revision as expected_revision for a new authorization.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;user&quot;,
+    &quot;in&quot;: &quot;path&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;description&quot;: &quot;Canonical positive decimal user ID; no leading zeros.&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MfaRecoveryStateResponse">MfaRecoveryStateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Minimal private recovery metadata&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MfaRecoveryStateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="authorizeMfaRecovery">
+<h2 id="authorizeMfaRecovery" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/identity/mfa-recovery/authorizations</h2>
+<p><code>authorizeMfaRecovery</code> · Sesión autenticada</p>
+<p lang="en">After personal identity verification outside Apollo, an MFA-verified operator-wide General Administrator records reason/evidence reference. New authorizations never target self, branch-only or shared/foreign identity. Atomically revokes sessions/factors and blocks password-only access without changing permissions. Authorization token expires in 600 seconds, disclosed only on first response, delivered personally, not by email. Exact actor/operation_id/payload replay returns immutable metadata with token=null and replayed=true, even if the target was later disabled/shared; original approver must still have current authority and MFA, no new mutation or token occurs. Changed intent/stale revision conflicts. Keep operation_id after unknown outcome; if first token was lost issue a NEW personal authorization using refreshed revision, never expect replay to recover it. This endpoint authorizes recovery, not completed enrollment.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-MfaRecoveryAuthorizationInput">MfaRecoveryAuthorizationInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MfaRecoveryAuthorizationInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-MfaRecoveryAuthorizationResponse">MfaRecoveryAuthorizationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Committed personal authorization or secret-free replay&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/MfaRecoveryAuthorizationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listSecurityEvents">
 <h2 id="listSecurityEvents" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</h2>
 <p><code>listSecurityEvents</code> · Sesión autenticada</p>
@@ -1358,6 +1450,129 @@ pre {
   }
 }</code></pre></details></div></section>
 <section aria-labelledby="components-schemas"><h3 id="components-schemas">schemas</h3>
+<div id="schemas-MfaRecoveryStateResponse" tabindex="-1"><details><summary>MfaRecoveryStateResponse</summary>
+<pre tabindex="0" aria-label="MfaRecoveryStateResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;user_id&quot;,
+        &quot;revision&quot;,
+        &quot;pending&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;user_id&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        &quot;revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 2147483647
+        },
+        &quot;pending&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MfaRecoveryAuthorizationInput" tabindex="-1"><details><summary>MfaRecoveryAuthorizationInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="MfaRecoveryAuthorizationInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;user_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;reason&quot;,
+    &quot;evidence_reference&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 2000,
+      &quot;pattern&quot;: &quot;^[^\u0000]*$&quot;,
+      &quot;description&quot;: &quot;Nonblank, no NUL; multiline text permitted. Domain limit also 2000 UTF-8 bytes. Record verification, never secrets or identity-document contents.&quot;
+    },
+    &quot;evidence_reference&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 200,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f]+$&quot;,
+      &quot;description&quot;: &quot;Reference only, also at most 200 UTF-8 bytes. No document uploads or credentials.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-MfaRecoveryAuthorizationResponse" tabindex="-1"><details><summary>MfaRecoveryAuthorizationResponse</summary>
+<pre tabindex="0" aria-label="MfaRecoveryAuthorizationResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;user_id&quot;,
+        &quot;revision&quot;,
+        &quot;expires_at&quot;,
+        &quot;authorization_token&quot;,
+        &quot;replayed&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;user_id&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1
+        },
+        &quot;revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;expires_at&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date-time&quot;,
+          &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$&quot;
+        },
+        &quot;authorization_token&quot;: {
+          &quot;type&quot;: [
+            &quot;string&quot;,
+            &quot;null&quot;
+          ],
+          &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;,
+          &quot;readOnly&quot;: true
+        },
+        &quot;replayed&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-Uuid" tabindex="-1"><details><summary>Uuid</summary>
 <pre tabindex="0" aria-label="Uuid: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;string&quot;,

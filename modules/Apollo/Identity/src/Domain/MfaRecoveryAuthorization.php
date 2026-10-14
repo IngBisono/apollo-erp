@@ -18,7 +18,7 @@ final readonly class MfaRecoveryAuthorization
     ) {
         if (! preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $operationId) ||
             $targetUserId < 1 || $expectedRevision < 0 || $expectedRevision >= 2147483647 ||
-            trim($reason) !== $reason || $reason === '' || strlen($reason) > 2000 ||
+            trim($reason) !== $reason || $reason === '' || strlen($reason) > 2000 || str_contains($reason, "\0") ||
             trim($evidenceReference) !== $evidenceReference || $evidenceReference === '' ||
             strlen($evidenceReference) > 200 || preg_match('/[\x00-\x1f\x7f]/', $evidenceReference)) {
             throw new InvalidArgumentException('Invalid MFA recovery authorization.');

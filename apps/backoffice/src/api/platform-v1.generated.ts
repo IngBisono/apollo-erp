@@ -274,6 +274,40 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/identity/users/{user}/mfa-recovery": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** @description MFA-verified operator-wide General Administrator only. Safe read, no query filters. Returns only current recovery revision and pending flag, never factors, grants or evidence. Any foreign membership, including inactive/historical, or unknown target has the same 403. Use revision as expected_revision for a new authorization. */
+        readonly get: operations["getMfaRecoveryState"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/mfa-recovery/authorizations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /** @description After personal identity verification outside Apollo, an MFA-verified operator-wide General Administrator records reason/evidence reference. New authorizations never target self, branch-only or shared/foreign identity. Atomically revokes sessions/factors and blocks password-only access without changing permissions. Authorization token expires in 600 seconds, disclosed only on first response, delivered personally, not by email. Exact actor/operation_id/payload replay returns immutable metadata with token=null and replayed=true, even if the target was later disabled/shared; original approver must still have current authority and MFA, no new mutation or token occurs. Changed intent/stale revision conflicts. Keep operation_id after unknown outcome; if first token was lost issue a NEW personal authorization using refreshed revision, never expect replay to recover it. This endpoint authorizes recovery, not completed enrollment. */
+        readonly post: operations["authorizeMfaRecovery"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/identity/security-events": {
         readonly parameters: {
             readonly query?: never;
@@ -295,6 +329,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        readonly MfaRecoveryStateResponse: {
+            readonly data: {
+                readonly user_id: number;
+                readonly revision: number;
+                readonly pending: boolean;
+            };
+        };
+        readonly MfaRecoveryAuthorizationInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly expected_revision: number;
+            /** @description Nonblank, no NUL; multiline text permitted. Domain limit also 2000 UTF-8 bytes. Record verification, never secrets or identity-document contents. */
+            readonly reason: string;
+            /** @description Reference only, also at most 200 UTF-8 bytes. No document uploads or credentials. */
+            readonly evidence_reference: string;
+        };
+        readonly MfaRecoveryAuthorizationResponse: {
+            readonly data: {
+                readonly user_id: number;
+                readonly revision: number;
+                /** Format: date-time */
+                readonly expires_at: string;
+                readonly authorization_token: string | null;
+                readonly replayed: boolean;
+            };
+        };
         readonly Uuid: string;
         readonly ScopeId: string;
         /** Format: email */
@@ -962,6 +1022,63 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["MembershipResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getMfaRecoveryState: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Canonical positive decimal user ID; no leading zeros. */
+                readonly user: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Minimal private recovery metadata */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MfaRecoveryStateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly authorizeMfaRecovery: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["MfaRecoveryAuthorizationInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Committed personal authorization or secret-free replay */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["MfaRecoveryAuthorizationResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

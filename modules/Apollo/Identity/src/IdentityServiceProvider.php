@@ -29,6 +29,7 @@ use Apollo\Identity\Interfaces\IdentityController;
 use Apollo\Identity\Interfaces\MembershipAdministrationController;
 use Apollo\Identity\Interfaces\MembershipQueriesController;
 use Apollo\Identity\Interfaces\MfaEnrollmentController;
+use Apollo\Identity\Interfaces\MfaRecoveryAdministrationController;
 use Apollo\Identity\Interfaces\PasswordRecoveryController;
 use Apollo\Identity\Interfaces\RequireApolloSession;
 use Apollo\Identity\Interfaces\SecurityEventQueriesController;
@@ -99,6 +100,8 @@ final class IdentityServiceProvider extends ServiceProvider
             Route::get('/security-events', [SecurityEventQueriesController::class, 'index']);
             Route::get('/memberships/{membership}/history', [MembershipQueriesController::class, 'history']);
             Route::post('/users/invite', [UserOnboardingController::class, 'invite'])->middleware('throttle:apollo-session');
+            Route::get('/users/{user}/mfa-recovery', [MfaRecoveryAdministrationController::class, 'show']);
+            Route::post('/mfa-recovery/authorizations', [MfaRecoveryAdministrationController::class, 'authorize'])->middleware('throttle:apollo-session');
             Route::patch('/memberships/{membership}', [MembershipAdministrationController::class, 'revise'])->middleware('throttle:apollo-session');
         });
     }

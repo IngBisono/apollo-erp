@@ -32,23 +32,28 @@ if ($action === 'seed') {
         'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target',
         'reset-success', 'reset-finance', 'reset-literal', 'reset-expire', 'reset-disable', 'reset-member', 'reset-audit', 'reset-queued',
         'reset-notice-disabled', 'reset-notice-member', 'manage-admin', 'manage-reservations', 'manage-sales', 'manage-foreign', 'manage-mfa',
-        'fence-session', 'fence-factors', 'fence-enroll', 'fence-reset'] as $profile) {
+        'fence-session', 'fence-factors', 'fence-enroll', 'fence-reset',
+        'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-target', 'mfa-admin-rollback', 'mfa-admin-shared',
+        'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
             'password'                  => Hash::make((string) getenv('APOLLO_AUTH_TEST_PASSWORD')), 'is_active' => $profile !== 'disabled',
-            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors'], true) ? $mfa->generateSecret() : null,
+            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors', 'mfa-negative-finance'], true) || str_starts_with($profile, 'mfa-admin-') ? $mfa->generateSecret() : null,
         ]));
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
                 'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
                 'profile' => match ($profile) {
-                    'fence-session', 'fence-reset' => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
-                    'manage-admin'                 => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
-                    default                        => $profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile),
+                    'mfa-admin-approver', 'mfa-admin-branch' => 'administrator',
+                    'mfa-admin-target', 'mfa-admin-shared'   => 'reservations', 'mfa-admin-rollback' => 'sales',
+                    'fence-session', 'fence-reset'           => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
+                    'manage-admin'                           => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
+                    default                                  => str_starts_with($profile, 'mfa-negative-') ? substr($profile, strlen('mfa-negative-')) : ($profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile)),
                 },
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', time() - 60),
+                'branch_id'       => $profile === 'mfa-admin-branch' ? 'branch-a' : null,
             ]);
         }
         $recovery = $mfa->generateRecoveryCodes()[0];
@@ -158,6 +163,10 @@ if ($action === 'password-transport') {
     exit;
 }
 $user = User::query()->whereKey($argv[2] ?? null)->where('name', 'Synthetic session user')->firstOrFail();
+if (str_starts_with($action, 'mfa-admin-')) {
+    require __DIR__.'/mfa-administration-fixture.php';
+    exit;
+}
 if (in_array($action, ['recovery-begin', 'recovery-finish', 'recovery-pending'], true)) {
     check(DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())->where('operator_id', 'operator-a')->exists(), 'Synthetic own account required');
     $store = $app->make(MfaRecoveryStore::class);
