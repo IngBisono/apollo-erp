@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Apollo\Platform\Contracts\OwnerPolicyRegistry;
 use Apollo\Platform\Contracts\VerifiedInstallation;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
@@ -19,6 +20,9 @@ try {
         throw new RuntimeException('Verified installation must be explicitly published by runtime bootstrap.');
     }
     $installation = $app->make(VerifiedInstallation::class);
+    if (! $app->bound(OwnerPolicyRegistry::class) || ! $app->make(OwnerPolicyRegistry::class) instanceof OwnerPolicyRegistry) {
+        throw new RuntimeException('Owner policy registry must be explicitly published by dedicated bootstrap.');
+    }
     if (array_keys(get_object_vars($installation)) !== ['operatorId', 'installationId'] ||
         $installation->operatorId !== config('apollo.operator_id') ||
         $installation->installationId !== config('apollo_runtime.installation_id')) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Platform\Runtime;
 
+use Apollo\Platform\Contracts\OwnerPolicyRegistry;
 use Apollo\Platform\Contracts\VerifiedInstallation;
 use Dotenv\Dotenv;
 use Illuminate\Database\DatabaseServiceProvider;
@@ -232,10 +233,14 @@ final class RuntimeBootstrap
             // Resolve and verify the shared framework connection before any upstream
             // provider can inspect application tables. Never bind on first use.
             $app->register(DatabaseServiceProvider::class);
-            DatabaseBinding::assert($app->make('db')->connection('pgsql')->getPdo(), $this->descriptor);
+            $pdo = $app->make('db')->connection('pgsql')->getPdo();
+            DatabaseBinding::assert($pdo, $this->descriptor);
             $this->guardLocalDelivery($app);
             $app->instance(VerifiedInstallation::class, new VerifiedInstallation(
                 $this->descriptor['operator_id'], $this->descriptor['installation_id']));
+            // Optional registration is read only by the separate owner procedure;
+            // normal HTTP/queue boot never queries or provisions an owner.
+            $app->instance(OwnerPolicyRegistry::class, new DatabaseOwnerPolicyRegistry($pdo, $this->descriptor));
         } catch (Throwable) {
             self::fail();
         }

@@ -53,6 +53,11 @@ una identidad administrativa separada; no hay adopción automática ni fallback 
 una base sin vínculo. El proceso utiliza un rol limitado de aplicación, no el
 propietario ni la cuenta que ejecutará migraciones.
 
+Después de ese control publica también `OwnerPolicyRegistry`, la capacidad
+interna para consultar el [ancla opcional del propietario](owner-policy-registry.md).
+No consulta ni crea propietarios durante el arranque; ausencia del registro
+deniega únicamente ese procedimiento, que todavía necesita autoridad OS y ejecutor.
+
 `config:clear` elimina únicamente el archivo generado `cache/config.php`, sin
 arrancar una caché obsoleta para borrarla. Repetirlo es seguro si ya no existe;
 rechaza enlaces, directorios y archivos con múltiples enlaces. No elimina

@@ -27,10 +27,11 @@ revalidación local completa y cuatro controles CI. El cliente web y formulario
 de inscripción personal quedaron integrados mediante PR #119, con navegador
 real y cuatro controles CI; no certifican recuperación completa. Véase
 [recuperación MFA](mfa-recovery.md).
-El dominio y persistencia del rescate del propietario pasaron verificación local
-independiente normal/cacheada y multiproceso; véase
-[avance y límites](owner-mfa-recovery.md). El ejecutor, autoridad OS y entrega
-privada todavía no están implementados ni habilitados.
+El dominio y persistencia del rescate del propietario están integrados mediante
+PR #120, con PostgreSQL normal/cacheado, multiproceso y cuatro controles CI; véase
+[avance y límites](owner-mfa-recovery.md). El ancla opcional e inmutable de policy
+pasó verificación local de PDO/permisos y regresiones, pero no certifica OS.
+El ejecutor, autoridad OS y entrega privada todavía no están implementados ni habilitados.
 Continúan pendientes la interfaz administrativa de autorización, rescate local del propietario,
 limpieza periódica, soporte técnico temporal, pruebas negativas completas API/UI
 y segregación financiera. La aceptación conjunta permanece en el ledger original
