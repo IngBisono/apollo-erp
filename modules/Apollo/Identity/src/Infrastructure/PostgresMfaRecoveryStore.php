@@ -163,6 +163,11 @@ final class PostgresMfaRecoveryStore implements MfaRecoveryStore
         $row = $this->database->table('apollo_identity_mfa_recovery_grants')->where('operation_id', $operationId)
             ->where('operator_id', $operatorId)->first();
 
+        if ($row !== null && $row->actor_kind !== 'http_administrator') {
+            // A local owner is not an ERP account; never reinterpret null as user 0.
+            throw new MembershipConflict;
+        }
+
         return $row === null ? null : ['actor_user_id' => (int) $row->actor_user_id,
             'fingerprint'                              => $row->fingerprint, 'user_id' => (int) $row->user_id, 'revision' => (int) $row->revision];
     }

@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-13
+Última actualización: 2026-10-14
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. `main` está protegida por el ruleset activo 24605906: PR, conversaciones resueltas y cuatro checks de Actions estrictos, sin bypass, borrado ni force-push. Evidencia de M0 en `docs/project/m0-verification-2026-10-06.md`.
@@ -13,8 +13,12 @@ Estado verificado más reciente: lifecycle local y observabilidad tienen sus hoj
 revalidadas, con release dedicado, rollback, incidente y recuperación supervisada;
 PR #115/#117 están integradas. La autorización administrativa de recuperación MFA
 está integrada mediante PR #116, con constancia personal, revocación atómica y
-replay sin secreto (`docs/development/mfa-recovery.md`). Su inscripción posterior
-por HTTP sigue en desarrollo y revisión, sin habilitar cuentas reales. Identity
+replay sin secreto (`docs/development/mfa-recovery.md`). PR #118/#119 integraron
+su inscripción personal HTTP y pantalla, con cuatro controles CI por PR. El
+dominio/persistencia del rescate del propietario tiene revalidación local
+normal/cacheada y multiproceso, pero todavía faltan autoridad OS, ejecutor y
+entrega privada (`docs/development/owner-mfa-recovery.md`). No se habilitan cuentas
+reales ni se certifica recuperación completa. Identity
 completa, soporte temporal, rescate local del propietario, limpieza de desafíos,
 aislamiento/backup, design system y aceptación conjunta conservan sus criterios.
 Las seis issues y los gates originales de M1 siguen abiertos; verificar una hoja

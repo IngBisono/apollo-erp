@@ -3,7 +3,7 @@
 - Estado: Aceptado
 - Fecha: 2026-10-10 (America/Santo_Domingo)
 - Autorización: aprobación expresa del propietario en esta conversación.
-- Implementación: pendiente de completar. Dominio, persistencia, bloqueo de sesiones, autorización personal, inicio y confirmación nativa TOTP integrados. El incremento HTTP de consulta/autorización administrativa está bajo verificación; no habilita aún nueva inscripción HTTP/UI ni rescate local. Estos avances parciales no certifican la recuperación completa, APOLLO-020 ni M1.
+- Implementación: pendiente de completar. Dominio, persistencia, bloqueo de sesiones y autorización administrativa HTTP están integrados; PR #118/#119 integraron inscripción personal HTTP y su pantalla. El dominio y persistencia del rescate del propietario tienen verificación local independiente, sin acreditar todavía autoridad OS ni entrega privada. Faltan ese ejecutor, la interfaz administrativa de autorización y la limpieza periódica. Estos avances parciales no certifican la recuperación completa, APOLLO-020 ni M1.
 
 ## Contexto
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Platform\Runtime;
 
+use Apollo\Platform\Contracts\VerifiedInstallation;
 use Dotenv\Dotenv;
 use Illuminate\Database\DatabaseServiceProvider;
 use Illuminate\Foundation\Application;
@@ -233,6 +234,8 @@ final class RuntimeBootstrap
             $app->register(DatabaseServiceProvider::class);
             DatabaseBinding::assert($app->make('db')->connection('pgsql')->getPdo(), $this->descriptor);
             $this->guardLocalDelivery($app);
+            $app->instance(VerifiedInstallation::class, new VerifiedInstallation(
+                $this->descriptor['operator_id'], $this->descriptor['installation_id']));
         } catch (Throwable) {
             self::fail();
         }
