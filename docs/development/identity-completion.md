@@ -22,9 +22,12 @@ La pantalla de recuperación de contraseña está integrada mediante PR #103; v�
 aprobada en [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
 Sus casos nativos y la autorización administrativa HTTP están integrados; PR #116
 verifica constancia personal, revocación atómica, aislamiento y reconciliación sin
-secreto. La inscripción posterior HTTP sigue en desarrollo/revisión y no se
-certifica completa. Véase [recuperación MFA](mfa-recovery.md).
-Continúan pendientes la interfaz integrada, rescate local del propietario,
+secreto. La inscripción posterior HTTP quedó integrada mediante PR #118, tras
+revalidación local completa y cuatro controles CI. El cliente web y formulario
+de inscripción personal pasaron sus gates locales, incluido navegador real;
+su publicación/integración no certifica recuperación completa. Véase
+[recuperación MFA](mfa-recovery.md).
+Continúan pendientes la interfaz administrativa de autorización, rescate local del propietario,
 limpieza periódica, soporte técnico temporal, pruebas negativas completas API/UI
 y segregación financiera. La aceptación conjunta permanece en el ledger original
 de M1; los incrementos históricos siguientes no sustituyen esos criterios.

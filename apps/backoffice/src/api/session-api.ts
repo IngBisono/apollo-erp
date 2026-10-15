@@ -3,6 +3,8 @@ import {
   isEnrollment,
   isEnrollmentConfirmation,
   isEnrollmentCredentials,
+  isRecoveryEnrollmentInput,
+  type MfaRecoveryEnrolmentInput,
 } from "./mfa-response";
 import {
   isPasswordRecoveryAccepted,
@@ -105,6 +107,48 @@ export function createSessionApi(origin = window.location.origin, transport: typ
       (authenticated === undefined || value.data.authenticated === authenticated);
 
   return {
+    startRecoveryEnrollment: (
+      csrf: string,
+      input: MfaRecoveryEnrolmentInput,
+      signal?: AbortSignal,
+    ) => {
+      if (typeof csrf !== "string") throw new SessionApiError("input", false);
+      const params = csrfHeader(csrf);
+      if (!isRecoveryEnrollmentInput(input)) throw new SessionApiError("input", false);
+      const body = {
+        email: input.email,
+        password: input.password,
+        authorization_token: input.authorization_token,
+      };
+      return request(
+        (bounded) =>
+          client.POST("/api/apollo/v1/session/mfa/recovery/start", {
+            params,
+            body,
+            signal: bounded,
+          }),
+        isEnrollment,
+        true,
+        signal,
+      );
+    },
+    confirmRecoveryEnrollment: (csrf: string, code: string, signal?: AbortSignal) => {
+      if (typeof csrf !== "string") throw new SessionApiError("input", false);
+      const params = csrfHeader(csrf);
+      if (typeof code !== "string" || !/^[0-9]{6}$/.test(code))
+        throw new SessionApiError("input", false);
+      return request(
+        (bounded) =>
+          client.POST("/api/apollo/v1/session/mfa/recovery/confirm", {
+            params,
+            body: { code },
+            signal: bounded,
+          }),
+        isEnrollmentConfirmation,
+        true,
+        signal,
+      );
+    },
     requestPasswordRecovery: (csrf: string, input: PasswordRecoveryInput, signal?: AbortSignal) => {
       const params = csrfHeader(csrf);
       if (!isPasswordRecoveryInput(input)) throw new SessionApiError("input", false);

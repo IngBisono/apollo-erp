@@ -7,6 +7,7 @@ import { setTimeout } from 'node:timers/promises';
 import { checkContextBrowser } from './context-browser.mjs';
 import { checkAdministrationBrowser } from './administration-browser.mjs';
 import { checkMfaBrowser } from './mfa-browser.mjs';
+import { checkMfaRecoveryBrowser } from './mfa-recovery-browser.mjs';
 import { checkPasswordBrowser } from './password-browser.mjs';
 
 export async function checkSessionBrowser({ root, backend, origin, users, password, fixture, mail }) {
@@ -22,6 +23,7 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
   let stage = 'startup';
   const failures = [];
   const requests = [];
+  const responseStatuses = [];
   let consoleErrors = 0;
   let expectedErrorResponses = 0;
   try {
@@ -58,6 +60,8 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
       if (request.method() === 'POST' && request.url().includes('/api/apollo/v1/session/')) requests.push(request);
     });
     page.on('response', response => {
+      // Diagnostic journal contains only numeric status, never URL/body/cookies.
+      if (new URL(response.url()).pathname.startsWith('/api/apollo/v1/')) responseStatuses.push(response.status());
       if ([401, 403, 419, 422].includes(response.status())) expectedErrorResponses++;
       else if (response.status() === 409 && stage === 'mandatory MFA and single-use recovery' && new URL(response.url()).pathname.endsWith('/session/login')) expectedErrorResponses++;
       else if (response.status() >= 400) failures.push(`unexpected HTTP ${response.request().method()} ${new URL(response.url()).pathname} status ${response.status()} during ${stage}`);
@@ -76,7 +80,12 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     }
     async function screenshot(name, fullPage = true, mask = []) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage, mask }); }
     async function enter(user, extra = {}, submittedPassword = password) {
-      await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
+      try { await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible(); }
+      catch {
+        const authenticatedScreen = await page.getByRole('heading', { name: 'Sesión verificada', exact: true }).isVisible();
+        const uncertainScreen = await page.getByRole('button', { name: 'Verificar sesión', exact: true }).isVisible();
+        throw new Error(`Login form unavailable: authenticated=${authenticatedScreen}, reconciliation=${uncertainScreen}, statuses=${responseStatuses.slice(-12).join(',')}`);
+      }
       await page.getByLabel('Correo electrónico').fill(user.email);
       await page.getByLabel('Contraseña', { exact: true }).fill(submittedPassword);
       await page.getByLabel('Verificación adicional').selectOption(extra.code ? 'code' : extra.recovery_code ? 'recovery' : 'none');
@@ -173,6 +182,10 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
 
     stage = 'MFA enrollment and one-time recovery';
     await checkMfaBrowser({ page, context, origin, users, password, fixture, audit, screenshot, enter, verified, logout, secrets, expect });
+
+    stage = 'personally authorized MFA recovery';
+    fixture('clear-limits');
+    await checkMfaRecoveryBrowser({ page, context, origin, users, password, fixture, audit, screenshot, enter, verified, logout, secrets, expect });
 
     stage = 'uncertain rejected login and guest focus reconciliation';
     await page.route('**/api/apollo/v1/session/login', async route => {
