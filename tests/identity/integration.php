@@ -186,6 +186,7 @@ require __DIR__.'/onboarding-integration.php';
 require __DIR__.'/security-events-integration.php';
 try {
     require __DIR__.'/mfa-recovery-integration.php';
+    require __DIR__.'/owner-mfa-recovery-integration.php';
 } catch (Throwable $error) {
     // Finite fixture diagnostics: never expose SQL, connection details or grants.
     echo 'MFA persistence fixture failed: '.$error::class.' at '.$recoveryStage.PHP_EOL;
@@ -197,6 +198,9 @@ try {
     throw $error;
 }
 $before = DB::table('users')->count();
+$ownerActorMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_14_000001_add_owner_mfa_recovery_actor.php';
+$ownerActorMigration->down();
+check(! Schema::hasColumn('apollo_identity_mfa_recovery_grants', 'actor_kind') && DB::table('users')->count() === $before, 'Owner actor rollback without owner history preserves canonical accounts');
 $attemptBudgetMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_12_000002_add_mfa_recovery_attempt_budget.php';
 $attemptBudgetMigration->down();
 check(! Schema::hasColumn('apollo_identity_mfa_recovery_challenges', 'attempts') && DB::table('users')->count() === $before, 'Attempt budget rollback preserves accounts and challenge metadata');
@@ -233,5 +237,7 @@ $challengeMigration->up();
 check(Schema::hasTable('apollo_identity_mfa_recovery_challenges'), 'Challenge migration can be reapplied after its grant dependency');
 $attemptBudgetMigration->up();
 check(Schema::hasColumn('apollo_identity_mfa_recovery_challenges', 'attempts'), 'Attempt budget migration can be reapplied');
+$ownerActorMigration->up();
+check(Schema::hasColumn('apollo_identity_mfa_recovery_grants', 'actor_kind'), 'Owner actor migration can be reapplied');
 
 echo "Apollo identity PostgreSQL and HTTP permissions verified\n";

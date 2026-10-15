@@ -10,6 +10,7 @@ use Apollo\Identity\Application\MembershipQueryStore;
 use Apollo\Identity\Application\MfaRecoveryActivation;
 use Apollo\Identity\Application\MfaRecoveryChallengeFactory;
 use Apollo\Identity\Application\MfaRecoveryCredentials;
+use Apollo\Identity\Application\MfaRecoveryRevocation;
 use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Application\SecurityEventQueryStore;
 use Apollo\Identity\Application\UserOnboardingStore;
@@ -18,6 +19,7 @@ use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryActivation;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryChallengeFactory;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryCredentials;
+use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryRevocation;
 use Apollo\Identity\Infrastructure\PasswordRecovery;
 use Apollo\Identity\Infrastructure\PostgresMembershipAdministrationStore;
 use Apollo\Identity\Infrastructure\PostgresMembershipQueryStore;
@@ -59,9 +61,11 @@ final class IdentityServiceProvider extends ServiceProvider
             fn (): CanonicalMfaRecoveryChallengeFactory => new CanonicalMfaRecoveryChallengeFactory($this->app->make(SessionAuthentication::class), DB::connection()));
         $this->app->bind(MfaRecoveryActivation::class,
             fn (): CanonicalMfaRecoveryActivation => new CanonicalMfaRecoveryActivation($this->app->make(SessionAuthentication::class), DB::connection()));
+        $this->app->bind(MfaRecoveryRevocation::class,
+            fn (): CanonicalMfaRecoveryRevocation => new CanonicalMfaRecoveryRevocation(DB::connection()));
         // Request-scoped adapter must not retain one approver across requests.
         $this->app->bind(MfaRecoveryCredentials::class, fn (): CanonicalMfaRecoveryCredentials => new CanonicalMfaRecoveryCredentials($this->app->make(SessionAuthentication::class),
-            $this->app->make('request'), DB::connection()));
+            $this->app->make('request'), DB::connection(), $this->app->make(MfaRecoveryRevocation::class)));
         $this->app->bind(SecurityEventQueryStore::class,
             fn (): PostgresSecurityEventQueryStore => new PostgresSecurityEventQueryStore(DB::connection()));
         $this->app->bind(UserOnboardingStore::class,
