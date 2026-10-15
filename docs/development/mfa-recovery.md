@@ -2,10 +2,14 @@
 
 Decisión aprobada: [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
 Estos incrementos publican autorización administrativa e inscripción HTTP tras
-entrega personal. La interfaz de inscripción se encuentra en verificación local,
+entrega personal. La interfaz de inscripción quedó integrada mediante PR #119;
 **no** equivale a recuperación completa con autorización administrativa visual,
 limpieza periódica y rescate local del propietario. Su aceptación sigue pendiente
 de los gates de cada incremento y de la composición final de M1.
+
+El dominio y persistencia del rescate local tienen verificación independiente
+con PostgreSQL normal/cacheado y concurrencia real. Aún faltan autoridad OS,
+ejecutor y entrega privada: véase [avance del propietario](owner-mfa-recovery.md).
 
 ## Contrato administrativo
 

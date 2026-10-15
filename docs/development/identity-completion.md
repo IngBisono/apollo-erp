@@ -24,9 +24,13 @@ Sus casos nativos y la autorización administrativa HTTP están integrados; PR #
 verifica constancia personal, revocación atómica, aislamiento y reconciliación sin
 secreto. La inscripción posterior HTTP quedó integrada mediante PR #118, tras
 revalidación local completa y cuatro controles CI. El cliente web y formulario
-de inscripción personal pasaron sus gates locales, incluido navegador real;
-su publicación/integración no certifica recuperación completa. Véase
+de inscripción personal quedaron integrados mediante PR #119, con navegador
+real y cuatro controles CI; no certifican recuperación completa. Véase
 [recuperación MFA](mfa-recovery.md).
+El dominio y persistencia del rescate del propietario pasaron verificación local
+independiente normal/cacheada y multiproceso; véase
+[avance y límites](owner-mfa-recovery.md). El ejecutor, autoridad OS y entrega
+privada todavía no están implementados ni habilitados.
 Continúan pendientes la interfaz administrativa de autorización, rescate local del propietario,
 limpieza periódica, soporte técnico temporal, pruebas negativas completas API/UI
 y segregación financiera. La aceptación conjunta permanece en el ledger original
