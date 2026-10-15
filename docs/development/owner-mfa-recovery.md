@@ -4,6 +4,10 @@ Procedimiento aprobado en [ADR-0021](../decisions/0021-personally-verified-mfa-r
 Este documento describe un incremento de M1 todavía en desarrollo. No habilita
 cuentas reales ni certifica el rescate completo.
 
+El dominio y persistencia están integrados mediante PR #120, después de cuatro
+controles CI y revisión. El ancla opcional de policy tiene verificación local
+separada; todavía no demuestra autoridad OS ni entrega privada.
+
 ## Reglas implementadas y verificadas en el dominio
 
 - La autoridad local se obtiene de un puerto confiable y se revalida dentro de
@@ -29,6 +33,12 @@ cuentas reales ni certifica el rescate completo.
 y el binding dedicado reales, contiene únicamente operador e instalación.
 No contiene credenciales y no sustituye la acreditación del propietario por OS.
 Identity consumirá ese contrato, sin leer las tablas internas de Platform.
+
+El incremento local de [registro del propietario](owner-policy-registry.md)
+añade un ancla opcional inmutable control-plane y `OwnerPolicyRegistry` con
+revalidación PDO dinámica. Vincula principal y bytes de policy a la instalación;
+no permite que el servicio se registre a sí mismo. No autentica todavía el OS ni
+habilita el ejecutor; el ERP normal no exige ese registro para arrancar.
 
 ## Verificación disponible
 

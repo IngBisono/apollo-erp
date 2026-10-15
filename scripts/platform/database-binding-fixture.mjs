@@ -16,7 +16,8 @@ export async function createBindingCluster() {
     const args = ['exec', '--interactive', '-e', 'PGPASSWORD', container, 'psql', '--no-psqlrc',
       '--host=127.0.0.1', `--username=${user}`, `--dbname=${database}`, '--set=ON_ERROR_STOP=1', '--tuples-only', '--no-align'];
     for (const [key, value] of Object.entries(variables)) {
-      assert.ok(['database_name', 'operator_id', 'installation_id', 'runtime_role'].includes(key));
+      assert.ok(['database_name', 'operator_id', 'installation_id', 'runtime_role', 'principal_id',
+        'owner_reference', 'policy_sha256', 'registration_id', 'registration_reference'].includes(key));
       args.push(`--set=${key}=${value}`);
     }
     try { return run('docker', args, { input, env: { ...process.env, PGPASSWORD: password }, timeout: 15_000 }); }

@@ -45,6 +45,7 @@ jobs:
         run: |
           node scripts/verify-runtime-bootstrap.mjs
           node scripts/verify-database-binding.mjs
+          node scripts/verify-owner-policy-registry.mjs
       - name: Audit locked dependencies
         run: node scripts/verify-core.mjs audit
       - name: Test isolated PostgreSQL integration

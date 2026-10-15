@@ -15,9 +15,11 @@ PR #115/#117 están integradas. La autorización administrativa de recuperación
 está integrada mediante PR #116, con constancia personal, revocación atómica y
 replay sin secreto (`docs/development/mfa-recovery.md`). PR #118/#119 integraron
 su inscripción personal HTTP y pantalla, con cuatro controles CI por PR. El
-dominio/persistencia del rescate del propietario tiene revalidación local
-normal/cacheada y multiproceso, pero todavía faltan autoridad OS, ejecutor y
-entrega privada (`docs/development/owner-mfa-recovery.md`). No se habilitan cuentas
+dominio/persistencia del rescate del propietario quedó integrado mediante PR #120,
+con revalidación normal/cacheada, multiproceso y cuatro controles CI. El ancla
+opcional de policy tiene verificación local de PDO/permisos y regresiones, pero
+todavía faltan autoridad OS, ejecutor y entrega privada
+(`docs/development/owner-mfa-recovery.md`). No se habilitan cuentas
 reales ni se certifica recuperación completa. Identity
 completa, soporte temporal, rescate local del propietario, limpieza de desafíos,
 aislamiento/backup, design system y aceptación conjunta conservan sus criterios.
