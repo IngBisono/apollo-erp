@@ -15,10 +15,11 @@ function revision(value: unknown, maximum: number): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= maximum;
 }
 
-function nonblankUtf8(value: unknown, maximum: number): value is string {
+function trimmedUtf8(value: unknown, maximum: number): value is string {
   return (
     typeof value === "string" &&
-    value.trim().length > 0 &&
+    value.length > 0 &&
+    value.trim() === value &&
     new TextEncoder().encode(value).length <= maximum
   );
 }
@@ -37,9 +38,9 @@ export function isMfaRecoveryAuthorizationInput(
     isMembershipId(value.operation_id) &&
     isMfaRecoveryUserId(value.user_id) &&
     revision(value.expected_revision, 2147483646) &&
-    nonblankUtf8(value.reason, 2000) &&
+    trimmedUtf8(value.reason, 2000) &&
     !value.reason.includes("\0") &&
-    nonblankUtf8(value.evidence_reference, 200) &&
+    trimmedUtf8(value.evidence_reference, 200) &&
     [...value.evidence_reference].every(
       (character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127,
     )

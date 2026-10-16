@@ -167,6 +167,25 @@ it.each([
   expect(transport).not.toHaveBeenCalled();
 });
 
+it.each([
+  { ...input, reason: " Verificación personal" },
+  { ...input, reason: "Verificación personal " },
+  { ...input, reason: "\nVerificación personal" },
+  { ...input, reason: "Verificación personal\n" },
+  { ...input, evidence_reference: " SYNTHETIC-001" },
+  { ...input, evidence_reference: "SYNTHETIC-001 " },
+])(
+  "rejects surrounding whitespace without silently changing the authorized intent: %#",
+  async (body) => {
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(json({ data: authorization }));
+    const operation = Promise.resolve().then(() =>
+      createMfaAdministrationApi(origin, transport).authorize(actor, "csrf", body),
+    );
+    await expect(operation).rejects.toMatchObject({ kind: "input", uncertain: false });
+    expect(transport).not.toHaveBeenCalled();
+  },
+);
+
 it.each(Object.keys(input))("requires every authorization intent field: %s", (key) => {
   const invalid: Record<string, unknown> = { ...input };
   delete invalid[key];
@@ -219,7 +238,7 @@ it("preserves byte-boundary multiline intent and numeric bounds without normaliz
     ...input,
     user_id: 2147483647,
     expected_revision: 0,
-    reason: `${"é".repeat(999)}\n `,
+    reason: `${"é".repeat(999)}\nx`,
     evidence_reference: "é".repeat(100),
   };
   const transport = vi

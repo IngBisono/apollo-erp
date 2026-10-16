@@ -131,6 +131,8 @@ y autorización. Valida la membresía administrativa global, intención exacta,
 límites UTF-8, objetivo/revisión y coherencia del recibo. Un replay histórico
 caducado puede consultarse, pero nunca devuelve el token. La futura pantalla debe
 retirar cualquier autorización visible al vencer, salir o cambiar de contexto.
+Motivo y referencia se rechazan si tienen espacios periféricos; el cliente no
+recorta ni modifica silenciosamente la intención que se quiere autorizar.
 
 Cada llamada tiene un límite de 15 segundos y no se repite automáticamente.
 Tras perder una respuesta, conserva la misma operación para reconciliar; no crea
