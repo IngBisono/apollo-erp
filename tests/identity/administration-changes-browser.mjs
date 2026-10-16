@@ -67,7 +67,16 @@ export async function checkAdministrationChanges({ page, context, origin, header
       const response = await route.fetch(); assert.equal(response.status(), 200);
       await route.fulfill({ response, json: { data: {} } });
     }, { times: 1 });
+    // Wait for the observed response before asserting its UI classification.
+    // The mutation client allows 15s; an immediate 5s UI assertion races HTTP.
+    const corruptedResponse = page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/apollo/v1/identity/users/invite', { timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Confirmar cambio de acceso', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
+    const corrupted = await corruptedResponse;
+    assert.equal(corrupted.status(), 200, 'Keyboard confirmation must dispatch the real invitation');
+    assert.deepEqual(await corrupted.json(), { data: {} }, 'Protocol control must actually reach the browser');
+    assert.equal(writes.length, 1, 'Exactly one invitation precedes uncertainty');
     await expect(page.getByRole('alert')).toContainText('Resultado no verificado');
     assert.equal(writes.length, 1);
     const first = writes[0].postDataJSON();
