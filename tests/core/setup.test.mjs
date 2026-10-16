@@ -65,6 +65,13 @@ test('pins the corrected Filament family and preserves password reauthentication
   }
 });
 
+test('pins only the corrected Symfony header and YAML releases approved in ADR-0022', () => {
+  const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  for (const [name, expected] of [['symfony/http-foundation', 'v7.4.21'], ['symfony/yaml', 'v7.4.18']]) {
+    assert.equal(lock.packages.find(item => item.name === name)?.version, expected, name);
+  }
+});
+
 test('rejects a missing dedicated checkout', () => {
   assert.throws(() => assertCheckout(join(core, 'app')), /dedicated upstream checkout/);
 });
