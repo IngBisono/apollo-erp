@@ -25,7 +25,7 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
 - Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
 - Aviso conservado: `apps/core/LICENSE` tras instalar.
-- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`; conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 actualiza únicamente la familia Filament a v5.8.3 para corregir CVE-2026-104181.
+- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`; conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 actualiza la familia Filament a v5.8.3 para corregir CVE-2026-104181. ADR-0022 actualiza `symfony/http-foundation` a v7.4.21 y `symfony/yaml` a v7.4.18 para corregir CVE-2026-108082 y CVE-2026-109413; ambos conservan sus avisos MIT en el inventario y los paquetes instalados.
 - Procedencia y adopcion: `docs/audits/aureus-adoption.md`; no se copian fragmentos upstream a los modulos propios.
 
 ## Dependencias que requieren seguimiento de cumplimiento
