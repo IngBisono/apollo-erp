@@ -39,6 +39,10 @@ jobs:
         run: node --test tests/core/*.test.mjs
       - name: PHP syntax, format, static analysis and Apollo bootstrap
         run: node scripts/verify-core.mjs quality
+      - name: Verify local owner policy contract and actual Linux principal and permissions
+        run: |
+          node scripts/verify-local-owner-policy.mjs unit
+          node scripts/verify-local-owner-policy.mjs host
       - name: Acquire PostgreSQL image with bounded transient retries
         run: node scripts/ci/acquire-postgres.mjs
       - name: Verify dedicated runtime environments and real Laravel configuration caches
