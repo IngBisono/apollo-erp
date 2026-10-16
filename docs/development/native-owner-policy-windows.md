@@ -11,6 +11,10 @@ principal y los bytes al [registro control-plane](owner-policy-registry.md).
 instalado confiable con Windows PowerShell 5.1, sin perfil, argumentos adicionales
 ni cambios de ExecutionPolicy. Antes de cargar C#, comprueba el SID efectivo de
 Windows, no `USERNAME`, `USER` o una identidad proporcionada por el entorno.
+La búsqueda de módulos se limita al directorio `Modules` del propio Windows
+PowerShell, sin rutas de PowerShell 7 o del usuario; no se cambia configuración
+del equipo. Las fixtures pueden informar fases finitas de arranque en CI sin
+mostrar identidades, paths, entradas o errores originales.
 
 La compilación utiliza un scratch aleatorio creado con DACL privada/protegida
 bajo el directorio de código confiable. Configura explícitamente TempFiles y

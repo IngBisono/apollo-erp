@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 $trace = [Environment]::GetEnvironmentVariable('APOLLO_OWNER_FIXTURE_TRACE') -ceq '1'
 if ($trace) { [Console]::Error.Write('entered;') }
 try {

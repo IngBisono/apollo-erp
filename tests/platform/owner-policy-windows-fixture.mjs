@@ -12,7 +12,8 @@ const fixtureScript = fileURLToPath(new URL('./owner-policy-windows-fixture.ps1'
 
 export function windowsOwnerEnvironment() {
   const allowed = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP']);
-  return Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.has(key.toUpperCase())));
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.has(key.toUpperCase()))),
+    PSModulePath: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules' };
 }
 
 export function createWindowsOwnerFixture() {

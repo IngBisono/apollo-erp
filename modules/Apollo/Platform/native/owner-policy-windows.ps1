@@ -1,5 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# PowerShell 7 runner/user module roots must not shadow Windows PowerShell's
+# built-in Utility cmdlets. This changes only this fixed helper's process.
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 $result = 64
 $response = $null
 $scratch = $null

@@ -11,6 +11,10 @@ const tag = 'APOLLO_OWNER_POLICY_V1';
 const encode = text => Buffer.from(text, 'utf8').toString('base64');
 const protocol = (fixture, principal = fixture.principalId, path = fixture.policyFile) => `${tag}\n${encode(principal)}\n${encode(path)}\n`;
 
+test('Windows launcher pins the installed Windows PowerShell module root', () => {
+  assert.equal(windowsOwnerEnvironment().PSModulePath, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules');
+});
+
 test('Compiler staging is private, independent of existing hostile TMP and removed before response', { skip: process.platform !== 'win32' }, () => {
   const fixture = createWindowsOwnerFixture();
   try {
