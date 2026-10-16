@@ -1,9 +1,13 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$trace = [Environment]::GetEnvironmentVariable('APOLLO_OWNER_FIXTURE_TRACE') -ceq '1'
+if ($trace) { [Console]::Error.Write('entered;') }
 try {
     $inputText = [Console]::In.ReadToEnd()
+    if ($trace) { [Console]::Error.Write('input;') }
     if ($inputText.Length -gt 16384) { throw 'Invalid fixture request.' }
     $request = ConvertFrom-Json -InputObject $inputText
+    if ($trace) { [Console]::Error.Write('json;') }
     $root = [IO.Path]::GetFullPath([string]$request.root)
     $profileDirectory = [IO.Path]::GetFullPath([Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)).TrimEnd('\')
     if ([IO.Path]::GetDirectoryName($root) -ine $profileDirectory -or
@@ -14,9 +18,12 @@ try {
     if (-not $rootInfo.PSIsContainer -or ($rootInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid fixture root.' }
     $marker = [IO.Path]::Combine($root, '.apollo-owner-fixture')
     if ([IO.File]::ReadAllText($marker) -cne [string]$request.marker) { throw 'Invalid fixture marker.' }
+    if ($trace) { [Console]::Error.Write('owned;') }
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    if ($trace) { [Console]::Error.Write('identity;') }
     if ($request.action -eq 'identity') {
         [Console]::Out.Write('windows:' + $sid.Value)
+        if ($trace) { [Console]::Error.Write('done;') }
         exit 0
     }
     if ($request.action -notin @('private', 'public', 'writable')) { throw 'Invalid fixture action.' }
@@ -56,6 +63,7 @@ try {
     if ($item.PSIsContainer) { [IO.Directory]::SetAccessControl($target, $acl) }
     else { [IO.File]::SetAccessControl($target, $acl) }
     [Console]::Out.Write('OK')
+    if ($trace) { [Console]::Error.Write('done;') }
     exit 0
 } catch {
     exit 64

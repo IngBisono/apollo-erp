@@ -27,11 +27,18 @@ export function createWindowsOwnerFixture() {
   const policyFile = join(root, 'owner-policy.json');
   const deliveryDirectory = join(root, 'delivery');
   const control = (action, path) => {
+    const trace = process.env.APOLLO_OWNER_FIXTURE_TRACE === '1';
     const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-File', fixtureScript], {
       input: JSON.stringify({ action, root, marker, path }), encoding: 'utf8', timeout: 15_000,
-      env: windowsOwnerEnvironment(), windowsHide: true, maxBuffer: 16 * 1024,
+      env: { ...windowsOwnerEnvironment(), APOLLO_OWNER_FIXTURE_TRACE: trace ? '1' : '' },
+      windowsHide: true, maxBuffer: 16 * 1024,
     });
-    assert.ok(!result.error && result.signal === null && result.status === 0 && result.stderr === '', 'Owned fixture control failed');
+    const stages = result.stderr.match(/^(?:entered;input;json;owned;identity;done;|entered;(?:input;)?(?:json;)?(?:owned;)?(?:identity;)?)$/);
+    const finiteOutcome = result.error?.code === 'ETIMEDOUT' ? 'timeout' : `exit-${result.status}`;
+    const finiteStage = stages ? result.stderr.split(';').filter(Boolean).at(-1) : 'unavailable';
+    assert.ok(!result.error && result.signal === null && result.status === 0 &&
+      result.stderr === (trace ? 'entered;input;json;owned;identity;done;' : ''),
+      `Owned fixture control failed (${action}, ${finiteOutcome}, stage=${finiteStage})`);
     return result.stdout;
   };
   const validateTarget = path => {
