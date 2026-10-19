@@ -124,6 +124,24 @@ La pantalla para emitir la autorización administrativa sigue pendiente; esta
 interfaz solo recibe la autorización ya entregada. También permanecen pendientes
 el rescate local, limpieza periódica, soporte temporal y aceptación global de M1.
 
+### Adaptador administrativo
+
+`createMfaAdministrationApi` consume los contratos generados de consulta de estado
+y autorización. Valida la membresía administrativa global, intención exacta,
+límites UTF-8, objetivo/revisión y coherencia del recibo. Un replay histórico
+caducado puede consultarse, pero nunca devuelve el token. La futura pantalla debe
+retirar cualquier autorización visible al vencer, salir o cambiar de contexto.
+Motivo y referencia se rechazan si tienen espacios periféricos; el cliente no
+recorta ni modifica silenciosamente la intención que se quiere autorizar.
+
+Cada llamada tiene un límite de 15 segundos y no se repite automáticamente.
+Tras perder una respuesta, conserva la misma operación para reconciliar; no crea
+otro UUID ni asume que el cambio falló. Una respuesta inválida o 5xx conserva el
+resultado incierto, sin exponer el cuerpo o los detalles de transporte.
+`mfa-administration-api.test.ts` prueba estas fronteras con Request/Response y
+transporte controlado; no sustituye HTTP real, MFA, navegador ni la pantalla
+administrativa todavía pendiente.
+
 `node scripts/verify-session-auth.mjs integration mfa-administration` prepara
 PostgreSQL/HTTP/SMTP loopback propios. Usa TOTP y cookies reales del aprobador;
 prueba CSRF/origen, otros perfiles, administrador de sucursal, usuario ajeno,
