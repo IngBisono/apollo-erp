@@ -172,6 +172,8 @@ La implementación local se abre desde una cuenta activa del directorio mediante
 y la capacidad existente; la cuenta propia se excluye usando el identificador
 canónico de la sesión. El servidor conserva la autoridad sobre identidad,
 operador, MFA y elegibilidad: ocultar un botón no sustituye sus comprobaciones.
+La acción solo se ofrece sobre membresías habilitadas y vigentes; se vuelve a
+comprobar su periodo al pulsarla para evitar iniciar desde una fila ya vencida.
 
 El formulario consulta el estado vigente y requiere motivo, referencia de la
 constancia y reconocimiento de la verificación personal fuera del ERP. Revisar
@@ -179,6 +181,9 @@ no autoriza: hace falta confirmar la intención. Un conflicto obliga a consultar
 de nuevo y renovar la constancia; no ajusta revisiones automáticamente. Ante un
 resultado incierto solo se ofrece reconciliar explícitamente la misma operación.
 El replay devuelve un recibo sin secreto, no otra autorización.
+El cierre voluntario queda bloqueado mientras se envía o el resultado permanece
+incierto, conservando la intención para reconciliar. La pérdida de sesión o de
+contexto sigue retirando el área y sus secretos por seguridad.
 
 El primer código válido solo se muestra mientras está vigente, por un máximo de
 diez minutos. Se retira al ocultar la página, cerrar, cambiar cuenta/contexto o

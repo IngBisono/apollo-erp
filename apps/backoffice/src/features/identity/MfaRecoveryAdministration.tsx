@@ -38,8 +38,7 @@ export function MfaRecoveryAdministration({
     else notice.current?.focus();
   }, [state.phase, state.notice]);
   const close = () => {
-    flow.stop();
-    onClose();
+    if (flow.stop()) onClose();
   };
   return (
     <section
@@ -154,9 +153,18 @@ export function MfaRecoveryAdministration({
         </>
       )}
       <div className="actions">
-        <button type="button" onClick={close}>
+        <button
+          type="button"
+          disabled={state.phase === "submitting" || state.phase === "uncertain"}
+          onClick={close}
+        >
           Cerrar recuperación MFA
         </button>
+        {(state.phase === "submitting" || state.phase === "uncertain") && (
+          <p className="help">
+            Antes de cerrar, espera el resultado o reconcilia esta misma autorización.
+          </p>
+        )}
       </div>
     </section>
   );

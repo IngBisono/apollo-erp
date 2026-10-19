@@ -246,9 +246,16 @@ export function useMfaAdministration(
       ? receipt.receipt.authorization_token
       : null;
   function stop() {
+    const active = currentState.current;
+    if (
+      active.owner === owner &&
+      (active.state.phase === "submitting" || active.state.phase === "uncertain")
+    )
+      return false;
     request.current?.controller.abort();
     request.current = null;
     update({ phase: "unavailable", notice: "Recuperación cerrada." });
+    return true;
   }
   return { state, token, load, prepare, confirm, stop, withdraw };
 }

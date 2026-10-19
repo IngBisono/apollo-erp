@@ -8,6 +8,7 @@ import {
   type MfaAdministrationApi,
   MfaAdministrationError,
 } from "../src/api/mfa-administration-api";
+import { AdministrationQueries } from "../src/features/identity/AdministrationQueries";
 import { AdministrationWorkspace } from "../src/features/identity/AdministrationWorkspace";
 import { MfaRecoveryAdministration } from "../src/features/identity/MfaRecoveryAdministration";
 import { administrator, concession } from "./administration-editor-fixture";
@@ -222,6 +223,153 @@ it("reconciles uncertainty only on explicit action with the same UUID and immuta
     vi.mocked(view.mfa.authorize).mock.calls[0][2],
   );
   expect(screen.queryByText(token)).toBeNull();
+});
+
+it("retains the same authorization when closing is attempted during dispatch or uncertainty", async () => {
+  const view = mount();
+  const pending = deferred<ReturnType<typeof receipt>>();
+  vi.mocked(view.mfa.authorize)
+    .mockReturnValueOnce(pending.promise)
+    .mockRejectedValueOnce(new MfaAdministrationError("unavailable", true))
+    .mockResolvedValueOnce({ ...receipt(), authorization_token: null, replayed: true });
+  await userEvent.click(await prepare());
+  const close = screen.getByRole("button", { name: "Cerrar recuperación MFA" });
+  expect((close as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(close);
+  expect(view.close).not.toHaveBeenCalled();
+  expect(vi.mocked(view.mfa.authorize).mock.calls[0][3]?.aborted).toBe(false);
+  // A protocol error after a committed request remains uncertain, not safely cancelled.
+  await act(async () => pending.resolve({ ...receipt(), user_id: 999 }));
+  await screen.findByRole("button", { name: "Reconciliar la misma autorización" });
+  expect((close as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(close);
+  expect(view.close).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Reconciliar la misma autorización" }));
+  await screen.findByRole("button", { name: "Reconciliar la misma autorización" });
+  await userEvent.click(screen.getByRole("button", { name: "Reconciliar la misma autorización" }));
+  await screen.findByText(/El replay no recupera el secreto/);
+  const commands = vi.mocked(view.mfa.authorize).mock.calls.map((call) => call[2]);
+  expect(commands).toHaveLength(3);
+  expect(commands[1]).toBe(commands[0]);
+  expect(commands[2]).toBe(commands[0]);
+  expect((close as HTMLButtonElement).disabled).toBe(false);
+  await userEvent.click(close);
+  expect(view.close).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  {
+    label: "revoked",
+    active: false,
+    starts_at: "2026-10-01T00:00:00+00:00",
+    ends_at: null,
+    offered: false,
+  },
+  {
+    label: "future",
+    active: true,
+    starts_at: "2026-10-20T00:00:00+00:00",
+    ends_at: null,
+    offered: false,
+  },
+  {
+    label: "expired",
+    active: true,
+    starts_at: "2026-10-01T00:00:00+00:00",
+    ends_at: "2026-10-18T00:00:00+00:00",
+    offered: false,
+  },
+  {
+    label: "ends now",
+    active: true,
+    starts_at: "2026-10-01T00:00:00+00:00",
+    ends_at: "2026-10-19T00:00:00+00:00",
+    offered: false,
+  },
+  {
+    label: "starts now",
+    active: true,
+    starts_at: "2026-10-19T00:00:00+00:00",
+    ends_at: null,
+    offered: true,
+  },
+  {
+    label: "current finite",
+    active: true,
+    starts_at: "2026-10-01T00:00:00+00:00",
+    ends_at: "2026-10-20T00:00:00+00:00",
+    offered: true,
+  },
+])(
+  "offers MFA recovery only for a current membership: $label",
+  async ({ offered, active, starts_at, ends_at }) => {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-19T00:00:00Z"));
+    const recovery = vi.fn();
+    const empty = { data: [], page: 1, has_more: false };
+    render(
+      <AdministrationQueries
+        api={{
+          directory: vi.fn().mockResolvedValue({
+            ...empty,
+            data: [
+              {
+                ...concession,
+                active,
+                starts_at,
+                ends_at,
+                user: { name: target.name, email: target.email, active: true },
+              },
+            ],
+          }),
+          history: vi.fn().mockResolvedValue(empty),
+          security: vi.fn().mockResolvedValue(empty),
+        }}
+        actor={administrator}
+        actorUserId={1}
+        onFailure={vi.fn()}
+        onMfaRecovery={recovery}
+      />,
+    );
+    await screen.findByText(target.name);
+    const action = screen.queryByRole("button", { name: /^Autorizar recuperación MFA de/ });
+    expect(action !== null).toBe(offered);
+    if (action) {
+      await userEvent.click(action);
+      expect(recovery).toHaveBeenCalledWith(target);
+    } else expect(recovery).not.toHaveBeenCalled();
+  },
+);
+
+it("does not start recovery if the displayed membership expired before the click", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-19T00:00:00Z"));
+  const recovery = vi.fn();
+  const empty = { data: [], page: 1, has_more: false };
+  render(
+    <AdministrationQueries
+      api={{
+        directory: vi.fn().mockResolvedValue({
+          ...empty,
+          data: [
+            {
+              ...concession,
+              ends_at: "2026-10-19T00:01:00+00:00",
+              user: { name: target.name, email: target.email, active: true },
+            },
+          ],
+        }),
+        history: vi.fn().mockResolvedValue(empty),
+        security: vi.fn().mockResolvedValue(empty),
+      }}
+      actor={administrator}
+      actorUserId={1}
+      onFailure={vi.fn()}
+      onMfaRecovery={recovery}
+    />,
+  );
+  const action = await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ });
+  clock.mockReturnValue(Date.parse("2026-10-19T00:01:00Z"));
+  await userEvent.click(action);
+  expect(recovery).not.toHaveBeenCalled();
 });
 
 it("requires a fresh GET, fresh constance and new UUID after conflict without adjusting revision", async () => {

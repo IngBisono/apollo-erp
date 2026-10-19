@@ -9,6 +9,15 @@ import { profiles } from "./context-navigation";
 import { type AdministrationQuery, useAdministrationQueries } from "./use-administration-queries";
 import type { MfaRecoveryTarget } from "./use-mfa-administration";
 
+function isCurrentMembership(snapshot: MembershipSnapshot) {
+  const now = Date.now();
+  return (
+    snapshot.active &&
+    Date.parse(snapshot.starts_at) <= now &&
+    (snapshot.ends_at === null || now < Date.parse(snapshot.ends_at))
+  );
+}
+
 export function AdministrationQueries({
   api,
   actor,
@@ -158,18 +167,21 @@ export function AdministrationQueries({
                   {onMfaRecovery &&
                     hasAdministrationQueryAccess(actor, "identity.members.manage", true) &&
                     row.user.active &&
+                    isCurrentMembership(row) &&
                     row.user_id !== actorUserId && (
                       <button
                         id={`${triggerPrefix}-mfa-${row.id}`}
                         type="button"
                         aria-label={`Autorizar recuperación MFA de ${row.user.email}, membresía ${row.id}`}
-                        onClick={() =>
+                        onClick={() => {
+                          // The displayed directory can outlive the membership's end time.
+                          if (!isCurrentMembership(row)) return;
                           onMfaRecovery({
                             user_id: row.user_id,
                             name: row.user.name,
                             email: row.user.email,
-                          })
-                        }
+                          });
+                        }}
                       >
                         Autorizar recuperación MFA
                       </button>

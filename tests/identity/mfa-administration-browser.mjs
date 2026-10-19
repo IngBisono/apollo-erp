@@ -188,6 +188,8 @@ export async function checkMfaAdministrationBrowser({
       const body = await response.json();
       if (typeof body?.data?.authorization_token === 'string') secrets.push(body.data.authorization_token);
       assert.equal(response.status(), 200, 'Uncertainty control must execute a real successful mutation');
+      await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
+      assert.equal(commands.length, 2, 'In-flight authorization retains its only intent');
       await route.fulfill({ response, json: { data: {} } });
     };
     await page.route(`**${endpoint}`, malformed, { times: 1 });
@@ -198,6 +200,7 @@ export async function checkMfaAdministrationBrowser({
     }
     await expect(page.getByRole('alert')).toContainText('Resultado no verificado');
     await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
     await expect(page.locator('code')).toHaveCount(0);
     assert.equal(commands.length, 2, 'No automatic second authorization');
     const lostAfter = snapshot(lost);
@@ -213,6 +216,7 @@ export async function checkMfaAdministrationBrowser({
     assert.equal(response.status(), 200);
     assert.equal(replay.replayed, true);
     assert.equal(replay.authorization_token, null);
+    await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeEnabled();
     await expect(page.getByText(/El replay no recupera el secreto/)).toBeVisible();
     assert.deepEqual(commands[2], commands[1], 'Explicit reconciliation preserves UUID and complete intent');
     assert.deepEqual(snapshot(lost), lostAfter, 'Replay does not revoke, issue or audit twice');
