@@ -32,6 +32,12 @@ El pin Aureus permanece igual. Las pruebas de composición comprueban la versió
 de toda la familia y los guards de contraseña de las acciones MFA upstream;
 no sustituyen las pruebas E2E de autenticación propias de APOLLO-020.
 
+ADR-0022 actualiza únicamente Symfony HTTP Foundation v7.4.21 y YAML v7.4.18
+ante CVE-2026-108082/CVE-2026-109413. Conserva el pin, paquetes restantes y
+avisos MIT. `node scripts/verify-symfony-security.mjs` comprueba headers bajo
+presupuesto PCRE acotado, separadores de espacios y profundidad del lexer YAML;
+la auditoría, integridad y regresión completa siguen siendo obligatorias.
+
 `APOLLO_PHP` permite elegir el binario PHP; `APOLLO_COMPOSER_PHAR` permite elegir Composer. En Windows se detecta la instalación versionada bajo `%LOCALAPPDATA%/ApolloTools/composer`. En otros entornos se utiliza `composer` desde PATH.
 
 ## Verificación
