@@ -9,6 +9,17 @@ controles CI y revisión. El ancla opcional quedó integrada mediante PR #121.
 La [autoridad OS de lectura](local-owner-policy.md) está en verificación separada;
 ninguno de estos incrementos habilita aún ejecutor o entrega privada.
 
+El adaptador local `LocalOwnerMfaRecoveryAuthority` conecta el puerto Identity
+con el contrato público `LocalOwnerPolicyAuthority` de Platform. No lee tablas
+internas ni admite un principal aportado por la solicitud. Cada llamada obtiene
+una lectura verificada nueva; no conserva el actor entre llamadas. Convierte
+fallos de autoridad o metadata inválida en una denegación fija sin encadenar el
+diagnóstico privado. No está registrado en el contenedor HTTP ni activa rescate.
+
+Su prueba unitaria verifica mapeo, revalidación y denegación con un doble explícito;
+no prueba propietario OS, conexión PostgreSQL o entrega privada. Esa composición
+real y el ejecutor siguen siendo trabajo necesario antes de aceptar el rescate.
+
 ## Reglas implementadas y verificadas en el dominio
 
 - La autoridad local se obtiene de un puerto confiable y se revalida dentro de
@@ -47,6 +58,7 @@ Desde la raíz del repositorio:
 
 ```text
 php tests/identity/owner-mfa-recovery-domain.php
+php tests/identity/owner-mfa-recovery-authority.php
 node scripts/verify-identity.mjs unit
 node scripts/verify-identity.mjs quality
 node scripts/verify-identity.mjs integration
