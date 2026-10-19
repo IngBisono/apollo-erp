@@ -7,6 +7,7 @@ import type { Membership } from "../../api/identity-response";
 import { AdministrativeInstant, MembershipSnapshotDetails } from "./AdministrativeRecords";
 import { profiles } from "./context-navigation";
 import { type AdministrationQuery, useAdministrationQueries } from "./use-administration-queries";
+import type { MfaRecoveryTarget } from "./use-mfa-administration";
 
 export function AdministrationQueries({
   api,
@@ -16,6 +17,8 @@ export function AdministrationQueries({
   onAdd,
   actionPrefix,
   focusResults = true,
+  onMfaRecovery,
+  actorUserId,
 }: {
   api: AdministrationQueriesApi;
   actor: Membership;
@@ -24,13 +27,21 @@ export function AdministrationQueries({
   onAdd?: (snapshot: MembershipSnapshot) => void;
   actionPrefix?: string;
   focusResults?: boolean;
+  onMfaRecovery?: (target: MfaRecoveryTarget) => void;
+  actorUserId?: number;
 }) {
   const { query, phase, result, load } = useAdministrationQueries(api, actor, onFailure);
   const heading = useRef<HTMLHeadingElement>(null);
   const localPrefix = useId();
   const triggerPrefix = actionPrefix ?? localPrefix;
+  const previousPhase = useRef(phase);
+  const focusLoad = useRef(focusResults);
   useEffect(() => {
-    if (phase === "ready" && focusResults) heading.current?.focus();
+    if (phase === "loading" && previousPhase.current !== "loading")
+      focusLoad.current = focusResults;
+    if (!focusResults) focusLoad.current = false;
+    if (phase === "ready" && focusResults && focusLoad.current) heading.current?.focus();
+    previousPhase.current = phase;
   }, [phase, focusResults]);
   const security = hasAdministrationQueryAccess(actor, "audit.view", true);
   const auditing = hasAdministrationQueryAccess(actor, "audit.view");
@@ -144,6 +155,25 @@ export function AdministrationQueries({
                       Ver historial
                     </button>
                   )}
+                  {onMfaRecovery &&
+                    hasAdministrationQueryAccess(actor, "identity.members.manage", true) &&
+                    row.user.active &&
+                    row.user_id !== actorUserId && (
+                      <button
+                        id={`${triggerPrefix}-mfa-${row.id}`}
+                        type="button"
+                        aria-label={`Autorizar recuperación MFA de ${row.user.email}, membresía ${row.id}`}
+                        onClick={() =>
+                          onMfaRecovery({
+                            user_id: row.user_id,
+                            name: row.user.name,
+                            email: row.user.email,
+                          })
+                        }
+                      >
+                        Autorizar recuperación MFA
+                      </button>
+                    )}
                 </li>
               ))}
             {result.kind === "history" &&

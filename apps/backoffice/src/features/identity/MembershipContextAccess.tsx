@@ -134,6 +134,7 @@ export function MembershipContextAccess({
                 queries={administrationApi}
                 writes={administrationWrites}
                 actor={membership}
+                actorUserId={state.identity?.user_id}
                 csrf={csrf}
                 onFailure={queryFailure}
               />
