@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "fd4f267a858fa1ed6d273eed17a497b5c64ffb4634401b80af2d4aad8da83373"
+        "value": "d229022897e12885781ad28a13ac4f61fae5b87976132dff8c7744c9c5052699"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "d984a20f88383db23ba0c82f7dd4b52f9af96f5b32dbe7a350154af00a3b68cd"
+        "value": "535f762d96d9c32f4f2cf13e21c1aa72769de1085257d854b856e0b0c2f03f7c"
       }
     ]
   },
@@ -8806,8 +8806,8 @@
     {
       "type": "library",
       "name": "symfony/http-foundation",
-      "version": "v7.4.18",
-      "bom-ref": "composer:symfony/http-foundation@v7.4.18",
+      "version": "v7.4.21",
+      "bom-ref": "composer:symfony/http-foundation@v7.4.21",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -8816,7 +8816,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/http-foundation/zipball/d070b716a32fbe3bf04204db0f58ace73b86d133"
+          "url": "https://api.github.com/repos/symfony/http-foundation/zipball/58c89144c7a36dd89c3d01917e9fa3a72d8aaf31"
         },
         {
           "type": "vcs",
@@ -9838,8 +9838,8 @@
     {
       "type": "library",
       "name": "symfony/yaml",
-      "version": "v7.4.14",
-      "bom-ref": "composer:symfony/yaml@v7.4.14",
+      "version": "v7.4.18",
+      "bom-ref": "composer:symfony/yaml@v7.4.18",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -9848,7 +9848,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/yaml/zipball/f8f328665ace2370d1e10645b807ba1646dc7dcc"
+          "url": "https://api.github.com/repos/symfony/yaml/zipball/4cef939e55b8a21c5780418de0d98ab00d0736e1"
         },
         {
           "type": "vcs",

@@ -39,7 +39,7 @@ index 783bfb2e1..286566167 100644
          "spatie/laravel-query-builder": "^7.0",
          "spatie/laravel-translatable": "^6.14",
 diff --git a/composer.lock b/composer.lock
-index 8e3cf0039..4847b9af3 100644
+index 8e3cf0039..27ca6872f 100644
 --- a/composer.lock
 +++ b/composer.lock
 @@ -4,7 +4,7 @@
@@ -1169,6 +1169,84 @@ index 8e3cf0039..4847b9af3 100644
          {
              "name": "ryangjchandler/blade-capture-directive",
              "version": "v1.1.1",
+@@ -10072,16 +9340,16 @@
+         },
+         {
+             "name": "symfony/http-foundation",
+-            "version": "v7.4.18",
++            "version": "v7.4.21",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/http-foundation.git",
+-                "reference": "d070b716a32fbe3bf04204db0f58ace73b86d133"
++                "reference": "58c89144c7a36dd89c3d01917e9fa3a72d8aaf31"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/http-foundation/zipball/d070b716a32fbe3bf04204db0f58ace73b86d133",
+-                "reference": "d070b716a32fbe3bf04204db0f58ace73b86d133",
++                "url": "https://api.github.com/repos/symfony/http-foundation/zipball/58c89144c7a36dd89c3d01917e9fa3a72d8aaf31",
++                "reference": "58c89144c7a36dd89c3d01917e9fa3a72d8aaf31",
+                 "shasum": ""
+             },
+             "require": {
+@@ -10130,7 +9398,7 @@
+             "description": "Defines an object-oriented layer for the HTTP specification",
+             "homepage": "https://symfony.com",
+             "support": {
+-                "source": "https://github.com/symfony/http-foundation/tree/v7.4.18"
++                "source": "https://github.com/symfony/http-foundation/tree/v7.4.21"
+             },
+             "funding": [
+                 {
+@@ -10150,7 +9418,7 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-08-30T20:10:52+00:00"
++            "time": "2026-10-08T16:56:12+00:00"
+         },
+         {
+             "name": "symfony/http-kernel",
+@@ -12111,16 +11379,16 @@
+         },
+         {
+             "name": "symfony/yaml",
+-            "version": "v7.4.14",
++            "version": "v7.4.18",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/yaml.git",
+-                "reference": "f8f328665ace2370d1e10645b807ba1646dc7dcc"
++                "reference": "4cef939e55b8a21c5780418de0d98ab00d0736e1"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/yaml/zipball/f8f328665ace2370d1e10645b807ba1646dc7dcc",
+-                "reference": "f8f328665ace2370d1e10645b807ba1646dc7dcc",
++                "url": "https://api.github.com/repos/symfony/yaml/zipball/4cef939e55b8a21c5780418de0d98ab00d0736e1",
++                "reference": "4cef939e55b8a21c5780418de0d98ab00d0736e1",
+                 "shasum": ""
+             },
+             "require": {
+@@ -12163,7 +11431,7 @@
+             "description": "Loads and dumps YAML files",
+             "homepage": "https://symfony.com",
+             "support": {
+-                "source": "https://github.com/symfony/yaml/tree/v7.4.14"
++                "source": "https://github.com/symfony/yaml/tree/v7.4.18"
+             },
+             "funding": [
+                 {
+@@ -12183,7 +11451,7 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-06-08T20:24:16+00:00"
++            "time": "2026-08-30T00:47:26+00:00"
+         },
+         {
+             "name": "thecodingmachine/safe",
 @@ -12665,69 +11933,6 @@
                  "source": "https://github.com/wikimedia/composer-merge-plugin/tree/v2.1.0"
              },

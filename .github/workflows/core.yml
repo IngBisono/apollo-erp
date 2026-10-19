@@ -48,6 +48,8 @@ jobs:
           node scripts/verify-owner-policy-registry.mjs
       - name: Audit locked dependencies
         run: node scripts/verify-core.mjs audit
+      - name: Verify bounded Symfony security regression controls
+        run: node scripts/verify-symfony-security.mjs
       - name: Test isolated PostgreSQL integration
         run: node scripts/verify-core.mjs integration
       - name: Recheck upstream integrity after tests
