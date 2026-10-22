@@ -9575,17 +9575,17 @@
       "errors": []
     },
     {
-      "id": "npm:@oxc-project/types@0.152.0",
+      "id": "npm:@oxc-project/types@0.155.0",
       "name": "@oxc-project/types",
-      "version": "0.152.0",
+      "version": "0.155.0",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@oxc-project/types"
       ],
-      "distribution": "https://registry.npmjs.org/@oxc-project/types/-/types-0.152.0.tgz",
-      "integrity": "sha512-oM/5rLBm2tPkg0iBgkH/FOeR3PCDpY19GTgAZjMFM8h9WI9VW7cLgzp6nwtarYKmovavIQZ+Fe/RKX/8C8O/Rw==",
+      "distribution": "https://registry.npmjs.org/@oxc-project/types/-/types-0.155.0.tgz",
+      "integrity": "sha512-SeE8JPwW1xs1tHeNycjUtUBdhorRa8o4jlvjwk49R7/Z291i+4DQa7JJIgOm/TaYQZx+QrPQbVJ/9c8dMIZN8Q==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9593,7 +9593,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/@oxc-project/types/-/types-0.152.0.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/@oxc-project/types/-/types-0.155.0.tgz#package/LICENSE",
           "file": "docs/licensing/texts/95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3.txt",
           "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3"
         }
@@ -9741,17 +9741,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-android-arm-eabi@1.2.12",
+      "id": "npm:@rolldown/binding-android-arm-eabi@1.2.15",
       "name": "@rolldown/binding-android-arm-eabi",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-android-arm-eabi"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.12.tgz",
-      "integrity": "sha512-dB/a1214qKfHMXCpgqR4OZT+jS4kTyEXbQGJPqzobt5EwH5rX080pxE37alt3RzvR1bf1Yz/yGqRfrYAxuPw0A==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.15.tgz",
+      "integrity": "sha512-aLcgK9gIJ3YRvrrtfSBbRa27F5WrpiTaPulnFpsHPxpUHgFlSgnU4854MHwoRGEBhfRJDWCS2WQ7lIjskE9Olw==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9759,7 +9759,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9773,17 +9773,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-android-arm64@1.2.12",
+      "id": "npm:@rolldown/binding-android-arm64@1.2.15",
       "name": "@rolldown/binding-android-arm64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-android-arm64"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.12.tgz",
-      "integrity": "sha512-7KHFgQ5VJxIHcLlrwrc3Xbds7oTNQT7Pgi9gQCJKrd2VGab/UksIOYp6VD8MzCstGxOKMgNamPwUCfxPdP1OHg==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.15.tgz",
+      "integrity": "sha512-xD7DdZCrbThKuxNg7ooQmvp07ys4J/pnSEMTG3/OdOWl6daC67m/Q4fL78sRHMxTH/N4fGUbYhcPM0MF5WFHkg==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9791,7 +9791,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9805,17 +9805,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-darwin-arm64@1.2.12",
+      "id": "npm:@rolldown/binding-darwin-arm64@1.2.15",
       "name": "@rolldown/binding-darwin-arm64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-darwin-arm64"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.12.tgz",
-      "integrity": "sha512-3YIhqHD96nA5SaYNRBR16HnGv4oavZvXfD/ayHM+oYZ0WD/8lBAtf6zQua4kEyAvpqrluKXl0lnOBoiNby7x9w==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.15.tgz",
+      "integrity": "sha512-m2WuQ6r0B4OTYxyPpNLtXaMRbRDUbG8YQV2Q3KTdSSK8Th6KHCnC8jVCJt8bvYeSB5WivkkNbc85mKadaSdOxA==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9823,7 +9823,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9837,17 +9837,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-darwin-x64@1.2.12",
+      "id": "npm:@rolldown/binding-darwin-x64@1.2.15",
       "name": "@rolldown/binding-darwin-x64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-darwin-x64"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.12.tgz",
-      "integrity": "sha512-UuuJ35MFw4gmFOrE9pEqIV+K3syIKveph+Qc1/ljHZVdoDW4pz/JHR/eMVom+TZGl/5OOvGJOWaOCVt3ZfqhxA==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.15.tgz",
+      "integrity": "sha512-5RtnsHM36nodM9WbMy+zip0LGS/G+y5wro5RHrpOlr4ac24+1zSi9kiV2MP1myZeZ/ifEHfulQcWjnAXzc2C2A==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9855,7 +9855,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9869,17 +9869,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-freebsd-x64@1.2.12",
+      "id": "npm:@rolldown/binding-freebsd-x64@1.2.15",
       "name": "@rolldown/binding-freebsd-x64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-freebsd-x64"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.12.tgz",
-      "integrity": "sha512-uMvssit0a4W+/7D8CbHUvG719mH3R2jwXAlh/XcPvuHTE0g++LymF88DCGNX0HM2rBOn0xrzgXktIB6fLSJBTQ==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.15.tgz",
+      "integrity": "sha512-g3l09pyFqhu+135JKkbkwiKGQmwU5hUMUPJ4VdBADvuqR8d33L6H578rh8m7rtxbdp+VmX/+nzI7nvhSZlzpUQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9887,7 +9887,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9901,17 +9901,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-arm-gnueabihf@1.2.12",
+      "id": "npm:@rolldown/binding-linux-arm-gnueabihf@1.2.15",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-linux-arm-gnueabihf"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.12.tgz",
-      "integrity": "sha512-XcFu0R0xWnwzSf4IQgFH1rJIckPN1pLy2R+4r9IDB7Yfu/ys9cVqfa4pBrMHj7a3gl8mIR4nRNPg0e5IvEVs6g==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.15.tgz",
+      "integrity": "sha512-nIe3VugI97nGQtspPxDqA4sXMUpeiocKIP/CqpY/u/vgbT+alX+cVxu1C/oVBPKg4feNTmYovE91v4DgXvXNwQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9919,7 +9919,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9933,17 +9933,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-arm64-gnu@1.2.12",
+      "id": "npm:@rolldown/binding-linux-arm64-gnu@1.2.15",
       "name": "@rolldown/binding-linux-arm64-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-linux-arm64-gnu"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.12.tgz",
-      "integrity": "sha512-260UrKgn8tz39ak+SMDOirKzr7V04M9dWPw5llW00SwBivCZoWcRBKV1d8cXnRkUmSZA3BdiUmBHWk7734Ulpw==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.15.tgz",
+      "integrity": "sha512-iTBjXx+B5QSvgI89lJfmqh4wTh8NabR1YZIIN3hNx4zSG0EVfVqkOvLulNpG4251pbd6/IAmZ/LefVk1Y4rPhw==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9951,7 +9951,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9965,17 +9965,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-arm64-musl@1.2.12",
+      "id": "npm:@rolldown/binding-linux-arm64-musl@1.2.15",
       "name": "@rolldown/binding-linux-arm64-musl",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-linux-arm64-musl"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.12.tgz",
-      "integrity": "sha512-5YK1I9SqDkbPgc1IA8BgDl34suqUS2q0KWnBrirm0E51YjOs6eo6dV6jbQfNE/argHRSvd0QUGgtpIoYx+WWpw==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.15.tgz",
+      "integrity": "sha512-uN26XOnVR7rqQupG3V9oAG2EGGatWjcJHOeDOHUFCh4TBWmP2tHTFoVN13aYbwfm0aHqJAEmcwhAu6sooIjfqQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -9983,7 +9983,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -9997,17 +9997,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-ppc64-gnu@1.2.12",
+      "id": "npm:@rolldown/binding-linux-ppc64-gnu@1.2.15",
       "name": "@rolldown/binding-linux-ppc64-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-linux-ppc64-gnu"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.12.tgz",
-      "integrity": "sha512-Rkcrmp7eFRg74yL5fXEU91JEWbdEPLevWwGtXpmhbjlD1StScbWTmO94Bhly+Mo+ketKYkdmM1vNUKeWSlx8cQ==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.15.tgz",
+      "integrity": "sha512-9nWkcdd+H+XhaA3fQIwpHnKIrfx/PQ6rO0pivr78Og07tXlUlctBBJoEYLPfhTmCR/QxEVdn6uPjHV5SymPhdw==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -10015,7 +10015,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -10029,17 +10029,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-s390x-gnu@1.2.12",
+      "id": "npm:@rolldown/binding-linux-s390x-gnu@1.2.15",
       "name": "@rolldown/binding-linux-s390x-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-linux-s390x-gnu"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.12.tgz",
-      "integrity": "sha512-qvK4DuAsQc2BSjlx+Xr+IzOIvvxbGZqxFwdWfG6F518Erj0GGISyQbJ6pIappnOxlNPzNHvo/L0BwB30GZ+zVw==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.15.tgz",
+      "integrity": "sha512-Ggh0ciFjLwIusLSLz7LZYEaGdxOAUJXI+Qu5JCbhPJJHEt8vP+IjRATTJheiJsdzzTYgUiHUiw3X1Ea3ZpMBdA==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -10047,7 +10047,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -10061,17 +10061,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-x64-gnu@1.2.12",
+      "id": "npm:@rolldown/binding-linux-x64-gnu@1.2.15",
       "name": "@rolldown/binding-linux-x64-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-linux-x64-gnu"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.12.tgz",
-      "integrity": "sha512-Q9uLBO53Xd4QIq1WOycVQyPP1O4HhraEV2qqb3uTrnVw6QZih9duY4vNXOivL1xoUS1/z+W8eF4NMfl2a8Sdjw==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.15.tgz",
+      "integrity": "sha512-FHg60rS6DBePAYZ9X9F67x+JObFdmgn6tupA1C/a3B+CufFmTD4mX+e8M75tCiAO3foR/6xwVBI0KQiI7sn/rw==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -10079,7 +10079,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -10093,17 +10093,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-x64-musl@1.2.12",
+      "id": "npm:@rolldown/binding-linux-x64-musl@1.2.15",
       "name": "@rolldown/binding-linux-x64-musl",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-linux-x64-musl"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.12.tgz",
-      "integrity": "sha512-3IBxWFMjbOZskDPKv8Lf9BCnahlKuHthWkYnyIxOH/QcJrFcS4EmcenthApkwr/5+nEqZlLzeYbxeMaX7A5u4g==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.15.tgz",
+      "integrity": "sha512-/cvV/7v5VGz/moiz0XKRj2dE8DzsKyhIu1KpOvJGPjRywg3yscON889UGvAe8zfiJLHup7VLjBduoGWi3HusWQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -10111,7 +10111,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -10125,17 +10125,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-openharmony-arm64@1.2.12",
+      "id": "npm:@rolldown/binding-openharmony-arm64@1.2.15",
       "name": "@rolldown/binding-openharmony-arm64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-openharmony-arm64"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.12.tgz",
-      "integrity": "sha512-xtX61xg4LKPkPWilZU1ynKClz5Gj4bf74LML4r3eVLWumKnGjoEr1OSHQhMdbBDoYTi+yjrujvpZe2pUnqCrrA==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.15.tgz",
+      "integrity": "sha512-MyzC5Hrv/sm+Z7TSGKP/j8001RO2xQm1zOpCNVL4j0cY/VhBZviludA2YFQ7i4lH6ZAXxQm0lcMdBzM+99mE7w==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -10143,7 +10143,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -10157,17 +10157,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-win32-arm64-msvc@1.2.12",
+      "id": "npm:@rolldown/binding-win32-arm64-msvc@1.2.15",
       "name": "@rolldown/binding-win32-arm64-msvc",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-win32-arm64-msvc"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.12.tgz",
-      "integrity": "sha512-At7fPB6PCaIjzgIhEZFxuT+BBFqiQibJDT4d3PhiR3f4E7bbMZF4aKblbFfEM3sETRDd1YiQx/+U/g/B/ou5Ew==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.15.tgz",
+      "integrity": "sha512-+PgYiS+AH5omy6L45ZLxybasauJaj3M8buoT83D+nzPmCayXlxUV9hydhciCKVyIg0B/v0BtXPDE1uGqNwCPpg==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -10175,7 +10175,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -10189,17 +10189,17 @@
       "errors": []
     },
     {
-      "id": "npm:@rolldown/binding-win32-x64-msvc@1.2.12",
+      "id": "npm:@rolldown/binding-win32-x64-msvc@1.2.15",
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/@rolldown/binding-win32-x64-msvc"
       ],
-      "distribution": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.12.tgz",
-      "integrity": "sha512-WIw2haVKwjuYdXkHaoC0mF8Le71TuCBxjrdKqLbJGctbBABj+ClfmNvtbOnzpq3RokNo5+V1qhtSzJyXorsklQ==",
+      "distribution": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.15.tgz",
+      "integrity": "sha512-HFZd2QNQYn1JbIi+Hpd7H+r/lkWxcfIu28nirZ6eCn2LafuvmExMlb/P96Sfx5tf7pPArw39IdhmCF8vmV+NhQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -10207,7 +10207,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -17808,17 +17808,17 @@
       "errors": []
     },
     {
-      "id": "npm:nanoid@3.3.19",
+      "id": "npm:nanoid@3.3.20",
       "name": "nanoid",
-      "version": "3.3.19",
+      "version": "3.3.20",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/nanoid"
       ],
-      "distribution": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.19.tgz",
-      "integrity": "sha512-Y2tUNy4ouw6tq5oDSKeQYGOyhkUBhNOcGV/02KC+6kd9eDGqdZd++mjMiIDilrBYvjEnCYvVtsuHCuP+okSfug==",
+      "distribution": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz",
+      "integrity": "sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -17826,7 +17826,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.19.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz#package/LICENSE",
           "file": "docs/licensing/texts/da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987.txt",
           "sha256": "da4db1480d9beea3483a2eda5c53b22238d0827d57da162b48f122e04d2d9987"
         }
@@ -18334,17 +18334,17 @@
       "errors": []
     },
     {
-      "id": "npm:postcss@8.5.28",
+      "id": "npm:postcss@8.5.31",
       "name": "postcss",
-      "version": "8.5.28",
+      "version": "8.5.31",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/postcss"
       ],
-      "distribution": "https://registry.npmjs.org/postcss/-/postcss-8.5.28.tgz",
-      "integrity": "sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A==",
+      "distribution": "https://registry.npmjs.org/postcss/-/postcss-8.5.31.tgz",
+      "integrity": "sha512-YUbWYCgErwnMAVkjUnYa+KlMBzGpHwiIt/DE7f0G33AuX2LH9UcTk6KgWxd3zRU+pN3u/C+Xl3EnMLM4Hea7Sg==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -18352,7 +18352,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/postcss/-/postcss-8.5.28.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/postcss/-/postcss-8.5.31.tgz#package/LICENSE",
           "file": "docs/licensing/texts/5be1f3465bba68a626777f984878814aaf35e7ef8e9fd314d469bcf887050fb8.txt",
           "sha256": "5be1f3465bba68a626777f984878814aaf35e7ef8e9fd314d469bcf887050fb8"
         }
@@ -18655,17 +18655,17 @@
       "errors": []
     },
     {
-      "id": "npm:rolldown@1.2.12",
+      "id": "npm:rolldown@1.2.15",
       "name": "rolldown",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/rolldown"
       ],
-      "distribution": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz",
-      "integrity": "sha512-8wafseiaG80xmXSfqidUNqZcylTlhmPZZt+za2m+js2sFZ8dTNlhIOV2WcbIPx2hgwPBJpEUGFAMZ9bgBBLTSQ==",
+      "distribution": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz",
+      "integrity": "sha512-6odND+fel5zVw3I4Yc2e69gvguDnX0CAAGiNDZSq4ik5WUcaLrkD2GLuog0XcODbor31hZ5ayEMgVDno+KPV5g==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -18673,7 +18673,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz#package/LICENSE",
           "file": "docs/licensing/texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
           "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734"
         }
@@ -19832,17 +19832,17 @@
       "errors": []
     },
     {
-      "id": "npm:vite@8.3.2",
+      "id": "npm:vite@8.3.5",
       "name": "vite",
-      "version": "8.3.2",
+      "version": "8.3.5",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": true,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/vite"
       ],
-      "distribution": "https://registry.npmjs.org/vite/-/vite-8.3.2.tgz",
-      "integrity": "sha512-SQr1x6W5vVSbROg7vsyXIaxK9b0G7zsT68acdWWRmnBUsgDieLCRG+Rep9WdZgcposvv/GSnr4GUUBqB3vXq6w==",
+      "distribution": "https://registry.npmjs.org/vite/-/vite-8.3.5.tgz",
+      "integrity": "sha512-z1YpjieJ9g0ebTmQpLBv/oq9E3F9EIlOe+7LahW8SrE3LTiG3udBRUXQOlYXP9b+IC2q2phHeVxj9xGlw34OEQ==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -19850,9 +19850,9 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/vite/-/vite-8.3.2.tgz#package/LICENSE.md",
-          "file": "docs/licensing/texts/a47172e44a86a7e2cd1c16282341f7726ec60caafe3a6166fe3e0602005b6fa6.txt",
-          "sha256": "a47172e44a86a7e2cd1c16282341f7726ec60caafe3a6166fe3e0602005b6fa6"
+          "origin": "https://registry.npmjs.org/vite/-/vite-8.3.5.tgz#package/LICENSE.md",
+          "file": "docs/licensing/texts/a22152baa1aef74402443008e767e7c689a524c0909d19b0431d97f5ab066a13.txt",
+          "sha256": "a22152baa1aef74402443008e767e7c689a524c0909d19b0431d97f5ab066a13"
         }
       ],
       "sourceNotices": [],
@@ -20364,7 +20364,7 @@
     },
     {
       "path": "apps/backoffice/package-lock.json",
-      "sha256": "ce0f9c54bfc14d91a67d701048d1217181840d52e07bbba4985b19470f078ddd"
+      "sha256": "7ba5868d43f90deeebd248cf09936173142fb15e740120bc36afbcbb0d08bb03"
     },
     {
       "path": "tools/api-contracts/package-lock.json",
@@ -20380,7 +20380,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "535f762d96d9c32f4f2cf13e21c1aa72769de1085257d854b856e0b0c2f03f7c"
+      "sha256": "4cf6576277e0ed478c703e9d12201231dca77e419a76a6d5f8239e179a4137cf"
     }
   ]
 }
