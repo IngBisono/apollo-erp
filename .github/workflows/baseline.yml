@@ -25,6 +25,8 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Verify Windows drive paths, junctions, devices and case boundaries
+        env:
+          APOLLO_OWNER_FIXTURE_TRACE: '1'
         run: node --test tests/platform/*.test.mjs
   planning-baseline:
     needs: deployment-descriptor-windows
