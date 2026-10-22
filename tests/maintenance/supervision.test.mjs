@@ -27,16 +27,18 @@ test('stop waits for the running cycle to retire', async () => {
   await Promise.resolve(); assert.equal(retired, true); assert.equal(settled, false);
   retire(); await stopping; assert.equal(settled, true);
 });
-test('cycle failure reports only finite metadata, stops, and cannot be declared a successful shutdown', async () => {
-  const reports = []; let count = 0;
-  const maintenance = startIdentityMaintenance(descriptor, { intervalMs: 1, runCycle: async () => {
-    count++; throw new Error('SYNTHETIC-PRIVATE');
+test('transient cycle failure reports only finite metadata and retries after the fixed delay', async () => {
+  const reports = []; let count = 0; let recovered;
+  const ready = new Promise(resolve => { recovered = resolve; });
+  const starts = [];
+  const maintenance = startIdentityMaintenance(descriptor, { intervalMs: 25, runCycle: async () => {
+    starts.push(performance.now());
+    if (++count === 1) throw new Error('SYNTHETIC-PRIVATE');
+    recovered();
   }, onReport: report => reports.push(report) });
-  await assert.rejects(maintenance.stopped, { code: 'maintenance_unavailable' });
-  await assert.rejects(maintenance.stop(), error => {
-    assert.equal(error.stack, undefined); assert.doesNotMatch(error.message, /SYNTHETIC/); return true;
-  });
-  assert.equal(count, 1); assert.deepEqual(reports, [{ event: 'identity.maintenance', status: 'unavailable' }]);
+  await ready; await maintenance.stop();
+  assert.ok(starts[1] - starts[0] >= 20); assert.equal(count, 2);
+  assert.deepEqual(reports, [{ event: 'identity.maintenance', status: 'unavailable' }]);
 });
 test('cancellation cannot turn a failed child retirement into success', async () => {
   const maintenance = startIdentityMaintenance(descriptor, { runCycle: async (_, { signal }) => {

@@ -86,10 +86,14 @@ export function startIdentityMaintenance(absoluteDescriptor, { systemEnvironment
       } catch (error) {
         if (error?.code === 'maintenance_stop_failed') throw unavailable('maintenance_stop_failed');
         if (cancellation.signal.aborted) return;
-        // A failed cleanup must be visible, not silently disabled or retried forever.
+        // Cleanup is idempotent. A transient database failure must not defeat
+        // the runtime's observed degraded/recovered lifecycle; retry only after
+        // the ordinary fixed delay, with no extra immediate attempt.
         try { onReport(Object.freeze({ event: 'identity.maintenance', status: 'unavailable' })); }
-        catch { /* The finite supervisor failure remains observable independently of the sink. */ }
-        throw unavailable();
+        catch {
+          try { process.stderr.write('Apollo identity maintenance reporting unavailable.\n'); }
+          catch { /* One fixed fallback, never recursive or private diagnostics. */ }
+        }
       }
       if (!cancellation.signal.aborted) {
         try { await delay(intervalMs, undefined, { signal: cancellation.signal }); }

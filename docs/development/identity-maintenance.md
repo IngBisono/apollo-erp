@@ -3,8 +3,10 @@
 El supervisor del despliegue local inicia una pasada al arrancar y otra un minuto
 después de terminar la anterior. Las pasadas no se solapan. No se instala cron,
 servicio del sistema ni endpoint HTTP; detener el despliegue retira también este
-proceso periódico. Un fallo se comunica con metadata fija y detiene el entorno,
-en lugar de continuar con el mantenimiento desactivado silenciosamente.
+proceso periódico. Un fallo de pasada se comunica con metadata fija y se vuelve
+a intentar después del intervalo normal. No hay reintentos inmediatos ni se
+desactiva el mantenimiento silenciosamente. Una retirada de proceso no verificada
+sí es terminal: el supervisor retira el resto del entorno y devuelve un error.
 
 Cada pasada abre un proceso PHP nuevo con `identity-maintenance.php`, sin aceptar
 argumentos ni operador proporcionado por el usuario. El bootstrap dedicado valida
@@ -46,3 +48,9 @@ cancelación, salida inesperada, fallos de inicio/parada y retirada del entorno.
 
 Este mantenimiento no completa el rescate local del propietario, el soporte
 temporal ni los demás criterios de M1.
+
+Ante `identity.maintenance` con estado `unavailable`, revisar la conectividad y
+el health privado según el runbook de observabilidad. Si persiste con health sano,
+verificar migraciones y permisos del rol dedicado. No conceder privilegios de
+administrador ni borrar historial para desbloquearlo. Tras corregir la causa,
+la siguiente pasada usa un proceso y binding nuevos.

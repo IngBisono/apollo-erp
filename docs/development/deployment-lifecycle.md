@@ -179,5 +179,7 @@ ejecutar cleanup en Node; no se promete supervivencia ni recuperación automáti
 ante ese caso. La supervisión del host/servicio sigue siendo un criterio aparte.
 
 El mismo supervisor inicia y retira el [mantenimiento periódico MFA](identity-maintenance.md).
-Su fallo no se oculta como un despliegue saludable: se retiran los procesos propios
-y se devuelve un error finito, sin diagnósticos privados.
+Los fallos de pasada se reportan sin datos privados y se reintentan en el siguiente
+intervalo, conservando el ciclo de degradación/recuperación del entorno. Si no se
+puede acreditar la retirada de su proceso, se retira el despliegue y se devuelve
+un error finito.
