@@ -982,12 +982,12 @@
       ]
     },
     {
-      "bom-ref": "@oxc-project/types@0.152.0",
+      "bom-ref": "@oxc-project/types@0.155.0",
       "type": "library",
       "name": "@oxc-project/types",
-      "version": "0.152.0",
+      "version": "0.155.0",
       "scope": "optional",
-      "purl": "pkg:npm/%40oxc-project/types@0.152.0",
+      "purl": "pkg:npm/%40oxc-project/types@0.155.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1001,13 +1001,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@oxc-project/types/-/types-0.152.0.tgz"
+          "url": "https://registry.npmjs.org/@oxc-project/types/-/types-0.155.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a0cff9acb066dad3e48348818241ff14e791dcf083a58d7d19380066330533c87d588f555bb70b833a7a9f0b5aad82a6a2f6af21067e15efd1297ffc0bc3bf47"
+          "content": "49e13c24fc16d71b35b4778dc9c8d4b5405d868ad16bca388e5be3c24e3d47bfd9dbdd62fb80d06bb2492203a6fd3698419c7e42b3d06d527ff5cf1d30864df1"
         }
       ],
       "licenses": [
@@ -1056,12 +1056,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-android-arm-eabi@1.2.12",
+      "bom-ref": "@rolldown/binding-android-arm-eabi@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-android-arm-eabi",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-android-arm-eabi@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-android-arm-eabi@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1075,13 +1075,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "741fdad76d78a8a7c73170a982a4783994fe8d2e244f21176d01893eace86ede44c07e6b5f4f34a71137eda96ddd1cef4756dfd58cffc86a917eb600c6e3f0d0"
+          "content": "68b7202bd808277611bebaed7d205b45adbb1795aba624da3ee967169b073f1a541e01654a09d4e3ce78307c2844610185f4490d6092d9643b9488ec904f4e97"
         }
       ],
       "licenses": [
@@ -1093,12 +1093,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-android-arm64@1.2.12",
+      "bom-ref": "@rolldown/binding-android-arm64@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-android-arm64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-android-arm64@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-android-arm64@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1112,13 +1112,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "eca1c5810e5527120770b96bc2b7375db76cee84cd413ecf822f6040224aaddd9519a6ff524b08398a7a543f0ccc2b2d1b138a32035a98fc1409fc4f74fd4e1e"
+          "content": "c43ec37590ab6d384abb1360ee8a109afa74ef2b3827fa674843131b7fce74e5a5e9d682ebb9bf4387cbefcb111ccc531ff3787c651b62170f334305e5614792"
         }
       ],
       "licenses": [
@@ -1130,12 +1130,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-darwin-arm64@1.2.12",
+      "bom-ref": "@rolldown/binding-darwin-arm64@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-darwin-arm64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-darwin-arm64@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-darwin-arm64@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1149,13 +1149,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "dd8221a870fdea703949a60d441475e879c6bf8a1abd9bd77c3fdac8733ea18674583ffc94102d7facd0b9ae2413202fa6aae5b8a5e5d259ce06888d6f2ef1f7"
+          "content": "9b65ae43aaf4078393631c8fa4d2ed5da3116d10d46c6f18415d90dca4dd4922bc4e1e8a1c29c2f2354226df1bbd87920795a2be490d6dcf3998a69d69274ec4"
         }
       ],
       "licenses": [
@@ -1167,12 +1167,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-darwin-x64@1.2.12",
+      "bom-ref": "@rolldown/binding-darwin-x64@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-darwin-x64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-darwin-x64@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-darwin-x64@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1186,13 +1186,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "52eb89df9305c3882614eac4f6912a215f8adecc882af7a987e41cd7f9631d955da035b8a73fc91d1fde315a26f9364697fe4e3af18939668e095b7765faa1c4"
+          "content": "e51b67b07337ea7a1d33d59b332fb38a9d0b192fc6fb2e70ae8e511eba4e96be1a736e3ed734a2f64895d8c3f59b265e67f89f1077ee9507168e7017cdcd82d8"
         }
       ],
       "licenses": [
@@ -1204,12 +1204,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-freebsd-x64@1.2.12",
+      "bom-ref": "@rolldown/binding-freebsd-x64@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-freebsd-x64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-freebsd-x64@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-freebsd-x64@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1223,13 +1223,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b8cbecb22b746b85beffb0fc09b1d4bc6ef5f661f74768f05c0961fd770fbee1d313483ef8bca617cf03086357d07336ac13a7d31af381792d201e9f2d22414d"
+          "content": "837974f69c85aa1bbed77e492a46e4c22286426c14e6150c50f27855d0400efbaa47c777dcbe87e7bf2b87c9bbaedc5b769f95997ffe9f323b9ef852665ce951"
         }
       ],
       "licenses": [
@@ -1241,12 +1241,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-linux-arm-gnueabihf@1.2.12",
+      "bom-ref": "@rolldown/binding-linux-arm-gnueabihf@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-linux-arm-gnueabihf@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-linux-arm-gnueabihf@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1260,13 +1260,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "5dc16ed11d315a7c3349fe08420147d6b2487243cdd692f2d91fb8afd20307b61fbbfcacf5c56a7dae2906b3078fb6b7825f26211e2744d3e0d1ee48bc456cea"
+          "content": "9c87b756e808f7b9c642db293f10ea038b17314a5e8a870a20ffc2aa963fbbfbe06d3f9a957f9c571bb50bfa1504f2a0e1f78d4e6628bc4f75bf80e05ef5cdc1"
         }
       ],
       "licenses": [
@@ -1278,12 +1278,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-linux-arm64-gnu@1.2.12",
+      "bom-ref": "@rolldown/binding-linux-arm64-gnu@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-linux-arm64-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-gnu@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-gnu@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1297,13 +1297,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "dbad14aca827f2dcf7f5a93e48c0ce8ab2b3afb574e0cf5d58fc399655b4d12c018af099a1671104a57577c7179d1914992640dc17625260475a4efbdf8525a7"
+          "content": "8930635f1f81e504af808f3d9497e6aa1e304e1f0d69b47561920837784dc78cd21b41157d5aa43af2ee94da46e36e75a5b77afc802667f2de7d5935638acf87"
         }
       ],
       "licenses": [
@@ -1315,12 +1315,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-linux-arm64-musl@1.2.12",
+      "bom-ref": "@rolldown/binding-linux-arm64-musl@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-linux-arm64-musl",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-musl@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-musl@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1334,13 +1334,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "e582b523d4aa0e46cf81cd4803c0600e5df8b2ea944b6ab42969c1ae2ae6d04e756233ace9ea3a755ea36d07cd13f6ab807452bddd1050682da48a18c7e596a7"
+          "content": "b8ddba5ce9d547baea42ea46dd5f68006d841866ad5a37091ce7833875050a1e1305698fdad1d316854dd776986f07e6d1a1ea240126730840bbab28a088dfa9"
         }
       ],
       "licenses": [
@@ -1352,12 +1352,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-linux-ppc64-gnu@1.2.12",
+      "bom-ref": "@rolldown/binding-linux-ppc64-gnu@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-linux-ppc64-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-linux-ppc64-gnu@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-linux-ppc64-gnu@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1371,13 +1371,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "46472b9a9ede15183be322f97d7114f7524459b7443cb7af5b01ad5e99a16e3943d52b5271b59398ef78061972f8ca3e91eb4a624766335bcd50a7964a5c7c71"
+          "content": "f675a471d77e1fe5e1680ddf408c291e7288adfc7f3d0eab3b4a62bebefc3a0d3bb5795495cb41049a0460b3df85398247f431115767eae3e31d5e52ca63e177"
         }
       ],
       "licenses": [
@@ -1389,12 +1389,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-linux-s390x-gnu@1.2.12",
+      "bom-ref": "@rolldown/binding-linux-s390x-gnu@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-linux-s390x-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-linux-s390x-gnu@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-linux-s390x-gnu@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1408,13 +1408,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "aaf2b80ee02c41cd814a3971f97afe233388befc5b199ab11707567c6e85e75f04ae3d061884b241b27aa486a9a673b194d3f3347be8fcbd01c01df4199fb357"
+          "content": "1a08747221632f022eb0b48bcfb2d96046867713805095c8f90bb92426e13c924712df2f3fe2234404d32617a226c773cd36205221d48b0dd7d446b766930174"
         }
       ],
       "licenses": [
@@ -1426,12 +1426,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-linux-x64-gnu@1.2.12",
+      "bom-ref": "@rolldown/binding-linux-x64-gnu@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-linux-x64-gnu",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-linux-x64-gnu@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-linux-x64-gnu@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1445,13 +1445,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "43db8b04ee775dde1022ad563b27154323cfd4ee0786b684576aaa6f7b93ae7570e9066287d76e638bcd5ce8af2f5c68512d7fcfe5bc785e0d31f9766bc49d8f"
+          "content": "14783ad2b4ba0c178f01867d5fd17aef1f8939b15d9a09fab6ea40d42fdadc1f82b9f1664c3e265fe7bc33be6d0a200eddfa11ffac70541234290888eec9ffaf"
         }
       ],
       "licenses": [
@@ -1463,12 +1463,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-linux-x64-musl@1.2.12",
+      "bom-ref": "@rolldown/binding-linux-x64-musl@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-linux-x64-musl",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-linux-x64-musl@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-linux-x64-musl@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1482,13 +1482,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "dc80715853236ce66c9033cabfc2dff410a76a194ab87b615a4627c88c4e1ff41c26b15c4b812671e9ed840a64c2bff9fa712a6652f37986f178c697ec0e6ee2"
+          "content": "fdcbd5ffbbf9546cff9a88b3d172918f6744f03cec2b2848bb52a93af2463e3472c20df2b1c38df3cf541af01ef337e224b1eea7b54b8c176ea065a2dc7bac59"
         }
       ],
       "licenses": [
@@ -1500,12 +1500,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-openharmony-arm64@1.2.12",
+      "bom-ref": "@rolldown/binding-openharmony-arm64@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-openharmony-arm64",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-openharmony-arm64@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-openharmony-arm64@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1519,13 +1519,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c6d5fad718382ca3e43d68a5654d729ca0a5cf91a3e1b7fbe0b30be2bdde54b5ae98a9c68e812bd4e48742131d6c10e86138beca3aee8efa597b6a549ea0abac"
+          "content": "332cc2e47aeffec9be67b4d218a3ff8fcd34d513b6c509b5ccea423552f88f4718fd584166f8a5b9d03660543b8b8947e99017c509b495c31d07333ef7d984ef"
         }
       ],
       "licenses": [
@@ -1537,12 +1537,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-win32-arm64-msvc@1.2.12",
+      "bom-ref": "@rolldown/binding-win32-arm64-msvc@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-win32-arm64-msvc",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-win32-arm64-msvc@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-win32-arm64-msvc@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1556,13 +1556,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "02dedf3c1e8f09a223ce0221119171b93f81045aa24226c90d3e1ddcf8624777f813b6db31917868a6e56c57c4337b044d10ddd58890c7ff94fe0fc1fe8bb913"
+          "content": "f8f818892f801f9a26cba2f8e592f1c9b6ac6ae25a8f733c6eea13f370fe9f33e609ac97971515f61c9d85c882295c8883407fbf406d5cf0c4d6e1aa37008fa6"
         }
       ],
       "licenses": [
@@ -1574,12 +1574,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/binding-win32-x64-msvc@1.2.12",
+      "bom-ref": "@rolldown/binding-win32-x64-msvc@1.2.15",
       "type": "library",
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.2.12",
+      "purl": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1593,13 +1593,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "588c3685a54ac23b987579076a80b4985f0b7bbd53b820718eb74aa8b6c919cb5b040063f8295f98dbed6ce9f3a6add1a24368e7e575aa1b52cc9c97a2bb2495"
+          "content": "1c565dd90350627d496c88be1e977b1feaff9645b171f22edbc9e2ad9e9e0a7d8b69fbaf984c4c95bfcff7a49fc79b5fee93c0af0dfd21d866085f2f995f8d85"
         }
       ],
       "licenses": [
@@ -4374,12 +4374,12 @@
       ]
     },
     {
-      "bom-ref": "nanoid@3.3.19",
+      "bom-ref": "nanoid@3.3.20",
       "type": "library",
       "name": "nanoid",
-      "version": "3.3.19",
+      "version": "3.3.20",
       "scope": "optional",
-      "purl": "pkg:npm/nanoid@3.3.19",
+      "purl": "pkg:npm/nanoid@3.3.20",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4393,13 +4393,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.19.tgz"
+          "url": "https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "636b54372e28bb0eadab9a0348a7906063b286450184d39c195ff4d8a0beea477d7831aa75977efa68cc8880e296b058be3127098bd5b6cb870ae3fea2449fba"
+          "content": "b8a760d86dc63422909fd6f260ea716c6aab4f67c63b9291b7927ff1bde9a24f2b4faab119617a871332262118b407fe155c98b83f6145a0ea5f9b8f15827865"
         }
       ],
       "licenses": [
@@ -4699,12 +4699,12 @@
       ]
     },
     {
-      "bom-ref": "postcss@8.5.28",
+      "bom-ref": "postcss@8.5.31",
       "type": "library",
       "name": "postcss",
-      "version": "8.5.28",
+      "version": "8.5.31",
       "scope": "optional",
-      "purl": "pkg:npm/postcss@8.5.28",
+      "purl": "pkg:npm/postcss@8.5.31",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4718,13 +4718,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.28.tgz"
+          "url": "https://registry.npmjs.org/postcss/-/postcss-8.5.31.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "451bb3a83b6de58f61deabb3e615a12be4cf9ec995b3a5b0494e8b90931e6381ecb54103b984c6f1425275ac0c4739b302d57e284a06f0ddd0836a8bcb9bccfc"
+          "content": "6146d6602804af09cc01592352761af8a94c0731a91f0888b7f0c4edfd06df702e5f62c7f5471393a2a05b1777cd153ea4ddeefc2f9797712730b3381de6bb4a"
         }
       ],
       "licenses": [
@@ -4950,12 +4950,12 @@
       ]
     },
     {
-      "bom-ref": "rolldown@1.2.12",
+      "bom-ref": "rolldown@1.2.15",
       "type": "library",
       "name": "rolldown",
-      "version": "1.2.12",
+      "version": "1.2.15",
       "scope": "optional",
-      "purl": "pkg:npm/rolldown@1.2.12",
+      "purl": "pkg:npm/rolldown@1.2.15",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4969,13 +4969,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.12.tgz"
+          "url": "https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "f3069fb1e89a1bcd3199749faa275436a65cca54e58663d966dfb36b69be8ecdac159f1d4cd96120e57659c6c83f1da18303c126911418500c67d6e00412d349"
+          "content": "ea874d0fe7de979cd5c3723861cd9eebd82f82e0e75f408000688d0d94aae2293959471a2eb903d862eea20d1770e0dba2bdf5859e5ac843205439e8f8a3d5e6"
         }
       ],
       "licenses": [
@@ -5501,12 +5501,12 @@
       ]
     },
     {
-      "bom-ref": "vite@8.3.2",
+      "bom-ref": "vite@8.3.5",
       "type": "library",
       "name": "vite",
-      "version": "8.3.2",
+      "version": "8.3.5",
       "scope": "optional",
-      "purl": "pkg:npm/vite@8.3.2",
+      "purl": "pkg:npm/vite@8.3.5",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5520,13 +5520,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/vite/-/vite-8.3.2.tgz"
+          "url": "https://registry.npmjs.org/vite/-/vite-8.3.5.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "490af5c7a5b9bd549b44e83bbecc9721ac4af5bd06ef3b13ebc69c7565919a7054b200e278b0911be45ea7d59d660729a2cbeffc64a7af8194501a81def5eaeb"
+          "content": "cf56298e2789f60d1e6d3990a4b06ffe8abd13717d10894e7beecb6a15bc4ab1372d3886dee7414545d03a56173fd6fe202daada9847795c63f711a5c37e0e11"
         }
       ],
       "licenses": [
@@ -5853,7 +5853,7 @@
         "@vitejs/plugin-react@6.1.1",
         "jsdom@30.1.2",
         "typescript@7.0.2",
-        "vite@8.3.2",
+        "vite@8.3.5",
         "vitest@5.0.3"
       ]
     },
@@ -6006,7 +6006,7 @@
       ]
     },
     {
-      "ref": "@oxc-project/types@0.152.0",
+      "ref": "@oxc-project/types@0.155.0",
       "dependsOn": []
     },
     {
@@ -6016,63 +6016,63 @@
       ]
     },
     {
-      "ref": "@rolldown/binding-android-arm-eabi@1.2.12",
+      "ref": "@rolldown/binding-android-arm-eabi@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-android-arm64@1.2.12",
+      "ref": "@rolldown/binding-android-arm64@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-darwin-arm64@1.2.12",
+      "ref": "@rolldown/binding-darwin-arm64@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-darwin-x64@1.2.12",
+      "ref": "@rolldown/binding-darwin-x64@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-freebsd-x64@1.2.12",
+      "ref": "@rolldown/binding-freebsd-x64@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-linux-arm-gnueabihf@1.2.12",
+      "ref": "@rolldown/binding-linux-arm-gnueabihf@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-linux-arm64-gnu@1.2.12",
+      "ref": "@rolldown/binding-linux-arm64-gnu@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-linux-arm64-musl@1.2.12",
+      "ref": "@rolldown/binding-linux-arm64-musl@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-linux-ppc64-gnu@1.2.12",
+      "ref": "@rolldown/binding-linux-ppc64-gnu@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-linux-s390x-gnu@1.2.12",
+      "ref": "@rolldown/binding-linux-s390x-gnu@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-linux-x64-gnu@1.2.12",
+      "ref": "@rolldown/binding-linux-x64-gnu@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-linux-x64-musl@1.2.12",
+      "ref": "@rolldown/binding-linux-x64-musl@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-openharmony-arm64@1.2.12",
+      "ref": "@rolldown/binding-openharmony-arm64@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-win32-arm64-msvc@1.2.12",
+      "ref": "@rolldown/binding-win32-arm64-msvc@1.2.15",
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/binding-win32-x64-msvc@1.2.12",
+      "ref": "@rolldown/binding-win32-x64-msvc@1.2.15",
       "dependsOn": []
     },
     {
@@ -6229,14 +6229,14 @@
     {
       "ref": "@vitejs/plugin-react@6.1.1",
       "dependsOn": [
-        "vite@8.3.2",
+        "vite@8.3.5",
         "@rolldown/pluginutils@1.0.1"
       ]
     },
     {
       "ref": "@vitest/mocker@5.0.3",
       "dependsOn": [
-        "vite@8.3.2",
+        "vite@8.3.5",
         "@jridgewell/trace-mapping@0.3.31",
         "@vitest/spy@5.0.3",
         "estree-walker@3.0.3",
@@ -6467,7 +6467,7 @@
       "dependsOn": []
     },
     {
-      "ref": "nanoid@3.3.19",
+      "ref": "nanoid@3.3.20",
       "dependsOn": []
     },
     {
@@ -6509,9 +6509,9 @@
       "dependsOn": []
     },
     {
-      "ref": "postcss@8.5.28",
+      "ref": "postcss@8.5.31",
       "dependsOn": [
-        "nanoid@3.3.19",
+        "nanoid@3.3.20",
         "picocolors@1.1.1",
         "source-map-js@1.2.2"
       ]
@@ -6548,25 +6548,25 @@
       "dependsOn": []
     },
     {
-      "ref": "rolldown@1.2.12",
+      "ref": "rolldown@1.2.15",
       "dependsOn": [
-        "@oxc-project/types@0.152.0",
+        "@oxc-project/types@0.155.0",
         "@rolldown/pluginutils@1.0.1",
-        "@rolldown/binding-android-arm-eabi@1.2.12",
-        "@rolldown/binding-android-arm64@1.2.12",
-        "@rolldown/binding-darwin-arm64@1.2.12",
-        "@rolldown/binding-darwin-x64@1.2.12",
-        "@rolldown/binding-freebsd-x64@1.2.12",
-        "@rolldown/binding-linux-arm-gnueabihf@1.2.12",
-        "@rolldown/binding-linux-arm64-gnu@1.2.12",
-        "@rolldown/binding-linux-arm64-musl@1.2.12",
-        "@rolldown/binding-linux-ppc64-gnu@1.2.12",
-        "@rolldown/binding-linux-s390x-gnu@1.2.12",
-        "@rolldown/binding-linux-x64-gnu@1.2.12",
-        "@rolldown/binding-linux-x64-musl@1.2.12",
-        "@rolldown/binding-openharmony-arm64@1.2.12",
-        "@rolldown/binding-win32-arm64-msvc@1.2.12",
-        "@rolldown/binding-win32-x64-msvc@1.2.12"
+        "@rolldown/binding-android-arm-eabi@1.2.15",
+        "@rolldown/binding-android-arm64@1.2.15",
+        "@rolldown/binding-darwin-arm64@1.2.15",
+        "@rolldown/binding-darwin-x64@1.2.15",
+        "@rolldown/binding-freebsd-x64@1.2.15",
+        "@rolldown/binding-linux-arm-gnueabihf@1.2.15",
+        "@rolldown/binding-linux-arm64-gnu@1.2.15",
+        "@rolldown/binding-linux-arm64-musl@1.2.15",
+        "@rolldown/binding-linux-ppc64-gnu@1.2.15",
+        "@rolldown/binding-linux-s390x-gnu@1.2.15",
+        "@rolldown/binding-linux-x64-gnu@1.2.15",
+        "@rolldown/binding-linux-x64-musl@1.2.15",
+        "@rolldown/binding-openharmony-arm64@1.2.15",
+        "@rolldown/binding-win32-arm64-msvc@1.2.15",
+        "@rolldown/binding-win32-x64-msvc@1.2.15"
       ]
     },
     {
@@ -6658,13 +6658,13 @@
       "dependsOn": []
     },
     {
-      "ref": "vite@8.3.2",
+      "ref": "vite@8.3.5",
       "dependsOn": [
         "@types/node@22.20.5",
         "lightningcss@1.33.0",
         "picomatch@4.0.7",
-        "postcss@8.5.28",
-        "rolldown@1.2.12",
+        "postcss@8.5.31",
+        "rolldown@1.2.15",
         "tinyglobby@0.2.17",
         "fsevents@2.3.3"
       ]
@@ -6672,7 +6672,7 @@
     {
       "ref": "vitest@5.0.3",
       "dependsOn": [
-        "vite@8.3.2",
+        "vite@8.3.5",
         "@types/node@22.20.5",
         "jsdom@30.1.2",
         "@types/chai@5.2.3",
