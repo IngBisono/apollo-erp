@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { execFile, spawnSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { assertCheckout, assertCoreComposition, php, root, run } from '../../scripts/core/runtime.mjs';
+import { verifyRelease } from '../../scripts/platform/lifecycle/release.mjs';
+import { prepareDeployment } from '../../scripts/platform/runtime-launcher.mjs';
+import { startIdentityMaintenance, runIdentityMaintenance } from '../../scripts/platform/identity-maintenance.mjs';
+import { lifecycleFixture } from '../platform/lifecycle/fixture.mjs';
+
+const execute = promisify(execFile);
+const committed = process.argv[2] === 'runtime';
+assert.ok(process.argv.length === (committed ? 3 : 2));
+assertCheckout(); assertCoreComposition();
+if (committed) verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root }));
+const parent = realpathSync(tmpdir()); const owned = mkdtempSync(join(parent, 'apollo-maintenance-'));
+let fixture; let periodic;
+try {
+  fixture = await lifecycleFixture(owned, 'http://127.0.0.1:59843');
+  const { environment } = prepareDeployment(fixture.descriptorFile);
+  const runPhp = (file, args = [], env = environment) => spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
+    join(root, file), ...args], { cwd: root, env, encoding: 'utf8', timeout: 120000, windowsHide: true });
+  const migrate = runPhp('modules/Apollo/Platform/src/Runtime/migrate.php', [fixture.controlFile]);
+  assert.equal(migrate.status, 0, 'Owned migrations must succeed'); assert.equal(migrate.stderr, '');
+  const sql = fixture.sql;
+  function seed(id, operator, issued, completed = null) {
+    // All values below are synthetic literals or locally generated UUIDs/integers.
+    const userId = Number(sql(`INSERT INTO users (name, email, password) VALUES ('Synthetic maintenance',
+      'maintenance-${id}@example.test', 'not-a-login-hash') RETURNING id;`).split('\n')[0]);
+    assert.ok(Number.isSafeInteger(userId) && userId > 0);
+    const instant = issued.toISOString(); const complete = completed ? `'${completed.toISOString()}'` : 'NULL';
+    sql(`INSERT INTO apollo_identity_memberships
+        (id, user_id, operator_id, profile, package_version, active, starts_at)
+        VALUES ('${randomUUID()}', ${userId}, '${operator}', 'reservations', 1, true, '${instant}');
+      INSERT INTO apollo_identity_security_events (id, user_id, operator_id, event, occurred_at)
+        VALUES ('${randomUUID()}', ${userId}, '${operator}', 'mfa_recovery_authorized', '${instant}');
+      INSERT INTO apollo_identity_mfa_recovery_states VALUES (${userId}, 1, true);
+      INSERT INTO apollo_identity_mfa_recovery_grants (user_id, revision, operator_id, operation_id,
+        fingerprint, reason, evidence_reference, token_hash, issued_at, expires_at, consumed_at,
+        actor_kind, owner_principal_id, owner_reference, owner_installation_id)
+      VALUES (${userId}, 1, '${operator}', '${randomUUID()}', repeat('a',64), 'synthetic', 'synthetic-reference',
+        lpad('${userId}',64,'0'), '${instant}', '${instant}'::timestamptz + interval '600 seconds', '${instant}',
+        'local_owner', 'unix:1000', 'synthetic-owner', '${fixture.descriptor.installation_id}');
+      INSERT INTO apollo_identity_mfa_recovery_challenges
+        (id, user_id, revision, operator_id, session_hash, fingerprint, encrypted_secret, issued_at, expires_at, completed_at)
+      VALUES ('${randomUUID()}', ${userId}, 1, '${operator}', repeat('b',64), repeat('c',64), 'synthetic-ciphertext',
+        '${instant}', '${instant}'::timestamptz + interval '300 seconds', ${complete});`);
+    return userId;
+  }
+  const present = id => sql(`SELECT encrypted_secret IS NOT NULL FROM apollo_identity_mfa_recovery_challenges WHERE user_id=${id}`) === 't';
+  const snapshot = () => sql(`SELECT json_build_object(
+    'users', (SELECT json_agg(t ORDER BY id) FROM users t),
+    'memberships', (SELECT json_agg(t ORDER BY user_id) FROM apollo_identity_memberships t),
+    'states', (SELECT json_agg(t ORDER BY user_id) FROM apollo_identity_mfa_recovery_states t),
+    'grants', (SELECT json_agg(t ORDER BY user_id) FROM apollo_identity_mfa_recovery_grants t),
+    'audit', (SELECT json_agg(t) FROM apollo_identity_security_events t),
+    'challenge_metadata', (SELECT json_agg(to_jsonb(t) - 'encrypted_secret' ORDER BY user_id) FROM apollo_identity_mfa_recovery_challenges t))::text;`);
+  const boundary = seed('boundary', 'operator-lifecycle', new Date('2098-12-31T23:55:00Z'));
+  const afterBoundary = seed('after-boundary', 'operator-lifecycle', new Date('2098-12-31T23:55:00.001Z'));
+  const foreignBoundary = seed('foreign-boundary', 'operator-other', new Date('2098-12-31T23:55:00Z'));
+  const beforeBoundary = snapshot();
+  const bound = runPhp('tests/maintenance/boundary.php');
+  assert.equal(bound.status, 0, 'Boundary test must pass'); assert.equal(bound.stderr, '');
+  assert.equal(bound.stdout, 'Apollo maintenance boundary verified.\n');
+  assert.equal(present(boundary), false); assert.equal(present(afterBoundary), true); assert.equal(present(foreignBoundary), true);
+  assert.ok(snapshot() === beforeBoundary, 'Cleanup must preserve all non-secret state');
+  const now = Date.now();
+  const expired = seed('expired', 'operator-lifecycle', new Date(now - 3600000));
+  const completed = seed('completed', 'operator-lifecycle', new Date(now - 10000), new Date(now - 5000));
+  const live = seed('live', 'operator-lifecycle', new Date(now));
+  const foreign = seed('foreign', 'operator-other', new Date(now - 3600000));
+  const before = snapshot();
+  const directCycle = async (descriptor, { signal } = {}) => {
+    // Pre-commit probe of the real fixed PHP CLI. Runtime mode below uses the
+    // production launcher, including its committed-release check, unchanged.
+    const { environment: fresh } = prepareDeployment(descriptor);
+    const result = await execute(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
+      join(root, 'apps/apollo/identity-maintenance.php')], {
+      cwd: root, env: fresh, encoding: 'utf8', windowsHide: true, timeout: 15000, maxBuffer: 1024, signal,
+    });
+    assert.equal(result.stdout, 'Apollo identity maintenance completed.\n'); assert.equal(result.stderr, '');
+  };
+  const actualCycle = committed ? runIdentityMaintenance : directCycle;
+  let cycles = 0; let resolveTwo; let rejectTwo;
+  const twoCycles = new Promise((resolve, reject) => { resolveTwo = resolve; rejectTwo = reject; });
+  periodic = startIdentityMaintenance(fixture.descriptorFile, { intervalMs: 10,
+    onReport: () => {}, runCycle: async (descriptor, options) => {
+      await actualCycle(descriptor, options); if (++cycles === 2) resolveTwo();
+    } });
+  void periodic.stopped.catch(rejectTwo);
+  await twoCycles; await periodic.stop();
+  assert.equal(cycles, 2); assert.equal(present(expired), false); assert.equal(present(completed), false);
+  assert.equal(present(live), true); assert.equal(present(foreign), true);
+  assert.ok(snapshot() === before, 'Repeated CLI cycles must preserve permissions, history, pending and grants');
+  const denied = runPhp('apps/apollo/identity-maintenance.php', ['--operator=operator-other']);
+  assert.equal(denied.status, 1); assert.equal(denied.stdout, ''); assert.equal(denied.stderr, 'Apollo identity maintenance unavailable.\n');
+  const noContext = { ...environment }; delete noContext.APOLLO_RUNTIME_CONTEXT;
+  assert.equal(runPhp('apps/apollo/identity-maintenance.php', [], noContext).status, 1);
+  if (committed) {
+    const timed = seed('timeout', 'operator-lifecycle', new Date(now - 3600000));
+    sql(`CREATE FUNCTION public.apollo_maintenance_test_delay() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN PERFORM pg_sleep(60); RETURN NEW; END; $$;
+      CREATE TRIGGER apollo_maintenance_test_delay BEFORE UPDATE ON apollo_identity_mfa_recovery_challenges
+      FOR EACH ROW EXECUTE FUNCTION public.apollo_maintenance_test_delay();`);
+    const started = Date.now();
+    await assert.rejects(runIdentityMaintenance(fixture.descriptorFile), { code: 'maintenance_unavailable' });
+    assert.ok(Date.now() - started < 25000, 'Blocked SQL must fail within the bounded pass');
+    assert.equal(present(timed), true, 'Timed-out transaction must not partially clear ciphertext');
+    const cancellation = new AbortController();
+    const pending = runIdentityMaintenance(fixture.descriptorFile, { signal: cancellation.signal });
+    // Attach before probing: a real early failure must not be an unhandled rejection.
+    const rejected = assert.rejects(pending, { code: 'maintenance_unavailable' });
+    const until = Date.now() + 8000; let waiting = false;
+    while (Date.now() < until) {
+      if (sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime' AND wait_event='PgSleep'") === '1') {
+        waiting = true; break;
+      }
+      await delay(100);
+    }
+    cancellation.abort(); await rejected; assert.ok(waiting, 'Cancellation must interrupt an actual active query');
+    const retiredBy = Date.now() + 12000;
+    while (Date.now() < retiredBy && sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime'") !== '0') await delay(100);
+    assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime'"), '0');
+    assert.equal(present(timed), true);
+    sql('DROP TRIGGER apollo_maintenance_test_delay ON apollo_identity_mfa_recovery_challenges; DROP FUNCTION public.apollo_maintenance_test_delay();');
+    await runIdentityMaintenance(fixture.descriptorFile); assert.equal(present(timed), false);
+  }
+  // Binding is immutable, even to this synthetic provisioning principal. Change
+  // only the owned descriptor to prove that fresh bootstrap rejects the mismatch.
+  const afterTamper = seed('tamper', 'operator-lifecycle', new Date(now - 3600000));
+  assert.throws(() => sql("UPDATE apollo_platform.installation_binding SET operator_id='operator-other'"));
+  writeFileSync(fixture.descriptorFile, JSON.stringify({ ...fixture.descriptor, operator_id: 'operator-other' }));
+  await assert.rejects(actualCycle(fixture.descriptorFile));
+  assert.equal(present(afterTamper), true); assert.equal(present(foreign), true);
+  console.log(committed ? 'Apollo identity maintenance committed runtime verified' : 'Apollo identity maintenance integration verified');
+} finally {
+  try { await periodic?.stop(); } finally {
+    try { fixture?.close(); } finally {
+      assert.equal(dirname(realpathSync(owned)), parent); assert.equal(realpathSync(owned), owned);
+      rmSync(owned, { recursive: true });
+    }
+  }
+}

@@ -60,6 +60,11 @@ jobs:
           node scripts/verify-identity.mjs quality
           node scripts/verify-identity.mjs integration
           node tests/identity/mfa-recovery-challenge-runtime.mjs
+      - name: Verify scheduled MFA maintenance and dedicated cleanup boundaries
+        run: |
+          node scripts/verify-identity-maintenance.mjs unit
+          node scripts/verify-identity-maintenance.mjs quality
+          node scripts/verify-identity-maintenance.mjs runtime
       - name: Verify safe framework, queue and failed-job diagnostics
         run: |
           node --test tests/observability/*.test.mjs

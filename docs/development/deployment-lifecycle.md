@@ -177,3 +177,7 @@ locales y el ejercicio real de migración/rollback, además de las suites previa
 Una terminación forzosa del host (SIGKILL o TerminateProcess en Windows) no puede
 ejecutar cleanup en Node; no se promete supervivencia ni recuperación automática
 ante ese caso. La supervisión del host/servicio sigue siendo un criterio aparte.
+
+El mismo supervisor inicia y retira el [mantenimiento periódico MFA](identity-maintenance.md).
+Su fallo no se oculta como un despliegue saludable: se retiran los procesos propios
+y se devuelve un error finito, sin diagnósticos privados.

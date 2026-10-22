@@ -26,7 +26,7 @@ function fixture({ stopFails = false, observationStopFails = false, observationS
     observationStarts++; events.push('observation-start'); assert.equal(descriptor, join(runtime, 'deployment.json'));
     if (observationStartFails) throw new Error('SYNTHETIC-PRIVATE-OBSERVATION');
     return observer;
-  } };
+  }, startMaintenance: () => ({ stopped: new Promise(() => {}), stop: async () => {} }) };
   const signals = new EventEmitter();
   const deployment = { server, worker, stop: async () => {
     stops++; events.push('deployment-stop'); httpExit({ code: 0 }); workerExit({ code: 0 });
