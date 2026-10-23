@@ -21,6 +21,7 @@ export function AdministrationWorkspace({
   onFailure,
   mfaApi,
   actorUserId,
+  onCriticalChange,
 }: {
   queries: AdministrationQueriesApi;
   writes: AdministrationWritesApi;
@@ -29,6 +30,7 @@ export function AdministrationWorkspace({
   onFailure: (error: unknown) => void;
   mfaApi?: MfaAdministrationApi;
   actorUserId?: number;
+  onCriticalChange?: (critical: boolean) => void;
 }) {
   const defaultMfaApi = useMemo(() => createMfaAdministrationApi(), []);
   const recoveryApi = mfaApi ?? defaultMfaApi;
@@ -104,6 +106,7 @@ export function AdministrationWorkspace({
           actorUserId={actorUserId}
           onClose={() => setRecovery(null)}
           onFailure={onFailure}
+          onCriticalChange={onCriticalChange}
         />
       )}
       <AdministrationQueries

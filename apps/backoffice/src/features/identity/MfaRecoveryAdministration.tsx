@@ -13,6 +13,7 @@ export function MfaRecoveryAdministration({
   actorUserId,
   onClose,
   onFailure,
+  onCriticalChange,
 }: {
   api: MfaAdministrationApi;
   actor: Membership;
@@ -21,11 +22,12 @@ export function MfaRecoveryAdministration({
   actorUserId?: number;
   onClose: () => void;
   onFailure: (error: unknown) => void;
+  onCriticalChange?: (critical: boolean) => void;
 }) {
   const allowed =
     hasAdministrationQueryAccess(actor, "identity.members.manage", true) &&
     actorUserId !== target.user_id;
-  const flow = useMfaAdministration(api, actor, csrf, target, allowed, onFailure);
+  const flow = useMfaAdministration(api, actor, csrf, target, allowed, onFailure, onCriticalChange);
   const heading = useRef<HTMLHeadingElement>(null);
   const notice = useRef<HTMLParagraphElement>(null);
   const { state } = flow;

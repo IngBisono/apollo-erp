@@ -39,6 +39,7 @@ export function useMfaAdministration(
   target: MfaRecoveryTarget,
   allowed: boolean,
   onFailure: (error: unknown) => void,
+  onCriticalChange?: (critical: boolean) => void,
 ) {
   const fingerprint = JSON.stringify([actor, csrf, target, allowed]);
   const owner = useMemo(
@@ -56,6 +57,8 @@ export function useMfaAdministration(
   latest.current = owner;
   const failure = useRef(onFailure);
   failure.current = onFailure;
+  const critical = useRef(onCriticalChange);
+  critical.current = onCriticalChange;
   const [owned, setOwned] = useState({ owner, state: loading });
   const state = owned.owner === owner ? owned.state : loading;
   const currentState = useRef({ owner, state });
@@ -65,6 +68,8 @@ export function useMfaAdministration(
     (next: State) => {
       if (latest.current !== owner) return;
       currentState.current = { owner, state: next };
+      // Block outer context actions synchronously, before dispatching the POST.
+      critical.current?.(next.phase === "submitting" || next.phase === "uncertain");
       setOwned({ owner, state: next });
     },
     [owner],
@@ -117,6 +122,7 @@ export function useMfaAdministration(
   useEffect(() => {
     void load();
     return () => {
+      critical.current?.(false);
       if (request.current?.owner === owner) {
         request.current.controller.abort();
         request.current = null;

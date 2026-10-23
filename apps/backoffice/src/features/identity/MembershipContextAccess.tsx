@@ -1,5 +1,5 @@
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import type { IdentityApi } from "../../api/identity-api";
@@ -20,6 +20,12 @@ export function MembershipContextAccess({
   csrf?: string;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
+  const [critical, setCritical] = useState(false);
+  const criticalNow = useRef(false);
+  const changeCritical = useCallback((value: boolean) => {
+    criticalNow.current = value;
+    setCritical(value);
+  }, []);
   const queryFailure = useCallback(
     (error: unknown) => {
       if (state.area) retire(state.area, error);
@@ -43,6 +49,12 @@ export function MembershipContextAccess({
       <p className="help">
         Un perfil activo a la vez. Sus permisos no se combinan con los de otros perfiles.
       </p>
+      {critical && (
+        <p className="help" role="status">
+          Antes de cambiar de perfil o área, espera el resultado o reconcilia la autorización MFA
+          pendiente.
+        </p>
+      )}
       {state.notice && (
         <p className="error" role="alert" ref={alert} tabIndex={-1}>
           {state.notice}
@@ -60,7 +72,10 @@ export function MembershipContextAccess({
             id="membership-select"
             className="input"
             value={membership?.id ?? state.selectedId ?? ""}
-            onChange={(event) => void select(event.target.value)}
+            disabled={critical}
+            onChange={(event) => {
+              if (!criticalNow.current) void select(event.target.value);
+            }}
             aria-describedby="membership-help"
           >
             <option value="" disabled>
@@ -104,9 +119,11 @@ export function MembershipContextAccess({
               <button
                 key={area.id}
                 type="button"
-                disabled={loading}
+                disabled={loading || critical}
                 aria-current={state.area?.area === area.id ? "page" : undefined}
-                onClick={() => void open(area.id)}
+                onClick={() => {
+                  if (!criticalNow.current) void open(area.id);
+                }}
               >
                 {area.label}
                 <ArrowRight aria-hidden="true" />
@@ -137,6 +154,7 @@ export function MembershipContextAccess({
                 actorUserId={state.identity?.user_id}
                 csrf={csrf}
                 onFailure={queryFailure}
+                onCriticalChange={changeCritical}
               />
             ) : (
               <AdministrationQueries
@@ -153,7 +171,13 @@ export function MembershipContextAccess({
           )}
         </section>
       )}
-      <button type="button" onClick={() => void refresh()}>
+      <button
+        type="button"
+        disabled={critical}
+        onClick={() => {
+          if (!criticalNow.current) void refresh();
+        }}
+      >
         <RefreshCw aria-hidden="true" />
         Actualizar perfiles
       </button>

@@ -189,6 +189,9 @@ export async function checkMfaAdministrationBrowser({
       if (typeof body?.data?.authorization_token === 'string') secrets.push(body.data.authorization_token);
       assert.equal(response.status(), 200, 'Uncertainty control must execute a real successful mutation');
       await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
+      await expect(page.getByLabel('Perfil disponible')).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
       assert.equal(commands.length, 2, 'In-flight authorization retains its only intent');
       await route.fulfill({ response, json: { data: {} } });
     };
@@ -199,6 +202,9 @@ export async function checkMfaAdministrationBrowser({
       await page.unroute(`**${endpoint}`, malformed);
     }
     await expect(page.getByRole('alert')).toContainText('Resultado no verificado');
+    await expect(page.getByLabel('Perfil disponible')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
     await expect(page.locator('code')).toHaveCount(0);
@@ -217,6 +223,9 @@ export async function checkMfaAdministrationBrowser({
     assert.equal(replay.replayed, true);
     assert.equal(replay.authorization_token, null);
     await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeEnabled();
+    await expect(page.getByLabel('Perfil disponible')).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeEnabled();
     await expect(page.getByText(/El replay no recupera el secreto/)).toBeVisible();
     assert.deepEqual(commands[2], commands[1], 'Explicit reconciliation preserves UUID and complete intent');
     assert.deepEqual(snapshot(lost), lostAfter, 'Replay does not revoke, issue or audit twice');

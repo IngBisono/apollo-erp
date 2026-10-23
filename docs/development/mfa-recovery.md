@@ -181,8 +181,12 @@ no autoriza: hace falta confirmar la intención. Un conflicto obliga a consultar
 de nuevo y renovar la constancia; no ajusta revisiones automáticamente. Ante un
 resultado incierto solo se ofrece reconciliar explícitamente la misma operación.
 El replay devuelve un recibo sin secreto, no otra autorización.
-El cierre voluntario queda bloqueado mientras se envía o el resultado permanece
-incierto, conservando la intención para reconciliar. La pérdida de sesión o de
+El cierre voluntario, cambio de perfil, actualización de perfiles y navegación a
+otra área quedan bloqueados mientras se envía o el resultado permanece incierto,
+conservando la intención para reconciliar. El bloqueo se comunica sincrónicamente
+antes de enviar la autorización y también se comprueba en los handlers externos;
+no depende únicamente del atributo visual `disabled`. Se libera al recibir un
+resultado definitivo. La pérdida de sesión o de
 contexto sigue retirando el área y sus secretos por seguridad.
 
 El primer código válido solo se muestra mientras está vigente, por un máximo de
@@ -193,7 +197,8 @@ URL, logs, envío por correo ni copia automática al portapapeles. Entregarlo
 personalmente sigue siendo responsabilidad del administrador.
 
 Las unidades cubren el flujo y la ventana entre commit y efectos pasivos; la
-prueba de contexto recorre la pantalla real para excluir la propia cuenta. El
+prueba de contexto recorre la pantalla real para excluir la propia cuenta y
+evitar que controles externos descarten una intención pendiente/incierta. El
 helper `tests/identity/mfa-administration-browser.mjs` usa cuentas y sesiones
 sintéticas, revocación real, constancia, incertidumbre/replay, axe, teclado y
 cuatro anchos. Enmascara códigos antes de capturar imágenes. Su aceptación exige
