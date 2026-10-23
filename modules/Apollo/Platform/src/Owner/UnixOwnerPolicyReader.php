@@ -109,7 +109,13 @@ final class UnixOwnerPolicyReader implements NativeOwnerPolicyReader
      */
     private function same(array $a, array $b): bool
     {
-        foreach (['dev', 'ino', 'mode', 'uid', 'gid', 'nlink', 'size', 'mtime', 'ctime'] as $field) {
+        $fields = ['dev', 'ino', 'mode', 'uid', 'gid'];
+        // Unrelated siblings legitimately change directory timestamps, size and
+        // link count. File contents and its single-link guarantee remain strict.
+        if (($a['mode'] & 0170000) === 0100000) {
+            $fields = [...$fields, 'nlink', 'size', 'mtime', 'ctime'];
+        }
+        foreach ($fields as $field) {
             if ($a[$field] !== $b[$field]) {
                 return false;
             }

@@ -13,6 +13,9 @@ assert.ok(['unit', 'host'].includes(mode), 'Usage: verify-local-owner-policy.mjs
 if (mode === 'unit') {
   console.log(run(php, [join(root, 'tests/core/local-owner-policy-unit.php')], { cwd: root, timeout: 30_000 }));
 } else {
+  if (process.platform === 'linux') {
+    console.log(run(php, [join(root, 'tests/core/local-owner-policy-unix-race.php')], { cwd: root, timeout: 30000 }));
+  }
   let fixture;
   try {
     if (process.platform === 'win32') {
