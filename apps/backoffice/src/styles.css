@@ -1,5 +1,3 @@
-@import "./theme/tokens.css";
-
 :root {
   font-family: var(--font-sans);
   color: var(--text);

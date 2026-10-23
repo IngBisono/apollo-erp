@@ -56,3 +56,38 @@ test("system appearance responds to the browser color preference", async ({ page
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
+
+for (const preference of ["system", "dark", "light"]) {
+  test(`${preference} appearance applies before the application bundle executes`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: preference === "dark" ? "light" : "dark" });
+    await page.addInitScript(
+      (value) => localStorage.setItem("apollo.appearance", value),
+      preference,
+    );
+    let release = () => {};
+    const paused = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/assets/*.js", async (route) => {
+      await paused;
+      await route.continue();
+    });
+    const navigation = page.goto("/", { waitUntil: "domcontentloaded" });
+    try {
+      const expected = preference === "light" ? "light" : "dark";
+      await expect(page.locator("html")).toHaveAttribute("data-theme", expected);
+      await expect
+        .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor))
+        .toBe(expected === "dark" ? "rgb(21, 23, 22)" : "rgb(245, 245, 243)");
+      await expect(page.locator("#root")).toBeEmpty();
+    } finally {
+      release();
+      await navigation;
+    }
+    await expect(page.getByRole("combobox", { name: "Tema de la interfaz" })).toHaveValue(
+      preference,
+    );
+  });
+}
