@@ -14,14 +14,14 @@
     {
       "key": "M1",
       "title": "M1 · Plataforma segura",
-      "description": "Identidad, aislamiento, contratos API, diseño base, CI/CD y observabilidad.",
+      "description": "Plataforma segura: identidad, aislamiento, API, diseño, CI/CD y observabilidad. Tres frentes coordinados (A: #9; B: #12/#10; C: #11/#13/#14). CP1 consolidación; CP2 seis entregables aceptados; CP3 regresión e integración completas. Diseño y preparación de aislamiento avanzan sin esperar el cierre total de Identidad. Se conservan requisitos, cuatro checks protegidos y aceptación final; sin fechas nuevas ni cierres parciales del hito.",
       "number": 2,
       "url": "https://github.com/IngBisono/apollo-erp/milestone/2"
     },
     {
       "key": "M2",
       "title": "M2 · Corte vertical de llegada",
-      "description": "Primera llegada verificable de extremo a extremo sobre la arquitectura de Apollo.",
+      "description": "Primera llegada verificable de extremo a extremo sobre la arquitectura de Apollo. Su ejecución comienza después de CP3 y del cierre verificado de M1; integrar reservas, operación y documento financiero mínimo sin adelantar portales, PWA ni producción. Mantiene el alcance y las dependencias aprobadas.",
       "number": 3,
       "url": "https://github.com/IngBisono/apollo-erp/milestone/3"
     },

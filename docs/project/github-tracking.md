@@ -30,6 +30,12 @@ Una tarea aparece exactamente una vez en GitHub. No se crean issues paralelos pa
 
 Los milestones se crean sin fecha objetivo hasta que el propietario apruebe un calendario realista. Una fecha de GitHub nunca sustituye una dependencia o un gate.
 
+Desde el 2026-10-23, M1 mantiene sus seis issues y se organiza en los tres frentes
+y checkpoints de [su plan de cierre](m1-delivery-plan.md). CP1 consolida, CP2 acepta
+cada entregable y CP3 verifica la combinación final. Las casillas de cada issue
+muestran progreso; no se crean issues o milestones por cada capa o prueba. M2
+solo empieza tras la aceptación completa de M1.
+
 ## Ciclo de una tarea
 
 1. Confirmar que el ID existe en `tasks/todo.md` y que sus dependencias permiten iniciarla.
