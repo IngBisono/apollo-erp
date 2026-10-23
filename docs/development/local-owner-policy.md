@@ -79,6 +79,11 @@ Controles negativos: principal ajeno, digest/scope/registro alterados, cambio de
 registro entre lecturas, ACL/modos abiertos, hardlinks, rutas ambiguas, policy
 inválida y delivery ausente. Windows añade junctions/protocolo y Linux, symlinks.
 CI ejecuta la verificación de cada familia en su host real.
+El job Windows provisiona PHP y el core fijado antes de ejecutar los modos
+`unit` y `host`: cubre también el adaptador PHP→PowerShell, no solo el auxiliar
+nativo. Su resultado sigue siendo dependencia obligatoria de `planning-baseline`;
+un fallo de instalación o del adaptador no puede convertirse en un check omitido
+aceptado. La prueba Ubuntu del mismo contrato y del lector Linux se conserva.
 La prueba Linux de carrera modifica un hermano propio entre snapshots reales del
 descriptor; conserva controles negativos de cambio de permisos de archivo/directorio,
 contenido, fecha, hardlink y sustitución del archivo. No altera `/tmp` directamente
