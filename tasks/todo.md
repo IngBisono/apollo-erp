@@ -74,8 +74,17 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ## Fase 1 — Plataforma
 
+Reorganización aprobada el 2026-10-23: [plan de cierre de M1](../docs/project/m1-delivery-plan.md).
+Se conservan las seis issues y sus criterios; GitHub muestra su avance. Frente A:
+#9; frente B: #12/#10; frente C: #11/#13/#14. CP1 consolida cambios, CP2 acepta cada
+entregable y CP3 verifica el candidato completo. No crear subtareas remotas por
+cada clase/prueba ni repetir implementación ya integrada.
+
 ### APOLLO-020 — Identidad, roles y permisos
 
+- Secuencia de cierre (frente A): integrar #126 y resolver la observación de #123; completar rescate/entrega privada y mantenimiento ya iniciados; completar soporte temporal y aceptación negativa API/UI de cinco perfiles. La segregación financiera verifica capacidades con casos sintéticos, sin construir el módulo financiero antes de M2/M6.
+- Recuperación personal: conservar ADR-0021, la inscripción #116/#118/#119 y el dominio/persistencia #120 ya integrados. Registro #121 y lector Windows #122 integrados; autoridad #123 e interfaz #126 pendientes de merge. Mantenimiento local requiere resolver bloqueo previo a timeout y espera acotada de pruebas antes de revisión/CI.
+- Cierre: un único recorrido de administración, recuperación completa y autorización aceptado; no cerrar #9 por una PR parcial ni usar su permanencia abierta para detener diseño o preparación de aislamiento.
 - Incremento actual: directorio/historial integrados mediante PR #79; motor de alta canónica y bootstrap local integrado mediante PR #80 e invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). Consulta de eventos de seguridad integrada mediante PR #82. Interfaces administrativas, de enrolamiento MFA y de recuperación de contraseña integradas mediante PR #98/#101/#103; no cierran la aceptación conjunta. Soporte temporal, recuperación de todos los factores y segregación financiera siguen pendientes. Las seis áreas de M1 conservan sus criterios completos.
 - Estado: en curso desde 2026-10-05. Matriz/membresías y proyecciones integradas; sesiones mediante PR #74, enrolamiento backend mediante PR #75, recuperación de contraseña mediante PR #76, administración backend mediante PR #77, directorio/historial mediante PR #79 y motor de alta/bootstrap mediante PR #80. Los tramos restantes se rastrean en issue #9; ver `docs/development/identity-foundation.md`, `docs/development/session-authentication.md`, `docs/development/password-recovery.md`, `docs/development/membership-administration.md`, `docs/development/membership-queries.md` y `docs/development/user-onboarding.md`.
 - Interfaz local de contexto: una membresía activa, navegación por capacidades sin unión de permisos, revalidación por área y revocación con navegador real (`docs/development/session-access-ui.md`). La aceptación integral API/UI permanece pendiente, junto con soporte temporal y recuperación de todos los factores; no se debe repetir la entrega de las pantallas ya integradas mediante PR #98/#101/#103.
@@ -86,23 +95,27 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-021 — Límite de operador/tenant
 
+- Secuencia de cierre (frente B): preparar ya fixtures por operador y backup/restore con runtime/binding existentes; completar después la matriz de todas las rutas finales y revisión adversarial. Los recursos de prueba son propios, no `.env.testing` compartido.
 - Incrementos: PR #88 integra el descriptor/layout read-only. El consumidor CLI conecta ese contrato con el arranque Laravel y las cachés/entornos dedicados (`docs/development/dedicated-runtime-bootstrap.md`). No activa operadores ni certifica binding, roles PG/OS, aislamiento completo, colas o backup/restore; APOLLO-021 y M1 siguen abiertos.
 - Incremento de binding: verificación persistente de operador/instalación/base sobre el PDO real y rol restringido, con aprovisionamiento explícito y pruebas sintéticas (`docs/development/database-binding.md`). No sustituye la suite completa API/colas/OS, backup/restore ni revisión final; issue #10 conserva sus criterios y sigue abierto.
 - Descripción: implementar la estrategia de aislamiento aprobada sin supuestos específicos de Alcega.
 - Aceptación: un operador no puede consultar, inferir ni modificar datos de otro.
 - Verificación: suite automática de aislamiento, backup/restore y revisión de seguridad.
-- Dependencias: APOLLO-020.
+- Dependencias de preparación: contratos de instalación/binding y lifecycle integrados. Dependencia de aceptación: rutas y permisos finales de APOLLO-020, más APOLLO-024; no esperar el cierre total de #9 para preparar pruebas y backup/restore.
 
 ### APOLLO-022 — Contrato API v1
 
+- Secuencia de cierre (frente C): inventariar ahora operaciones existentes y cambios de soporte/recuperación pendientes; coordinar la revisión de contratos antes del código consumidor. En CP2, reconciliar rutas reales, cliente generado y documentación; en CP3 verificar compatibilidad de la combinación final.
 - Incremento integrado: PR #83 incorpora el contrato inicial de las 17 operaciones actuales, cliente TypeScript, errores seguros, historial UTC, documentación navegable y CI de conformidad/compatibilidad. Issue #11 sigue abierto para reconciliar su aceptación final con las futuras rutas de soporte/recuperación de APOLLO-020; no cierra M1.
 - Descripción: definir OpenAPI, autenticación, errores, paginación, filtros, concurrencia e idempotencia.
 - Aceptación: clientes TypeScript generados y compatibilidad validada en CI.
 - Verificación: contract tests positivos/negativos y documentación navegable.
-- Dependencias: APOLLO-014, APOLLO-020.
+- Dependencias de preparación: APOLLO-014 y contratos publicados. Dependencia de aceptación: inventario final de APOLLO-020; no bloquear inventario/documentación de las rutas existentes por todo #9.
 
 ### APOLLO-023 — Design system neutral
 
+- Estado operativo (frente B): listo para preparar tokens, primitives, historias y pruebas propias sobre el frontend existente. No depende del cierre de APOLLO-020; las pantallas de Identidad se incluyen en la validación final de accesibilidad/tema.
+- Coordinación: trabajar en componentes, estilos/tokens e historias; el coordinador integra shell, manifiestos y build compartidos. No reservar todo `apps/backoffice` para Identidad o Diseño.
 - Descripción: crear tokens, tipografía provisional, iconos, primitives y estados de interacción.
 - Aceptación: tema completo intercambiable sin modificar pantallas de dominio.
 - Verificación: Storybook, contraste AA, teclado, modos responsive y auditoría de cada componente 21st.
@@ -110,6 +123,8 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-024 — CI/CD y entornos
 
+- Estado operativo (frente C): lifecycle #106 y supervisión posterior integrados y verificados como componentes. Revisar diferencias de aceptación y compatibilidad del nuevo mantenimiento; no reconstruir despliegue, migraciones o rollback existentes.
+- Cierre: comprobar que los cuatro checks del candidato final bloquean fallos críticos y que el despliegue/rollback completos siguen pasando. La optimización prevista afecta orden y repetición local de pruebas; no reduce checks ni protecciones.
 - Descripción: automatizar checks, builds, migraciones y despliegues a preview/staging.
 - Aceptación: una PR no puede fusionarse con fallos críticos y el rollback está documentado.
 - Verificación: prueba controlada de pipeline y rollback.
@@ -117,13 +132,23 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-025 — Observabilidad base
 
-- Incremento integrado mediante PR #87: adaptadores externos de reporte/consola, almacenamiento de errores de jobs y salida de worker, con pruebas de fugas sintéticas, revisión y cuatro checks verificados. `docs/development/safe-producer-diagnostics.md` conserva los límites; correlación API/cola, métricas RED, salud, runbooks y alerta real siguen pendientes. No completa APOLLO-025 ni M1.
+- Estado operativo (frente C): adaptadores #87, observabilidad #105 y supervisión/incidente/recuperación #115/#117 integrados, con hojas verificadas. Preparar la aceptación final sobre runtime y cambios de mantenimiento; no volver a implementar correlación, RED o health existentes.
+- Cierre: incidente API/cola, alerta y recuperación reales sobre la combinación final, con privacidad y retirada de procesos comprobadas. No depende del cierre de todas las pantallas de Identidad para preparar su aceptación.
 - Descripción: logs estructurados, correlación, métricas RED, health checks y runbooks iniciales.
 - Aceptación: un error atravesando API/cola puede rastrearse sin exponer PII.
 - Verificación: incidente simulado y alerta accionable.
 - Dependencias: APOLLO-014, APOLLO-024.
 
+## Checkpoint de salida M1
+
+CP1 y CP2 se rastrean dentro de #9–#14. El milestone solo se cierra tras CP3:
+seis entregables aceptados en código integrado, contratos y documentación vigentes,
+revisión y regresión completa del candidato. Ningún requisito de MFA, aislamiento,
+accesibilidad, rollback o privacidad se difiere por esta reorganización.
+
 ## Fase 2 — Llegada vertical
+
+Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M2.
 
 ### APOLLO-030 — Datos maestros mínimos
 
