@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { startIdentityMaintenance, runIdentityMaintenance } from '../../scripts/platform/identity-maintenance.mjs';
 import { superviseDeployment } from '../../scripts/platform/lifecycle/supervision.mjs';
+import { awaitMaintenanceCycles } from './await-cycles.mjs';
 
 const descriptor = join(tmpdir(), 'apollo-maintenance-synthetic', 'deployment.json');
 test('two serial cycles never overlap and repeated stop cancels the delay', async () => {
@@ -39,6 +40,23 @@ test('transient cycle failure reports only finite metadata and retries after the
   await ready; await maintenance.stop();
   assert.ok(starts[1] - starts[0] >= 20); assert.equal(count, 2);
   assert.deepEqual(reports, [{ event: 'identity.maintenance', status: 'unavailable' }]);
+});
+test('persistent failure reaches the test deadline and retires the periodic runner', async () => {
+  let attempts = 0;
+  const maintenance = startIdentityMaintenance(descriptor, { intervalMs: 1,
+    runCycle: async () => { attempts++; throw new Error('SYNTHETIC-PRIVATE'); }, onReport: () => {} });
+  await assert.rejects(awaitMaintenanceCycles(maintenance, new Promise(() => {}), 40),
+    /Maintenance cycles exceeded the test deadline/);
+  assert.ok(attempts >= 1);
+  const retiredAt = attempts; await delay(10); assert.equal(attempts, retiredAt);
+  await maintenance.stopped;
+});
+test('bounded cycle wait retires successful work without waiting for its deadline', async () => {
+  let ready;
+  const cycles = new Promise(resolve => { ready = resolve; });
+  const maintenance = startIdentityMaintenance(descriptor, { runCycle: async () => ready() });
+  await awaitMaintenanceCycles(maintenance, cycles, 1000);
+  await maintenance.stopped;
 });
 test('cancellation cannot turn a failed child retirement into success', async () => {
   const maintenance = startIdentityMaintenance(descriptor, { runCycle: async (_, { signal }) => {

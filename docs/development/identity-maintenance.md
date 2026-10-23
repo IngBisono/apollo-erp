@@ -21,9 +21,13 @@ Conserva filas, fechas, revisión, intentos, autorizaciones consumidas, auditor�
 permisos y el bloqueo que obliga a configurar MFA nuevo. Repetirla es seguro y no
 regenera autorizaciones ni reactiva factores anteriores.
 
-El proceso tiene un límite de 15 segundos y captura acotada de salida. La consulta
-usa límites locales de 10 segundos de ejecución y 5 segundos de espera de bloqueo;
-una transacción fallida no deja una limpieza parcial. La parada
+El proceso tiene un límite de 15 segundos y captura acotada de salida. Antes del
+bootstrap, el CLI fija `PGCONNECT_TIMEOUT=5` y `PGOPTIONS` con 10 segundos de
+ejecución y 5 segundos de espera de bloqueo. Estos límites se envían al abrir la
+conexión mediante libpq: cubren también la consulta inicial del binding, no solo
+la transacción de limpieza. No son opciones editables ni se heredan del host.
+Se aplican únicamente al proceso de mantenimiento; no cambian roles ni la
+configuración global de PostgreSQL. Una transacción fallida no deja una limpieza parcial. La parada
 espera el cierre del proceso propio; nunca registra excepciones, tokens, rutas
 privadas o consultas SQL. No ejecuta comandos Artisan arbitrarios. Las garantías
 de parada cubren el proceso PHP fijo, que no crea procesos descendientes; no es un
@@ -45,6 +49,12 @@ que no coincide con el binding inmutable de esa base sintética. Ambos verifican
 conservación del contexto ajeno y de todos los campos distintos al secreto.
 El pipeline protegido ejecuta `runtime`; las pruebas del supervisor incluyen
 cancelación, salida inesperada, fallos de inicio/parada y retirada del entorno.
+La espera de los dos ciclos tiene un límite propio de 40 segundos y retira el
+runner incluso ante fallos persistentes, antes de liberar la base desechable.
+Ambos modos bloquean el binding con una conexión propia y comprueban que el CLI
+sale por el timeout de PostgreSQL, sin matar PHP ni modificar los secretos.
+
+Referencia: [variables de entorno de libpq](https://www.postgresql.org/docs/16/libpq-envars.html).
 
 Este mantenimiento no completa el rescate local del propietario, el soporte
 temporal ni los demás criterios de M1.

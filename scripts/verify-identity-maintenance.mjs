@@ -19,7 +19,7 @@ if (mode === 'unit') {
   assert.doesNotMatch(readFileSync(service, 'utf8'), /Illuminate\\|Symfony\\|Webkul\\|Apollo\\Identity\\(?:Infrastructure|Interfaces)|\b(?:app|config|env|DB)\s*\(/);
   for (const file of [service, entry, boundary]) run(php, ['-l', file]);
   for (const file of ['scripts/platform/identity-maintenance.mjs', 'tests/maintenance/integration.mjs',
-    'tests/maintenance/supervision.test.mjs', 'scripts/platform/lifecycle/supervision.mjs']) {
+    'tests/maintenance/supervision.test.mjs', 'tests/maintenance/await-cycles.mjs', 'scripts/platform/lifecycle/supervision.mjs']) {
     run(process.execPath, ['--check', file], { cwd: root });
   }
   console.log(run(php, ['vendor/bin/pint', '--test', service, entry, boundary]));

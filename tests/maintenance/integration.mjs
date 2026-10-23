@@ -11,6 +11,7 @@ import { verifyRelease } from '../../scripts/platform/lifecycle/release.mjs';
 import { prepareDeployment } from '../../scripts/platform/runtime-launcher.mjs';
 import { startIdentityMaintenance, runIdentityMaintenance } from '../../scripts/platform/identity-maintenance.mjs';
 import { lifecycleFixture } from '../platform/lifecycle/fixture.mjs';
+import { awaitMaintenanceCycles } from './await-cycles.mjs';
 
 const execute = promisify(execFile);
 const committed = process.argv[2] === 'runtime';
@@ -74,6 +75,36 @@ try {
   const live = seed('live', 'operator-lifecycle', new Date(now));
   const foreign = seed('foreign', 'operator-other', new Date(now - 3600000));
   const before = snapshot();
+  // The binding is read during bootstrap, before the cleanup transaction starts.
+  // Hold it in this run's disposable database, not in any developer database.
+  const blocker = execute('docker', ['exec', '--user=postgres', fixture.container, 'psql', '--no-psqlrc',
+    '--username=postgres', '--dbname=apollo_lifecycle', '--set=ON_ERROR_STOP=1',
+    '--command=SET application_name=\'apollo-maintenance-bootstrap-test\'; BEGIN; LOCK TABLE apollo_platform.installation_binding IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(60); ROLLBACK;'],
+  { encoding: 'utf8', windowsHide: true, timeout: 65000, maxBuffer: 1024 }).then(() => 0, () => 1);
+  try {
+    const until = Date.now() + 10000;
+    while (Date.now() < until && sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='apollo-maintenance-bootstrap-test' AND wait_event='PgSleep'") !== '1') await delay(50);
+    assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='apollo-maintenance-bootstrap-test' AND wait_event='PgSleep'"), '1');
+    const started = Date.now();
+    const blocked = execute(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
+      join(root, 'apps/apollo/identity-maintenance.php')], { cwd: root,
+      env: { ...environment, PGOPTIONS: '-c statement_timeout=0 -c lock_timeout=0', PGCONNECT_TIMEOUT: '60' },
+      encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 1024 }).then(() => null, error => error);
+    const observedBy = Date.now() + 4000;
+    while (Date.now() < observedBy && sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime' AND wait_event_type='Lock'") !== '1') await delay(50);
+    assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime' AND wait_event_type='Lock'"), '1');
+    const failure = await blocked;
+    assert.ok(failure, 'Blocked bootstrap must fail');
+    assert.equal(failure.code, 1); assert.equal(failure.killed, false);
+    assert.equal(failure.stdout, ''); assert.equal(failure.stderr, 'Apollo identity maintenance unavailable.\n');
+    assert.ok(Date.now() - started < 12000, 'Bootstrap lock must expire on PostgreSQL before the PHP process deadline');
+    assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime'"), '0');
+    assert.equal(present(expired), true, 'Failed bootstrap must never reach secret cleanup');
+    assert.equal(snapshot(), before);
+  } finally {
+    sql("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name='apollo-maintenance-bootstrap-test' AND datname=current_database()");
+    assert.equal(await blocker, 1, 'Owned lock connection must retire');
+  }
   const directCycle = async (descriptor, { signal } = {}) => {
     // Pre-commit probe of the real fixed PHP CLI. Runtime mode below uses the
     // production launcher, including its committed-release check, unchanged.
@@ -92,7 +123,7 @@ try {
       await actualCycle(descriptor, options); if (++cycles === 2) resolveTwo();
     } });
   void periodic.stopped.catch(rejectTwo);
-  await twoCycles; await periodic.stop();
+  await awaitMaintenanceCycles(periodic, twoCycles);
   assert.equal(cycles, 2); assert.equal(present(expired), false); assert.equal(present(completed), false);
   assert.equal(present(live), true); assert.equal(present(foreign), true);
   assert.ok(snapshot() === before, 'Repeated CLI cycles must preserve permissions, history, pending and grants');
