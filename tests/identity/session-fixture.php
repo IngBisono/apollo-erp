@@ -69,6 +69,10 @@ if ($action === 'seed') {
     echo json_encode($data, JSON_THROW_ON_ERROR);
     exit;
 }
+if (in_array($action, ['authorization-state', 'authorization-state-control'], true)) {
+    require __DIR__.'/authorization-state.php';
+    exit;
+}
 if ($action === 'clear-limits') {
     Cache::flush();
     echo 'Fixture action verified';
