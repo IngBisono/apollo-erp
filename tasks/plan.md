@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-16
+Última actualización: 2026-10-23
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. `main` está protegida por el ruleset activo 24605906: PR, conversaciones resueltas y cuatro checks de Actions estrictos, sin bypass, borrado ni force-push. Evidencia de M0 en `docs/project/m0-verification-2026-10-06.md`.
@@ -9,28 +9,27 @@ APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP 
 
 M1 está autorizado y en curso, sin el bloqueo anterior de protección de GitHub. APOLLO-020 empieza con el límite backend de identidad/membresía/capacidades descrito en `docs/development/identity-foundation.md`; no se da por terminado hasta verificar autenticación, administración auditada e interfaz. Cerrar M0 no certifica M1 ni autoriza producción.
 
-Estado verificado más reciente: lifecycle local y observabilidad tienen sus hojas
-revalidadas, con release dedicado, rollback, incidente y recuperación supervisada;
-PR #115/#117 están integradas. La autorización administrativa de recuperación MFA
-está integrada mediante PR #116, con constancia personal, revocación atómica y
-replay sin secreto (`docs/development/mfa-recovery.md`). PR #118/#119 integraron
-su inscripción personal HTTP y pantalla, con cuatro controles CI por PR. El
-dominio/persistencia del rescate del propietario quedó integrado mediante PR #120,
-con revalidación normal/cacheada, multiproceso y cuatro controles CI. El ancla
-opcional de policy quedó integrado mediante PR #121. La autoridad OS de lectura
-tiene contrato y host Windows verificados localmente con revisión independiente;
-su auxiliar está propuesto en PR #122 y Linux se comprueba en CI. Todavía faltan
-integración/aceptación compuesta, ejecutor y entrega privada
-(`docs/development/owner-mfa-recovery.md`). No se habilitan cuentas
-reales ni se certifica recuperación completa. Identity
-completa, soporte temporal, rescate local del propietario, limpieza de desafíos,
-aislamiento/backup, design system y aceptación conjunta conservan sus criterios.
-Las seis issues y los gates originales de M1 siguen abiertos; verificar una hoja
-no equivale a cerrar el milestone ni a autorizar producción.
+M1 se ejecuta mediante el [plan de cierre por entregables](../docs/project/m1-delivery-plan.md),
+aprobado el 2026-10-23. Hay tres frentes: A Identidad (#9), B Diseño/Aislamiento
+(#12/#10) y C Contratos/Aceptación de plataforma (#11/#13/#14). Diseño y preparación
+de aislamiento pueden avanzar con sus contratos actuales; su aceptación conjunta
+sí verifica las rutas finales. CP1 consolida cambios pendientes, CP2 acepta cada
+uno de los seis entregables y CP3 valida el candidato completo antes de iniciar M2.
+Se conservan todos los requisitos y gates originales; no se crean nuevos milestones.
+
+Base integrada: sesiones, administración, recuperación de contraseña e inscripción
+MFA; recuperación personal HTTP/pantalla #116/#118/#119, dominio/persistencia de
+rescate #120, registro de instalación #121 y lector nativo Windows #122.
+Lifecycle local y observabilidad tienen hojas verificadas e integración previa
+#106/#115/#117. Los parches de dependencias #124/#127 y el cliente administrativo
+MFA #125 están integrados. #123 y #126 conservan su revisión/merge pendientes;
+el mantenimiento tiene código local en una rama propia y hallazgos por resolver.
+No se consideran pendientes de reconstrucción las piezas ya integradas.
+Las seis issues siguen abiertas hasta acreditar sus propios criterios completos.
 
 El incremento de sesiones de APOLLO-020 está integrado mediante PR #74: login/cookies/CSRF, revocación y validación MFA mediante HTTP real, sin entrypoint de producción ni usuarios reales. El enrolamiento backend está integrado mediante PR #75 y recuperación de contraseña mediante PR #76. `docs/development/session-authentication.md` y `docs/development/password-recovery.md` conservan controles y límites. La administración backend de membresías/paquetes/suplencias está integrada mediante PR #77 (`docs/development/membership-administration.md`); directorio e historial mediante PR #79 (`docs/development/membership-queries.md`). La verificación e integración de los incrementos siguientes se rastrean en issue #9.
 
-El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está integrada mediante PR #82, rastreada en issue #9. El contrato API inicial, cliente TypeScript, documentación navegable y comprobaciones de conformidad/compatibilidad están integrados mediante PR #83 (`docs/development/platform-api-contract.md`). El resto de UI, soporte temporal y recuperación de todos los factores siguen pendientes; las seis áreas de M1 mantienen sus criterios completos y sus issues abiertos.
+El directorio e historial backend quedaron integrados mediante PR #79, el motor de alta canónica y bootstrap local explícito mediante PR #80 y la invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). La consulta de eventos de seguridad está integrada mediante PR #82, rastreada en issue #9. El contrato API inicial, cliente TypeScript, documentación navegable y comprobaciones de conformidad/compatibilidad están integrados mediante PR #83 (`docs/development/platform-api-contract.md`). Faltan la aceptación integral, soporte temporal y cierre de recuperación completa; no reconstruir las pantallas ya integradas.
 
 PR #86 integra el primer incremento de UI de acceso, con sesiones, MFA y pruebas
 de navegador reales (`docs/development/session-access-ui.md`). Ese primer incremento
@@ -42,15 +41,16 @@ se integraron después mediante PR #98/#101/#103. Su integración no cierra la a
 integral de Identidad; siguen pendientes soporte temporal, recuperación completa y
 segregación financiera, además de las otras cinco áreas de M1.
 PR #87 integra los adaptadores externos de diagnósticos seguros de
-APOLLO-025 (`docs/development/safe-producer-diagnostics.md`); no completa
-correlación, métricas, salud, alertas ni la aceptación global de M1.
+APOLLO-025 (`docs/development/safe-producer-diagnostics.md`); #105/#115/#117
+añadieron observabilidad, supervisión e incidente/recuperación. Falta aceptar la
+combinación final de M1, no volver a implementar esas capacidades.
 
 PR #88 integra el contrato read-only de descriptor y layout dedicado de
 APOLLO-021/APOLLO-024 (`docs/development/deployment-descriptor.md`). El consumidor
 CLI implementa configuración y caché por instalación; sus controles y límites están en
 `docs/development/dedicated-runtime-bootstrap.md`. Ninguno sustituye el binding
 inmutable de base, credenciales y recursos aislados, backup/restore ni el
-lifecycle local preview/staging pendiente. Los seis issues de M1 siguen abiertos.
+lifecycle local preview/staging posteriormente integrado mediante #106. Los seis issues de M1 siguen abiertos.
 
 El incremento de binding valida operador/instalación/base en el PDO real antes
 de cargar proveedores y exige un rol PostgreSQL restringido. Su aprovisionamiento
@@ -405,6 +405,11 @@ Reserva activa → acción `Suspender` desde calendario/detalle → motivo opcio
 
 **Salida:** plataforma desplegable y vacía donde un usuario solo puede ver y ejecutar las capacidades de una membresía activa; los cruces de operador/agencia y las elevaciones no autorizadas fallan mediante pruebas negativas.
 
+**Ejecución:** tres frentes y checkpoints CP1/CP2/CP3 en `docs/project/m1-delivery-plan.md`.
+Cada issue se acepta por su propio resultado; el hito exige la combinación final
+de las seis. La recuperación excepcional no bloquea la construcción independiente
+de tokens/componentes o fixtures de aislamiento. No se difiere seguridad aprobada.
+
 ### Fase 2 — Primer corte vertical
 
 - Datos maestros mínimos de área administrativa, destino, esquema tarifario, zona, hub/aeropuerto, hotel, agencia/cliente y proveedor.
@@ -672,6 +677,12 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. 
 9. escaneo de dependencias, secretos y licencias;
 10. artefacto/versionado reproducible.
 
+Durante el desarrollo se ejecutan primero las verificaciones del flujo afectado.
+La PR coherente conserva los cuatro checks obligatorios del commit final. La
+regresión integral local se concentra en la aceptación del incremento y CP3; no
+se repite sobre inputs idénticos por una consulta de estado. Las revalidaciones
+por cambios, fallos y aceptación independiente siguen siendo obligatorias.
+
 ### Despliegue
 
 - El desarrollo y PostgreSQL comienzan en local mediante el entorno reproducible documentado; GitHub conserva el historial y ejecuta CI, pero no aloja la base de datos.
@@ -787,6 +798,12 @@ Las decisiones P0 están aprobadas y registradas en `docs/product/decision-quest
 ## 18. Seguimiento de ejecución
 
 GitHub Issues es la fuente de estado diario. Cada tarea `APOLLO-*` tiene un issue único y un milestone de entrega; `tasks/github-tracker.json` conserva la correspondencia. Este plan mantiene arquitectura, orden y riesgos, mientras `tasks/todo.md` conserva aceptación, verificación y dependencias. Ramas, commits y pull requests deben referenciar el issue activo. No se asignan fechas objetivo sin aprobación del propietario.
+
+M1 conserva las issues #9–#14 y M2 su gate de entrada tras CP3. El cuerpo de cada
+issue mantiene base integrada, siguiente acción, dependencia real y evidencia de
+cierre. Las reservas de archivos se limitan al incremento; los archivos compartidos
+se integran secuencialmente. Una PR por flujo coherente, sin dividirlo por clase o
+capa ni abrir issues duplicados para pruebas y correcciones del mismo entregable.
 
 ## 19. Referencias actuales
 
