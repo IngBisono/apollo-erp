@@ -56,6 +56,17 @@ sale por el timeout de PostgreSQL, sin matar PHP ni modificar los secretos.
 
 Referencia: [variables de entorno de libpq](https://www.postgresql.org/docs/16/libpq-envars.html).
 
+La migración de limpieza añade índices parciales de vencimiento y de completados
+que solo contienen filas con secreto todavía presente. Las filas ya limpiadas
+siguen en el historial, pero no agrandan esos índices ni su búsqueda periódica.
+No cambia la consulta canónica, los datos, el ámbito de operador ni el límite SQL.
+`down` elimina únicamente los dos índices nuevos; no borra historial.
+La regresión usa 50 000 desafíos históricos ya limpiados y `EXPLAIN ANALYZE` sobre
+la consulta canónica real, dentro de una transacción que siempre revierte. Exige
+un índice parcial y menos de 200 accesos a bloques, rechaza el mismo control sin
+los índices y vuelve a aprobar después de reaplicar la migración. No fuerza el
+planificador ni toma una medición de tiempo de pared como prueba de escalabilidad.
+
 Este mantenimiento no completa el rescate local del propietario, el soporte
 temporal ni los demás criterios de M1.
 

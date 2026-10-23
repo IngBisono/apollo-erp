@@ -160,6 +160,38 @@ try {
     sql('DROP TRIGGER apollo_maintenance_test_delay ON apollo_identity_mfa_recovery_challenges; DROP FUNCTION public.apollo_maintenance_test_delay();');
     await runIdentityMaintenance(fixture.descriptorFile); assert.equal(present(timed), false);
   }
+  const historicalUser = seed('growth', 'operator-lifecycle', new Date('2000-01-01T00:00:00Z'));
+  sql(`INSERT INTO apollo_identity_mfa_recovery_grants
+      (user_id, revision, operator_id, operation_id, fingerprint, reason, evidence_reference,
+       token_hash, issued_at, expires_at, consumed_at, actor_kind, owner_principal_id, owner_reference, owner_installation_id)
+    SELECT ${historicalUser}, n, 'operator-lifecycle', gen_random_uuid(), repeat('a',64), 'synthetic', 'synthetic-growth',
+      lpad(n::text,64,'e'), '2000-01-01'::timestamptz, '2000-01-01'::timestamptz + interval '600 seconds',
+      '2000-01-01'::timestamptz, 'local_owner', 'unix:1000', 'synthetic-owner', '${fixture.descriptor.installation_id}'
+    FROM generate_series(2,50001) n;
+    INSERT INTO apollo_identity_mfa_recovery_challenges
+      (id, user_id, revision, operator_id, session_hash, fingerprint, encrypted_secret, issued_at, expires_at)
+    SELECT gen_random_uuid(), ${historicalUser}, n, 'operator-lifecycle', repeat('b',64), repeat('c',64), NULL,
+      '2000-01-01'::timestamptz, '2000-01-01'::timestamptz + interval '300 seconds'
+    FROM generate_series(2,50001) n;
+    ANALYZE apollo_identity_mfa_recovery_challenges;`);
+  const growthSnapshot = () => sql(`SELECT md5(string_agg(to_jsonb(t)::text,'' ORDER BY user_id,revision))
+    FROM apollo_identity_mfa_recovery_challenges t`);
+  const growthBefore = growthSnapshot();
+  const probeGrowth = expected => {
+    const probe = runPhp('tests/maintenance/growth.php');
+    assert.equal(probe.status, expected ? 0 : 1, expected ? 'Indexed growth oracle must pass' : 'Unindexed negative control must fail');
+    assert.equal(probe.stdout, expected ? 'Apollo indexed maintenance growth verified.\n' : '');
+    assert.equal(probe.stderr, expected ? '' : 'Synthetic maintenance growth unavailable.\n');
+    assert.equal(growthSnapshot(), growthBefore, 'Query-plan measurements must not change challenge data');
+  };
+  probeGrowth(true);
+  // Exact indexes and migration record in this disposable database only.
+  sql(`DROP INDEX apollo_mfa_cleanup_completed; DROP INDEX apollo_mfa_cleanup_active_expiry;
+    DELETE FROM migrations WHERE migration='2026_10_23_000001_index_mfa_recovery_cleanup';`);
+  probeGrowth(false);
+  const reapply = runPhp('modules/Apollo/Platform/src/Runtime/migrate.php', [fixture.controlFile]);
+  assert.equal(reapply.status, 0); assert.equal(reapply.stderr, '');
+  probeGrowth(true);
   // Binding is immutable, even to this synthetic provisioning principal. Change
   // only the owned descriptor to prove that fresh bootstrap rejects the mismatch.
   const afterTamper = seed('tamper', 'operator-lifecycle', new Date(now - 3600000));
