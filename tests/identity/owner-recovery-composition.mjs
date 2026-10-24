@@ -8,11 +8,10 @@ import { supervise } from '../../scripts/platform/owner-supervision.mjs';
 import { prepareDeployment } from '../../scripts/platform/runtime-launcher.mjs';
 import { runDeploymentMigrations } from '../../scripts/platform/lifecycle/migrations.mjs';
 import { lifecycleFixture } from '../platform/lifecycle/fixture.mjs';
-import { createWindowsOwnerFixture } from '../platform/owner-policy-windows-fixture.mjs';
+import { createOwnerCompositionHost } from '../platform/owner-composition-host.mjs';
 
 // Real current host + dedicated PostgreSQL; no registry or authority double.
-assert.equal(process.platform, 'win32', 'This initial composition proof requires its real Windows fixture');
-const owner = createWindowsOwnerFixture(); let fixture;
+const owner = createOwnerCompositionHost(); let fixture;
 try {
   const owned = join(owner.root, 'composition'); mkdirSync(owned); owner.setPrivate(owned);
   fixture = await lifecycleFixture(owned, 'https://owner.example.invalid');
