@@ -52,6 +52,8 @@ jobs:
           node scripts/verify-local-owner-policy.mjs unit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-local-owner-policy.mjs host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/identity/owner-recovery-windows-delivery.test.mjs
   planning-baseline:
     needs: deployment-descriptor-windows
     # A failed/skipped dependency must fail the existing protected context,

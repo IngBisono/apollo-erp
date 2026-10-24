@@ -7,7 +7,9 @@ cuentas reales ni certifica el rescate completo.
 El dominio y persistencia están integrados mediante PR #120, después de cuatro
 controles CI y revisión. El ancla opcional quedó integrada mediante PR #121.
 La [autoridad OS de lectura](local-owner-policy.md) está en verificación separada;
-ninguno de estos incrementos habilita aún ejecutor o entrega privada.
+el ejecutor completo todavía no está habilitado. El adaptador de entrega privada
+tiene pruebas de host Windows/Linux descritas al final; no sustituyen la
+composición con el registro PostgreSQL ni la reinscripción MFA.
 
 El adaptador local `LocalOwnerMfaRecoveryAuthority` conecta el puerto Identity
 con el contrato público `LocalOwnerPolicyAuthority` de Platform. No lee tablas
@@ -100,8 +102,42 @@ la evidencia de base de datos no acredita al propietario por el sistema operativ
 
 ## Trabajo todavía necesario
 
+### Entrega privada verificada como componente
+
+`OwnerRecoveryDelivery` transporta temporalmente el resultado canónico. No guarda
+un segundo grant en una tabla ni modifica factores, permisos, revisiones o
+sesiones por su cuenta. Exige una autoridad OS vigente antes de actuar y la vuelve
+a comprobar durante el acceso. El replay sin token no recrea el archivo.
+
+En Windows usa la [entrega nativa](owner-windows-transport.md). En Linux verifica
+modo `0700` del directorio, `0600`/UID/enlace único del archivo, identidad de
+descriptores, lock exclusivo y el nombre antes de retirarlo. El UID propietario y
+root siguen siendo confiables; estos controles no los aíslan entre sí. Los
+recibos caducados no pueden consumirse; su limpieza no levanta el bloqueo MFA.
+Un archivo malformado o desconocido se conserva y provoca rechazo.
+
+```text
+node scripts/verify-owner-delivery.mjs host
+node scripts/verify-owner-delivery.mjs linux
+node scripts/verify-owner-delivery.mjs quality
+```
+
+`host` exige Windows real y PHP/core preparados. `linux` ejecuta PHP directamente
+en Linux con UID no root; desde Windows usa un contenedor sin red/capacidades,
+fuentes de solo lectura y `/tmp` efímero, con UID 10001. Requiere la imagen ya
+adquirida `php@sha256:60a100afa8efd88c0f556ce60e891c9bb8b1e8bca15721e4db07eca4fa79c07a`
+(PHP 8.3.36); no instala herramientas ni cambia el equipo. Solo retira un
+contenedor con el nombre aleatorio y la etiqueta de esta ejecución.
+
+Las pruebas usan un registro doble explícito, archivos y valores sintéticos.
+Comprueban publicación/consumo, duplicados, replay, expiración y conservación de
+archivos vecinos. Linux añade negativos de UID, permisos, enlaces, FIFO, lock y
+datos inválidos. No son evidencia de un rescate canónico con PostgreSQL o HTTP.
+
+### Composición completa pendiente
+
 Aceptación e integración de la autoridad OS/policy privada, ejecutor separado y
-entrega temporal exclusiva del token. El lector OS ya tiene pruebas locales de
+su entrega temporal del token. El lector OS ya tiene pruebas locales de
 contrato/host Windows y revisión independiente, pero la comprobación Linux en CI
 y composición con el rescate siguen pendientes. El ejecutor no debe ampliar las allowlists
 de comandos ordinarios ni enviar tokens por salida, argumentos, entorno o correo.
