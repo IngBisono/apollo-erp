@@ -50,6 +50,10 @@ delivery propios requieren modo 0700; policy propia, modo 0600 y un solo enlace.
 Se rechazan symlinks, componentes ambiguos y ancestros modificables por otros,
 excepto un ancestro sticky de root. Se conservan descriptores y se revalidan
 device, inode, permisos, propietario y bytes de policy.
+Para directorios se comparan identidad, tipo, permisos y propietario/grupo; no se
+rechaza una lectura porque un hermano ajeno cambie tamaño, fechas o número de
+enlaces del ancestro compartido. La policy conserva además todas las comprobaciones
+de tamaño, fechas y enlace único. El cambio no permite sustituir rutas ni abrir permisos.
 
 PHP no ofrece aquí `openat`/`O_NOFOLLOW`: la verificación por descriptor y jerarquía
 protegida no promete resistir a root ni a procesos del mismo UID. Un filesystem
@@ -75,6 +79,15 @@ Controles negativos: principal ajeno, digest/scope/registro alterados, cambio de
 registro entre lecturas, ACL/modos abiertos, hardlinks, rutas ambiguas, policy
 inválida y delivery ausente. Windows añade junctions/protocolo y Linux, symlinks.
 CI ejecuta la verificación de cada familia en su host real.
+El job Windows provisiona PHP y el core fijado antes de ejecutar los modos
+`unit` y `host`: cubre también el adaptador PHP→PowerShell, no solo el auxiliar
+nativo. Su resultado sigue siendo dependencia obligatoria de `planning-baseline`;
+un fallo de instalación o del adaptador no puede convertirse en un check omitido
+aceptado. La prueba Ubuntu del mismo contrato y del lector Linux se conserva.
+La prueba Linux de carrera modifica un hermano propio entre snapshots reales del
+descriptor; conserva controles negativos de cambio de permisos de archivo/directorio,
+contenido, fecha, hardlink y sustitución del archivo. No altera `/tmp` directamente
+ni simula sus metadatos. El wrapper de funciones existe solo en esa prueba.
 
 Código instalado, toolchain y host son confiables. Mismo SID/UID significa misma
 autoridad: no se separan procesos por nombre. La separación productiva entre el

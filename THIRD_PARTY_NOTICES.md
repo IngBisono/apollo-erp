@@ -9,6 +9,8 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 
 ## Frontend experimental
 
+- Vite 8.3.5 y su actualización transitoria de Rolldown/OXC/PostCSS/Nanoid: MIT, sin modificar fuentes upstream. Procedencia y motivo en `docs/development/vite-security-update.md`; versiones e integridades en el lock y SBOM del frontend.
+
 - Atomic CRM `1c3155af107646c9a1d55ba4dcd284f69e2e8903`: MIT; copyright 2024-present, Francois Zaninotto, Marmelab. Adaptación de `src/components/ui/input.tsx` a `apps/backoffice/src/components/Input.tsx`.
 - Texto íntegro en `apps/backoffice/public/licenses/atomic-crm.txt`; procedencia y modificaciones en `docs/audits/atomic-frontend.md`.
 - React/ReactDOM: MIT. Lucide: ISC con avisos MIT de Feather para iconos derivados. El build conserva los textos en `dist/licenses/dependencies.md`.
