@@ -44,6 +44,7 @@ jobs:
           node scripts/verify-local-owner-policy.mjs unit
           node scripts/verify-local-owner-policy.mjs host
           node scripts/verify-owner-delivery.mjs linux
+          node --test tests/identity/owner-recovery-protocol.test.mjs tests/platform/owner-recovery-linux-supervision.test.mjs
       - name: Acquire PostgreSQL image with bounded transient retries
         run: node scripts/ci/acquire-postgres.mjs
       - name: Verify dedicated runtime environments and real Laravel configuration caches

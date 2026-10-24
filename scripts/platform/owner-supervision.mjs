@@ -88,19 +88,23 @@ async function ownedGroup() {
   const kill = () => { process.kill(-process.pid, 'SIGKILL'); };
   process.on('disconnect', kill);
   process.once('message', ({ executable, args, input, timeout }) => {
-    let stdout = '', failed = false;
+    const chunks = []; let length = 0, failed = false;
     const child = spawn(executable, args, { cwd: root, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
     const timer = setTimeout(kill, timeout);
     child.stdin.on('error', () => {}); child.stdin.end(input);
     const collect = bytes => {
-      stdout += bytes.toString('utf8');
-      if (Buffer.byteLength(stdout) > 16384) { failed = true; kill(); }
+      length += bytes.length;
+      if (length > 16384) { failed = true; kill(); }
+      else chunks.push(bytes);
     };
     child.stdout.on('data', collect);
     child.stderr.on('data', () => { failed = true; });
     child.on('error', kill);
     child.on('close', code => {
       clearTimeout(timer);
+      let stdout = '';
+      try { stdout = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)); }
+      catch { failed = true; }
       process.send?.({ kind: 'result', result: { code: failed ? 1 : code, output: failed ? '' : stdout } });
       // Parent terminates this still-live leader and all remaining descendants.
       setTimeout(kill, 2000);

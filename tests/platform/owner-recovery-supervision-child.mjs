@@ -11,7 +11,7 @@ if (mode === 'descendant') {
   writeFileSync(join(directory, 'descendant-ready'), String(process.pid), { flag: 'wx' });
 } else if (mode === 'tree') {
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'descendant', directory], {
-    stdio: 'ignore', windowsHide: true, detached: true,
+    stdio: 'ignore', windowsHide: true, detached: process.platform === 'win32',
   });
   child.on('error', () => process.exit(94));
   const interval = setInterval(() => {

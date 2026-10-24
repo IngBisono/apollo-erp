@@ -136,6 +136,29 @@ datos inválidos. No son evidencia de un rescate canónico con PostgreSQL o HTTP
 
 ### Composición completa pendiente
 
+El ejecutor separado ya contiene validación del consentimiento personal y del
+formato de la intención, comprobación de la revisión Git y supervisión del proceso.
+Su salida está limitada a metadatos ligados al mismo usuario, operación y revisión
+solicitados. No acepta una respuesta de limpieza como confirmación de recuperación.
+Un fallo anterior al despacho se distingue de un resultado incierto tras despachar;
+el segundo exige reconciliar la misma intención y no inventa un éxito.
+
+```text
+node scripts/verify-owner-recovery-executor.mjs unit
+node scripts/verify-owner-recovery-executor.mjs quality
+```
+
+La supervisión tiene pruebas reales Windows/Linux, incluidas cancelación y muerte
+del llamador. Linux mantiene un líder de grupo hasta el retiro de sus descendientes;
+el código instalado es confiable y no debe escaparse voluntariamente de ese grupo
+mediante `setsid`. No es un sandbox de código ajeno. El contenedor de prueba usa la
+imagen fijada `node@sha256:3ed98443660ff48413b5af19ecefce3b9d50845a901a43420d47cc63a9fddbe9`
+(Node 22.23.3), sin red, sin capacidades y con UID 10001. La revisión de arranque
+corrigió la construcción del comando para que ocurra después de cargar las clases.
+Estas pruebas no habilitan todavía el procedimiento contra cuentas reales: faltan
+la composición PostgreSQL/OS completa, el fallo de entrega, la renovación y la
+reinscripción HTTP sobre el ejecutor comprometido en Git.
+
 Aceptación e integración de la autoridad OS/policy privada, ejecutor separado y
 su entrega temporal del token. El lector OS ya tiene pruebas locales de
 contrato/host Windows y revisión independiente, pero la comprobación Linux en CI

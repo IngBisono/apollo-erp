@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertCheckout, assertCoreComposition, core, php, root, run } from './core/runtime.mjs';
+import { runLinuxOwnerFixture } from '../tests/platform/owner-linux-container.mjs';
 
 const mode = process.argv[2];
-const linuxPhp = 'php@sha256:60a100afa8efd88c0f556ce60e891c9bb8b1e8bca15721e4db07eca4fa79c07a';
 assert.ok(['host', 'linux', 'quality'].includes(mode), 'Usage: verify-owner-delivery.mjs host|linux|quality');
 assertCheckout(); assertCoreComposition();
 function checked(command, args, marker, timeout = 120000) {
@@ -25,30 +24,8 @@ if (mode === 'host') {
     checked(php, ['-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'zend.exception_ignore_args=1', test],
       'Apollo owner private delivery Linux verified');
   } else {
-    const nonce = randomUUID(), name = `apollo-owner-delivery-${nonce}`;
-    assert.ok(!root.includes(','), 'Docker mount source must be unambiguous');
-    const docker = args => spawnSync('docker', args, { cwd: root, encoding: 'utf8', timeout: 15000, windowsHide: true, maxBuffer: 4096 });
-    try {
-      checked('docker', ['run', '--rm', '--pull=never', '--name', name, '--label', `apollo.owner-delivery=${nonce}`,
-        '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--user', '10001:10001',
-        '--tmpfs', '/tmp:rw,noexec,nosuid,size=32m', '--mount', `type=bind,source=${root},target=/app,readonly`, '--workdir', '/app',
-        linuxPhp, 'php', '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'zend.exception_ignore_args=1', test],
-      'Apollo owner private delivery Linux verified', 60000);
-    } finally {
-      // A failed/uncertain docker client can leave a running fixture. Remove
-      // only the exact random name whose acquisition label still matches.
-      const inspected = docker(['inspect', '--format', '{{index .Config.Labels "apollo.owner-delivery"}}', name]);
-      if (inspected.status === 0) {
-        assert.equal(inspected.stdout.trim(), nonce, 'Refuse an unowned container cleanup');
-        const removed = docker(['rm', '--force', name]);
-        assert.ok(!removed.error && removed.status === 0, 'Owned delivery container retirement failed');
-      } else {
-        // Docker clients differ in the capitalization of "no such object".
-        // Ask the daemon for actual absence instead of parsing diagnostics.
-        const remaining = docker(['ps', '--all', '--filter', `name=^/${name}$`, '--format', '{{.Names}}']);
-        assert.ok(!remaining.error && remaining.status === 0 && remaining.stdout.trim() === '', 'Delivery container retirement is unproven');
-      }
-    }
+    runLinuxOwnerFixture('php', ['php', '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'zend.exception_ignore_args=1', test],
+      'Apollo owner private delivery Linux verified');
   }
   console.log('Apollo owner private delivery Linux verified');
 } else {
