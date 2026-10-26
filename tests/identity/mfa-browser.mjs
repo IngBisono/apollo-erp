@@ -8,6 +8,7 @@ export async function checkMfaBrowser({ page, context, origin, users, password, 
     await page.getByRole('button', { name: 'Configurar MFA', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Configurar MFA', exact: true })).toBeVisible();
     await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
+    await audit(); await screenshot('mfa-enrollment-credentials');
     await page.getByLabel('Correo electrónico').fill(user.email);
     await page.getByLabel('Contraseña', { exact: true }).fill(password);
     const response = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/session/mfa/enroll'));

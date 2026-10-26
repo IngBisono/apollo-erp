@@ -9,6 +9,7 @@ import { checkAdministrationBrowser } from './administration-browser.mjs';
 import { checkMfaBrowser } from './mfa-browser.mjs';
 import { checkMfaRecoveryBrowser } from './mfa-recovery-browser.mjs';
 import { checkPasswordBrowser } from './password-browser.mjs';
+import { identityAppearance } from './appearance-browser.mjs';
 
 export async function checkSessionBrowser({ root, backend, origin, users, password, fixture, mail }) {
   const directory = resolve(root, 'apps/backoffice');
@@ -47,7 +48,7 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     }
     assert.ok(ready, 'Built preview must become ready');
     browser = await chromium.launch();
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
     const page = await context.newPage();
     page.on('pageerror', () => failures.push('uncaught browser exception'));
     page.on('console', message => {
@@ -78,7 +79,11 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
       })), 'Accessible button names must contain their visible labels');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'No horizontal overflow');
     }
-    async function screenshot(name, fullPage = true, mask = []) { await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage, mask }); }
+    const appearance = identityAppearance({ page, root, audit, expect });
+    async function screenshot(name, fullPage = true, mask = []) {
+      await page.screenshot({ path: resolve(screenshots, `${name}.png`), fullPage, mask });
+      await appearance.capture(name, mask);
+    }
     async function enter(user, extra = {}, submittedPassword = password) {
       try { await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible(); }
       catch {
@@ -250,6 +255,7 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     }
     assert.ok(consoleErrors <= expectedErrorResponses, 'Only explicit negative-control response errors allowed');
     assert.deepEqual(failures, [], 'Console, network and runtime checks');
+    appearance.complete();
     await context.close();
   } catch (error) {
     // Even synthetic credentials must not leak in Playwright's assertion diagnostics.

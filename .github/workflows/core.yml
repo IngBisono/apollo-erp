@@ -96,7 +96,9 @@ jobs:
       - name: Verify real PostgreSQL, HTTP contract and browser flow
         run: node scripts/verify-lab.mjs integration
       - name: Verify built session access screen with real PHP, MFA and PostgreSQL
-        run: node scripts/verify-session-auth.mjs integration ui
+        run: |
+          node --test tests/identity/appearance-coverage.test.mjs
+          node scripts/verify-session-auth.mjs integration ui
       - name: Verify committed local release, migrations, dedicated HTTP and controlled rollback
         run: |
           node --test tests/platform/lifecycle/*.test.mjs

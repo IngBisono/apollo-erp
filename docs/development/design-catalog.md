@@ -95,6 +95,10 @@ movimiento; botones y paneles de carga comparten el componente. La aceptación d
 todas las pantallas integradas y la revisión/CI protegido siguen siendo necesarios
 para cerrar #12. No se difieren esos requisitos por publicar este catálogo.
 
+El [recorrido de apariencia de Identidad](identity-appearance.md) verifica las
+pantallas presentes con PostgreSQL/HTTP reales, ambos temas y cuatro tamaños;
+documenta por separado las pantallas pendientes de integrar.
+
 Fuentes: [React/Vite en Storybook](https://storybook.js.org/docs/get-started/frameworks/react-vite),
 [telemetría](https://storybook.js.org/docs/configure/telemetry),
 [MIT de la revisión fijada](https://github.com/storybookjs/storybook/blob/9b4e295a7f994b6496cb1fdd50b436dd64925cca/LICENSE),

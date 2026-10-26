@@ -40,18 +40,19 @@ export async function checkAdministrationChanges({ page, context, origin, header
     await expect(button).toHaveCount(1);
     return button;
   }
-  async function checkEditorFocus(button) {
+  async function checkEditorFocus(button, state) {
     await button.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Cambio de acceso', exact: true })).toBeFocused();
+    await audit(); await screenshot(state, false);
     await page.getByRole('button', { name: 'Cancelar edición', exact: true }).click();
     await expect(button).toBeFocused();
     assert.equal(writes.length, 0, 'Opening and cancelling cannot mutate the backend');
   }
   try {
-    await checkEditorFocus(page.getByRole('button', { name: 'Invitar nueva cuenta', exact: true }));
-    await checkEditorFocus(await findButton(new RegExp(`^Revisar o revocar acceso de .*membresía ${actor.membership}$`)));
-    await checkEditorFocus(page.getByRole('button', { name: /^Agregar otro perfil a/ }).first());
+    await checkEditorFocus(page.getByRole('button', { name: 'Invitar nueva cuenta', exact: true }), 'administration-invite-empty');
+    await checkEditorFocus(await findButton(new RegExp(`^Revisar o revocar acceso de .*membresía ${actor.membership}$`)), 'administration-edit-empty');
+    await checkEditorFocus(page.getByRole('button', { name: /^Agregar otro perfil a/ }).first(), 'administration-profile-empty');
     await page.getByRole('button', { name: 'Invitar nueva cuenta', exact: true }).click();
     await page.getByLabel('Nombre de la cuenta').fill('Invitación sintética por navegador');
     await page.getByLabel('Correo de invitación').fill(email);
@@ -61,6 +62,7 @@ export async function checkAdministrationChanges({ page, context, origin, header
       await screenshot(`administration-invite-${width}`, false);
     }
     await review(); assert.equal(writes.length, 0, 'Review cannot mutate the backend');
+    await audit(); await screenshot('administration-review', false);
     // Execute the real mutation, then corrupt only its response. Retry must reuse
     // the same backend-audited operation, not create a second account or grant.
     await page.route('**/api/apollo/v1/identity/users/invite', async route => {
