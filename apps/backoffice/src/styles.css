@@ -318,6 +318,34 @@ form .actions {
   color: var(--error);
   margin: 14px 0;
 }
+.field-error {
+  color: var(--error);
+  font-size: 12px;
+  margin: 5px 0 0;
+}
+.input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+.state-panel {
+  padding: 24px 18px;
+  overflow-wrap: anywhere;
+}
+.state-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+.state-message svg {
+  margin-top: 3px;
+}
+.state-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.state-panel > button {
+  margin-top: 12px;
+}
 .list-state {
   padding: 32px 18px;
 }
