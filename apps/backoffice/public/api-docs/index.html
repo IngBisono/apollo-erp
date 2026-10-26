@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-Uv6/SHl8s8tO7bJgKSc6VCVn+Jqd156vTE19f9oYYtU='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-ykltAXImIX5TaQcuP1rLpLrek05QqiU63ONkwaTUfvk='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -355,6 +355,47 @@ form .actions {
 .error {
   color: var(--error);
   margin: 14px 0;
+}
+.field-error {
+  color: var(--error);
+  font-size: 12px;
+  margin: 5px 0 0;
+}
+.input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+.state-panel {
+  padding: 24px 18px;
+  overflow-wrap: anywhere;
+}
+.state-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+.state-message svg {
+  margin-top: 3px;
+}
+.state-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.state-panel > button {
+  margin-top: 12px;
+}
+.spinner {
+  animation: apollo-spin 1s linear infinite;
+}
+@keyframes apollo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
 .list-state {
   padding: 32px 18px;

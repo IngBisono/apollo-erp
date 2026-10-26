@@ -43,7 +43,11 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "92af603cfbb51eca5a50ced0894fb30c87b040a1a153f0815b7ac8e15663120c"
+        "value": "d6f1a2b820c212af99a24c0f4face1563ca993b74e169881328e40cd0160a1e8"
+      },
+      {
+        "name": "apollo:input:scripts/legal/fragments.mjs",
+        "value": "dfe25d64ab3f0c09f23593a5901ed6f2019f4e557e219168422d6bac19cd8504"
       }
     ]
   },
@@ -34183,6 +34187,49 @@
         {
           "name": "apollo:lock-locations",
           "value": "[\"apps/backoffice/src/components/Input.tsx\"]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "shadcn Spinner adaptation selected through 21st",
+      "version": "8f04138777c1b6996e709993362a7b0a12888ecf",
+      "bom-ref": "fragment:shadcn-spinner@8f04138777c1b6996e709993362a7b0a12888ecf",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/shadcn-ui/ui/blob/8f04138777c1b6996e709993362a7b0a12888ecf/apps/v4/registry/bases/base/ui/spinner.tsx"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/shadcn-ui/ui"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "true"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/backoffice/src/components/Spinner.tsx\"]"
         }
       ]
     }

@@ -9,10 +9,11 @@ assert.ok(['quality', 'browser', 'legal'].includes(mode), 'Use verify-design-cat
 const node = (file, args = [], cwd = root) => execFileSync(process.execPath, [file, ...args], {
   cwd, encoding: 'utf8', timeout: 300000, maxBuffer: 4 * 1024 * 1024,
 });
-const npm = args => execFileSync(process.platform === 'win32' ? 'cmd.exe' : 'npm',
+const npm = (args, cwd = app) => execFileSync(process.platform === 'win32' ? 'cmd.exe' : 'npm',
   process.platform === 'win32' ? ['/d', '/s', '/c', 'npm', ...args] : args,
-  { cwd: app, encoding: 'utf8', timeout: 300000, maxBuffer: 4 * 1024 * 1024 });
+  { cwd, encoding: 'utf8', timeout: 300000, maxBuffer: 4 * 1024 * 1024 });
 if (mode === 'quality') {
+  npm(['run', 'check'], fileURLToPath(new URL('../tools/api-contracts/', import.meta.url)));
   npm(['run', 'verify']);
   node('scripts/storybook.mjs', ['build']);
 } else if (mode === 'browser') {

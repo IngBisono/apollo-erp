@@ -2,6 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const stories = [
+  "apollo-spinner--default",
+  "apollo-spinner--decorative",
   "apollo-button--default",
   "apollo-button--primary",
   "apollo-button--pending",
@@ -51,7 +53,11 @@ for (const theme of ["light", "dark"]) {
       for (const story of stories) {
         await page.goto(`/iframe.html?id=${story}&viewMode=story&globals=theme:${theme}`);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        await expect(page.locator("#storybook-root")).not.toBeEmpty();
+        if (story === "apollo-spinner--default") {
+          await expect(page.getByRole("status", { name: "Cargando" })).toBeVisible();
+        } else {
+          await expect(page.locator("#storybook-root")).not.toBeEmpty();
+        }
         expect(
           (
             await new AxeBuilder({ page })
@@ -62,7 +68,11 @@ for (const theme of ["light", "dark"]) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
-        if (story === "apollo-field--invalid" || story === "apollo-state--failure") {
+        if (
+          story === "apollo-field--invalid" ||
+          story === "apollo-state--failure" ||
+          story === "apollo-spinner--default"
+        ) {
           await page.screenshot({
             path: info.outputPath(`${story}-${theme}-${width}.png`),
             fullPage: true,
@@ -92,4 +102,20 @@ test("keyboard operates controls; pending actions and invalid fields retain thei
   await expect(input).toBeFocused();
   await expect(input).toHaveAttribute("aria-invalid", "true");
   await expect(input).toHaveAccessibleDescription(/Usa letras, números o guiones/);
+});
+
+test("loading indicators respect reduced motion and decorative use is not announced twice", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/iframe.html?id=apollo-spinner--default&viewMode=story");
+  const spinner = page.getByRole("status", { name: "Cargando" });
+  await expect(spinner).toBeVisible();
+  await expect(spinner).toHaveCSS("animation-name", "apollo-spin");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(spinner).toHaveCSS("animation-name", "none");
+  await page.goto("/iframe.html?id=apollo-state--loading&viewMode=story");
+  await expect(page.getByRole("status")).toHaveCount(1);
+  await expect(page.locator('[data-slot="spinner"]')).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator('[data-slot="spinner"]')).toHaveCSS("animation-name", "none");
 });

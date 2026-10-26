@@ -26137,6 +26137,52 @@
         "Retain applicable copyright, license and notice texts with any redistribution."
       ],
       "errors": []
+    },
+    {
+      "id": "fragment:shadcn-spinner@8f04138777c1b6996e709993362a7b0a12888ecf",
+      "name": "shadcn Spinner adaptation selected through 21st",
+      "version": "8f04138777c1b6996e709993362a7b0a12888ecf",
+      "declaredLicense": "MIT",
+      "direct": true,
+      "scope": "runtime",
+      "author": "shadcn",
+      "locations": [
+        "apps/backoffice/src/components/Spinner.tsx"
+      ],
+      "sourceUrl": "https://github.com/shadcn-ui/ui",
+      "sourceReference": "8f04138777c1b6996e709993362a7b0a12888ecf",
+      "distribution": "https://github.com/shadcn-ui/ui/blob/8f04138777c1b6996e709993362a7b0a12888ecf/apps/v4/registry/bases/base/ui/spinner.tsx",
+      "discoveryUrl": "https://21st.dev/@shadcn/components/spinner",
+      "sourceFiles": [
+        {
+          "path": "docs/licensing/texts/494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b.txt",
+          "sha256": "494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b",
+          "origin": "https://github.com/shadcn-ui/ui/blob/8f04138777c1b6996e709993362a7b0a12888ecf/apps/v4/registry/bases/base/ui/spinner.tsx"
+        }
+      ],
+      "selectedLicenses": [
+        "MIT"
+      ],
+      "decision": "permitted-for-local-development",
+      "notices": [
+        {
+          "origin": "apps/backoffice/public/licenses/shadcn-ui.txt",
+          "file": "docs/licensing/texts/1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f.txt",
+          "sha256": "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f"
+        }
+      ],
+      "sourceNotices": [],
+      "modification": "modified",
+      "modifiedFiles": [
+        {
+          "path": "apps/backoffice/src/components/Spinner.tsx",
+          "sha256": "8ae062862d69007764387ccd8b8cc87bbd6b8ac9ec3e90245506f3af138becd2"
+        }
+      ],
+      "obligations": [
+        "Retain applicable copyright, license and notice texts with any redistribution."
+      ],
+      "errors": []
     }
   ],
   "findings": [],
@@ -26167,7 +26213,11 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "92af603cfbb51eca5a50ced0894fb30c87b040a1a153f0815b7ac8e15663120c"
+      "sha256": "d6f1a2b820c212af99a24c0f4face1563ca993b74e169881328e40cd0160a1e8"
+    },
+    {
+      "path": "scripts/legal/fragments.mjs",
+      "sha256": "dfe25d64ab3f0c09f23593a5901ed6f2019f4e557e219168422d6bac19cd8504"
     }
   ]
 }

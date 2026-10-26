@@ -11325,6 +11325,31 @@
           "sha256": "7788f44d60dff785f9282b0fb3ad6b3a119017ee46b6874e2012ecb342accda7"
         }
       ]
+    },
+    {
+      "id": "fragment:shadcn-spinner@8f04138777c1b6996e709993362a7b0a12888ecf",
+      "declaredLicense": "MIT",
+      "distribution": "https://github.com/shadcn-ui/ui/blob/8f04138777c1b6996e709993362a7b0a12888ecf/apps/v4/registry/bases/base/ui/spinner.tsx",
+      "notices": [
+        {
+          "origin": "apps/backoffice/public/licenses/shadcn-ui.txt",
+          "file": "docs/licensing/texts/1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f.txt",
+          "sha256": "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f"
+        }
+      ],
+      "sourceFiles": [
+        {
+          "path": "docs/licensing/texts/494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b.txt",
+          "sha256": "494f71fd2733709d0e43be44e3353d9df215b370137af0195251cbdfdcc9e17b",
+          "origin": "https://github.com/shadcn-ui/ui/blob/8f04138777c1b6996e709993362a7b0a12888ecf/apps/v4/registry/bases/base/ui/spinner.tsx"
+        }
+      ],
+      "modifiedFiles": [
+        {
+          "path": "apps/backoffice/src/components/Spinner.tsx",
+          "sha256": "8ae062862d69007764387ccd8b8cc87bbd6b8ac9ec3e90245506f3af138becd2"
+        }
+      ]
     }
   ]
 }

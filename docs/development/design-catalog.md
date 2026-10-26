@@ -23,7 +23,7 @@ formularios no se migra automáticamente.
 ## Ejecutar y verificar
 
 Con el Node fijado por el repositorio y `npm ci --ignore-scripts` en
-`apps/backoffice`, desde esa carpeta:
+`apps/backoffice` y `tools/api-contracts`, desde la carpeta del backoffice:
 
 ```text
 npm run storybook
@@ -51,7 +51,7 @@ node scripts/verify-design-catalog.mjs browser
 node scripts/verify-design-catalog.mjs legal
 ```
 
-El navegador prueba el manager real y las once historias compiladas, ambos temas,
+El navegador prueba el manager real y las trece historias compiladas, ambos temas,
 320/768/1024/1440 px, axe AA, desbordamiento, teclado, descripciones de errores,
 acciones pendientes, consola y solicitudes externas. Después ejecuta el recorrido
 E2E existente de la aplicación. Las capturas quedan en `test-results-catalog` y
@@ -79,15 +79,21 @@ la allowlist general ni autorizan su uso runtime. Inventario, avisos y ambos SBO
 se regeneran desde locks y evidencia; la aceptación de una distribución comercial
 sigue siendo un control posterior.
 
+El control de calidad verifica también tipos y HTML generados del contrato: esa
+página incorpora estilos compartidos y debe regenerarse al cambiarlos, manteniendo
+su CSP calculada. No modifica el contrato ni permite scripts o red en la página.
+
 La auditoría del 26 de octubre detectó avisos nuevos de Undici en la dependencia
 de pruebas jsdom. Se actualizó únicamente su resolución transitiva de 8.11.2 a
 8.12.3 dentro del rango permitido, sin ampliar dependencias runtime ni ejecutar
 hooks. Los controles legales, build y pruebas se repiten sobre esa resolución.
 
-Este incremento no incorpora todavía un componente de 21st. Su selección y
-procedencia individual, la aceptación de todas las pantallas integradas y la
-revisión/CI protegido siguen siendo necesarios para cerrar #12. No se difieren
-esos requisitos por publicar este catálogo.
+El [Spinner de shadcn seleccionado mediante 21st](../licensing/21st-spinner.md)
+tiene fuente/licencia fijadas y adaptación sin dependencias runtime nuevas.
+Las historias incluyen uso independiente/decorativo y pruebas de reducción de
+movimiento; botones y paneles de carga comparten el componente. La aceptación de
+todas las pantallas integradas y la revisión/CI protegido siguen siendo necesarios
+para cerrar #12. No se difieren esos requisitos por publicar este catálogo.
 
 Fuentes: [React/Vite en Storybook](https://storybook.js.org/docs/get-started/frameworks/react-vite),
 [telemetría](https://storybook.js.org/docs/configure/telemetry),

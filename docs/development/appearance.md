@@ -31,6 +31,6 @@ en ambos temas, sin red externa ni errores de consola. La suite de navegador
 existente conserva el flujo HTTP del laboratorio.
 
 El [catálogo local](design-catalog.md) añade componentes compartidos e historias
-sobre estos mismos tokens. La selección/procedencia individual de 21st y la
-aceptación visual/accesible de todas las pantallas integradas siguen pendientes;
+sobre estos mismos tokens e incluye una selección de 21st con procedencia fijada.
+La aceptación visual/accesible de todas las pantallas integradas sigue pendiente;
 ninguno de los incrementos completa por sí solo #12 o M1.

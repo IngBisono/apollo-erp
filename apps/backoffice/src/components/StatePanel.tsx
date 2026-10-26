@@ -1,5 +1,6 @@
-import { CircleAlert, Inbox, LoaderCircle } from "lucide-react";
+import { CircleAlert, Inbox } from "lucide-react";
 import { Button } from "./Button";
+import { Spinner } from "./Spinner";
 
 type Props = {
   kind: "loading" | "empty" | "error";
@@ -9,14 +10,14 @@ type Props = {
 };
 
 export function StatePanel({ kind, title, description, onRetry }: Props) {
-  const Icon = kind === "error" ? CircleAlert : kind === "loading" ? LoaderCircle : Inbox;
+  const Icon = kind === "error" ? CircleAlert : Inbox;
   return (
     <div className="state-panel">
       <div
         className={kind === "error" ? "state-message error" : "state-message"}
         role={kind === "error" ? "alert" : "status"}
       >
-        <Icon aria-hidden="true" />
+        {kind === "loading" ? <Spinner decorative /> : <Icon aria-hidden="true" />}
         <div>
           <p className="state-title">{title}</p>
           {description && <p className="muted">{description}</p>}

@@ -346,6 +346,19 @@ form .actions {
 .state-panel > button {
   margin-top: 12px;
 }
+.spinner {
+  animation: apollo-spin 1s linear infinite;
+}
+@keyframes apollo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
 .list-state {
   padding: 32px 18px;
 }

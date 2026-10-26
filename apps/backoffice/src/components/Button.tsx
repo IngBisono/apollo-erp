@@ -1,5 +1,5 @@
-import { LoaderCircle } from "lucide-react";
 import type { ComponentProps } from "react";
+import { Spinner } from "./Spinner";
 
 type Props = ComponentProps<"button"> & {
   variant?: "default" | "primary";
@@ -26,7 +26,7 @@ export function Button({
       disabled={disabled || pending}
       aria-busy={pending || busy}
     >
-      {pending && <LoaderCircle aria-hidden="true" />}
+      {pending && <Spinner decorative />}
       {pending && pendingLabel ? pendingLabel : children}
     </button>
   );

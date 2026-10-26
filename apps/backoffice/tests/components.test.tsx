@@ -4,9 +4,28 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { Button } from "../src/components/Button";
 import { FormField } from "../src/components/FormField";
+import { Spinner } from "../src/components/Spinner";
 import { StatePanel } from "../src/components/StatePanel";
 
 afterEach(cleanup);
+
+it("names a standalone spinner and keeps decorative indicators silent", () => {
+  const view = render(<Spinner />);
+  expect(screen.getByRole("status", { name: "Cargando" })).toBeTruthy();
+  view.rerender(<Spinner aria-label="Sincronizando" />);
+  expect(screen.getByRole("status", { name: "Sincronizando" })).toBeTruthy();
+  view.rerender(<Spinner decorative aria-label="No anunciar" />);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(document.querySelector('[data-slot="spinner"]')?.getAttribute("aria-hidden")).toBe("true");
+});
+
+it("loading panels announce once and pending buttons keep their visible name", () => {
+  const view = render(<StatePanel kind="loading" title="Cargando datos…" />);
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+  view.rerender(<Button pending>Guardar cambios</Button>);
+  expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeTruthy();
+  expect(screen.queryByRole("status")).toBeNull();
+});
 
 it("uses a non-submit default and suppresses clicks while pending or disabled", async () => {
   const clicked = vi.fn();
