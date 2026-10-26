@@ -16,7 +16,9 @@ build/
 coverage/
 .next/
 .vite/
+.storybook-static/
 test-results/
+test-results-catalog/
 playwright-report/
 
 # Runtime state

@@ -1,0 +1,99 @@
+# Catálogo local de componentes
+
+Incremento de APOLLO-023 sobre los temas de PR #130. Reutiliza tokens, React y
+Lucide existentes. No cambia contratos HTTP, permisos ni lógica de reservas.
+
+## Componentes compartidos
+
+- `Button`: botón nativo, tipo `button` por defecto y `submit` explícito. El
+  estado pendiente conserva un nombre visible y desactiva la interacción; sigue
+  respetando el estado de un `fieldset`. No sustituye los bloqueos/idempotencia
+  del caso de uso ni ejecuta solicitudes por sí mismo.
+- `FormField`: etiqueta asociada, Input existente de Atomic y ayuda/error
+  vinculados mediante `aria-describedby`. Conserva restricciones nativas,
+  autocompletado, identificadores explícitos y descripciones externas.
+- `StatePanel`: carga, vacío y error con texto e iconos de la misma familia.
+  Anuncia estado/error y ofrece reintento cuando existe una acción explícita.
+
+El laboratorio de zonas usa campo, botón y estados compartidos. La entrada de
+credenciales para configurar MFA usa campo/botón; conserva nombres, atributos,
+limpieza de contraseña y el envío del formulario existentes. El resto de los
+formularios no se migra automáticamente.
+
+## Ejecutar y verificar
+
+Con el Node fijado por el repositorio y `npm ci --ignore-scripts` en
+`apps/backoffice`, desde esa carpeta:
+
+```text
+npm run storybook
+npm run build:storybook
+```
+
+El servidor de desarrollo escucha en `127.0.0.1:6006`; el build se guarda en
+`.storybook-static`, ignorado por Git. Configuración Vite propia: no carga el
+plugin/backend del laboratorio ni proxy de API. No contiene cuentas, credenciales
+o datos reales y no está integrado como ruta de producción. Los ejemplos de
+reintento cambian únicamente su estado visual.
+
+El wrapper fija `STORYBOOK_DISABLE_TELEMETRY` **antes** del arranque: desactivar
+solo la configuración no evita el evento temprano de Storybook. También elimina
+la variable de habilitación de crash reports y los desactiva en configuración.
+No se añaden servicios de publicación, Chromatic, fuentes web o cuentas externas.
+
+Las historias usan los mismos tokens/estilos que la aplicación y ofrecen Claro y
+Oscuro. Desde la raíz, los controles reproducibles son:
+
+```text
+npm --prefix apps/backoffice test
+node scripts/verify-design-catalog.mjs quality
+node scripts/verify-design-catalog.mjs browser
+node scripts/verify-design-catalog.mjs legal
+```
+
+El navegador prueba el manager real y las once historias compiladas, ambos temas,
+320/768/1024/1440 px, axe AA, desbordamiento, teclado, descripciones de errores,
+acciones pendientes, consola y solicitudes externas. Después ejecuta el recorrido
+E2E existente de la aplicación. Las capturas quedan en `test-results-catalog` y
+`test-results`, respectivamente, ignoradas por Git y separadas para que una suite
+no elimine la evidencia de la otra. Esto no certifica pantallas todavía no
+integradas ni cierre de M1.
+
+## Procedencia y licencias
+
+Los tres componentes son código propio de Apollo. `FormField` consume la adaptación
+Atomic existente sin modificarla. Se conservan sus avisos y las fuentes del sistema
+no se redistribuyen. Storybook y `@storybook/react-vite` 10.6.3 son herramientas de
+desarrollo MIT fijadas en el lock, separadas del bundle de producción.
+
+El ledger incluye el grafo completo de herramientas. Los paquetes que omiten
+avisos se contrastan con su distribución canónica de la misma versión o con el
+commit de publicación fijado en `config/legal-source-pins.json`: Storybook,
+oxc-resolver, napi-rs y vite-plugin-react-docgen-typescript. Los bindings OXC
+conservan el aviso del padre de la misma versión. No se inventa un copyright ni
+se concede una excepción por ausencia de aviso.
+
+Las nuevas versiones de utilidades BlueOak y datos de compatibilidad CC-BY tienen
+revisiones exactas limitadas a tooling, con textos/atribución conservados. No amplían
+la allowlist general ni autorizan su uso runtime. Inventario, avisos y ambos SBOM
+se regeneran desde locks y evidencia; la aceptación de una distribución comercial
+sigue siendo un control posterior.
+
+La auditoría del 26 de octubre detectó avisos nuevos de Undici en la dependencia
+de pruebas jsdom. Se actualizó únicamente su resolución transitiva de 8.11.2 a
+8.12.3 dentro del rango permitido, sin ampliar dependencias runtime ni ejecutar
+hooks. Los controles legales, build y pruebas se repiten sobre esa resolución.
+
+Este incremento no incorpora todavía un componente de 21st. Su selección y
+procedencia individual, la aceptación de todas las pantallas integradas y la
+revisión/CI protegido siguen siendo necesarios para cerrar #12. No se difieren
+esos requisitos por publicar este catálogo.
+
+Fuentes: [React/Vite en Storybook](https://storybook.js.org/docs/get-started/frameworks/react-vite),
+[telemetría](https://storybook.js.org/docs/configure/telemetry),
+[MIT de la revisión fijada](https://github.com/storybookjs/storybook/blob/9b4e295a7f994b6496cb1fdd50b436dd64925cca/LICENSE),
+[Blue Oak 1.0.0](https://blueoakcouncil.org/license/1.0.0),
+[datos caniuse-lite](https://github.com/browserslist/caniuse-lite/blob/main/LICENSE).
+Avisos de Undici: [SRI](https://github.com/advisories/GHSA-f72v-6w45-q472),
+[EventSource](https://github.com/advisories/GHSA-4qv8-2p9j-2685),
+[content-encodings](https://github.com/advisories/GHSA-xjj6-f33q-929c).

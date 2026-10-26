@@ -53,8 +53,12 @@ async function collect(component) {
     if (component.name.startsWith('@rolldown/binding-')) parent = 'rolldown';
     if (component.name.startsWith('@rollup/rollup-')) parent = 'rollup';
     if (component.name.startsWith('@biomejs/cli-')) parent = '@biomejs/biome';
+    if (component.name.startsWith('@oxc-parser/binding-')) parent = 'oxc-parser';
+    if (component.name.startsWith('@oxc-resolver/binding-')) parent = 'oxc-resolver';
+    if (component.name.startsWith('@storybook/')) parent = 'storybook';
+    let canonical;
     if (!notices.length && parent) {
-      const canonical = items.find(item => item.name === parent && item.version === component.version);
+      canonical = items.find(item => item.name === parent && item.version === component.version);
       if (!canonical?.integrity) throw new Error(`Canonical release not locked: ${component.id}`);
       const url = canonical.distribution;
       const archivePath = await archive(url, canonical.integrity);
@@ -63,8 +67,9 @@ async function collect(component) {
       notices = archiveFiles(archivePath).filter(member => legalName(basename(member)))
         .map(member => retain(`${url}#${member}`, archiveText(archivePath, member)));
     }
-    if (!notices.length && pins.noticeSources?.[component.id]) {
-      const pin = pins.noticeSources[component.id];
+    const noticePin = pins.noticeSources?.[component.id] ?? pins.noticeSources?.[canonical?.id];
+    if (!notices.length && noticePin) {
+      const pin = noticePin;
       const url = `https://codeload.github.com/${pin.repository}/tar.gz/${pin.commit}`;
       const path = await archive(url);
       notices = archiveFiles(path).filter(member => member.split('/').length === 2 && legalName(basename(member)))

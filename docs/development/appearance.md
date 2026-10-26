@@ -30,6 +30,7 @@ build y tipos; navegador real, teclado, axe AA y captura en 320/768/1024/1440 px
 en ambos temas, sin red externa ni errores de consola. La suite de navegador
 existente conserva el flujo HTTP del laboratorio.
 
-Este incremento no completa #12: Storybook, primitives, procedencia de componentes
-21st y aceptación visual/accesible de todas las pantallas integradas siguen
-pendientes. No incorpora código, fuentes ni dependencias de terceros nuevas.
+El [catálogo local](design-catalog.md) añade componentes compartidos e historias
+sobre estos mismos tokens. La selección/procedencia individual de 21st y la
+aceptación visual/accesible de todas las pantallas integradas siguen pendientes;
+ninguno de los incrementos completa por sí solo #12 o M1.
