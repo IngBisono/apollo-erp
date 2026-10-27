@@ -11,20 +11,22 @@ enum WorkProfile: string
     case Operations = 'operations';
     case Sales = 'sales';
     case Finance = 'finance';
+    case TechnicalSupport = 'technical-support';
 
     public function requiresMfa(): bool
     {
-        return in_array($this, [self::Administrator, self::Finance], true);
+        return in_array($this, [self::Administrator, self::Finance, self::TechnicalSupport], true);
     }
 
     public function label(): string
     {
         return match ($this) {
-            self::Administrator => 'Administrador general',
-            self::Reservations  => 'Reservaciones',
-            self::Operations    => 'Operaciones',
-            self::Sales         => 'Ventas',
-            self::Finance       => 'Finanzas',
+            self::Administrator    => 'Administrador general',
+            self::Reservations     => 'Reservaciones',
+            self::Operations       => 'Operaciones',
+            self::Sales            => 'Ventas',
+            self::Finance          => 'Finanzas',
+            self::TechnicalSupport => 'Soporte técnico temporal',
         };
     }
 
@@ -46,6 +48,7 @@ enum WorkProfile: string
             self::Finance => [Capability::FinanceView, Capability::FinanceInvoice,
                 Capability::FinanceReceivable, Capability::FinancePayable, Capability::FinanceTreasury,
                 Capability::FinanceRefund],
+            self::TechnicalSupport => [Capability::TechnicalDiagnosticsView],
         };
     }
 }

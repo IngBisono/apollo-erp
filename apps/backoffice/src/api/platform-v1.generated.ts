@@ -1,5 +1,122 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/identity/support": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Temporary support: supportGetIdentity
+         * @description Current operator memberships only; grants are not unioned. Safe to retry.
+         */
+        readonly get: operations["supportGetIdentity"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/support/memberships": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Temporary support: supportListMemberships
+         * @description Admin directory within authorized operator/branch, including revoked memberships but excluding deleted users. No other query filters accepted. Maximum 25 rows/page, no global count. Safe to retry; concurrent writes require refreshing page 1.
+         */
+        readonly get: operations["supportListMemberships"];
+        readonly put?: never;
+        /**
+         * Temporary support: supportCreateMembership
+         * @description MFA-verified admin only, never own membership or foreign user. expected_revision must be 0. Exact same actor/operation_id/payload replay returns original result with no extra audit; changed intent conflicts. Keep UUID across retries; never generate a new one after unknown outcome. Delegation cannot exceed actor scope/expiry.
+         */
+        readonly post: operations["supportCreateMembership"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/support/memberships/{membership}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Temporary support: supportReviseMembership
+         * @description Explicit desired-state command, not a sparse merge patch: all required input fields must be supplied. expected_revision 1..2147483646 prevents lost updates. Same operation_id and exact original actor/payload replay original result, even after later revisions. Changed intent/stale revision returns 409. Revocation retains history and never changes credentials; admin cannot revise own membership.
+         */
+        readonly patch: operations["supportReviseMembership"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/support/memberships/{membership}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Temporary support: supportGetMembershipHistory
+         * @description Admin read-only audit. Both before/after scopes must be visible; moving a membership never reveals older broader history. Foreign and unknown IDs have identical 403. No mutation/rollback endpoint. Only page query accepted; 25/page, no global count. Safe to retry.
+         */
+        readonly get: operations["supportGetMembershipHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/identity/support/users/invite": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Temporary support: supportInviteUser
+         * @description MFA-verified admin creates canonical user/Partner/membership/audit/token/encrypted mail atomically. Never accepts password, operator, global role or return URL. Exact actor/operation_id/payload replay returns original snapshot and sends no additional mail; conflicting email/intent returns 409. Reuse UUID after uncertainty. Recipient chooses password via canonical recovery, preserving required MFA. No account import or impersonation.
+         */
+        readonly post: operations["supportInviteUser"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/session": {
         readonly parameters: {
             readonly query?: never;
@@ -363,6 +480,108 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @constant */
+        readonly SupportProfile: "technical-support";
+        readonly SupportMembershipContext: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly profile: components["schemas"]["SupportProfile"];
+            readonly label: string;
+            /** @constant */
+            readonly package_version: 1;
+            readonly revision: number;
+            readonly additional_package: components["schemas"]["AdditionalPackage"];
+            readonly capabilities: readonly string[];
+            readonly scope: components["schemas"]["Scope"];
+            readonly ends_at: components["schemas"]["Instant"];
+            readonly support_ticket: string;
+        };
+        readonly SupportMembershipSnapshot: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly operator_id: components["schemas"]["ScopeId"];
+            readonly profile: components["schemas"]["SupportProfile"];
+            /** @constant */
+            readonly package_version: 1;
+            readonly additional_package: null;
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly active: boolean;
+            readonly starts_at: components["schemas"]["Instant"];
+            readonly ends_at: components["schemas"]["Instant"];
+            readonly revision: number;
+            readonly support_ticket: string;
+        };
+        readonly SupportMembershipResponse: {
+            readonly data: components["schemas"]["SupportMembershipSnapshot"];
+        };
+        /** @description Temporary technical support only. Ticket and explicit end are mandatory; no additional business package. POST requires revision 0, PATCH the current revision. Personal administrator approval is recorded in reason; the grant cannot exceed actor scope or expiry. */
+        readonly SupportMembershipChangeInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly profile: components["schemas"]["SupportProfile"];
+            /** @constant */
+            readonly package_version: 1;
+            readonly additional_package?: null;
+            readonly branch_id?: components["schemas"]["ScopeId"] | null;
+            readonly active: boolean;
+            readonly starts_at: components["schemas"]["Instant"];
+            readonly ends_at: components["schemas"]["Instant"];
+            readonly expected_revision: number;
+            readonly reason: string;
+            readonly support_ticket: string;
+        };
+        /** @description Canonical new support identity only. A ticket and future explicit end are mandatory; no additional package. Initial credentials use the existing one-use link and support requires MFA before access. */
+        readonly SupportUserInvitationInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @description Trimmed nonblank; domain maximum 255 UTF-8 bytes. */
+            readonly name: string;
+            readonly email: components["schemas"]["Email"];
+            readonly profile: components["schemas"]["SupportProfile"];
+            readonly reason: string;
+            readonly branch_id?: components["schemas"]["ScopeId"] | null;
+            readonly ends_at: components["schemas"]["Instant"];
+            readonly additional_package?: null;
+            readonly support_ticket: string;
+        };
+        /** @description Snapshot fields plus canonical user projection; no credentials or upstream roles. Schema composition leaves additional properties to the outer boundary. */
+        readonly SupportMembershipDirectoryRow: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly user_id: number;
+            readonly operator_id: components["schemas"]["ScopeId"];
+            readonly profile: components["schemas"]["SupportProfile"];
+            /** @constant */
+            readonly package_version: 1;
+            readonly additional_package: null;
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly active: boolean;
+            readonly starts_at: components["schemas"]["Instant"];
+            readonly ends_at: components["schemas"]["Instant"];
+            readonly revision: number;
+            readonly user: {
+                readonly name: string;
+                readonly email: components["schemas"]["Email"];
+                readonly active: boolean;
+            };
+            readonly support_ticket: string;
+        };
+        readonly SupportMembershipHistoryEvent: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_membership_id: components["schemas"]["Uuid"];
+            readonly reason: string;
+            readonly before: components["schemas"]["SupportMembershipSnapshot"] | null;
+            readonly after: components["schemas"]["SupportMembershipSnapshot"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly SupportMembershipPage: {
+            readonly data: readonly components["schemas"]["SupportMembershipDirectoryRow"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly SupportMembershipHistoryPage: {
+            readonly data: readonly components["schemas"]["SupportMembershipHistoryEvent"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
         readonly MfaRecoveryStateResponse: {
             readonly data: {
                 readonly user_id: number;
@@ -603,6 +822,181 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly supportGetIdentity: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Private scoped identity projection */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly user_id: number;
+                            readonly operator_id: components["schemas"]["ScopeId"];
+                            readonly memberships: readonly components["schemas"]["SupportMembershipContext"][];
+                        };
+                    };
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly supportListMemberships: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Scoped directory page */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupportMembershipPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly supportCreateMembership: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SupportMembershipChangeInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Committed or identically replayed membership */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupportMembershipResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly supportReviseMembership: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SupportMembershipChangeInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Committed or identically replayed revision */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupportMembershipResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly supportGetMembershipHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly membership: components["parameters"]["TargetMembership"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Membership revisions newest first */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupportMembershipHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly supportInviteUser: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["SupportUserInvitationInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Committed or identically replayed membership; no credentials */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["SupportMembershipResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly getSession: {
         readonly parameters: {
             readonly query?: never;

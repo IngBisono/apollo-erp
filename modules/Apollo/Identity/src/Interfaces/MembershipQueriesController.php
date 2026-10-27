@@ -24,7 +24,17 @@ final readonly class MembershipQueriesController
         return $this->read($request, $membership);
     }
 
-    private function read(Request $request, ?string $targetId): JsonResponse
+    public function supportDirectory(Request $request): JsonResponse
+    {
+        return $this->read($request, null, true);
+    }
+
+    public function supportHistory(Request $request, string $membership): JsonResponse
+    {
+        return $this->read($request, $membership, true);
+    }
+
+    private function read(Request $request, ?string $targetId, bool $technical = false): JsonResponse
     {
         $query = $request->query();
         if (array_diff(array_keys($query), ['page']) !== []) {
@@ -45,8 +55,8 @@ final readonly class MembershipQueriesController
             }
             $userId = (int) $request->user('web')->getAuthIdentifier();
             $result = $targetId === null
-                ? $this->queries->directory($userId, $operatorId, $actorId, (int) $page)
-                : $this->queries->history($userId, $operatorId, $actorId, $targetId, (int) $page);
+                ? $this->queries->directory($userId, $operatorId, $actorId, (int) $page, $technical)
+                : $this->queries->history($userId, $operatorId, $actorId, $targetId, (int) $page, $technical);
 
             return response()->json($result)->header('Cache-Control', 'no-store');
         } catch (AccessDenied) {

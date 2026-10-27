@@ -101,6 +101,12 @@ final class IdentityServiceProvider extends ServiceProvider
         Route::middleware([SessionBoundary::class, 'web', 'auth:web', RequireApolloSession::class])->prefix('api/apollo/v1/identity')->group(function (): void {
             Route::get('/', [IdentityController::class, 'show']);
             Route::get('/context', [IdentityController::class, 'context']);
+            Route::get('/support', [IdentityController::class, 'showSupport']);
+            Route::post('/support/memberships', [MembershipAdministrationController::class, 'createSupport'])->middleware('throttle:apollo-session');
+            Route::patch('/support/memberships/{membership}', [MembershipAdministrationController::class, 'reviseSupport'])->middleware('throttle:apollo-session');
+            Route::post('/support/users/invite', [UserOnboardingController::class, 'inviteSupport'])->middleware('throttle:apollo-session');
+            Route::get('/support/memberships', [MembershipQueriesController::class, 'supportDirectory']);
+            Route::get('/support/memberships/{membership}/history', [MembershipQueriesController::class, 'supportHistory']);
             Route::get('/areas/{area}', [IdentityController::class, 'area']);
             Route::post('/memberships', [MembershipAdministrationController::class, 'create'])->middleware('throttle:apollo-session');
             Route::get('/memberships', [MembershipQueriesController::class, 'directory']);
