@@ -27,7 +27,7 @@ jobs:
       - name: Verify Windows drive paths, junctions, devices and case boundaries
         env:
           APOLLO_OWNER_FIXTURE_TRACE: '1'
-        run: node --test tests/platform/*.test.mjs
+        run: node --test tests/platform/*.test.mjs tests/platform/backup/*.test.mjs
   planning-baseline:
     needs: deployment-descriptor-windows
     # A failed/skipped dependency must fail the existing protected context,
@@ -53,7 +53,7 @@ jobs:
       - name: Verify documentation coherence
         run: node scripts/verify-documentation-coherence.mjs
       - name: Verify dedicated deployment descriptor and filesystem boundaries
-        run: node --test tests/platform/*.test.mjs
+        run: node --test tests/platform/*.test.mjs tests/platform/backup/*.test.mjs
       - name: Test GitHub tracker verifier
         run: node scripts/test-github-tracker-remote.mjs
       - name: Verify GitHub tracker mapping

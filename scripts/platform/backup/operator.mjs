@@ -1,0 +1,94 @@
+import { readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, relative, sep } from 'node:path';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { root } from '../../core/runtime.mjs';
+import { assertPhysicalPath } from '../deployment-descriptor.mjs';
+import { openBackupWorkspace, sealBackup } from './archive.mjs';
+import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
+
+function separated(path, control) {
+  if (pathsOverlap(root, path) || pathsOverlap(control.layout.descriptor.runtime_root, path)) backupFailure();
+}
+function storageFiles(control) {
+  const app = join(control.layout.storageRoot, 'app'); const result = [];
+  const visit = directory => {
+    assertPhysicalPath(directory, 'directory');
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile()) {
+        const name = `storage/app/${relative(app, path).split(sep).join('/')}`;
+        backupRelativePath(name); result.push({ path: name, source: path, before: physicalFile(path) });
+        if (result.length > 9999) backupFailure();
+      } else backupFailure();
+    }
+  };
+  visit(app); return result.sort((a, b) => a.path < b.path ? -1 : 1);
+}
+function sameIdentity(first, second) {
+  if (JSON.stringify(first) !== JSON.stringify(second)) backupFailure();
+}
+
+export async function backupOperator({ control, key, directory, workDirectory, signal }) {
+  let work;
+  try {
+    signal?.throwIfAborted(); separated(directory, control); separated(workDirectory, control);
+    if (pathsOverlap(directory, workDirectory)) backupFailure();
+    const identity = await control.inspect('source');
+    const files = storageFiles(control);
+    work = ownedTree(workDirectory);
+    const dump = work.file('database.dump'); await control.dump(dump.stream);
+    const result = await sealBackup({ directory, identity, key, signal,
+      files: [{ path: 'database.dump', source: dump.path }, ...files.map(({ path, source }) => ({ path, source }))],
+      beforeCommit: async () => {
+        sameIdentity(identity, await control.inspect('source'));
+        const current = storageFiles(control);
+        if (current.map(file => file.path).join('\0') !== files.map(file => file.path).join('\0')) backupFailure();
+        for (const file of files) unchangedFile(file.source, file.before);
+      },
+    });
+    return result;
+  } catch { backupFailure(); }
+  finally { if (work) { try { work.cleanup(); } catch { backupFailure('backup_cleanup_required'); } } }
+}
+
+export async function restoreOperator({ control, key, directory, workDirectory, signal }) {
+  let workspace; let target; let restoreStarted = false; let committed = false; let uncertain = false;
+  try {
+    signal?.throwIfAborted(); separated(directory, control); separated(workDirectory, control);
+    if (pathsOverlap(directory, workDirectory)) backupFailure();
+    const identity = await control.inspect('target');
+    workspace = await openBackupWorkspace({ directory, identity, key, destination: workDirectory, signal });
+    target = ownedTree(join(control.layout.storageRoot, 'app'), { emptyStorage: true });
+    for (const entry of workspace.manifest.files.filter(file => file.path !== 'database.dump')) {
+      const source = readOwnedFile(join(workDirectory, ...entry.path.split('/')));
+      let output;
+      try {
+        let bytes = 0; const hash = createHash('sha256');
+        const digest = new Transform({ transform(chunk, _encoding, next) {
+          bytes += chunk.length; hash.update(chunk); next(null, chunk);
+        } });
+        output = target.file(entry.path.slice('storage/app/'.length));
+        await pipeline(source.stream, digest, output.stream, { signal });
+        unchangedFile(join(workDirectory, ...entry.path.split('/')), source.before);
+        if (bytes !== entry.bytes || hash.digest('hex') !== entry.sha256) backupFailure();
+      } finally { source.stream.destroy(); output?.stream.destroy(); }
+    }
+    sameIdentity(identity, await control.inspect('target')); signal?.throwIfAborted();
+    restoreStarted = true;
+    // Once SQL starts, wait for the bounded atomic operation; never blindly kill
+    // its parent and assume rollback. An unknown result keeps the candidate offline.
+    await control.restore(join(workDirectory, 'database.dump')); committed = true;
+    await control.verify();
+    return Object.freeze({ snapshot_id: workspace.manifest.snapshot_id, file_count: workspace.manifest.files.length, status: 'restored-offline' });
+  } catch {
+    if (restoreStarted && !committed) {
+      try { await control.inspect('target'); } catch { uncertain = true; }
+    }
+    if (committed || uncertain) backupFailure('backup_recovery_uncertain');
+    if (target) { try { target.cleanup(); } catch { backupFailure('backup_cleanup_required'); } }
+    backupFailure();
+  } finally { if (workspace) { try { workspace.discard(); } catch { backupFailure('backup_cleanup_required'); } } }
+}

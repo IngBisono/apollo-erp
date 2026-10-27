@@ -103,3 +103,5 @@ jobs:
           node scripts/verify-deployment-lifecycle.mjs
       - name: Verify dedicated API and queue traces with supervised incident recovery
         run: node scripts/verify-observability.mjs dedicated
+      - name: Verify encrypted offline operator backup and atomic PostgreSQL recovery
+        run: node scripts/verify-operator-backup.mjs
