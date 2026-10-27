@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import test from 'node:test';
 import { backupOperator, restoreOperator } from '../../../scripts/platform/backup/operator.mjs';
-import { readOwnedFile } from '../../../scripts/platform/backup/files.mjs';
+import { backupFailure, readOwnedFile } from '../../../scripts/platform/backup/files.mjs';
 import { backupFixture, opaqueFailure } from './fixture.mjs';
 
 function context(t) {
@@ -82,4 +82,11 @@ test('backup scratch and archives may not overlap each other or the operator run
     await assert.rejects(backupOperator({ ...f.options, ...change }), opaqueFailure);
   }
   assert.deepEqual(readdirSync(join(f.storageRoot, 'app')).sort(), ['private', 'public']);
+});
+
+test('a lower-level cleanup requirement is preserved for operator intervention', async t => {
+  const f = context(t); f.control.inspect = async () => backupFailure('backup_cleanup_required');
+  for (const operation of [backupOperator, restoreOperator]) {
+    await assert.rejects(operation(f.options), error => opaqueFailure(error) && error.code === 'backup_cleanup_required');
+  }
 });

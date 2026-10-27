@@ -50,7 +50,7 @@ export async function backupOperator({ control, key, directory, workDirectory, s
       },
     });
     return result;
-  } catch { backupFailure(); }
+  } catch (error) { backupFailure(error?.name === 'OperatorBackupError' ? error.code : undefined); }
   finally { if (work) { try { work.cleanup(); } catch { backupFailure('backup_cleanup_required'); } } }
 }
 
@@ -83,12 +83,12 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
     await control.restore(join(workDirectory, 'database.dump')); committed = true;
     await control.verify();
     return Object.freeze({ snapshot_id: workspace.manifest.snapshot_id, file_count: workspace.manifest.files.length, status: 'restored-offline' });
-  } catch {
+  } catch (error) {
     if (restoreStarted && !committed) {
       try { await control.inspect('target'); } catch { uncertain = true; }
     }
     if (committed || uncertain) backupFailure('backup_recovery_uncertain');
     if (target) { try { target.cleanup(); } catch { backupFailure('backup_cleanup_required'); } }
-    backupFailure();
+    backupFailure(error?.name === 'OperatorBackupError' ? error.code : undefined);
   } finally { if (workspace) { try { workspace.discard(); } catch { backupFailure('backup_cleanup_required'); } } }
 }

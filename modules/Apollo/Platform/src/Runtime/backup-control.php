@@ -152,7 +152,9 @@ try {
                     if (! is_array($sqlInfo) || $sqlInfo['nlink'] !== 1 || ! is_string($temporary) || dirname($temporary) !== dirname($archive) || realpath($temporary) !== $temporary || is_link($temporary)) {
                         throw new RuntimeException;
                     }
-                    chmod($temporary, 0600);
+                    if (! chmod($temporary, 0600)) {
+                        throw new RuntimeException;
+                    }
                 }
                 // Docker processes cannot see host paths: use their stdin/stdout pipes.
                 $output = fopen($sqlFile, 'wb');
@@ -180,7 +182,10 @@ try {
                     ' THEN RAISE EXCEPTION \'Recovery postconditions failed.\'; END IF; END $apollo_backup$;';
                 // One input stream contains pg_restore output followed by the trusted
                 // postcondition. No paths or credentials need enter the container.
-                file_put_contents($sqlFile, "\n".$assertion."\n", FILE_APPEND);
+                $postconditions = "\n".$assertion."\n";
+                if (file_put_contents($sqlFile, $postconditions, FILE_APPEND) !== strlen($postconditions)) {
+                    throw new RuntimeException;
+                }
                 BackupProcess::run([...$prefix, 'psql', '--no-psqlrc', '--no-password', '--quiet', '--single-transaction',
                     '--set=ON_ERROR_STOP=1', '--dbname='.$descriptor['database_name']], $environment, $sqlFile);
             } finally {
