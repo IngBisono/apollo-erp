@@ -5,6 +5,7 @@ import { createAdministrationQueriesApi } from "./api/administration-api";
 import { createAdministrationWritesApi } from "./api/administration-write-api";
 import { createIdentityApi } from "./api/identity-api";
 import { createSessionApi } from "./api/session-api";
+import { createSupportApi } from "./api/support-api";
 import { createZonesApi } from "./api/zones-client";
 import { ApplicationShell } from "./components/ApplicationShell";
 import { AccessWorkspace } from "./features/identity/AccessWorkspace";
@@ -28,13 +29,15 @@ createRoot(element).render(
           onExit={() => window.location.assign("/access")}
         />
       </ApplicationShell>
-    ) : window.location.pathname === "/access" ? (
+    ) : ["/access", "/soporte"].includes(window.location.pathname) ? (
       <ApplicationShell>
         <AccessWorkspace
           api={createSessionApi()}
           identityApi={createIdentityApi()}
           administrationApi={createAdministrationQueriesApi()}
           administrationWrites={createAdministrationWritesApi()}
+          supportApi={createSupportApi()}
+          initialContext={window.location.pathname === "/soporte" ? "support" : "business"}
         />
       </ApplicationShell>
     ) : (

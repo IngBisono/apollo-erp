@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import type { IdentityApi } from "../../api/identity-api";
+import type { SupportApi } from "../../api/support-api";
 import { AdministrationQueries } from "./AdministrationQueries";
 import { AdministrationWorkspace } from "./AdministrationWorkspace";
 import { areas, profiles } from "./context-navigation";
@@ -13,11 +14,13 @@ export function MembershipContextAccess({
   administrationApi,
   administrationWrites,
   csrf,
+  supportApi,
 }: {
   api: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
   csrf?: string;
+  supportApi?: SupportApi;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
   const queryFailure = useCallback(
@@ -136,6 +139,7 @@ export function MembershipContextAccess({
                 actor={membership}
                 csrf={csrf}
                 onFailure={queryFailure}
+                supportApi={supportApi}
               />
             ) : (
               <AdministrationQueries

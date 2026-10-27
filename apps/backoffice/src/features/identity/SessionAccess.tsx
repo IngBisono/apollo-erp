@@ -1,11 +1,13 @@
 import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
-import type { IdentityApi } from "../../api/identity-api";
+import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
 import type { LoginInput } from "../../api/session-api";
+import type { SupportApi } from "../../api/support-api";
 import { Input } from "../../components/Input";
 import { MembershipContextAccess } from "./MembershipContextAccess";
+import { SupportAccess } from "./SupportAccess";
 import { type SessionApi, useSessionAccess } from "./use-session-access";
 
 export function SessionAccess({
@@ -13,6 +15,8 @@ export function SessionAccess({
   identityApi,
   administrationApi,
   administrationWrites,
+  supportApi,
+  initialContext = "business",
   onConfigureMfa,
   onRecoverPassword,
   onRecoverMfa,
@@ -21,12 +25,21 @@ export function SessionAccess({
   identityApi?: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
+  supportApi?: SupportApi;
+  initialContext?: "business" | "support";
   onConfigureMfa?: () => void;
   onRecoverPassword?: () => void;
   onRecoverMfa?: () => void;
 }) {
   const { state, check, login, logout } = useSessionAccess(api);
+  const supportFailure = useCallback(
+    (error: unknown) => {
+      if (error instanceof IdentityApiError && [401, 419].includes(error.status ?? 0)) void check();
+    },
+    [check],
+  );
   const [method, setMethod] = useState("none");
+  const [context, setContext] = useState(initialContext);
   const alert = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const progress = useRef<HTMLParagraphElement>(null);
@@ -119,12 +132,35 @@ export function SessionAccess({
             <p>
               <ShieldCheck aria-hidden="true" /> La sesión está activa.
             </p>
-            {state.phase === "ready" && identityApi && (
+            {state.phase === "ready" && supportApi && (
+              <fieldset className="actions">
+                <legend className="sr-only">Modo de acceso</legend>
+                <button
+                  type="button"
+                  aria-pressed={context === "business"}
+                  onClick={() => setContext("business")}
+                >
+                  Áreas de trabajo
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={context === "support"}
+                  onClick={() => setContext("support")}
+                >
+                  Soporte técnico
+                </button>
+              </fieldset>
+            )}
+            {state.phase === "ready" && context === "support" && supportApi && (
+              <SupportAccess api={supportApi} onFailure={supportFailure} />
+            )}
+            {state.phase === "ready" && context === "business" && identityApi && (
               <MembershipContextAccess
                 api={identityApi}
                 administrationApi={administrationApi}
                 administrationWrites={administrationWrites}
                 csrf={state.session?.csrf_token}
+                supportApi={supportApi}
               />
             )}
             <button
@@ -174,8 +210,8 @@ export function SessionAccess({
                 <option value="recovery">Código de recuperación</option>
               </select>
               <p id="access-mfa-help" className="help">
-                MFA es obligatorio para administración y finanzas. Seleccionar «sin código» no omite
-                esa regla.
+                MFA es obligatorio para administración, finanzas y soporte técnico. Seleccionar «sin
+                código» no omite esa regla.
               </p>
               {method === "code" && (
                 <>

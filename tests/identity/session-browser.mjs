@@ -9,8 +9,9 @@ import { checkAdministrationBrowser } from './administration-browser.mjs';
 import { checkMfaBrowser } from './mfa-browser.mjs';
 import { checkMfaRecoveryBrowser } from './mfa-recovery-browser.mjs';
 import { checkPasswordBrowser } from './password-browser.mjs';
+import { checkSupportBrowser } from './temporary-support-browser.mjs';
 
-export async function checkSessionBrowser({ root, backend, origin, users, password, fixture, mail }) {
+export async function checkSessionBrowser({ root, backend, origin, users, password, fixture, mail, supportOnly = false }) {
   const directory = resolve(root, 'apps/backoffice');
   const require = createRequire(resolve(directory, 'package.json'));
   const { chromium, expect } = require('@playwright/test');
@@ -125,6 +126,7 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
         await audit(); await screenshot(`pending-${path}`);
       } finally { release(); }
     }
+    if (!supportOnly) {
     stage = 'bootstrap and responsive keyboard access';
     await page.goto(`${origin}/access`);
     await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible();
@@ -237,6 +239,10 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     stage = 'password recovery, SMTP and preserved MFA';
     fixture('clear-limits');
     await checkPasswordBrowser({ page, context, origin, users, password, fixture, mail, audit, screenshot, enter, verified, logout, secrets, expect });
+    }
+    stage = 'temporary support administration and restricted access';
+    fixture('clear-limits');
+    await checkSupportBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, expect });
     stage = 'privacy and diagnostics';
     const storage = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }));
     assert.deepEqual(storage, { local: 0, session: 0 });

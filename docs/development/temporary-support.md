@@ -1,7 +1,8 @@
 # Soporte técnico temporal — APOLLO-020
 
-Estado: base de autorización y API en desarrollo en M1. No completa la interfaz
-de soporte, la aceptación conjunta de Identidad ni la issue #9.
+Estado: autorización, API e interfaz de soporte en desarrollo en M1. La
+validación local no sustituye la revisión independiente, el CI protegido ni
+la aceptación del código integrado de Identidad y las otras áreas de M1.
 
 ## Concesión y límites
 
@@ -50,21 +51,72 @@ El técnico solo consulta sus concesiones. No se incorporan paquetes ni roles
 globales upstream. Los esquemas generados y la documentación deben comprobarse
 contra el contrato del commit base protegido; no se relaja el verificador.
 
-## Verificación y aceptación pendiente
+## Interfaz y sesión real
+
+El Administrador general encuentra **Administrar soporte temporal** dentro del
+área de Administración. Puede invitar una cuenta canónica nueva, conceder soporte
+a un ID ya vinculado al operador y revisar, revocar o reactivar una concesión.
+La interfaz exige ticket, fin y motivo con constancia de aprobación personal.
+Presenta los datos para revisar antes de enviar; el servidor vuelve a comprobar
+el alcance y la vigencia del administrador. Las fechas se introducen en
+`America/Santo_Domingo`, conservando segundos e instantes inequívocos.
+
+Un resultado incierto conserva la intención original y su `operation_id`.
+Únicamente un reintento explícito puede reenviar esa misma operación. Un conflicto
+de revisión no la actualiza automáticamente; hay que consultar el directorio.
+La intención se conserva en memoria mientras el editor permanece abierto. Si se
+abandona o recarga la pantalla, hay que consultar directorio e historial antes de
+preparar otro cambio; no se guardan datos de soporte en el almacenamiento del navegador.
+El historial administrativo muestra las revisiones y los valores anteriores y
+nuevos del ticket, habilitación, sucursal y vigencia. No hay borrado de historial.
+
+El técnico entra por `/soporte`, con la misma autenticación canónica y MFA.
+**Diagnóstico de acceso técnico** solo comprueba conexión, autorización, alcance,
+ticket y fin de su propia concesión; no es un visor de logs, métricas generales,
+configuración del servidor ni información comercial. El selector muestra una
+concesión a la vez. El cliente descarta respuestas obsoletas, vuelve a consultar
+al recuperar foco y retira el resultado ante un rechazo o el vencimiento conocido.
+Un `401` vuelve a comprobar la sesión mediante una lectura; no reenvía credenciales
+ni escrituras. La denegación real sigue ocurriendo en el servidor en cada petición.
+
+Las seis operaciones nuevas tienen un adaptador TypeScript y validadores propios.
+Las escrituras reutilizan el transporte administrativo con límite de tiempo,
+CSRF y tratamiento de incertidumbre. El paquete adicional, que solo puede ser
+nulo en soporte, se omite del cuerpo: no existe un paquete de negocio para soporte.
+Los perfiles y validadores de los contratos anteriores no se amplían.
+
+## Comandos y límites de aceptación
 
 ```text
 node scripts/verify-identity.mjs unit
 node scripts/verify-identity.mjs quality
 node scripts/verify-identity.mjs integration
 npm --prefix tools/api-contracts run verify
+node scripts/verify-session-auth.mjs integration support
+node scripts/verify-session-auth.mjs integration support-ui
+node scripts/verify-session-auth.mjs integration contracts
 node tools/api-contracts/check-compatibility.mjs <SHA del commit base>
 ```
 
 La suite de integración usa PostgreSQL desechable y el kernel HTTP real de
 Laravel. Sus peticiones simulan una autenticación completada: no prueban por sí
 solas contraseña, cookies, entrega de invitación ni MFA en un navegador.
-La cobertura de sesión/HTTP por socket, los consumidores de las rutas nuevas,
-la pantalla de diagnóstico y la revisión/CI del candidato final siguen pendientes.
+Los diagnósticos `support` y `support-ui` usan cookies, CSRF y servidor reales,
+PostgreSQL desechable y correo SMTP exclusivamente en loopback. Ejercitan
+invitación con entrega única, elección de contraseña, MFA, límites de permiso,
+revocación y vencimiento; el segundo usa el build producido por `verify` y
+comprueba revisión, incertidumbre/reintento, historial, teclado, AA automatizada,
+consola/red y anchos 320/768/1024/1440. Sus capturas ocultan los detalles de las
+cuentas. Las preferencias de color del navegador no equivalen a aceptar los
+temas de la PR de apariencia aún sin integrar. AA automatizada no sustituye la
+validación manual completa con tecnologías de asistencia.
+
+El modo `contracts` incluye el recorrido de soporte dentro de la suite HTTP
+completa y comprueba solicitudes aceptadas y respuestas contra OpenAPI.
+Los modos parciales no sustituyen esa regresión. La revisión independiente,
+los checks protegidos del commit final y la aceptación conjunta sobre código
+integrado siguen pendientes. Los minutos incluidos de GitHub Actions están
+agotados; no se habilita gasto ni se omiten protecciones para integrar.
 La migración descendente elimina la columna del ticket; un rollback de una
 instalación usada requiere el procedimiento de backup/restore aprobado, sin
 confundir la regresión de esquema en fixtures con recuperación de datos reales.

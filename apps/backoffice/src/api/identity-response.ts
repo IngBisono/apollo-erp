@@ -81,7 +81,7 @@ export const isPositiveInteger = (value: unknown): value is number =>
 export const isScopeId = (value: unknown): value is string =>
   typeof value === "string" && !/[\r\n]/.test(value) && /^[a-z0-9][a-z0-9-]{2,63}$/.test(value);
 
-function isScope(value: unknown): value is Scope {
+export function isScope(value: unknown): value is Scope {
   return (
     exactObject(value, ["operator_id", "branch_id", "assigned_user_id"]) &&
     isScopeId(value.operator_id) &&

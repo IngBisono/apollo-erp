@@ -3,7 +3,6 @@ import {
   isMembershipChangeInput,
   isUserInvitationInput,
   type MembershipChangeInput,
-  type MembershipSnapshot,
   type UserInvitationInput,
 } from "./administration-write-response";
 import type { Membership } from "./identity-response";
@@ -28,57 +27,59 @@ export class AdministrationWriteError extends Error {
 
 type Result = { response: Response; data?: unknown; error?: unknown };
 
+export function administrationWriteHeaders(actor: Membership, csrf: string) {
+  if (typeof csrf !== "string" || !csrf || csrf.length > 512 || /[\r\n\0]/.test(csrf))
+    throw new AdministrationWriteError("input", false);
+  return { header: { "X-Apollo-Membership": actor.id, "X-CSRF-TOKEN": csrf } };
+}
+
+export async function writeAdministrationProjection<T>(
+  operation: (signal: AbortSignal) => Promise<Result>,
+  validate: (value: unknown) => T | null,
+  signal?: AbortSignal,
+): Promise<T> {
+  let dispatched = false;
+  try {
+    signal?.throwIfAborted();
+    const bounded = signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+      : AbortSignal.timeout(15000);
+    dispatched = true;
+    const { response, data, error } = await operation(bounded);
+    if (!/^application\/json\s*(?:;|$)/i.test(response.headers.get("Content-Type") ?? ""))
+      throw new AdministrationWriteError("protocol", true, response.status);
+    if (!response.ok) {
+      if (response.status < 400 || !isApiError(error))
+        throw new AdministrationWriteError("protocol", true, response.status);
+      throw new AdministrationWriteError(
+        "api",
+        response.status >= 500,
+        response.status,
+        error.error.code,
+      );
+    }
+    const snapshot = response.status === 200 ? validate(data) : null;
+    if (!snapshot) throw new AdministrationWriteError("protocol", true, response.status);
+    return snapshot;
+  } catch (error) {
+    if (error instanceof AdministrationWriteError) throw error;
+    throw new AdministrationWriteError("unavailable", dispatched);
+  }
+}
+
 export function createAdministrationWritesApi(
   origin = window.location.origin,
   transport: typeof fetch = fetch,
 ) {
   const client = createPlatformClient(origin, transport);
-  function params(actor: Membership, csrf: string) {
-    if (typeof csrf !== "string" || !csrf || csrf.length > 512 || /[\r\n\0]/.test(csrf))
-      throw new AdministrationWriteError("input", false);
-    return { header: { "X-Apollo-Membership": actor.id, "X-CSRF-TOKEN": csrf } };
-  }
-  async function write(
-    operation: (signal: AbortSignal) => Promise<Result>,
-    validate: (value: unknown) => MembershipSnapshot | null,
-    signal?: AbortSignal,
-  ) {
-    let dispatched = false;
-    try {
-      signal?.throwIfAborted();
-      const bounded = signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-        : AbortSignal.timeout(15000);
-      dispatched = true;
-      const { response, data, error } = await operation(bounded);
-      if (!/^application\/json\s*(?:;|$)/i.test(response.headers.get("Content-Type") ?? ""))
-        throw new AdministrationWriteError("protocol", true, response.status);
-      if (!response.ok) {
-        if (response.status < 400 || !isApiError(error))
-          throw new AdministrationWriteError("protocol", true, response.status);
-        throw new AdministrationWriteError(
-          "api",
-          response.status >= 500,
-          response.status,
-          error.error.code,
-        );
-      }
-      const snapshot = response.status === 200 ? validate(data) : null;
-      if (!snapshot) throw new AdministrationWriteError("protocol", true, response.status);
-      return snapshot;
-    } catch (error) {
-      if (error instanceof AdministrationWriteError) throw error;
-      throw new AdministrationWriteError("unavailable", dispatched);
-    }
-  }
   return {
     create(actor: Membership, csrf: string, input: MembershipChangeInput, signal?: AbortSignal) {
       if (!isMembershipChangeInput(input, actor))
         throw new AdministrationWriteError("input", false);
       const body = { ...input };
       const context = structuredClone(actor);
-      const request = params(actor, csrf);
-      return write(
+      const request = administrationWriteHeaders(actor, csrf);
+      return writeAdministrationProjection(
         (bounded) =>
           client.POST("/api/apollo/v1/identity/memberships", {
             params: request,
@@ -100,8 +101,8 @@ export function createAdministrationWritesApi(
         throw new AdministrationWriteError("input", false);
       const body = { ...input };
       const context = structuredClone(actor);
-      const request = params(actor, csrf);
-      return write(
+      const request = administrationWriteHeaders(actor, csrf);
+      return writeAdministrationProjection(
         (bounded) =>
           client.PATCH("/api/apollo/v1/identity/memberships/{membership}", {
             params: { ...request, path: { membership: id } },
@@ -116,8 +117,8 @@ export function createAdministrationWritesApi(
       if (!isUserInvitationInput(input, actor)) throw new AdministrationWriteError("input", false);
       const body = { ...input };
       const context = structuredClone(actor);
-      const request = params(actor, csrf);
-      return write(
+      const request = administrationWriteHeaders(actor, csrf);
+      return writeAdministrationProjection(
         (bounded) =>
           client.POST("/api/apollo/v1/identity/users/invite", {
             params: request,

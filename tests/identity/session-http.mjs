@@ -5,8 +5,9 @@ import { checkMembershipAdministration } from './administration-http.mjs';
 import { checkRecoveryFencing } from './mfa-recovery-fencing-http.mjs';
 import { checkMfaAdministration } from './mfa-administration-http.mjs';
 import { checkMfaRecoveryEnrollment } from './mfa-recovery-enrollment-http.mjs';
+import { checkTemporarySupport } from './temporary-support-http.mjs';
 
-export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false, fencingOnly = false, mfaAdministrationOnly = false, mfaRecoveryOnly = false) {
+export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false, fencingOnly = false, mfaAdministrationOnly = false, mfaRecoveryOnly = false, supportOnly = false) {
   function client(initialCookies = []) {
     const cookies = new Map(initialCookies);
     let csrf;
@@ -38,7 +39,7 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        if (method !== 'GET' || !/^\/identity\/memberships(?:\?|$)/.test(path)) assert.ok(!text.includes('Synthetic session user'));
+        if (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path)) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');
           cookies.set(pair.slice(0, position), pair.slice(position + 1));
@@ -54,6 +55,10 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         return this.request('/session/login', 'POST', { email: user.email, password, ...extra }, status);
       },
     };
+  }
+  if (supportOnly) {
+    await checkTemporarySupport(client, users, password, fixture, mail, base);
+    return;
   }
   if (mfaRecoveryOnly) {
     await checkMfaRecoveryEnrollment(client, users, password, fixture, restart, mail);
@@ -189,6 +194,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   await checkMfaAdministration(client, users, password, fixture, restart, mail);
   fixture('clear-limits');
   await checkMfaRecoveryEnrollment(client, users, password, fixture, restart, mail);
+  fixture('clear-limits');
+  await checkTemporarySupport(client, users, password, fixture, mail, base);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

@@ -39,18 +39,21 @@ if ($action === 'seed') {
         'mfa-admin-enrollment-cancel', 'mfa-admin-enrollment-rollback', 'mfa-admin-enrollment-password',
         'mfa-admin-enrollment-disabled', 'mfa-admin-enrollment-renew',
         'mfa-admin-enrollment-token-other',
-        'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance'] as $profile) {
+        'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance',
+        'support-enrolled', 'support-unenrolled', 'support-foreign', 'support-hybrid', 'support-admin'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
             'password'                  => Hash::make((string) getenv('APOLLO_AUTH_TEST_PASSWORD')), 'is_active' => $profile !== 'disabled',
-            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors', 'mfa-negative-finance'], true) || str_starts_with($profile, 'mfa-admin-') ? $mfa->generateSecret() : null,
+            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors', 'mfa-negative-finance', 'support-enrolled', 'support-foreign', 'support-admin'], true) || str_starts_with($profile, 'mfa-admin-') ? $mfa->generateSecret() : null,
         ]));
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
-                'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
+                'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign', 'support-foreign'], true) ? 'operator-b' : 'operator-a',
                 'profile' => match ($profile) {
+                    'support-enrolled', 'support-unenrolled', 'support-foreign'               => 'technical-support',
+                    'support-hybrid'                                                          => 'reservations', 'support-admin' => 'administrator',
                     'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver' => 'administrator',
                     'mfa-admin-enrollment-target'                                             => 'reservations',
                     'mfa-admin-target', 'mfa-admin-shared'                                    => 'reservations', 'mfa-admin-rollback' => 'sales',
@@ -60,6 +63,8 @@ if ($action === 'seed') {
                 },
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', time() - 60),
                 'branch_id'       => $profile === 'mfa-admin-branch' ? 'branch-a' : null,
+                'ends_at'         => in_array($profile, ['support-enrolled', 'support-unenrolled', 'support-foreign'], true) ? gmdate('c', time() + 3600) : null,
+                'support_ticket'  => in_array($profile, ['support-enrolled', 'support-unenrolled', 'support-foreign'], true) ? 'SYNTHETIC-42' : null,
             ]);
         }
         $recovery = $mfa->generateRecoveryCodes()[0];
@@ -169,6 +174,14 @@ if ($action === 'password-transport') {
     exit;
 }
 $user = User::query()->whereKey($argv[2] ?? null)->where('name', 'Synthetic session user')->firstOrFail();
+if (in_array($action, ['support-expire', 'support-restore'], true)) {
+    $query = DB::table('apollo_identity_memberships')->where('user_id', $user->getKey())
+        ->where('operator_id', 'operator-a')->where('profile', 'technical-support')->where('active', true);
+    check($query->count() === 1, 'Exactly one owned support grant required');
+    $query->update(['ends_at' => gmdate('c', time() + ($action === 'support-expire' ? -1 : 3600))]);
+    echo 'Fixture action verified';
+    exit;
+}
 if (str_starts_with($action, 'mfa-recovery-')) {
     require __DIR__.'/mfa-recovery-enrollment-fixture.php';
     exit;

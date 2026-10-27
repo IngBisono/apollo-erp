@@ -1,0 +1,203 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { AdministrationWriteError } from "../../api/administration-write-api";
+import type { Membership } from "../../api/identity-response";
+import type { SupportApi } from "../../api/support-api";
+import type { SupportSnapshot } from "../../api/support-response";
+import { AdministrativeInstant } from "./AdministrativeRecords";
+import { SupportChangeForm } from "./SupportChangeForm";
+import { prepareSupportIntent, type SupportIntent, type SupportTarget } from "./support-intent";
+
+export function SupportEditor({
+  api,
+  actor,
+  csrf,
+  target,
+  onClose,
+  onSaved,
+  onFailure,
+}: {
+  api: SupportApi;
+  actor: Membership;
+  csrf: string;
+  target: SupportTarget;
+  onClose: () => void;
+  onSaved: () => void;
+  onFailure: (error: unknown) => void;
+}) {
+  const [intent, setIntent] = useState<SupportIntent | null>(null);
+  const [phase, setPhase] = useState<
+    "editing" | "prepared" | "sending" | "uncertain" | "rejected" | "saved"
+  >("editing");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SupportSnapshot | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const alive = useRef(false);
+  const busy = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  const id = useId();
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      request.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    if (notice || phase === "sending") status.current?.focus();
+    else heading.current?.focus();
+  }, [notice, phase]);
+  function prepare(data: FormData) {
+    try {
+      setIntent(prepareSupportIntent(data, actor, crypto.randomUUID(), target));
+      setNotice(null);
+      setPhase("prepared");
+    } catch {
+      setNotice("Revisa la cuenta, ticket, fechas, sucursal y motivo. No se envió ningún cambio.");
+    }
+  }
+  async function confirm() {
+    if (!intent || busy.current) return;
+    busy.current = true;
+    setPhase("sending");
+    setNotice(null);
+    const control = new AbortController();
+    request.current = control;
+    try {
+      const result =
+        intent.kind === "invite"
+          ? await api.invite(actor, csrf, intent.input, control.signal)
+          : intent.kind === "create"
+            ? await api.create(actor, csrf, intent.input, control.signal)
+            : await api.revise(actor, csrf, intent.target, intent.input, control.signal);
+      if (!alive.current) return;
+      setSaved(result);
+      setPhase("saved");
+      setNotice("Cambio de soporte confirmado por el servidor.");
+      onSaved();
+    } catch (error) {
+      if (!alive.current) return;
+      const known = error instanceof AdministrationWriteError;
+      if (known && [401, 419].includes(error.status ?? 0)) {
+        onFailure(error);
+        return;
+      }
+      if (known && error.status === 403) {
+        // Target refusal is distinct from losing administrator authority.
+        try {
+          await api.directory(actor, 1, control.signal);
+        } catch (denial) {
+          if (alive.current) onFailure(denial);
+          return;
+        }
+        if (!alive.current) return;
+      }
+      const uncertain = !known || error.uncertain;
+      setPhase(uncertain ? "uncertain" : "rejected");
+      setNotice(
+        uncertain
+          ? "Resultado no verificado. El cambio podría haberse aplicado. Conserva esta operación y reintenta solo esta misma intención."
+          : "Cambio rechazado. Actualiza el directorio antes de preparar otra intención. La revisión no se ajustará automáticamente.",
+      );
+    } finally {
+      busy.current = false;
+    }
+  }
+  return (
+    <section aria-labelledby={id} className="administrative-editor">
+      <h4 id={id} ref={heading} tabIndex={-1}>
+        Cambio de soporte temporal
+      </h4>
+      {notice && (
+        <p
+          className={phase === "saved" ? "help" : "error"}
+          role={phase === "saved" ? "status" : "alert"}
+          ref={status}
+          tabIndex={-1}
+        >
+          {notice}
+        </p>
+      )}
+      {phase === "editing" && (
+        <SupportChangeForm actor={actor} target={target} onPrepare={prepare} onClose={onClose} />
+      )}
+      {intent && phase !== "editing" && phase !== "saved" && (
+        <>
+          <dl className="administrative-details">
+            <dt>Operación</dt>
+            <dd>{intent.input.operation_id}</dd>
+            <dt>Acción</dt>
+            <dd>
+              {intent.kind === "invite"
+                ? "Invitar cuenta técnica"
+                : intent.kind === "create"
+                  ? "Conceder soporte"
+                  : "Revisar soporte"}
+            </dd>
+            <dt>Cuenta</dt>
+            <dd>
+              {"email" in intent.input
+                ? `${intent.input.name} · ${intent.input.email}`
+                : intent.input.user_id}
+            </dd>
+            <dt>Operador</dt>
+            <dd>{actor.scope.operator_id}</dd>
+            <dt>Sucursal</dt>
+            <dd>{intent.input.branch_id ?? "Todo el operador"}</dd>
+            <dt>Ticket</dt>
+            <dd>{intent.input.support_ticket}</dd>
+            <dt>Fin del acceso</dt>
+            <dd>
+              <AdministrativeInstant value={intent.input.ends_at} />
+            </dd>
+            {"active" in intent.input && (
+              <>
+                <dt>Habilitada</dt>
+                <dd>{intent.input.active ? "Sí" : "No"}</dd>
+                <dt>Inicio</dt>
+                <dd>
+                  <AdministrativeInstant value={intent.input.starts_at} />
+                </dd>
+                <dt>Revisión esperada</dt>
+                <dd>{intent.input.expected_revision}</dd>
+              </>
+            )}
+            <dt>Motivo y constancia</dt>
+            <dd>{intent.input.reason}</dd>
+          </dl>
+          {phase === "sending" ? (
+            <p role="status" ref={status} tabIndex={-1}>
+              Enviando esta operación de soporte…
+            </p>
+          ) : (
+            <div className="actions">
+              {phase !== "rejected" && (
+                <button type="button" className="primary" onClick={() => void confirm()}>
+                  {phase === "uncertain"
+                    ? "Reintentar la misma operación de soporte"
+                    : "Confirmar cambio de soporte"}
+                </button>
+              )}
+              {phase !== "uncertain" && (
+                <button type="button" onClick={onClose}>
+                  Cerrar revisión de soporte
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {saved && (
+        <>
+          <p>
+            Ticket {saved.support_ticket} · Revisión {saved.revision} ·{" "}
+            {saved.active ? "Habilitada" : "Revocada"}
+          </p>
+          <button type="button" onClick={onClose}>
+            Cerrar soporte confirmado
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

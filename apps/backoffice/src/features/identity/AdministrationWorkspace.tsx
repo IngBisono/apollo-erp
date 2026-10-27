@@ -3,9 +3,11 @@ import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import type { Membership } from "../../api/identity-response";
+import type { SupportApi } from "../../api/support-api";
 import { AdministrationEditor } from "./AdministrationEditor";
 import { AdministrationQueries } from "./AdministrationQueries";
 import type { EditorTarget } from "./administration-intent";
+import { SupportAdministration } from "./SupportAdministration";
 
 export function AdministrationWorkspace({
   queries,
@@ -13,12 +15,14 @@ export function AdministrationWorkspace({
   actor,
   csrf,
   onFailure,
+  supportApi,
 }: {
   queries: AdministrationQueriesApi;
   writes: AdministrationWritesApi;
   actor: Membership;
   csrf: string;
   onFailure: (error: unknown) => void;
+  supportApi?: SupportApi;
 }) {
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -72,6 +76,9 @@ export function AdministrationWorkspace({
         onEdit={managing && !editor ? (snapshot) => edit({ kind: "revise", snapshot }) : undefined}
         onAdd={managing && !editor ? (snapshot) => edit({ kind: "create", snapshot }) : undefined}
       />
+      {supportApi && (
+        <SupportAdministration api={supportApi} actor={actor} csrf={csrf} onFailure={onFailure} />
+      )}
     </div>
   );
 }

@@ -12,14 +12,16 @@ import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+const supportOnly = process.argv[3] === 'support';
 const mfaRecoveryOnly = process.argv[3] === 'mfa-recovery';
 const mfaAdministrationOnly = process.argv[3] === 'mfa-administration';
 const fencingOnly = process.argv[3] === 'fencing';
 const passwordOnly = process.argv[3] === 'password';
 const administrationOnly = process.argv[3] === 'administration';
 const contractMode = process.argv[3] === 'contracts';
-const browserMode = process.argv[3] === 'ui';
+const supportBrowserOnly = process.argv[3] === 'support-ui';
+const browserMode = process.argv[3] === 'ui' || supportBrowserOnly;
 let responseContract;
 if (contractMode) {
   const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
@@ -170,7 +172,7 @@ try {
     if (browserMode) {
       const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
       await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture,
-        mail: { drain: drainMail, messages: smtp.messages } });
+        mail: { drain: drainMail, messages: smtp.messages }, supportOnly: supportBrowserOnly });
     } else await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
       if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
         expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
@@ -180,7 +182,7 @@ try {
         expectedRecoveryUnavailable = false;
       }
       Object.assign(env, overrides); await stop(); await start(base);
-    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly, fencingOnly, mfaAdministrationOnly, mfaRecoveryOnly);
+    }, { drain: drainMail, messages: smtp.messages }, passwordOnly, administrationOnly, fencingOnly, mfaAdministrationOnly, mfaRecoveryOnly, supportOnly);
     if (responseContract) contractCoverage = responseContract.assertCoverage();
   } finally { globalThis.fetch = originalFetch; }
   if (contractCoverage) console.log(`Validated platform operations=${contractCoverage.operations}, responses=${contractCoverage.observations}`);
