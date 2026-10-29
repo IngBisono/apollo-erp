@@ -12,7 +12,7 @@ try {
         throw new RuntimeException;
     }
     $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
-    if ($descriptor['operator_id'] !== 'operator-lifecycle' || $descriptor['environment'] !== 'preview' || $descriptor['database_name'] !== 'apollo_lifecycle') {
+    if ($descriptor['operator_id'] !== 'operator-i21' || $descriptor['environment'] !== 'preview' || $descriptor['database_name'] !== 'apollo_i21') {
         throw new RuntimeException;
     }
     $app = require dirname(__DIR__, 3).'/apps/apollo/bootstrap.php';

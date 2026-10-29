@@ -10,16 +10,16 @@ import { backupOperator, restoreOperator } from './platform/backup/operator.mjs'
 import { runDeploymentMigrations } from './platform/lifecycle/migrations.mjs';
 import { verifyRelease } from './platform/lifecycle/release.mjs';
 import { prepareDeployment, runDeploymentCommand } from './platform/runtime-launcher.mjs';
-import { lifecycleFixture } from '../tests/platform/lifecycle/fixture.mjs';
+import { i21Fixture } from '../tests/platform/backup/postgres-fixture.mjs';
 import { runIdentityFixture } from '../tests/platform/lifecycle/identity.mjs';
 
 // Real disposable clusters only. Never accept database coordinates from a caller.
 verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root })); assertCheckout(); assertCoreComposition();
-const parent = realpathSync(tmpdir()); const owned = mkdtempSync(join(parent, 'apollo-backup-recovery-'));
+const parent = realpathSync(tmpdir()); const owned = mkdtempSync(join(parent, 'apollo-i21-backup-recovery-'));
 const key = randomBytes(32); let source; let target; let stage = 'provision'; let failure;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const empty = f => f.sql("SELECT count(*) FROM pg_namespace WHERE nspname='apollo_platform'") === '0';
-const runtimeOffline = f => assert.equal(f.sql("SELECT rolcanlogin FROM pg_roles WHERE rolname='lifecycle_runtime'"), 'f');
+const runtimeOffline = f => assert.equal(f.sql("SELECT rolcanlogin FROM pg_roles WHERE rolname='i21_runtime'"), 'f');
 const snapshot = f => {
   const tables = f.sql("SELECT quote_ident(n.nspname)||'.'||quote_ident(c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','apollo_platform') AND c.relkind IN ('r','p') ORDER BY 1").split(/\r?\n/);
   return tables.map(table => [table, hash(f.sql(`SELECT coalesce(jsonb_agg(value ORDER BY value::text),'[]'::jsonb)::text FROM (SELECT to_jsonb(t) AS value FROM ${table} t) q`))]);
@@ -40,8 +40,8 @@ function pristine(f) {
 }
 try {
   for (const name of ['source', 'target']) mkdirSync(join(owned, name));
-  source = await lifecycleFixture(join(owned, 'source'), 'http://127.0.0.1:4191');
-  target = await lifecycleFixture(join(owned, 'target'), 'http://127.0.0.1:4192');
+  source = await i21Fixture(join(owned, 'source'));
+  target = await i21Fixture(join(owned, 'target'));
   stage = 'migrate-canonical';
   runDeploymentMigrations(source.descriptorFile, source.controlFile);
   await runIdentityFixture(source.descriptorFile, 'canonical-user.php'); canonical(source, 'seed');
@@ -51,8 +51,8 @@ try {
   const descriptor = { ...target.descriptor, installation_id: source.descriptor.installation_id };
   writeFileSync(target.descriptorFile, JSON.stringify(descriptor));
   // Drop only the binding created by our disposable fixture, never an external DB.
-  target.sql('DROP SCHEMA apollo_platform CASCADE; ALTER ROLE lifecycle_runtime NOLOGIN;');
-  source.sql('ALTER ROLE lifecycle_runtime NOLOGIN;'); runtimeOffline(source); pristine(target);
+  target.sql('DROP SCHEMA apollo_platform CASCADE; ALTER ROLE i21_runtime NOLOGIN;');
+  source.sql('ALTER ROLE i21_runtime NOLOGIN;'); runtimeOffline(source); pristine(target);
   const sourceControl = control(source); let targetControl = control(target);
   const privateFile = join(source.runtime, 'storage/app/private/passenger.txt');
   const publicFile = join(source.runtime, 'storage/app/public/brand.txt');
@@ -61,9 +61,9 @@ try {
   const archive = join(owned, 'snapshot'); const backupWork = join(owned, 'backup-work');
   const restoreWork = join(owned, 'restore-work');
   stage = 'offline-source-policy';
-  source.sql('ALTER ROLE lifecycle_runtime LOGIN;');
+  source.sql('ALTER ROLE i21_runtime LOGIN;');
   await assert.rejects(backupOperator({ control: sourceControl, key, directory: archive, workDirectory: backupWork }), { code: 'backup_unavailable' });
-  assert.equal(existsSync(archive), false); source.sql('ALTER ROLE lifecycle_runtime NOLOGIN;');
+  assert.equal(existsSync(archive), false); source.sql('ALTER ROLE i21_runtime NOLOGIN;');
   stage = 'real-dump-encryption';
   const backed = await backupOperator({ control: sourceControl, key, directory: archive, workDirectory: backupWork });
   assert.equal(backed.file_count, 3); assert.equal(existsSync(backupWork), false);
@@ -98,10 +98,10 @@ try {
   // Exact synthetic marker removal through the test's owned hierarchy.
   const { unlinkSync } = await import('node:fs'); unlinkSync(existing); pristine(target);
   stage = 'atomic-restore-postcondition';
-  source.sql('GRANT UPDATE ON apollo_platform.installation_binding TO lifecycle_runtime;');
+  source.sql('GRANT UPDATE ON apollo_platform.installation_binding TO i21_runtime;');
   const unsafeArchive = join(owned, 'unsafe-snapshot');
   await backupOperator({ control: sourceControl, key, directory: unsafeArchive, workDirectory: backupWork });
-  source.sql('REVOKE UPDATE ON apollo_platform.installation_binding FROM lifecycle_runtime;');
+  source.sql('REVOKE UPDATE ON apollo_platform.installation_binding FROM i21_runtime;');
   await assert.rejects(restoreOperator({ ...options(), directory: unsafeArchive }), { code: 'backup_unavailable' }); pristine(target);
   assert.equal(existsSync(restoreWork), false);
   stage = 'real-recovery';
@@ -114,11 +114,11 @@ try {
   stage = 'recovered-canonical-key-and-privileges';
   // Synthetic verification only: no HTTP listener/worker is ever started. Return
   // the role offline even if validation fails. Production activation is separate.
-  target.sql('ALTER ROLE lifecycle_runtime LOGIN;');
+  target.sql('ALTER ROLE i21_runtime LOGIN;');
   try { runDeploymentCommand(target.descriptorFile, 'apollo:about'); canonical(target, 'verify'); }
-  finally { target.sql('ALTER ROLE lifecycle_runtime NOLOGIN;'); }
+  finally { target.sql('ALTER ROLE i21_runtime NOLOGIN;'); }
   runtimeOffline(target);
-  assert.equal(target.sql("SELECT has_table_privilege('lifecycle_runtime','apollo_platform.installation_binding','SELECT') AND NOT has_table_privilege('lifecycle_runtime','apollo_platform.installation_binding','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_database_privilege('lifecycle_runtime','postgres','CONNECT')"), 't');
+  assert.equal(target.sql("SELECT has_table_privilege('i21_runtime','apollo_platform.installation_binding','SELECT') AND NOT has_table_privilege('i21_runtime','apollo_platform.installation_binding','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_database_privilege('i21_runtime','postgres','CONNECT')"), 't');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
   console.log('Apollo operator backup recovery verified');
 } catch { failure = new Error(`Apollo operator backup recovery failed at ${stage}.`); }
@@ -126,7 +126,7 @@ finally {
   key.fill(0);
   for (const f of [target, source]) { try { f?.close(); } catch { failure = new Error('Apollo backup fixture container cleanup failed.'); } }
   try {
-    assert.equal(dirname(owned), parent); assert.match(basename(owned), /^apollo-backup-recovery-[A-Za-z0-9]+$/); assert.equal(realpathSync(owned), owned);
+    assert.equal(dirname(owned), parent); assert.match(basename(owned), /^apollo-i21-backup-recovery-[A-Za-z0-9]+$/); assert.equal(realpathSync(owned), owned);
     rmSync(owned, { recursive: true, force: false });
   } catch { failure = new Error('Apollo backup fixture file cleanup failed.'); }
 }

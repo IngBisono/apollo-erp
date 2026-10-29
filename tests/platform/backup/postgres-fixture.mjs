@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { waitForPostgres } from '../../../scripts/core/postgres.mjs';
+import { pin, root, run } from '../../../scripts/core/runtime.mjs';
+
+export async function i21Fixture(owned) {
+  const container = `apollo-i21-${randomUUID()}`;
+  const adminPassword = randomBytes(32).toString('hex');
+  let started = false;
+  const sql = (input, database = 'apollo_i21') => {
+    try {
+      return run('docker', ['exec', '--interactive', '-e', 'PGPASSWORD', container, 'psql', '--no-psqlrc',
+        '--host=127.0.0.1', '--username=postgres', `--dbname=${database}`, '--set=ON_ERROR_STOP=1',
+        '--tuples-only', '--no-align'], { input, env: { ...process.env, PGPASSWORD: adminPassword }, timeout: 15000 });
+    } catch { throw new Error('Synthetic i21 control failed.'); }
+  };
+  const close = () => {
+    if (started) {
+      const labels = JSON.parse(run('docker', ['inspect', '--format={{json .Config.Labels}}', container]));
+      assert.equal(labels.app, 'apollo-i21-test');
+      const mounts = JSON.parse(run('docker', ['inspect', '--format={{json .Mounts}}', container]));
+      const volumes = mounts.filter(mount => mount.Type === 'volume').map(mount => mount.Name);
+      run('docker', ['stop', container]);
+      // Prove daemon access and absence; stop stdout is not cleanup evidence.
+      run('docker', ['info', '--format={{.ServerVersion}}']);
+      assert.equal(run('docker', ['ps', '--all', '--quiet', '--filter', `name=^/${container}$`]), '');
+      for (const volume of volumes) assert.equal(run('docker', ['volume', 'ls', '--quiet', '--filter', `name=^${volume}$`]), '');
+      started = false;
+    }
+  };
+  try {
+    run('docker', ['run', '--detach', '--rm', '--name', container, '--label', 'app=apollo-i21-test',
+      '-e', 'POSTGRES_PASSWORD', '-p', '127.0.0.1::5432', 'postgres:16'], {
+      env: { ...process.env, POSTGRES_PASSWORD: adminPassword },
+    });
+    started = true; await waitForPostgres(run, container, 'postgres');
+    const endpoint = run('docker', ['port', container, '5432/tcp']);
+    assert.match(endpoint, /^127\.0\.0\.1:\d+$/);
+    const port = Number(endpoint.split(':')[1]);
+    const runtime = join(owned, 'runtime');
+    for (const part of ['environment', 'cache', 'storage/app/private', 'storage/app/public',
+      'storage/framework/cache/data', 'storage/framework/sessions', 'storage/framework/views', 'storage/logs']) {
+      mkdirSync(join(runtime, part), { recursive: true, mode: 0o700 });
+    }
+    const descriptor = { schema_version: 1, operator_id: 'operator-i21', installation_id: randomUUID(),
+      environment: 'preview', release_sha: run('git', ['rev-parse', 'HEAD'], { cwd: root }), core_revision: pin,
+      runtime_root: runtime, database_name: 'apollo_i21', trusted_origin: `http://127.0.0.1:${port}`,
+      cookie_name: 'apollo_i21', key_reference: 'keyref:operator-i21/app-v1' };
+    const runtimePassword = randomBytes(32).toString('hex');
+    sql(`CREATE DATABASE apollo_i21; CREATE ROLE i21_runtime LOGIN PASSWORD '${runtimePassword}'
+      NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+      REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;`, 'postgres');
+    const binding = readFileSync(join(root, 'modules/Apollo/Platform/database/installation-binding.sql'), 'utf8');
+    run('docker', ['exec', '--interactive', '-e', 'PGPASSWORD', container, 'psql', '--no-psqlrc',
+      '--host=127.0.0.1', '--username=postgres', '--dbname=apollo_i21', '--set=ON_ERROR_STOP=1',
+      '--set=database_name=apollo_i21', '--set=operator_id=operator-i21',
+      `--set=installation_id=${descriptor.installation_id}`, '--set=runtime_role=i21_runtime'], {
+      input: `BEGIN;\n${binding}\nCOMMIT;`, env: { ...process.env, PGPASSWORD: adminPassword }, timeout: 15000,
+    });
+    const key = `base64:${randomBytes(32).toString('base64')}`;
+    writeFileSync(join(runtime, 'environment/.env.apollo'), `APP_KEY=${key}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=i21_runtime\nDB_PASSWORD=${runtimePassword}\nDB_SSLMODE=disable\n`, { mode: 0o600 });
+    const descriptorFile = join(runtime, 'deployment.json');
+    writeFileSync(descriptorFile, JSON.stringify(descriptor), { mode: 0o600 });
+    const controlFile = join(owned, 'control.json');
+    writeFileSync(controlFile, JSON.stringify({ host: '127.0.0.1', port, username: 'postgres', password: adminPassword, sslmode: 'disable' }), { mode: 0o600 });
+    return { container, runtime, descriptor, descriptorFile, controlFile, sql, close, secrets: [key, runtimePassword, adminPassword] };
+  } catch (error) { close(); throw error; }
+}
