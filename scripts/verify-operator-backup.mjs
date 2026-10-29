@@ -16,7 +16,7 @@ import { runIdentityFixture } from '../tests/platform/lifecycle/identity.mjs';
 // Real disposable clusters only. Never accept database coordinates from a caller.
 verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root })); assertCheckout(); assertCoreComposition();
 const parent = realpathSync(tmpdir()); const owned = mkdtempSync(join(parent, 'apollo-i21-backup-recovery-'));
-const key = randomBytes(32); let source; let target; let stage = 'provision'; let failure;
+const key = randomBytes(32); let source; let target; let driftTarget; let stage = 'provision'; let failure;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const empty = f => f.sql("SELECT count(*) FROM pg_namespace WHERE nspname='apollo_platform'") === '0';
 const runtimeOffline = f => assert.equal(f.sql("SELECT rolcanlogin FROM pg_roles WHERE rolname='i21_runtime'"), 'f');
@@ -120,11 +120,32 @@ try {
   runtimeOffline(target);
   assert.equal(target.sql("SELECT has_table_privilege('i21_runtime','apollo_platform.installation_binding','SELECT') AND NOT has_table_privilege('i21_runtime','apollo_platform.installation_binding','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_database_privilege('i21_runtime','postgres','CONNECT')"), 't');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
+  stage = 'postcommit-key-drift';
+  mkdirSync(join(owned, 'drift-target'));
+  driftTarget = await i21Fixture(join(owned, 'drift-target'));
+  const driftEnvironmentFile = join(driftTarget.runtime, 'environment/.env.apollo');
+  const driftEnvironment = readFileSync(driftEnvironmentFile, 'utf8').replace(/^APP_KEY=.*$/m, `APP_KEY=${source.secrets[0]}`);
+  writeFileSync(driftEnvironmentFile, driftEnvironment);
+  writeFileSync(driftTarget.descriptorFile, JSON.stringify({ ...driftTarget.descriptor, installation_id: source.descriptor.installation_id }));
+  driftTarget.sql('DROP SCHEMA apollo_platform CASCADE; ALTER ROLE i21_runtime NOLOGIN;');
+  pristine(driftTarget);
+  const driftControl = control(driftTarget);
+  const changedKey = `base64:${randomBytes(32).toString('base64')}`;
+  const changingControl = { ...driftControl, async restore(path) {
+    await driftControl.restore(path);
+    writeFileSync(driftEnvironmentFile, driftEnvironment.replace(/^APP_KEY=.*$/m, `APP_KEY=${changedKey}`));
+  } };
+  await assert.rejects(restoreOperator({ control: changingControl, key, directory: archive, workDirectory: restoreWork }),
+    { code: 'backup_recovery_uncertain' });
+  runtimeOffline(driftTarget);
+  assert.deepEqual(snapshot(driftTarget), databaseBefore);
+  assert.deepEqual(readFileSync(join(driftTarget.runtime, 'storage/app/private/passenger.txt')), readFileSync(privateFile));
+  assert.equal(existsSync(restoreWork), false);
   console.log('Apollo operator backup recovery verified');
 } catch { failure = new Error(`Apollo operator backup recovery failed at ${stage}.`); }
 finally {
   key.fill(0);
-  for (const f of [target, source]) { try { f?.close(); } catch { failure = new Error('Apollo backup fixture container cleanup failed.'); } }
+  for (const f of [driftTarget, target, source]) { try { f?.close(); } catch { failure = new Error('Apollo backup fixture container cleanup failed.'); } }
   try {
     assert.equal(dirname(owned), parent); assert.match(basename(owned), /^apollo-i21-backup-recovery-[A-Za-z0-9]+$/); assert.equal(realpathSync(owned), owned);
     rmSync(owned, { recursive: true, force: false });
