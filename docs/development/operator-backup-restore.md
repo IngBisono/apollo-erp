@@ -24,7 +24,14 @@ transacción, con salida inmediata ante un error. Si falla una comprobación, lo
 cambios de esa transacción no se publican.
 
 Las funciones de control devuelven `restored-offline`; nunca habilitan LOGIN ni
-inician HTTP o workers. Restaurar una copia también recupera sesiones, tokens,
+inician HTTP o workers. Antes de emitir ese resultado, vuelven a inspeccionar
+la identidad con la política offline y comparan rol y huella de clave con los
+valores usados para autenticar el respaldo. Un cambio o fallo de inspección
+posterior al commit conserva el candidato y devuelve `backup_recovery_uncertain`.
+Esta comprobación no constituye una autorización de activación ni sustituye la
+revocación y conciliación de los módulos propietarios.
+
+Restaurar una copia también recupera sesiones, tokens,
 recuperaciones MFA y trabajos antiguos: antes de activar una recuperación real
 se requiere conciliación por los módulos propietarios y revocación de accesos
 obsoletos. Ese procedimiento de activación sigue pendiente. Una restauración

@@ -40,6 +40,26 @@ test('pre-existing storage is preserved and no SQL restore is attempted', async 
   assert.equal(existsSync(f.options.workDirectory), false);
 });
 
+test('postcommit identity drift or an unavailable offline inspection retains the candidate without a recovery receipt', async t => {
+  for (const field of ['app_key_fingerprint', 'runtime_role', 'unavailable']) {
+    const f = context(t); await f.seal(); const inspect = f.control.inspect;
+    let inspectedAfterCommit = false;
+    f.control.inspect = async kind => {
+      if (kind === 'source') {
+        inspectedAfterCommit = true;
+        assert.equal(f.restores(), 1);
+        if (field === 'unavailable') throw new Error('private control failure');
+        return { ...f.identity, [field]: 'changed' };
+      }
+      return inspect(kind);
+    };
+    await assert.rejects(restoreOperator(f.options), error => opaqueFailure(error) && error.code === 'backup_recovery_uncertain');
+    assert.equal(inspectedAfterCommit, true);
+    assert.deepEqual(readFileSync(join(f.storageRoot, 'app/private/passenger-document.txt')), f.contents[1]);
+    assert.equal(existsSync(f.options.workDirectory), false);
+  }
+});
+
 test('a proven database rollback removes candidate files and preserves the original empty storage roots', async t => {
   const f = context(t); await f.seal(); f.control.restore = async () => { throw new Error('rollback'); };
   await assert.rejects(restoreOperator(f.options), error => opaqueFailure(error) && error.code === 'backup_unavailable');

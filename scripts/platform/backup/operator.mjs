@@ -82,6 +82,9 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
     // its parent and assume rollback. An unknown result keeps the candidate offline.
     await control.restore(join(workDirectory, 'database.dump')); committed = true;
     await control.verify();
+    // Re-read the key fingerprint and runtime role under the offline policy.
+    // A postcommit mismatch cannot roll SQL back: retain the candidate and fail.
+    sameIdentity(identity, await control.inspect('source'));
     return Object.freeze({ snapshot_id: workspace.manifest.snapshot_id, file_count: workspace.manifest.files.length, status: 'restored-offline' });
   } catch (error) {
     if (restoreStarted && !committed) {
