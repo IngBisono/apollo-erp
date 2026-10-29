@@ -76,13 +76,14 @@ npm run test:e2e
 
 E2E inicia y detiene `vite preview` sobre el **build**, en el puerto fijo 4173.
 Si ya existe otro proceso allí, falla; no lo mata ni lo reutiliza. Detener primero
-el servidor propio de desarrollo. En CI Linux se usa `playwright install --with-deps chromium`.
+el servidor propio de desarrollo. En Ubuntu/Debian local se usa `playwright install --with-deps chromium`.
 Las capturas se generan en `test-results`; las trazas se conservan solo al fallar.
 Para regenerar el SBOM después de revisar un cambio del lock:
 `node ../../scripts/frontend-sbom.mjs`.
 
-El workflow `Frontend laboratory` verifica formato/lint, tipos, bundle, tests,
-dependencias, correspondencia SBOM y navegador. La UI pasa por el simulador HTTP,
+La validación local previa al push verifica formato/lint, tipos, bundle, tests,
+dependencias, correspondencia SBOM y navegador; véase [guía local](local-validation.md).
+GitHub Actions está desactivado. La UI pasa por el simulador HTTP,
 no por el backend productivo. APOLLO-014 añade una verificación separada con API PHP
 y PostgreSQL desechable; véase [laboratorio persistente](persistent-laboratory.md).
 El issue #5 permanece abierto hasta la integración revisada de ambas entregas.

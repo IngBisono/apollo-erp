@@ -14,7 +14,7 @@ La composición Laravel vive en infraestructura. No es aún la capa de dominio t
 
 ## Requisitos e instalación
 
-Usar Node de `.node-version`, PHP 8.3.35 y extensiones documentadas en [local-environment.md](local-environment.md), Composer 2.10.3, Git con rutas largas habilitadas en Windows y Docker con contenedores Linux. CI usa Ubuntu 24.04. Se necesita Internet para la primera descarga y auditorías de vulnerabilidades.
+Usar Node de `.node-version`, PHP 8.3.35 y extensiones documentadas en [local-environment.md](local-environment.md), Composer 2.10.3, Git con rutas largas habilitadas en Windows y Docker con contenedores Linux. Las verificaciones se ejecutan localmente según [ADR-0023](../decisions/0023-local-validation-without-hosted-ci.md); Ubuntu 24.04 es el entorno Linux de referencia. Se necesita Internet para la primera descarga y auditorías de vulnerabilidades.
 
 Desde la raíz del repositorio:
 
