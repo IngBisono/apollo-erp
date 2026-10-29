@@ -28,16 +28,14 @@ for (const script of [
 }
 run(process.execPath, ['scripts/verify-github-tracker.mjs', '--require-published']);
 
-const workflow = await readFile(resolve(repositoryRoot, '.github/workflows/baseline.yml'), 'utf8');
+const guide = await readFile(resolve(repositoryRoot, 'docs/development/local-validation.md'), 'utf8');
 for (const requiredText of [
-  'issues: read',
   'node scripts/test-github-tracker-remote.mjs',
   'node scripts/verify-github-tracker.mjs --verify-remote',
-  'GITHUB_TOKEN: ${{ github.token }}',
-  'GITHUB_API_URL: ${{ github.api_url }}',
+  'GITHUB_TOKEN',
 ]) {
-  if (!workflow.includes(requiredText)) {
-    throw new Error(`baseline.yml no contiene el control requerido: ${requiredText}`);
+  if (!guide.includes(requiredText)) {
+    throw new Error(`local-validation.md no contiene el control requerido: ${requiredText}`);
   }
 }
 

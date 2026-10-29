@@ -14,17 +14,14 @@ test('APT setup accepts only explicitly privileged Linux GitHub runner context',
   }
 });
 
-test('APT settings are bounded acquisition-only and both workflows retain actual browser verification', () => {
+test('APT settings remain bounded and local validation retains actual browser verification', () => {
   const lines = settings.trim().split('\n');
   assert.equal(lines.length, 3);
   assert.deepEqual(lines.map(line => line.match(/^(Acquire::(?:Retries|http::Timeout|https::Timeout)) "([0-9]+)";$/)?.slice(1)),
     [['Acquire::Retries', '1'], ['Acquire::http::Timeout', '15'], ['Acquire::https::Timeout', '15']]);
-  for (const workflow of ['frontend', 'core']) {
-    const text = readFileSync(new URL(`../../.github/workflows/${workflow}.yml`, import.meta.url), 'utf8');
-    assert.match(text, /configure-apt\.mjs/);
-    assert.match(text, /apt-config dump Acquire::Retries Acquire::http::Timeout Acquire::https::Timeout/);
-    assert.ok(text.indexOf('configure-apt.mjs') < text.indexOf('playwright install --with-deps chromium'));
-    assert.match(text, /test:e2e|verify-lab\.mjs integration/);
-    assert.doesNotMatch(text, /continue-on-error|allow-unauthenticated|Verify-Peer|trusted=yes/);
-  }
+  const text = readFileSync(new URL('../../docs/development/local-validation.md', import.meta.url), 'utf8');
+  assert.match(text, /playwright install --with-deps chromium/);
+  assert.match(text, /run test:e2e/);
+  assert.match(text, /verify-lab\.mjs integration/);
+  assert.doesNotMatch(text, /continue-on-error|allow-unauthenticated|Verify-Peer|trusted=yes/);
 });

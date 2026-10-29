@@ -6,4 +6,4 @@ Solo se reintentan errores transitorios de red/adquisición: hasta tres descarga
 
 No se reintentan contenedores, migraciones ni pruebas. No cambian autenticación de Docker, registros, TLS ni checks obligatorios. Si el registro sigue sin responder, el job falla y bloquea la integración; este mecanismo no garantiza disponibilidad de Docker Hub.
 
-Pruebas locales: `node --test tests/core/ci-postgres.test.mjs`. Simulan los resultados del ejecutable; la descarga y los flujos reales se verifican en GitHub Actions.
+Pruebas locales: `node --test tests/core/ci-postgres.test.mjs`. Simulan los resultados del ejecutable. Desde ADR-0023, GitHub Actions está desactivado y el helper queda conservado como herramienta histórica; adquisición e integración reales se verifican localmente siguiendo [la guía vigente](local-validation.md), sin simular variables de un runner GitHub.
