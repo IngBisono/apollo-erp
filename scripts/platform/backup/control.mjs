@@ -8,6 +8,7 @@ import { verifyRelease } from '../lifecycle/release.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { makeBackupIdentity } from './archive.mjs';
 import { backupFailure, pathsOverlap } from './files.mjs';
+import { assertBackupContext } from './context.mjs';
 
 export function createBackupControl({ descriptorFile, controlFile, container }) {
   try {
@@ -19,6 +20,7 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
       info.nlink !== 1 || info.size > 16384 || (process.platform !== 'win32' && (info.mode & 0o077) !== 0) ||
       (container !== undefined && (typeof container !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)))) backupFailure();
     const run = async (operation, { archive, output } = {}) => {
+      assertBackupContext(layout);
       let stderr = ''; let stdout = ''; let failed = false;
       const child = spawn(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
         join(root, 'modules/Apollo/Platform/src/Runtime/backup-control.php'), operation, controlFile, ...(archive ? [archive] : [])], {

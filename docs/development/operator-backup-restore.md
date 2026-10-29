@@ -31,6 +31,13 @@ posterior al commit conserva el candidato y devuelve `backup_recovery_uncertain`
 Esta comprobación no constituye una autorización de activación ni sustituye la
 revocación y conciliación de los módulos propietarios.
 
+Cada operación del control relee el descriptor mediante el validador de layout
+y exige los mismos valores que al crear el control. Un cambio de instalación,
+release, referencia de clave u otro campo rechaza continuar; cambiar únicamente
+el formato JSON no altera su identidad. La comprobación no es atómica frente a
+un proceso con permiso de reemplazar archivos: la jerarquía debe permanecer
+protegida por el control plane. No certifica ACL ni autentica una release nueva.
+
 Restaurar una copia también recupera sesiones, tokens,
 recuperaciones MFA y trabajos antiguos: antes de activar una recuperación real
 se requiere conciliación por los módulos propietarios y revocación de accesos

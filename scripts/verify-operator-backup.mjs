@@ -70,6 +70,13 @@ try {
   const options = () => ({ control: targetControl, key, directory: archive, workDirectory: restoreWork });
   stage = 'foreign-and-corrupt-rejection';
   await assert.rejects(restoreOperator({ ...options(), key: randomBytes(32) }), { code: 'backup_unavailable' }); pristine(target);
+  stage = 'stale-control-descriptor-rejection';
+  // Keep the already-created control: it must not keep trusting a cached
+  // descriptor after an on-disk identity change. No SQL or files may be restored.
+  writeFileSync(target.descriptorFile, JSON.stringify({ ...descriptor, key_reference: 'keyref:operator-a/changed' }));
+  await assert.rejects(restoreOperator(options()), { code: 'backup_unavailable' }); pristine(target);
+  writeFileSync(target.descriptorFile, JSON.stringify(descriptor));
+  stage = 'foreign-and-corrupt-rejection';
   for (const changed of [{ operator_id: 'operator-foreign' }, { installation_id: source.descriptor.installation_id.replace(/^./, source.descriptor.installation_id[0] === 'a' ? 'b' : 'a') }, { environment: 'staging' }]) {
     writeFileSync(target.descriptorFile, JSON.stringify({ ...descriptor, ...changed })); targetControl = control(target);
     await assert.rejects(restoreOperator(options()), { code: 'backup_unavailable' }); pristine(target);
