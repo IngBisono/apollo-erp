@@ -27,11 +27,11 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "7ba5868d43f90deeebd248cf09936173142fb15e740120bc36afbcbb0d08bb03"
+        "value": "f389fc678bebb83b1b258a200bc446e951ea80cb2669375abbd7365c023dc74a"
       },
       {
         "name": "apollo:input:tools/api-contracts/package-lock.json",
-        "value": "9d8ec7847e41b6651ffdbef01e89f5e71a656d8d85cb7442fa0cfe8587bdba57"
+        "value": "6ede1a81978a4e297848e4b9d016fe48ca1fe40d2f1877c03de0006070df3de2"
       },
       {
         "name": "apollo:input:config/licensing-policy.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "4cf6576277e0ed478c703e9d12201231dca77e419a76a6d5f8239e179a4137cf"
+        "value": "6390052def06c3898e9d4ce0023c8c227b5467a71fcf9b5a8e23bfa08dfb00fa"
       }
     ]
   },
@@ -19523,8 +19523,8 @@
     {
       "type": "library",
       "name": "fast-uri",
-      "version": "3.1.8",
-      "bom-ref": "npm:fast-uri@3.1.8",
+      "version": "3.1.9",
+      "bom-ref": "npm:fast-uri@3.1.9",
       "licenses": [
         {
           "expression": "BSD-3-Clause"
@@ -19533,7 +19533,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.8.tgz"
+          "url": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz"
         }
       ],
       "properties": [
@@ -19559,7 +19559,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-GZMtZUTNRpOVIECoXwLNZS5xUGE+mVNbTB8h/7Rwh2TFWcBQiPzTgyZi05BF9UMZKkLJv8XBRJTlU7zg8+ZfMg=="
+          "value": "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ=="
         }
       ]
     },
@@ -25546,8 +25546,8 @@
     {
       "type": "library",
       "name": "undici",
-      "version": "8.11.2",
-      "bom-ref": "npm:undici@8.11.2",
+      "version": "8.12.2",
+      "bom-ref": "npm:undici@8.12.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -25556,7 +25556,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/undici/-/undici-8.11.2.tgz"
+          "url": "https://registry.npmjs.org/undici/-/undici-8.12.2.tgz"
         }
       ],
       "properties": [
@@ -25582,7 +25582,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-u4UB2/IrKdU6lFxumHmmo1a3fCQO5tzQllRorfoRS63txhrB7xTpSn1PftwC4qEHkOaqP95fCWW4lJzwErwzhQ=="
+          "value": "sha512-XtuDWVdqTLr3NAxm2ly9/hU6kUsJOgGh1RASzMBbsw6aWCOaQzHdW+QQDfdERjfJ2V5vL5pRPa4RetO9UfivDg=="
         }
       ]
     },

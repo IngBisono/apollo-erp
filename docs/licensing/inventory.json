@@ -14883,17 +14883,17 @@
       "errors": []
     },
     {
-      "id": "npm:fast-uri@3.1.8",
+      "id": "npm:fast-uri@3.1.9",
       "name": "fast-uri",
-      "version": "3.1.8",
+      "version": "3.1.9",
       "declaredLicense": "BSD-3-Clause",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "tools/api-contracts/package-lock.json#node_modules/fast-uri"
       ],
-      "distribution": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.8.tgz",
-      "integrity": "sha512-GZMtZUTNRpOVIECoXwLNZS5xUGE+mVNbTB8h/7Rwh2TFWcBQiPzTgyZi05BF9UMZKkLJv8XBRJTlU7zg8+ZfMg==",
+      "distribution": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz",
+      "integrity": "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==",
       "dormant": false,
       "selectedLicenses": [
         "BSD-3-Clause"
@@ -14901,7 +14901,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.8.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/fast-uri/-/fast-uri-3.1.9.tgz#package/LICENSE",
           "file": "docs/licensing/texts/b010b0dfdfdb23d7396e03b82cd4621fc9bb8f95d6b0aea70b9c24e12074c786.txt",
           "sha256": "b010b0dfdfdb23d7396e03b82cd4621fc9bb8f95d6b0aea70b9c24e12074c786"
         }
@@ -19666,17 +19666,17 @@
       "errors": []
     },
     {
-      "id": "npm:undici@8.11.2",
+      "id": "npm:undici@8.12.2",
       "name": "undici",
-      "version": "8.11.2",
+      "version": "8.12.2",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/undici"
       ],
-      "distribution": "https://registry.npmjs.org/undici/-/undici-8.11.2.tgz",
-      "integrity": "sha512-u4UB2/IrKdU6lFxumHmmo1a3fCQO5tzQllRorfoRS63txhrB7xTpSn1PftwC4qEHkOaqP95fCWW4lJzwErwzhQ==",
+      "distribution": "https://registry.npmjs.org/undici/-/undici-8.12.2.tgz",
+      "integrity": "sha512-XtuDWVdqTLr3NAxm2ly9/hU6kUsJOgGh1RASzMBbsw6aWCOaQzHdW+QQDfdERjfJ2V5vL5pRPa4RetO9UfivDg==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -19684,14 +19684,19 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/undici/-/undici-8.11.2.tgz#package/lib/web/fetch/LICENSE",
+          "origin": "https://registry.npmjs.org/undici/-/undici-8.12.2.tgz#package/lib/web/fetch/LICENSE",
           "file": "docs/licensing/texts/a21d6c8d3fc631198b97e57584697f7f9c37805c71c6cf9a12e4442b40394b88.txt",
           "sha256": "a21d6c8d3fc631198b97e57584697f7f9c37805c71c6cf9a12e4442b40394b88"
         },
         {
-          "origin": "https://registry.npmjs.org/undici/-/undici-8.11.2.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/undici/-/undici-8.12.2.tgz#package/LICENSE",
           "file": "docs/licensing/texts/a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27.txt",
           "sha256": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27"
+        },
+        {
+          "origin": "https://registry.npmjs.org/undici/-/undici-8.12.2.tgz#package/lib/milo/LICENSE.md",
+          "file": "docs/licensing/texts/ca5cc852fbcbe4598fe1f8b04c103c8073a64fa9cbb14b358bfdd87232ae8bd9.txt",
+          "sha256": "ca5cc852fbcbe4598fe1f8b04c103c8073a64fa9cbb14b358bfdd87232ae8bd9"
         }
       ],
       "sourceNotices": [],
@@ -20364,11 +20369,11 @@
     },
     {
       "path": "apps/backoffice/package-lock.json",
-      "sha256": "7ba5868d43f90deeebd248cf09936173142fb15e740120bc36afbcbb0d08bb03"
+      "sha256": "f389fc678bebb83b1b258a200bc446e951ea80cb2669375abbd7365c023dc74a"
     },
     {
       "path": "tools/api-contracts/package-lock.json",
-      "sha256": "9d8ec7847e41b6651ffdbef01e89f5e71a656d8d85cb7442fa0cfe8587bdba57"
+      "sha256": "6ede1a81978a4e297848e4b9d016fe48ca1fe40d2f1877c03de0006070df3de2"
     },
     {
       "path": "config/licensing-policy.json",
@@ -20380,7 +20385,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "4cf6576277e0ed478c703e9d12201231dca77e419a76a6d5f8239e179a4137cf"
+      "sha256": "6390052def06c3898e9d4ce0023c8c227b5467a71fcf9b5a8e23bfa08dfb00fa"
     }
   ]
 }
