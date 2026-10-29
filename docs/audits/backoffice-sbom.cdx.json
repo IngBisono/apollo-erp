@@ -5427,12 +5427,12 @@
       ]
     },
     {
-      "bom-ref": "undici@8.11.2",
+      "bom-ref": "undici@8.12.2",
       "type": "library",
       "name": "undici",
-      "version": "8.11.2",
+      "version": "8.12.2",
       "scope": "optional",
-      "purl": "pkg:npm/undici@8.11.2",
+      "purl": "pkg:npm/undici@8.12.2",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5446,13 +5446,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/undici/-/undici-8.11.2.tgz"
+          "url": "https://registry.npmjs.org/undici/-/undici-8.12.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "bb8501dbf22b29d53a945c6e9879a6a356b77c240ee6dcd0965468adfa114badedc61ac1ef14e94a7d4f7edc02e2a10790e6aa3fde5f0965b8949cf012bc3385"
+          "content": "5edb8359576a4cbaf7340c66da5cbdfe153a914b093a01a1d51012ccc05bb30e9a58239a4331dd5be4100df7444637c9d95e6f2f9a513dae117ad3bd51f8af0e"
         }
       ],
       "licenses": [
@@ -6372,7 +6372,7 @@
         "parse5@8.0.1",
         "saxes@6.0.0",
         "tough-cookie@6.0.2",
-        "undici@8.11.2",
+        "undici@8.12.2",
         "w3c-xmlserializer@6.0.0",
         "webidl-conversions@8.0.1",
         "whatwg-mimetype@5.0.0",
@@ -6650,7 +6650,7 @@
       ]
     },
     {
-      "ref": "undici@8.11.2",
+      "ref": "undici@8.12.2",
       "dependsOn": []
     },
     {
