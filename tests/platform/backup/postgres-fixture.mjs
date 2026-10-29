@@ -4,6 +4,18 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { waitForPostgres } from '../../../scripts/core/postgres.mjs';
 import { pin, root, run } from '../../../scripts/core/runtime.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
+
+export async function verifyI21Removal(container, volumes, { execute = run, pause = () => delay(100), attempts = 50 } = {}) {
+  execute('docker', ['info', '--format={{.ServerVersion}}'], { timeout: 5000 });
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const present = execute('docker', ['ps', '--all', '--quiet', '--filter', `name=^/${container}$`], { timeout: 5000 });
+    const remaining = volumes.map(volume => execute('docker', ['volume', 'ls', '--quiet', '--filter', `name=^${volume}$`], { timeout: 5000 }));
+    if (present === '' && remaining.every(value => value === '')) return;
+    if (attempt + 1 < attempts) await pause();
+  }
+  throw new Error('I21 fixture resources remain after bounded cleanup.');
+}
 
 export async function i21Fixture(owned) {
   const container = `apollo-i21-${randomUUID()}`;
@@ -16,7 +28,7 @@ export async function i21Fixture(owned) {
         '--tuples-only', '--no-align'], { input, env: { ...process.env, PGPASSWORD: adminPassword }, timeout: 15000 });
     } catch { throw new Error('Synthetic i21 control failed.'); }
   };
-  const close = () => {
+  const close = async () => {
     if (started) {
       const labels = JSON.parse(run('docker', ['inspect', '--format={{json .Config.Labels}}', container]));
       assert.equal(labels.app, 'apollo-i21-test');
@@ -24,9 +36,7 @@ export async function i21Fixture(owned) {
       const volumes = mounts.filter(mount => mount.Type === 'volume').map(mount => mount.Name);
       run('docker', ['stop', container]);
       // Prove daemon access and absence; stop stdout is not cleanup evidence.
-      run('docker', ['info', '--format={{.ServerVersion}}']);
-      assert.equal(run('docker', ['ps', '--all', '--quiet', '--filter', `name=^/${container}$`]), '');
-      for (const volume of volumes) assert.equal(run('docker', ['volume', 'ls', '--quiet', '--filter', `name=^${volume}$`]), '');
+      await verifyI21Removal(container, volumes);
       started = false;
     }
   };
@@ -66,5 +76,5 @@ export async function i21Fixture(owned) {
     const controlFile = join(owned, 'control.json');
     writeFileSync(controlFile, JSON.stringify({ host: '127.0.0.1', port, username: 'postgres', password: adminPassword, sslmode: 'disable' }), { mode: 0o600 });
     return { container, runtime, descriptor, descriptorFile, controlFile, sql, close, secrets: [key, runtimePassword, adminPassword] };
-  } catch (error) { close(); throw error; }
+  } catch (error) { await close(); throw error; }
 }

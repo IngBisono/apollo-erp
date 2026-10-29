@@ -141,14 +141,14 @@ try {
   assert.deepEqual(snapshot(driftTarget), databaseBefore);
   assert.deepEqual(readFileSync(join(driftTarget.runtime, 'storage/app/private/passenger.txt')), readFileSync(privateFile));
   assert.equal(existsSync(restoreWork), false);
-  console.log('Apollo operator backup recovery verified');
 } catch { failure = new Error(`Apollo operator backup recovery failed at ${stage}.`); }
 finally {
   key.fill(0);
-  for (const f of [driftTarget, target, source]) { try { f?.close(); } catch { failure = new Error('Apollo backup fixture container cleanup failed.'); } }
+  for (const f of [driftTarget, target, source]) { try { await f?.close(); } catch { failure = new Error('Apollo backup fixture container cleanup failed.'); } }
   try {
     assert.equal(dirname(owned), parent); assert.match(basename(owned), /^apollo-i21-backup-recovery-[A-Za-z0-9]+$/); assert.equal(realpathSync(owned), owned);
     rmSync(owned, { recursive: true, force: false });
   } catch { failure = new Error('Apollo backup fixture file cleanup failed.'); }
 }
 if (failure) throw failure;
+console.log('Apollo operator backup recovery verified');
