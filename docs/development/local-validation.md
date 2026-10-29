@@ -56,6 +56,18 @@ Para compatibilidad, fijar `APOLLO_CONTRACT_BASE` al SHA exacto de la base de la
 
 Preparar Chromium con la versión del lock. En Ubuntu/Debian local, desde `apps/backoffice`, `npx playwright install --with-deps chromium` instala sus dependencias; en Windows usar `npx playwright install chromium`. No ejecutar el antiguo aprovisionamiento APT restringido a GitHub ni cambiar variables para simular un runner.
 
+Si la descarga del navegador falla, distingue el acceso al registro npm del
+acceso a los binarios de Playwright: desde la misma sesión compara
+`curl -I https://registry.npmjs.org/` con `curl -I -L <URL exacta del error>`
+(usa `curl.exe` en Windows PowerShell; la URL actual empieza por
+`https://cdn.playwright.dev/builds/`).
+Un 403 del túnel proxy/CDN con el registro npm accesible indica una restricción
+de red del entorno; solicita permitir el host de descarga y sus destinos de
+redirección. Después de materializar `apps/backoffice` mediante su lock, vuelve
+a ejecutar el comando de instalación de arriba para que Playwright descargue la
+revisión fijada. No desactives TLS, no descargues Chromium por otra vía ni uses
+un navegador del sistema como sustituto de la versión fijada.
+
 ```powershell
 npm --prefix apps/backoffice run test:e2e
 ```
