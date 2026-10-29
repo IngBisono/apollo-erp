@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import test from 'node:test';
+import { backupOperator, restoreOperator } from '../../../scripts/platform/backup/operator.mjs';
+import { backupFailure, readOwnedFile } from '../../../scripts/platform/backup/files.mjs';
+import { backupFixture, opaqueFailure } from './fixture.mjs';
+
+function context(t) {
+  const f = backupFixture(t); const runtime = join(f.owned, 'runtime');
+  const storageRoot = join(runtime, 'storage');
+  for (const part of ['private', 'public']) mkdirSync(join(storageRoot, 'app', part), { recursive: true });
+  let restored = false; let restores = 0;
+  const control = { layout: { descriptor: { ...f.descriptor, runtime_root: runtime }, storageRoot },
+    inspect: async kind => { if (kind === 'target' && restored) throw new Error('not empty'); return f.identity; },
+    dump: async output => pipeline(readOwnedFile(f.files[0].source).stream, output),
+    restore: async path => { restores++; assert.deepEqual(readFileSync(path), f.contents[0]); restored = true; },
+    verify: async () => { assert.ok(restored); },
+  };
+  const options = { control, key: f.key, directory: f.directory, workDirectory: join(f.owned, 'work') };
+  return { ...f, control, options, storageRoot, restores: () => restores, setRestored: () => { restored = true; } };
+}
+
+test('offline orchestration copies authenticated files, cleans private scratch and reports offline recovery', async t => {
+  const f = context(t); await f.seal();
+  const result = await restoreOperator(f.options);
+  assert.equal(result.status, 'restored-offline'); assert.equal(f.restores(), 1);
+  assert.equal(existsSync(f.options.workDirectory), false);
+  assert.deepEqual(readFileSync(join(f.storageRoot, 'app/private/passenger-document.txt')), f.contents[1]);
+  assert.equal(readFileSync(join(f.storageRoot, 'app/public/empty.txt')).length, 0);
+  console.log('Apollo offline backup orchestration verified');
+});
+
+test('pre-existing storage is preserved and no SQL restore is attempted', async t => {
+  const f = context(t); await f.seal(); const path = join(f.storageRoot, 'app/private/existing.txt');
+  writeFileSync(path, 'keep'); await assert.rejects(restoreOperator(f.options), opaqueFailure);
+  assert.equal(readFileSync(path, 'utf8'), 'keep'); assert.equal(f.restores(), 0);
+  assert.equal(existsSync(f.options.workDirectory), false);
+});
+
+test('a proven database rollback removes candidate files and preserves the original empty storage roots', async t => {
+  const f = context(t); await f.seal(); f.control.restore = async () => { throw new Error('rollback'); };
+  await assert.rejects(restoreOperator(f.options), error => opaqueFailure(error) && error.code === 'backup_unavailable');
+  assert.deepEqual(readdirSync(join(f.storageRoot, 'app')).sort(), ['private', 'public']);
+  assert.deepEqual(readdirSync(join(f.storageRoot, 'app/private')), []);
+  assert.equal(existsSync(f.options.workDirectory), false);
+});
+
+test('uncertain SQL or postcommit verification retains offline candidate files without claiming successful recovery', async t => {
+  for (const stage of ['sql', 'verification']) {
+    const f = context(t); await f.seal();
+    if (stage === 'sql') f.control.restore = async () => { f.setRestored(); throw new Error('unknown commit'); };
+    else f.control.verify = async () => { throw new Error('unavailable'); };
+    await assert.rejects(restoreOperator(f.options), error => opaqueFailure(error) && error.code === 'backup_recovery_uncertain');
+    assert.deepEqual(readFileSync(join(f.storageRoot, 'app/private/passenger-document.txt')), f.contents[1]);
+    assert.equal(existsSync(f.options.workDirectory), false);
+  }
+});
+
+test('a changed offline context or storage inventory invalidates publication and removes the partial snapshot', async t => {
+  for (const mutation of ['identity', 'file', 'inventory']) {
+    const f = context(t); const path = join(f.storageRoot, 'app/private/document.txt'); writeFileSync(path, 'original');
+    let inspections = 0; const inspect = f.control.inspect;
+    f.control.inspect = async kind => {
+      if (++inspections === 2) {
+        if (mutation === 'identity') return { ...f.identity, app_key_fingerprint: createHash('sha256').update('changed').digest('hex') };
+        if (mutation === 'file') writeFileSync(path, 'changed');
+        if (mutation === 'inventory') writeFileSync(join(f.storageRoot, 'app/private/extra.txt'), 'new');
+      }
+      return inspect(kind);
+    };
+    await assert.rejects(backupOperator(f.options), opaqueFailure);
+    assert.equal(existsSync(f.directory), false); assert.equal(existsSync(f.options.workDirectory), false);
+  }
+});
+
+test('backup scratch and archives may not overlap each other or the operator runtime', async t => {
+  const f = context(t);
+  for (const change of [{ directory: f.storageRoot }, { workDirectory: f.storageRoot }, { workDirectory: f.directory }]) {
+    await assert.rejects(backupOperator({ ...f.options, ...change }), opaqueFailure);
+  }
+  assert.deepEqual(readdirSync(join(f.storageRoot, 'app')).sort(), ['private', 'public']);
+});
+
+test('a lower-level cleanup requirement is preserved for operator intervention', async t => {
+  const f = context(t); f.control.inspect = async () => backupFailure('backup_cleanup_required');
+  for (const operation of [backupOperator, restoreOperator]) {
+    await assert.rejects(operation(f.options), error => opaqueFailure(error) && error.code === 'backup_cleanup_required');
+  }
+});
