@@ -5,6 +5,8 @@ issues y milestones tras analizar la demora de M1. Cambia la ejecución y el
 seguimiento; se conservan los requisitos de M1 y ADR-0021. No se adelantan M2,
 portales, PWA ni producción. No se asigna una fecha sin una estimación aprobada.
 
+Actualización 2026-10-29: ADR-0023 sustituye el CI hospedado por filtros locales antes del push, con evidencia de la revisión exacta. El resto del alcance, frentes, dependencias y aceptación integral se conserva.
+
 ## Tres frentes coordinados
 
 | Frente | Issues | Preparación y construcción | Dependencia real para aceptar |
@@ -75,7 +77,7 @@ Los controles de rescate y aislamiento Windows/Linux ya previstos se conservan.
   todo `apps/backoffice` para una sola actividad.
 - Aislamiento: fixtures y pruebas en `tests/isolation`, runner y documentación
   propios; datos desechables independientes.
-- Coordinador: cliente generado, manifiestos/locks, configuración de build/CI,
+- Coordinador: cliente generado, manifiestos/locks, configuración de build y validación local,
   entrypoints, composición y cambios compartidos del shell. Integrar cambios
   compartidos de forma secuencial antes de ejecutar las pruebas afectadas.
 
@@ -91,12 +93,15 @@ desbloqueado; dejar la revisión independiente pendiente sin fingir su resultado
    controles proporcionales al riesgo. Corregir fallos antes de ampliar el alcance.
 2. Al completar el incremento coherente, ejecutar su integración y revisión;
    agrupar dominio, adaptación y pruebas del mismo flujo en una PR revisable.
-3. Esperar los cuatro checks protegidos del commit final y resolver las
-   conversaciones antes de integrar. Se conservan las protecciones y workflows.
+3. Pasar todos los filtros locales aplicables antes del push, registrar revisión,
+   entorno, comandos y resultados, y resolver las conversaciones antes de integrar.
+   GitHub Actions y sus checks obligatorios se retiran por ADR-0023; se conservan
+   PR, resolución de conversaciones y prohibición de borrado/force-push.
 4. No repetir una suite completa local ya aprobada con los mismos inputs solo
    por consultar progreso. Repetir cuando cambien código/dependencias/contexto,
    surja un fallo o sea la aceptación independiente/final requerida. Cada PR sigue
-   pasando el CI obligatorio; este plan no habilita omisiones ni bypass.
+   aportando evidencia local vigente; este plan no habilita omitir pruebas ni
+   declarar exitosos controles que no se ejecutaron.
 5. En CP3 ejecutar la combinación completa, incluida recuperación, aislamiento,
    diseño, contratos, despliegue/rollback y observabilidad. Un check parcial nunca
    sustituye ese cierre.

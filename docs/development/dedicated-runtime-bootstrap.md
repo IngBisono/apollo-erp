@@ -91,8 +91,8 @@ claves distintas, aislamiento del caché de archivos, rechazo de caché copiada 
 alterada, cambio de clave con caché antigua, variables malformadas/desconocidas,
 enlaces y ausencia de secretos en la salida. Se verifican también los hashes de
 los archivos de configuración/caché del núcleo para detectar modificaciones.
-CI mantiene los cuatro checks protegidos: los controles Node corren en
-Windows/Linux y la integración PHP/PostgreSQL en Linux.
+La validación local de ADR-0023 conserva controles Node en Windows/Linux y la
+integración PHP/PostgreSQL en Linux; los resultados se registran antes del push.
 
 ## Límites que siguen abiertos
 

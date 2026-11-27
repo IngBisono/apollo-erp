@@ -17,6 +17,7 @@ Tarea: `APOLLO-XXX`
 
 - [ ] El diff esta enfocado y no contiene secretos ni datos reales.
 - [ ] Se ejecutaron formato, analisis estatico, tipos, pruebas y build aplicables.
+- [ ] Los filtros locales aplicables pasaron antes del push; la evidencia indica revisión, entorno, comandos y resultados según `docs/development/local-validation.md`.
 - [ ] Se revisaron permisos, aislamiento, idempotencia y auditoria cuando corresponde.
 - [ ] Se actualizaron ADR, documentacion, SBOM, avisos o procedencia cuando corresponde.
 - [ ] Se documentaron los comandos y resultados relevantes.
