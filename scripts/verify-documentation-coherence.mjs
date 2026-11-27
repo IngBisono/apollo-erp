@@ -48,7 +48,8 @@ const files = Object.fromEntries(
       'docs/development/membership-queries.md',
       'docs/development/user-onboarding.md',
       'docs/development/security-event-queries.md',
-      '.github/workflows/core.yml',
+      'docs/development/local-validation.md',
+      'docs/decisions/0023-local-validation-without-hosted-ci.md',
     ].map(async (path) => [path, await load(path)]),
   ),
 );
@@ -62,6 +63,7 @@ for (const adr of [
   'docs/decisions/0015-local-first-environments-and-production-transition.md',
   'docs/decisions/0016-initial-administration-audit-and-approvals.md',
   'docs/decisions/0021-personally-verified-mfa-recovery.md',
+  'docs/decisions/0023-local-validation-without-hosted-ci.md',
 ]) {
   requireText(files[adr], 'Estado: Aceptado', adr);
 }
@@ -112,7 +114,7 @@ for (const expected of ['No completa APOLLO-020', 'mfa_enrollment_required', 'X-
   requireText(sessionDoc, expected, 'session-authentication.md');
 }
 requireText(files['docs/development/identity-foundation.md'], '(session-authentication.md)', 'identity-foundation.md');
-requireText(files['.github/workflows/core.yml'], 'node scripts/verify-session-auth.mjs integration', 'core.yml');
+requireText(files['docs/development/local-validation.md'], 'node scripts/verify-session-auth.mjs integration', 'local-validation.md');
 rejectText(files['docs/development/identity-foundation.md'], 'no prueban todavía la captura de credenciales', 'identity-foundation.md');
 for (const expected of ['No completa APOLLO-020', 'POST /session/password/request', 'POST /session/password/reset',
   'password_reset_tokens', 'QUEUE_CONNECTION=database', 'MFA y membresías no se modifican',

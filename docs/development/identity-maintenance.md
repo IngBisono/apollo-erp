@@ -47,7 +47,8 @@ no certifica la versión instalada. `runtime` exige un checkout comprometido lim
 usa el lanzador real en dos ciclos PHP y comprueba el rechazo de un descriptor
 que no coincide con el binding inmutable de esa base sintética. Ambos verifican la frontera exacta de caducidad,
 conservación del contexto ajeno y de todos los campos distintos al secreto.
-El pipeline protegido ejecuta `runtime`; las pruebas del supervisor incluyen
+[La validación local](local-validation.md) incluye ambos modos y ejecuta `runtime`
+sobre el commit final. Las pruebas del supervisor incluyen
 cancelación, salida inesperada, fallos de inicio/parada y retirada del entorno.
 La espera de los dos ciclos tiene un límite propio de 40 segundos y retira el
 runner incluso ante fallos persistentes, antes de liberar la base desechable.

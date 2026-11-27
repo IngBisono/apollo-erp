@@ -14,7 +14,7 @@
     {
       "key": "M1",
       "title": "M1 · Plataforma segura",
-      "description": "Plataforma segura: identidad, aislamiento, API, diseño, CI/CD y observabilidad. Tres frentes coordinados (A: #9; B: #12/#10; C: #11/#13/#14). CP1 consolidación; CP2 seis entregables aceptados; CP3 regresión e integración completas. Diseño y preparación de aislamiento avanzan sin esperar el cierre total de Identidad. Se conservan requisitos, cuatro checks protegidos y aceptación final; sin fechas nuevas ni cierres parciales del hito.",
+      "description": "Plataforma segura: identidad, aislamiento, API, diseño, validación local y observabilidad. Tres frentes coordinados (A: #9; B: #12/#10; C: #11/#13/#14). CP1 consolidación; CP2 seis entregables aceptados; CP3 regresión e integración completas. Diseño y preparación de aislamiento avanzan sin esperar el cierre total de Identidad. ADR-0023 retira GitHub Actions y exige filtros locales antes del push con evidencia vigente; se conservan requisitos y aceptación final, sin fechas nuevas ni cierres parciales del hito.",
       "number": 2,
       "url": "https://github.com/IngBisono/apollo-erp/milestone/2"
     },
@@ -181,7 +181,7 @@
     },
     {
       "id": "APOLLO-024",
-      "title": "CI/CD y entornos",
+      "title": "Validación local y entornos",
       "milestone": "M1",
       "desiredState": "open",
       "number": 13,

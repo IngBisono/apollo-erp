@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -85,20 +85,46 @@ try {
     const until = Date.now() + 10000;
     while (Date.now() < until && sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='apollo-maintenance-bootstrap-test' AND wait_event='PgSleep'") !== '1') await delay(50);
     assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='apollo-maintenance-bootstrap-test' AND wait_event='PgSleep'"), '1');
-    const started = Date.now();
-    const blocked = execute(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
-      join(root, 'apps/apollo/identity-maintenance.php')], { cwd: root,
-      env: { ...environment, PGOPTIONS: '-c statement_timeout=0 -c lock_timeout=0', PGCONNECT_TIMEOUT: '60' },
-      encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 1024 }).then(() => null, error => error);
-    const observedBy = Date.now() + 4000;
-    while (Date.now() < observedBy && sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime' AND wait_event_type='Lock'") !== '1') await delay(50);
-    assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime' AND wait_event_type='Lock'"), '1');
-    const failure = await blocked;
-    assert.ok(failure, 'Blocked bootstrap must fail');
-    assert.equal(failure.code, 1); assert.equal(failure.killed, false);
-    assert.equal(failure.stdout, ''); assert.equal(failure.stderr, 'Apollo identity maintenance unavailable.\n');
-    assert.ok(Date.now() - started < 12000, 'Bootstrap lock must expire on PostgreSQL before the PHP process deadline');
+    const entry = join(root, 'apps/apollo/identity-maintenance.php');
+    const probeBootstrapLock = async (script, timeout) => {
+      const started = Date.now();
+      const blocked = execute(php, ['-d', 'display_errors=0', '-d', 'log_errors=0', script], { cwd: root,
+        env: { ...environment, PGOPTIONS: '-c statement_timeout=0 -c lock_timeout=0', PGCONNECT_TIMEOUT: '60' },
+        encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 1024 }).then(() => null, error => error);
+      try {
+        const waiting = "SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime' AND wait_event_type='Lock'";
+        const observedBy = Date.now() + 4000;
+        while (Date.now() < observedBy && sql(waiting) !== '1') await delay(50);
+        assert.equal(sql(waiting), '1');
+      } catch (error) {
+        await blocked;
+        throw error;
+      }
+      return { failure: await blocked, elapsed: Date.now() - started };
+    };
+    const assertDatabaseTimeout = ({ failure, elapsed }) => {
+      assert.ok(failure, 'Blocked bootstrap must fail');
+      assert.equal(failure.killed, false, 'PostgreSQL must cancel the lock before the PHP process is killed');
+      assert.equal(failure.code, 1);
+      assert.equal(failure.stdout, ''); assert.equal(failure.stderr, 'Apollo identity maintenance unavailable.\n');
+      assert.ok(elapsed < 12000, 'Bootstrap lock must expire on PostgreSQL before the PHP process deadline');
+    };
+    assertDatabaseTimeout(await probeBootstrapLock(entry, 20000));
     assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime'"), '0');
+
+    // Exercise the same oracle without the fixed libpq startup options in a disposable copy.
+    const source = readFileSync(entry, 'utf8');
+    const withoutLimits = source.replace(/putenv\('(?:PGOPTIONS|PGCONNECT_TIMEOUT)=[^'\r\n]+'\)/g, 'true');
+    const bootstrap = join(root, 'apps/apollo/bootstrap.php').replaceAll('\\', '/').replaceAll("'", "\\'");
+    const controlSource = withoutLimits.replace("__DIR__.'/bootstrap.php'", () => `'${bootstrap}'`);
+    assert.notEqual(withoutLimits, source);
+    assert.notEqual(controlSource, withoutLimits);
+    const unlockedOptionsEntry = join(owned, 'maintenance-without-sql-limits.php');
+    writeFileSync(unlockedOptionsEntry, controlSource);
+    const negativeControl = await probeBootstrapLock(unlockedOptionsEntry, 13000);
+    assert.equal(negativeControl.failure?.killed, true);
+    assert.throws(() => assertDatabaseTimeout(negativeControl), /PostgreSQL must cancel the lock/);
+    console.log('Apollo maintenance SQL timeout negative control rejected');
     assert.equal(present(expired), true, 'Failed bootstrap must never reach secret cleanup');
     assert.equal(snapshot(), before);
   } finally {

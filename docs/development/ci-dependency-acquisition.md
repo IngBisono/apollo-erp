@@ -1,5 +1,7 @@
 # Preparación de dependencias de navegador en CI
 
+Registro histórico: desde ADR-0023 (2026-10-29), GitHub Actions está desactivado. Se conservan el helper y sus pruebas unitarias; el aprovisionamiento actual sigue [la guía de validación local](local-validation.md), sin ejecutar este helper restringido a GitHub sobre la máquina de desarrollo.
+
 Las ejecuciones del frontend para `000b2a0` y `84d66d3` agotaron su tiempo durante
 APT, antes de ejecutar E2E: los logs muestran esperas del mirror Ubuntu de Azure.
 El backend sí completó los mismos controles de navegador en otros runners.

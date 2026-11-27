@@ -16,7 +16,8 @@ test('two serial cycles never overlap and repeated stop cancels the delay', asyn
     assert.equal(path, descriptor); assert.equal(signal.aborted, false); assert.equal(active++, 0);
     await delay(5); active--; if (++count === 2) twoCycles();
   } });
-  await ready; await Promise.all([maintenance.stop(), maintenance.stop()]);
+  await awaitMaintenanceCycles(maintenance, ready);
+  await Promise.all([maintenance.stop(), maintenance.stop()]);
   await maintenance.stopped; await delay(10); assert.equal(count, 2); assert.equal(active, 0);
 });
 test('stop waits for the running cycle to retire', async () => {
@@ -37,7 +38,7 @@ test('transient cycle failure reports only finite metadata and retries after the
     if (++count === 1) throw new Error('SYNTHETIC-PRIVATE');
     recovered();
   }, onReport: report => reports.push(report) });
-  await ready; await maintenance.stop();
+  await awaitMaintenanceCycles(maintenance, ready);
   assert.ok(starts[1] - starts[0] >= 20); assert.equal(count, 2);
   assert.deepEqual(reports, [{ event: 'identity.maintenance', status: 'unavailable' }]);
 });
