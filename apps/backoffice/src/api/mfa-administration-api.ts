@@ -77,12 +77,14 @@ export function createMfaAdministrationApi(
       if (!response.ok) {
         if (response.status < 400 || !isApiError(error))
           throw new MfaAdministrationError("protocol", true, response.status);
-        throw new MfaAdministrationError(
-          "api",
-          response.status >= 500,
-          response.status,
-          error.error.code,
-        );
+        const code = error.error.code;
+        const rejected =
+          (response.status === 401 && code === "unauthenticated") ||
+          (response.status === 403 && code === "access_denied") ||
+          (response.status === 409 && code === "conflict") ||
+          (response.status === 419 && code === "csrf_mismatch") ||
+          (response.status === 422 && code === "validation_failed");
+        throw new MfaAdministrationError("api", !rejected, response.status, code);
       }
       const authorization =
         response.status === 200 ? mfaRecoveryAuthorizationResponse(data, body) : null;

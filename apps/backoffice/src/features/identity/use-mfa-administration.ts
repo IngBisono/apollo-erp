@@ -39,6 +39,7 @@ export function useMfaAdministration(
   target: MfaRecoveryTarget,
   allowed: boolean,
   onFailure: (error: unknown) => void,
+  verifyAccess: (signal: AbortSignal) => Promise<void>,
   onCriticalChange?: (critical: boolean) => void,
 ) {
   const fingerprint = JSON.stringify([actor, csrf, target, allowed]);
@@ -82,21 +83,37 @@ export function useMfaAdministration(
     [owner],
   );
   const deny = useCallback(
-    (error: unknown) => {
-      if (
-        (error instanceof IdentityApiError || error instanceof MfaAdministrationError) &&
-        [401, 403, 419].includes(error.status ?? 0)
-      ) {
+    async (error: unknown, controller: AbortController) => {
+      if (!(error instanceof IdentityApiError || error instanceof MfaAdministrationError))
+        return false;
+      if (error instanceof MfaAdministrationError && error.uncertain) return false;
+      if (![401, 403, 419].includes(error.status ?? 0)) return false;
+
+      let cause: unknown = error;
+      if (error.kind === "api" && error.status === 403 && error.code === "access_denied") {
+        // The directory checks the actor's mandate without consulting this target.
+        try {
+          await verifyAccess(controller.signal);
+          if (current(controller))
+            update({
+              phase: "unavailable",
+              notice: "No se puede autorizar la recuperación MFA de esta cuenta.",
+            });
+          return true;
+        } catch (denial) {
+          cause = denial;
+        }
+      }
+      if (current(controller)) {
         update({
           phase: "unavailable",
           notice: "La autorización ya no está disponible. Actualiza los perfiles.",
         });
-        failure.current(error);
-        return true;
+        failure.current(cause);
       }
-      return false;
+      return true;
     },
-    [update],
+    [current, update, verifyAccess],
   );
   const load = useCallback(async () => {
     if (!owner.allowed || request.current?.owner === owner) return;
@@ -110,7 +127,7 @@ export function useMfaAdministration(
       if (!status) throw new IdentityApiError("protocol");
       update({ phase: "form", status: Object.freeze({ ...status }), notice: "" });
     } catch (error) {
-      if (current(controller) && !deny(error))
+      if (current(controller) && !(await deny(error, controller)) && current(controller))
         update({
           phase: "unavailable",
           notice: "No se pudo consultar el estado MFA. No se ha enviado una autorización.",
@@ -190,13 +207,15 @@ export function useMfaAdministration(
           : "Autorización confirmada. Entrega personalmente el código vigente; no se envía por correo.",
       });
     } catch (error) {
-      if (!current(controller) || deny(error)) return;
+      if (!current(controller) || (await deny(error, controller)) || !current(controller)) return;
       const uncertain = !(error instanceof MfaAdministrationError) || error.uncertain;
       update({
         phase: uncertain ? "uncertain" : "rejected",
         intent,
         notice: uncertain
-          ? "Resultado no verificado: pudo aplicarse. No prepares otra autorización. Reconcilia explícitamente esta misma intención; no recuperarás el secreto por replay."
+          ? error instanceof MfaAdministrationError && error.status === 429
+            ? "Resultado no verificado. Espera a que pase el límite de solicitudes y reconcilia esta misma autorización."
+            : "Resultado no verificado: pudo aplicarse. No prepares otra autorización. Reconcilia explícitamente esta misma intención; no recuperarás el secreto por replay."
           : error instanceof MfaAdministrationError && error.status === 409
             ? "Conflicto de revisión. Consulta el estado actual y renueva la constancia antes de preparar otra intención. No se ajustará la revisión automáticamente."
             : "Autorización rechazada. Consulta el estado actual y renueva la constancia antes de preparar otra intención.",

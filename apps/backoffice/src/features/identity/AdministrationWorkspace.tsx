@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
@@ -44,6 +44,26 @@ export function AdministrationWorkspace({
   } | null>(null);
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [critical, setCritical] = useState(false);
+  const criticalNow = useRef(false);
+  function changeCritical(value: boolean) {
+    criticalNow.current = value;
+    setCritical(value);
+    onCriticalChange?.(value);
+  }
+  const queryFailure = useCallback(
+    (error: unknown) => {
+      // A read started before the POST must not discard the intent on failure.
+      if (!criticalNow.current) onFailure(error);
+    },
+    [onFailure],
+  );
+  const verifyAccess = useCallback(
+    async (signal: AbortSignal) => {
+      await queries.directory(actor, 1, signal);
+    },
+    [actor, queries],
+  );
   const inviteTrigger = useId();
   const openerId = useRef<string | null>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -92,9 +112,7 @@ export function AdministrationWorkspace({
           onClose={() => setEditor(null)}
           onFailure={onFailure}
           onSaved={() => setRefresh((value) => value + 1)}
-          verifyAccess={async (signal) => {
-            await queries.directory(actor, 1, signal);
-          }}
+          verifyAccess={verifyAccess}
         />
       )}
       {currentRecovery && (
@@ -106,7 +124,8 @@ export function AdministrationWorkspace({
           actorUserId={actorUserId}
           onClose={() => setRecovery(null)}
           onFailure={onFailure}
-          onCriticalChange={onCriticalChange}
+          verifyAccess={verifyAccess}
+          onCriticalChange={changeCritical}
         />
       )}
       <AdministrationQueries
@@ -115,7 +134,8 @@ export function AdministrationWorkspace({
         actor={actor}
         actionPrefix={inviteTrigger}
         focusResults={!editor && !recovery}
-        onFailure={onFailure}
+        disabled={critical}
+        onFailure={queryFailure}
         onEdit={
           managing && !editor && !recovery
             ? (snapshot) => edit({ kind: "revise", snapshot })
