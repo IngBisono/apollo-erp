@@ -29,8 +29,9 @@ El instalador no hace `composer update`, no ejecuta hooks de instalación indisc
 
 Si `apps/core` ya tiene la composición de `2fcef9a`, ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
-El instalador verifica el pin y la huella del diff completo antes de revertir
-ese parche y aplicar el actual. Conserva `.env` y los demás archivos locales
+El instalador verifica el pin y compara el árbol Git de la composición por
+contenido. Si coincide con la revisión anterior aprobada, aplica la transición
+al parche vigente en una sola operación. Conserva `.env` y los demás archivos locales
 ignorados ajenos a la instalación. Composer sincroniza las dependencias con el
 lock y se regeneran las cachés de descubrimiento de paquetes. Si hay cambios
 adicionales o una composición desconocida, revisa el estado de `apps/core` y
@@ -66,7 +67,7 @@ node scripts/verify-core.mjs integration
 node scripts/verify-core.mjs integrity
 ```
 
-- Integridad: pin, diff exacto de la composición autorizada y versiones instaladas contra `composer.lock`.
+- Integridad: pin, árbol Git de la composición autorizada y versiones instaladas contra `composer.lock`.
 - Seguridad del instalador: rechaza repositorios/revisiones incompatibles y diferencias no autorizadas de la composición.
 - Calidad: sintaxis PHP, Pint con la configuración upstream, PHPStan nivel 5 del módulo propio y arranque real Apollo.
 - Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos bloqueantes.

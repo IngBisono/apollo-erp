@@ -1,47 +1,35 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { assertApprovedDiff, assertCheckout, composer, core, patch, php, pin, root, run, upstream } from './core/runtime.mjs';
+import {
+  assertApprovedComposition, assertCheckout, composer, compositionGit,
+  core, patch, php, pin, readCoreComposition, root, run, upstream,
+} from './core/runtime.mjs';
 
-// SHA-256 of the 2fcef9a composition diff after removing Git's index lines
-// and normalizing line endings, as in assertApprovedDiff.
-const previousComposition = 'fb1eb18f80a3bea9b4425abf055f1e894bce431bec1dff6a9d266236434afb25';
+// Git tree of the AureusERP pin after applying the approved patch from Apollo 2fcef9a.
+const previousComposition = 'f80f0fc8bc845e45d545bd945f3a70b154e8db3b';
 
 export function prepareCoreComposition(directory = core) {
   assertCheckout(directory);
-  const git = (args, options) => run('git', args, { cwd: directory, ...options });
-  if (git(['diff', '--cached', '--name-only', 'HEAD'])) {
+  const git = compositionGit(directory);
+  if (git(['diff', '--cached', '--name-only', '--no-relative', '-O/dev/null', 'HEAD'])) {
     throw new Error('Upstream core contains staged changes');
   }
-  if (/(^|\0)[a-zS] /.test(git(['ls-files', '-v', '-z']))) {
-    throw new Error('Upstream core contains files hidden from Git change detection');
-  }
-
-  const readDiff = () => git(['diff', '--no-ext-diff', '--no-textconv', 'HEAD']);
   const apply = (args, options) => git(['apply', '--whitespace=nowarn', ...args], options);
-  const expected = readFileSync(patch, 'utf8');
-  const changes = readDiff();
-  const normalized = changes.replace(/\r\n/g, '\n').replace(/^index [^\n]+\n/gm, '').trim();
-  if (!changes) {
-    apply(['--check', patch]);
-    apply([patch]);
-  } else if (createHash('sha256').update(normalized).digest('hex') === previousComposition) {
-    const previous = { input: `${changes}\n` };
-    apply(['--reverse', '--check', '-'], previous);
-    apply(['--reverse', '-'], previous);
-    try {
-      apply([patch]);
-    } catch (error) {
-      apply(['-'], previous);
-      throw error;
-    }
-    console.log('Upgraded approved Apollo core composition from 2fcef9a');
-  } else {
-    assertApprovedDiff(changes, expected);
+  const { clean, actual, approved, transition } = readCoreComposition(git, previousComposition);
+  if (actual === approved) {
     apply(['--reverse', '--check', patch]);
     return;
   }
-  assertApprovedDiff(readDiff(), expected);
+  if (actual === clean) {
+    apply([patch]);
+  } else if (actual === previousComposition) {
+    // Apply the transition in one operation so a failed application leaves the old patch in place.
+    apply(['-'], { input: transition });
+  } else {
+    assertApprovedComposition(actual, approved);
+  }
+  assertApprovedComposition(readCoreComposition(git).actual, approved);
+  if (actual === previousComposition) console.log('Upgraded approved Apollo core composition from 2fcef9a');
 }
 
 if (import.meta.main) {
