@@ -49,6 +49,11 @@ avisos MIT, el inventario y el SBOM desde las distribuciones instaladas.
 
 Ejecutar los grupos Base, Core y Dependencias según la
 [guía de validación local](../development/local-validation.md). Conservar la
-regresión de encabezados y YAML de ADR-0022. Un checkout con la composición
-anterior debe verificar su pin y diff aprobado antes de actualizarse. Ante una
-regresión, mantener el bloqueo de publicación de cualquier lock con avisos activos.
+regresión de encabezados y YAML de ADR-0022. Al repetir
+`node scripts/setup-core.mjs`, el instalador acepta la composición histórica de
+`2fcef9a` solo si coincide el pin de AureusERP y el SHA-256 del diff completo
+normalizado. Revierte ese parche, aplica el actual e instala desde el lock.
+Los cambios adicionales, los archivos fuente sin seguimiento y otras
+composiciones se rechazan antes de Composer. Tras actualizar, exigir
+`node scripts/verify-core.mjs integrity`. Ante una regresión, mantener el bloqueo
+de publicación de cualquier lock con avisos activos.

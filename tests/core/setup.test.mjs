@@ -1,9 +1,97 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertApprovedDiff, assertCheckout, assertCoreComposition, core, patch, run } from '../../scripts/core/runtime.mjs';
+import { assertApprovedDiff, assertCheckout, assertCoreComposition, core, patch, pin, root, run } from '../../scripts/core/runtime.mjs';
+import { prepareCoreComposition } from '../../scripts/setup-core.mjs';
+
+const previousPatch = '2fcef9a34f3814bb19fed687fd96bf94b7ac5f46:patches/aureuserp/070cacc4-apollo-composition.patch';
+
+function compositionCheckout(t) {
+  const fixtures = join(root, '.apollo');
+  mkdirSync(fixtures, { recursive: true });
+  const directory = mkdtempSync(join(fixtures, 'setup-test-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  run('git', ['clone', '--shared', '--no-checkout', '-c', 'core.longpaths=true', core, directory], { cwd: fixtures });
+  const git = (args, options) => run('git', args, { cwd: directory, ...options });
+  git(['checkout', '--detach', pin]);
+  return { directory, git };
+}
+
+function applyPreviousComposition(git) {
+  const input = run('git', ['show', previousPatch], { cwd: root });
+  git(['apply', '-'], { input: `${input}\n` });
+}
+
+test('upgrades the exact previous composition to the clean setup and preserves local configuration', t => {
+  const old = compositionCheckout(t);
+  applyPreviousComposition(old.git);
+  const localConfig = join(old.directory, '.env');
+  writeFileSync(localConfig, 'APP_NAME=ApolloTest\n', { flag: 'wx' });
+  const clean = compositionCheckout(t);
+  prepareCoreComposition(clean.directory);
+
+  prepareCoreComposition(old.directory);
+
+  assert.equal(old.git(['diff', 'HEAD']), clean.git(['diff', 'HEAD']));
+  for (const path of ['bootstrap/providers.php', 'composer.json', 'composer.lock']) {
+    assert.deepEqual(readFileSync(join(old.directory, path)), readFileSync(join(clean.directory, path)));
+  }
+  assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
+});
+
+test('rejects the old patch with an extra change and leaves the checkout intact', t => {
+  const { directory, git } = compositionCheckout(t);
+  applyPreviousComposition(git);
+  const manifest = join(directory, 'composer.json');
+  const source = readFileSync(manifest, 'utf8');
+  const modified = source.replace('"name":', '"description": "Synthetic local change",\n    "name":');
+  assert.notEqual(modified, source);
+  writeFileSync(manifest, modified);
+  const before = git(['diff', 'HEAD']);
+
+  assert.throws(() => prepareCoreComposition(directory), /exact approved core composition patch/);
+  assert.equal(git(['diff', 'HEAD']), before);
+  assert.equal(readFileSync(manifest, 'utf8'), modified);
+});
+
+test('rejects an unknown composition without changing the checkout', t => {
+  const { directory, git } = compositionCheckout(t);
+  const providers = join(directory, 'bootstrap/providers.php');
+  writeFileSync(providers, '<?php return [];\n');
+  const before = git(['diff', 'HEAD']);
+
+  assert.throws(() => prepareCoreComposition(directory), /exact approved core composition patch/);
+  assert.equal(git(['diff', 'HEAD']), before);
+  assert.equal(readFileSync(providers, 'utf8'), '<?php return [];\n');
+});
+
+test('rejects a staged change even when the working tree matches the previous composition', t => {
+  const { directory, git } = compositionCheckout(t);
+  const manifest = join(directory, 'composer.json');
+  const source = readFileSync(manifest);
+  writeFileSync(manifest, '{}\n');
+  git(['add', 'composer.json']);
+  writeFileSync(manifest, source);
+  applyPreviousComposition(git);
+  const staged = git(['diff', '--cached', 'HEAD']);
+  const before = git(['diff', 'HEAD']);
+
+  assert.throws(() => prepareCoreComposition(directory), /staged changes/);
+  assert.equal(git(['diff', '--cached', 'HEAD']), staged);
+  assert.equal(git(['diff', 'HEAD']), before);
+});
+
+test('leaves a checkout with the current composition unchanged on repeat setup', t => {
+  const { directory, git } = compositionCheckout(t);
+  prepareCoreComposition(directory);
+  const before = git(['diff', 'HEAD']);
+
+  prepareCoreComposition(directory);
+
+  assert.equal(git(['diff', 'HEAD']), before);
+});
 
 test('permits only line-ending and Git index abbreviation differences in the approved composition patch', () => {
   const expected = readFileSync(patch, 'utf8').replace(/\r\n/g, '\n');
