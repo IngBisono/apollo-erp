@@ -65,9 +65,23 @@ test('pins the corrected Filament family and preserves password reauthentication
   }
 });
 
-test('pins only the corrected Symfony header and YAML releases approved in ADR-0022', () => {
+test('pins the Core dependency versions approved in ADR-0024', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
-  for (const [name, expected] of [['symfony/http-foundation', 'v7.4.21'], ['symfony/yaml', 'v7.4.18']]) {
+  const expectedVersions = {
+    'laravel/framework': 'v13.40.0',
+    'laravel/prompts': 'v0.3.25',
+    'league/csv': '9.28.1',
+    'livewire/livewire': 'v4.4.8',
+    'phpoffice/phpspreadsheet': '1.30.7',
+    'symfony/html-sanitizer': 'v7.4.24',
+    'symfony/http-foundation': 'v7.4.24',
+    'symfony/http-kernel': 'v7.4.24',
+    'symfony/mailer': 'v7.4.24',
+    'symfony/mime': 'v7.4.22',
+    'symfony/routing': 'v7.4.24',
+    'symfony/yaml': 'v7.4.23',
+  };
+  for (const [name, expected] of Object.entries(expectedVersions)) {
     assert.equal(lock.packages.find(item => item.name === name)?.version, expected, name);
   }
 });
