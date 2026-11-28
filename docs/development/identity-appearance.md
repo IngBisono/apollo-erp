@@ -46,7 +46,7 @@ node scripts/verify-session-auth.mjs integration ui
 
 El último comando necesita Docker/PostgreSQL, PHP/core y Chromium locales. El
 runner conserva su guard de `.env.testing`, servidor/puertos propios y limpieza.
-La matriz se ejecuta dentro del recorrido UI ya requerido por el job de core.
+La matriz se ejecuta dentro del filtro local de Identidad de ADR-0023.
 Las capturas y `coverage.json` se guardan por ejecución bajo
 `apps/backoffice/test-results-identity/`, ignorado por Git y separado de las otras
 suites para preservar su evidencia.
@@ -57,5 +57,5 @@ La evidencia corresponde a las pantallas presentes en el candidato probado.
 La pantalla administrativa de recuperación MFA de PR #126 y cualquier interfaz
 pendiente de soporte temporal deberán añadirse a la aceptación conjunta cuando
 estén integradas. Una matriz local no acepta esas pantallas ausentes ni cierra
-#9, #12 o M1; siguen siendo necesarios revisión del candidato final, CI protegido
+#9, #12 o M1; siguen siendo necesarios revisión del candidato final, filtros locales
 y el recorrido combinado aprobado.

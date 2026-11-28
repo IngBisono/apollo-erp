@@ -85,14 +85,14 @@ su CSP calculada. No modifica el contrato ni permite scripts o red en la página
 
 La auditoría del 26 de octubre detectó avisos nuevos de Undici en la dependencia
 de pruebas jsdom. Se actualizó únicamente su resolución transitiva de 8.11.2 a
-8.12.3 dentro del rango permitido, sin ampliar dependencias runtime ni ejecutar
-hooks. Los controles legales, build y pruebas se repiten sobre esa resolución.
+8.12.3 en el candidato anterior. Al integrar ADR-0023 se conserva la versión
+fijada en `main` y se repiten la auditoría, los controles legales, el build y las pruebas.
 
 El [Spinner de shadcn seleccionado mediante 21st](../licensing/21st-spinner.md)
 tiene fuente/licencia fijadas y adaptación sin dependencias runtime nuevas.
 Las historias incluyen uso independiente/decorativo y pruebas de reducción de
 movimiento; botones y paneles de carga comparten el componente. La aceptación de
-todas las pantallas integradas y la revisión/CI protegido siguen siendo necesarios
+todas las pantallas integradas y la revisión con los filtros locales de ADR-0023 siguen siendo necesarios
 para cerrar #12. No se difieren esos requisitos por publicar este catálogo.
 
 El [recorrido de apariencia de Identidad](identity-appearance.md) verifica las
