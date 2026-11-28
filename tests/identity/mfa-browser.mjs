@@ -34,7 +34,11 @@ export async function checkMfaBrowser({ page, context, origin, users, password, 
       await screenshot(`mfa-challenge-${width}`, false, [page.locator('code')]);
     }
     const current = fixture('enrollment-code', users.unenrolled.id, { secret }); secrets.push(current);
-    await send(current === '000000' ? '111111' : '000000');
+    const [rejected] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/session/mfa/confirm')),
+      send(current === '000000' ? '111111' : '000000'),
+    ]);
+    assert.equal(rejected.status(), 422, 'Invalid MFA enrollment code must be rejected by the server');
     await expect(page.getByRole('alert')).toContainText('código no es válido');
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByLabel('Código MFA de configuración')).toHaveValue('');
