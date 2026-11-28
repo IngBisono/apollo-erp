@@ -37,6 +37,9 @@ requiere HTTP Foundation `^7.4.24 || ^8.1.12`. Foundation `v7.4.24` es la
 primera versión de la rama compatible con PHP 8.3 que satisface ese requisito.
 Composer actualiza 12 paquetes y conserva el conjunto de dependencias.
 
+Laravel añade la conexión a la firma del aviso de pausa y reanudación de cola.
+El adaptador de Apollo acepta la firma nueva y emite únicamente el estado.
+
 Resolver con restricciones temporales exactas y `--minimal-changes --no-scripts
 --no-plugins --no-install`. Instalar luego desde el lock con la lista de plugins
 aprobada y ejecutar `package:discover` explícitamente. Regenerar la evidencia de
