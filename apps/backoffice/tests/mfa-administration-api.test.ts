@@ -364,6 +364,9 @@ it.each([
   () => new Response("private-sentinel", { headers: { "Content-Type": "application/json" } }),
   () => new Response("private-sentinel", { headers: { "Content-Type": "text/html" } }),
   () => json({ data: authorization }, 201),
+  () => new Response(null, { status: 401 }),
+  () => new Response(null, { status: 419 }),
+  () => new Response(null, { status: 422 }),
   () => json({ error: { code: "access_denied", message: "private-sentinel" } }, 302),
   () => json({ error: { code: "unknown", message: "private-sentinel" } }, 409),
   () =>
@@ -409,6 +412,31 @@ it("separates pre-abort from lost response and late abort without automatic repe
     uncertain: true,
   });
   expect(transport).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  () => new Response(null, { status: 413 }),
+  () => new Response("Payload Too Large", { status: 413 }),
+  () =>
+    new Response(
+      new ReadableStream({
+        start(stream) {
+          stream.error(new Error("synthetic truncated response"));
+        },
+      }),
+      { status: 413 },
+    ),
+  () =>
+    new Response("invalid JSON", {
+      status: 413,
+      headers: { "Content-Type": "application/json" },
+    }),
+])("treats a 413 as a definitive rejection without a domain envelope: %#", async (response) => {
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(response());
+  await expect(
+    createMfaAdministrationApi(origin, transport).authorize(actor, "csrf", input),
+  ).rejects.toMatchObject({ status: 413, uncertain: false });
+  expect(transport).toHaveBeenCalledTimes(1);
 });
 
 it("uses the 15-second bounded signal and leaves dispatched timeout uncertain", async () => {

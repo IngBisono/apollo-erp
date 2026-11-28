@@ -3,7 +3,11 @@ import { hasAdministrationQueryAccess } from "../../api/administration-response"
 import type { Membership } from "../../api/identity-response";
 import type { MfaAdministrationApi } from "../../api/mfa-administration-api";
 import { MfaRecoveryAdministrationForm } from "./MfaRecoveryAdministrationForm";
-import { type MfaRecoveryTarget, useMfaAdministration } from "./use-mfa-administration";
+import {
+  type MfaRecoveryProtection,
+  type MfaRecoveryTarget,
+  useMfaAdministration,
+} from "./use-mfa-administration";
 
 export function MfaRecoveryAdministration({
   api,
@@ -14,7 +18,7 @@ export function MfaRecoveryAdministration({
   onClose,
   onFailure,
   verifyAccess,
-  onCriticalChange,
+  onProtectionChange,
 }: {
   api: MfaAdministrationApi;
   actor: Membership;
@@ -24,7 +28,7 @@ export function MfaRecoveryAdministration({
   onClose: () => void;
   onFailure: (error: unknown) => void;
   verifyAccess: (signal: AbortSignal) => Promise<void>;
-  onCriticalChange?: (critical: boolean) => void;
+  onProtectionChange?: (protection: MfaRecoveryProtection) => void;
 }) {
   const allowed =
     hasAdministrationQueryAccess(actor, "identity.members.manage", true) &&
@@ -37,7 +41,7 @@ export function MfaRecoveryAdministration({
     allowed,
     onFailure,
     verifyAccess,
-    onCriticalChange,
+    onProtectionChange,
   );
   const heading = useRef<HTMLHeadingElement>(null);
   const notice = useRef<HTMLParagraphElement>(null);

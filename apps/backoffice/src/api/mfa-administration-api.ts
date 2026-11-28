@@ -33,6 +33,27 @@ export class MfaAdministrationError extends Error {
   }
 }
 
+function isContractAccessError(
+  error: unknown,
+): error is (IdentityApiError | MfaAdministrationError) & { kind: "api" } {
+  return (
+    (error instanceof IdentityApiError || error instanceof MfaAdministrationError) &&
+    error.kind === "api"
+  );
+}
+
+export function isMfaSessionLoss(error: unknown) {
+  return (
+    isContractAccessError(error) &&
+    ((error.status === 401 && error.code === "unauthenticated") ||
+      (error.status === 419 && error.code === "csrf_mismatch"))
+  );
+}
+
+export function isMfaAccessDenied(error: unknown) {
+  return isContractAccessError(error) && error.status === 403 && error.code === "access_denied";
+}
+
 function actorSnapshot(actor: Membership): Membership | null {
   try {
     const context = structuredClone(actor);
@@ -50,6 +71,13 @@ export function createMfaAdministrationApi(
   transport: typeof fetch = fetch,
 ) {
   const client = createPlatformClient(origin, transport);
+  client.use({
+    onResponse({ request, response }) {
+      // An ingress can reject a body without a readable API error envelope.
+      if (request.method === "POST" && response.status === 413)
+        throw new MfaAdministrationError("api", false, 413);
+    },
+  });
 
   async function sendAuthorization(
     context: Membership,

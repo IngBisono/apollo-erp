@@ -2,30 +2,38 @@ import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
-import type { IdentityApi } from "../../api/identity-api";
+import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
 import { AdministrationQueries } from "./AdministrationQueries";
 import { AdministrationWorkspace } from "./AdministrationWorkspace";
 import { areas, profiles } from "./context-navigation";
 import { useMembershipContext } from "./use-membership-context";
+import type { MfaRecoveryProtection } from "./use-mfa-administration";
 
 export function MembershipContextAccess({
   api,
   administrationApi,
   administrationWrites,
   csrf,
+  onProtectionChange,
 }: {
   api: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
   csrf?: string;
+  onProtectionChange?: (protection: MfaRecoveryProtection) => void;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
   const [critical, setCritical] = useState(false);
   const criticalNow = useRef(false);
-  const changeCritical = useCallback((value: boolean) => {
-    criticalNow.current = value;
-    setCritical(value);
-  }, []);
+  const changeProtection = useCallback(
+    (protection: MfaRecoveryProtection) => {
+      const pending = protection === "pending" || protection === "oversized-retry";
+      criticalNow.current = pending;
+      setCritical(pending);
+      onProtectionChange?.(protection);
+    },
+    [onProtectionChange],
+  );
   const queryFailure = useCallback(
     (error: unknown) => {
       if (state.area) retire(state.area, error);
@@ -39,6 +47,24 @@ export function MembershipContextAccess({
     else if (state.area) result.current?.focus();
   }, [state.notice, state.area]);
   const membership = state.membership;
+  const identity = state.identity;
+  const verifyMfaAccess = useCallback(
+    async (signal: AbortSignal) => {
+      if (!identity || !membership) throw new IdentityApiError("api", 403, "access_denied");
+      const current = await api.context(identity, membership.id, signal);
+      if (
+        current.id !== membership.id ||
+        current.profile !== membership.profile ||
+        current.scope.operator_id !== membership.scope.operator_id ||
+        current.scope.branch_id !== membership.scope.branch_id ||
+        current.scope.assigned_user_id !== membership.scope.assigned_user_id ||
+        current.capabilities.length !== membership.capabilities.length ||
+        membership.capabilities.some((capability) => !current.capabilities.includes(capability))
+      )
+        throw new IdentityApiError("api", 403, "access_denied");
+    },
+    [api, identity, membership],
+  );
   const allowed = membership
     ? areas.filter((area) => membership.capabilities.includes(area.capability))
     : [];
@@ -154,7 +180,8 @@ export function MembershipContextAccess({
                 actorUserId={state.identity?.user_id}
                 csrf={csrf}
                 onFailure={queryFailure}
-                onCriticalChange={changeCritical}
+                onProtectionChange={changeProtection}
+                verifyMfaAccess={verifyMfaAccess}
               />
             ) : (
               <AdministrationQueries

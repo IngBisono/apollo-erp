@@ -32,7 +32,7 @@ export function AdministrationQueries({
 }: {
   api: AdministrationQueriesApi;
   actor: Membership;
-  onFailure: (error: unknown) => void;
+  onFailure: (error: unknown, signal: AbortSignal) => void;
   onEdit?: (snapshot: MembershipSnapshot) => void;
   onAdd?: (snapshot: MembershipSnapshot) => void;
   actionPrefix?: string;
@@ -112,7 +112,7 @@ export function AdministrationQueries({
         <p role="alert">
           {disabled
             ? "Consulta no disponible. Reconcilia la autorización MFA antes de volver a consultar."
-            : "Consulta no disponible. Actualiza los perfiles antes de continuar."}
+            : "Consulta no disponible. Vuelve a intentar la consulta."}
         </p>
       )}
       <div aria-live="polite" aria-atomic="true">
@@ -276,7 +276,7 @@ export function AdministrationQueries({
         <button
           type="button"
           ref={refresh}
-          disabled={phase !== "ready"}
+          disabled={phase === "loading"}
           onClick={() => void load({ ...query, page: 1 })}
         >
           <RefreshCw aria-hidden="true" />

@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLayoutEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -12,6 +20,7 @@ import {
 import { AdministrationQueries } from "../src/features/identity/AdministrationQueries";
 import { AdministrationWorkspace } from "../src/features/identity/AdministrationWorkspace";
 import { MfaRecoveryAdministration } from "../src/features/identity/MfaRecoveryAdministration";
+import { useMfaAdministration } from "../src/features/identity/use-mfa-administration";
 import { administrator, concession } from "./administration-editor-fixture";
 
 const target = { user_id: 2, name: "Cuenta sintética", email: "target@example.invalid" };
@@ -74,10 +83,12 @@ async function authorize() {
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((yes) => {
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
     resolve = yes;
+    reject = no;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 function mountWorkspace(mfa = api()) {
   const empty = { data: [], page: 1, has_more: false };
@@ -91,6 +102,7 @@ function mountWorkspace(mfa = api()) {
     security: vi.fn().mockResolvedValue(empty),
   };
   const failure = vi.fn();
+  const verifyAccess = vi.fn().mockResolvedValue(undefined);
   render(
     <AdministrationWorkspace
       queries={queries}
@@ -99,9 +111,10 @@ function mountWorkspace(mfa = api()) {
       actor={administrator}
       csrf="csrf"
       onFailure={failure}
+      verifyMfaAccess={verifyAccess}
     />,
   );
-  return { mfa, queries, failure };
+  return { mfa, queries, failure, verifyAccess };
 }
 afterEach(() => {
   cleanup();
@@ -522,7 +535,7 @@ it.each(["GET", "POST"])(
         new MfaAdministrationError("api", false, 403, "access_denied"),
       );
     }
-    const { queries, failure } = mountWorkspace(mfa);
+    const { queries, failure, verifyAccess } = mountWorkspace(mfa);
     await userEvent.click(
       await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ }),
     );
@@ -530,12 +543,259 @@ it.each(["GET", "POST"])(
     expect((await screen.findByRole("alert")).textContent).toBe(
       "No se puede autorizar la recuperación MFA de esta cuenta.",
     );
-    expect(queries.directory).toHaveBeenCalledTimes(2);
-    expect(queries.directory.mock.calls[1]).toEqual([administrator, 1, expect.any(AbortSignal)]);
+    expect(queries.directory).toHaveBeenCalledTimes(1);
+    expect(verifyAccess).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
     expect(failure).not.toHaveBeenCalled();
     expect(mfa.authorize).toHaveBeenCalledTimes(method === "POST" ? 1 : 0);
   },
 );
+
+it.each([
+  ["directory", "submitting", 401, "unauthenticated"],
+  ["history", "submitting", 419, "csrf_mismatch"],
+  ["security", "uncertain", 401, "unauthenticated"],
+  ["directory", "receipt", 419, "csrf_mismatch"],
+] as const)(
+  "retires the workspace after %s confirms authority loss during %s",
+  async (kind, phase, status, code) => {
+    const { mfa, queries, failure } = mountWorkspace();
+    const read = deferred<never>();
+    const write = deferred<ReturnType<typeof receipt>>();
+    queries[kind].mockReturnValueOnce(read.promise);
+    vi.mocked(mfa.authorize).mockReturnValueOnce(write.promise);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ }),
+    );
+    const confirm = await prepare();
+    const controls = {
+      directory: "Actualizar consulta",
+      history: /^Ver historial de/,
+      security: "Eventos de seguridad",
+    };
+    await userEvent.click(screen.getByRole("button", { name: controls[kind] }));
+    await userEvent.click(confirm);
+    const signal = vi.mocked(mfa.authorize).mock.calls[0][3];
+    if (phase === "receipt") {
+      await act(async () => write.resolve(receipt()));
+      await screen.findByText(token, { exact: true });
+    } else if (phase === "uncertain") {
+      await act(async () => write.reject(new MfaAdministrationError("unavailable", true)));
+      await screen.findByRole("button", { name: "Reconciliar la misma autorización" });
+    }
+    const denial = new IdentityApiError("api", status, code);
+    await act(async () => read.reject(denial));
+    expect(failure).toHaveBeenCalledExactlyOnceWith(denial);
+    if (phase === "submitting") {
+      expect(signal?.aborted).toBe(true);
+      await act(async () => write.resolve(receipt()));
+    }
+    expect(screen.queryByText(token, { exact: true })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Consultas administrativas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reconciliar la misma autorización" })).toBeNull();
+  },
+);
+
+it.each(["directory", "history", "security"] as const)(
+  "keeps a visible receipt after a transient %s read failure",
+  async (kind) => {
+    const { queries, failure } = mountWorkspace();
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ }),
+    );
+    await authorize();
+    queries[kind].mockRejectedValueOnce(new IdentityApiError("unavailable"));
+    const controls = {
+      directory: "Actualizar consulta",
+      history: /^Ver historial de/,
+      security: "Eventos de seguridad",
+    };
+    await userEvent.click(screen.getByRole("button", { name: controls[kind] }));
+    await screen.findByText(/Consulta no disponible/);
+    expect(failure).not.toHaveBeenCalled();
+    expect(screen.getByText(token, { exact: true })).toBeTruthy();
+  },
+);
+
+it("keeps a confirmed MFA receipt across a successful directory refresh and releases it on close", async () => {
+  const { mfa, queries } = mountWorkspace();
+  await userEvent.click(
+    await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ }),
+  );
+  await authorize();
+  await userEvent.click(screen.getByRole("button", { name: "Actualizar consulta" }));
+  await waitFor(() => expect(queries.directory).toHaveBeenCalledTimes(2));
+  expect(screen.getByText(token, { exact: true })).toBeTruthy();
+  expect(mfa.status).toHaveBeenCalledTimes(1);
+  expect(mfa.authorize).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", { name: "Cerrar recuperación MFA" }));
+  expect(screen.queryByText(token, { exact: true })).toBeNull();
+});
+
+it("keeps the POST intent if the context lookup after 403 fails transiently", async () => {
+  const view = mount();
+  view.verifyAccess.mockRejectedValueOnce(new IdentityApiError("unavailable"));
+  vi.mocked(view.mfa.authorize).mockRejectedValueOnce(
+    new MfaAdministrationError("api", false, 403, "access_denied"),
+  );
+  await userEvent.click(await prepare());
+  const reconcile = await screen.findByRole("button", {
+    name: "Reconciliar la misma autorización",
+  });
+  expect(view.failure).not.toHaveBeenCalled();
+  await userEvent.click(reconcile);
+  await screen.findByText(token, { exact: true });
+  const calls = vi.mocked(view.mfa.authorize).mock.calls;
+  expect(calls[1][2]).toBe(calls[0][2]);
+});
+
+it.each(["unchanged", "changed", "unavailable"] as const)(
+  "revalidates a 403 from a pending admin read with %s context",
+  async (outcome) => {
+    const { mfa, queries, failure, verifyAccess } = mountWorkspace();
+    const read = deferred<never>();
+    const write = deferred<ReturnType<typeof receipt>>();
+    const context = deferred<void>();
+    queries.history.mockReturnValueOnce(read.promise);
+    verifyAccess.mockReturnValueOnce(context.promise);
+    vi.mocked(mfa.authorize).mockReturnValueOnce(write.promise);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ }),
+    );
+    const confirm = await prepare();
+    await userEvent.click(screen.getByRole("button", { name: /^Ver historial de/ }));
+    await userEvent.click(confirm);
+    await act(async () => read.reject(new IdentityApiError("api", 403, "access_denied")));
+    expect(verifyAccess).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal));
+    expect(failure).not.toHaveBeenCalled();
+    const changed = new IdentityApiError("api", 403, "access_denied");
+    await act(async () => {
+      if (outcome === "changed") context.reject(changed);
+      else if (outcome === "unavailable") context.reject(new IdentityApiError("unavailable"));
+      else context.resolve();
+    });
+    await act(async () => write.resolve(receipt()));
+    if (outcome === "changed") {
+      expect(failure).toHaveBeenCalledExactlyOnceWith(changed);
+      expect(screen.queryByText(token, { exact: true })).toBeNull();
+    } else {
+      expect(failure).not.toHaveBeenCalled();
+      expect(screen.getByText(token, { exact: true })).toBeTruthy();
+    }
+  },
+);
+
+it("allows a new review or close after an initial 413 from the transport", async () => {
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ data: state }))
+    .mockResolvedValueOnce(new Response(null, { status: 413 }))
+    .mockResolvedValueOnce(Response.json({ data: state }));
+  const view = mount(createMfaAdministrationApi("http://localhost", transport));
+  await userEvent.click(await prepare());
+  await screen.findByText(/servidor rechazó el tamaño/);
+  const close = screen.getByRole<HTMLButtonElement>("button", { name: "Cerrar recuperación MFA" });
+  expect(close.disabled).toBe(false);
+  expect(screen.queryByRole("button", { name: "Reconciliar la misma autorización" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Preparar una autorización nueva" }));
+  await screen.findByLabelText("Motivo de la recuperación MFA");
+  await userEvent.click(close);
+  expect(view.close).toHaveBeenCalledTimes(1);
+  expect(transport).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  [413, undefined],
+  [422, "validation_failed"],
+  [409, "conflict"],
+  [403, "access_denied"],
+] as const)(
+  "keeps the original uncertain outcome after reconciliation HTTP %s",
+  async (status, code) => {
+    const view = mount();
+    view.verifyAccess.mockResolvedValue(undefined);
+    vi.mocked(view.mfa.authorize)
+      .mockRejectedValueOnce(new MfaAdministrationError("unavailable", true))
+      .mockRejectedValueOnce(new MfaAdministrationError("api", false, status, code));
+    await userEvent.click(await prepare());
+    const retry = () => screen.findByRole("button", { name: "Reconciliar la misma autorización" });
+    await userEvent.click(await retry());
+    await retry();
+    expect(screen.queryByRole("button", { name: "Preparar una autorización nueva" })).toBeNull();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Cerrar recuperación MFA" }).disabled,
+    ).toBe(true);
+    const calls = vi.mocked(view.mfa.authorize).mock.calls;
+    expect(calls[1][2]).toBe(calls[0][2]);
+    expect(view.failure).not.toHaveBeenCalled();
+  },
+);
+
+it("permits new review or close after confirmed validation rejection", async () => {
+  const view = mount();
+  vi.mocked(view.mfa.authorize).mockRejectedValueOnce(
+    new MfaAdministrationError("api", false, 422, "validation_failed"),
+  );
+  await userEvent.click(await prepare());
+  await screen.findByText(/Autorización rechazada/);
+  expect(screen.getByRole("button", { name: "Preparar una autorización nueva" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Cerrar recuperación MFA" }));
+  expect(view.close).toHaveBeenCalledOnce();
+});
+
+it("keeps an in-flight or uncertain intent across visibility events and withholds a hidden receipt", async () => {
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const view = mount();
+  const first = deferred<ReturnType<typeof receipt>>();
+  const next = deferred<ReturnType<typeof receipt>>();
+  vi.mocked(view.mfa.authorize)
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(next.promise);
+  await userEvent.click(await prepare());
+  visibility.mockReturnValue("hidden");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await act(async () => first.reject(new MfaAdministrationError("unavailable", true)));
+  visibility.mockReturnValue("visible");
+  act(() => window.dispatchEvent(new Event("pageshow")));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Reconciliar la misma autorización" }),
+  );
+  const calls = vi.mocked(view.mfa.authorize).mock.calls;
+  expect(calls[1][2]).toBe(calls[0][2]);
+  visibility.mockReturnValue("hidden");
+  await act(async () => next.resolve(receipt()));
+  expect(screen.getByText(/Autorización confirmada/)).toBeTruthy();
+  expect(screen.queryByText(token, { exact: true })).toBeNull();
+  visibility.mockReturnValue("visible");
+  act(() => window.dispatchEvent(new Event("pageshow")));
+  expect(screen.queryByText(token, { exact: true })).toBeNull();
+  expect(view.mfa.status).toHaveBeenCalledTimes(1);
+});
+
+it("ignores a stale state refresh callback while submitting or uncertain", async () => {
+  const mfa = api();
+  const write = deferred<never>();
+  vi.mocked(mfa.authorize).mockReturnValueOnce(write.promise);
+  const { result } = renderHook(() =>
+    useMfaAdministration(mfa, administrator, "csrf", target, true, vi.fn(), vi.fn()),
+  );
+  await waitFor(() => expect(result.current.state.phase).toBe("form"));
+  const staleLoad = result.current.load;
+  const fields = new FormData();
+  fields.set("reason", "Synthetic verification");
+  fields.set("evidence_reference", "REFERENCE");
+  fields.set("verified", "on");
+  act(() => result.current.prepare(fields));
+  act(() => {
+    void result.current.confirm();
+  });
+  await act(staleLoad);
+  expect(result.current.state.phase).toBe("submitting");
+  await act(async () => write.reject(new MfaAdministrationError("unavailable", true)));
+  await act(staleLoad);
+  expect(result.current.state.phase).toBe("uncertain");
+  expect(result.current.state).toMatchObject({ intent: vi.mocked(mfa.authorize).mock.calls[0][2] });
+  expect(mfa.status).toHaveBeenCalledTimes(1);
+});
 
 it("requires a fresh GET, fresh constance and new UUID after conflict without adjusting revision", async () => {
   const view = mount();
@@ -563,14 +823,28 @@ it("requires a fresh GET, fresh constance and new UUID after conflict without ad
   expect(commands[1].operation_id).not.toBe(commands[0].operation_id);
 });
 
-it.each([401, 403, 419])(
-  "withdraws the area on status %s without enumerating target conditions",
-  async (status) => {
+it.each([
+  [401, "unauthenticated", false],
+  [403, "access_denied", false],
+  [419, "csrf_mismatch", false],
+  [401, "unauthenticated", true],
+  [419, "csrf_mismatch", true],
+] as const)(
+  "withdraws the area on status %s %s (reconciliation: %s)",
+  async (status, code, retry) => {
     const view = mount();
+    if (retry)
+      vi.mocked(view.mfa.authorize).mockRejectedValueOnce(
+        new MfaAdministrationError("unavailable", true),
+      );
     vi.mocked(view.mfa.authorize).mockRejectedValueOnce(
-      new MfaAdministrationError("api", false, status, "access_denied"),
+      new MfaAdministrationError("api", false, status, code),
     );
     await userEvent.click(await prepare());
+    if (retry)
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Reconciliar la misma autorización" }),
+      );
     await waitFor(() => expect(view.failure).toHaveBeenCalledTimes(1));
     expect(view.verifyAccess).toHaveBeenCalledTimes(status === 403 ? 1 : 0);
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -589,9 +863,13 @@ it("handles failed state lookup with an explicit read-only retry", async () => {
   expect(mfa.authorize).not.toHaveBeenCalled();
 });
 
-it.each([401, 403, 419])("retires the area after private state denial %s", async (status) => {
+it.each([
+  [401, "unauthenticated"],
+  [403, "access_denied"],
+  [419, "csrf_mismatch"],
+] as const)("retires the area after private state denial %s", async (status, code) => {
   const mfa = api();
-  vi.mocked(mfa.status).mockRejectedValueOnce(new IdentityApiError("api", status, "access_denied"));
+  vi.mocked(mfa.status).mockRejectedValueOnce(new IdentityApiError("api", status, code));
   const view = mount(mfa);
   await waitFor(() => expect(view.failure).toHaveBeenCalledTimes(1));
   expect(view.verifyAccess).toHaveBeenCalledTimes(status === 403 ? 1 : 0);
@@ -734,6 +1012,7 @@ it("integrates only global directory actions, suppresses other writes and restor
       actor={administrator}
       csrf="csrf"
       onFailure={vi.fn()}
+      verifyMfaAccess={vi.fn()}
     />,
   );
   const opener = await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ });

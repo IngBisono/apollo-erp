@@ -54,6 +54,7 @@ function workspace(api = apis()) {
       actor={administrator}
       csrf="synthetic-csrf"
       onFailure={failure}
+      verifyMfaAccess={vi.fn()}
     />,
   );
   return { ...api, ...view, failure };
@@ -320,6 +321,7 @@ it("hides the rejected intent while revalidating and aborts an obsolete director
       actor={administrator}
       csrf="synthetic-csrf"
       onFailure={vi.fn()}
+      verifyMfaAccess={vi.fn()}
     />,
   );
   await screen.findByText("Cuenta sintética");

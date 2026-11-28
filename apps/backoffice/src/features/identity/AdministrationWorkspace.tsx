@@ -5,13 +5,15 @@ import type { AdministrationWritesApi } from "../../api/administration-write-api
 import type { Membership } from "../../api/identity-response";
 import {
   createMfaAdministrationApi,
+  isMfaAccessDenied,
+  isMfaSessionLoss,
   type MfaAdministrationApi,
 } from "../../api/mfa-administration-api";
 import { AdministrationEditor } from "./AdministrationEditor";
 import { AdministrationQueries } from "./AdministrationQueries";
 import type { EditorTarget } from "./administration-intent";
 import { MfaRecoveryAdministration } from "./MfaRecoveryAdministration";
-import type { MfaRecoveryTarget } from "./use-mfa-administration";
+import type { MfaRecoveryProtection, MfaRecoveryTarget } from "./use-mfa-administration";
 
 export function AdministrationWorkspace({
   queries,
@@ -21,7 +23,8 @@ export function AdministrationWorkspace({
   onFailure,
   mfaApi,
   actorUserId,
-  onCriticalChange,
+  onProtectionChange,
+  verifyMfaAccess,
 }: {
   queries: AdministrationQueriesApi;
   writes: AdministrationWritesApi;
@@ -30,7 +33,8 @@ export function AdministrationWorkspace({
   onFailure: (error: unknown) => void;
   mfaApi?: MfaAdministrationApi;
   actorUserId?: number;
-  onCriticalChange?: (critical: boolean) => void;
+  onProtectionChange?: (protection: MfaRecoveryProtection) => void;
+  verifyMfaAccess: (signal: AbortSignal) => Promise<void>;
 }) {
   const defaultMfaApi = useMemo(() => createMfaAdministrationApi(), []);
   const recoveryApi = mfaApi ?? defaultMfaApi;
@@ -45,18 +49,35 @@ export function AdministrationWorkspace({
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [critical, setCritical] = useState(false);
-  const criticalNow = useRef(false);
-  function changeCritical(value: boolean) {
-    criticalNow.current = value;
-    setCritical(value);
-    onCriticalChange?.(value);
+  const protectRecovery = useRef(false);
+  const retiredNow = useRef(false);
+  const [retired, setRetired] = useState(false);
+  function changeProtection(protection: MfaRecoveryProtection) {
+    protectRecovery.current = protection !== "none";
+    setCritical(protection === "pending" || protection === "oversized-retry");
+    onProtectionChange?.(protection);
   }
-  const queryFailure = useCallback(
+  const retire = useCallback(
     (error: unknown) => {
-      // A read started before the POST must not discard the intent on failure.
-      if (!criticalNow.current) onFailure(error);
+      if (retiredNow.current) return;
+      retiredNow.current = true;
+      setRetired(true);
+      onFailure(error);
     },
     [onFailure],
+  );
+  const queryFailure = useCallback(
+    (error: unknown, signal: AbortSignal) => {
+      if (isMfaSessionLoss(error) || !protectRecovery.current) {
+        retire(error);
+      } else if (isMfaAccessDenied(error)) {
+        void verifyMfaAccess(signal).catch((denial: unknown) => {
+          if (!signal.aborted && (isMfaSessionLoss(denial) || isMfaAccessDenied(denial)))
+            retire(denial);
+        });
+      }
+    },
+    [retire, verifyMfaAccess],
   );
   const verifyAccess = useCallback(
     async (signal: AbortSignal) => {
@@ -96,6 +117,7 @@ export function AdministrationWorkspace({
   useEffect(() => {
     if (recovery && !currentRecovery) setRecovery(null);
   }, [recovery, currentRecovery]);
+  if (retired) return null;
   return (
     <div ref={workspace} tabIndex={-1}>
       {managing && !editor && !recovery && (
@@ -123,9 +145,9 @@ export function AdministrationWorkspace({
           target={currentRecovery.target}
           actorUserId={actorUserId}
           onClose={() => setRecovery(null)}
-          onFailure={onFailure}
-          verifyAccess={verifyAccess}
-          onCriticalChange={changeCritical}
+          onFailure={retire}
+          verifyAccess={verifyMfaAccess}
+          onProtectionChange={changeProtection}
         />
       )}
       <AdministrationQueries

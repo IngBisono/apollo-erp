@@ -189,6 +189,7 @@ export async function checkMfaAdministrationBrowser({
       if (typeof body?.data?.authorization_token === 'string') secrets.push(body.data.authorization_token);
       assert.equal(response.status(), 200, 'Uncertainty control must execute a real successful mutation');
       await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled();
       await expect(page.getByLabel('Perfil disponible')).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
@@ -207,6 +208,10 @@ export async function checkMfaAdministrationBrowser({
     await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toHaveAccessibleDescription(
+      /espera el resultado o reconcilia la autorización MFA pendiente/,
+    );
     await expect(page.locator('code')).toHaveCount(0);
     assert.equal(commands.length, 2, 'No automatic second authorization');
     const lostAfter = snapshot(lost);
@@ -223,6 +228,7 @@ export async function checkMfaAdministrationBrowser({
     assert.equal(replay.replayed, true);
     assert.equal(replay.authorization_token, null);
     await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeEnabled();
     await expect(page.getByLabel('Perfil disponible')).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeEnabled();
