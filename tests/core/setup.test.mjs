@@ -219,6 +219,12 @@ describe('setup composition', { concurrency: false }, () => {
       else process.env.Git_Literal_Pathspecs = savedMixedCase;
     });
     process.env.GIT_LITERAL_PATHSPECS = '1';
+    assertCheckout(directory);
+    assertCoreComposition(directory);
+
+    // On Windows a variable keeps the spelling it was created with, so test the mixed-case name on its own.
+    delete process.env.GIT_LITERAL_PATHSPECS;
+    delete process.env.Git_Literal_Pathspecs;
     process.env.Git_Literal_Pathspecs = '1';
     assertCheckout(directory);
     assertCoreComposition(directory);
@@ -241,6 +247,15 @@ describe('setup composition', { concurrency: false }, () => {
     writeFileSync(attributes, 'composer.lock -working-tree-encoding\n');
     assertCheckout(directory);
     assertCoreComposition(directory);
+  });
+
+  test('rejects a literal unset working-tree-encoding value through Git diagnostics', t => {
+    prepareCoreComposition(directory);
+    const attributes = join(directory, '.git/info/attributes');
+    t.after(() => rmSync(attributes, { force: true }));
+    mkdirSync(dirname(attributes), { recursive: true });
+    writeFileSync(attributes, 'composer.lock working-tree-encoding=unset\n');
+    assert.throws(() => assertCoreComposition(directory), /Unexpected Git diagnostics|Command failed/);
   });
 
   test('runs setup and integrity without invoking checkout hooks or fsmonitor', t => {
