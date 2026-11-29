@@ -273,6 +273,25 @@ describe('setup composition', { concurrency: false }, () => {
     assertCoreComposition(directory);
   });
 
+  test('verifies an approved checkout when global Git config enables Trace2', t => {
+    prepareCoreComposition(directory);
+    const globalConfig = join(directory, '.git/apollo-test-global-trace2.gitconfig');
+    writeFileSync(globalConfig, '[trace2]\n\tnormalTarget = 1\n');
+    const names = ['GIT_CONFIG_GLOBAL', 'GIT_TRACE2'];
+    const saved = Object.fromEntries(names.map(name => [name, process.env[name]]));
+    t.after(() => {
+      for (const name of names) {
+        if (saved[name] === undefined) delete process.env[name];
+        else process.env[name] = saved[name];
+      }
+      rmSync(globalConfig, { force: true });
+    });
+    process.env.GIT_CONFIG_GLOBAL = globalConfig;
+    process.env.GIT_TRACE2 = '0';
+    assertCheckout(directory);
+    assertCoreComposition(directory);
+  });
+
   test('runs setup and integrity without invoking checkout hooks or fsmonitor', t => {
     applyPreviousComposition();
     const gitDirectory = join(directory, '.git');
