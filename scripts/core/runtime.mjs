@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { delimiter, dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -41,7 +42,7 @@ export function assertCheckout(directory = core) {
   if (changes.some(path => !compositionFiles.includes(path))) {
     throw new Error('Upstream core contains unapproved changes');
   }
-  if (run('git', ['ls-files', '--others', '--exclude-standard'], { cwd: directory })) {
+  if (git(['ls-files', '--others', '--exclude-standard'])) {
     throw new Error('Upstream core contains untracked source files');
   }
 }
@@ -62,41 +63,59 @@ export function compositionGit(directory) {
       '-c', `filter.${driver}.clean=`, '-c', `filter.${driver}.smudge=`,
       '-c', `filter.${driver}.process=`, '-c', `filter.${driver}.required=false`,
     ])];
-  return (args, options) => run('git', [...config, ...args], { cwd: directory, ...options });
+  return (args, { env = process.env, ...options } = {}) => run('git', [...config, ...args], {
+    cwd: directory,
+    ...options,
+    // A working-tree diff can otherwise refresh and write the real index.
+    env: { ...env, GIT_OPTIONAL_LOCKS: '0' },
+  });
 }
 
 export function readCoreComposition(git, upgradeFrom) {
-  const gitDirectory = realpathSync(git(['rev-parse', '--absolute-git-dir']));
   const objects = git(['rev-parse', '--path-format=absolute', '--git-path', 'objects']);
-  const scratch = mkdtempSync(resolve(gitDirectory, 'apollo-composition-'));
-  const objectDirectory = resolve(scratch, 'objects');
-  // A rejected working file must not leave a blob in the checkout's object store.
-  const index = { env: {
-    ...process.env,
-    GIT_INDEX_FILE: resolve(scratch, 'index'),
-    GIT_OBJECT_DIRECTORY: objectDirectory,
-    GIT_ALTERNATE_OBJECT_DIRECTORIES: [objects, process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES]
-      .filter(Boolean).join(delimiter),
-  } };
+  const temporaryRoot = realpathSync(tmpdir());
+  const scratch = mkdtempSync(resolve(temporaryRoot, 'apollo-composition-'));
   try {
-    mkdirSync(objectDirectory);
-    git(['read-tree', pin], index);
-    const clean = git(['write-tree'], index);
+    if (process.platform === 'win32') {
+      // Unlike POSIX mkdtemp, Windows can inherit access for other accounts from its temp directory.
+      const icacls = resolve(process.env.SystemRoot, 'System32/icacls.exe');
+      run(icacls, [scratch, '/grant:r', '*S-1-3-4:(OI)(CI)F', '/inheritance:r'], {
+        cwd: scratch, windowsHide: true,
+      });
+    }
+    const hooks = resolve(scratch, 'hooks');
+    const objectDirectory = resolve(scratch, 'objects');
+    const info = resolve(objectDirectory, 'info');
+    mkdirSync(hooks);
+    mkdirSync(info, { recursive: true });
+    // Git reads one alternate per line, including paths with its environment list separator.
+    if (/[\r\n]/.test(objects)) throw new Error('Cannot register a Git object directory containing a line break');
+    writeFileSync(resolve(info, 'alternates'), `${objects}\n`);
+
+    // Keep new blobs and index writes isolated from the checkout and its hooks.
+    const env = {
+      ...process.env,
+      GIT_INDEX_FILE: resolve(scratch, 'index'),
+      GIT_OBJECT_DIRECTORY: objectDirectory,
+    };
+    const scratchGit = (args, options) => git(['-c', `core.hooksPath=${hooks}`, ...args], { ...options, env });
+    scratchGit(['read-tree', pin]);
+    const clean = scratchGit(['write-tree']);
     // assertCheckout checks all other paths. Only stage composition files in the scratch index.
-    git(['add', '-u', '--', ...compositionFiles], index);
-    const actual = git(['write-tree'], index);
-    git(['read-tree', pin], index);
-    git(['apply', '--cached', '--whitespace=nowarn', patch], index);
-    const approved = git(['write-tree'], index);
+    scratchGit(['add', '-u', '--', ...compositionFiles]);
+    const actual = scratchGit(['write-tree']);
+    scratchGit(['read-tree', pin]);
+    scratchGit(['apply', '--cached', '--whitespace=nowarn', patch]);
+    const approved = scratchGit(['write-tree']);
     const transition = actual === upgradeFrom
-      ? git(['-c', 'diff.suppressBlankEmpty=false', 'diff-tree', '--unified=3',
+      ? scratchGit(['-c', 'diff.suppressBlankEmpty=false', 'diff-tree', '--unified=3',
         '--binary', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames',
         '--no-relative', '--src-prefix=a/', '--dst-prefix=b/', '-O/dev/null', actual, approved],
-      { ...index, trimOutput: false })
+      { trimOutput: false })
       : undefined;
     return { clean, actual, approved, transition };
   } finally {
-    if (dirname(realpathSync(scratch)) !== gitDirectory) throw new Error('Unexpected temporary Git directory');
+    if (dirname(realpathSync(scratch)) !== temporaryRoot) throw new Error('Unexpected temporary Git directory');
     rmSync(scratch, { recursive: true, force: true });
   }
 }

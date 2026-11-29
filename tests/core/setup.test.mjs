@@ -1,6 +1,9 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { assertCheckout, assertCoreComposition, core, pin, root, run } from '../../scripts/core/runtime.mjs';
@@ -134,6 +137,80 @@ describe('setup composition', { concurrency: false }, () => {
     prepareCoreComposition(directory);
 
     assert.deepEqual(fixturePaths.map(path => readFileSync(join(directory, path))), before);
+  });
+
+  test('runs setup and integrity without invoking checkout hooks or fsmonitor', t => {
+    applyPreviousComposition();
+    const gitDirectory = join(directory, '.git');
+    const hookPath = join(gitDirectory, 'apollo-test-hooks');
+    const marker = join(gitDirectory, 'apollo-test-automation');
+    mkdirSync(hookPath);
+    t.after(() => {
+      rmSync(join(hookPath, 'post-index-change'));
+      rmSync(join(hookPath, 'fsmonitor'));
+      rmdirSync(hookPath);
+      rmSync(marker, { force: true });
+    });
+    const script = name => `#!/bin/sh\nprintf '%s\\n' '${name}' >> .git/apollo-test-automation\n`;
+    writeFileSync(join(hookPath, 'post-index-change'), script('post-index-change'), { mode: 0o700 });
+    writeFileSync(join(hookPath, 'fsmonitor'), script('fsmonitor') + 'exit 1\n', { mode: 0o700 });
+    git(['config', 'core.hooksPath', '.git/apollo-test-hooks']);
+    git(['config', 'core.fsmonitor', '.git/apollo-test-hooks/fsmonitor']);
+    git(['read-tree', 'HEAD'], { env: { ...process.env, GIT_INDEX_FILE: join(hookPath, 'control-index') } });
+    rmSync(join(hookPath, 'control-index'));
+    git(['status', '--porcelain', '--untracked-files=no']);
+    const invoked = readFileSync(marker, 'utf8');
+    assert.match(invoked, /^post-index-change$/m);
+    assert.match(invoked, /^fsmonitor$/m);
+    rmSync(marker);
+
+    prepareCoreComposition(directory);
+    const setupRanAutomation = existsSync(marker);
+    rmSync(marker, { force: true });
+    assertCoreComposition(directory);
+    assert.deepEqual([setupRanAutomation, existsSync(marker)], [false, false], 'setup and integrity must be inert');
+  });
+
+  test('verifies a checkout whose Git directory denies writes', {
+    skip: process.getuid?.() === 0 && 'root can bypass the fixture permissions',
+  }, t => {
+    prepareCoreComposition(directory);
+    const gitDirectory = join(directory, '.git');
+    const probe = join(gitDirectory, 'apollo-test-write-probe');
+    const index = join(gitDirectory, 'index');
+    const before = { entries: readdirSync(gitDirectory).sort(), index: readFileSync(index) };
+    if (process.platform === 'win32') {
+      const system = join(process.env.SystemRoot, 'System32');
+      const sid = run(join(system, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { cwd: directory })
+        .match(/S-1-[\d-]+/)?.[0];
+      assert.ok(sid, 'Current Windows SID is required to set the fixture ACL');
+      const principal = `*${sid}`;
+      const acl = args => run(join(system, 'icacls.exe'), [gitDirectory, ...args], { cwd: directory });
+      acl(['/deny', `${principal}:(WD,AD)`]);
+      t.after(() => acl(['/remove:d', principal]));
+    } else {
+      const mode = statSync(gitDirectory).mode;
+      chmodSync(gitDirectory, mode & ~0o222);
+      t.after(() => chmodSync(gitDirectory, mode));
+    }
+    try {
+      assert.throws(() => mkdirSync(probe), { code: /^(EACCES|EPERM)$/ });
+    } finally {
+      if (existsSync(probe)) rmdirSync(probe);
+    }
+    assertCoreComposition(directory);
+    assert.deepEqual(readdirSync(gitDirectory).sort(), before.entries);
+    assert.deepEqual(readFileSync(index), before.index);
+  });
+
+  test('upgrades and verifies a checkout with spaces and a semicolon in its path', t => {
+    applyPreviousComposition();
+    const specialPath = `${directory}; alternate path`;
+    renameSync(directory, specialPath);
+    t.after(() => renameSync(specialPath, directory));
+    prepareCoreComposition(specialPath);
+    assertCoreComposition(specialPath);
+    assert.deepEqual(fixturePaths.map(path => readFileSync(join(specialPath, path))), cleanComposition);
   });
 });
 
