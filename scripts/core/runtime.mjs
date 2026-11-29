@@ -87,6 +87,8 @@ export function compositionGit(directory) {
   for (const name of Object.keys(env)) {
     if (/^GIT_TRACE/i.test(name) || name.toUpperCase() === 'GIT_REDIRECT_STDERR') delete env[name];
   }
+  // Trace2 can also be enabled by global config, which -c cannot override before Trace2 starts.
+  Object.assign(env, { GIT_TRACE2: '0', GIT_TRACE2_PERF: '0', GIT_TRACE2_EVENT: '0' });
   const keys = run('git', ['config', '--null', '--list', '--name-only'], { cwd: directory, env }).split('\0');
   const filters = new Set();
   const cleanFilters = new Set();
