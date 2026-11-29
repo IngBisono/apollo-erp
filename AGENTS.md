@@ -42,7 +42,7 @@
 
 ## Calidad
 
-- Desde ADR-0023 (2026-10-29), GitHub Actions está desactivado. Ejecutar todos los filtros locales aplicables antes de hacer push y conservar evidencia de la revisión exacta; seguir `docs/development/local-validation.md`. Un control aplicable fallido o pendiente bloquea publicar el incremento como validado. No reactivar CI ni restaurar checks remotos sin una nueva instrucción del propietario.
+- ADR-0025 restablece GitHub Actions como autoridad de integración con `ci-required` como único check requerido. Antes del push, ejecutar los filtros rápidos y las pruebas unitarias del área afectada según `docs/development/local-validation.md`. Conservar evidencia de la revisión exacta y resolver todo control aplicable fallido o pendiente antes de declarar validado el incremento.
 - Cada cambio debe incluir pruebas proporcionales al riesgo.
 - Verificar como mínimo: formato, análisis estático, tipos, pruebas unitarias, integración, build y pruebas del flujo afectado.
 - Los flujos críticos requieren E2E, accesibilidad, revisión de consola/red y evidencia visual.

@@ -28,7 +28,7 @@ final class SafeWorkCommand extends WorkCommand
         }
     }
 
-    protected function writeQueueStatus($queue, $status): void
+    protected function writeQueueStatus($connection, $queue, $status): void
     {
         if (! $this->output->isQuiet() && ! $this->output->isSilent()) {
             $this->output->writeln($status === 'paused' ? 'Apollo queue paused.' : 'Apollo queue resumed.');

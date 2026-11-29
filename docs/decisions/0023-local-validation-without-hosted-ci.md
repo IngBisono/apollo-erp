@@ -1,6 +1,6 @@
 # ADR-0023: Validación local antes de publicar, sin CI de GitHub
 
-- Estado: Aceptado
+- Estado: Sustituido por [ADR-0025](0025-hosted-ci-with-budget-controls.md) para CI, checks requeridos y alcance de la validación local. Se conserva como registro histórico.
 - Fecha: 2026-10-29
 - Aprobación: petición explícita del propietario de eliminar el CI del repositorio y publicar después de pasar los filtros localmente.
 

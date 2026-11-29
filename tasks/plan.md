@@ -3,7 +3,7 @@
 Última actualización: 2026-10-29
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
-Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. Desde ADR-0023 (2026-10-29), GitHub Actions está desactivado y todos los filtros locales aplicables deben pasar antes del push, con evidencia de la revisión exacta. `main` conserva el ruleset 24605906: PR, conversaciones resueltas, sin bypass, borrado ni force-push; se retiran únicamente los checks remotos de CI. La evidencia histórica de M0 permanece en `docs/project/m0-verification-2026-10-06.md`.
+Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. ADR-0025 restablece GitHub Actions como autoridad de integración, con filtros rápidos antes del push. El ruleset 24605906 de `main` debe requerir únicamente `ci-required` como check y exigir ramas actualizadas. Se conservan PR, conversaciones resueltas, ausencia de bypass y restricciones de borrado y force-push. La evidencia histórica de M0 permanece en `docs/project/m0-verification-2026-10-06.md`.
 
 APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 quedó integrado mediante PR #69: ADR-0018 excluye temporalmente NativePHP/Barcode y el inventario, SBOM, fuentes, calidad, seguridad e integración quedaron verificados. El issue #8 está cerrado.
 
@@ -677,18 +677,16 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. 
 9. escaneo de dependencias, secretos y licencias;
 10. artefacto/versionado reproducible.
 
-Durante el desarrollo se ejecutan primero las verificaciones del flujo afectado.
-Todos los filtros aplicables pasan localmente antes del push y su evidencia se
-adjunta a la PR; un control fallido o pendiente impide publicar el incremento
-como validado. GitHub Actions está desactivado por ADR-0023. La regresión integral
-se concentra en la aceptación del incremento y CP3; no se repite sobre inputs
-idénticos por una consulta de estado. Las revalidaciones por cambios, fallos y
-aceptación independiente siguen siendo obligatorias. Comandos y evidencia en
+Durante el desarrollo se ejecutan los filtros rápidos y unitarios del área
+afectada antes del push. Adjuntar a la PR su evidencia y la ejecución de CI de
+la revisión exacta. La regresión integral de CP3 se ejecuta en GitHub Actions
+con `full=true`. Las revalidaciones por cambios, fallos y aceptación
+independiente siguen siendo obligatorias. Comandos y evidencia en
 `docs/development/local-validation.md`.
 
 ### Despliegue
 
-- El desarrollo, PostgreSQL y las verificaciones comienzan en el entorno local reproducible documentado; GitHub conserva historial, PR y seguimiento, sin ejecutar CI ni alojar la base de datos.
+- El desarrollo usa el entorno local reproducible documentado. GitHub conserva historial, PR y seguimiento y ejecuta CI con PostgreSQL efímero para las pruebas.
 - No se selecciona un proveedor de producción durante la preconstrucción. VPS, Hostinger, Railway u otra plataforma administrada se evaluarán con criterios verificables de seguridad, persistencia, backup, costos y operación antes del despliegue.
 - La transición prevista es hacia PostgreSQL administrado, incluido Supabase si supera el spike correspondiente, sin adoptar Supabase como segundo backend ni acoplar el dominio a servicios propietarios.
 - Preview por cambio y staging con datos sintéticos o anonimizados se activarán cuando exista un destino aprobado.
