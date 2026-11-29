@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,18 @@ export const upstream = 'https://github.com/aureuserp/aureuserp.git';
 export const patch = resolve(root, 'patches/aureuserp/070cacc4-apollo-composition.patch');
 export const php = process.env.APOLLO_PHP || 'php';
 
-export function run(command, args, { trimOutput = true, ...options } = {}) {
+export function run(command, args, { trimOutput = true, rejectStderr = false, ...options } = {}) {
+  if (rejectStderr) {
+    // Some Git conversions report errors on stderr but still exit 0; treat any diagnostic as a failure.
+    const result = spawnSync(command, args, {
+      cwd: core, encoding: 'utf8', timeout: 300_000, maxBuffer: 8 * 1024 * 1024, ...options,
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error(`Command failed: ${command} ${args.join(' ')}\n${result.stderr ?? ''}`);
+    if ((result.stderr ?? '').trim()) throw new Error(`Unexpected Git diagnostics: ${result.stderr.trim()}`);
+    const output = result.stdout ?? '';
+    return trimOutput ? output.trim() : output;
+  }
   const output = execFileSync(command, args, {
     cwd: core, encoding: 'utf8', timeout: 300_000, stdio: 'pipe',
     maxBuffer: 8 * 1024 * 1024, ...options,
@@ -41,7 +52,7 @@ export function assertCheckout(directory = core) {
   const encodings = git(['check-attr', '-z', 'working-tree-encoding', '--', ...compositionFiles], { trimOutput: false })
     .split('\0');
   for (let index = 0; index + 2 < encodings.length; index += 3) {
-    if (encodings[index + 2] !== 'unspecified') {
+    if (!['unspecified', 'unset'].includes(encodings[index + 2])) {
       throw new Error(`Unsupported Git working-tree-encoding for ${encodings[index]}`);
     }
   }
@@ -69,7 +80,9 @@ export function compositionGit(directory) {
   // GIT_CONFIG redirects git config alone. Inspect the same config the other commands use.
   delete env.GIT_CONFIG;
   // Inherited pathspec modes would turn the :(exclude,literal) arguments into literal filenames.
-  for (const name of ['GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']) delete env[name];
+  // Windows environment names are case-insensitive, so match every spelling.
+  const pathspecModes = new Set(['GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']);
+  for (const name of Object.keys(env)) if (pathspecModes.has(name.toUpperCase())) delete env[name];
   const keys = run('git', ['config', '--null', '--list', '--name-only'], { cwd: directory, env }).split('\0');
   const filters = new Set();
   const cleanFilters = new Set();
@@ -131,6 +144,7 @@ export function readCoreComposition(git, upgradeFrom) {
   if (regularFiles.length) {
     const ids = git(['hash-object', '--stdin-paths'], {
       input: regularFiles.map(({ path }) => `${path}\n`).join(''),
+      rejectStderr: true,
     }).split(/\r?\n/);
     if (ids.length !== regularFiles.length || ids.some(id => !/^[a-f0-9]{40}$/.test(id))) {
       throw new Error('Invalid Git blob identities for the core composition');
