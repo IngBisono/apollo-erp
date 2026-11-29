@@ -8,6 +8,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { assertCheckout, assertCoreComposition, core, pin, root, run } from '../../scripts/core/runtime.mjs';
+import { hashGitTree, readTreeBlobs } from '../../scripts/core/tree-identity.mjs';
 import { prepareCoreComposition } from '../../scripts/setup-core.mjs';
 
 // Approved composition patch from Apollo 2fcef9a, versioned so shallow checkouts can run this suite.
@@ -73,8 +74,10 @@ describe('setup composition', { concurrency: false }, () => {
     writeFileSync(attributes, 'composer.json filter=apollo-fixture diff=apollo-fixture\n', { flag: 'wx' });
     t.after(() => rmSync(attributes));
     git(['config', 'filter.apollo-fixture.required', 'true']);
-    git(['config', 'filter.apollo-fixture.clean', 'apollo-unavailable-filter']);
+    git(['config', 'filter.apollo-fixture.smudge', 'apollo-unavailable-smudge']);
     git(['config', 'diff.apollo-fixture.textconv', 'apollo-unavailable-textconv']);
+    const lock = join(directory, 'composer.lock');
+    writeFileSync(lock, readFileSync(lock, 'utf8').replaceAll('\n', '\r\n'));
 
     prepareCoreComposition(directory);
 
@@ -131,8 +134,69 @@ describe('setup composition', { concurrency: false }, () => {
     const before = git(['diff', 'HEAD']);
 
     assert.throws(() => prepareCoreComposition(directory), /staged changes/);
+    assert.throws(() => assertCoreComposition(directory), /staged changes/);
     assert.equal(git(['diff', '--cached', 'HEAD']), staged);
     assert.equal(git(['diff', 'HEAD']), before);
+  });
+
+  test('rejects configured clean and process filters without executing them', t => {
+    prepareCoreComposition(directory);
+    const gitDirectory = join(directory, '.git');
+    const attributes = join(gitDirectory, 'info/attributes');
+    const script = join(gitDirectory, 'apollo-test-clean');
+    const marker = join(gitDirectory, 'apollo-test-filter-ran');
+    const alternateConfig = join(gitDirectory, 'apollo-test-empty-config');
+    t.after(() => {
+      rmSync(attributes);
+      rmSync(script);
+      rmSync(alternateConfig, { force: true });
+      rmSync(marker, { force: true });
+    });
+    writeFileSync(attributes, 'composer.json filter=apollo-fixture\nartisan filter=apollo-fixture\n');
+    writeFileSync(script, '#!/bin/sh\nprintf ran > .git/apollo-test-filter-ran\ncat\n');
+    git(['config', 'filter.apollo-fixture.clean', 'sh .git/apollo-test-clean']);
+    git(['hash-object', '--path=composer.json', '--stdin'], { input: 'positive control\n' });
+    assert.equal(readFileSync(marker, 'utf8'), 'ran');
+    rmSync(marker);
+
+    assert.throws(() => assertCoreComposition(directory), /Unsupported Git clean or process filter for artisan/);
+    assert.equal(existsSync(marker), false);
+    writeFileSync(alternateConfig, '');
+    run(process.execPath, ['--input-type=module', '-e', `
+      import { throws } from 'node:assert';
+      import { assertCoreComposition } from './scripts/core/runtime.mjs';
+      throws(() => assertCoreComposition(process.argv[1]), /Unsupported Git clean or process filter/);
+    `, directory], { cwd: root, env: { ...process.env, GIT_CONFIG: alternateConfig } });
+    assert.equal(existsSync(marker), false);
+    git(['config', '--unset', 'filter.apollo-fixture.clean']);
+    git(['config', 'filter.apollo-fixture.process', 'sh .git/apollo-test-clean']);
+    assert.throws(() => prepareCoreComposition(directory), /Unsupported Git clean or process filter for artisan/);
+    assert.equal(existsSync(marker), false);
+  });
+
+  test('leaves the Git directory and temp directory unchanged and needs no usable temp path', t => {
+    prepareCoreComposition(directory);
+    const temporary = mkdtempSync(join(dirname(directory), 'verify-temp-test-'));
+    t.after(() => rmdirSync(temporary));
+    const gitDirectory = join(directory, '.git');
+    const index = join(gitDirectory, 'index');
+    const list = path => readdirSync(path, { recursive: true }).sort();
+    const before = { git: list(gitDirectory), temp: list(temporary), index: readFileSync(index) };
+    const verify = temp => run(process.execPath, ['--input-type=module', '-e', `
+      import { strictEqual } from 'node:assert';
+      import { tmpdir } from 'node:os';
+      import { assertCoreComposition } from './scripts/core/runtime.mjs';
+      strictEqual(tmpdir(), process.env.TEMP);
+      assertCoreComposition(process.argv[1]);
+    `, directory], { cwd: root, env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp } });
+
+    verify(temporary);
+    const unavailable = join(temporary, 'x'.repeat(245), 'missing');
+    assert.ok(unavailable.length > 240);
+    verify(unavailable);
+    assert.deepEqual(list(temporary), before.temp);
+    assert.deepEqual(list(gitDirectory), before.git);
+    assert.deepEqual(readFileSync(index), before.index);
   });
 
   test('leaves a checkout with the current composition unchanged on repeat setup', () => {
@@ -217,6 +281,18 @@ describe('setup composition', { concurrency: false }, () => {
     assertCoreComposition(specialPath);
     assert.deepEqual(fixturePaths.map(path => readFileSync(join(specialPath, path))), cleanComposition);
   });
+});
+
+test('computes the same tree as Git for the pin and its subtrees', () => {
+  const git = (args, options) => run('git', args, options);
+  const blobs = readTreeBlobs(git, pin);
+  assert.equal(hashGitTree(blobs), git(['rev-parse', `${pin}^{tree}`]));
+  for (const path of ['bootstrap', 'plugins/webkul', 'plugins/webkul/accounts']) {
+    const prefix = `${path}/`;
+    const subTree = new Map([...blobs].filter(([name]) => name.startsWith(prefix))
+      .map(([name, blob]) => [name.slice(prefix.length), blob]));
+    assert.equal(hashGitTree(subTree), git(['rev-parse', `${pin}:${path}`]), path);
+  }
 });
 
 test('accepts the approved checkout without modifying it', () => {
@@ -304,4 +380,11 @@ test('rejects a different revision and preserves its files', () => {
     // Exact directory returned by mkdtemp; never a user-supplied cleanup target.
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test('explicitly rejects AureusERP checkouts with a SHA-256 object format', t => {
+  const directory = mkdtempSync(join(root, '.apollo', 'sha256-test-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  run('git', ['init', '--quiet', '--object-format=sha256'], { cwd: directory });
+  assert.throws(() => assertCheckout(directory), /Unsupported AureusERP Git object format: sha256; expected SHA-1/);
 });
