@@ -258,6 +258,21 @@ describe('setup composition', { concurrency: false }, () => {
     assert.throws(() => assertCoreComposition(directory), /Unexpected Git diagnostics|Command failed/);
   });
 
+  test('verifies an approved checkout while the caller enables Git tracing', t => {
+    prepareCoreComposition(directory);
+    const names = ['GIT_TRACE', 'GIT_TRACE2', 'GIT_TRACE_SETUP'];
+    const saved = Object.fromEntries(names.map(name => [name, process.env[name]]));
+    t.after(() => {
+      for (const name of names) {
+        if (saved[name] === undefined) delete process.env[name];
+        else process.env[name] = saved[name];
+      }
+    });
+    for (const name of names) process.env[name] = '1';
+    assertCheckout(directory);
+    assertCoreComposition(directory);
+  });
+
   test('runs setup and integrity without invoking checkout hooks or fsmonitor', t => {
     applyPreviousComposition();
     const gitDirectory = join(directory, '.git');
