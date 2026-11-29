@@ -37,6 +37,19 @@ lock y se regeneran las cachés de descubrimiento de paquetes. Si hay cambios
 adicionales o una composición desconocida, revisa el estado de `apps/core` y
 resguarda tus cambios antes de volver a intentar.
 
+La verificación de composición calcula los árboles SHA-1 en memoria. Lee los
+blobs del pin y usa `git hash-object --stdin-paths` para normalizar los
+archivos de composición según los atributos del checkout. Rechaza repositorios
+SHA-256 y filtros `clean` o `process` configurados para rutas rastreadas.
+Desactiva los filtros externos, `core.fsmonitor` y los bloqueos opcionales de Git.
+Ignora `GIT_CONFIG` para detectar filtros en la configuración efectiva del checkout.
+Mantiene desactivados `core.autocrlf` y `core.safecrlf` para respetar la regla LF
+del pin. Desactiva `core.ignoreStat`, `core.sparseCheckout` y `core.splitIndex`.
+Excluye los diffs externos, textconv, los objetos de reemplazo y la descarga
+implícita de objetos. Setup fija `apply.ignoreWhitespace=no` para aplicar el parche.
+La verificación no crea índices, objetos Git ni directorios temporales. La
+transición que escribe en el checkout se ejecuta desde `setup-core`.
+
 ADR-0019 añade la actualización acotada a Filament v5.8.3 por CVE-2026-104181.
 El pin Aureus permanece igual. Las pruebas de composición comprueban la versión
 de toda la familia y los guards de contraseña de las acciones MFA upstream;
