@@ -1,0 +1,46 @@
+# ADR-0025 — CI en GitHub Actions con control de presupuesto
+
+- Estado: Aceptado
+- Fecha: 2026-11-29
+- Referencia: issue #13
+
+## Contexto
+
+[ADR-0023](0023-local-validation-without-hosted-ci.md) trasladó las pruebas al equipo de desarrollo. GitHub había dejado de iniciar jobs con el mensaje «recent account payments have failed or your spending limit needs to be increased». El propietario aprueba reactivar Actions en el repositorio privado con su plan GitHub Pro y concentrar las suites largas en los runners hospedados.
+
+## Decisión
+
+- `ci.yml` ejecuta el árbol combinado de cada PR, incluidas las PR apiladas. Se activa al abrir, actualizar, reabrir o marcar una PR lista para revisión. `workflow_dispatch` con `full=true` ejecuta todos los jobs para CP3. La guía explica cómo elegir la revisión exacta. No hay ejecución por push a `main` ni cron en este workflow.
+- `changes` clasifica el diff de tres puntos entre la base y el HEAD exactos del evento. La base Linux siempre se ejecuta. Los borradores omiten frontend, Core, legal y Windows, y el agregador falla con un mensaje explícito. Una actualización cancela ejecuciones anteriores del mismo PR o ref. Los locks, la composición y la infraestructura del CI activan todos los jobs.
+- El ruleset de `main` conserva PR obligatoria, conversaciones resueltas, protección contra borrado y force-push y ausencia de bypass. El orquestador añade `ci-required` como único check requerido y exige ramas actualizadas. El agregador acepta jobs omitidos y falla ante fallo o cancelación. CODEOWNERS asigna revisión a `@IngBisono`; el ruleset mantiene desactivada la revisión obligatoria de propietarios para permitir que el único propietario integre sus PR.
+- Core prepara una sola vez PHP, PostgreSQL 16 y Chromium. Las cachés guardan descargas de npm, distribuciones de Composer y binarios de Playwright, con claves basadas en los locks y, para Composer, el parche. Cada job reinstala desde los locks, comprueba la composición aprobada cuando usa Core y aprovisiona la revisión de Chromium resuelta por Playwright.
+- Dependabot agrupa actualizaciones semanales de npm por directorio y de GitHub Actions por ecosistema, con grupos separados para seguridad. Cada PR pasa el mismo CI y revisión. La composición genera el lock de Composer fuera del árbol versionado, por lo que `composer-audit.yml` lo materializa, verifica y audita cada lunes a las 09:23 UTC y bajo demanda.
+
+## Presupuesto
+
+La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windows como previsión conservadora del propietario. GitHub documenta el cómputo incluido de Pro como 18 USD mensuales, equivalentes a 3 000 minutos de Linux estándar a 0,006 USD/min. La tarifa publicada para Windows estándar es de 0,010 USD/min. GitHub redondea el tiempo de cada job al minuto superior. [Cupo del plan](https://docs.github.com/en/billing/reference/product-usage-included), [tarifas de runners](https://docs.github.com/en/billing/reference/actions-runner-pricing).
+
+| Job | Duración estimada | Reserva por ejecución |
+| --- | ---: | ---: |
+| `changes` | <1 min | 1 min |
+| `baseline-linux` | <1 min | 1 min |
+| `baseline-windows` | ≈1 min | 2 min hospedado, 0 min en runner propio |
+| `frontend` con E2E | 2–4 min | 4 min |
+| `core` | 15–19 min históricos | 20 min con redondeo y nuevas pruebas |
+| `legal` | 1–2 min | 2 min |
+| `ci-required` | <1 min | 1 min |
+| `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
+
+Los jobs históricos de [Core, 15 min 18 s](https://github.com/IngBisono/apollo-erp/actions/runs/39982972841/job/120514779329), [Core, 18 min 46 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132153/job/120518777957) y [frontend, 1 min 59 s](https://github.com/IngBisono/apollo-erp/actions/runs/39983116533/job/120515269266) sirven de referencia. La [base histórica](https://github.com/IngBisono/apollo-erp/actions/runs/39984132295) midió 11 s en Linux y 57 s en Windows. [Legal midió 45 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132412/job/120518778575).
+
+Para 60–80 aperturas o actualizaciones de PR, se reservan 227–291 min/mes si solo cambia documentación y se incluye una ejecución completa de CP3 y cuatro o cinco auditorías semanales. Si las 60–80 ejecuciones activan todos los jobs, la previsión es 1 907–2 531 min/mes incluyendo CP3 y las auditorías. El cálculo trata cada ejecución completa como 31 minutos y cada revisión documental como 3, y excluye otros repositorios, reintentos y desaceleraciones. Revisar consumo real después de las primeras ejecuciones. Mantener el presupuesto de Actions en 0 USD con detención del gasto como tope duro y habilitar avisos al 90 y 100 % de la asignación incluida. [Presupuestos de GitHub](https://docs.github.com/en/billing/how-tos/set-up-budgets).
+
+## Runner Windows opcional
+
+`baseline-windows` usa `windows-2025` mientras `APOLLO_WINDOWS_RUNNER` esté vacía. El propietario puede registrar un runner en su laptop con la etiqueta exclusiva `apollo-windows` y asignar a la variable de repositorio la etiqueta o el JSON `["self-hosted","Windows","X64","apollo-windows"]`. El runner ejecuta código de la PR con los permisos de su cuenta local. Reservarlo a código y colaboradores de confianza, con una cuenta de ejecución aislada de datos y credenciales personales.
+
+Si la laptop se apaga o el runner no está disponible, el job queda en cola. Vaciar o eliminar la variable, cancelar la ejecución en espera y lanzar una ejecución nueva para recuperar `windows-2025`. Los pasos de activación y desactivación están en la [guía de validación](../development/local-validation.md).
+
+## Consecuencias
+
+Los filtros rápidos locales preceden el push. La validación de integración se acredita con la ejecución hospedada de la revisión exacta. La primera PR debe demostrar que se reanudó la ejecución facturable y que pasa la composición remediada por ADR-0024. Activar Actions y el ruleset corresponde al orquestador. La aceptación de M1 sigue requiriendo CP3 y sus evidencias funcionales.

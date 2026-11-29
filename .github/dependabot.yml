@@ -1,0 +1,45 @@
+version: 2
+
+# Composer has no tracked lock. The scheduled composer-audit.yml checks the approved composition.
+updates:
+  - package-ecosystem: npm
+    directory: "/apps/backoffice"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+      security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: "/tools/api-contracts"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+      security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+      security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
