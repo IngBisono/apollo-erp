@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
 import { join, isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { assertCheckout, assertCoreComposition, php, root } from '../core/runtime.mjs';
+import { fileURLToPath } from 'node:url';
+import { assertCoreComposition, php, root } from '../core/runtime.mjs';
 import { prepareDeployment } from './runtime-launcher.mjs';
 import { ownChild } from './lifecycle/owned-child.mjs';
 import { verifyRelease } from './lifecycle/release.mjs';
@@ -12,30 +13,21 @@ function unavailable(code = 'maintenance_unavailable') {
   return Object.freeze(error);
 }
 
-export async function runIdentityMaintenance(absoluteDescriptor, { signal, systemEnvironment = process.env } = {}) {
+async function runPassCommand(command, args, signal, environment) {
   let owned;
   let cancel;
-  let deadline;
   let stopping;
   try {
-    signal?.throwIfAborted();
-    const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
-    verifyRelease(layout.descriptor.release_sha); assertCheckout(); assertCoreComposition();
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     let result;
-    // Fixed PHP entry point, no request-controlled commands, flags or operator.
-    // execFile bounds both capture streams and kills a timed-out process.
-    const child = execFile(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
-      join(root, 'apps/apollo/identity-maintenance.php')], {
-      cwd: root, env: environment, windowsHide: true, timeout: 15000,
+    const child = execFile(command, args, {
+      cwd: root, env: environment, windowsHide: true,
       maxBuffer: 1024, encoding: 'utf8', killSignal: 'SIGKILL',
     }, (error, stdout, stderr) => { result = { error, stdout, stderr }; });
     owned = ownChild(child);
-    let interrupted = false;
     let failedRetirement;
     const retirementFailure = new Promise(resolve => { failedRetirement = resolve; });
     cancel = () => {
-      interrupted = true;
       stopping ??= (async () => {
         try {
           await owned.stop();
@@ -51,24 +43,52 @@ export async function runIdentityMaintenance(absoluteDescriptor, { signal, syste
         failedRetirement(null);
       })();
     };
-    deadline = setTimeout(cancel, 15000);
-    signal?.addEventListener('abort', cancel, { once: true });
-    if (signal?.aborted) cancel();
+    signal.addEventListener('abort', cancel, { once: true });
+    if (signal.aborted) cancel();
     // Do not treat sending a signal or an exec callback as proof of retirement.
     const terminal = await Promise.race([owned.exited, retirementFailure]);
     if (!terminal) throw unavailable('maintenance_stop_failed');
-    if (interrupted || signal?.aborted || terminal.failed || terminal.code !== 0 || terminal.signal !== null ||
-      !result || result.error || result.stderr !== '' || result.stdout !== 'Apollo identity maintenance completed.\n') {
+    if (signal.aborted || terminal.failed || terminal.code !== 0 || terminal.signal !== null ||
+      !result || result.error || result.stderr !== '') {
       throw unavailable();
     }
+    return result.stdout;
+  } finally {
+    if (cancel) signal.removeEventListener('abort', cancel);
+    await stopping;
+    try { await owned?.stop(); } catch { throw unavailable('maintenance_stop_failed'); }
+  }
+}
+
+// The verifier command is a trusted composition/test dependency.
+export async function runIdentityMaintenance(absoluteDescriptor, { signal, systemEnvironment = process.env,
+  verificationArgs = sha => [fileURLToPath(import.meta.url), sha] } = {}) {
+  const pass = new AbortController();
+  const deadline = setTimeout(() => pass.abort(), 15000);
+  try {
+    const cancellation = signal ? AbortSignal.any([signal, pass.signal]) : pass.signal;
+    cancellation.throwIfAborted();
+    const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
+    // Release and composition checks perform synchronous Git and filesystem work.
+    const verification = await runPassCommand(process.execPath,
+      verificationArgs(layout.descriptor.release_sha), cancellation);
+    if (verification !== '') throw unavailable();
+    // Fixed PHP entry point, no request-controlled commands, flags or operator.
+    const result = await runPassCommand(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
+      join(root, 'apps/apollo/identity-maintenance.php')], cancellation, environment);
+    if (result !== 'Apollo identity maintenance completed.\n') throw unavailable();
   } catch (error) {
     throw unavailable(error?.code === 'maintenance_stop_failed' ? 'maintenance_stop_failed' : 'maintenance_unavailable');
   } finally {
     clearTimeout(deadline);
-    if (cancel) signal?.removeEventListener('abort', cancel);
-    await stopping;
-    try { await owned?.stop(); } catch { throw unavailable('maintenance_stop_failed'); }
   }
+}
+
+if (import.meta.main) {
+  try {
+    verifyRelease(process.argv[2]);
+    assertCoreComposition();
+  } catch { process.exitCode = 1; }
 }
 
 // Options are trusted composition/test dependencies, never descriptor fields.

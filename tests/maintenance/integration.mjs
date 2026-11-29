@@ -1,27 +1,34 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
-import { assertCheckout, assertCoreComposition, php, root, run } from '../../scripts/core/runtime.mjs';
+import { php, root, run } from '../../scripts/core/runtime.mjs';
 import { verifyRelease } from '../../scripts/platform/lifecycle/release.mjs';
 import { prepareDeployment } from '../../scripts/platform/runtime-launcher.mjs';
 import { startIdentityMaintenance, runIdentityMaintenance } from '../../scripts/platform/identity-maintenance.mjs';
-import { lifecycleFixture } from '../platform/lifecycle/fixture.mjs';
+import { lifecycleSql } from '../platform/lifecycle/fixture.mjs';
 import { awaitMaintenanceCycles } from './await-cycles.mjs';
 
 const execute = promisify(execFile);
-const committed = process.argv[2] === 'runtime';
-assert.ok(process.argv.length === (committed ? 3 : 2));
-assertCheckout(); assertCoreComposition();
-if (committed) verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root }));
-const parent = realpathSync(tmpdir()); const owned = mkdtempSync(join(parent, 'apollo-maintenance-'));
-let fixture; let periodic;
-try {
-  fixture = await lifecycleFixture(owned, 'http://127.0.0.1:59843');
+const [, , mode, owned, container] = process.argv;
+assert.ok(['integration', 'runtime'].includes(mode) && owned && container && process.argv.length === 5);
+assert.match(container, /^apollo-lifecycle-[a-f0-9-]{36}$/);
+assert.ok(basename(owned).startsWith('apollo-maintenance-'));
+assert.equal(dirname(owned), realpathSync(tmpdir()));
+assert.equal(realpathSync(owned), owned);
+const committed = mode === 'runtime';
+
+async function verifyMaintenance() {
+  if (committed) verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root }));
+  const descriptorFile = join(owned, 'runtime', 'deployment.json');
+  const controlFile = join(owned, 'control.json');
+  const fixture = { container, descriptorFile, controlFile,
+    descriptor: JSON.parse(readFileSync(descriptorFile, 'utf8')),
+    sql: lifecycleSql(container, JSON.parse(readFileSync(controlFile, 'utf8')).password) };
   const { environment } = prepareDeployment(fixture.descriptorFile);
   const runPhp = (file, args = [], env = environment) => spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
     join(root, file), ...args], { cwd: root, env, encoding: 'utf8', timeout: 120000, windowsHide: true });
@@ -144,7 +151,7 @@ try {
   const actualCycle = committed ? runIdentityMaintenance : directCycle;
   let cycles = 0; let resolveTwo; let rejectTwo;
   const twoCycles = new Promise((resolve, reject) => { resolveTwo = resolve; rejectTwo = reject; });
-  periodic = startIdentityMaintenance(fixture.descriptorFile, { intervalMs: 10,
+  const periodic = startIdentityMaintenance(fixture.descriptorFile, { intervalMs: 10,
     onReport: () => {}, runCycle: async (descriptor, options) => {
       await actualCycle(descriptor, options); if (++cycles === 2) resolveTwo();
     } });
@@ -226,11 +233,6 @@ try {
   await assert.rejects(actualCycle(fixture.descriptorFile));
   assert.equal(present(afterTamper), true); assert.equal(present(foreign), true);
   console.log(committed ? 'Apollo identity maintenance committed runtime verified' : 'Apollo identity maintenance integration verified');
-} finally {
-  try { await periodic?.stop(); } finally {
-    try { fixture?.close(); } finally {
-      assert.equal(dirname(realpathSync(owned)), parent); assert.equal(realpathSync(owned), owned);
-      rmSync(owned, { recursive: true });
-    }
-  }
 }
+
+await verifyMaintenance();

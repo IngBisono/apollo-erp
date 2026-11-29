@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
+import { pin } from '../../scripts/core/runtime.mjs';
 import { startIdentityMaintenance, runIdentityMaintenance } from '../../scripts/platform/identity-maintenance.mjs';
 import { superviseDeployment } from '../../scripts/platform/lifecycle/supervision.mjs';
 import { awaitMaintenanceCycles } from './await-cycles.mjs';
@@ -76,17 +78,59 @@ for (const intervalMs of [0, -1, NaN, 600001, 0.5]) test(`invalid interval ${int
   assert.throws(() => startIdentityMaintenance(descriptor, { intervalMs }), { code: 'maintenance_invalid' });
 });
 
-function fixture(failure) {
+function fixture(failure, descriptorFile = descriptor, start) {
   const events = []; const signals = new EventEmitter(); let finish; let reject;
   const maintenance = { stopped: new Promise((resolve, deny) => { finish = resolve; reject = deny; }),
     stop: async () => { events.push('maintenance-stop'); finish(); if (failure === 'stop') throw new Error('PRIVATE'); } };
   const options = { startObserver: () => ({ stopped: new Promise(() => {}), stop: async () => events.push('observer-stop') }),
-    startMaintenance: path => { assert.equal(path, descriptor); events.push('maintenance-start');
-      if (failure === 'start') throw new Error('PRIVATE'); return maintenance; } };
-  const deployment = { server: { descriptor: { runtime_root: join(tmpdir(), 'apollo-maintenance-synthetic') }, exited: new Promise(() => {}) },
+    startMaintenance: path => { assert.equal(path, descriptorFile); events.push('maintenance-start');
+      if (failure === 'start') throw new Error('PRIVATE'); return start ? start(path) : maintenance; } };
+  const deployment = { server: { descriptor: { runtime_root: dirname(descriptorFile) }, exited: new Promise(() => {}) },
     worker: { exited: new Promise(() => {}) }, stop: async () => { events.push('deployment-stop'); } };
   return { events, signals, finish, reject, waiting: superviseDeployment(deployment, signals, options) };
 }
+test('the supervisor retires a blocked release verifier on SIGTERM', { timeout: 10000 }, async t => {
+  const parent = realpathSync(tmpdir());
+  const runtime = mkdtempSync(join(parent, 'apollo-maintenance-unit-'));
+  const file = join(runtime, 'deployment.json');
+  const ready = join(runtime, 'verifier.pid');
+  t.after(() => {
+    const resolved = realpathSync(runtime);
+    assert.equal(dirname(resolved), parent); assert.equal(resolved, runtime);
+    rmSync(runtime, { recursive: true });
+  });
+  for (const part of ['cache', 'environment', 'storage']) mkdirSync(join(runtime, part));
+  writeFileSync(join(runtime, 'environment', '.env.apollo'), 'SYNTHETIC');
+  writeFileSync(file, JSON.stringify({
+    schema_version: 1, operator_id: 'operator-a', installation_id: 'f765b0ed-95fb-4f50-a76a-431bd5a4a12e',
+    environment: 'local', release_sha: 'a'.repeat(40), core_revision: pin, runtime_root: runtime,
+    database_name: 'apollo_a', trusted_origin: 'http://127.0.0.1:8080', cookie_name: 'apollo_a',
+    key_reference: 'keyref:operator-a/app-v1',
+  }));
+  const blocked = "const fs = require('node:fs'); const ready = process.argv[1]; " +
+    "fs.writeFileSync(ready + '.tmp', String(process.pid)); fs.renameSync(ready + '.tmp', ready); " +
+    'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 12000)';
+  const f = fixture(undefined, file, path => startIdentityMaintenance(path, {
+    runCycle: (descriptorPath, options) => runIdentityMaintenance(descriptorPath, {
+      ...options, verificationArgs: () => ['-e', blocked, ready],
+    }),
+  }));
+  try {
+    const until = performance.now() + 4000;
+    while (!existsSync(ready) && performance.now() < until) await delay(20);
+    const pid = Number(readFileSync(ready, 'utf8'));
+    assert.ok(Number.isSafeInteger(pid) && pid > 0);
+    const started = performance.now();
+    f.signals.emit('SIGTERM');
+    await f.waiting;
+    assert.ok(performance.now() - started < 4000);
+    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    assert.deepEqual(f.events, ['maintenance-start', 'observer-stop', 'deployment-stop']);
+  } finally {
+    f.signals.emit('SIGTERM');
+    await f.waiting;
+  }
+});
 test('supervisor owns maintenance and stops it before retiring the runtime', async () => {
   const f = fixture(); f.signals.emit('SIGTERM'); await f.waiting;
   assert.deepEqual(f.events, ['maintenance-start', 'maintenance-stop', 'observer-stop', 'deployment-stop']);

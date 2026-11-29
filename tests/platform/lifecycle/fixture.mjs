@@ -5,17 +5,21 @@ import { join } from 'node:path';
 import { waitForPostgres } from '../../../scripts/core/postgres.mjs';
 import { pin, root, run } from '../../../scripts/core/runtime.mjs';
 
-export async function lifecycleFixture(owned, origin) {
-  const container = `apollo-lifecycle-${randomUUID()}`;
-  const adminPassword = randomBytes(32).toString('hex');
-  let started = false;
-  const sql = (input, database = 'apollo_lifecycle') => {
+export function lifecycleSql(container, adminPassword) {
+  return (input, database = 'apollo_lifecycle') => {
     try {
       return run('docker', ['exec', '--interactive', '-e', 'PGPASSWORD', container, 'psql', '--no-psqlrc',
         '--host=127.0.0.1', '--username=postgres', `--dbname=${database}`, '--set=ON_ERROR_STOP=1',
         '--tuples-only', '--no-align'], { input, env: { ...process.env, PGPASSWORD: adminPassword }, timeout: 15000 });
     } catch { throw new Error('Synthetic lifecycle control failed.'); }
   };
+}
+
+export async function lifecycleFixture(owned, origin) {
+  const container = `apollo-lifecycle-${randomUUID()}`;
+  const adminPassword = randomBytes(32).toString('hex');
+  let started = false;
+  const sql = lifecycleSql(container, adminPassword);
   const close = () => {
     if (started) {
       const labels = JSON.parse(run('docker', ['inspect', '--format={{json .Config.Labels}}', container]));
