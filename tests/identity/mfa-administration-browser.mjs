@@ -205,10 +205,25 @@ export async function checkMfaAdministrationBrowser({
     }
     await page.getByRole('button', { name: 'Cerrar recuperación MFA' }).click();
     await expect(opened.trigger).toBeFocused();
+
+    const hideTarget = users['mfa-admin-hide'];
+    await open(hideTarget);
+    await review();
+    const hideReceipt = await commit();
+    assert.equal(commands.length, 2, 'Manual hiding starts with its own authorization');
+    assert.equal(commands[1].user_id, hideTarget.id);
+    assert.equal(hideReceipt.replayed, false);
+    assert.match(hideReceipt.authorization_token, /^[a-f0-9]{64}$/);
+    await expect(visibleCode).toHaveText(hideReceipt.authorization_token);
+    await expect(visibleCode).toBeVisible();
+    await page.getByRole('button', { name: 'Ocultar autorización personal', exact: true }).click();
+    assert.equal(await visibleCode.count(), 0, 'Click immediately removes the live code');
     await page.reload();
     await verified();
     await expect(page.getByText(receipt.authorization_token, { exact: true })).toHaveCount(0);
-    assert.equal(commands.length, 1, 'Reload never recreates or recovers an authorization');
+    await expect(page.getByText(hideReceipt.authorization_token, { exact: true })).toHaveCount(0);
+    await expect(visibleCode).toHaveCount(0);
+    assert.equal(commands.length, 2, 'Reload never recreates or recovers an authorization');
     await page.getByRole('button', { name: 'Administración', exact: true }).click();
 
     const lost = users['mfa-admin-rollback'];
@@ -225,7 +240,7 @@ export async function checkMfaAdministrationBrowser({
       await expect(page.getByLabel('Perfil disponible')).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
-      assert.equal(commands.length, 2, 'In-flight authorization retains its only intent');
+      assert.equal(commands.length, 3, 'In-flight authorization retains its only intent');
       await route.fulfill({ response, json: { data: {} } });
     };
     await page.route(`**${endpoint}`, malformed, { times: 1 });
@@ -245,7 +260,7 @@ export async function checkMfaAdministrationBrowser({
       /espera el resultado o reconcilia la autorización MFA pendiente/,
     );
     await expect(page.locator('code')).toHaveCount(0);
-    assert.equal(commands.length, 2, 'No automatic second authorization');
+    assert.equal(commands.length, 3, 'No automatic retry of the uncertain authorization');
     const lostAfter = snapshot(lost);
     unchangedCredentials(lostBefore, lostAfter);
     await audit();
@@ -265,14 +280,14 @@ export async function checkMfaAdministrationBrowser({
     await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeEnabled();
     await expect(page.getByText(/El replay no recupera el secreto/)).toBeVisible();
-    assert.deepEqual(commands[2], commands[1], 'Explicit reconciliation preserves UUID and complete intent');
+    assert.deepEqual(commands[3], commands[2], 'Explicit reconciliation preserves UUID and complete intent');
     assert.deepEqual(snapshot(lost), lostAfter, 'Replay does not revoke, issue or audit twice');
     await expect(page.locator('code')).toHaveCount(0);
     await widths('mfa-administration-replay');
     await page.getByRole('button', { name: 'Preparar una autorización nueva' }).click();
     await expect(page.getByLabel('Motivo de la recuperación MFA')).toHaveValue('');
     await expect(page.getByLabel(/Verifiqué personalmente/)).not.toBeChecked();
-    assert.equal(commands.length, 3, 'Fresh GET/constance cannot automatically authorize');
+    assert.equal(commands.length, 4, 'Fresh GET/constance cannot automatically authorize');
     await page.getByRole('button', { name: 'Cerrar recuperación MFA' }).click();
     assert.deepEqual(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })), {
       local: 0,

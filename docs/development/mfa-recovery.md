@@ -205,8 +205,9 @@ locales, por lo que un desfase fijo no afecta el plazo. El código se retira si
 cualquiera de las dos mediciones llega al límite, si se observa un retroceso
 del reloj de pared o si se oculta la página, se cierra el recibo o cambia la
 cuenta o el contexto. La respuesta, el render y los eventos de foco, `pageshow`
-y visibilidad comprueban el plazo. Mientras el código está visible se comprueba
-también cada segundo. Si la estación se reanuda sin eventos de página, el primer
+y visibilidad comprueban el plazo. Mientras el código está visible, el temporizador
+comprueba el plazo cada segundo y acorta la última espera al tiempo restante.
+Si la estación se reanuda sin eventos de página, el primer
 tic retira el código vencido. La suscripción ocurre antes del paint y se limpia
 al retirar el código o desmontar la vista. No hay storage,
 URL, logs, envío por correo ni copia automática al portapapeles. Entregarlo

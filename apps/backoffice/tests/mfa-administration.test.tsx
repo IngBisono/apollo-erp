@@ -1160,13 +1160,21 @@ it.each(["api", "actor", "target", "csrf"] as const)(
   },
 );
 
-it("withdraws a token by its scheduled timer, and never re-shows it after a clock rollback", async () => {
-  mount();
+it("withdraws a delayed token at its dispatch deadline and never re-shows it after a clock rollback", async () => {
+  const view = mount();
   const confirm = await prepare();
-  vi.useFakeTimers();
-  await act(async () => fireEvent.click(confirm));
+  const response = deferred<ReturnType<typeof receipt>>();
+  const received = receipt();
+  vi.mocked(view.mfa.authorize).mockReturnValueOnce(response.promise);
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"],
+  });
+  fireEvent.click(confirm);
+  act(() => vi.advanceTimersByTime(350));
+  await act(async () => response.resolve(received));
+  act(() => vi.advanceTimersByTime(599649));
   expect(screen.getByText(token, { exact: true })).toBeTruthy();
-  act(() => vi.advanceTimersByTime(600001));
+  act(() => vi.advanceTimersByTime(1));
   expect(screen.queryByText(token, { exact: true })).toBeNull();
   vi.setSystemTime(Date.now() - 600001);
   act(() => window.dispatchEvent(new Event("focus")));

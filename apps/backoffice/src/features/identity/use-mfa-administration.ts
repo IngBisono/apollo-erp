@@ -304,20 +304,25 @@ export function useMfaAdministration(
       withdraw();
       return;
     }
+    let timer: number | undefined;
     const check = () => {
-      if (document.visibilityState !== "visible" || remainingCodeTime(receipt.timing) === 0)
+      window.clearTimeout(timer);
+      const remaining = remainingCodeTime(receipt.timing);
+      if (document.visibilityState !== "visible" || remaining === 0) {
         withdraw();
+        return;
+      }
+      // Poll for wake without page events and shorten the last wait to the deadline.
+      timer = window.setTimeout(check, Math.min(1000, Math.ceil(remaining)));
     };
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
-    // Timers can pause during sleep without a corresponding page event on wake.
-    const timer = setInterval(check, 1000);
     // Visibility may change during the commit before subscriptions exist.
     // Subscribe before paint and inspect current state, not only future events.
     check();
     return () => {
-      clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);
