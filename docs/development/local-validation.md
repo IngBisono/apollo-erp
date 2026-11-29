@@ -18,13 +18,7 @@ Para CP3, usar **Actions → CI → Run workflow**, elegir la rama con la revisi
 
 ## PR de Dependabot
 
-Dependabot no regenera el SBOM ni el inventario legal. Cuando su PR cambia `apps/backoffice/package-lock.json` o `tools/api-contracts/package-lock.json`, el job Legal falla de forma intencionada. El mantenedor revisa el cambio de dependencias, hace checkout de la rama del bot, ejecuta `node scripts/frontend-sbom.mjs`, `node scripts/legal/collect-evidence.mjs` y `node scripts/legal-inventory.mjs --write`, revisa el diff resultante y lo sube a esa rama. No se relajan las verificaciones de procedencia.
-
-## Runner Windows opcional
-
-El propietario puede registrar el runner en **Settings → Actions → Runners** y asignarle la etiqueta exclusiva `apollo-windows`. Luego, en **Settings → Secrets and variables → Actions → Variables**, crear la variable de repositorio `APOLLO_WINDOWS_RUNNER` con `apollo-windows` o el JSON `["self-hosted","Windows","X64","apollo-windows"]`. Solo se usa al lanzar manualmente **Actions → CI → Run workflow** (`workflow_dispatch`) sobre una revisión ya revisada. Las ejecuciones de PR usan siempre `windows-2025`. Usar una cuenta de ejecución aislada, porque el job corre con sus permisos.
-
-Si la laptop está apagada, la ejecución manual queda en cola. Para volver al runner hospedado `windows-2025`, vaciar o eliminar la variable, cancelar la ejecución en cola e iniciar una nueva.
+Dependabot no regenera el SBOM ni el inventario legal. Cuando su PR cambia `apps/backoffice/package-lock.json` o `tools/api-contracts/package-lock.json`, el job Legal falla de forma intencionada. El mantenedor revisa el cambio de dependencias, hace checkout de la rama del bot, prepara la composición Core aprobada y las dependencias bloqueadas siguiendo [Reproducir el inventario legal](../licensing/README.md#reproducir) (como mínimo `node scripts/setup-core.mjs` y `npm ci --ignore-scripts` en `apps/backoffice` y `tools/api-contracts`), ejecuta `node scripts/frontend-sbom.mjs`, `node scripts/legal/collect-evidence.mjs` y `node scripts/legal-inventory.mjs --write`, revisa el diff resultante y lo sube a esa rama. No se relajan las verificaciones de procedencia.
 
 ## Entorno
 

@@ -91,8 +91,7 @@ jobs:
   baseline-windows:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.windows == 'true'
-    # PR runs always use GitHub-hosted Windows; the owner's runner is opt-in through manual workflow_dispatch on a reviewed revision.
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && (startsWith(vars.APOLLO_WINDOWS_RUNNER, '[') && fromJSON(vars.APOLLO_WINDOWS_RUNNER) || vars.APOLLO_WINDOWS_RUNNER) || 'windows-2025' }}
+    runs-on: windows-2025
     timeout-minutes: 5
     steps:
       - name: Checkout

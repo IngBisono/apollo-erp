@@ -24,7 +24,7 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | --- | ---: | ---: |
 | `changes` | <1 min | 1 min |
 | `baseline-linux` | <1 min | 1 min |
-| `baseline-windows` | ≈1 min | 2 min hospedado, 0 min en runner propio |
+| `baseline-windows` | ≈1 min | 2 min (hospedado) |
 | `frontend` con E2E | 2–4 min | 4 min |
 | `core` | 15–19 min históricos | 20 min con redondeo y nuevas pruebas |
 | `legal` | 1–2 min | 2 min |
@@ -35,11 +35,9 @@ Los jobs históricos de [Core, 15 min 18 s](https://github.com/IngBisono/apollo-
 
 Para 60–80 aperturas o actualizaciones de PR, se reservan 227–291 min/mes si solo cambia documentación y se incluye una ejecución completa de CP3 y cuatro o cinco auditorías semanales. Si las 60–80 ejecuciones activan todos los jobs, la previsión es 1 907–2 531 min/mes incluyendo CP3 y las auditorías. El cálculo trata cada ejecución completa como 31 minutos y cada revisión documental como 3, y excluye otros repositorios, reintentos y desaceleraciones. Revisar consumo real después de las primeras ejecuciones. Mantener el presupuesto de Actions en 0 USD con detención del gasto como tope duro y habilitar avisos al 90 y 100 % de la asignación incluida. [Presupuestos de GitHub](https://docs.github.com/en/billing/how-tos/set-up-budgets).
 
-## Runner Windows opcional
+## Runner Windows
 
-`baseline-windows` usa `windows-2025` mientras `APOLLO_WINDOWS_RUNNER` esté vacía. El propietario puede registrar un runner en su laptop con la etiqueta exclusiva `apollo-windows` y asignar a la variable de repositorio la etiqueta o el JSON `["self-hosted","Windows","X64","apollo-windows"]`. Las ejecuciones de `pull_request` usan siempre `windows-2025`, incluidas las de Dependabot, para que ningún código sin revisar llegue a la laptop. El runner propio solo se usa cuando el propietario lanza `workflow_dispatch` sobre una revisión que ya revisó. Ese runner ejecuta código con los permisos de su cuenta local, por lo que debe usar una cuenta aislada de datos y credenciales personales.
-
-Si la laptop se apaga o el runner no está disponible, la ejecución manual queda en cola. Vaciar o eliminar la variable, cancelar la ejecución en espera y lanzar una ejecución nueva para recuperar `windows-2025`. Los pasos de activación y desactivación están en la [guía de validación](../development/local-validation.md).
+`baseline-windows` usa siempre el runner hospedado `windows-2025`. Se evaluó registrar un runner propio en la laptop del propietario para ahorrar minutos, pero se descartó: `workflow_dispatch` se puede lanzar sobre cualquier rama con permiso de escritura, y restringirlo a revisiones revisadas exigiría controles fuera del workflow (grupos de runners y refs protegidas). El ahorro (≈2 minutos facturables solo cuando cambian rutas de Windows) no compensa ese riesgo. Una VPS compartida con servicios de producción también se descartó.
 
 ## Consecuencias
 
