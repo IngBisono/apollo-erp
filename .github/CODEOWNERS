@@ -3,3 +3,12 @@
 /docs/ @IngBisono
 /tasks/ @IngBisono
 /.github/ @IngBisono
+/docs/decisions/ @IngBisono
+/modules/Apollo/Identity/ @IngBisono
+/modules/Apollo/Platform/ @IngBisono
+/patches/ @IngBisono
+/scripts/core/ @IngBisono
+/scripts/setup-core.mjs @IngBisono
+/apps/backoffice/package-lock.json @IngBisono
+/tools/api-contracts/package-lock.json @IngBisono
+/apps/core/composer.lock @IngBisono
