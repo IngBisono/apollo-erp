@@ -9,7 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useLayoutEffect } from "react";
+import { Profiler, useLayoutEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { IdentityApiError } from "../src/api/identity-api";
 import {
@@ -1041,6 +1041,46 @@ it.each(["focus", "pageshow", "visibilitychange", "render"])(
     expect(screen.getByText(/el código ya no se muestra/)).toBeTruthy();
   },
 );
+
+it("withdraws a code on the first tick after station sleep without page events", async () => {
+  const onRender = vi.fn();
+  render(
+    <Profiler id="mfa-recovery" onRender={onRender}>
+      <MfaRecoveryAdministration
+        api={api()}
+        actor={administrator}
+        target={target}
+        csrf="csrf"
+        onClose={vi.fn()}
+        onFailure={vi.fn()}
+        verifyAccess={vi.fn()}
+      />
+    </Profiler>,
+  );
+  const confirm = await prepare();
+  vi.useFakeTimers();
+  const monotonicClock = vi.spyOn(performance, "now").mockReturnValue(1000);
+  await act(async () => fireEvent.click(confirm));
+  expect(screen.getByText(token, { exact: true })).toBeTruthy();
+
+  onRender.mockClear();
+  act(() => vi.advanceTimersByTime(1000));
+  expect(onRender).not.toHaveBeenCalled();
+  expect(screen.getByText(token, { exact: true })).toBeTruthy();
+
+  vi.setSystemTime(Date.now() + 600001);
+  expect(screen.getByText(token, { exact: true })).toBeTruthy();
+  act(() => vi.advanceTimersByTime(1000));
+  expect(monotonicClock()).toBe(1000);
+  expect(screen.queryByText(token, { exact: true })).toBeNull();
+  expect(screen.getByText(/el código ya no se muestra/)).toBeTruthy();
+
+  onRender.mockClear();
+  monotonicClock.mockClear();
+  act(() => vi.advanceTimersByTime(2000));
+  expect(onRender).not.toHaveBeenCalled();
+  expect(monotonicClock).not.toHaveBeenCalled();
+});
 
 it.each([600001, -1])(
   "withholds a late first code when the wall clock changes by %s ms before the response",

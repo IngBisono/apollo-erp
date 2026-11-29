@@ -138,6 +138,7 @@ export async function checkMfaAdministrationBrowser({
     await review();
     assert.equal(commands.length, 0, 'Review is not authorization');
     await widths('mfa-administration-review');
+    await page.clock.install();
     const receipt = await commit();
     assert.match(receipt.authorization_token, /^[a-f0-9]{64}$/);
     assert.equal(receipt.replayed, false);
@@ -169,8 +170,39 @@ export async function checkMfaAdministrationBrowser({
     await priorSession.close();
     priorSession = null;
     await widths('mfa-administration-receipt');
-    await page.getByRole('button', { name: 'Ocultar autorización personal' }).click();
-    await expect(page.getByText(receipt.authorization_token, { exact: true })).toHaveCount(0);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    const visibleCode = page.locator('code');
+    const wake = await page.evaluateHandle(() => {
+      const listeners = new AbortController();
+      const events = [];
+      for (const type of ['focus', 'pageshow', 'visibilitychange']) {
+        const surface = type === 'visibilitychange' ? document : window;
+        surface.addEventListener(type, () => events.push(type), { signal: listeners.signal });
+      }
+      return {
+        read: () => ({ wall: Date.now(), monotonic: performance.now(), events }),
+        dispose: () => listeners.abort(),
+      };
+    });
+    try {
+      const beforeWake = await wake.evaluate((probe) => probe.read());
+      await page.clock.setSystemTime(beforeWake.wall + 600001);
+      const afterWake = await wake.evaluate((probe) => probe.read());
+      assert.equal(afterWake.wall - beforeWake.wall, 600001);
+      assert.equal(afterWake.monotonic, beforeWake.monotonic);
+      await expect(visibleCode).toBeVisible();
+      await page.clock.runFor(1000);
+      await expect(visibleCode).toHaveCount(0, { timeout: 1000 });
+      const afterTick = await wake.evaluate((probe) => probe.read());
+      assert.equal(afterTick.monotonic - afterWake.monotonic, 1000);
+      assert.deepEqual(afterTick.events, [], 'The code expires without a page wake event');
+      console.log('Apollo MFA administrative code expired after a wall-clock jump without page events');
+    } finally {
+      await wake.evaluate((probe) => probe.dispose());
+      await wake.dispose();
+      await page.clock.setSystemTime(Date.now());
+      await page.clock.resume();
+    }
     await page.getByRole('button', { name: 'Cerrar recuperación MFA' }).click();
     await expect(opened.trigger).toBeFocused();
     await page.reload();

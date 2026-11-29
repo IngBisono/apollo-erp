@@ -297,28 +297,27 @@ export function useMfaAdministration(
     remainingCodeTime(receipt.timing) > 0
       ? receipt.receipt.authorization_token
       : null;
-  // Recheck and reschedule before paint after each render or visibility event.
+  // Recheck before paint after each render and on page events.
   useLayoutEffect(() => {
     if (!receipt?.receipt.authorization_token) return;
     if (!token) {
       withdraw();
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
-      clearTimeout(timer);
-      const remaining = remainingCodeTime(receipt.timing);
-      if (document.visibilityState !== "visible" || remaining === 0) withdraw();
-      else timer = setTimeout(check, Math.ceil(remaining));
+      if (document.visibilityState !== "visible" || remainingCodeTime(receipt.timing) === 0)
+        withdraw();
     };
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
+    // Timers can pause during sleep without a corresponding page event on wake.
+    const timer = setInterval(check, 1000);
     // Visibility may change during the commit before subscriptions exist.
     // Subscribe before paint and inspect current state, not only future events.
     check();
     return () => {
-      clearTimeout(timer);
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);

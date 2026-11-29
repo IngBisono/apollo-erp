@@ -197,16 +197,18 @@ secretos. Si el directorio, el historial o los eventos devuelven `403` con una
 intención protegida o un recibo abierto, se verifica el contexto. La comprobación
 sigue en curso aunque se inicie otra consulta administrativa.
 
-El primer código se muestra durante un máximo de diez minutos desde el envío.
+La ventana local del primer código es de diez minutos desde el envío.
 Medir desde el envío descuenta de la vigencia del servidor el tiempo de la
 solicitud. El cliente usa el reloj monotónico y el de pared.
 La medición de pared cuenta la suspensión de la estación y usa diferencias
 locales, por lo que un desfase fijo no afecta el plazo. El código se retira si
 cualquiera de las dos mediciones llega al límite, si se observa un retroceso
 del reloj de pared o si se oculta la página, se cierra el recibo o cambia la
-cuenta o el contexto. La respuesta, el render, el temporizador y los eventos de
-foco, `pageshow` y visibilidad comprueban el plazo. La suscripción ocurre antes
-del paint. No hay storage,
+cuenta o el contexto. La respuesta, el render y los eventos de foco, `pageshow`
+y visibilidad comprueban el plazo. Mientras el código está visible se comprueba
+también cada segundo. Si la estación se reanuda sin eventos de página, el primer
+tic retira el código vencido. La suscripción ocurre antes del paint y se limpia
+al retirar el código o desmontar la vista. No hay storage,
 URL, logs, envío por correo ni copia automática al portapapeles. Entregarlo
 personalmente sigue siendo responsabilidad del administrador.
 
