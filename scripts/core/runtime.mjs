@@ -41,7 +41,7 @@ export function assertCheckout(directory = core) {
   const encodings = git(['check-attr', '-z', 'working-tree-encoding', '--', ...compositionFiles], { trimOutput: false })
     .split('\0');
   for (let index = 0; index + 2 < encodings.length; index += 3) {
-    if (encodings[index + 2] !== 'unspecified') {
+    if (!['unspecified', 'unset'].includes(encodings[index + 2])) {
       throw new Error(`Unsupported Git working-tree-encoding for ${encodings[index]}`);
     }
   }
@@ -69,7 +69,9 @@ export function compositionGit(directory) {
   // GIT_CONFIG redirects git config alone. Inspect the same config the other commands use.
   delete env.GIT_CONFIG;
   // Inherited pathspec modes would turn the :(exclude,literal) arguments into literal filenames.
-  for (const name of ['GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']) delete env[name];
+  // Windows environment names are case-insensitive, so match every spelling.
+  const pathspecModes = new Set(['GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']);
+  for (const name of Object.keys(env)) if (pathspecModes.has(name.toUpperCase())) delete env[name];
   const keys = run('git', ['config', '--null', '--list', '--name-only'], { cwd: directory, env }).split('\0');
   const filters = new Set();
   const cleanFilters = new Set();
