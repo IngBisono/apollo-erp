@@ -1019,6 +1019,70 @@ it.each([600000, -600000])(
   },
 );
 
+it.each(["focus", "pageshow", "visibilitychange", "render"])(
+  "withdraws a code after station sleep on %s with a frozen monotonic clock",
+  async (wake) => {
+    const view = mount();
+    const confirm = await prepare();
+    const wallTime = Date.now();
+    const wallClock = vi.spyOn(Date, "now").mockReturnValue(wallTime);
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    await act(async () => fireEvent.click(confirm));
+    expect(screen.getByText(token, { exact: true })).toBeTruthy();
+
+    wallClock.mockReturnValue(wallTime + 600001);
+    if (wake === "render") {
+      view.rerender(<MfaRecoveryAdministration {...view.props} />);
+    } else {
+      const surface = wake === "visibilitychange" ? document : window;
+      act(() => surface.dispatchEvent(new Event(wake)));
+    }
+    expect(screen.queryByText(token, { exact: true })).toBeNull();
+    expect(screen.getByText(/el código ya no se muestra/)).toBeTruthy();
+  },
+);
+
+it.each([600001, -1])(
+  "withholds a late first code when the wall clock changes by %s ms before the response",
+  async (change) => {
+    const view = mount();
+    const confirm = await prepare();
+    const response = deferred<ReturnType<typeof receipt>>();
+    const received = receipt();
+    const wallTime = Date.now();
+    const wallClock = vi.spyOn(Date, "now").mockReturnValue(wallTime);
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    vi.mocked(view.mfa.authorize).mockReturnValueOnce(response.promise);
+
+    fireEvent.click(confirm);
+    wallClock.mockReturnValue(wallTime + change);
+    await act(async () => response.resolve(received));
+    expect(screen.queryByText(token, { exact: true })).toBeNull();
+    expect(screen.getByText(/el código ya no se muestra/)).toBeTruthy();
+  },
+);
+
+it("permanently withdraws a code after an observed wall clock rollback within the window", async () => {
+  const view = mount();
+  const confirm = await prepare();
+  const wallTime = Date.now();
+  const wallClock = vi.spyOn(Date, "now").mockReturnValue(wallTime);
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  await act(async () => fireEvent.click(confirm));
+
+  wallClock.mockReturnValue(wallTime + 2000);
+  view.rerender(<MfaRecoveryAdministration {...view.props} />);
+  expect(screen.getByText(token, { exact: true })).toBeTruthy();
+  wallClock.mockReturnValue(wallTime + 1000);
+  view.rerender(<MfaRecoveryAdministration {...view.props} />);
+  expect(screen.queryByText(token, { exact: true })).toBeNull();
+  expect(screen.getByText(/el código ya no se muestra/)).toBeTruthy();
+
+  wallClock.mockReturnValue(wallTime + 3000);
+  act(() => window.dispatchEvent(new Event("focus")));
+  expect(screen.queryByText(token, { exact: true })).toBeNull();
+});
+
 it.each(["api", "actor", "target", "csrf"] as const)(
   "hides secrets before passive cleanup on %s replacement",
   async (change) => {

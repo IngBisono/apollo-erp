@@ -18,6 +18,11 @@ import {
 
 export type MfaRecoveryTarget = { user_id: number; name: string; email: string };
 export type MfaRecoveryProtection = "none" | "pending" | "receipt" | "oversized-retry";
+type CodeTiming = {
+  monotonicDeadline: number;
+  wallStartedAt: number;
+  lastWallTime: number | null;
+};
 type State =
   | { phase: "loading" | "unavailable"; notice: string }
   | { phase: "form"; status: MfaRecoveryState; notice: string }
@@ -30,13 +35,29 @@ type State =
   | {
       phase: "receipt";
       receipt: MfaRecoveryAuthorization;
-      deadline: number;
+      timing: CodeTiming;
       notice: string;
     };
 const loading: State = { phase: "loading", notice: "Consultando estado MFA…" };
 const codeUnavailable =
   "Autorización confirmada; el código ya no se muestra. Si necesitas otro, renueva la verificación personal.";
 const codeWindowMs = 600_000; // TTL in MfaRecoveryGrant::TTL_SECONDS.
+
+function remainingCodeTime(timing: CodeTiming) {
+  const wallTime = Date.now();
+  const remaining = Math.min(
+    timing.monotonicDeadline - performance.now(),
+    codeWindowMs - (wallTime - timing.wallStartedAt),
+  );
+  // The wall clock counts suspension even if the monotonic clock pauses. Remember
+  // an observed rollback so a later clock correction cannot reveal the code again.
+  if (timing.lastWallTime === null || wallTime < timing.lastWallTime || remaining <= 0) {
+    timing.lastWallTime = null;
+    return 0;
+  }
+  timing.lastWallTime = wallTime;
+  return remaining;
+}
 
 export function useMfaAdministration(
   api: MfaAdministrationApi,
@@ -205,19 +226,24 @@ export function useMfaAdministration(
     update({ phase: "submitting", intent, notice: "Enviando autorización MFA…" });
     try {
       // Start before the server issues the grant so network and processing time shorten exposure.
-      const deadline = performance.now() + codeWindowMs;
+      const wallStartedAt = Date.now();
+      const timing: CodeTiming = {
+        monotonicDeadline: performance.now() + codeWindowMs,
+        wallStartedAt,
+        lastWallTime: wallStartedAt,
+      };
       const result = await api.authorize(owner.actor, owner.csrf, intent, controller.signal);
       if (!current(controller)) return;
       const receipt = mfaRecoveryAuthorizationResponse({ data: result }, intent);
       if (!receipt) throw new MfaAdministrationError("protocol", true);
       const authorizationToken =
-        performance.now() < deadline && document.visibilityState === "visible"
+        document.visibilityState === "visible" && remainingCodeTime(timing) > 0
           ? receipt.authorization_token
           : null;
       update({
         phase: "receipt",
         receipt: Object.freeze({ ...receipt, authorization_token: authorizationToken }),
-        deadline,
+        timing,
         notice: receipt.replayed
           ? "Resultado reconciliado. El replay no recupera el secreto ni emite otra autorización."
           : authorizationToken
@@ -265,13 +291,26 @@ export function useMfaAdministration(
         notice: active.state.receipt.replayed ? active.state.notice : codeUnavailable,
       });
   }, [owner, update]);
+  const token =
+    receipt?.receipt.authorization_token &&
+    document.visibilityState === "visible" &&
+    remainingCodeTime(receipt.timing) > 0
+      ? receipt.receipt.authorization_token
+      : null;
+  // Recheck and reschedule before paint after each render or visibility event.
   useLayoutEffect(() => {
     if (!receipt?.receipt.authorization_token) return;
+    if (!token) {
+      withdraw();
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
-      if (document.visibilityState !== "visible" || performance.now() >= receipt.deadline)
-        withdraw();
+      clearTimeout(timer);
+      const remaining = remainingCodeTime(receipt.timing);
+      if (document.visibilityState !== "visible" || remaining === 0) withdraw();
+      else timer = setTimeout(check, Math.ceil(remaining));
     };
-    const timer = setTimeout(withdraw, Math.max(0, receipt.deadline - performance.now()));
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
@@ -284,11 +323,7 @@ export function useMfaAdministration(
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);
     };
-  }, [receipt, withdraw]);
-  const token =
-    receipt && document.visibilityState === "visible" && performance.now() < receipt.deadline
-      ? receipt.receipt.authorization_token
-      : null;
+  });
   function stop() {
     const active = currentState.current;
     if (
