@@ -1,5 +1,6 @@
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync,
   writeFileSync,
@@ -9,7 +10,9 @@ import { dirname, join } from 'node:path';
 import { assertCheckout, assertCoreComposition, core, pin, root, run } from '../../scripts/core/runtime.mjs';
 import { prepareCoreComposition } from '../../scripts/setup-core.mjs';
 
-const previousPatch = '2fcef9a34f3814bb19fed687fd96bf94b7ac5f46:patches/aureuserp/070cacc4-apollo-composition.patch';
+// Approved composition patch from Apollo 2fcef9a, versioned so shallow checkouts can run this suite.
+const previousPatch = join(root, 'tests/core/fixtures/composition-2fcef9a.patch');
+const previousPatchSha256 = '2fe3e90588d2415b1e272b102e97b219f98bd563deaf017284812486fb7dd846';
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const diffSettings = {
@@ -40,7 +43,9 @@ describe('setup composition', { concurrency: false }, () => {
       '-c', 'core.autocrlf=false', core, directory], { cwd: fixtures });
     git(['checkout', '--detach', pin]);
     config = readFileSync(join(directory, '.git/config'));
-    previous = run('git', ['show', previousPatch], { cwd: root, trimOutput: false });
+    const previousBytes = readFileSync(previousPatch);
+    assert.equal(createHash('sha256').update(previousBytes).digest('hex'), previousPatchSha256);
+    previous = previousBytes.toString('utf8');
     prepareCoreComposition(directory);
     cleanComposition = fixturePaths.map(path => readFileSync(join(directory, path)));
   });
