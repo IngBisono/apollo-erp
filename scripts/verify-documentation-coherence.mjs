@@ -50,6 +50,7 @@ const files = Object.fromEntries(
       'docs/development/security-event-queries.md',
       'docs/development/local-validation.md',
       'docs/decisions/0023-local-validation-without-hosted-ci.md',
+      'docs/decisions/0025-hosted-ci-with-budget-controls.md',
     ].map(async (path) => [path, await load(path)]),
   ),
 );
@@ -63,9 +64,17 @@ for (const adr of [
   'docs/decisions/0015-local-first-environments-and-production-transition.md',
   'docs/decisions/0016-initial-administration-audit-and-approvals.md',
   'docs/decisions/0021-personally-verified-mfa-recovery.md',
-  'docs/decisions/0023-local-validation-without-hosted-ci.md',
+  'docs/decisions/0025-hosted-ci-with-budget-controls.md',
 ]) {
   requireText(files[adr], 'Estado: Aceptado', adr);
+}
+
+requireText(files['docs/decisions/0023-local-validation-without-hosted-ci.md'],
+  'Estado: Sustituido por [ADR-0025](0025-hosted-ci-with-budget-controls.md)', 'ADR-0023');
+for (const source of ['README.md', 'tasks/plan.md', 'docs/development/local-validation.md']) {
+  requireText(files[source], 'ADR-0025', source);
+  requireText(files[source], 'ci-required', source);
+  rejectText(files[source], 'GitHub Actions está desactivado', source);
 }
 
 requireText(files['README.md'], 'El MVP aprobado es el **back-office interno**', 'README.md');

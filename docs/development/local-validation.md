@@ -1,16 +1,24 @@
-# Validación local antes de publicar
+# Validación local y CI hospedado
 
-Política vigente desde 2026-10-29: [ADR-0023](../decisions/0023-local-validation-without-hosted-ci.md). GitHub Actions está desactivado; GitHub conserva código, PR, versiones e issues. Las pruebas se ejecutan en el entorno de desarrollo antes de hacer push.
+GitHub Actions acredita la integración de la revisión exacta de la PR según [ADR-0025](../decisions/0025-hosted-ci-with-budget-controls.md). Antes del push, ejecutar desde la raíz los filtros rápidos y las pruebas unitarias del área tocada.
 
-## Regla de publicación y evidencia
+```powershell
+git diff --check
+node scripts/verify-planning-baseline.mjs
+node scripts/verify-documentation-coherence.mjs
+```
 
-1. Revisar el diff e identificar todos los filtros aplicables. Ejecutarlos antes de publicar el incremento. Los cambios solo de documentación o infraestructura validan su comportamiento y referencias; no exigen repetir integración funcional inalterada, y tampoco la acreditan como ejecutada.
-2. Corregir todo fallo aplicable. Si falta una herramienta, plataforma o integración necesaria, registrar el bloqueo y no publicar el incremento como validado.
-3. Anotar revisión/base comprobadas, árbol/diff, fecha, OS/arquitectura, versiones, comandos y códigos de salida. Tras el commit, comprobar que su árbol corresponde a los archivos probados y registrar el SHA en la PR. Un cambio relevante posterior invalida la evidencia afectada.
-4. Revisar secretos y datos personales antes de subir logs, capturas o informes. Usar fixtures sintéticos y bases/contenedores exclusivos.
-5. Resolver conversaciones y revisar la evidencia antes de integrar en `main`. M1 y cada funcionalidad conservan su aceptación completa; una revisión documental no los cierra.
+Registrar revisión/base, entorno, comandos y códigos de salida. Corregir los fallos aplicables y enlazar la ejecución de Actions en la PR. Usar fixtures sintéticos y verificar que los logs y capturas omitan secretos y datos personales. Las suites largas de PostgreSQL, navegador y ciclo de despliegue se ejecutan en Actions.
 
-No se configura un hook ni otro servicio de CI que vuelva a ejecutar suites automáticamente. Esta es una obligación del flujo de trabajo y revisión, sin emitir estados remotos de éxito artificiales.
+## Ejecución de CI y aceptación CP3
+
+En una PR lista para revisión, `ci-required` consolida los jobs ejecutados y omitidos. Los cambios de documentación narrativa ejecutan solo la base Linux y la infraestructura de selección y agregación. Los contratos OpenAPI, el inventario de licencias y los SBOM bajo `docs/` activan sus suites porque son entradas de verificación. Los cambios de workflows, scripts de CI, composición o locks ejecutan toda la matriz. Los borradores fallan con «draft: CI no ejecutado» hasta que se marcan listos para revisión.
+
+Para CP3, usar **Actions → CI → Run workflow**, elegir la rama con la revisión integrada que se quiere aceptar y marcar `full`. Con GitHub CLI, usar `gh workflow run ci.yml --ref <rama> -f full=true`. Verificar el SHA y el resultado individual de todos los jobs de la ejecución. En un dispatch, la compatibilidad de contratos toma como referencia el SHA de la rama predeterminada resuelto al hacer checkout. GitHub requiere que el workflow exista en la rama predeterminada para ofrecer el disparo manual. La primera PR de restauración ejecuta todos los jobs por tocar la infraestructura de CI. Sin `full`, el disparo manual ejecuta solo la base Linux y la infraestructura del workflow.
+
+## PR de Dependabot
+
+Dependabot no regenera el SBOM ni el inventario legal. Cuando su PR cambia `apps/backoffice/package-lock.json` o `tools/api-contracts/package-lock.json`, el job Legal falla de forma intencionada. El mantenedor revisa el cambio de dependencias, hace checkout de la rama del bot, prepara la composición Core aprobada y las dependencias bloqueadas siguiendo [Reproducir el inventario legal](../licensing/README.md#reproducir) (como mínimo `node scripts/setup-core.mjs` y `npm ci --ignore-scripts` en `apps/backoffice` y `tools/api-contracts`), ejecuta `node scripts/frontend-sbom.mjs`, `node scripts/legal/collect-evidence.mjs` y `node scripts/legal-inventory.mjs --write`, revisa el diff resultante y lo sube a esa rama. No se relajan las verificaciones de procedencia.
 
 ## Entorno
 
@@ -18,11 +26,11 @@ Usar Node de `.node-version`, PHP/Composer y composición Aureus aprobados, exte
 
 La suite de filesystem/descriptor se ejecuta en Windows y Linux y conserva sus resultados por separado. Un entorno Linux o una VPS ARM64 no acredita Windows. Las pruebas reales PHP/PostgreSQL/HTTP requieren el runtime correspondiente; sus ausencias no se marcan como éxito.
 
-Los siguientes grupos conservan los controles funcionales de los workflows retirados. Durante el desarrollo se aplica el grupo afectado; para aceptar una entrega integrada y CP3 se ejecuta la combinación completa. Las pruebas que incorporen nuevas funcionalidades se agregan al grupo correspondiente.
+Los siguientes grupos documentan los controles de `.github/workflows/ci.yml`. Se ejecutan en GitHub según el diff o en conjunto con `full=true`. Agregar las pruebas de nuevas funcionalidades al grupo correspondiente.
 
 ## Base, documentación y portabilidad
 
-Desde la raíz, y repitiendo la suite de filesystem en cada OS:
+El job base Linux ejecuta estos controles. El job Windows ejecuta la suite de plataforma para rutas que afectan filesystem, descriptor, lanzador o políticas nativas, además de los cambios compartidos que activan todos los jobs.
 
 ```powershell
 git diff --check
@@ -35,7 +43,7 @@ node scripts/verify-github-tracker.mjs --require-published
 node scripts/verify-github-tracker.mjs --verify-remote
 ```
 
-La última comprobación requiere acceso de lectura al repositorio mediante `GITHUB_TOKEN` en el entorno, nunca en argumentos, archivos confirmados o logs. No hay token efímero de Actions; usar autenticación local aprobada y no copiarla a evidencias.
+La última comprobación usa el token efímero de Actions con `issues: read` mediante `GITHUB_TOKEN` en el entorno. Mantenerlo fuera de argumentos, archivos y logs.
 
 ## Frontend y contratos
 
@@ -52,9 +60,9 @@ npm --prefix apps/backoffice audit
 node scripts/frontend-sbom.mjs --check
 ```
 
-Para compatibilidad, fijar `APOLLO_CONTRACT_BASE` al SHA exacto de la base de la PR. Configurarlo solo en el proceso de verificación. No comparar únicamente contra el propio HEAD.
+Para compatibilidad, CI fija `APOLLO_CONTRACT_BASE` al SHA exacto de la base de la PR.
 
-Preparar Chromium con la versión del lock. En Ubuntu/Debian local, desde `apps/backoffice`, `npx playwright install --with-deps chromium` instala sus dependencias; en Windows usar `npx playwright install chromium`. No ejecutar el antiguo aprovisionamiento APT restringido a GitHub ni cambiar variables para simular un runner.
+CI prepara APT con `scripts/ci/configure-apt.mjs` y ejecuta `npx playwright install --with-deps chromium` desde `apps/backoffice` con la versión del lock. El helper APT solo se ejecuta en GitHub.
 
 Si la descarga del navegador falla, distingue el acceso al registro npm del
 acceso a los binarios de Playwright: desde la misma sesión compara
@@ -76,7 +84,7 @@ Conservar E2E, accesibilidad, navegación por teclado, responsive y revisión vi
 
 ## Core PHP, identidad, runtime y observabilidad
 
-Desde la raíz. `php` debe apuntar al ejecutable aprobado y Docker a un motor local exclusivo de pruebas. Las pruebas de esta sección no utilizan una base o servicio de negocio existente.
+El job Core ejecuta estos controles desde la raíz con el PHP aprobado, Docker del runner y bases sintéticas desechables.
 
 ```powershell
 node scripts/setup-core.mjs
@@ -115,7 +123,7 @@ node scripts/verify-deployment-lifecycle.mjs
 node scripts/verify-observability.mjs dedicated
 ```
 
-Las integraciones necesitan `postgres:16`; verificar su disponibilidad y obtener la imagen explícitamente cuando falte. El antiguo `scripts/ci/acquire-postgres.mjs` está limitado a runners GitHub y no se invoca como preparación local. Si la adquisición falla, la integración queda bloqueada.
+Las integraciones necesitan `postgres:16`. CI comprueba su disponibilidad con `scripts/ci/acquire-postgres.mjs` y hace reintentos acotados ante fallos transitorios de descarga. Si la adquisición falla, la integración queda bloqueada.
 
 Estos controles incluyen builds, cachés reales, colas, contrato, migración y rollback; no basta arrancar una pantalla. Las ampliaciones M1 de ramas todavía no integradas conservan además sus suites propias de aislamiento, recuperación y backups al integrarse.
 
@@ -127,8 +135,8 @@ node scripts/verify-core.mjs integrity
 node scripts/legal-inventory.mjs --verify-sources
 ```
 
-La verificación de fuentes requiere core y herramientas frontend/contratos materializados con sus locks, y mantiene avisos, SBOM, allowlist y excepciones aprobadas. No se elimina ni flexibiliza ningún control legal o de seguridad por retirar Actions.
+La verificación de fuentes requiere core y herramientas frontend/contratos materializados con sus locks, y mantiene avisos, SBOM, allowlist y excepciones aprobadas. El workflow semanal de Composer ejecuta preparación, integridad y auditoría de la misma composición.
 
 ## Historial
 
-Los resultados antiguos de GitHub Actions y los informes de M0 permanecen como evidencia histórica de aquellas revisiones. Desde ADR-0023, los cuatro contextos `planning-baseline`, `legal-inventory`, `frontend-lab` y `core-foundation` dejan de ser requisitos remotos; sus comprobaciones se conservan arriba como validación local.
+Los resultados antiguos de GitHub Actions y los informes de M0 permanecen como evidencia histórica de aquellas revisiones. Los cuatro contextos históricos se consolidan en `ci-required`, el único check previsto en el ruleset.
