@@ -16,7 +16,9 @@ test('prose changes use only the Linux baseline', () => {
 test('frontend runtime and contract inputs also select their Core consumers', () => {
   assert.deepEqual(classifyPaths(['apps/backoffice/src/App.tsx']), { ...none, frontend: true, core: true });
   assert.deepEqual(classifyPaths(['docs/contracts/platform-v1.openapi.json']), { ...none, frontend: true, core: true });
-  assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts']), { ...none, frontend: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts']), { ...none, frontend: true, core: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/playwright.config.ts']), { ...none, frontend: true, core: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/tests/App.test.tsx']), { ...none, frontend: true });
 });
 
 test('PHP, legal data and Windows-specific paths select the affected suites', () => {
@@ -24,7 +26,7 @@ test('PHP, legal data and Windows-specific paths select the affected suites', ()
   assert.deepEqual(classifyPaths(['tests/platform/deployment-descriptor.test.mjs']), { ...none, windows: true });
   assert.deepEqual(classifyPaths(['modules/Apollo/Platform/native/owner-policy-windows.ps1']), { ...none, windows: true, core: true });
   assert.deepEqual(classifyPaths(['docs/licensing/inventory.json']), { ...none, legal: true });
-  assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts', 'config/licensing-policy.json']), { ...none, frontend: true, legal: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts', 'config/licensing-policy.json']), { ...none, frontend: true, core: true, legal: true });
 });
 
 test('workflows, setup, composition and locks select every suite, as does full dispatch', () => {

@@ -16,11 +16,15 @@ En una PR lista para revisión, `ci-required` consolida los jobs ejecutados y om
 
 Para CP3, usar **Actions → CI → Run workflow**, elegir la rama con la revisión integrada que se quiere aceptar y marcar `full`. Con GitHub CLI, usar `gh workflow run ci.yml --ref <rama> -f full=true`. Verificar el SHA y el resultado individual de todos los jobs de la ejecución. En un dispatch, la compatibilidad de contratos toma como referencia el SHA de la rama predeterminada resuelto al hacer checkout. GitHub requiere que el workflow exista en la rama predeterminada para ofrecer el disparo manual. La primera PR de restauración ejecuta todos los jobs por tocar la infraestructura de CI. Sin `full`, el disparo manual ejecuta solo la base Linux y la infraestructura del workflow.
 
+## PR de Dependabot
+
+Dependabot no regenera el SBOM ni el inventario legal. Cuando su PR cambia `apps/backoffice/package-lock.json` o `tools/api-contracts/package-lock.json`, el job Legal falla de forma intencionada. El mantenedor revisa el cambio de dependencias, hace checkout de la rama del bot, ejecuta `node scripts/frontend-sbom.mjs`, `node scripts/legal/collect-evidence.mjs` y `node scripts/legal-inventory.mjs --write`, revisa el diff resultante y lo sube a esa rama. No se relajan las verificaciones de procedencia.
+
 ## Runner Windows opcional
 
-El propietario puede registrar el runner en **Settings → Actions → Runners** y asignarle la etiqueta exclusiva `apollo-windows`. Luego, en **Settings → Secrets and variables → Actions → Variables**, crear la variable de repositorio `APOLLO_WINDOWS_RUNNER` con `apollo-windows` o el JSON `["self-hosted","Windows","X64","apollo-windows"]`. Usar una cuenta de ejecución aislada y reservarla a PR de confianza. El job ejecuta código de la PR con los permisos de esa cuenta.
+El propietario puede registrar el runner en **Settings → Actions → Runners** y asignarle la etiqueta exclusiva `apollo-windows`. Luego, en **Settings → Secrets and variables → Actions → Variables**, crear la variable de repositorio `APOLLO_WINDOWS_RUNNER` con `apollo-windows` o el JSON `["self-hosted","Windows","X64","apollo-windows"]`. Solo se usa al lanzar manualmente **Actions → CI → Run workflow** (`workflow_dispatch`) sobre una revisión ya revisada. Las ejecuciones de PR usan siempre `windows-2025`. Usar una cuenta de ejecución aislada, porque el job corre con sus permisos.
 
-Si la laptop está apagada, el job queda en cola. Para volver al runner hospedado `windows-2025`, vaciar o eliminar la variable, cancelar la ejecución en cola e iniciar una nueva.
+Si la laptop está apagada, la ejecución manual queda en cola. Para volver al runner hospedado `windows-2025`, vaciar o eliminar la variable, cancelar la ejecución en cola e iniciar una nueva.
 
 ## Entorno
 
