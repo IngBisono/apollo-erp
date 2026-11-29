@@ -111,7 +111,8 @@ export function createMfaAdministrationApi(
           (response.status === 403 && code === "access_denied") ||
           (response.status === 409 && code === "conflict") ||
           (response.status === 419 && code === "csrf_mismatch") ||
-          (response.status === 422 && code === "validation_failed");
+          (response.status === 422 && code === "validation_failed") ||
+          (response.status === 429 && code === "too_many_attempts");
         throw new MfaAdministrationError("api", !rejected, response.status, code);
       }
       const authorization =

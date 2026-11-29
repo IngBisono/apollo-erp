@@ -31,10 +31,12 @@ type State =
       phase: "receipt";
       receipt: MfaRecoveryAuthorization;
       deadline: number;
-      monotonic: number;
       notice: string;
     };
 const loading: State = { phase: "loading", notice: "Consultando estado MFA…" };
+const codeUnavailable =
+  "Autorización confirmada; el código ya no se muestra. Si necesitas otro, renueva la verificación personal.";
+const codeWindowMs = 600_000; // TTL in MfaRecoveryGrant::TTL_SECONDS.
 
 export function useMfaAdministration(
   api: MfaAdministrationApi,
@@ -202,37 +204,44 @@ export function useMfaAdministration(
     request.current = { owner, controller };
     update({ phase: "submitting", intent, notice: "Enviando autorización MFA…" });
     try {
+      // Start before the server issues the grant so network and processing time shorten exposure.
+      const deadline = performance.now() + codeWindowMs;
       const result = await api.authorize(owner.actor, owner.csrf, intent, controller.signal);
       if (!current(controller)) return;
       const receipt = mfaRecoveryAuthorizationResponse({ data: result }, intent);
       if (!receipt) throw new MfaAdministrationError("protocol", true);
-      const remaining = Math.min(600000, Math.max(0, Date.parse(receipt.expires_at) - Date.now()));
+      const authorizationToken =
+        performance.now() < deadline && document.visibilityState === "visible"
+          ? receipt.authorization_token
+          : null;
       update({
         phase: "receipt",
-        receipt: Object.freeze({
-          ...receipt,
-          authorization_token:
-            remaining > 0 && document.visibilityState === "visible"
-              ? receipt.authorization_token
-              : null,
-        }),
-        deadline: Date.now() + remaining,
-        monotonic: performance.now() + remaining,
+        receipt: Object.freeze({ ...receipt, authorization_token: authorizationToken }),
+        deadline,
         notice: receipt.replayed
           ? "Resultado reconciliado. El replay no recupera el secreto ni emite otra autorización."
-          : "Autorización confirmada. Entrega personalmente el código vigente; no se envía por correo.",
+          : authorizationToken
+            ? "Autorización confirmada. Entrega personalmente el código vigente; no se envía por correo."
+            : codeUnavailable,
       });
     } catch (error) {
       if (!current(controller)) return;
       const denial = await deny(error, controller, active.state.phase === "uncertain");
       if (denial === "handled" || !current(controller)) return;
+      // The server checks for a committed receipt before checking the target revision.
+      const conflict =
+        error instanceof MfaAdministrationError &&
+        error.kind === "api" &&
+        error.status === 409 &&
+        error.code === "conflict";
       const uncertain =
         denial === "unverified" ||
-        active.state.phase === "uncertain" ||
+        (active.state.phase === "uncertain" && !conflict) ||
         !(error instanceof MfaAdministrationError) ||
         error.uncertain;
       // A 413 rejects this attempt only. An earlier response may have been lost.
       const oversizedRetry =
+        uncertain &&
         active.state.phase === "uncertain" &&
         (active.state.oversizedRetry ||
           (error instanceof MfaAdministrationError && error.status === 413));
@@ -253,25 +262,16 @@ export function useMfaAdministration(
       update({
         ...active.state,
         receipt: { ...active.state.receipt, authorization_token: null },
-        notice: active.state.receipt.replayed
-          ? active.state.notice
-          : "Autorización confirmada; el código ya no se muestra. Si necesitas otro, renueva la verificación personal.",
+        notice: active.state.receipt.replayed ? active.state.notice : codeUnavailable,
       });
   }, [owner, update]);
   useLayoutEffect(() => {
     if (!receipt?.receipt.authorization_token) return;
     const check = () => {
-      if (
-        document.visibilityState !== "visible" ||
-        Date.now() >= receipt.deadline ||
-        performance.now() >= receipt.monotonic
-      )
+      if (document.visibilityState !== "visible" || performance.now() >= receipt.deadline)
         withdraw();
     };
-    const timer = setTimeout(
-      withdraw,
-      Math.max(0, Math.min(receipt.deadline - Date.now(), receipt.monotonic - performance.now())),
-    );
+    const timer = setTimeout(withdraw, Math.max(0, receipt.deadline - performance.now()));
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
@@ -286,10 +286,7 @@ export function useMfaAdministration(
     };
   }, [receipt, withdraw]);
   const token =
-    receipt &&
-    document.visibilityState === "visible" &&
-    Date.now() < receipt.deadline &&
-    performance.now() < receipt.monotonic
+    receipt && document.visibilityState === "visible" && performance.now() < receipt.deadline
       ? receipt.receipt.authorization_token
       : null;
   function stop() {
@@ -330,6 +327,8 @@ function rejectedNotice(error: unknown) {
       return "Conflicto de revisión. Consulta el estado actual y renueva la constancia antes de preparar otra intención. No se ajustará la revisión automáticamente.";
     if (error.status === 413)
       return "El servidor rechazó el tamaño de la solicitud. Puedes cerrar o volver a preparar la autorización con una constancia más breve.";
+    if (error.status === 429)
+      return "El servidor rechazó el envío. Espera a que pase el límite de solicitudes antes de intentar de nuevo.";
   }
   return "Autorización rechazada. Consulta el estado actual y renueva la constancia antes de preparar otra intención.";
 }

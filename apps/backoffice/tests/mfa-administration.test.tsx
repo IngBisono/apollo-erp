@@ -102,7 +102,7 @@ function mountWorkspace(mfa = api()) {
     security: vi.fn().mockResolvedValue(empty),
   };
   const failure = vi.fn();
-  const verifyAccess = vi.fn().mockResolvedValue(undefined);
+  const verifyAccess = vi.fn<(signal: AbortSignal) => Promise<void>>().mockResolvedValue(undefined);
   render(
     <AdministrationWorkspace
       queries={queries}
@@ -631,6 +631,36 @@ it("keeps a confirmed MFA receipt across a successful directory refresh and rele
   expect(screen.queryByText(token, { exact: true })).toBeNull();
 });
 
+it.each(["history", "security"] as const)(
+  "withdraws a visible receipt when %s authority is lost despite a later successful directory read",
+  async (kind) => {
+    const { queries, failure, verifyAccess } = mountWorkspace();
+    const context = deferred<void>();
+    verifyAccess.mockReturnValueOnce(context.promise);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Autorizar recuperación MFA de/ }),
+    );
+    await authorize();
+
+    const denied = new IdentityApiError("api", 403, "access_denied");
+    queries[kind].mockRejectedValueOnce(denied);
+    const control = kind === "history" ? /^Ver historial de/ : "Eventos de seguridad";
+    await userEvent.click(screen.getByRole("button", { name: control }));
+    await waitFor(() => expect(verifyAccess).toHaveBeenCalledOnce());
+    const [signal] = verifyAccess.mock.calls[0];
+
+    queries.directory.mockResolvedValueOnce({ data: [], page: 1, has_more: false });
+    await userEvent.click(screen.getByRole("button", { name: "Directorio" }));
+    await screen.findByText("No hay registros en esta página.");
+    expect(queries.directory).toHaveBeenCalledTimes(2);
+    expect(signal.aborted).toBe(false);
+    await act(async () => context.reject(denied));
+
+    expect(failure).toHaveBeenCalledExactlyOnceWith(denied);
+    expect(screen.queryByText(token, { exact: true })).toBeNull();
+  },
+);
+
 it("keeps the POST intent if the context lookup after 403 fails transiently", async () => {
   const view = mount();
   view.verifyAccess.mockRejectedValueOnce(new IdentityApiError("unavailable"));
@@ -703,10 +733,67 @@ it("allows a new review or close after an initial 413 from the transport", async
   expect(transport).toHaveBeenCalledTimes(3);
 });
 
+it("allows a new review or close after the limiter rejects the first dispatch", async () => {
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "too_many_attempts", message: "Límite de solicitudes." } },
+        { status: 429 },
+      ),
+    );
+  const mfa = createMfaAdministrationApi("http://localhost", transport);
+  const view = mount({ ...mfa, status: api().status });
+  await userEvent.click(await prepare());
+  await screen.findByText(/Espera.*límite/);
+  expect(screen.queryByRole("button", { name: "Reconciliar la misma autorización" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Preparar una autorización nueva" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Cerrar recuperación MFA" }));
+  expect(view.close).toHaveBeenCalledOnce();
+  expect(transport).toHaveBeenCalledOnce();
+});
+
+it("resolves an uncertain intent on conflict and requires a fresh GET and verification", async () => {
+  const mfa = api();
+  vi.mocked(mfa.authorize)
+    .mockRejectedValueOnce(new MfaAdministrationError("unavailable", true))
+    .mockRejectedValueOnce(new MfaAdministrationError("api", false, 409, "conflict"));
+  vi.mocked(mfa.status)
+    .mockResolvedValueOnce(state)
+    .mockResolvedValueOnce({ ...state, revision: 4 });
+  mount(mfa);
+  await userEvent.click(await prepare());
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Reconciliar la misma autorización" }),
+  );
+
+  await screen.findByText(/Conflicto de revisión/);
+  expect(screen.queryByRole("button", { name: "Reconciliar la misma autorización" })).toBeNull();
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Cerrar recuperación MFA" }).disabled,
+  ).toBe(false);
+  expect(mfa.status).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole("button", { name: "Preparar una autorización nueva" }));
+  const reason = await screen.findByLabelText<HTMLTextAreaElement>("Motivo de la recuperación MFA");
+  expect(reason.value).toBe("");
+  const verified = screen.getByLabelText<HTMLInputElement>(/Verifiqué personalmente/);
+  expect(verified.checked).toBe(false);
+  expect(mfa.status).toHaveBeenCalledTimes(2);
+
+  vi.mocked(mfa.authorize).mockResolvedValueOnce({ ...receipt(), revision: 5 });
+  await userEvent.click(await prepare());
+  await screen.findByText(token, { exact: true });
+  const [, , original] = vi.mocked(mfa.authorize).mock.calls[0];
+  const [, , retry] = vi.mocked(mfa.authorize).mock.calls[1];
+  const [, , renewed] = vi.mocked(mfa.authorize).mock.calls[2];
+  expect(retry).toBe(original);
+  expect(renewed.operation_id).not.toBe(original.operation_id);
+  expect(renewed.expected_revision).toBe(4);
+});
+
 it.each([
   [413, undefined],
   [422, "validation_failed"],
-  [409, "conflict"],
   [403, "access_denied"],
 ] as const)(
   "keeps the original uncertain outcome after reconciliation HTTP %s",
@@ -906,18 +993,31 @@ it("permanently withdraws a first token on visibility loss and closing without s
   expect(storage).not.toHaveBeenCalled();
 });
 
-it("caps exposure at ten minutes and withdraws when wall clock advances", async () => {
-  const view = mount();
-  vi.mocked(view.mfa.authorize).mockImplementation(async () => ({
-    ...receipt(),
-    expires_at: "2099-01-01T00:00:00.000000Z",
-  }));
-  await authorize();
-  vi.useFakeTimers();
-  vi.setSystemTime(Date.now() + 600001);
-  act(() => window.dispatchEvent(new Event("focus")));
-  expect(screen.queryByText(token, { exact: true })).toBeNull();
-});
+it.each([600000, -600000])(
+  "caps exposure from dispatch with the station clock offset by %s ms",
+  async (skew) => {
+    const view = mount();
+    const confirm = await prepare();
+    const response = deferred<ReturnType<typeof receipt>>();
+    const received = receipt();
+    const wallTime = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(wallTime + skew);
+    const elapsed = vi.spyOn(performance, "now").mockReturnValue(1000);
+    vi.mocked(view.mfa.authorize).mockReturnValueOnce(response.promise);
+
+    fireEvent.click(confirm);
+    elapsed.mockReturnValue(13000);
+    await act(async () => response.resolve(received));
+    expect(screen.getByText(token, { exact: true })).toBeTruthy();
+
+    elapsed.mockReturnValue(600999);
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(screen.getByText(token, { exact: true })).toBeTruthy();
+    elapsed.mockReturnValue(601000);
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(screen.queryByText(token, { exact: true })).toBeNull();
+  },
+);
 
 it.each(["api", "actor", "target", "csrf"] as const)(
   "hides secrets before passive cleanup on %s replacement",

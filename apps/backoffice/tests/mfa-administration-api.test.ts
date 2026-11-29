@@ -333,7 +333,7 @@ it.each([
   [409, "identity_conflict", true],
   [419, "csrf_mismatch", false],
   [422, "validation_failed", false],
-  [429, "too_many_attempts", true],
+  [429, "too_many_attempts", false],
   [500, "server_error", true],
   [503, "service_unavailable", true],
 ] as const)("maps HTTP %s with code %s and uncertainty %s", async (status, code, uncertain) => {

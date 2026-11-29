@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
@@ -39,19 +39,29 @@ export function AdministrationWorkspace({
   const defaultMfaApi = useMemo(() => createMfaAdministrationApi(), []);
   const recoveryApi = mfaApi ?? defaultMfaApi;
   const actorKey = JSON.stringify(actor);
+  const owner = useMemo(
+    () => ({ actor, actorKey, actorUserId, csrf, recoveryApi, verifyMfaAccess }),
+    [actor, actorKey, actorUserId, csrf, recoveryApi, verifyMfaAccess],
+  );
   const [recovery, setRecovery] = useState<{
     target: MfaRecoveryTarget;
-    api: MfaAdministrationApi;
-    actor: Membership;
-    csrf: string;
-    actorKey: string;
+    owner: typeof owner;
   } | null>(null);
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [critical, setCritical] = useState(false);
   const protectRecovery = useRef(false);
   const retiredNow = useRef(false);
+  const authority = useRef<{ owner: typeof owner; signal: AbortSignal } | null>(null);
   const [retired, setRetired] = useState(false);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    authority.current = { owner, signal: controller.signal };
+    return () => {
+      controller.abort();
+      authority.current = null;
+    };
+  }, [owner]);
   function changeProtection(protection: MfaRecoveryProtection) {
     protectRecovery.current = protection !== "none";
     setCritical(protection === "pending" || protection === "oversized-retry");
@@ -67,17 +77,21 @@ export function AdministrationWorkspace({
     [onFailure],
   );
   const queryFailure = useCallback(
-    (error: unknown, signal: AbortSignal) => {
+    (error: unknown) => {
+      const scope = authority.current;
+      if (scope?.owner !== owner) return;
       if (isMfaSessionLoss(error) || !protectRecovery.current) {
         retire(error);
       } else if (isMfaAccessDenied(error)) {
-        void verifyMfaAccess(signal).catch((denial: unknown) => {
+        // A later directory read can succeed with reduced scope while this check is pending.
+        const { signal } = scope;
+        void owner.verifyMfaAccess(signal).catch((denial: unknown) => {
           if (!signal.aborted && (isMfaSessionLoss(denial) || isMfaAccessDenied(denial)))
             retire(denial);
         });
       }
     },
-    [retire, verifyMfaAccess],
+    [owner, retire],
   );
   const verifyAccess = useCallback(
     async (signal: AbortSignal) => {
@@ -105,15 +119,7 @@ export function AdministrationWorkspace({
   }
   const managing = hasAdministrationQueryAccess(actor, "identity.members.manage");
   const globalManaging = hasAdministrationQueryAccess(actor, "identity.members.manage", true);
-  const currentRecovery =
-    recovery &&
-    recovery.api === recoveryApi &&
-    recovery.actor === actor &&
-    recovery.csrf === csrf &&
-    recovery.actorKey === actorKey &&
-    globalManaging
-      ? recovery
-      : null;
+  const currentRecovery = recovery?.owner === owner && globalManaging ? recovery : null;
   useEffect(() => {
     if (recovery && !currentRecovery) setRecovery(null);
   }, [recovery, currentRecovery]);
@@ -175,10 +181,7 @@ export function AdministrationWorkspace({
                 openerId.current = document.activeElement?.id || null;
                 setRecovery({
                   target: Object.freeze({ ...target }),
-                  api: recoveryApi,
-                  actor,
-                  csrf,
-                  actorKey,
+                  owner,
                 });
               }
             : undefined
