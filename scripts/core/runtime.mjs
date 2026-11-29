@@ -83,6 +83,10 @@ export function compositionGit(directory) {
   // Windows environment names are case-insensitive, so match every spelling.
   const pathspecModes = new Set(['GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']);
   for (const name of Object.keys(env)) if (pathspecModes.has(name.toUpperCase())) delete env[name];
+  // Tracing and stderr redirection would turn harmless diagnostics into failures or hide real ones.
+  for (const name of Object.keys(env)) {
+    if (/^GIT_TRACE/i.test(name) || name.toUpperCase() === 'GIT_REDIRECT_STDERR') delete env[name];
+  }
   const keys = run('git', ['config', '--null', '--list', '--name-only'], { cwd: directory, env }).split('\0');
   const filters = new Set();
   const cleanFilters = new Set();
@@ -95,7 +99,8 @@ export function compositionGit(directory) {
   }
 
   // Keep the pin's line-ending rules and disarm external conversion and index automation.
-  const config = ['-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false',
+  const config = ['-c', 'trace2.normalTarget=0', '-c', 'trace2.perfTarget=0', '-c', 'trace2.eventTarget=0',
+    '-c', 'core.autocrlf=false', '-c', 'core.safecrlf=false',
     '-c', 'core.fsmonitor=false', '-c', 'core.ignoreStat=false',
     '-c', 'core.sparseCheckout=false', '-c', 'core.splitIndex=false', '-c', 'apply.ignoreWhitespace=no',
     ...Array.from(filters).flatMap(driver => [
