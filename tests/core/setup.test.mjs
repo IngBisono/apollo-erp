@@ -208,6 +208,27 @@ describe('setup composition', { concurrency: false }, () => {
     assert.deepEqual(fixturePaths.map(path => readFileSync(join(directory, path))), before);
   });
 
+  test('ignores inherited Git pathspec modes when verifying an approved checkout', t => {
+    prepareCoreComposition(directory);
+    const saved = process.env.GIT_LITERAL_PATHSPECS;
+    t.after(() => {
+      if (saved === undefined) delete process.env.GIT_LITERAL_PATHSPECS;
+      else process.env.GIT_LITERAL_PATHSPECS = saved;
+    });
+    process.env.GIT_LITERAL_PATHSPECS = '1';
+    assertCheckout(directory);
+    assertCoreComposition(directory);
+  });
+
+  test('rejects a working-tree-encoding attribute on composition files', t => {
+    prepareCoreComposition(directory);
+    const attributes = join(directory, '.git/info/attributes');
+    t.after(() => rmSync(attributes, { force: true }));
+    mkdirSync(dirname(attributes), { recursive: true });
+    writeFileSync(attributes, 'composer.lock working-tree-encoding=UTF-16LE\n');
+    assert.throws(() => assertCheckout(directory), /Unsupported Git working-tree-encoding for composer\.lock/);
+  });
+
   test('runs setup and integrity without invoking checkout hooks or fsmonitor', t => {
     applyPreviousComposition();
     const gitDirectory = join(directory, '.git');

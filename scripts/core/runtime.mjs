@@ -38,6 +38,14 @@ export function assertCheckout(directory = core) {
     throw new Error('Unexpected AureusERP revision; refusing to overwrite');
   }
 
+  const encodings = git(['check-attr', '-z', 'working-tree-encoding', '--', ...compositionFiles], { trimOutput: false })
+    .split('\0');
+  for (let index = 0; index + 2 < encodings.length; index += 3) {
+    if (encodings[index + 2] !== 'unspecified') {
+      throw new Error(`Unsupported Git working-tree-encoding for ${encodings[index]}`);
+    }
+  }
+
   const tracked = git(['ls-files', '-v', '-z'], { trimOutput: false }).split('\0').filter(Boolean);
   if (tracked.some(entry => /^[a-zS] /.test(entry))) {
     throw new Error('Upstream core contains files hidden from Git change detection');
@@ -60,6 +68,8 @@ export function compositionGit(directory) {
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' };
   // GIT_CONFIG redirects git config alone. Inspect the same config the other commands use.
   delete env.GIT_CONFIG;
+  // Inherited pathspec modes would turn the :(exclude,literal) arguments into literal filenames.
+  for (const name of ['GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS']) delete env[name];
   const keys = run('git', ['config', '--null', '--list', '--name-only'], { cwd: directory, env }).split('\0');
   const filters = new Set();
   const cleanFilters = new Set();
