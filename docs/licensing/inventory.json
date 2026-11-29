@@ -10854,6 +10854,38 @@
       "errors": []
     },
     {
+      "id": "npm:@isaacs/nonrecursive-glob-match@1.1.0",
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "declaredLicense": "BlueOak-1.0.0",
+      "scope": "tooling",
+      "direct": false,
+      "locations": [
+        "apps/backoffice/package-lock.json#node_modules/@isaacs/nonrecursive-glob-match"
+      ],
+      "distribution": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
+      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==",
+      "dormant": false,
+      "selectedLicenses": [
+        "BlueOak-1.0.0"
+      ],
+      "decision": "permitted-for-local-development",
+      "notices": [
+        {
+          "origin": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz#package/LICENSE.md",
+          "file": "docs/licensing/texts/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004.txt",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+        }
+      ],
+      "sourceNotices": [],
+      "modification": "unmodified",
+      "modifiedFiles": [],
+      "obligations": [
+        "Retain applicable copyright, license and notice texts with any redistribution."
+      ],
+      "errors": []
+    },
+    {
       "id": "npm:@joshwooding/vite-plugin-react-docgen-typescript@0.7.0",
       "name": "@joshwooding/vite-plugin-react-docgen-typescript",
       "version": "0.7.0",
@@ -17251,17 +17283,17 @@
       "errors": []
     },
     {
-      "id": "npm:brace-expansion@5.0.12",
+      "id": "npm:brace-expansion@5.1.0",
       "name": "brace-expansion",
-      "version": "5.0.12",
+      "version": "5.1.0",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/brace-expansion"
       ],
-      "distribution": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz",
-      "integrity": "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==",
+      "distribution": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.0.tgz",
+      "integrity": "sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -17269,7 +17301,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.0.tgz#package/LICENSE",
           "file": "docs/licensing/texts/9c63a23124d68cd30cd316a94a1a0bca34f032786df6df69fc4b5f136bac8d2e.txt",
           "sha256": "9c63a23124d68cd30cd316a94a1a0bca34f032786df6df69fc4b5f136bac8d2e"
         }
@@ -19480,17 +19512,17 @@
       "errors": []
     },
     {
-      "id": "npm:glob@13.0.6",
+      "id": "npm:glob@14.0.2",
       "name": "glob",
-      "version": "13.0.6",
+      "version": "14.0.2",
       "declaredLicense": "BlueOak-1.0.0",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/glob"
       ],
-      "distribution": "https://registry.npmjs.org/glob/-/glob-13.0.6.tgz",
-      "integrity": "sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==",
+      "distribution": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz",
+      "integrity": "sha512-vfMgTR2djMHPUchsJMLpZlYQvtjVL+mHpEr5wPpoCbQs2vr/FBNK+3Gnl9Ara1DSs4Aeg4eG9HiADb5/rkY/ZA==",
       "dormant": false,
       "selectedLicenses": [
         "BlueOak-1.0.0"
@@ -19498,7 +19530,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/glob/-/glob-13.0.6.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09.txt",
           "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
         }
@@ -22308,17 +22340,17 @@
       "errors": []
     },
     {
-      "id": "npm:minimatch@10.2.6",
+      "id": "npm:minimatch@11.0.9",
       "name": "minimatch",
-      "version": "10.2.6",
+      "version": "11.0.9",
       "declaredLicense": "BlueOak-1.0.0",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/minimatch"
       ],
-      "distribution": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz",
-      "integrity": "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==",
+      "distribution": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
+      "integrity": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==",
       "dormant": false,
       "selectedLicenses": [
         "BlueOak-1.0.0"
@@ -22326,7 +22358,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901.txt",
           "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901"
         }
@@ -23045,17 +23077,17 @@
       "errors": []
     },
     {
-      "id": "npm:path-scurry@2.0.2",
+      "id": "npm:path-scurry@3.0.3",
       "name": "path-scurry",
-      "version": "2.0.2",
+      "version": "3.0.3",
       "declaredLicense": "BlueOak-1.0.0",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/path-scurry"
       ],
-      "distribution": "https://registry.npmjs.org/path-scurry/-/path-scurry-2.0.2.tgz",
-      "integrity": "sha512-3O/iVVsJAPsOnpwWIeD+d6z/7PmqApyQePUtCndjatj/9I5LylHvt5qluFaBT3I5h3r1ejfR056c+FCv+NnNXg==",
+      "distribution": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz",
+      "integrity": "sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==",
       "dormant": false,
       "selectedLicenses": [
         "BlueOak-1.0.0"
@@ -23063,7 +23095,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/path-scurry/-/path-scurry-2.0.2.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004.txt",
           "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
         }
@@ -26197,7 +26229,7 @@
     },
     {
       "path": "apps/backoffice/package-lock.json",
-      "sha256": "63a5d4cc078fc212f8eb4798d924c4b2030e6e8e5434b6de3ccb4d018bbcc237"
+      "sha256": "02e2fdd8c56558a3948ff84aa9119b617855d54023e36365dd77d61005cb53a4"
     },
     {
       "path": "tools/api-contracts/package-lock.json",
@@ -26205,7 +26237,7 @@
     },
     {
       "path": "config/licensing-policy.json",
-      "sha256": "5dfdb31a4072a461f7ed86c67700614b5cb8a3f6fde4f8889e9ec8466dec8666"
+      "sha256": "8e4c85fff675028bc15ad9708a816f9fb6049fb2b6254160f93fdb9834e7a693"
     },
     {
       "path": "config/legal-source-pins.json",
@@ -26213,7 +26245,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "411ef32dccd7d6e581e467d7076b40a36c7b2ec6916343743b54b9028feeacca"
+      "sha256": "93decc5f5caa63fc6d2d7d30d9098f926e84d410a84a540df43506be09e4d07e"
     },
     {
       "path": "scripts/legal/fragments.mjs",

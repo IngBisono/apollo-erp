@@ -27,7 +27,7 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "63a5d4cc078fc212f8eb4798d924c4b2030e6e8e5434b6de3ccb4d018bbcc237"
+        "value": "02e2fdd8c56558a3948ff84aa9119b617855d54023e36365dd77d61005cb53a4"
       },
       {
         "name": "apollo:input:tools/api-contracts/package-lock.json",
@@ -35,7 +35,7 @@
       },
       {
         "name": "apollo:input:config/licensing-policy.json",
-        "value": "5dfdb31a4072a461f7ed86c67700614b5cb8a3f6fde4f8889e9ec8466dec8666"
+        "value": "8e4c85fff675028bc15ad9708a816f9fb6049fb2b6254160f93fdb9834e7a693"
       },
       {
         "name": "apollo:input:config/legal-source-pins.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "411ef32dccd7d6e581e467d7076b40a36c7b2ec6916343743b54b9028feeacca"
+        "value": "93decc5f5caa63fc6d2d7d30d9098f926e84d410a84a540df43506be09e4d07e"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -14361,6 +14361,49 @@
     },
     {
       "type": "library",
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "bom-ref": "npm:@isaacs/nonrecursive-glob-match@1.1.0",
+      "licenses": [
+        {
+          "expression": "BlueOak-1.0.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "BlueOak-1.0.0"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/@isaacs/nonrecursive-glob-match\"]"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@joshwooding/vite-plugin-react-docgen-typescript",
       "version": "0.7.0",
       "bom-ref": "npm:@joshwooding/vite-plugin-react-docgen-typescript@0.7.0",
@@ -22709,8 +22752,8 @@
     {
       "type": "library",
       "name": "brace-expansion",
-      "version": "5.0.12",
-      "bom-ref": "npm:brace-expansion@5.0.12",
+      "version": "5.1.0",
+      "bom-ref": "npm:brace-expansion@5.1.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -22719,7 +22762,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz"
+          "url": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.0.tgz"
         }
       ],
       "properties": [
@@ -22745,7 +22788,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ=="
+          "value": "sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg=="
         }
       ]
     },
@@ -25676,8 +25719,8 @@
     {
       "type": "library",
       "name": "glob",
-      "version": "13.0.6",
-      "bom-ref": "npm:glob@13.0.6",
+      "version": "14.0.2",
+      "bom-ref": "npm:glob@14.0.2",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -25686,7 +25729,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/glob/-/glob-13.0.6.tgz"
+          "url": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz"
         }
       ],
       "properties": [
@@ -25712,7 +25755,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw=="
+          "value": "sha512-vfMgTR2djMHPUchsJMLpZlYQvtjVL+mHpEr5wPpoCbQs2vr/FBNK+3Gnl9Ara1DSs4Aeg4eG9HiADb5/rkY/ZA=="
         }
       ]
     },
@@ -29119,8 +29162,8 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "10.2.6",
-      "bom-ref": "npm:minimatch@10.2.6",
+      "version": "11.0.9",
+      "bom-ref": "npm:minimatch@11.0.9",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -29129,7 +29172,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/minimatch/-/minimatch-10.2.6.tgz"
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz"
         }
       ],
       "properties": [
@@ -29155,7 +29198,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A=="
+          "value": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q=="
         }
       ]
     },
@@ -30108,8 +30151,8 @@
     {
       "type": "library",
       "name": "path-scurry",
-      "version": "2.0.2",
-      "bom-ref": "npm:path-scurry@2.0.2",
+      "version": "3.0.3",
+      "bom-ref": "npm:path-scurry@3.0.3",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -30118,7 +30161,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/path-scurry/-/path-scurry-2.0.2.tgz"
+          "url": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz"
         }
       ],
       "properties": [
@@ -30144,7 +30187,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-3O/iVVsJAPsOnpwWIeD+d6z/7PmqApyQePUtCndjatj/9I5LylHvt5qluFaBT3I5h3r1ejfR056c+FCv+NnNXg=="
+          "value": "sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg=="
         }
       ]
     },
