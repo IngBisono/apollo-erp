@@ -35,13 +35,32 @@ los paquetes explícitamente. Regenerar avisos MIT, inventario y SBOM a partir
 de las distribuciones instaladas y del [tag oficial de Filament](https://github.com/filamentphp/filament/releases/tag/v5.12.1),
 que apunta a `1a1114ee9894e273d6ab7067c5a17fe7e8f15a82`.
 
+El pin versiona los JS, CSS y fuentes del panel en `public/js`,
+`public/css` y `public/fonts`. El hook upstream `filament:upgrade` llama a
+`filament:assets`, que copia los componentes Alpine, scripts, estilos, temas
+y fuentes registrados. Con `composer install --no-scripts`, Aureus conserva
+los bundles del pin y le falta `public/js/filament/forms/components/repeater.js`.
+Generar el parche `070cacc4-filament-assets.patch` ejecutando
+`php artisan filament:assets` sobre el pin limpio con la composición de
+dependencias v5.12.1 instalada y después de `package:discover`.
+El parche binario conserva los bytes publicados de 27 archivos actualizados
+y siete archivos nuevos. Las fuentes y los assets de plugins publicados por
+el comando coinciden con los del pin.
+
 ## Actualización y validación
 
 El instalador acepta los árboles Git exactos de las composiciones de
-`2fcef9a` y `f084ad7` (PR #139). La transición se aplica en una sola
-operación. Las pruebas usan copias versionadas de ambos parches y conservan
-el rechazo de cambios locales. La prueba de ADR-0019 sigue verificando la
+`2fcef9a`, `f084ad7` (PR #139) y `5f4eece` (PR #145, antes de publicar los
+assets). La transición aplica juntos los cambios de dependencias y assets en
+una sola operación. Las pruebas usan copias versionadas de los parches y
+conservan el rechazo de cambios locales. La prueba de ADR-0019 sigue verificando la
 contraseña actual en las tres acciones MFA y el guard activo del panel.
+
+Integridad arranca Aureus, enumera los archivos locales del registro de
+Filament y compara cada archivo público con su fuente instalada. Integración
+también solicita el JS del repetidor por HTTP y verifica el tipo y contenido
+de la respuesta. `node scripts/verify-core.mjs assets` ejecuta ambos controles
+sin iniciar PostgreSQL.
 
 Exigir auditoría sin avisos, integridad del lock instalado y los controles
 Core y Legal. El CI hospedado ejecuta el grupo Core completo de ADR-0025.

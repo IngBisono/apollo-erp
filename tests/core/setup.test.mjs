@@ -7,17 +7,19 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { assertCheckout, assertCoreComposition, core, pin, root, run } from '../../scripts/core/runtime.mjs';
-import { hashGitTree, readTreeBlobs } from '../../scripts/core/tree-identity.mjs';
+import { assetPatch, assertCheckout, assertCoreComposition, core, patch, pin, root, run } from '../../scripts/core/runtime.mjs';
+import { hashGitTree, readAssetPatchBlobs, readTreeBlobs } from '../../scripts/core/tree-identity.mjs';
 import { prepareCoreComposition } from '../../scripts/setup-core.mjs';
 
 // Keep approved historical patches available to shallow checkouts.
 const previousPatchHashes = {
   '2fcef9a': '2fe3e90588d2415b1e272b102e97b219f98bd563deaf017284812486fb7dd846',
   f084ad7: '087d2e916c97e69db92bd7fa89f6466d46bffdb2a4afc463acd98cab49ad8fc2',
+  '5f4eece': '0cb5f15e493ff39bd17b1007df45bd9b8bd78c105dd872d8bca901dc46591379',
 };
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
+const repeater = 'public/js/filament/forms/components/repeater.js';
 const diffSettings = {
   'color.ui': 'always',
   'diff.indentHeuristic': 'false',
@@ -35,6 +37,8 @@ describe('setup composition', { concurrency: false }, () => {
   let config;
   const previous = new Map();
   let cleanComposition;
+  let trackedAssets;
+  let newAssets;
 
   before(() => {
     const fixtures = join(root, '.apollo');
@@ -46,18 +50,24 @@ describe('setup composition', { concurrency: false }, () => {
       '-c', 'core.autocrlf=false', core, directory], { cwd: fixtures });
     git(['checkout', '--detach', pin]);
     config = readFileSync(join(directory, '.git/config'));
+    const pinned = readTreeBlobs(git, pin);
+    const assets = [...readAssetPatchBlobs(readFileSync(assetPatch, 'utf8'), pinned).keys()];
+    trackedAssets = assets.filter(path => pinned.has(path));
+    newAssets = assets.filter(path => !pinned.has(path));
     for (const [revision, sha256] of Object.entries(previousPatchHashes)) {
-      const bytes = readFileSync(join(root, `tests/core/fixtures/composition-${revision}.patch`));
+      // 5f4eece already has the same dependency patch, before adding the assets.
+      const bytes = readFileSync(revision === '5f4eece' ? patch : join(root, `tests/core/fixtures/composition-${revision}.patch`));
       assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, revision);
       previous.set(revision, bytes.toString('utf8'));
     }
     prepareCoreComposition(directory);
-    cleanComposition = fixturePaths.map(path => readFileSync(join(directory, path)));
+    cleanComposition = [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(directory, path)));
   });
 
   beforeEach(() => {
     writeFileSync(join(directory, '.git/config'), config);
-    git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...fixturePaths]);
+    git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...fixturePaths, ...trackedAssets]);
+    for (const path of newAssets) rmSync(join(directory, path), { force: true });
   });
 
   after(() => {
@@ -66,6 +76,10 @@ describe('setup composition', { concurrency: false }, () => {
 
   function applyPreviousComposition(revision = '2fcef9a') {
     git(['apply', '-'], { input: previous.get(revision) });
+  }
+
+  function compositionBytes(checkout = directory) {
+    return [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(checkout, path)));
   }
 
   test('upgrades the exact previous composition under local Git settings and preserves ignored configuration', t => {
@@ -85,19 +99,33 @@ describe('setup composition', { concurrency: false }, () => {
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(fixturePaths.map(path => readFileSync(join(directory, path))), cleanComposition);
+    assert.deepEqual(compositionBytes(), cleanComposition);
     assertCoreComposition(directory);
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  test('upgrades the exact f084ad7 composition and accepts a second setup', () => {
-    applyPreviousComposition('f084ad7');
-    assert.throws(() => assertCoreComposition(directory), /exact approved core composition patch/);
+  for (const revision of ['f084ad7', '5f4eece']) {
+    test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
+      applyPreviousComposition(revision);
+      assert.equal(existsSync(join(directory, repeater)), false);
+      assert.throws(() => assertCoreComposition(directory), /exact approved core composition patch/);
 
+      prepareCoreComposition(directory);
+      assert.ok(statSync(join(directory, repeater)).size > 0);
+      assert.deepEqual(compositionBytes(), cleanComposition);
+      prepareCoreComposition(directory);
+      assertCoreComposition(directory);
+    });
+  }
+
+  test('rejects a local edit to a newly published asset without overwriting it', () => {
     prepareCoreComposition(directory);
-    assert.deepEqual(fixturePaths.map(path => readFileSync(join(directory, path))), cleanComposition);
-    prepareCoreComposition(directory);
-    assertCoreComposition(directory);
+    const path = join(directory, repeater);
+    writeFileSync(path, 'synthetic local change');
+
+    assert.throws(() => assertCoreComposition(directory), /exact approved core composition patch/);
+    assert.throws(() => prepareCoreComposition(directory), /exact approved core composition patch/);
+    assert.equal(readFileSync(path, 'utf8'), 'synthetic local change');
   });
 
   test('rejects the old patch with an extra change and leaves the checkout intact', () => {
@@ -215,11 +243,11 @@ describe('setup composition', { concurrency: false }, () => {
 
   test('leaves a checkout with the current composition unchanged on repeat setup', () => {
     prepareCoreComposition(directory);
-    const before = fixturePaths.map(path => readFileSync(join(directory, path)));
+    const before = compositionBytes();
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(fixturePaths.map(path => readFileSync(join(directory, path))), before);
+    assert.deepEqual(compositionBytes(), before);
   });
 
   test('ignores inherited Git pathspec modes when verifying an approved checkout', t => {
@@ -377,7 +405,7 @@ describe('setup composition', { concurrency: false }, () => {
     t.after(() => renameSync(specialPath, directory));
     prepareCoreComposition(specialPath);
     assertCoreComposition(specialPath);
-    assert.deepEqual(fixturePaths.map(path => readFileSync(join(specialPath, path))), cleanComposition);
+    assert.deepEqual(compositionBytes(specialPath), cleanComposition);
   });
 });
 

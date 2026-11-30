@@ -2,13 +2,16 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyCompositionPatch, compositionTransition, hashGitObject, hashGitTree, readTreeBlobs } from './tree-identity.mjs';
+import {
+  applyCompositionPatch, compositionTransition, hashGitObject, hashGitTree, readAssetPatchBlobs, readTreeBlobs,
+} from './tree-identity.mjs';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const core = resolve(root, 'apps/core');
 export const pin = '070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9';
 export const upstream = 'https://github.com/aureuserp/aureuserp.git';
 export const patch = resolve(root, 'patches/aureuserp/070cacc4-apollo-composition.patch');
+export const assetPatch = resolve(root, 'patches/aureuserp/070cacc4-filament-assets.patch');
 export const php = process.env.APOLLO_PHP || 'php';
 
 export function run(command, args, { trimOutput = true, rejectStderr = false, ...options } = {}) {
@@ -37,7 +40,7 @@ export function composer(args, options = {}) {
   return phar ? run(php, [phar, ...args], options) : run('composer', args, options);
 }
 
-const compositionFiles = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
+const dependencyFiles = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 
 export function assertCheckout(directory = core) {
   const git = compositionGit(directory);
@@ -49,6 +52,9 @@ export function assertCheckout(directory = core) {
     throw new Error('Unexpected AureusERP revision; refusing to overwrite');
   }
 
+  const original = readTreeBlobs(git, pin);
+  const assets = readAssetPatchBlobs(readFileSync(assetPatch, 'utf8'), original);
+  const compositionFiles = [...dependencyFiles, ...assets.keys()];
   const encodings = git(['check-attr', '-z', 'working-tree-encoding', '--', ...compositionFiles], { trimOutput: false })
     .split('\0');
   for (let index = 0; index + 2 < encodings.length; index += 3) {
@@ -69,7 +75,9 @@ export function assertCheckout(directory = core) {
     '--no-relative', '--no-ext-diff', '--no-textconv', '-O/dev/null', pin, '--', '.',
     ...compositionFiles.map(path => `:(exclude,literal)${path}`)], { trimOutput: false });
   if (unapproved) throw new Error('Upstream core contains unapproved changes');
-  if (git(['ls-files', '--others', '--exclude-standard', '-z'], { trimOutput: false })) {
+  const untracked = git(['ls-files', '--others', '--exclude-standard', '-z'], { trimOutput: false })
+    .split('\0').filter(Boolean);
+  if (untracked.some(path => !assets.has(path) || original.has(path))) {
     throw new Error('Upstream core contains untracked source files');
   }
   return git;
@@ -125,15 +133,18 @@ export function compositionGit(directory) {
 
 export function readCoreComposition(git, previousCompositions) {
   const original = readTreeBlobs(git, pin);
-  const approvedFiles = applyCompositionPatch(git, readFileSync(patch, 'utf8'), original, compositionFiles);
+  const dependencyPatch = readFileSync(patch, 'utf8');
+  const publishedAssetPatch = readFileSync(assetPatch, 'utf8');
+  const dependencies = applyCompositionPatch(git, dependencyPatch, original, dependencyFiles);
+  const assets = readAssetPatchBlobs(publishedAssetPatch, original);
   const clean = hashGitTree(original);
-  const approved = hashGitTree(new Map([...original, ...approvedFiles]));
+  const approved = hashGitTree(new Map([...original, ...dependencies, ...assets]));
 
   const directory = git(['rev-parse', '--show-toplevel']);
   const respectFileMode = git(['config', '--type=bool', '--default=true', '--get', 'core.filemode']) === 'true';
   const worktree = new Map(original);
   const regularFiles = [];
-  for (const path of compositionFiles) {
+  for (const path of [...dependencies.keys(), ...assets.keys()]) {
     const filename = resolve(directory, path);
     const stat = lstatSync(filename, { throwIfNoEntry: false });
     if (!stat?.isFile() && !stat?.isSymbolicLink()) {
@@ -144,8 +155,13 @@ export function readCoreComposition(git, previousCompositions) {
       const body = readlinkSync(filename, { encoding: 'buffer' });
       worktree.set(path, { mode: '120000', oid: hashGitObject('blob', body) });
     } else {
-      const mode = respectFileMode ? ((stat.mode & 0o100) ? '100755' : '100644') : original.get(path).mode;
-      regularFiles.push({ path, mode });
+      const mode = respectFileMode && (stat.mode & 0o100) ? '100755' : '100644';
+      if (assets.has(path)) {
+        // The publisher copies the bundles byte for byte, including files without a final LF.
+        worktree.set(path, { mode, oid: hashGitObject('blob', readFileSync(filename)) });
+      } else {
+        regularFiles.push({ path, mode: respectFileMode ? mode : original.get(path).mode });
+      }
     }
   }
   if (regularFiles.length) {
@@ -160,9 +176,9 @@ export function readCoreComposition(git, previousCompositions) {
   }
   const actual = hashGitTree(worktree);
   const transition = previousCompositions?.has(actual)
-    ? compositionTransition(worktree, approvedFiles, path => readFileSync(resolve(directory, path)))
+    ? compositionTransition(worktree, dependencies, path => readFileSync(resolve(directory, path))) + publishedAssetPatch
     : undefined;
-  return { clean, actual, approved, transition };
+  return { clean, actual, approved, transition, fullPatch: dependencyPatch + publishedAssetPatch };
 }
 
 export function assertApprovedComposition(actual, approved) {
