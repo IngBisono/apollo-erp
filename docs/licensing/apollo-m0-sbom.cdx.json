@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "d229022897e12885781ad28a13ac4f61fae5b87976132dff8c7744c9c5052699"
+        "value": "d3326abe12be089630a2089b41533c6d3877a6778bbb92d4cd9b9ce58b71f1aa"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "93decc5f5caa63fc6d2d7d30d9098f926e84d410a84a540df43506be09e4d07e"
+        "value": "6653a4640c7b2627957cb13a0bed1751e5cfe6bd20104e24b94134e247edfacc"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -3864,8 +3864,8 @@
     {
       "type": "library",
       "name": "laravel/framework",
-      "version": "v13.31.0",
-      "bom-ref": "composer:laravel/framework@v13.31.0",
+      "version": "v13.40.0",
+      "bom-ref": "composer:laravel/framework@v13.40.0",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3874,7 +3874,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/framework/zipball/7c75fbf93f91fa077d3df1c820cc14f4e59a9774"
+          "url": "https://api.github.com/repos/laravel/framework/zipball/1449bf241017087fbd38c118ecaabef3f6797fdc"
         },
         {
           "type": "vcs",
@@ -4036,8 +4036,8 @@
     {
       "type": "library",
       "name": "laravel/prompts",
-      "version": "v0.3.24",
-      "bom-ref": "composer:laravel/prompts@v0.3.24",
+      "version": "v0.3.25",
+      "bom-ref": "composer:laravel/prompts@v0.3.25",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -4046,7 +4046,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/prompts/zipball/5d3cdef29e93ca3b62b1871359db3078cd99908b"
+          "url": "https://api.github.com/repos/laravel/prompts/zipball/21b7b49d60fcb700016dd27b582ae739c75de816"
         },
         {
           "type": "vcs",
@@ -4380,8 +4380,8 @@
     {
       "type": "library",
       "name": "league/csv",
-      "version": "9.28.0",
-      "bom-ref": "composer:league/csv@9.28.0",
+      "version": "9.28.1",
+      "bom-ref": "composer:league/csv@9.28.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -4390,7 +4390,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/thephpleague/csv/zipball/6582ace29ae09ba5b07049d40ea13eb19c8b5073"
+          "url": "https://api.github.com/repos/thephpleague/csv/zipball/73aec103102f9675fc1f294f04ebaa37d24ee372"
         },
         {
           "type": "vcs",
@@ -4724,8 +4724,8 @@
     {
       "type": "library",
       "name": "livewire/livewire",
-      "version": "v4.4.5",
-      "bom-ref": "composer:livewire/livewire@v4.4.5",
+      "version": "v4.4.8",
+      "bom-ref": "composer:livewire/livewire@v4.4.8",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -4734,7 +4734,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/livewire/livewire/zipball/10aa0b5ee44c99b5bce0f78ad265bbcf0e74abdc"
+          "url": "https://api.github.com/repos/livewire/livewire/zipball/8d7f8fc6138274a2f3384c9db354ca012215a259"
         },
         {
           "type": "vcs",
@@ -6191,8 +6191,8 @@
     {
       "type": "library",
       "name": "phpoffice/phpspreadsheet",
-      "version": "1.30.6",
-      "bom-ref": "composer:phpoffice/phpspreadsheet@1.30.6",
+      "version": "1.30.7",
+      "bom-ref": "composer:phpoffice/phpspreadsheet@1.30.7",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -6201,7 +6201,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/PHPOffice/PhpSpreadsheet/zipball/a416375ffc8bf5b661c1bb4e6c60d8f3fddbe5ce"
+          "url": "https://api.github.com/repos/PHPOffice/PhpSpreadsheet/zipball/f5dd9c1f084d336ea63cf53099533e061a9c157a"
         },
         {
           "type": "vcs",
@@ -8767,8 +8767,8 @@
     {
       "type": "library",
       "name": "symfony/html-sanitizer",
-      "version": "v7.4.18",
-      "bom-ref": "composer:symfony/html-sanitizer@v7.4.18",
+      "version": "v7.4.24",
+      "bom-ref": "composer:symfony/html-sanitizer@v7.4.24",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -8777,7 +8777,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/html-sanitizer/zipball/5394e10c12b6190c019e3112e8b534180c22f0da"
+          "url": "https://api.github.com/repos/symfony/html-sanitizer/zipball/039fc79ded9961cc4d9dd8bc6f871ebb8402d68c"
         },
         {
           "type": "vcs",
@@ -8810,8 +8810,8 @@
     {
       "type": "library",
       "name": "symfony/http-foundation",
-      "version": "v7.4.21",
-      "bom-ref": "composer:symfony/http-foundation@v7.4.21",
+      "version": "v7.4.24",
+      "bom-ref": "composer:symfony/http-foundation@v7.4.24",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -8820,7 +8820,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/http-foundation/zipball/58c89144c7a36dd89c3d01917e9fa3a72d8aaf31"
+          "url": "https://api.github.com/repos/symfony/http-foundation/zipball/3b6540d9640f5f717c0bac5192748925e81f4533"
         },
         {
           "type": "vcs",
@@ -8853,8 +8853,8 @@
     {
       "type": "library",
       "name": "symfony/http-kernel",
-      "version": "v7.4.18",
-      "bom-ref": "composer:symfony/http-kernel@v7.4.18",
+      "version": "v7.4.24",
+      "bom-ref": "composer:symfony/http-kernel@v7.4.24",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -8863,7 +8863,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/http-kernel/zipball/275d2d2d24530f2a0eaf17704a3a93860a036351"
+          "url": "https://api.github.com/repos/symfony/http-kernel/zipball/20d99a1a03c36fa1d16b47dd77dc148d2f9f8d82"
         },
         {
           "type": "vcs",
@@ -8896,8 +8896,8 @@
     {
       "type": "library",
       "name": "symfony/mailer",
-      "version": "v7.4.17",
-      "bom-ref": "composer:symfony/mailer@v7.4.17",
+      "version": "v7.4.24",
+      "bom-ref": "composer:symfony/mailer@v7.4.24",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -8906,7 +8906,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/mailer/zipball/b17c9bf3a551d5f635638a3b6c05f06c4dc87584"
+          "url": "https://api.github.com/repos/symfony/mailer/zipball/19470de2526c9d5cdb136c5574e504024f523882"
         },
         {
           "type": "vcs",
@@ -8939,8 +8939,8 @@
     {
       "type": "library",
       "name": "symfony/mime",
-      "version": "v7.4.18",
-      "bom-ref": "composer:symfony/mime@v7.4.18",
+      "version": "v7.4.22",
+      "bom-ref": "composer:symfony/mime@v7.4.22",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -8949,7 +8949,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/mime/zipball/bf328d82105831db3e409195db0540ff57f27c80"
+          "url": "https://api.github.com/repos/symfony/mime/zipball/94a4c017435bc515f5ac80421a2c555fb9ca3676"
         },
         {
           "type": "vcs",
@@ -9498,8 +9498,8 @@
     {
       "type": "library",
       "name": "symfony/routing",
-      "version": "v7.4.18",
-      "bom-ref": "composer:symfony/routing@v7.4.18",
+      "version": "v7.4.24",
+      "bom-ref": "composer:symfony/routing@v7.4.24",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -9508,7 +9508,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/routing/zipball/ddd558991e98f693ae6bf5063cc1b0362c6bbec3"
+          "url": "https://api.github.com/repos/symfony/routing/zipball/63fd985c6afe7ac69f89fb90a72715ca20cddc08"
         },
         {
           "type": "vcs",
@@ -9842,8 +9842,8 @@
     {
       "type": "library",
       "name": "symfony/yaml",
-      "version": "v7.4.18",
-      "bom-ref": "composer:symfony/yaml@v7.4.18",
+      "version": "v7.4.23",
+      "bom-ref": "composer:symfony/yaml@v7.4.23",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -9852,7 +9852,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/symfony/yaml/zipball/4cef939e55b8a21c5780418de0d98ab00d0736e1"
+          "url": "https://api.github.com/repos/symfony/yaml/zipball/1e601207ffe627a2e621faa9d661f1d32dcf1cec"
         },
         {
           "type": "vcs",

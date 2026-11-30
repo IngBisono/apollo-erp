@@ -27,20 +27,49 @@ El resultado de `apollo:about` es JSON sin credenciales: aplicación, idioma, zo
 
 El instalador no hace `composer update`, no ejecuta hooks de instalación indiscriminadamente y no sobrescribe un checkout desconocido. Aplica el diff exacto aprobado, instala el lock resultante con dependencias de desarrollo y ejecuta explícitamente `package:discover`. La composición excluye NativePHP y no registra Barcode; repetir el instalador es seguro para un checkout aprobado.
 
+Si `apps/core` ya tiene la composición de `2fcef9a`, ejecuta de nuevo
+`node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
+El instalador verifica el pin y compara el árbol Git de la composición por
+contenido. Si coincide con la revisión anterior aprobada, aplica la transición
+al parche vigente en una sola operación. Conserva `.env` y los demás archivos locales
+ignorados ajenos a la instalación. Composer sincroniza las dependencias con el
+lock y se regeneran las cachés de descubrimiento de paquetes. Si hay cambios
+adicionales o una composición desconocida, revisa el estado de `apps/core` y
+resguarda tus cambios antes de volver a intentar.
+
+La verificación de composición calcula los árboles SHA-1 en memoria. Lee los
+blobs del pin y usa `git hash-object --stdin-paths` para normalizar los
+archivos de composición según los atributos del checkout. Rechaza repositorios
+SHA-256 y filtros `clean` o `process` configurados para rutas rastreadas.
+Desactiva los filtros externos, `core.fsmonitor` y los bloqueos opcionales de Git.
+Ignora `GIT_CONFIG` para detectar filtros en la configuración efectiva del checkout.
+Mantiene desactivados `core.autocrlf` y `core.safecrlf` para respetar la regla LF
+del pin. Desactiva `core.ignoreStat`, `core.sparseCheckout` y `core.splitIndex`.
+Excluye los diffs externos, textconv, los objetos de reemplazo y la descarga
+implícita de objetos. Setup fija `apply.ignoreWhitespace=no` para aplicar el parche.
+La verificación no crea índices, objetos Git ni directorios temporales. La
+transición que escribe en el checkout se ejecuta desde `setup-core`.
+
 ADR-0019 añade la actualización acotada a Filament v5.8.3 por CVE-2026-104181.
 El pin Aureus permanece igual. Las pruebas de composición comprueban la versión
 de toda la familia y los guards de contraseña de las acciones MFA upstream;
 no sustituyen las pruebas E2E de autenticación propias de APOLLO-020.
 
-ADR-0022 actualiza únicamente Symfony HTTP Foundation v7.4.21 y YAML v7.4.18
-ante CVE-2026-108082/CVE-2026-109413. Conserva el pin, paquetes restantes y
-avisos MIT. `node scripts/verify-symfony-security.mjs` comprueba headers bajo
-presupuesto PCRE acotado, separadores de espacios y profundidad del lexer YAML;
-la auditoría, integridad y regresión completa siguen siendo obligatorias.
+[ADR-0022](../decisions/0022-symfony-security-composition.md) estableció la
+remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
+[ADR-0024](../decisions/0024-core-composer-security-remediation.md) fija las
+versiones actuales de esos dos componentes y de los demás paquetes del issue #13.
+`node scripts/verify-symfony-security.mjs` sigue comprobando los encabezados con
+un presupuesto PCRE acotado, los separadores de espacios y la profundidad del
+lexer YAML. También se requieren auditoría, integridad y regresión completa.
 
 `APOLLO_PHP` permite elegir el binario PHP; `APOLLO_COMPOSER_PHAR` permite elegir Composer. En Windows se detecta la instalación versionada bajo `%LOCALAPPDATA%/ApolloTools/composer`. En otros entornos se utiliza `composer` desde PATH.
 
 ## Verificación
+
+Las pruebas de actualización leen el parche histórico de `2fcef9a` desde Git.
+Si usas un clon superficial de Apollo, trae el historial que incluye ese commit
+antes de ejecutar la suite Core.
 
 ```powershell
 node scripts/verify-core.mjs integrity
@@ -51,7 +80,7 @@ node scripts/verify-core.mjs integration
 node scripts/verify-core.mjs integrity
 ```
 
-- Integridad: pin, diff exacto de la composición autorizada y versiones instaladas contra `composer.lock`.
+- Integridad: pin, árbol Git de la composición autorizada y versiones instaladas contra `composer.lock`.
 - Seguridad del instalador: rechaza repositorios/revisiones incompatibles y diferencias no autorizadas de la composición.
 - Calidad: sintaxis PHP, Pint con la configuración upstream, PHPStan nivel 5 del módulo propio y arranque real Apollo.
 - Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos bloqueantes.

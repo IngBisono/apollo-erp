@@ -50,6 +50,16 @@ export async function checkMfaRecoveryBrowser({ page, context, origin, users, pa
     await page.getByLabel('Código MFA de configuración').fill(code);
     await page.getByRole('button', { name: 'Confirmar configuración MFA', exact: true }).click();
   }
+  async function rejectedRecovery(user, code) {
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/apollo/v1/session/login', { timeout: 15000 }),
+      enter(user, { recovery_code: code }),
+    ]);
+    assert.equal(response.status(), 422, 'A revoked or reused recovery code must actually be denied');
+    assert.equal((await response.json()).error.code, 'mfa_required');
+    await expect(page.getByRole('alert')).toContainText('código de verificación válido');
+  }
   try {
     const target = users['mfa-admin-enrollment-target'];
     const before = JSON.parse(fixture('mfa-admin-state', target.id));
@@ -91,11 +101,9 @@ export async function checkMfaRecoveryBrowser({ page, context, origin, users, pa
     await page.keyboard.press('Space'); await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Continuar al acceso', exact: true })).toBeFocused();
     await page.keyboard.press('Enter'); await verified(); await logout();
-    await enter(target, { recovery_code: target.recovery });
-    await expect(page.getByRole('alert')).toContainText('código de verificación válido');
+    await rejectedRecovery(target, target.recovery);
     await enter(target, { recovery_code: data.recovery_codes[0] }); await verified(); await logout();
-    await enter(target, { recovery_code: data.recovery_codes[0] });
-    await expect(page.getByRole('alert')).toContainText('código de verificación válido');
+    await rejectedRecovery(target, data.recovery_codes[0]);
     assert.equal(starts.length, 1); assert.equal(confirms.length, 2);
     assert.deepEqual(starts[0].postDataJSON(), { email: target.email, password, authorization_token: token });
     for (const request of confirms) assert.deepEqual(Object.keys(request.postDataJSON()), ['code']);

@@ -83,7 +83,7 @@ if (mode === 'integrity') {
       'plugins/webkul/support/tests/Feature/Workflows/CompanyIsolationTest.php',
       'plugins/webkul/accounts/tests/Feature/Workflows',
     ];
-    const output = run(php, ['vendor/bin/pest', '--colors=never', '--display-all-issues',
+    const output = run(php, ['-d', 'memory_limit=512M', 'vendor/bin/pest', '--colors=never', '--display-all-issues',
       '--fail-on-all-issues', '--fail-on-empty-test-suite', ...selected], { env, timeout: 600_000 });
     console.log(output.replaceAll(password, '[redacted]'));
     console.log(run(php, [resolve(root, 'tests/core/integration.php')], {

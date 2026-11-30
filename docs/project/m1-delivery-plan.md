@@ -5,7 +5,7 @@ issues y milestones tras analizar la demora de M1. Cambia la ejecución y el
 seguimiento; se conservan los requisitos de M1 y ADR-0021. No se adelantan M2,
 portales, PWA ni producción. No se asigna una fecha sin una estimación aprobada.
 
-Actualización 2026-10-29: ADR-0023 sustituye el CI hospedado por filtros locales antes del push, con evidencia de la revisión exacta. El resto del alcance, frentes, dependencias y aceptación integral se conserva.
+Actualización 2026-11-29: ADR-0025 restablece GitHub Actions. Los filtros rápidos preceden al push y el CI acredita la integración de la revisión exacta. El resto del alcance, frentes, dependencias y aceptación integral se conserva.
 
 ## Tres frentes coordinados
 
@@ -93,16 +93,13 @@ desbloqueado; dejar la revisión independiente pendiente sin fingir su resultado
    controles proporcionales al riesgo. Corregir fallos antes de ampliar el alcance.
 2. Al completar el incremento coherente, ejecutar su integración y revisión;
    agrupar dominio, adaptación y pruebas del mismo flujo en una PR revisable.
-3. Pasar todos los filtros locales aplicables antes del push, registrar revisión,
-   entorno, comandos y resultados, y resolver las conversaciones antes de integrar.
-   GitHub Actions y sus checks obligatorios se retiran por ADR-0023; se conservan
-   PR, resolución de conversaciones y prohibición de borrado/force-push.
-4. No repetir una suite completa local ya aprobada con los mismos inputs solo
-   por consultar progreso. Repetir cuando cambien código/dependencias/contexto,
-   surja un fallo o sea la aceptación independiente/final requerida. Cada PR sigue
-   aportando evidencia local vigente; este plan no habilita omitir pruebas ni
-   declarar exitosos controles que no se ejecutaron.
-5. En CP3 ejecutar la combinación completa, incluida recuperación, aislamiento,
+3. Pasar los filtros rápidos locales antes del push, registrar revisión, entorno,
+   comandos y resultados, y resolver las conversaciones antes de integrar.
+   ADR-0025 establece `ci-required` como único check requerido de GitHub Actions.
+4. Cada PR aporta evidencia vigente de sus filtros rápidos y del CI aplicable.
+   Revalidar al cambiar código, dependencias o contexto, al investigar un fallo
+   o al realizar la aceptación independiente.
+5. En CP3 ejecutar la combinación completa con `full=true`, incluida recuperación, aislamiento,
    diseño, contratos, despliegue/rollback y observabilidad. Un check parcial nunca
    sustituye ese cierre.
 
