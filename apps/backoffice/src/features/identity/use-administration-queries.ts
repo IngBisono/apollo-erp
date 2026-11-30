@@ -22,7 +22,7 @@ type State = {
 export function useAdministrationQueries(
   api: AdministrationQueriesApi,
   actor: Membership,
-  onFailure: (error: unknown) => void,
+  onFailure: (error: unknown, signal: AbortSignal) => void,
 ) {
   const [state, setState] = useState<State>({
     query: { kind: "directory", page: 1 },
@@ -60,7 +60,7 @@ export function useAdministrationQueries(
       } catch (error) {
         if (owner.current !== request || request.signal.aborted) return;
         setState({ query, phase: "unavailable", result: null, api, actor });
-        onFailure(error);
+        onFailure(error, request.signal);
       }
     },
     [api, actor, onFailure],

@@ -26,9 +26,9 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 ### APOLLO-010 — Inicializar repositorio y gobernanza
 
-- Estado: completada el 2026-10-06. Git local/remoto privado, CODEOWNERS, plantillas, PR/CI y clon limpio verificados. `main` tiene el ruleset activo 24605906, sin bypass, con PR y cuatro checks estrictos; bloquea borrado/force-push. Evidencia vigente en `docs/project/m0-verification-2026-10-06.md` e issue #3.
+- Estado: completada el 2026-10-06. Git local/remoto privado, CODEOWNERS, plantillas, PR/CI y clon limpio verificados entonces. Desde ADR-0023 (2026-10-29), `main` conserva el ruleset 24605906, PR, conversaciones resueltas y prohibición de borrado/force-push, sin checks de Actions. Evidencia histórica de M0 en `docs/project/m0-verification-2026-10-06.md` e issue #3; validación actual local antes del push.
 - Descripción: crear Git, rama principal protegible, convenciones de commit, CODEOWNERS y plantillas.
-- Aceptación: clon limpio reproducible y PR de ejemplo que ejecuta CI mínima.
+- Aceptación histórica de M0: clon limpio reproducible y PR de ejemplo con CI mínima. La política vigente de publicación y pruebas locales se define en ADR-0023.
 - Verificación: comandos de instalación documentados y working tree limpio.
 - Dependencias: APOLLO-001.
 
@@ -68,7 +68,7 @@ Seguimiento: GitHub Issues es la fuente de verdad del estado de ejecución. Este
 
 - Estado: completado el 2026-10-05 mediante PR #69; issue #8 cerrado. ADR-0018 excluye temporalmente `aureuserp/nativephp-remote`, `nativephp/mobile` y Barcode del MVP. El inventario de 577 componentes, SBOM, fuentes, pruebas legales, calidad, auditoría e integración quedaron verificados.
 - Descripción: registrar licencias directas/transitivas, procedencia y obligaciones.
-- Aceptación: SBOM y ledger permiten MIT/Apache/BSD/ISC y LGPL/MPL controladas; detectan GPL/AGPL/SSPL/BSL/licencia ausente y fallan CI según política.
+- Aceptación: SBOM y ledger permiten MIT/Apache/BSD/ISC y LGPL/MPL controladas; detectan GPL/AGPL/SSPL/BSL/licencia ausente y bloquean la validación local según política.
 - Verificación: dependencia bloqueada de prueba, clasificación LGPL/MPL y avisos/fuente requeridos conservados.
 - Dependencias: APOLLO-002, APOLLO-011, APOLLO-012, APOLLO-013.
 
@@ -83,7 +83,7 @@ cada clase/prueba ni repetir implementación ya integrada.
 ### APOLLO-020 — Identidad, roles y permisos
 
 - Secuencia de cierre (frente A): integrar #126 y resolver la observación de #123; completar rescate/entrega privada y mantenimiento ya iniciados; completar soporte temporal y aceptación negativa API/UI de cinco perfiles. La segregación financiera verifica capacidades con casos sintéticos, sin construir el módulo financiero antes de M2/M6.
-- Recuperación personal: conservar ADR-0021, la inscripción #116/#118/#119 y el dominio/persistencia #120 ya integrados. Registro #121 y lector Windows #122 integrados; autoridad #123 e interfaz #126 pendientes de merge. Mantenimiento local requiere resolver bloqueo previo a timeout y espera acotada de pruebas antes de revisión/CI.
+- Recuperación personal: conservar ADR-0021, la inscripción #116/#118/#119 y el dominio/persistencia #120 ya integrados. Registro #121 y lector Windows #122 integrados; autoridad #123 e interfaz #126 pendientes de merge. Mantenimiento local requiere resolver bloqueo previo a timeout y espera acotada de pruebas antes de revisión y validación local.
 - Cierre: un único recorrido de administración, recuperación completa y autorización aceptado; no cerrar #9 por una PR parcial ni usar su permanencia abierta para detener diseño o preparación de aislamiento.
 - Incremento actual: directorio/historial integrados mediante PR #79; motor de alta canónica y bootstrap local integrado mediante PR #80 e invitación HTTP mediante PR #81 (`docs/development/user-onboarding.md`). Consulta de eventos de seguridad integrada mediante PR #82. Interfaces administrativas, de enrolamiento MFA y de recuperación de contraseña integradas mediante PR #98/#101/#103; no cierran la aceptación conjunta. Soporte temporal, recuperación de todos los factores y segregación financiera siguen pendientes. Las seis áreas de M1 conservan sus criterios completos.
 - Estado: en curso desde 2026-10-05. Matriz/membresías y proyecciones integradas; sesiones mediante PR #74, enrolamiento backend mediante PR #75, recuperación de contraseña mediante PR #76, administración backend mediante PR #77, directorio/historial mediante PR #79 y motor de alta/bootstrap mediante PR #80. Los tramos restantes se rastrean en issue #9; ver `docs/development/identity-foundation.md`, `docs/development/session-authentication.md`, `docs/development/password-recovery.md`, `docs/development/membership-administration.md`, `docs/development/membership-queries.md` y `docs/development/user-onboarding.md`.
@@ -108,7 +108,7 @@ cada clase/prueba ni repetir implementación ya integrada.
 - Secuencia de cierre (frente C): inventariar ahora operaciones existentes y cambios de soporte/recuperación pendientes; coordinar la revisión de contratos antes del código consumidor. En CP2, reconciliar rutas reales, cliente generado y documentación; en CP3 verificar compatibilidad de la combinación final.
 - Incremento integrado: PR #83 incorpora el contrato inicial de las 17 operaciones actuales, cliente TypeScript, errores seguros, historial UTC, documentación navegable y CI de conformidad/compatibilidad. Issue #11 sigue abierto para reconciliar su aceptación final con las futuras rutas de soporte/recuperación de APOLLO-020; no cierra M1.
 - Descripción: definir OpenAPI, autenticación, errores, paginación, filtros, concurrencia e idempotencia.
-- Aceptación: clientes TypeScript generados y compatibilidad validada en CI.
+- Aceptación: clientes TypeScript generados y compatibilidad validada localmente antes del push, con evidencia de la revisión exacta.
 - Verificación: contract tests positivos/negativos y documentación navegable.
 - Dependencias de preparación: APOLLO-014 y contratos publicados. Dependencia de aceptación: inventario final de APOLLO-020; no bloquear inventario/documentación de las rutas existentes por todo #9.
 
@@ -121,13 +121,13 @@ cada clase/prueba ni repetir implementación ya integrada.
 - Verificación: Storybook, contraste AA, teclado, modos responsive y auditoría de cada componente 21st.
 - Dependencias: APOLLO-012, APOLLO-015.
 
-### APOLLO-024 — CI/CD y entornos
+### APOLLO-024 — Validación local y entornos
 
 - Estado operativo (frente C): lifecycle #106 y supervisión posterior integrados y verificados como componentes. Revisar diferencias de aceptación y compatibilidad del nuevo mantenimiento; no reconstruir despliegue, migraciones o rollback existentes.
-- Cierre: comprobar que los cuatro checks del candidato final bloquean fallos críticos y que el despliegue/rollback completos siguen pasando. La optimización prevista afecta orden y repetición local de pruebas; no reduce checks ni protecciones.
-- Descripción: automatizar checks, builds, migraciones y despliegues a preview/staging.
-- Aceptación: una PR no puede fusionarse con fallos críticos y el rollback está documentado.
-- Verificación: prueba controlada de pipeline y rollback.
+- Cierre: demostrar todos los filtros locales aplicables del candidato final y el despliegue/rollback completos. ADR-0023 retira Actions y sus checks remotos; no reduce pruebas ni aceptación funcional de M1.
+- Descripción: mantener checks, builds, migraciones y despliegues reproducibles en el entorno local; preview/staging conserva su alcance aprobado.
+- Aceptación: publicar después de pasar los filtros locales, revisar evidencia antes del merge y conservar rollback documentado.
+- Verificación: ejecución local controlada de filtros, integración, despliegue y rollback con revisión/entorno/resultados registrados.
 - Dependencias: APOLLO-010, APOLLO-015.
 
 ### APOLLO-025 — Observabilidad base

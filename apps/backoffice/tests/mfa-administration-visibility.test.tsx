@@ -41,6 +41,7 @@ it("irreversibly hides a code when visibility is lost between its commit and pas
         csrf="csrf"
         onClose={vi.fn()}
         onFailure={vi.fn()}
+        verifyAccess={vi.fn()}
       />
     );
   }

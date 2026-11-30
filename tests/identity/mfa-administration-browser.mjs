@@ -138,6 +138,7 @@ export async function checkMfaAdministrationBrowser({
     await review();
     assert.equal(commands.length, 0, 'Review is not authorization');
     await widths('mfa-administration-review');
+    await page.clock.install();
     const receipt = await commit();
     assert.match(receipt.authorization_token, /^[a-f0-9]{64}$/);
     assert.equal(receipt.replayed, false);
@@ -169,14 +170,60 @@ export async function checkMfaAdministrationBrowser({
     await priorSession.close();
     priorSession = null;
     await widths('mfa-administration-receipt');
-    await page.getByRole('button', { name: 'Ocultar autorización personal' }).click();
-    await expect(page.getByText(receipt.authorization_token, { exact: true })).toHaveCount(0);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    const visibleCode = page.locator('code');
+    const wake = await page.evaluateHandle(() => {
+      const listeners = new AbortController();
+      const events = [];
+      for (const type of ['focus', 'pageshow', 'visibilitychange']) {
+        const surface = type === 'visibilitychange' ? document : window;
+        surface.addEventListener(type, () => events.push(type), { signal: listeners.signal });
+      }
+      return {
+        read: () => ({ wall: Date.now(), monotonic: performance.now(), events }),
+        dispose: () => listeners.abort(),
+      };
+    });
+    try {
+      const beforeWake = await wake.evaluate((probe) => probe.read());
+      await page.clock.setSystemTime(beforeWake.wall + 600001);
+      const afterWake = await wake.evaluate((probe) => probe.read());
+      assert.equal(afterWake.wall - beforeWake.wall, 600001);
+      assert.equal(afterWake.monotonic, beforeWake.monotonic);
+      await expect(visibleCode).toBeVisible();
+      await page.clock.runFor(1000);
+      await expect(visibleCode).toHaveCount(0, { timeout: 1000 });
+      const afterTick = await wake.evaluate((probe) => probe.read());
+      assert.equal(afterTick.monotonic - afterWake.monotonic, 1000);
+      assert.deepEqual(afterTick.events, [], 'The code expires without a page wake event');
+      console.log('Apollo MFA administrative code expired after a wall-clock jump without page events');
+    } finally {
+      await wake.evaluate((probe) => probe.dispose());
+      await wake.dispose();
+      await page.clock.setSystemTime(Date.now());
+      await page.clock.resume();
+    }
     await page.getByRole('button', { name: 'Cerrar recuperación MFA' }).click();
     await expect(opened.trigger).toBeFocused();
+
+    const hideTarget = users['mfa-admin-hide'];
+    await open(hideTarget);
+    await review();
+    const hideReceipt = await commit();
+    assert.equal(commands.length, 2, 'Manual hiding starts with its own authorization');
+    assert.equal(commands[1].user_id, hideTarget.id);
+    assert.equal(hideReceipt.replayed, false);
+    assert.match(hideReceipt.authorization_token, /^[a-f0-9]{64}$/);
+    await expect(visibleCode).toHaveText(hideReceipt.authorization_token);
+    await expect(visibleCode).toBeVisible();
+    await page.getByRole('button', { name: 'Ocultar autorización personal', exact: true }).click();
+    assert.equal(await visibleCode.count(), 0, 'Click immediately removes the live code');
     await page.reload();
     await verified();
     await expect(page.getByText(receipt.authorization_token, { exact: true })).toHaveCount(0);
-    assert.equal(commands.length, 1, 'Reload never recreates or recovers an authorization');
+    await expect(page.getByText(hideReceipt.authorization_token, { exact: true })).toHaveCount(0);
+    await expect(visibleCode).toHaveCount(0);
+    assert.equal(commands.length, 2, 'Reload never recreates or recovers an authorization');
     await page.getByRole('button', { name: 'Administración', exact: true }).click();
 
     const lost = users['mfa-admin-rollback'];
@@ -189,10 +236,11 @@ export async function checkMfaAdministrationBrowser({
       if (typeof body?.data?.authorization_token === 'string') secrets.push(body.data.authorization_token);
       assert.equal(response.status(), 200, 'Uncertainty control must execute a real successful mutation');
       await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled();
       await expect(page.getByLabel('Perfil disponible')).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeDisabled();
       await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
-      assert.equal(commands.length, 2, 'In-flight authorization retains its only intent');
+      assert.equal(commands.length, 3, 'In-flight authorization retains its only intent');
       await route.fulfill({ response, json: { data: {} } });
     };
     await page.route(`**${endpoint}`, malformed, { times: 1 });
@@ -207,8 +255,12 @@ export async function checkMfaAdministrationBrowser({
     await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toHaveAccessibleDescription(
+      /espera el resultado o reconcilia la autorización MFA pendiente/,
+    );
     await expect(page.locator('code')).toHaveCount(0);
-    assert.equal(commands.length, 2, 'No automatic second authorization');
+    assert.equal(commands.length, 3, 'No automatic retry of the uncertain authorization');
     const lostAfter = snapshot(lost);
     unchangedCredentials(lostBefore, lostAfter);
     await audit();
@@ -223,18 +275,19 @@ export async function checkMfaAdministrationBrowser({
     assert.equal(replay.replayed, true);
     assert.equal(replay.authorization_token, null);
     await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeEnabled();
     await expect(page.getByLabel('Perfil disponible')).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeEnabled();
     await expect(page.getByText(/El replay no recupera el secreto/)).toBeVisible();
-    assert.deepEqual(commands[2], commands[1], 'Explicit reconciliation preserves UUID and complete intent');
+    assert.deepEqual(commands[3], commands[2], 'Explicit reconciliation preserves UUID and complete intent');
     assert.deepEqual(snapshot(lost), lostAfter, 'Replay does not revoke, issue or audit twice');
     await expect(page.locator('code')).toHaveCount(0);
     await widths('mfa-administration-replay');
     await page.getByRole('button', { name: 'Preparar una autorización nueva' }).click();
     await expect(page.getByLabel('Motivo de la recuperación MFA')).toHaveValue('');
     await expect(page.getByLabel(/Verifiqué personalmente/)).not.toBeChecked();
-    assert.equal(commands.length, 3, 'Fresh GET/constance cannot automatically authorize');
+    assert.equal(commands.length, 4, 'Fresh GET/constance cannot automatically authorize');
     await page.getByRole('button', { name: 'Cerrar recuperación MFA' }).click();
     assert.deepEqual(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })), {
       local: 0,

@@ -1,17 +1,19 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import type { Membership } from "../../api/identity-response";
 import {
   createMfaAdministrationApi,
+  isMfaAccessDenied,
+  isMfaSessionLoss,
   type MfaAdministrationApi,
 } from "../../api/mfa-administration-api";
 import { AdministrationEditor } from "./AdministrationEditor";
 import { AdministrationQueries } from "./AdministrationQueries";
 import type { EditorTarget } from "./administration-intent";
 import { MfaRecoveryAdministration } from "./MfaRecoveryAdministration";
-import type { MfaRecoveryTarget } from "./use-mfa-administration";
+import type { MfaRecoveryProtection, MfaRecoveryTarget } from "./use-mfa-administration";
 
 export function AdministrationWorkspace({
   queries,
@@ -21,7 +23,8 @@ export function AdministrationWorkspace({
   onFailure,
   mfaApi,
   actorUserId,
-  onCriticalChange,
+  onProtectionChange,
+  verifyMfaAccess,
 }: {
   queries: AdministrationQueriesApi;
   writes: AdministrationWritesApi;
@@ -30,20 +33,72 @@ export function AdministrationWorkspace({
   onFailure: (error: unknown) => void;
   mfaApi?: MfaAdministrationApi;
   actorUserId?: number;
-  onCriticalChange?: (critical: boolean) => void;
+  onProtectionChange?: (protection: MfaRecoveryProtection) => void;
+  verifyMfaAccess: (signal: AbortSignal) => Promise<void>;
 }) {
   const defaultMfaApi = useMemo(() => createMfaAdministrationApi(), []);
   const recoveryApi = mfaApi ?? defaultMfaApi;
   const actorKey = JSON.stringify(actor);
+  const owner = useMemo(
+    () => ({ actor, actorKey, actorUserId, csrf, recoveryApi, verifyMfaAccess }),
+    [actor, actorKey, actorUserId, csrf, recoveryApi, verifyMfaAccess],
+  );
   const [recovery, setRecovery] = useState<{
     target: MfaRecoveryTarget;
-    api: MfaAdministrationApi;
-    actor: Membership;
-    csrf: string;
-    actorKey: string;
+    owner: typeof owner;
   } | null>(null);
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [critical, setCritical] = useState(false);
+  const protectRecovery = useRef(false);
+  const retiredNow = useRef(false);
+  const authority = useRef<{ owner: typeof owner; signal: AbortSignal } | null>(null);
+  const [retired, setRetired] = useState(false);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    authority.current = { owner, signal: controller.signal };
+    return () => {
+      controller.abort();
+      authority.current = null;
+    };
+  }, [owner]);
+  function changeProtection(protection: MfaRecoveryProtection) {
+    protectRecovery.current = protection !== "none";
+    setCritical(protection === "pending" || protection === "oversized-retry");
+    onProtectionChange?.(protection);
+  }
+  const retire = useCallback(
+    (error: unknown) => {
+      if (retiredNow.current) return;
+      retiredNow.current = true;
+      setRetired(true);
+      onFailure(error);
+    },
+    [onFailure],
+  );
+  const queryFailure = useCallback(
+    (error: unknown) => {
+      const scope = authority.current;
+      if (scope?.owner !== owner) return;
+      if (isMfaSessionLoss(error) || !protectRecovery.current) {
+        retire(error);
+      } else if (isMfaAccessDenied(error)) {
+        // A later directory read can succeed with reduced scope while this check is pending.
+        const { signal } = scope;
+        void owner.verifyMfaAccess(signal).catch((denial: unknown) => {
+          if (!signal.aborted && (isMfaSessionLoss(denial) || isMfaAccessDenied(denial)))
+            retire(denial);
+        });
+      }
+    },
+    [owner, retire],
+  );
+  const verifyAccess = useCallback(
+    async (signal: AbortSignal) => {
+      await queries.directory(actor, 1, signal);
+    },
+    [actor, queries],
+  );
   const inviteTrigger = useId();
   const openerId = useRef<string | null>(null);
   const workspace = useRef<HTMLDivElement>(null);
@@ -64,18 +119,11 @@ export function AdministrationWorkspace({
   }
   const managing = hasAdministrationQueryAccess(actor, "identity.members.manage");
   const globalManaging = hasAdministrationQueryAccess(actor, "identity.members.manage", true);
-  const currentRecovery =
-    recovery &&
-    recovery.api === recoveryApi &&
-    recovery.actor === actor &&
-    recovery.csrf === csrf &&
-    recovery.actorKey === actorKey &&
-    globalManaging
-      ? recovery
-      : null;
+  const currentRecovery = recovery?.owner === owner && globalManaging ? recovery : null;
   useEffect(() => {
     if (recovery && !currentRecovery) setRecovery(null);
   }, [recovery, currentRecovery]);
+  if (retired) return null;
   return (
     <div ref={workspace} tabIndex={-1}>
       {managing && !editor && !recovery && (
@@ -92,9 +140,7 @@ export function AdministrationWorkspace({
           onClose={() => setEditor(null)}
           onFailure={onFailure}
           onSaved={() => setRefresh((value) => value + 1)}
-          verifyAccess={async (signal) => {
-            await queries.directory(actor, 1, signal);
-          }}
+          verifyAccess={verifyAccess}
         />
       )}
       {currentRecovery && (
@@ -105,8 +151,9 @@ export function AdministrationWorkspace({
           target={currentRecovery.target}
           actorUserId={actorUserId}
           onClose={() => setRecovery(null)}
-          onFailure={onFailure}
-          onCriticalChange={onCriticalChange}
+          onFailure={retire}
+          verifyAccess={verifyMfaAccess}
+          onProtectionChange={changeProtection}
         />
       )}
       <AdministrationQueries
@@ -115,7 +162,8 @@ export function AdministrationWorkspace({
         actor={actor}
         actionPrefix={inviteTrigger}
         focusResults={!editor && !recovery}
-        onFailure={onFailure}
+        disabled={critical}
+        onFailure={queryFailure}
         onEdit={
           managing && !editor && !recovery
             ? (snapshot) => edit({ kind: "revise", snapshot })
@@ -133,10 +181,7 @@ export function AdministrationWorkspace({
                 openerId.current = document.activeElement?.id || null;
                 setRecovery({
                   target: Object.freeze({ ...target }),
-                  api: recoveryApi,
-                  actor,
-                  csrf,
-                  actorKey,
+                  owner,
                 });
               }
             : undefined

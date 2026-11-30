@@ -34,6 +34,7 @@ if ($action === 'seed') {
         'reset-notice-disabled', 'reset-notice-member', 'manage-admin', 'manage-reservations', 'manage-sales', 'manage-foreign', 'manage-mfa',
         'fence-session', 'fence-factors', 'fence-enroll', 'fence-reset',
         'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-target', 'mfa-admin-rollback', 'mfa-admin-shared',
+        'mfa-admin-hide',
         'mfa-admin-enrollment-approver', 'mfa-admin-enrollment-target',
         'mfa-admin-enrollment-expire', 'mfa-admin-enrollment-rate', 'mfa-admin-enrollment-shared',
         'mfa-admin-enrollment-cancel', 'mfa-admin-enrollment-rollback', 'mfa-admin-enrollment-password',
@@ -53,7 +54,7 @@ if ($action === 'seed') {
                 'profile' => match ($profile) {
                     'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver' => 'administrator',
                     'mfa-admin-enrollment-target'                                             => 'reservations',
-                    'mfa-admin-target', 'mfa-admin-shared'                                    => 'reservations', 'mfa-admin-rollback' => 'sales',
+                    'mfa-admin-target', 'mfa-admin-shared', 'mfa-admin-hide'                  => 'reservations', 'mfa-admin-rollback' => 'sales',
                     'fence-session', 'fence-reset'                                            => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
                     'manage-admin'                                                            => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
                     default                                                                   => str_starts_with($profile, 'mfa-admin-enrollment-') ? 'reservations' : (str_starts_with($profile, 'mfa-negative-') ? substr($profile, strlen('mfa-negative-')) : ($profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile))),

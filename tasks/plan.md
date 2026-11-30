@@ -1,9 +1,9 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-23
+Última actualización: 2026-10-29
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
-Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. `main` está protegida por el ruleset activo 24605906: PR, conversaciones resueltas y cuatro checks de Actions estrictos, sin bypass, borrado ni force-push. Evidencia de M0 en `docs/project/m0-verification-2026-10-06.md`.
+Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. ADR-0025 restablece GitHub Actions como autoridad de integración, con filtros rápidos antes del push. El ruleset 24605906 de `main` debe requerir únicamente `ci-required` como check y exigir ramas actualizadas. Se conservan PR, conversaciones resueltas, ausencia de bypass y restricciones de borrado y force-push. La evidencia histórica de M0 permanece en `docs/project/m0-verification-2026-10-06.md`.
 
 APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 quedó integrado mediante PR #69: ADR-0018 excluye temporalmente NativePHP/Barcode y el inventario, SBOM, fuentes, calidad, seguridad e integración quedaron verificados. El issue #8 está cerrado.
 
@@ -399,7 +399,7 @@ Reserva activa → acción `Suspender` desde calendario/detalle → motivo opcio
 - Autorización por recurso y campo aplicada en casos de uso/API, DTOs por audiencia, `default deny` y auditoría de accesos/cambios sensibles.
 - Pruebas de tenant boundary, agencia, sucursal, propiedad, ventana temporal, estado y segregación de funciones.
 - OpenAPI, errores consistentes, paginación, filtros e idempotencia.
-- Pipeline CI y entornos local/preview/staging.
+- Validación local antes del push y entornos local/preview/staging.
 - Tokens neutrales, shell React, Storybook y primeros componentes aprobados.
 - Observabilidad base con IDs de correlación, logs estructurados y métricas RED.
 
@@ -662,9 +662,9 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. 
 - Un go-show enlaza servicio, investigación y regularización.
 - Fechas locales se interpretan en `America/Santo_Domingo` y los instantes se almacenan sin ambigüedad.
 
-## 11. CI/CD, observabilidad y operación
+## 11. Validación local, despliegue y observabilidad
 
-### CI por pull request
+### Filtros locales antes de publicar
 
 1. formato y lint;
 2. análisis estático PHP y TypeScript;
@@ -677,15 +677,16 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. 
 9. escaneo de dependencias, secretos y licencias;
 10. artefacto/versionado reproducible.
 
-Durante el desarrollo se ejecutan primero las verificaciones del flujo afectado.
-La PR coherente conserva los cuatro checks obligatorios del commit final. La
-regresión integral local se concentra en la aceptación del incremento y CP3; no
-se repite sobre inputs idénticos por una consulta de estado. Las revalidaciones
-por cambios, fallos y aceptación independiente siguen siendo obligatorias.
+Durante el desarrollo se ejecutan los filtros rápidos y unitarios del área
+afectada antes del push. Adjuntar a la PR su evidencia y la ejecución de CI de
+la revisión exacta. La regresión integral de CP3 se ejecuta en GitHub Actions
+con `full=true`. Las revalidaciones por cambios, fallos y aceptación
+independiente siguen siendo obligatorias. Comandos y evidencia en
+`docs/development/local-validation.md`.
 
 ### Despliegue
 
-- El desarrollo y PostgreSQL comienzan en local mediante el entorno reproducible documentado; GitHub conserva el historial y ejecuta CI, pero no aloja la base de datos.
+- El desarrollo usa el entorno local reproducible documentado. GitHub conserva historial, PR y seguimiento y ejecuta CI con PostgreSQL efímero para las pruebas.
 - No se selecciona un proveedor de producción durante la preconstrucción. VPS, Hostinger, Railway u otra plataforma administrada se evaluarán con criterios verificables de seguridad, persistencia, backup, costos y operación antes del despliegue.
 - La transición prevista es hacia PostgreSQL administrado, incluido Supabase si supera el spike correspondiente, sin adoptar Supabase como segundo backend ni acoplar el dominio a servicios propietarios.
 - Preview por cambio y staging con datos sintéticos o anonimizados se activarán cuando exista un destino aprobado.

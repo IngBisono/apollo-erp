@@ -178,21 +178,38 @@ comprobar su periodo al pulsarla para evitar iniciar desde una fila ya vencida.
 El formulario consulta el estado vigente y requiere motivo, referencia de la
 constancia y reconocimiento de la verificación personal fuera del ERP. Revisar
 no autoriza: hace falta confirmar la intención. Un conflicto obliga a consultar
-de nuevo y renovar la constancia; no ajusta revisiones automáticamente. Ante un
-resultado incierto solo se ofrece reconciliar explícitamente la misma operación.
-El replay devuelve un recibo sin secreto, no otra autorización.
+de nuevo y renovar la constancia. Ante un resultado incierto se ofrece
+reconciliar explícitamente la misma operación. El servidor busca el UUID antes
+de comprobar la revisión del destinatario, por lo que un `409 conflict` en la
+reconciliación confirma que esa intención no se aplicó. El administrador puede
+cerrar o preparar otra autorización después de consultar el estado y renovar la
+constancia. El replay confirma la operación previa con un recibo sin secreto.
+El límite de solicitudes rechaza el primer envío antes del controlador y permite
+cerrar o preparar de nuevo tras la espera. Si el límite se alcanza al reconciliar,
+se conserva el UUID y se espera antes de repetir esa misma operación.
 El cierre voluntario, cambio de perfil, actualización de perfiles y navegación a
 otra área quedan bloqueados mientras se envía o el resultado permanece incierto,
 conservando la intención para reconciliar. El bloqueo se comunica sincrónicamente
 antes de enviar la autorización y también se comprueba en los handlers externos;
 no depende únicamente del atributo visual `disabled`. Se libera al recibir un
-resultado definitivo. La pérdida de sesión o de
-contexto sigue retirando el área y sus secretos por seguridad.
+resultado definitivo. La pérdida de sesión o contexto retira el área y sus
+secretos. Si el directorio, el historial o los eventos devuelven `403` con una
+intención protegida o un recibo abierto, se verifica el contexto. La comprobación
+sigue en curso aunque se inicie otra consulta administrativa.
 
-El primer código válido solo se muestra mientras está vigente, por un máximo de
-diez minutos. Se retira al ocultar la página, cerrar, cambiar cuenta/contexto o
-caducar; no reaparece al volver ni al retroceder el reloj. La suscripción de
-visibilidad ocurre antes del paint y comprueba el estado actual. No hay storage,
+La ventana local del primer código es de diez minutos desde el envío.
+Medir desde el envío descuenta de la vigencia del servidor el tiempo de la
+solicitud. El cliente usa el reloj monotónico y el de pared.
+La medición de pared cuenta la suspensión de la estación y usa diferencias
+locales, por lo que un desfase fijo no afecta el plazo. El código se retira si
+cualquiera de las dos mediciones llega al límite, si se observa un retroceso
+del reloj de pared o si se oculta la página, se cierra el recibo o cambia la
+cuenta o el contexto. La respuesta, el render y los eventos de foco, `pageshow`
+y visibilidad comprueban el plazo. Mientras el código está visible, el temporizador
+comprueba el plazo cada segundo y acorta la última espera al tiempo restante.
+Si la estación se reanuda sin eventos de página, el primer
+tic retira el código vencido. La suscripción ocurre antes del paint y se limpia
+al retirar el código o desmontar la vista. No hay storage,
 URL, logs, envío por correo ni copia automática al portapapeles. Entregarlo
 personalmente sigue siendo responsabilidad del administrador.
 
