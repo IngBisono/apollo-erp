@@ -7,15 +7,19 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { assertCheckout, assertCoreComposition, core, pin, root, run } from '../../scripts/core/runtime.mjs';
-import { hashGitTree, readTreeBlobs } from '../../scripts/core/tree-identity.mjs';
+import { assetPatch, assertCheckout, assertCoreComposition, core, patch, pin, root, run } from '../../scripts/core/runtime.mjs';
+import { hashGitTree, readAssetPatchBlobs, readTreeBlobs } from '../../scripts/core/tree-identity.mjs';
 import { prepareCoreComposition } from '../../scripts/setup-core.mjs';
 
-// Approved composition patch from Apollo 2fcef9a, versioned so shallow checkouts can run this suite.
-const previousPatch = join(root, 'tests/core/fixtures/composition-2fcef9a.patch');
-const previousPatchSha256 = '2fe3e90588d2415b1e272b102e97b219f98bd563deaf017284812486fb7dd846';
+// Keep approved historical patches available to shallow checkouts.
+const previousPatchHashes = {
+  '2fcef9a': '2fe3e90588d2415b1e272b102e97b219f98bd563deaf017284812486fb7dd846',
+  f084ad7: '087d2e916c97e69db92bd7fa89f6466d46bffdb2a4afc463acd98cab49ad8fc2',
+  '5f4eece': '0cb5f15e493ff39bd17b1007df45bd9b8bd78c105dd872d8bca901dc46591379',
+};
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
+const repeater = 'public/js/filament/forms/components/repeater.js';
 const diffSettings = {
   'color.ui': 'always',
   'diff.indentHeuristic': 'false',
@@ -31,8 +35,10 @@ describe('setup composition', { concurrency: false }, () => {
   let directory;
   let git;
   let config;
-  let previous;
+  const previous = new Map();
   let cleanComposition;
+  let trackedAssets;
+  let newAssets;
 
   before(() => {
     const fixtures = join(root, '.apollo');
@@ -44,24 +50,36 @@ describe('setup composition', { concurrency: false }, () => {
       '-c', 'core.autocrlf=false', core, directory], { cwd: fixtures });
     git(['checkout', '--detach', pin]);
     config = readFileSync(join(directory, '.git/config'));
-    const previousBytes = readFileSync(previousPatch);
-    assert.equal(createHash('sha256').update(previousBytes).digest('hex'), previousPatchSha256);
-    previous = previousBytes.toString('utf8');
+    const pinned = readTreeBlobs(git, pin);
+    const assets = [...readAssetPatchBlobs(readFileSync(assetPatch, 'utf8'), pinned).keys()];
+    trackedAssets = assets.filter(path => pinned.has(path));
+    newAssets = assets.filter(path => !pinned.has(path));
+    for (const [revision, sha256] of Object.entries(previousPatchHashes)) {
+      // 5f4eece already has the same dependency patch, before adding the assets.
+      const bytes = readFileSync(revision === '5f4eece' ? patch : join(root, `tests/core/fixtures/composition-${revision}.patch`));
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, revision);
+      previous.set(revision, bytes.toString('utf8'));
+    }
     prepareCoreComposition(directory);
-    cleanComposition = fixturePaths.map(path => readFileSync(join(directory, path)));
+    cleanComposition = [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(directory, path)));
   });
 
   beforeEach(() => {
     writeFileSync(join(directory, '.git/config'), config);
-    git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...fixturePaths]);
+    git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...fixturePaths, ...trackedAssets]);
+    for (const path of newAssets) rmSync(join(directory, path), { force: true });
   });
 
   after(() => {
     if (directory) rmSync(directory, { recursive: true, force: true });
   });
 
-  function applyPreviousComposition() {
-    git(['apply', '-'], { input: previous });
+  function applyPreviousComposition(revision = '2fcef9a') {
+    git(['apply', '-'], { input: previous.get(revision) });
+  }
+
+  function compositionBytes(checkout = directory) {
+    return [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(checkout, path)));
   }
 
   test('upgrades the exact previous composition under local Git settings and preserves ignored configuration', t => {
@@ -81,13 +99,37 @@ describe('setup composition', { concurrency: false }, () => {
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(fixturePaths.map(path => readFileSync(join(directory, path))), cleanComposition);
+    assert.deepEqual(compositionBytes(), cleanComposition);
     assertCoreComposition(directory);
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
+  for (const revision of ['f084ad7', '5f4eece']) {
+    test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
+      applyPreviousComposition(revision);
+      assert.equal(existsSync(join(directory, repeater)), false);
+      assert.throws(() => assertCoreComposition(directory), /exact approved core composition patch/);
+
+      prepareCoreComposition(directory);
+      assert.ok(statSync(join(directory, repeater)).size > 0);
+      assert.deepEqual(compositionBytes(), cleanComposition);
+      prepareCoreComposition(directory);
+      assertCoreComposition(directory);
+    });
+  }
+
+  test('rejects a local edit to a newly published asset without overwriting it', () => {
+    prepareCoreComposition(directory);
+    const path = join(directory, repeater);
+    writeFileSync(path, 'synthetic local change');
+
+    assert.throws(() => assertCoreComposition(directory), /exact approved core composition patch/);
+    assert.throws(() => prepareCoreComposition(directory), /exact approved core composition patch/);
+    assert.equal(readFileSync(path, 'utf8'), 'synthetic local change');
+  });
+
   test('rejects the old patch with an extra change and leaves the checkout intact', () => {
-    applyPreviousComposition();
+    applyPreviousComposition('f084ad7');
     const manifest = join(directory, 'composer.json');
     const source = readFileSync(manifest, 'utf8');
     const modified = source.replace('"name":', '"description": "Synthetic local change",\n    "name":');
@@ -201,11 +243,11 @@ describe('setup composition', { concurrency: false }, () => {
 
   test('leaves a checkout with the current composition unchanged on repeat setup', () => {
     prepareCoreComposition(directory);
-    const before = fixturePaths.map(path => readFileSync(join(directory, path)));
+    const before = compositionBytes();
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(fixturePaths.map(path => readFileSync(join(directory, path))), before);
+    assert.deepEqual(compositionBytes(), before);
   });
 
   test('ignores inherited Git pathspec modes when verifying an approved checkout', t => {
@@ -363,7 +405,7 @@ describe('setup composition', { concurrency: false }, () => {
     t.after(() => renameSync(specialPath, directory));
     prepareCoreComposition(specialPath);
     assertCoreComposition(specialPath);
-    assert.deepEqual(fixturePaths.map(path => readFileSync(join(specialPath, path))), cleanComposition);
+    assert.deepEqual(compositionBytes(specialPath), cleanComposition);
   });
 });
 
@@ -405,8 +447,13 @@ test('keeps the dormant NativePHP mobile composition disabled', () => {
 test('pins the corrected Filament family and preserves password reauthentication guards', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const packages = [...lock.packages, ...lock['packages-dev']].filter(item => item.name.startsWith('filament/'));
-  assert.equal(packages.length, 12);
-  for (const item of packages) assert.equal(item.version, 'v5.8.3', item.name);
+  assert.deepEqual(packages.map(item => item.name).sort(), [
+    'filament/actions', 'filament/filament', 'filament/forms', 'filament/infolists',
+    'filament/notifications', 'filament/query-builder', 'filament/schemas',
+    'filament/spatie-laravel-settings-plugin', 'filament/support', 'filament/tables',
+    'filament/upgrade', 'filament/widgets',
+  ]);
+  for (const item of packages) assert.equal(item.version, 'v5.12.1', item.name);
 
   // Artifact regression control, not a browser MFA test. A vulnerable source
   // or removed validation must fail independently of Composer advisory timing.
@@ -426,13 +473,12 @@ test('pins the corrected Filament family and preserves password reauthentication
   }
 });
 
-test('pins the Core dependency versions approved in ADR-0024', () => {
+test('preserves the Core dependency pins from ADR-0024 that ADR-0026 did not revise', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const expectedVersions = {
     'laravel/framework': 'v13.40.0',
     'laravel/prompts': 'v0.3.25',
     'league/csv': '9.28.1',
-    'livewire/livewire': 'v4.4.8',
     'phpoffice/phpspreadsheet': '1.30.7',
     'symfony/html-sanitizer': 'v7.4.24',
     'symfony/http-foundation': 'v7.4.24',
@@ -445,6 +491,12 @@ test('pins the Core dependency versions approved in ADR-0024', () => {
   for (const [name, expected] of Object.entries(expectedVersions)) {
     assert.equal(lock.packages.find(item => item.name === name)?.version, expected, name);
   }
+});
+
+test('pins the minimum Filament transitive updates in ADR-0026', () => {
+  const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  assert.equal(packages.find(item => item.name === 'livewire/livewire')?.version, 'v4.4.9');
+  assert.equal(packages.find(item => item.name === 'ueberdosis/tiptap-php')?.version, '2.2.1');
 });
 
 test('rejects a missing dedicated checkout', () => {
