@@ -55,6 +55,22 @@ export async function checkAuthorizationMatrix(client, users, fixture) {
     }
   }
   assert.equal(denied, 64, 'Four profiles, eight administrative operations, own and forged memberships');
+  const write = adminAttempts.find(({ path, method }) => path === '/identity/memberships' && method === 'POST');
+  const operatorState = operator => fixture('authorization-state', operator);
+  const beforeOwn = operatorState('operator-a');
+  const beforeForeign = operatorState('operator-b');
+  // Membership administration uses the configured operator and the authenticated actor's membership.
+  // The caller-supplied operator header is ignored, so this authorized write succeeds in operator-a.
+  const { data: membership } = await admin.request(write.path, write.method, write.body, 200, override);
+  assert.equal(membership.id, write.body.operation_id);
+  assert.equal(membership.operator_id, 'operator-a');
+  assert.notEqual(operatorState('operator-a'), beforeOwn,
+    'The authorized membership must be persisted in the configured operator');
+  assert.deepEqual(operatorState('operator-b'), beforeForeign,
+    'The foreign operator must preserve memberships and audit records');
+  const history = await admin.request(`/identity/memberships/${membership.id}/history`, 'GET', undefined, 200, adminHeaders);
+  assert.deepEqual(history.data[0].after, membership, 'The configured operator must record the membership write');
+
   const authorization = adminAttempts.find(({ path }) => path === '/identity/mfa-recovery/authorizations');
   const { data: receipt } = await admin.request(authorization.path, authorization.method, authorization.body, 200, adminHeaders);
   assert.equal(receipt.user_id, target.id);

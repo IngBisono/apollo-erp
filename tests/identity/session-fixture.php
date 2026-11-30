@@ -54,12 +54,12 @@ if ($action === 'seed') {
             DB::table('apollo_identity_memberships')->insert([
                 'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
                 'profile' => match ($profile) {
-                    'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver' => 'administrator',
-                    'mfa-admin-enrollment-target'                                             => 'reservations',
+                    'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver'           => 'administrator',
+                    'mfa-admin-enrollment-target'                                                       => 'reservations',
                     'mfa-admin-target', 'mfa-admin-shared', 'mfa-admin-hide', 'mfa-admin-matrix-target' => 'reservations', 'mfa-admin-rollback' => 'sales',
-                    'fence-session', 'fence-reset'                                            => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
-                    'manage-admin'                                                            => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
-                    default                                                                   => str_starts_with($profile, 'mfa-admin-enrollment-') ? 'reservations' : (str_starts_with($profile, 'mfa-negative-') ? substr($profile, strlen('mfa-negative-')) : ($profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile))),
+                    'fence-session', 'fence-reset'                                                      => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
+                    'manage-admin'                                                                      => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
+                    default                                                                             => str_starts_with($profile, 'mfa-admin-enrollment-') ? 'reservations' : (str_starts_with($profile, 'mfa-negative-') ? substr($profile, strlen('mfa-negative-')) : ($profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile))),
                 },
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', time() - 60),
                 'branch_id'       => $profile === 'mfa-admin-branch' ? 'branch-a' : null,
@@ -70,6 +70,16 @@ if ($action === 'seed') {
         $data[$profile] = ['id' => $user->getKey(), 'email' => $user->email, 'membership' => $membershipId, 'recovery' => $recovery];
     }
     echo json_encode($data, JSON_THROW_ON_ERROR);
+    exit;
+}
+if ($action === 'authorization-state' && isset($argv[2])) {
+    $operator = $argv[2];
+    check(in_array($operator, ['operator-a', 'operator-b'], true), 'Synthetic operator required');
+    $memberships = DB::table('apollo_identity_memberships')->where('operator_id', $operator)->orderBy('id')->get();
+    check($memberships->isNotEmpty(), 'Synthetic operator must have persisted memberships');
+    $changes = DB::table('apollo_identity_membership_changes')->where('operator_id', $operator)->orderBy('operation_id')->get();
+    $events = DB::table('apollo_identity_security_events')->where('operator_id', $operator)->orderBy('id')->get();
+    echo hash('sha256', json_encode([$memberships, $changes, $events], JSON_THROW_ON_ERROR));
     exit;
 }
 if (in_array($action, ['authorization-state', 'authorization-state-control'], true)) {
