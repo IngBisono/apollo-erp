@@ -112,12 +112,20 @@ test("loading indicators respect reduced motion and decorative use is not announ
   const spinner = page.getByRole("status", { name: "Cargando" });
   await expect(spinner).toBeVisible();
   await expect(spinner).toHaveCSS("animation-name", "apollo-spin");
-  const timing = await spinner.evaluate((element) =>
-    element.getAnimations()[0]?.effect?.getComputedTiming(),
-  );
-  expect(timing?.iterations).toBeGreaterThan(0);
-  expect(Number.isFinite(timing?.iterations)).toBe(true);
-  expect(timing?.endTime).toBeLessThanOrEqual(5000);
+  // Read the configured timing from computed CSS so a slow run that finishes the animation first still passes.
+  const timing = await spinner.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const seconds = (value: string) =>
+      value.endsWith("ms") ? Number.parseFloat(value) / 1000 : Number.parseFloat(value);
+    return {
+      duration: seconds(style.animationDuration),
+      delay: seconds(style.animationDelay),
+      iterations: Number(style.animationIterationCount),
+    };
+  });
+  expect(Number.isFinite(timing.iterations)).toBe(true);
+  expect(timing.iterations).toBeGreaterThan(0);
+  expect(timing.delay + timing.duration * timing.iterations).toBeLessThanOrEqual(5);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(spinner).toHaveCSS("animation-name", "none");
   await page.goto("/iframe.html?id=apollo-state--loading&viewMode=story");
