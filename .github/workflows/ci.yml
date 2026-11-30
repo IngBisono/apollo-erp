@@ -115,6 +115,8 @@ jobs:
         with:
           php-version: '8.3.36'
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
+          # Composer comes only from the SHA-256-verified PHAR downloaded in the next step.
+          tools: none
           coverage: none
       - name: Materialize the pinned core on Windows
         if: needs.changes.outputs.owner_policy == 'true'
