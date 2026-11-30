@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import childProcess, { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,10 +13,12 @@ import { superviseDeployment } from '../../scripts/platform/lifecycle/supervisio
 import { awaitMaintenanceCycles } from './await-cycles.mjs';
 
 const descriptor = join(tmpdir(), 'apollo-maintenance-synthetic', 'deployment.json');
+const releaseSha = 'a'.repeat(40);
+const releaseOptions = { verifiedReleaseSha: releaseSha };
 test('two serial cycles never overlap and repeated stop cancels the delay', async () => {
   let active = 0; let count = 0; let twoCycles;
   const ready = new Promise(resolve => { twoCycles = resolve; });
-  const maintenance = startIdentityMaintenance(descriptor, { intervalMs: 1, runCycle: async (path, { signal }) => {
+  const maintenance = startIdentityMaintenance(descriptor, { ...releaseOptions, intervalMs: 1, runCycle: async (path, { signal }) => {
     assert.equal(path, descriptor); assert.equal(signal.aborted, false); assert.equal(active++, 0);
     await delay(5); active--; if (++count === 2) twoCycles();
   } });
@@ -25,7 +28,7 @@ test('two serial cycles never overlap and repeated stop cancels the delay', asyn
 });
 test('stop waits for the running cycle to retire', async () => {
   let retire; let retired = false;
-  const maintenance = startIdentityMaintenance(descriptor, { runCycle: async (_, { signal }) => {
+  const maintenance = startIdentityMaintenance(descriptor, { ...releaseOptions, runCycle: async (_, { signal }) => {
     await new Promise(resolve => { retire = resolve; signal.addEventListener('abort', () => { retired = true; }); });
   } });
   let settled = false; const stopping = maintenance.stop().then(() => { settled = true; });
@@ -36,7 +39,7 @@ test('transient cycle failure reports only finite metadata and retries after the
   const reports = []; let count = 0; let recovered;
   const ready = new Promise(resolve => { recovered = resolve; });
   const starts = [];
-  const maintenance = startIdentityMaintenance(descriptor, { intervalMs: 25, runCycle: async () => {
+  const maintenance = startIdentityMaintenance(descriptor, { ...releaseOptions, intervalMs: 25, runCycle: async () => {
     starts.push(performance.now());
     if (++count === 1) throw new Error('SYNTHETIC-PRIVATE');
     recovered();
@@ -47,7 +50,7 @@ test('transient cycle failure reports only finite metadata and retries after the
 });
 test('persistent failure reaches the test deadline and retires the periodic runner', async () => {
   let attempts = 0;
-  const maintenance = startIdentityMaintenance(descriptor, { intervalMs: 1,
+  const maintenance = startIdentityMaintenance(descriptor, { ...releaseOptions, intervalMs: 1,
     runCycle: async () => { attempts++; throw new Error('SYNTHETIC-PRIVATE'); }, onReport: () => {} });
   await assert.rejects(awaitMaintenanceCycles(maintenance, new Promise(() => {}), 40),
     /Maintenance cycles exceeded the test deadline/);
@@ -58,12 +61,12 @@ test('persistent failure reaches the test deadline and retires the periodic runn
 test('bounded cycle wait retires successful work without waiting for its deadline', async () => {
   let ready;
   const cycles = new Promise(resolve => { ready = resolve; });
-  const maintenance = startIdentityMaintenance(descriptor, { runCycle: async () => ready() });
+  const maintenance = startIdentityMaintenance(descriptor, { ...releaseOptions, runCycle: async () => ready() });
   await awaitMaintenanceCycles(maintenance, cycles, 1000);
   await maintenance.stopped;
 });
 test('cancellation cannot turn a failed child retirement into success', async () => {
-  const maintenance = startIdentityMaintenance(descriptor, { runCycle: async (_, { signal }) => {
+  const maintenance = startIdentityMaintenance(descriptor, { ...releaseOptions, runCycle: async (_, { signal }) => {
     await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
     const error = new Error('PRIVATE'); error.code = 'maintenance_stop_failed'; throw error;
   } });
@@ -72,23 +75,24 @@ test('cancellation cannot turn a failed child retirement into success', async ()
 });
 test('pre-aborted execution never opens a descriptor or launches PHP', async () => {
   const cancellation = new AbortController(); cancellation.abort();
-  await assert.rejects(runIdentityMaintenance('not-an-absolute-path', { signal: cancellation.signal }),
+  await assert.rejects(runIdentityMaintenance('not-an-absolute-path', { ...releaseOptions, signal: cancellation.signal }),
     { code: 'maintenance_unavailable' });
 });
 for (const intervalMs of [0, -1, NaN, 600001, 0.5]) test(`invalid interval ${intervalMs} is rejected`, () => {
-  assert.throws(() => startIdentityMaintenance(descriptor, { intervalMs }), { code: 'maintenance_invalid' });
+  assert.throws(() => startIdentityMaintenance(descriptor, { ...releaseOptions, intervalMs }), { code: 'maintenance_invalid' });
 });
 
-const releaseSha = 'a'.repeat(40);
-
-function fixture(failure, descriptorFile = descriptor, start, verification = {}) {
+function fixture(failure, descriptorFile = descriptor, start) {
   const events = []; const signals = new EventEmitter(); let finish; let reject;
   const maintenance = { stopped: new Promise((resolve, deny) => { finish = resolve; reject = deny; }),
     stop: async () => { events.push('maintenance-stop'); finish(); if (failure === 'stop') throw new Error('PRIVATE'); } };
-  const options = { verifyMaintenanceRelease: () => {}, verifyMaintenanceComposition: () => {}, ...verification,
-    startObserver: () => ({ stopped: new Promise(() => {}), stop: async () => events.push('observer-stop') }),
-    startMaintenance: path => { assert.equal(path, descriptorFile); events.push('maintenance-start');
-      if (failure === 'start') throw new Error('PRIVATE'); return start ? start(path) : maintenance; } };
+  const options = { startObserver: () => ({ stopped: new Promise(() => {}), stop: async () => events.push('observer-stop') }),
+    startMaintenance: (path, options) => {
+      assert.equal(path, descriptorFile); assert.equal(options.verifiedReleaseSha, releaseSha);
+      events.push('maintenance-start');
+      if (failure === 'start') throw new Error('PRIVATE');
+      return start ? start(path, options) : maintenance;
+    } };
   const deployment = { server: { descriptor: { runtime_root: dirname(descriptorFile), release_sha: releaseSha },
     exited: new Promise(() => {}) },
     worker: { exited: new Promise(() => {}) }, stop: async () => { events.push('deployment-stop'); } };
@@ -126,52 +130,45 @@ function executeSyntheticPhp(code, onChild = () => {}) {
   };
 }
 
-test('the supervisor verifies Git and composition once before two PHP passes', { timeout: 10000 }, async t => {
-  const calls = [];
-  let resolveTwo;
-  const ready = new Promise(resolve => { resolveTwo = resolve; });
+test('verified passes skip synchronous checks and retire on descriptor SHA substitution', { timeout: 10000 }, async t => {
+  const file = maintenanceDescriptor(t);
+  const replacement = JSON.parse(readFileSync(file, 'utf8'));
+  replacement.release_sha = 'b'.repeat(40);
+  const unexpectedSyncCommand = () => { throw new Error('Unexpected synchronous child process'); };
+  const execSpy = t.mock.method(childProcess, 'execFileSync', unexpectedSyncCommand);
+  const spawnSpy = t.mock.method(childProcess, 'spawnSync', unexpectedSyncCommand);
+  syncBuiltinESMExports();
+  t.after(() => {
+    execSpy.mock.restore(); spawnSpy.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  let launches = 0;
   let passes = 0;
-  const execute = executeSyntheticPhp('echo "Apollo identity maintenance completed.\\n";', () => calls.push('php'));
-  const f = fixture(undefined, maintenanceDescriptor(t), path => startIdentityMaintenance(path, {
-    intervalMs: 20, onReport: () => {},
+  const reports = [];
+  const execute = executeSyntheticPhp('echo "Apollo identity maintenance completed.\\n";', () => { launches++; });
+  const f = fixture(undefined, file, (path, options) => startIdentityMaintenance(path, {
+    ...options, intervalMs: 20, onReport: report => reports.push(report),
     runCycle: async (descriptorPath, options) => {
       await runIdentityMaintenance(descriptorPath, { ...options, execute });
-      if (++passes === 2) resolveTwo();
+      if (++passes === 2) writeFileSync(file, JSON.stringify(replacement));
     },
-  }), {
-    verifyMaintenanceRelease: sha => { assert.equal(sha, releaseSha); calls.push('git'); },
-    verifyMaintenanceComposition: () => calls.push('composition'),
-  });
+  }));
   try {
-    await Promise.race([ready, f.waiting, delay(5000, undefined, { ref: false }).then(() => {
-      throw new Error('PHP passes did not complete within the test deadline');
+    await Promise.race([assert.rejects(f.waiting, { code: 'maintenance_release_mismatch' }),
+      delay(5000, undefined, { ref: false }).then(() => {
+      throw new Error('Maintenance did not retire within the test deadline');
     })]);
-    assert.deepEqual(calls, ['git', 'composition', 'php', 'php']);
+    assert.equal(passes, 2);
+    assert.equal(launches, 2);
+    assert.equal(execSpy.mock.callCount() + spawnSpy.mock.callCount(), 0);
+    assert.deepEqual(reports, []);
+    assert.deepEqual(f.events, ['maintenance-start', 'observer-stop', 'deployment-stop']);
   } finally {
     f.signals.emit('SIGTERM');
-    await f.waiting;
+    await f.waiting.catch(() => {});
   }
 });
-
-for (const failure of ['release', 'composition']) {
-  test(`initial ${failure} verification failure prevents all passes and retires the deployment`, async () => {
-    const checks = [];
-    const f = fixture(undefined, descriptor, undefined, {
-      verifyMaintenanceRelease: sha => {
-        assert.equal(sha, releaseSha);
-        checks.push('release');
-        if (failure === 'release') throw new Error('SYNTHETIC-PRIVATE');
-      },
-      verifyMaintenanceComposition: () => {
-        checks.push('composition');
-        throw new Error('SYNTHETIC-PRIVATE');
-      },
-    });
-    await assert.rejects(f.waiting, { code: 'maintenance_start_failed' });
-    assert.deepEqual(checks, failure === 'release' ? ['release'] : ['release', 'composition']);
-    assert.deepEqual(f.events, ['observer-stop', 'deployment-stop']);
-  });
-}
 
 test('the supervisor retires a running PHP pass on SIGTERM', { timeout: 12000 }, async t => {
   let child;
@@ -181,8 +178,8 @@ test('the supervisor retires a running PHP pass on SIGTERM', { timeout: 12000 },
     child = launched;
     child.stdout.once('data', phpReady);
   });
-  const f = fixture(undefined, maintenanceDescriptor(t), path => startIdentityMaintenance(path, {
-    onReport: () => {},
+  const f = fixture(undefined, maintenanceDescriptor(t), (path, options) => startIdentityMaintenance(path, {
+    ...options, onReport: () => {},
     runCycle: (descriptorPath, options) => runIdentityMaintenance(descriptorPath, { ...options, execute }),
   }));
   let readyTimer;

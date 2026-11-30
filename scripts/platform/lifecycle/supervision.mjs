@@ -1,6 +1,5 @@
-import { lifecycleFailure, verifyRelease } from './release.mjs';
+import { lifecycleFailure } from './release.mjs';
 import { join } from 'node:path';
-import { assertCoreComposition } from '../../core/runtime.mjs';
 import { startDeploymentObserver } from '../../observability/deployment-observer.mjs';
 import { startIdentityMaintenance } from '../identity-maintenance.mjs';
 
@@ -29,7 +28,6 @@ export async function runSupervisedDeployment(start, signals = process, options 
 
 export async function superviseDeployment(deployment, signals = process, {
   startObserver = startDeploymentObserver, startMaintenance = startIdentityMaintenance,
-  verifyMaintenanceRelease = verifyRelease, verifyMaintenanceComposition = assertCoreComposition,
 } = {}) {
   let observer;
   let maintenance;
@@ -60,9 +58,9 @@ export async function superviseDeployment(deployment, signals = process, {
     }
     try {
       const { descriptor } = deployment.server;
-      verifyMaintenanceRelease(descriptor.release_sha);
-      verifyMaintenanceComposition();
-      maintenance = startMaintenance(join(descriptor.runtime_root, 'deployment.json'));
+      maintenance = startMaintenance(join(descriptor.runtime_root, 'deployment.json'), {
+        verifiedReleaseSha: descriptor.release_sha,
+      });
     } catch {
       if (!await retire()) lifecycleFailure('deployment_stop_failed');
       lifecycleFailure('maintenance_start_failed');
@@ -71,7 +69,10 @@ export async function superviseDeployment(deployment, signals = process, {
       deployment.server.exited.then(() => 'child'), deployment.worker.exited.then(() => 'child'),
       stoppedBySignal.then(() => 'signal'),
       observer.stopped.then(() => 'observation', () => 'observation'),
-      maintenance.stopped.then(() => 'maintenance', () => 'maintenance'),
+      maintenance.stopped.then(
+        result => result === 'maintenance_release_mismatch' ? result : 'maintenance',
+        () => 'maintenance',
+      ),
     ]);
     if (closing) {
       if (!await closing) lifecycleFailure('deployment_stop_failed');
@@ -80,6 +81,7 @@ export async function superviseDeployment(deployment, signals = process, {
     // Even code zero is unexpected unless our own signal handler began teardown.
     // Stop the sibling too, rather than leaving a degraded partial deployment.
     if (!await retire()) lifecycleFailure('deployment_stop_failed');
+    if (terminal === 'maintenance_release_mismatch') lifecycleFailure(terminal);
     if (terminal === 'maintenance') lifecycleFailure('maintenance_exited');
     lifecycleFailure(terminal === 'observation' ? 'observation_exited' : 'child_exited');
   } finally {

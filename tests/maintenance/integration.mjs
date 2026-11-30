@@ -23,13 +23,14 @@ assert.equal(realpathSync(owned), owned);
 const committed = mode === 'runtime';
 
 async function verifyMaintenance() {
-  if (committed) verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root }));
+  const release = committed ? verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root })) : undefined;
   const descriptorFile = join(owned, 'runtime', 'deployment.json');
   const controlFile = join(owned, 'control.json');
   const fixture = { container, descriptorFile, controlFile,
     descriptor: JSON.parse(readFileSync(descriptorFile, 'utf8')),
     sql: lifecycleSql(container, JSON.parse(readFileSync(controlFile, 'utf8')).password) };
   const { environment } = prepareDeployment(fixture.descriptorFile);
+  const releaseOptions = { verifiedReleaseSha: release?.releaseSha ?? fixture.descriptor.release_sha };
   const runPhp = (file, args = [], env = environment) => spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
     join(root, file), ...args], { cwd: root, env, encoding: 'utf8', timeout: 120000, windowsHide: true });
   const migrate = runPhp('modules/Apollo/Platform/src/Runtime/migrate.php', [fixture.controlFile]);
@@ -151,7 +152,7 @@ async function verifyMaintenance() {
   const actualCycle = committed ? runIdentityMaintenance : directCycle;
   let cycles = 0; let resolveTwo; let rejectTwo;
   const twoCycles = new Promise((resolve, reject) => { resolveTwo = resolve; rejectTwo = reject; });
-  const periodic = startIdentityMaintenance(fixture.descriptorFile, { intervalMs: 10,
+  const periodic = startIdentityMaintenance(fixture.descriptorFile, { ...releaseOptions, intervalMs: 10,
     onReport: () => {}, runCycle: async (descriptor, options) => {
       await actualCycle(descriptor, options); if (++cycles === 2) resolveTwo();
     } });
@@ -171,11 +172,11 @@ async function verifyMaintenance() {
       CREATE TRIGGER apollo_maintenance_test_delay BEFORE UPDATE ON apollo_identity_mfa_recovery_challenges
       FOR EACH ROW EXECUTE FUNCTION public.apollo_maintenance_test_delay();`);
     const started = Date.now();
-    await assert.rejects(runIdentityMaintenance(fixture.descriptorFile), { code: 'maintenance_unavailable' });
+    await assert.rejects(runIdentityMaintenance(fixture.descriptorFile, releaseOptions), { code: 'maintenance_unavailable' });
     assert.ok(Date.now() - started < 25000, 'Blocked SQL must fail within the bounded pass');
     assert.equal(present(timed), true, 'Timed-out transaction must not partially clear ciphertext');
     const cancellation = new AbortController();
-    const pending = runIdentityMaintenance(fixture.descriptorFile, { signal: cancellation.signal });
+    const pending = runIdentityMaintenance(fixture.descriptorFile, { ...releaseOptions, signal: cancellation.signal });
     // Attach before probing: a real early failure must not be an unhandled rejection.
     const rejected = assert.rejects(pending, { code: 'maintenance_unavailable' });
     const until = Date.now() + 8000; let waiting = false;
@@ -191,7 +192,7 @@ async function verifyMaintenance() {
     assert.equal(sql("SELECT count(*) FROM pg_stat_activity WHERE usename='lifecycle_runtime'"), '0');
     assert.equal(present(timed), true);
     sql('DROP TRIGGER apollo_maintenance_test_delay ON apollo_identity_mfa_recovery_challenges; DROP FUNCTION public.apollo_maintenance_test_delay();');
-    await runIdentityMaintenance(fixture.descriptorFile); assert.equal(present(timed), false);
+    await runIdentityMaintenance(fixture.descriptorFile, releaseOptions); assert.equal(present(timed), false);
   }
   const historicalUser = seed('growth', 'operator-lifecycle', new Date('2000-01-01T00:00:00Z'));
   sql(`INSERT INTO apollo_identity_mfa_recovery_grants

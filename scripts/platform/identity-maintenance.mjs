@@ -62,37 +62,42 @@ async function runMaintenancePhp(signal, environment, execute) {
 }
 
 // The executor is a trusted test dependency, never a descriptor field.
-export async function runIdentityMaintenance(absoluteDescriptor, { signal, systemEnvironment = process.env,
+export async function runIdentityMaintenance(absoluteDescriptor, { verifiedReleaseSha, signal, systemEnvironment = process.env,
   execute = execFile } = {}) {
   const pass = new AbortController();
   const deadline = setTimeout(() => pass.abort(), 15000);
   try {
     const cancellation = signal ? AbortSignal.any([signal, pass.signal]) : pass.signal;
     cancellation.throwIfAborted();
-    const { environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
+    const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
+    if (layout.descriptor.release_sha !== verifiedReleaseSha) throw unavailable('maintenance_release_mismatch');
     const result = await runMaintenancePhp(cancellation, environment, execute);
     if (result !== 'Apollo identity maintenance completed.\n') throw unavailable();
   } catch (error) {
-    throw unavailable(error?.code === 'maintenance_stop_failed' ? 'maintenance_stop_failed' : 'maintenance_unavailable');
+    if (error?.code === 'maintenance_release_mismatch') throw unavailable('maintenance_release_mismatch');
+    if (error?.code === 'maintenance_stop_failed') throw unavailable('maintenance_stop_failed');
+    throw unavailable();
   } finally {
     clearTimeout(deadline);
   }
 }
 
 // Options are trusted composition/test dependencies, never descriptor fields.
-export function startIdentityMaintenance(absoluteDescriptor, { systemEnvironment = process.env,
+export function startIdentityMaintenance(absoluteDescriptor, { verifiedReleaseSha, systemEnvironment = process.env,
   intervalMs = 60000, runCycle = runIdentityMaintenance,
   onReport = report => process.stderr.write(`${JSON.stringify(report)}\n`) } = {}) {
   if (typeof absoluteDescriptor !== 'string' || !isAbsolute(absoluteDescriptor) ||
+    typeof verifiedReleaseSha !== 'string' || !/^[a-f0-9]{40}$/.test(verifiedReleaseSha) ||
     !Number.isInteger(intervalMs) || intervalMs < 1 || intervalMs > 600000 ||
     typeof runCycle !== 'function' || typeof onReport !== 'function') throw unavailable('maintenance_invalid');
   const cancellation = new AbortController();
   const stopped = (async () => {
     while (!cancellation.signal.aborted) {
       try {
-        await runCycle(absoluteDescriptor, { signal: cancellation.signal, systemEnvironment });
+        await runCycle(absoluteDescriptor, { verifiedReleaseSha, signal: cancellation.signal, systemEnvironment });
       } catch (error) {
         if (error?.code === 'maintenance_stop_failed') throw unavailable('maintenance_stop_failed');
+        if (error?.code === 'maintenance_release_mismatch') return error.code;
         if (cancellation.signal.aborted) return;
         // Cleanup is idempotent. A transient database failure must not defeat
         // the runtime's observed degraded/recovered lifecycle; retry only after

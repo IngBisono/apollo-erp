@@ -3,20 +3,22 @@
 El supervisor del despliegue local inicia una pasada al arrancar y otra un minuto
 después de terminar la anterior. Las pasadas no se solapan. No se instala cron,
 servicio del sistema ni endpoint HTTP; detener el despliegue retira también este
-proceso periódico. Un fallo de pasada se comunica con metadata fija y se vuelve
+proceso periódico. Un fallo transitorio se comunica con metadata fija y se vuelve
 a intentar después del intervalo normal. No hay reintentos inmediatos ni se
 desactiva el mantenimiento silenciosamente. Una retirada de proceso no verificada
 sí es terminal: el supervisor retira el resto del entorno y devuelve un error.
-Si falla la verificación inicial, el supervisor retira el entorno antes de
-ejecutar la primera pasada.
+Un `release_sha` distinto también es terminal. El supervisor retira el entorno
+y devuelve `maintenance_release_mismatch` para que el siguiente arranque vuelva
+a verificar el despliegue.
 
 Cada pasada abre un proceso PHP nuevo con `identity-maintenance.php`, sin aceptar
 argumentos ni operador proporcionado por el usuario. El bootstrap dedicado valida
 la configuración privada, el rol de base de datos y la vinculación de instalación
-antes de resolver el servicio de Identity. Al iniciar el mantenimiento, el
-supervisor verifica una sola vez la versión Git comprometida y la composición
-autorizada de AureusERP, igual que los lanzadores HTTP y worker. Cada pasada
-ejecuta únicamente el PHP fijo. Las opciones de prueba son dependencias
+antes de resolver el servicio de Identity. El despliegue verifica la versión Git
+comprometida y la composición autorizada de AureusERP antes de arrancar.
+En cada pasada, el mantenimiento rechaza cualquier descriptor cuyo `release_sha`
+no coincida con el verificado y solo ejecuta el PHP fijo si coincide.
+Las opciones de prueba son dependencias
 internas, no campos configurables del descriptor.
 
 La operación reutiliza `MfaRecoveryStore.pruneChallenges`: únicamente pone en
