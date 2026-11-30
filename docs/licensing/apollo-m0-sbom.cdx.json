@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "d3326abe12be089630a2089b41533c6d3877a6778bbb92d4cd9b9ce58b71f1aa"
+        "value": "21dff710d62308d784fe1eb713227565da0385bfe529d4ccb55af9ece201d3a5"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -39,11 +39,11 @@
       },
       {
         "name": "apollo:input:config/legal-source-pins.json",
-        "value": "c88df6fc7a501e8305e134eb8e4a66fd0b06c44773e0569eb09c1897d7b9f9cc"
+        "value": "8469f0157e700a5060abc886c47de67a6f37ac9f355af92df3ebc5a339236c6d"
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "6653a4640c7b2627957cb13a0bed1751e5cfe6bd20104e24b94134e247edfacc"
+        "value": "df532da3990863ab3c21441ba97b09f38380fc865581d7d5852e19170d403c52"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -1860,6 +1860,49 @@
     },
     {
       "type": "library",
+      "name": "composer/class-map-generator",
+      "version": "1.9.0",
+      "bom-ref": "composer:composer/class-map-generator@1.9.0",
+      "licenses": [
+        {
+          "expression": "(MIT)"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://api.github.com/repos/composer/class-map-generator/zipball/5fa48e0e1992ea8a786df3ceca80625c9a643b75"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/composer/class-map-generator.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/core/composer.lock#packages/composer/class-map-generator\"]"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "composer/pcre",
       "version": "3.4.0",
       "bom-ref": "composer:composer/pcre@3.4.0",
@@ -2612,8 +2655,8 @@
     {
       "type": "library",
       "name": "filament/actions",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/actions@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/actions@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2622,7 +2665,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/actions/zipball/d52683c6624d7adbae5979dc5474632b3299f47f"
+          "url": "https://api.github.com/repos/filamentphp/actions/zipball/fe7e8dd1d6a6b18620da86e1fdf65f1a91a92af5"
         },
         {
           "type": "vcs",
@@ -2655,8 +2698,8 @@
     {
       "type": "library",
       "name": "filament/filament",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/filament@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/filament@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2665,7 +2708,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/panels/zipball/9fc9ab2097329a45ad4b5f00dcbd64cad1654729"
+          "url": "https://api.github.com/repos/filamentphp/panels/zipball/f1343da6960421060ba588f17b2fef6474db124a"
         },
         {
           "type": "vcs",
@@ -2698,8 +2741,8 @@
     {
       "type": "library",
       "name": "filament/forms",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/forms@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/forms@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2708,7 +2751,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/forms/zipball/d7567d2dd57222ac15700324bbaae38405196d46"
+          "url": "https://api.github.com/repos/filamentphp/forms/zipball/c45dd4c0c2c2eb37e0f81d85aaa041a58d60517e"
         },
         {
           "type": "vcs",
@@ -2741,8 +2784,8 @@
     {
       "type": "library",
       "name": "filament/infolists",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/infolists@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/infolists@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2751,7 +2794,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/infolists/zipball/1046d42cf71cf96732e4b830b62f6787564d55f1"
+          "url": "https://api.github.com/repos/filamentphp/infolists/zipball/cff05b5d4faf9d0b78fb4fccc231bd18267bbd55"
         },
         {
           "type": "vcs",
@@ -2784,8 +2827,8 @@
     {
       "type": "library",
       "name": "filament/notifications",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/notifications@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/notifications@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2794,7 +2837,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/notifications/zipball/1e4c9d6a781006550e18cd2f22d1d11b875b505b"
+          "url": "https://api.github.com/repos/filamentphp/notifications/zipball/d9636edc5c7f0777a62043ea8b8637f9e4007be7"
         },
         {
           "type": "vcs",
@@ -2827,8 +2870,8 @@
     {
       "type": "library",
       "name": "filament/query-builder",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/query-builder@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/query-builder@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2837,7 +2880,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/query-builder/zipball/f6aa1da14766f5eebbb3067061cda041c424054a"
+          "url": "https://api.github.com/repos/filamentphp/query-builder/zipball/3d9d8d4afb743c76317009aeb9a3bd31b5c9d6fa"
         },
         {
           "type": "vcs",
@@ -2870,8 +2913,8 @@
     {
       "type": "library",
       "name": "filament/schemas",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/schemas@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/schemas@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2880,7 +2923,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/schemas/zipball/59406389183fbdaccdae65a29f752fbfea4567bd"
+          "url": "https://api.github.com/repos/filamentphp/schemas/zipball/58c243ae54b0885bb279e43df5d9e8c8ad17653d"
         },
         {
           "type": "vcs",
@@ -2913,8 +2956,8 @@
     {
       "type": "library",
       "name": "filament/spatie-laravel-settings-plugin",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/spatie-laravel-settings-plugin@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/spatie-laravel-settings-plugin@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2923,7 +2966,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/spatie-laravel-settings-plugin/zipball/16a4441ba4b4a57fda7ea446ad4bdda6d30b2c60"
+          "url": "https://api.github.com/repos/filamentphp/spatie-laravel-settings-plugin/zipball/8a7cd7b4460aacaca5353e17899522f106a606d4"
         },
         {
           "type": "vcs",
@@ -2956,8 +2999,8 @@
     {
       "type": "library",
       "name": "filament/support",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/support@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/support@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -2966,7 +3009,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/support/zipball/7e060a65d31d5325a536547acab5717ce801eed7"
+          "url": "https://api.github.com/repos/filamentphp/support/zipball/2b735d754125d7dd6572e3978b0bf31fb9d96257"
         },
         {
           "type": "vcs",
@@ -2999,8 +3042,8 @@
     {
       "type": "library",
       "name": "filament/tables",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/tables@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/tables@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3009,7 +3052,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/tables/zipball/e07361e182118d85e02bce35653c19429f7a8349"
+          "url": "https://api.github.com/repos/filamentphp/tables/zipball/1cf58394da73eb780e2a4188f702d4e8fcd01fd4"
         },
         {
           "type": "vcs",
@@ -3042,8 +3085,8 @@
     {
       "type": "library",
       "name": "filament/upgrade",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/upgrade@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/upgrade@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3052,7 +3095,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/upgrade/zipball/5a53f0e8aea7b76f6641d846b8f44fee78e17dfa"
+          "url": "https://api.github.com/repos/filamentphp/upgrade/zipball/025777b5cafbc30e27f25084872d2a595d29dd65"
         },
         {
           "type": "vcs",
@@ -3085,8 +3128,8 @@
     {
       "type": "library",
       "name": "filament/widgets",
-      "version": "v5.8.3",
-      "bom-ref": "composer:filament/widgets@v5.8.3",
+      "version": "v5.12.1",
+      "bom-ref": "composer:filament/widgets@v5.12.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3095,7 +3138,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/filamentphp/widgets/zipball/93f6f102b890376e68b609ba5bfce2781b5d5d33"
+          "url": "https://api.github.com/repos/filamentphp/widgets/zipball/f26cf573e3ed579fee7982f3d21f02274d4957a6"
         },
         {
           "type": "vcs",
@@ -4724,8 +4767,8 @@
     {
       "type": "library",
       "name": "livewire/livewire",
-      "version": "v4.4.8",
-      "bom-ref": "composer:livewire/livewire@v4.4.8",
+      "version": "v4.4.9",
+      "bom-ref": "composer:livewire/livewire@v4.4.9",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -4734,7 +4777,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/livewire/livewire/zipball/8d7f8fc6138274a2f3384c9db354ca012215a259"
+          "url": "https://api.github.com/repos/livewire/livewire/zipball/4daad339bc7a572946d48efaf2955030c94daf80"
         },
         {
           "type": "vcs",
@@ -10057,8 +10100,8 @@
     {
       "type": "library",
       "name": "ueberdosis/tiptap-php",
-      "version": "2.2.0",
-      "bom-ref": "composer:ueberdosis/tiptap-php@2.2.0",
+      "version": "2.2.1",
+      "bom-ref": "composer:ueberdosis/tiptap-php@2.2.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -10067,7 +10110,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/ueberdosis/tiptap-php/zipball/5a2e8155c5b09c9ad4efd480550270a6924865b9"
+          "url": "https://api.github.com/repos/ueberdosis/tiptap-php/zipball/242a7a150c1233a01622e050152699382fb20bea"
         },
         {
           "type": "vcs",
