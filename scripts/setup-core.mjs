@@ -5,8 +5,11 @@ import {
   core, patch, php, pin, readCoreComposition, root, run, upstream,
 } from './core/runtime.mjs';
 
-// Git tree of the AureusERP pin after applying the approved patch from Apollo 2fcef9a.
-const previousComposition = 'f80f0fc8bc845e45d545bd945f3a70b154e8db3b';
+// Exact Git trees of the AureusERP pin with earlier approved Apollo compositions.
+const previousCompositions = new Map([
+  ['f80f0fc8bc845e45d545bd945f3a70b154e8db3b', '2fcef9a'],
+  ['759de7c8b449e37a0941745a7c011e8bbdfc3724', 'f084ad7'],
+]);
 
 export function prepareCoreComposition(directory = core) {
   assertCheckout(directory);
@@ -15,21 +18,22 @@ export function prepareCoreComposition(directory = core) {
     throw new Error('Upstream core contains staged changes');
   }
   const apply = (args, options) => git(['apply', '--whitespace=nowarn', ...args], options);
-  const { clean, actual, approved, transition } = readCoreComposition(git, previousComposition);
+  const { clean, actual, approved, transition } = readCoreComposition(git, previousCompositions);
+  const previousRevision = previousCompositions.get(actual);
   if (actual === approved) {
     apply(['--reverse', '--check', patch]);
     return;
   }
   if (actual === clean) {
     apply([patch]);
-  } else if (actual === previousComposition) {
+  } else if (previousRevision) {
     // Apply the transition in one operation so a failed application leaves the old patch in place.
     apply(['-'], { input: transition });
   } else {
     assertApprovedComposition(actual, approved);
   }
   assertApprovedComposition(readCoreComposition(git).actual, approved);
-  if (actual === previousComposition) console.log('Upgraded approved Apollo core composition from 2fcef9a');
+  if (previousRevision) console.log(`Upgraded approved Apollo core composition from ${previousRevision}`);
 }
 
 if (import.meta.main) {

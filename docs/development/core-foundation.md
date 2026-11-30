@@ -27,10 +27,10 @@ El resultado de `apollo:about` es JSON sin credenciales: aplicación, idioma, zo
 
 El instalador no hace `composer update`, no ejecuta hooks de instalación indiscriminadamente y no sobrescribe un checkout desconocido. Aplica el diff exacto aprobado, instala el lock resultante con dependencias de desarrollo y ejecuta explícitamente `package:discover`. La composición excluye NativePHP y no registra Barcode; repetir el instalador es seguro para un checkout aprobado.
 
-Si `apps/core` ya tiene la composición de `2fcef9a`, ejecuta de nuevo
+Si `apps/core` ya tiene la composición de `2fcef9a` o `f084ad7` (PR #139), ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
-contenido. Si coincide con la revisión anterior aprobada, aplica la transición
+contenido. Si coincide con un árbol histórico aprobado, aplica la transición
 al parche vigente en una sola operación. Conserva `.env` y los demás archivos locales
 ignorados ajenos a la instalación. Composer sincroniza las dependencias con el
 lock y se regeneran las cachés de descubrimiento de paquetes. Si hay cambios
@@ -50,15 +50,17 @@ implícita de objetos. Setup fija `apply.ignoreWhitespace=no` para aplicar el pa
 La verificación no crea índices, objetos Git ni directorios temporales. La
 transición que escribe en el checkout se ejecuta desde `setup-core`.
 
-ADR-0019 añade la actualización acotada a Filament v5.8.3 por CVE-2026-104181.
+ADR-0019 añadió la reautenticación de Filament por CVE-2026-104181.
+[ADR-0026](../decisions/0026-filament-security-remediation.md) fija la familia
+en v5.12.1 y registra los cambios transitivos obligatorios.
 El pin Aureus permanece igual. Las pruebas de composición comprueban la versión
 de toda la familia y los guards de contraseña de las acciones MFA upstream;
 no sustituyen las pruebas E2E de autenticación propias de APOLLO-020.
 
 [ADR-0022](../decisions/0022-symfony-security-composition.md) estableció la
 remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
-[ADR-0024](../decisions/0024-core-composer-security-remediation.md) fija las
-versiones actuales de esos dos componentes y de los demás paquetes del issue #13.
+[ADR-0024](../decisions/0024-core-composer-security-remediation.md) registra
+la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire.
 `node scripts/verify-symfony-security.mjs` sigue comprobando los encabezados con
 un presupuesto PCRE acotado, los separadores de espacios y la profundidad del
 lexer YAML. También se requieren auditoría, integridad y regresión completa.
@@ -67,9 +69,8 @@ lexer YAML. También se requieren auditoría, integridad y regresión completa.
 
 ## Verificación
 
-Las pruebas de actualización leen el parche histórico de `2fcef9a` desde Git.
-Si usas un clon superficial de Apollo, trae el historial que incluye ese commit
-antes de ejecutar la suite Core.
+Las pruebas de actualización leen los parches históricos desde
+`tests/core/fixtures/`, incluidos en los clones superficiales de Apollo.
 
 ```powershell
 node scripts/verify-core.mjs integrity

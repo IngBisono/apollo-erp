@@ -123,7 +123,7 @@ export function compositionGit(directory) {
   return git;
 }
 
-export function readCoreComposition(git, upgradeFrom) {
+export function readCoreComposition(git, previousCompositions) {
   const original = readTreeBlobs(git, pin);
   const approvedFiles = applyCompositionPatch(git, readFileSync(patch, 'utf8'), original, compositionFiles);
   const clean = hashGitTree(original);
@@ -159,7 +159,7 @@ export function readCoreComposition(git, upgradeFrom) {
     regularFiles.forEach(({ path, mode }, index) => worktree.set(path, { mode, oid: ids[index] }));
   }
   const actual = hashGitTree(worktree);
-  const transition = actual === upgradeFrom
+  const transition = previousCompositions?.has(actual)
     ? compositionTransition(worktree, approvedFiles, path => readFileSync(resolve(directory, path)))
     : undefined;
   return { clean, actual, approved, transition };
