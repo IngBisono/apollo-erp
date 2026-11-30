@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, History, RefreshCw, Users } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { MembershipSnapshot } from "../../api/administration-write-response";
@@ -7,6 +7,16 @@ import type { Membership } from "../../api/identity-response";
 import { AdministrativeInstant, MembershipSnapshotDetails } from "./AdministrativeRecords";
 import { profiles } from "./context-navigation";
 import { type AdministrationQuery, useAdministrationQueries } from "./use-administration-queries";
+import type { MfaRecoveryTarget } from "./use-mfa-administration";
+
+function isCurrentMembership(snapshot: MembershipSnapshot) {
+  const now = Date.now();
+  return (
+    snapshot.active &&
+    Date.parse(snapshot.starts_at) <= now &&
+    (snapshot.ends_at === null || now < Date.parse(snapshot.ends_at))
+  );
+}
 
 export function AdministrationQueries({
   api,
@@ -16,21 +26,35 @@ export function AdministrationQueries({
   onAdd,
   actionPrefix,
   focusResults = true,
+  disabled = false,
+  onMfaRecovery,
+  actorUserId,
 }: {
   api: AdministrationQueriesApi;
   actor: Membership;
-  onFailure: (error: unknown) => void;
+  onFailure: (error: unknown, signal: AbortSignal) => void;
   onEdit?: (snapshot: MembershipSnapshot) => void;
   onAdd?: (snapshot: MembershipSnapshot) => void;
   actionPrefix?: string;
   focusResults?: boolean;
+  disabled?: boolean;
+  onMfaRecovery?: (target: MfaRecoveryTarget) => void;
+  actorUserId?: number;
 }) {
   const { query, phase, result, load } = useAdministrationQueries(api, actor, onFailure);
+  const [expiredResult, setExpiredResult] = useState<typeof result>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
   const localPrefix = useId();
   const triggerPrefix = actionPrefix ?? localPrefix;
+  const previousPhase = useRef(phase);
+  const focusLoad = useRef(focusResults);
   useEffect(() => {
-    if (phase === "ready" && focusResults) heading.current?.focus();
+    if (phase === "loading" && previousPhase.current !== "loading")
+      focusLoad.current = focusResults;
+    if (!focusResults) focusLoad.current = false;
+    if (phase === "ready" && focusResults && focusLoad.current) heading.current?.focus();
+    previousPhase.current = phase;
   }, [phase, focusResults]);
   const security = hasAdministrationQueryAccess(actor, "audit.view", true);
   const auditing = hasAdministrationQueryAccess(actor, "audit.view");
@@ -49,7 +73,7 @@ export function AdministrationQueries({
         Solo lectura. Una concesión habilitada no garantiza acceso: también se verifican vigencia,
         cuenta y MFA. Fechas en America/Santo_Domingo.
       </p>
-      <fieldset className="actions">
+      <fieldset className="actions" disabled={disabled}>
         <legend className="sr-only">Consultas disponibles</legend>
         <button
           type="button"
@@ -85,8 +109,17 @@ export function AdministrationQueries({
         </p>
       )}
       {phase === "unavailable" && (
-        <p role="alert">Consulta no disponible. Actualiza los perfiles antes de continuar.</p>
+        <p role="alert">
+          {disabled
+            ? "Consulta no disponible. Reconcilia la autorización MFA antes de volver a consultar."
+            : "Consulta no disponible. Vuelve a intentar la consulta."}
+        </p>
       )}
+      <div aria-live="polite" aria-atomic="true">
+        {result && result === expiredResult && (
+          <p>La membresía ya no está vigente. Actualiza el directorio.</p>
+        )}
+      </div>
       {result && (
         <>
           {result.value.data.length === 0 && <p role="status">No hay registros en esta página.</p>}
@@ -137,6 +170,7 @@ export function AdministrationQueries({
                   {auditing && (
                     <button
                       type="button"
+                      disabled={disabled}
                       aria-label={`Ver historial de ${row.user.email}, membresía ${row.id}`}
                       onClick={() => void load({ kind: "history", target: row.id, page: 1 })}
                     >
@@ -144,6 +178,32 @@ export function AdministrationQueries({
                       Ver historial
                     </button>
                   )}
+                  {onMfaRecovery &&
+                    hasAdministrationQueryAccess(actor, "identity.members.manage", true) &&
+                    row.user.active &&
+                    isCurrentMembership(row) &&
+                    row.user_id !== actorUserId && (
+                      <button
+                        id={`${triggerPrefix}-mfa-${row.id}`}
+                        type="button"
+                        aria-label={`Autorizar recuperación MFA de ${row.user.email}, membresía ${row.id}`}
+                        onClick={() => {
+                          // The displayed directory can outlive the membership's end time.
+                          if (!isCurrentMembership(row)) {
+                            setExpiredResult(result);
+                            refresh.current?.focus();
+                            return;
+                          }
+                          onMfaRecovery({
+                            user_id: row.user_id,
+                            name: row.user.name,
+                            email: row.user.email,
+                          });
+                        }}
+                      >
+                        Autorizar recuperación MFA
+                      </button>
+                    )}
                 </li>
               ))}
             {result.kind === "history" &&
@@ -195,7 +255,7 @@ export function AdministrationQueries({
           )}
         </>
       )}
-      <fieldset className="actions">
+      <fieldset className="actions" disabled={disabled}>
         <legend className="sr-only">Paginación administrativa</legend>
         <button
           type="button"
@@ -215,7 +275,8 @@ export function AdministrationQueries({
         </button>
         <button
           type="button"
-          disabled={phase !== "ready"}
+          ref={refresh}
+          disabled={phase === "loading"}
           onClick={() => void load({ ...query, page: 1 })}
         >
           <RefreshCw aria-hidden="true" />
