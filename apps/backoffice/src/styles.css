@@ -347,7 +347,7 @@ form .actions {
   margin-top: 12px;
 }
 .spinner {
-  animation: apollo-spin 1s linear infinite;
+  animation: apollo-spin 1s linear 5;
 }
 @keyframes apollo-spin {
   to {

@@ -30,9 +30,9 @@ test("Storybook's built manager opens the real catalog without external requests
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("/?path=/story/apollo-button--default");
-  await expect(
-    page.frameLocator("#storybook-preview-iframe").getByRole("button", { name: "Guardar cambios" }),
-  ).toBeVisible();
+  const canvas = page.frameLocator("#storybook-preview-iframe");
+  await expect(canvas.getByRole("button", { name: "Guardar cambios" })).toBeVisible();
+  await expect(canvas.locator("html")).toHaveAttribute("lang", "es");
   expect(external).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -112,6 +112,12 @@ test("loading indicators respect reduced motion and decorative use is not announ
   const spinner = page.getByRole("status", { name: "Cargando" });
   await expect(spinner).toBeVisible();
   await expect(spinner).toHaveCSS("animation-name", "apollo-spin");
+  const timing = await spinner.evaluate((element) =>
+    element.getAnimations()[0]?.effect?.getComputedTiming(),
+  );
+  expect(timing?.iterations).toBeGreaterThan(0);
+  expect(Number.isFinite(timing?.iterations)).toBe(true);
+  expect(timing?.endTime).toBeLessThanOrEqual(5000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(spinner).toHaveCSS("animation-name", "none");
   await page.goto("/iframe.html?id=apollo-state--loading&viewMode=story");

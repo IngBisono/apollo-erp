@@ -22,6 +22,7 @@ const preview: Preview = {
     function ThemeCanvas(Story, context) {
       const theme = context.globals.theme === "dark" ? "dark" : "light";
       useLayoutEffect(() => {
+        document.documentElement.lang = "es";
         document.documentElement.dataset.theme = theme;
       }, [theme]);
       return (

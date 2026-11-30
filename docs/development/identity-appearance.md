@@ -8,9 +8,11 @@ maquetas ni sustituye las comprobaciones funcionales de Identidad.
 
 `tests/identity/appearance-coverage.mjs` declara checkpoints de acceso, sesión,
 activación/recuperación MFA, elección de perfil, directorio/historial/eventos,
-editores/revisión de accesos, invitaciones y recuperación de contraseña. Incluye
-espera, rechazo conocido y resultado incierto cuando existen en esos recorridos.
-Cada checkpoint se verifica en claro/oscuro y 320/768/1024/1440 px.
+editores/revisión de accesos, invitaciones y recuperación de contraseña. La
+autorización administrativa de recuperación MFA aporta cinco checkpoints:
+formulario, revisión, recibo, resultado incierto y replay. Con 43 checkpoints,
+dos temas y cuatro anchos (320/768/1024/1440 px), se esperan 344 variantes.
+La matriz incluye espera y rechazo conocido cuando existen en esos recorridos.
 
 La aplicación permanece en modo Sistema. El navegador cambia su preferencia
 de color y se comprueba la respuesta del listener real. Se restauran tamaño,
@@ -54,8 +56,7 @@ suites para preservar su evidencia.
 ## Límite de aceptación
 
 La evidencia corresponde a las pantallas presentes en el candidato probado.
-La pantalla administrativa de recuperación MFA de PR #126 y cualquier interfaz
-pendiente de soporte temporal deberán añadirse a la aceptación conjunta cuando
-estén integradas. Una matriz local no acepta esas pantallas ausentes ni cierra
-#9, #12 o M1; siguen siendo necesarios revisión del candidato final, filtros locales
-y el recorrido combinado aprobado.
+Las interfaces de soporte temporal pendientes deberán añadirse a la aceptación
+conjunta cuando estén integradas. Para cerrar #9, #12 o M1 siguen siendo
+necesarios la revisión del candidato final, los filtros locales y el recorrido
+combinado aprobado.

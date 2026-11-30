@@ -18,3 +18,14 @@ test('coverage cannot certify an empty, partial, duplicate or unknown appearance
   assert.throws(() => coverage.record('not-a-screen', 'light', 320), /Unknown/);
   assert.throws(() => coverage.record(states[0], 'light', 1), /Unknown/);
 });
+
+test('coverage requires the five administrative MFA checkpoints in both themes at all widths', () => {
+  assert.deepEqual(Object.entries(appearanceCases).filter(([name]) => name.startsWith('mfa-administration-')), [
+    ['mfa-administration-constance-1440', 'mfa-administration-constance'],
+    ['mfa-administration-review-1440', 'mfa-administration-review'],
+    ['mfa-administration-receipt-1440', 'mfa-administration-receipt'],
+    ['mfa-administration-uncertain', 'mfa-administration-uncertain'],
+    ['mfa-administration-replay-1440', 'mfa-administration-replay'],
+  ]);
+  assert.equal(Object.keys(appearanceCases).length * appearanceThemes.length * appearanceWidths.length, 344);
+});
