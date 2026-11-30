@@ -108,24 +108,29 @@ test("loading indicators respect reduced motion and decorative use is not announ
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Start every animation paused so the test inspects the real animation before it can finish.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = "*, *::before, *::after { animation-play-state: paused !important; }";
+      document.head.append(style);
+    });
+  });
   await page.goto("/iframe.html?id=apollo-spinner--default&viewMode=story");
   const spinner = page.getByRole("status", { name: "Cargando" });
   await expect(spinner).toBeVisible();
   await expect(spinner).toHaveCSS("animation-name", "apollo-spin");
-  // Read the configured timing from computed CSS so a slow run that finishes the animation first still passes.
   const timing = await spinner.evaluate((element) => {
-    const style = getComputedStyle(element);
-    const seconds = (value: string) =>
-      value.endsWith("ms") ? Number.parseFloat(value) / 1000 : Number.parseFloat(value);
-    return {
-      duration: seconds(style.animationDuration),
-      delay: seconds(style.animationDelay),
-      iterations: Number(style.animationIterationCount),
-    };
+    const animation = element
+      .getAnimations()
+      .find((item) => (item as CSSAnimation).animationName === "apollo-spin");
+    return animation?.effect?.getComputedTiming() ?? null;
   });
-  expect(Number.isFinite(timing.iterations)).toBe(true);
-  expect(timing.iterations).toBeGreaterThan(0);
-  expect(timing.delay + timing.duration * timing.iterations).toBeLessThanOrEqual(5);
+  // A missing or renamed @keyframes rule leaves no CSSAnimation even though computed CSS still names it.
+  expect(timing).not.toBeNull();
+  expect(Number.isFinite(timing?.iterations)).toBe(true);
+  expect(timing?.iterations).toBeGreaterThan(0);
+  expect(timing?.endTime).toBeLessThanOrEqual(5000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(spinner).toHaveCSS("animation-name", "none");
   await page.goto("/iframe.html?id=apollo-state--loading&viewMode=story");
