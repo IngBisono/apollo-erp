@@ -40,24 +40,26 @@ if ($action === 'seed') {
         'mfa-admin-enrollment-cancel', 'mfa-admin-enrollment-rollback', 'mfa-admin-enrollment-password',
         'mfa-admin-enrollment-disabled', 'mfa-admin-enrollment-renew',
         'mfa-admin-enrollment-token-other',
-        'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance'] as $profile) {
+        'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance',
+        'mfa-admin-matrix-target'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
             'password'                  => Hash::make((string) getenv('APOLLO_AUTH_TEST_PASSWORD')), 'is_active' => $profile !== 'disabled',
-            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors', 'mfa-negative-finance'], true) || str_starts_with($profile, 'mfa-admin-') ? $mfa->generateSecret() : null,
+            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors'], true)
+                || str_starts_with($profile, 'mfa-admin-') || str_starts_with($profile, 'mfa-negative-') ? $mfa->generateSecret() : null,
         ]));
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
                 'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign'], true) ? 'operator-b' : 'operator-a',
                 'profile' => match ($profile) {
-                    'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver' => 'administrator',
-                    'mfa-admin-enrollment-target'                                             => 'reservations',
-                    'mfa-admin-target', 'mfa-admin-shared', 'mfa-admin-hide'                  => 'reservations', 'mfa-admin-rollback' => 'sales',
-                    'fence-session', 'fence-reset'                                            => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
-                    'manage-admin'                                                            => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
-                    default                                                                   => str_starts_with($profile, 'mfa-admin-enrollment-') ? 'reservations' : (str_starts_with($profile, 'mfa-negative-') ? substr($profile, strlen('mfa-negative-')) : ($profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile))),
+                    'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver'           => 'administrator',
+                    'mfa-admin-enrollment-target'                                                       => 'reservations',
+                    'mfa-admin-target', 'mfa-admin-shared', 'mfa-admin-hide', 'mfa-admin-matrix-target' => 'reservations', 'mfa-admin-rollback' => 'sales',
+                    'fence-session', 'fence-reset'                                                      => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
+                    'manage-admin'                                                                      => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
+                    default                                                                             => str_starts_with($profile, 'mfa-admin-enrollment-') ? 'reservations' : (str_starts_with($profile, 'mfa-negative-') ? substr($profile, strlen('mfa-negative-')) : ($profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile))),
                 },
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', time() - 60),
                 'branch_id'       => $profile === 'mfa-admin-branch' ? 'branch-a' : null,
@@ -68,6 +70,29 @@ if ($action === 'seed') {
         $data[$profile] = ['id' => $user->getKey(), 'email' => $user->email, 'membership' => $membershipId, 'recovery' => $recovery];
     }
     echo json_encode($data, JSON_THROW_ON_ERROR);
+    exit;
+}
+if ($action === 'authorization-state' && isset($argv[2])) {
+    $operator = $argv[2];
+    check(in_array($operator, ['operator-a', 'operator-b'], true), 'Synthetic operator required');
+    $memberships = DB::table('apollo_identity_memberships')->where('operator_id', $operator)->orderBy('id')->get();
+    check($memberships->isNotEmpty(), 'Synthetic operator must have persisted memberships');
+    $changes = DB::table('apollo_identity_membership_changes')->where('operator_id', $operator)->orderBy('operation_id')->get();
+    $events = DB::table('apollo_identity_security_events')->where('operator_id', $operator)->orderBy('id')->get();
+    $grants = DB::table('apollo_identity_mfa_recovery_grants')->where('operator_id', $operator)->orderBy('operation_id')->get();
+    echo hash('sha256', json_encode([$memberships, $changes, $events, $grants], JSON_THROW_ON_ERROR));
+    exit;
+}
+if ($action === 'authorization-grant-operator') {
+    $operationId = $argv[2] ?? '';
+    check(Str::isUuid($operationId), 'Synthetic operation ID required');
+    $operator = DB::table('apollo_identity_mfa_recovery_grants')->where('operation_id', $operationId)->value('operator_id');
+    check($operator === 'operator-a', 'The recovery grant must be persisted in the configured operator');
+    echo 'Fixture action verified';
+    exit;
+}
+if (in_array($action, ['authorization-state', 'authorization-state-control'], true)) {
+    require __DIR__.'/authorization-state.php';
     exit;
 }
 if ($action === 'clear-limits') {
