@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { components, json, lockPaths } from './legal/graphs.mjs';
 import { sha256, archive } from './legal/archives.mjs';
 import { buildInventory, cycloneDx } from './legal/inventory.mjs';
+import { reusedFragments } from './legal/fragments.mjs';
 import { assertCheckout, assertCoreComposition, root } from './core/runtime.mjs';
 
 if (!['--write', '--check', '--verify-sources'].includes(process.argv[2])) throw new Error('Use --write, --check or --verify-sources');
@@ -11,13 +12,8 @@ assertCheckout(); assertCoreComposition();
 const evidence = json(resolve(root, 'docs/licensing/notice-evidence.json'));
 const policy = json(resolve(root, 'config/licensing-policy.json'));
 const items = components();
-const fragment = evidence.records.find(record => record.id.startsWith('fragment:'));
-if (!fragment) throw new Error('Atomic fragment provenance absent');
-items.push({ id: fragment.id, name: 'Atomic Input adaptation', version: '1c3155af107646c9a1d55ba4dcd284f69e2e8903',
-  declaredLicense: 'MIT', direct: true, scope: 'runtime', locations: ['apps/backoffice/src/components/Input.tsx'],
-  sourceUrl: 'https://github.com/marmelab/atomic-crm', sourceReference: '1c3155af107646c9a1d55ba4dcd284f69e2e8903',
-  distribution: fragment.distribution });
-const inputs = [...lockPaths, 'config/licensing-policy.json', 'config/legal-source-pins.json', 'docs/licensing/notice-evidence.json']
+items.push(...reusedFragments.map(({ component, sourceFiles }) => ({ ...component, ...(sourceFiles ? { sourceFiles } : {}) })));
+const inputs = [...lockPaths, 'config/licensing-policy.json', 'config/legal-source-pins.json', 'docs/licensing/notice-evidence.json', 'scripts/legal/fragments.mjs']
   .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 const inventory = { ...buildInventory(items, evidence, policy, root), inputs };
 const outputs = [
