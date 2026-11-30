@@ -17,7 +17,7 @@ const routes = [
   [/^(?:apps\/backoffice\/tests\/|scripts\/frontend-sbom\.mjs$)/, ['frontend']],
   [/^apps\/backoffice\//, ['frontend', 'core']],
   [/^(?:docs\/licensing\/|config\/(?:licensing-policy|legal-source-pins)\.json$|scripts\/legal(?:\/|-inventory\.mjs$)|tests\/legal\/)/, ['legal']],
-  [/^(?:modules\/Apollo\/Platform\/(?:src\/(?:Owner\/|Contracts\/[^/]*OwnerPolicy[^/]*$)|native\/owner-policy-)|scripts\/verify-local-owner-policy\.mjs$|tests\/(?:core\/local-owner-policy-|platform\/owner-policy-windows-fixture\.mjs$))/, ['windows', 'core', 'owner_policy']],
+  [/^(?:modules\/Apollo\/Platform\/(?:src\/(?:Owner\/|Contracts\/[^/]*OwnerPolicy[^/]*$)|native\/owner-policy-)|scripts\/verify-local-owner-policy\.mjs$|tests\/(?:core\/local-owner-policy-|platform\/owner-policy-windows-fixture\.(?:mjs|ps1)$))/, ['windows', 'core', 'owner_policy']],
   [/^tests\/platform\/[^/]+$/, ['windows']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],
   [/^(?:apps\/apollo\/|modules\/|tests\/(?:core|identity|lab|maintenance|observability|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:core|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|symfony-security)\.mjs$))/, ['core']],

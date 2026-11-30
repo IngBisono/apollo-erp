@@ -36,7 +36,7 @@ test('owner-policy inputs select the full Windows policy checks and Core', () =>
     'modules/Apollo/Platform/native/owner-policy-windows.ps1',
     'modules/Apollo/Platform/native/owner-policy-windows.cs', 'scripts/verify-local-owner-policy.mjs',
     'tests/core/local-owner-policy-unit.php', 'tests/core/local-owner-policy-host.php',
-    'tests/core/local-owner-policy-unix-race.php', 'tests/platform/owner-policy-windows-fixture.mjs']) {
+    'tests/core/local-owner-policy-unix-race.php', 'tests/platform/owner-policy-windows-fixture.mjs', 'tests/platform/owner-policy-windows-fixture.ps1']) {
     assert.deepEqual(classifyPaths([path]), { ...none, windows: true, core: true, owner_policy: true }, path);
   }
   assert.deepEqual(classifyPaths(['modules/Apollo/Platform/src/Contracts/VerifiedInstallation.php']), { ...none, core: true });
