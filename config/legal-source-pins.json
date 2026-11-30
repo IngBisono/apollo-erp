@@ -9,7 +9,7 @@
     "npm:uri-js-replace@1.0.1": { "repository": "andreinwald/uri-js-replace", "commit": "06b35553cf4707fc87bbd9740c23c153e7086562" },
     "npm:saxes@6.0.0": { "repository": "lddubeau/saxes", "commit": "00995588adf4ac35923c92a3df791b3457f79279" }
   },
-  "filamentNotice": { "repository": "filamentphp/filament", "commit": "dee3e78f8ef6ad3be7f9b8653ebfe225f54ed950", "version": "v5.8.3" },
+  "filamentNotice": { "repository": "filamentphp/filament", "commit": "1a1114ee9894e273d6ab7067c5a17fe7e8f15a82", "version": "v5.12.1" },
   "npm:axe-core@4.13.0": { "repository": "dequelabs/axe-core", "commit": "1cc54b900413660610180d631feb73c9e74f4dc9" },
   "npm:lightningcss@1.30.1": { "repository": "parcel-bundler/lightningcss", "commit": "f2dc67c4d3fe92f26693c02366db1e60cae0db27" },
   "npm:lightningcss@1.32.0": { "repository": "parcel-bundler/lightningcss", "commit": "7f8a861bdee476fe90c89a8badeb3fd33a99c51a" },
