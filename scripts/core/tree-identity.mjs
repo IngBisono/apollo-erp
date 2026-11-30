@@ -47,7 +47,7 @@ export function hashGitTree(blobs) {
   return hashDirectory(root);
 }
 
-// The composition only edits existing LF-terminated UTF-8 text files. Check the
+// The dependency patch only edits existing LF-terminated UTF-8 text files. Check the
 // exact pin preimage and patch metadata so an unsupported patch fails closed.
 export function applyCompositionPatch(git, sourcePatch, original, paths) {
   const invalid = () => new Error('Unsupported or invalid approved core composition patch');
@@ -99,6 +99,27 @@ export function applyCompositionPatch(git, sourcePatch, original, paths) {
     files.set(path, { mode, oid: patchedOid, body });
   }
   if (files.size !== paths.length) throw invalid();
+  return files;
+}
+
+// Git applies the binary payload. The full index lines identify its exact
+// preimage and postimage without writing a temporary index or Git objects.
+export function readAssetPatchBlobs(source, original) {
+  const invalid = () => new Error('Unsupported or invalid approved Filament asset patch');
+  const files = new Map();
+  for (const entry of source.split(/^diff --git /m).slice(1)) {
+    const match = /^a\/(public\/(?:js|css)\/filament\/[\w./-]+) b\/\1\n(?:(new file mode 100644)\n)?index ([a-f0-9]{40})\.\.([a-f0-9]{40})( 100644)?\nGIT binary patch\n/.exec(entry);
+    if (!match) throw invalid();
+    const [, path, added, before, oid, mode] = match;
+    const pinned = original.get(path);
+    const component = path.split('/');
+    if (component.some(part => !part || part === '.' || part === '..') ||
+        files.has(path) || oid === '0'.repeat(40) ||
+        (added ? pinned || mode || before !== '0'.repeat(40)
+          : !mode || pinned?.mode !== '100644' || pinned.oid !== before)) throw invalid();
+    files.set(path, { mode: '100644', oid });
+  }
+  if (!source.startsWith('diff --git ') || files.size === 0) throw invalid();
   return files;
 }
 

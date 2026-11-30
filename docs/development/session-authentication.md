@@ -4,7 +4,7 @@ Estado: login/sesiones integrado mediante PR #74, enrolamiento backend mediante 
 
 ## Diseño y límites
 
-Se reutilizan `Webkul\Security\Models\User`, el guard `web` de Laravel y MFA de Filament v5.8.3. No hay otro almacén de contraseñas, tokens bearer ni autenticación en localStorage. El login valida primero la contraseña y después las membresías/MFA, antes de iniciar una sesión autenticada.
+Se reutilizan `Webkul\Security\Models\User`, el guard `web` de Laravel y MFA de la [versión de Filament fijada en Core](../decisions/0026-filament-security-remediation.md). No hay otro almacén de contraseñas, tokens bearer ni autenticación en localStorage. El login valida primero la contraseña y después las membresías/MFA, antes de iniciar una sesión autenticada.
 
 Las sesiones se persisten en PostgreSQL. El cache debe ser `database` o `redis`; MFA requiere locks compartidos para evitar reutilizar códigos. La cookie es HttpOnly/SameSite; Secure y HTTPS son obligatorios al desplegar fuera del laboratorio HTTP local. No se activa «recordarme».
 
