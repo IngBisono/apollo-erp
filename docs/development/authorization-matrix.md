@@ -15,9 +15,11 @@ peticiones usan sesiones con MFA verificado y CSRF válido. El alta, la revisió
 la invitación solicitan el perfil propio del actor para otra cuenta. La matriz
 envía las peticiones negativas sin cabecera de operador y exige `403 access_denied`.
 Por separado, repite las consultas autorizadas de Administrador con
-`X-Apollo-Operator: operator-b` y exige el mismo resultado. La sesión de
-Administrador también comprueba que puede autorizar la recuperación MFA del
-mismo usuario sintético tras las denegaciones.
+`X-Apollo-Operator: operator-b` y exige el mismo resultado. Con esa misma
+cabecera, ejecuta los cuatro comandos autorizados y comprueba que se registran
+en `operator-a` y que el digest de `operator-b` permanece intacto tras cada
+escritura. El digest por operador incluye las concesiones MFA y una consulta
+directa verifica el operador de la concesión persistida.
 Un usuario de Finanzas recibe además una membresía administrativa mediante el API
 real: esa membresía permite consultar el directorio cuando se selecciona, pero
 las ocho operaciones siguen denegadas bajo Finanzas. Se revoca después mediante

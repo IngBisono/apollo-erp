@@ -79,7 +79,16 @@ if ($action === 'authorization-state' && isset($argv[2])) {
     check($memberships->isNotEmpty(), 'Synthetic operator must have persisted memberships');
     $changes = DB::table('apollo_identity_membership_changes')->where('operator_id', $operator)->orderBy('operation_id')->get();
     $events = DB::table('apollo_identity_security_events')->where('operator_id', $operator)->orderBy('id')->get();
-    echo hash('sha256', json_encode([$memberships, $changes, $events], JSON_THROW_ON_ERROR));
+    $grants = DB::table('apollo_identity_mfa_recovery_grants')->where('operator_id', $operator)->orderBy('operation_id')->get();
+    echo hash('sha256', json_encode([$memberships, $changes, $events, $grants], JSON_THROW_ON_ERROR));
+    exit;
+}
+if ($action === 'authorization-grant-operator') {
+    $operationId = $argv[2] ?? '';
+    check(Str::isUuid($operationId), 'Synthetic operation ID required');
+    $operator = DB::table('apollo_identity_mfa_recovery_grants')->where('operation_id', $operationId)->value('operator_id');
+    check($operator === 'operator-a', 'The recovery grant must be persisted in the configured operator');
+    echo 'Fixture action verified';
     exit;
 }
 if (in_array($action, ['authorization-state', 'authorization-state-control'], true)) {
