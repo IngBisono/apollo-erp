@@ -8,6 +8,7 @@ import { checkContextBrowser } from './context-browser.mjs';
 import { checkAdministrationBrowser } from './administration-browser.mjs';
 import { checkMfaBrowser } from './mfa-browser.mjs';
 import { checkMfaRecoveryBrowser } from './mfa-recovery-browser.mjs';
+import { checkMfaAdministrationBrowser } from './mfa-administration-browser.mjs';
 import { checkPasswordBrowser } from './password-browser.mjs';
 
 export async function checkSessionBrowser({ root, backend, origin, users, password, fixture, mail }) {
@@ -234,6 +235,9 @@ export async function checkSessionBrowser({ root, backend, origin, users, passwo
     stage = 'administrative read workspace';
     fixture('clear-limits');
     await checkAdministrationBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, expect });
+    stage = 'administrative personal MFA authorization';
+    fixture('clear-limits');
+    await checkMfaAdministrationBrowser({ page, context, origin, users, password, fixture, audit, screenshot, enter, verified, logout, secrets, expect });
     stage = 'password recovery, SMTP and preserved MFA';
     fixture('clear-limits');
     await checkPasswordBrowser({ page, context, origin, users, password, fixture, mail, audit, screenshot, enter, verified, logout, secrets, expect });

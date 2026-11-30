@@ -32,8 +32,17 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
     const allowed = profile === 'administrator' ? Object.keys(labels) : [profile];
     await navigation(allowed);
     for (const area of allowed) {
-      await page.getByRole('button', { name: labels[area], exact: true }).focus();
-      await page.keyboard.press('Enter');
+      const trigger = page.getByRole('button', { name: labels[area], exact: true });
+      await trigger.focus();
+      await expect(trigger).toBeFocused();
+      // Observe the actual request before asserting presentation; an absent region
+      // alone cannot distinguish a lost keyboard action from a server rejection.
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'GET' &&
+          new URL(response.url()).pathname === `/api/apollo/v1/identity/areas/${area}`, { timeout: 15000 }),
+        page.keyboard.press('Enter'),
+      ]);
+      assert.equal(response.status(), 200, 'Area navigation must authorize through the real server');
       const result = page.getByRole('region', { name: `${labels[area]}: acceso verificado` });
       await expect(result).toBeVisible();
       if (area === 'administration') {
