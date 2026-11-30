@@ -38,6 +38,14 @@ test('workflows, setup, composition and locks select every suite, as does full d
   assert.deepEqual(classifyPaths([], { full: true }), all);
 });
 
+test('maintenance tests, verifier, launcher and cleanup index migration select Core', () => {
+  for (const path of ['tests/maintenance/integration.mjs', 'scripts/verify-identity-maintenance.mjs',
+    'scripts/platform/identity-maintenance.mjs',
+    'modules/Apollo/Identity/database/migrations/2026_10_23_000001_index_mfa_recovery_cleanup.php']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});
+
 test('the three-dot diff excludes base-only changes and preserves both sides of renames', t => {
   const parent = realpathSync(tmpdir());
   const directory = mkdtempSync(join(parent, 'apollo-ci-paths-'));

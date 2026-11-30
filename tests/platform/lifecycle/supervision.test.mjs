@@ -15,7 +15,8 @@ function fixture({ stopFails = false, observationStopFails = false, observationS
   let httpExit; let workerExit; let stops = 0;
   let observationExit; let observationFailure; let observationStarts = 0; let observationStops = 0;
   const events = []; const runtime = join(tmpdir(), 'apollo-supervision-synthetic');
-  const server = { descriptor: { runtime_root: runtime }, exited: new Promise(resolve => { httpExit = resolve; }) };
+  const server = { descriptor: { runtime_root: runtime, release_sha: 'a'.repeat(40) },
+    exited: new Promise(resolve => { httpExit = resolve; }) };
   const worker = { exited: new Promise(resolve => { workerExit = resolve; }) };
   const observer = { stopped: new Promise((resolve, reject) => { observationExit = resolve; observationFailure = reject; }),
     stop: async () => {
@@ -26,7 +27,7 @@ function fixture({ stopFails = false, observationStopFails = false, observationS
     observationStarts++; events.push('observation-start'); assert.equal(descriptor, join(runtime, 'deployment.json'));
     if (observationStartFails) throw new Error('SYNTHETIC-PRIVATE-OBSERVATION');
     return observer;
-  } };
+  }, startMaintenance: () => ({ stopped: new Promise(() => {}), stop: async () => {} }) };
   const signals = new EventEmitter();
   const deployment = { server, worker, stop: async () => {
     stops++; events.push('deployment-stop'); httpExit({ code: 0 }); workerExit({ code: 0 });
