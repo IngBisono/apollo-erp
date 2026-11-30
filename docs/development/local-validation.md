@@ -103,6 +103,7 @@ node scripts/verify-local-owner-policy.mjs host
 node scripts/verify-core.mjs integration
 node scripts/verify-core.mjs integrity
 node scripts/verify-identity.mjs unit
+node --test tests/identity/administrative-attempts.test.mjs
 node scripts/verify-identity.mjs quality
 node scripts/verify-identity.mjs integration
 node tests/identity/mfa-recovery-challenge-runtime.mjs

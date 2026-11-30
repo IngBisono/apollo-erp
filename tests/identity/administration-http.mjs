@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { checkMembershipQueries } from './queries-http.mjs';
 import { checkUserOnboarding } from './onboarding-http.mjs';
 import { checkSecurityEvents } from './security-events-http.mjs';
+import { checkAuthorizationMatrix } from './authorization-matrix-http.mjs';
 
 export async function checkMembershipAdministration(client, users, fixture, mail, base, password) {
+  await checkAuthorizationMatrix(client, users, fixture);
   const admin = client();
   await admin.login(users['manage-admin'], { recovery_code: users['manage-admin'].recovery });
   const headers = { 'X-Apollo-Membership': users['manage-admin'].membership };
