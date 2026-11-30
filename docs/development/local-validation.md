@@ -102,6 +102,10 @@ node scripts/verify-identity.mjs unit
 node scripts/verify-identity.mjs quality
 node scripts/verify-identity.mjs integration
 node tests/identity/mfa-recovery-challenge-runtime.mjs
+node scripts/verify-identity-maintenance.mjs unit
+node scripts/verify-identity-maintenance.mjs quality
+node scripts/verify-identity-maintenance.mjs integration
+node scripts/verify-identity-maintenance.mjs runtime
 node --test tests/observability/*.test.mjs
 php tests/observability/diagnostics.php
 php tests/observability/empty-red.php

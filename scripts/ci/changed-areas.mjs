@@ -19,7 +19,7 @@ const routes = [
   [/^(?:docs\/licensing\/|config\/(?:licensing-policy|legal-source-pins)\.json$|scripts\/legal(?:\/|-inventory\.mjs$)|tests\/legal\/)/, ['legal']],
   [/^tests\/platform\/[^/]+$/, ['windows']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],
-  [/^(?:apps\/apollo\/|modules\/|tests\/(?:core|identity|lab|observability|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:core|runtime-bootstrap|database-binding|owner-policy-registry|identity|session-auth|lab|observability|deployment-lifecycle|symfony-security)\.mjs$))/, ['core']],
+  [/^(?:apps\/apollo\/|modules\/|tests\/(?:core|identity|lab|maintenance|observability|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:core|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|symfony-security)\.mjs$))/, ['core']],
 ];
 
 export function classifyPaths(paths, { full = false } = {}) {
