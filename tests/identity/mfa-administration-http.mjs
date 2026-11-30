@@ -24,7 +24,7 @@ export async function checkMfaAdministration(client, users, password, fixture, r
   assert.deepEqual(snapshot(target), before, 'Read cannot create state/audit/factors');
   for (const profile of ['reservations', 'operations', 'sales', 'finance']) {
     const actor = client(); const user = users[`mfa-negative-${profile}`];
-    await actor.login(user, profile === 'finance' ? { code: fixture('code', user.id) } : {});
+    await actor.login(user, { recovery_code: user.recovery });
     const own = { 'X-Apollo-Membership': user.membership };
     await actor.request(path, 'GET', undefined, 403, own);
     await actor.request(authorizations, 'POST', command, 403, own);

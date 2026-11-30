@@ -40,12 +40,14 @@ if ($action === 'seed') {
         'mfa-admin-enrollment-cancel', 'mfa-admin-enrollment-rollback', 'mfa-admin-enrollment-password',
         'mfa-admin-enrollment-disabled', 'mfa-admin-enrollment-renew',
         'mfa-admin-enrollment-token-other',
-        'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance'] as $profile) {
+        'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance',
+        'mfa-admin-matrix-target'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',
             'password'                  => Hash::make((string) getenv('APOLLO_AUTH_TEST_PASSWORD')), 'is_active' => $profile !== 'disabled',
-            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors', 'mfa-negative-finance'], true) || str_starts_with($profile, 'mfa-admin-') ? $mfa->generateSecret() : null,
+            'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors'], true)
+                || str_starts_with($profile, 'mfa-admin-') || str_starts_with($profile, 'mfa-negative-') ? $mfa->generateSecret() : null,
         ]));
         $membershipId = (string) Str::uuid();
         if ($profile !== 'unassigned') {
@@ -54,7 +56,7 @@ if ($action === 'seed') {
                 'profile' => match ($profile) {
                     'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver' => 'administrator',
                     'mfa-admin-enrollment-target'                                             => 'reservations',
-                    'mfa-admin-target', 'mfa-admin-shared', 'mfa-admin-hide'                  => 'reservations', 'mfa-admin-rollback' => 'sales',
+                    'mfa-admin-target', 'mfa-admin-shared', 'mfa-admin-hide', 'mfa-admin-matrix-target' => 'reservations', 'mfa-admin-rollback' => 'sales',
                     'fence-session', 'fence-reset'                                            => 'reservations', 'fence-factors', 'fence-enroll' => 'finance',
                     'manage-admin'                                                            => 'administrator', 'manage-reservations', 'manage-mfa' => 'reservations', 'manage-sales', 'manage-foreign' => 'sales',
                     default                                                                   => str_starts_with($profile, 'mfa-admin-enrollment-') ? 'reservations' : (str_starts_with($profile, 'mfa-negative-') ? substr($profile, strlen('mfa-negative-')) : ($profile === 'unenrolled' || str_starts_with($profile, 'enroll-') || $profile === 'reset-finance' ? 'finance' : (in_array($profile, ['disabled', 'switch-target'], true) || str_starts_with($profile, 'reset-') ? 'sales' : $profile))),

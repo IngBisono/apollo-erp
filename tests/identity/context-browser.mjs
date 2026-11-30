@@ -23,13 +23,14 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
       await audit(); await screenshot('context-loading');
     } finally { release(); }
   }
+  const target = users['mfa-admin-matrix-target'];
   for (const profile of ['reservations', 'operations', 'sales', 'finance', 'administrator']) {
     fixture('clear-limits');
-    const extra = profile === 'administrator' ? { recovery_code: users.administrator.recovery }
-      : profile === 'finance' ? { code: fixture('code', users.finance.id) } : {};
+    const user = profile === 'administrator' ? users.administrator : users[`mfa-negative-${profile}`];
+    const extra = profile === 'administrator' ? { recovery_code: user.recovery } : { code: fixture('code', user.id) };
     if (extra.code) secrets.push(extra.code);
-    if (profile === 'reservations') await pendingContext(() => enter(users[profile], extra));
-    else await enter(users[profile], extra);
+    if (profile === 'reservations') await pendingContext(() => enter(user, extra));
+    else await enter(user, extra);
     await verified();
     const allowed = profile === 'administrator' ? Object.keys(labels) : [profile];
     await navigation(allowed);
@@ -38,23 +39,38 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
     const csrf = (await session.json()).data.csrf_token;
     assert.equal(typeof csrf, 'string');
     const before = fixture('authorization-state');
-    const attempts = administrativeAttempts(users['manage-sales']);
+    const attempts = administrativeAttempts(target, profile);
+    const request = ({ path, method, body }, membership, extraHeaders = {}) =>
+      context.request.fetch(`${origin}/api/apollo/v1${path}`, {
+        method, ...(body ? { data: body } : {}), headers: { Accept: 'application/json', Origin: origin,
+          'X-CSRF-TOKEN': csrf, 'X-Apollo-Membership': membership, ...extraHeaders },
+      });
     for (const { path, method, body } of attempts) {
       if (profile === 'administrator' && method !== 'GET') continue;
-      const memberships = profile === 'administrator' ? [users[profile].membership]
-        : [users[profile].membership, users.administrator.membership];
+      const memberships = profile === 'administrator' ? [user.membership] : [user.membership, users.administrator.membership];
       for (const membership of memberships) {
-        const response = await context.request.fetch(`${origin}/api/apollo/v1${path}`, {
-          method, ...(body ? { data: body } : {}), headers: { Accept: 'application/json', Origin: origin,
-            'X-CSRF-TOKEN': csrf, 'X-Apollo-Membership': membership, 'X-Apollo-Operator': 'operator-b' },
-        });
+        const response = await request({ path, method, body }, membership);
         assert.equal(response.status(), profile === 'administrator' ? 200 : 403,
           `Real ${profile} session must enforce ${method} ${path}`);
         assert.equal(response.headers()['cache-control'], 'no-store, private');
-        if (profile !== 'administrator') assert.equal((await response.json()).error.code, 'access_denied');
+        if (profile === 'administrator') {
+          const overridden = await request({ path, method }, membership, { 'X-Apollo-Operator': 'operator-b' });
+          assert.equal(overridden.status(), 200, `Operator override must preserve access to ${path}`);
+          assert.deepEqual(await overridden.json(), await response.json(), `Operator override must preserve the authorized result for ${path}`);
+        } else {
+          assert.equal((await response.json()).error.code, 'access_denied');
+        }
       }
     }
     assert.equal(fixture('authorization-state'), before, `Direct administrative requests by ${profile} preserve canonical state`);
+    if (profile === 'administrator') {
+      const authorization = attempts.find(({ path }) => path === '/identity/mfa-recovery/authorizations');
+      const response = await request(authorization, user.membership);
+      assert.equal(response.status(), 200, 'MFA-verified administrator may authorize recovery');
+      const { data: receipt } = await response.json();
+      assert.equal(receipt.user_id, target.id);
+      assert.equal(receipt.revision, 1);
+    }
     for (const area of allowed) {
       const trigger = page.getByRole('button', { name: labels[area], exact: true });
       await trigger.focus();
@@ -78,7 +94,7 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
     }
     if (profile !== 'administrator') {
       const forbidden = await context.request.get(`${origin}/api/apollo/v1/identity/areas/${profile === 'finance' ? 'administration' : 'finance'}`, {
-        headers: { Accept: 'application/json', 'X-Apollo-Membership': users[profile].membership },
+        headers: { Accept: 'application/json', 'X-Apollo-Membership': user.membership },
       });
       assert.equal(forbidden.status(), 403, 'Hiding a button cannot replace backend authorization');
     }

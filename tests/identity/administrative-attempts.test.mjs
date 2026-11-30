@@ -11,7 +11,7 @@ test('negative matrix covers every published administrative operation, not only 
     .filter(([path]) => /\/identity\/(?:memberships|users|security-events|mfa-recovery)(?:\/|$)/.test(path))
     .flatMap(([path, item]) => Object.keys(item).filter(method => ['get', 'post', 'patch', 'put', 'delete'].includes(method))
       .map(method => `${method.toUpperCase()} ${path.replace('/api/apollo/v1', '')}`)).sort();
-  const actual = administrativeAttempts(target).map(({ method, path }) => `${method} ${path
+  const actual = administrativeAttempts(target, 'sales').map(({ method, path }) => `${method} ${path
     .replace(target.membership, '{membership}').replace(`/users/${target.id}/`, '/users/{user}/')}`).sort();
   assert.equal(new Set(actual).size, actual.length);
   assert.deepEqual(actual, published);
@@ -19,8 +19,8 @@ test('negative matrix covers every published administrative operation, not only 
 });
 
 test('each matrix run creates fresh command identities and separates read and write bodies', () => {
-  const first = administrativeAttempts(target);
-  const second = administrativeAttempts(target);
+  const first = administrativeAttempts(target, 'sales');
+  const second = administrativeAttempts(target, 'sales');
   const commands = first.filter(attempt => attempt.method !== 'GET');
   assert.equal(commands.length, 4);
   for (const { method, body } of first) {
@@ -29,4 +29,25 @@ test('each matrix run creates fresh command identities and separates read and wr
   }
   const ids = [...commands, ...second.filter(attempt => attempt.method !== 'GET')].map(attempt => attempt.body.operation_id);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test('administrative writes request the actor profile for a different account', () => {
+  const actor = { id: 19, email: 'matrix-actor@example.invalid' };
+  for (const profile of ['reservations', 'operations', 'sales', 'finance']) {
+    const attempts = administrativeAttempts(target, profile);
+    const writes = attempts.filter(({ path, method }) =>
+      (path.startsWith('/identity/memberships') && method !== 'GET') || path === '/identity/users/invite');
+    assert.equal(writes.length, 3);
+    for (const { path, body } of writes) {
+      assert.equal(body.profile, profile, path);
+      if (path === '/identity/users/invite') {
+        assert.match(body.email, /@example\.invalid$/);
+        assert.notEqual(body.email, actor.email);
+      } else {
+        assert.equal(body.user_id, target.id);
+        assert.notEqual(body.user_id, actor.id);
+      }
+    }
+    assert.equal(attempts.find(({ method }) => method === 'PATCH').path, `/identity/memberships/${target.membership}`);
+  }
 });
