@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import childProcess, { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -167,6 +167,29 @@ test('verified passes skip synchronous checks and retire on descriptor SHA subst
   } finally {
     f.signals.emit('SIGTERM');
     await f.waiting.catch(() => {});
+  }
+});
+
+test('a mismatched release SHA is terminal even without the private environment file', async t => {
+  const file = maintenanceDescriptor(t);
+  const replacement = JSON.parse(readFileSync(file, 'utf8'));
+  replacement.release_sha = 'b'.repeat(40);
+  writeFileSync(file, JSON.stringify(replacement));
+  unlinkSync(join(dirname(file), 'environment', '.env.apollo'));
+
+  const execute = t.mock.fn(() => { throw new Error('Unexpected PHP launch'); });
+  let reportUnavailable;
+  const unavailable = new Promise(resolve => { reportUnavailable = resolve; });
+  const maintenance = startIdentityMaintenance(file, {
+    ...releaseOptions,
+    onReport: report => reportUnavailable(report.status),
+    runCycle: (path, options) => runIdentityMaintenance(path, { ...options, execute }),
+  });
+  try {
+    assert.equal(await Promise.race([maintenance.stopped, unavailable]), 'maintenance_release_mismatch');
+  } finally {
+    await maintenance.stop();
+    assert.equal(execute.mock.callCount(), 0);
   }
 });
 

@@ -3,6 +3,7 @@ import { join, isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { php, root } from '../core/runtime.mjs';
 import { prepareDeployment } from './runtime-launcher.mjs';
+import { readDeploymentReleaseSha } from './deployment-descriptor.mjs';
 import { ownChild } from './lifecycle/owned-child.mjs';
 
 function unavailable(code = 'maintenance_unavailable') {
@@ -69,6 +70,7 @@ export async function runIdentityMaintenance(absoluteDescriptor, { verifiedRelea
   try {
     const cancellation = signal ? AbortSignal.any([signal, pass.signal]) : pass.signal;
     cancellation.throwIfAborted();
+    if (readDeploymentReleaseSha(absoluteDescriptor) !== verifiedReleaseSha) throw unavailable('maintenance_release_mismatch');
     const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
     if (layout.descriptor.release_sha !== verifiedReleaseSha) throw unavailable('maintenance_release_mismatch');
     const result = await runMaintenancePhp(cancellation, environment, execute);
