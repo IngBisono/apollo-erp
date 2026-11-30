@@ -115,19 +115,19 @@ jobs:
         with:
           php-version: '8.3.36'
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
-          tools: composer:2.10.3
           coverage: none
       - name: Materialize the pinned core on Windows
         if: needs.changes.outputs.owner_policy == 'true'
         shell: pwsh
         run: |
           # Invoke the PHAR through PHP, not a .bat/.cmd through Node execFile.
-          $composerCommand = Get-Command composer -ErrorAction Stop
-          $composerPhar = Join-Path (Split-Path -Parent $composerCommand.Source) 'composer.phar'
-          if (-not (Test-Path -LiteralPath $composerPhar -PathType Leaf)) {
-            throw 'Composer PHAR unavailable beside the installed command.'
+          $composerPhar = Join-Path $env:RUNNER_TEMP 'composer-2.10.3.phar'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://getcomposer.org/download/2.10.3/composer.phar' -OutFile $composerPhar
+          $composerSha256 = (Get-FileHash -LiteralPath $composerPhar -Algorithm SHA256).Hash
+          if ($composerSha256 -ne '7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6') {
+            throw 'Composer PHAR SHA-256 mismatch.'
           }
-          $env:APOLLO_COMPOSER_PHAR = (Resolve-Path -LiteralPath $composerPhar).Path
+          $env:APOLLO_COMPOSER_PHAR = $composerPhar
           node scripts/setup-core.mjs
       - name: Verify real Windows PHP owner-policy contract and host protocol
         if: needs.changes.outputs.owner_policy == 'true'
