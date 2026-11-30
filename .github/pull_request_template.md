@@ -16,7 +16,8 @@ Tarea: `APOLLO-XXX`
 ## Verificacion
 
 - [ ] El diff esta enfocado y no contiene secretos ni datos reales.
-- [ ] Se ejecutaron formato, analisis estatico, tipos, pruebas y build aplicables.
+- [ ] Pasaron los filtros rápidos antes del push y se documentó la revisión según `docs/development/local-validation.md`.
+- [ ] `ci-required` pasó en GitHub Actions para la revisión actual y se enlazó la ejecución.
 - [ ] Se revisaron permisos, aislamiento, idempotencia y auditoria cuando corresponde.
 - [ ] Se actualizaron ADR, documentacion, SBOM, avisos o procedencia cuando corresponde.
 - [ ] Se documentaron los comandos y resultados relevantes.

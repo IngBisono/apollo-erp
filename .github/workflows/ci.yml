@@ -1,0 +1,383 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run all suites for integrated acceptance
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.areas.outputs.base }}
+      frontend: ${{ steps.areas.outputs.frontend }}
+      core: ${{ steps.areas.outputs.core }}
+      legal: ${{ steps.areas.outputs.legal }}
+      windows: ${{ steps.areas.outputs.windows }}
+      owner_policy: ${{ steps.areas.outputs.owner_policy }}
+    steps:
+      - name: Checkout exact merge tree and commit history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Detect changed areas
+        id: areas
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_FULL: ${{ inputs.full }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ -z "$CI_BASE_SHA" ]]; then
+            CI_BASE_SHA="$(git rev-parse --verify "refs/remotes/origin/$DEFAULT_BRANCH^{commit}")"
+          else
+            git diff --check "$CI_BASE_SHA" HEAD
+          fi
+          export CI_BASE_SHA
+          node scripts/ci/changed-areas.mjs
+
+  baseline-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Reject whitespace errors
+        run: git show --check --oneline --no-renames HEAD
+      - name: Verify approved baseline decisions
+        run: node scripts/verify-planning-baseline.mjs
+      - name: Verify documentation coherence
+        run: node scripts/verify-documentation-coherence.mjs
+      - name: Verify dedicated deployment descriptor and filesystem boundaries
+        run: node --test tests/platform/*.test.mjs
+      - name: Test GitHub tracker verifier
+        run: node scripts/test-github-tracker-remote.mjs
+      - name: Verify published tracker entries
+        run: node scripts/verify-github-tracker.mjs --require-published
+      - name: Verify GitHub tracker mapping
+        run: node scripts/verify-github-tracker.mjs --verify-remote
+        env:
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  baseline-windows:
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.windows == 'true'
+    runs-on: windows-2025
+    # PHP and pinned Core setup need the extra time on owner-policy runs.
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Verify Windows drive paths, junctions, devices and case boundaries
+        env:
+          APOLLO_OWNER_FIXTURE_TRACE: '1'
+        run: node --test tests/platform/*.test.mjs
+      - name: Set up PHP for the real Windows policy adapter
+        if: needs.changes.outputs.owner_policy == 'true'
+        uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        with:
+          php-version: '8.3.36'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Materialize the pinned core on Windows
+        if: needs.changes.outputs.owner_policy == 'true'
+        shell: pwsh
+        run: |
+          # Invoke the PHAR through PHP, not a .bat/.cmd through Node execFile.
+          $composerCommand = Get-Command composer -ErrorAction Stop
+          $composerPhar = Join-Path (Split-Path -Parent $composerCommand.Source) 'composer.phar'
+          if (-not (Test-Path -LiteralPath $composerPhar -PathType Leaf)) {
+            throw 'Composer PHAR unavailable beside the installed command.'
+          }
+          $env:APOLLO_COMPOSER_PHAR = (Resolve-Path -LiteralPath $composerPhar).Path
+          node scripts/setup-core.mjs
+      - name: Verify real Windows PHP owner-policy contract and host protocol
+        if: needs.changes.outputs.owner_policy == 'true'
+        run: |
+          node scripts/verify-local-owner-policy.mjs unit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-local-owner-policy.mjs host
+
+  frontend:
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/backoffice
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/backoffice/package-lock.json
+            tools/api-contracts/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Install isolated contract generator
+        run: npm ci --ignore-scripts
+        working-directory: tools/api-contracts
+      - name: Check generated API types and negative controls
+        run: npm run check && npm test && npm audit
+        working-directory: tools/api-contracts
+      - name: Compare API contract with the exact protected base
+        run: npm run compatible
+        working-directory: tools/api-contracts
+        env:
+          APOLLO_CONTRACT_BASE: ${{ needs.changes.outputs.base }}
+      - run: npm run verify
+      - run: npm test
+      - run: npm audit
+      - run: node ../../scripts/frontend-sbom.mjs --check
+      - name: Bound runner APT acquisition before browser provisioning
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v node)" ../../scripts/ci/configure-apt.mjs
+          apt-config dump Acquire::Retries Acquire::http::Timeout Acquire::https::Timeout
+      - name: Cache locked Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/backoffice/package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  core:
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    # Includes three local release builds and a real migration/rollback drill.
+    timeout-minutes: 40
+    env:
+      COMPOSER_CACHE_DIR: /home/runner/.cache/composer
+    steps:
+      - name: Checkout Apollo
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/backoffice/package-lock.json
+            tools/api-contracts/package-lock.json
+      - name: Set up PHP
+        uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        with:
+          php-version: '8.3.35'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Prepare the approved lock for the Composer cache
+        run: node scripts/ci/prepare-core-cache.mjs
+      - name: Cache Composer distribution archives
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/core/composer.lock', 'patches/aureuserp/*.patch') }}
+      - name: Materialize pinned core
+        run: node scripts/setup-core.mjs
+      - name: Check upstream integrity
+        run: node scripts/verify-core.mjs integrity
+      - name: Test checkout safety and PostgreSQL readiness
+        run: node --test tests/core/*.test.mjs
+      - name: PHP syntax, format, static analysis and Apollo bootstrap
+        run: node scripts/verify-core.mjs quality
+      - name: Acquire PostgreSQL image with bounded transient retries
+        run: node scripts/ci/acquire-postgres.mjs
+      - name: Audit locked dependencies
+        run: node scripts/verify-core.mjs audit
+      - name: Verify bounded Symfony security regression controls
+        run: node scripts/verify-symfony-security.mjs
+      - name: Verify dedicated runtime environments and real Laravel configuration caches
+        run: |
+          node scripts/verify-runtime-bootstrap.mjs
+          node scripts/verify-database-binding.mjs
+          node scripts/verify-owner-policy-registry.mjs
+      - name: Verify local owner policy contract and actual Linux principal and permissions
+        run: |
+          node scripts/verify-local-owner-policy.mjs unit
+          node scripts/verify-local-owner-policy.mjs host
+      - name: Test isolated PostgreSQL integration
+        run: node scripts/verify-core.mjs integration
+      - name: Recheck upstream integrity after tests
+        run: node scripts/verify-core.mjs integrity
+      - name: Verify Apollo identity matrix, quality and PostgreSQL authorization
+        run: |
+          node scripts/verify-identity.mjs unit
+          node scripts/verify-identity.mjs quality
+          node scripts/verify-identity.mjs integration
+          node tests/identity/mfa-recovery-challenge-runtime.mjs
+      - name: Verify bounded MFA challenge maintenance
+        run: |
+          node scripts/verify-identity-maintenance.mjs unit
+          node scripts/verify-identity-maintenance.mjs quality
+          node scripts/verify-identity-maintenance.mjs integration
+          node scripts/verify-identity-maintenance.mjs runtime
+      - name: Verify safe framework, queue and failed-job diagnostics
+        run: |
+          node --test tests/observability/*.test.mjs
+          php tests/observability/diagnostics.php
+          php tests/observability/empty-red.php
+          php tests/observability/retention-write-failure.php
+          node scripts/verify-observability.mjs unit
+          node scripts/verify-observability.mjs quality
+          node scripts/verify-observability.mjs timeouts
+          node scripts/verify-observability.mjs integration
+          node scripts/verify-observability.mjs timeout-worker
+      - name: Verify real HTTP session login, CSRF, MFA and revocation
+        run: |
+          node --test tests/identity/diagnostic-record.test.mjs
+          npm --prefix tools/api-contracts ci --ignore-scripts
+          npm --prefix tools/api-contracts test
+          node scripts/verify-session-auth.mjs integration contracts
+      - name: Match platform contract to actual Laravel routes
+        run: node --test tests/contracts/platform-inventory.test.mjs
+      - name: Verify laboratory architecture and PHP quality
+        run: |
+          node scripts/verify-lab.mjs unit
+          node scripts/verify-lab.mjs quality
+      - name: Bound runner APT acquisition before browser provisioning
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_OS "$(command -v node)" scripts/ci/configure-apt.mjs
+          apt-config dump Acquire::Retries Acquire::http::Timeout Acquire::https::Timeout
+      - name: Cache locked Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/backoffice/package-lock.json') }}
+      - name: Build laboratory frontend
+        working-directory: apps/backoffice
+        run: |
+          npm ci --ignore-scripts
+          npm run verify
+          npx playwright install --with-deps chromium
+      - name: Verify real PostgreSQL, HTTP contract and browser flow
+        run: node scripts/verify-lab.mjs integration
+      - name: Verify built session access screen with real PHP, MFA and PostgreSQL
+        run: node scripts/verify-session-auth.mjs integration ui
+      - name: Verify committed local release, migrations, dedicated HTTP and controlled rollback
+        run: |
+          node --test tests/platform/lifecycle/*.test.mjs
+          node scripts/verify-deployment-lifecycle.mjs
+      - name: Verify dedicated API and queue traces with supervised incident recovery
+        run: node scripts/verify-observability.mjs dedicated
+
+  legal:
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.legal == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      COMPOSER_CACHE_DIR: /home/runner/.cache/composer
+    steps:
+      - name: Checkout Apollo
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/backoffice/package-lock.json
+            tools/api-contracts/package-lock.json
+      - name: Test policy with positive and negative controls
+        run: node --test tests/legal/*.test.mjs
+      - name: Set up PHP
+        uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        with:
+          php-version: '8.3.35'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Prepare the approved lock for the Composer cache
+        run: node scripts/ci/prepare-core-cache.mjs
+      - name: Cache Composer distribution archives
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/core/composer.lock', 'patches/aureuserp/*.patch') }}
+      - name: Materialize pinned core without lifecycle scripts
+        run: node scripts/setup-core.mjs
+        env:
+          COMPOSER_NO_INTERACTION: 1
+          COMPOSER_NO_AUDIT: 1
+      - name: Install locked frontend tools without lifecycle scripts
+        run: npm ci --ignore-scripts
+        working-directory: apps/backoffice
+      - name: Install isolated locked contract generator without lifecycle scripts
+        run: npm ci --ignore-scripts
+        working-directory: tools/api-contracts
+      - name: Check upstream integrity
+        run: node scripts/verify-core.mjs integrity
+      - name: Verify deterministic inventory, notices and corresponding source archives
+        run: node scripts/legal-inventory.mjs --verify-sources
+
+  ci-required:
+    needs: [changes, baseline-linux, baseline-windows, frontend, core, legal]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful CI
+        env:
+          CI_DRAFT: ${{ github.event.pull_request.draft }}
+          CI_RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          if [[ "$CI_DRAFT" == true ]]; then
+            echo "draft: CI no ejecutado"
+            exit 1
+          fi
+          for result in $CI_RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "CI job result: $result"; exit 1 ;;
+            esac
+          done

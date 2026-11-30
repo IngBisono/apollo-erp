@@ -17,7 +17,7 @@ Una tarea aparece exactamente una vez en GitHub. No se crean issues paralelos pa
 | Clave | Milestone | Resultado agrupado |
 | --- | --- | --- |
 | M0 | Preconstrucción y arquitectura | Decisiones, gobernanza, spikes y límites técnicos |
-| M1 | Plataforma segura | Identidad, aislamiento, API, diseño, CI y observabilidad |
+| M1 | Plataforma segura | Identidad, aislamiento, API, diseño, validación local y observabilidad |
 | M2 | Corte vertical de llegada | Primera llegada verificable de extremo a extremo |
 | M3 | Reservaciones y catálogo | Catálogo turístico, tarifas, reservas y voucher |
 | M4 | Operaciones internas | Coordinación, asignación, costos, incidencias y control |
@@ -76,13 +76,13 @@ El cierre de un issue funcional exige las verificaciones proporcionales al riesg
 
 ## Reconciliación
 
-La CI realiza dos comprobaciones distintas:
+La validación local previa al push realiza dos comprobaciones distintas:
 
 1. valida localmente que todos los IDs de `tasks/todo.md` estén mapeados una sola vez, que los milestones del manifiesto sean válidos y que los enlaces pertenezcan a `IngBisono/apollo-erp`;
-2. consulta la API de GitHub con el `GITHUB_TOKEN` efímero del workflow y confirma título, estado y milestone reales de cada issue, además del título de cada milestone publicado.
+2. consulta la API de GitHub con autenticación local de lectura (`GITHUB_TOKEN` solo en el entorno del proceso) y confirma título, estado y milestone reales de cada issue, además del título de cada milestone publicado.
 
-El token solo recibe lectura de contenido e issues. Una divergencia remota falla el workflow y debe reconciliarse mediante un pull request o una corrección explícita del tracker antes de continuar.
+Usar el mínimo acceso de lectura necesario y no incluir el token en comandos publicados ni evidencias. Una divergencia remota falla la validación y debe reconciliarse mediante un pull request o una corrección explícita del tracker antes de continuar. Véase [validación local](../development/local-validation.md).
 
-Desde el 2026-10-06, `main` tiene el ruleset activo [Apollo main protection](https://github.com/IngBisono/apollo-erp/rules/24605906), limitado a `refs/heads/main` y sin actores con bypass. Exige PR, conversaciones resueltas y actualización estricta con los checks `planning-baseline`, `legal-inventory`, `frontend-lab` y `core-foundation` de GitHub Actions. Bloquea borrado y force-push.
+`main` conserva el ruleset activo [Apollo main protection](https://github.com/IngBisono/apollo-erp/rules/24605906), limitado a `refs/heads/main` y sin actores con bypass. Exige PR y conversaciones resueltas; bloquea borrado y force-push. Desde ADR-0023 (2026-10-29), Actions está desactivado y se retiran únicamente sus cuatro checks obligatorios. La revisión contrasta la evidencia local del commit final antes de integrar. Los informes de 2026-10-06 conservan la configuración histórica de M0.
 
 Con una sola cuenta se requieren cero aprobaciones formales: el propietario no puede aprobar su propio PR. Esto no elimina la revisión del diff y los resultados antes de fusionar. No se agregaron usuarios ni permisos para resolver esta limitación. Véase [evidencia de cierre de M0](m0-verification-2026-10-06.md); cambiar este control requiere autorización explícita.
