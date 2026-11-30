@@ -162,6 +162,60 @@
   ],
   "exceptions": [
     {
+      "id": "npm:caniuse-lite@1.0.30001819",
+      "scope": "tooling",
+      "license": "CC-BY-4.0",
+      "reason": "Unmodified browser compatibility data used by Storybook build tooling. Exact artifact/notice retained; preserve author attribution and license link. No runtime use or general version approval."
+    },
+    {
+      "id": "npm:glob@13.0.6",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified Storybook build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
+      "id": "npm:glob@14.0.2",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified Storybook docgen build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
+      "id": "npm:minimatch@10.2.6",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified Storybook build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
+      "id": "npm:minimatch@11.0.9",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified Storybook docgen build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
+      "id": "npm:minipass@7.1.3",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified Storybook build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
+      "id": "npm:path-scurry@2.0.2",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified Storybook build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
+      "id": "npm:path-scurry@3.0.3",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified Storybook docgen build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
+      "id": "npm:@isaacs/nonrecursive-glob-match@1.1.0",
+      "scope": "tooling",
+      "license": "BlueOak-1.0.0",
+      "reason": "Unmodified helper required by the Storybook docgen glob override. Exact artifact/notice retained; no runtime or general version approval."
+    },
+    {
       "id": "npm:argparse@2.0.1",
       "scope": "tooling",
       "license": "Python-2.0",
