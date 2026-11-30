@@ -139,8 +139,8 @@ async function verifyMaintenance() {
     assert.equal(await blocker, 1, 'Owned lock connection must retire');
   }
   const directCycle = async (descriptor, { signal } = {}) => {
-    // Pre-commit probe of the real fixed PHP CLI. Runtime mode below uses the
-    // production launcher, including its committed-release check, unchanged.
+    // Pre-commit probe of the fixed PHP CLI. Runtime mode exercises the production
+    // pass launcher after verifying the committed release at fixture startup.
     const { environment: fresh } = prepareDeployment(descriptor);
     const result = await execute(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
       join(root, 'apps/apollo/identity-maintenance.php')], {

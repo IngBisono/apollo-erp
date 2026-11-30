@@ -7,13 +7,17 @@ proceso periódico. Un fallo de pasada se comunica con metadata fija y se vuelve
 a intentar después del intervalo normal. No hay reintentos inmediatos ni se
 desactiva el mantenimiento silenciosamente. Una retirada de proceso no verificada
 sí es terminal: el supervisor retira el resto del entorno y devuelve un error.
+Si falla la verificación inicial, el supervisor retira el entorno antes de
+ejecutar la primera pasada.
 
 Cada pasada abre un proceso PHP nuevo con `identity-maintenance.php`, sin aceptar
 argumentos ni operador proporcionado por el usuario. El bootstrap dedicado valida
 la configuración privada, el rol de base de datos y la vinculación de instalación
-antes de resolver el servicio de Identity. El lanzador verifica además la versión
-Git comprometida y la composición autorizada de AureusERP. Las opciones de prueba
-son dependencias internas, no campos configurables del descriptor.
+antes de resolver el servicio de Identity. Al iniciar el mantenimiento, el
+supervisor verifica una sola vez la versión Git comprometida y la composición
+autorizada de AureusERP, igual que los lanzadores HTTP y worker. Cada pasada
+ejecuta únicamente el PHP fijo. Las opciones de prueba son dependencias
+internas, no campos configurables del descriptor.
 
 La operación reutiliza `MfaRecoveryStore.pruneChallenges`: únicamente pone en
 `null` el secreto cifrado de desafíos vencidos o completados del operador actual.

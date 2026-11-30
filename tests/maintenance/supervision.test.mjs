@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
-import { pin } from '../../scripts/core/runtime.mjs';
+import { php, pin, root } from '../../scripts/core/runtime.mjs';
 import { startIdentityMaintenance, runIdentityMaintenance } from '../../scripts/platform/identity-maintenance.mjs';
 import { superviseDeployment } from '../../scripts/platform/lifecycle/supervision.mjs';
 import { awaitMaintenanceCycles } from './await-cycles.mjs';
@@ -78,23 +79,25 @@ for (const intervalMs of [0, -1, NaN, 600001, 0.5]) test(`invalid interval ${int
   assert.throws(() => startIdentityMaintenance(descriptor, { intervalMs }), { code: 'maintenance_invalid' });
 });
 
-function fixture(failure, descriptorFile = descriptor, start) {
+const releaseSha = 'a'.repeat(40);
+
+function fixture(failure, descriptorFile = descriptor, start, verification = {}) {
   const events = []; const signals = new EventEmitter(); let finish; let reject;
   const maintenance = { stopped: new Promise((resolve, deny) => { finish = resolve; reject = deny; }),
     stop: async () => { events.push('maintenance-stop'); finish(); if (failure === 'stop') throw new Error('PRIVATE'); } };
-  const options = { startObserver: () => ({ stopped: new Promise(() => {}), stop: async () => events.push('observer-stop') }),
+  const options = { verifyMaintenanceRelease: () => {}, verifyMaintenanceComposition: () => {}, ...verification,
+    startObserver: () => ({ stopped: new Promise(() => {}), stop: async () => events.push('observer-stop') }),
     startMaintenance: path => { assert.equal(path, descriptorFile); events.push('maintenance-start');
       if (failure === 'start') throw new Error('PRIVATE'); return start ? start(path) : maintenance; } };
-  const deployment = { server: { descriptor: { runtime_root: dirname(descriptorFile) }, exited: new Promise(() => {}) },
+  const deployment = { server: { descriptor: { runtime_root: dirname(descriptorFile), release_sha: releaseSha },
+    exited: new Promise(() => {}) },
     worker: { exited: new Promise(() => {}) }, stop: async () => { events.push('deployment-stop'); } };
   return { events, signals, finish, reject, waiting: superviseDeployment(deployment, signals, options) };
 }
-test('the supervisor retires a blocked release verifier tree on SIGTERM', { timeout: 10000 }, async t => {
+function maintenanceDescriptor(t) {
   const parent = realpathSync(tmpdir());
   const runtime = mkdtempSync(join(parent, 'apollo-maintenance-unit-'));
   const file = join(runtime, 'deployment.json');
-  const ready = join(runtime, 'verifier.pid');
-  const descendantReady = join(runtime, 'descendant.pid');
   t.after(() => {
     const resolved = realpathSync(runtime);
     assert.equal(dirname(resolved), parent); assert.equal(resolved, runtime);
@@ -104,47 +107,100 @@ test('the supervisor retires a blocked release verifier tree on SIGTERM', { time
   writeFileSync(join(runtime, 'environment', '.env.apollo'), 'SYNTHETIC');
   writeFileSync(file, JSON.stringify({
     schema_version: 1, operator_id: 'operator-a', installation_id: 'f765b0ed-95fb-4f50-a76a-431bd5a4a12e',
-    environment: 'local', release_sha: 'a'.repeat(40), core_revision: pin, runtime_root: runtime,
+    environment: 'local', release_sha: releaseSha, core_revision: pin, runtime_root: runtime,
     database_name: 'apollo_a', trusted_origin: 'http://127.0.0.1:8080', cookie_name: 'apollo_a',
     key_reference: 'keyref:operator-a/app-v1',
   }));
-  const writePid = "const fs = require('node:fs'); const ready = process.argv[1]; " +
-    "fs.writeFileSync(ready + '.tmp', String(process.pid)); fs.renameSync(ready + '.tmp', ready); ";
-  const descendant = writePid + 'setTimeout(() => {}, 12000)';
-  const blocked = writePid + "require('node:child_process').spawn(process.execPath, " +
-    "['-e', process.argv[2], process.argv[3]], { stdio: 'ignore', detached: process.platform === 'win32', windowsHide: true }); " +
-    'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 13000);';
-  const f = fixture(undefined, file, path => startIdentityMaintenance(path, {
-    runCycle: (descriptorPath, options) => runIdentityMaintenance(descriptorPath, {
-      ...options, verificationArgs: () => ['-e', blocked, ready, descendant, descendantReady],
-    }),
-  }));
-  let descendantPid;
+  return file;
+}
+
+function executeSyntheticPhp(code, onChild = () => {}) {
+  return (command, args, options, callback) => {
+    assert.equal(command, php);
+    assert.deepEqual(args, ['-d', 'display_errors=0', '-d', 'log_errors=0',
+      join(root, 'apps/apollo/identity-maintenance.php')]);
+    assert.equal(options.maxBuffer, 1024);
+    const child = execFile(command, [...args.slice(0, -1), '-r', code], options, callback);
+    onChild(child);
+    return child;
+  };
+}
+
+test('the supervisor verifies Git and composition once before two PHP passes', { timeout: 10000 }, async t => {
+  const calls = [];
+  let resolveTwo;
+  const ready = new Promise(resolve => { resolveTwo = resolve; });
+  let passes = 0;
+  const execute = executeSyntheticPhp('echo "Apollo identity maintenance completed.\\n";', () => calls.push('php'));
+  const f = fixture(undefined, maintenanceDescriptor(t), path => startIdentityMaintenance(path, {
+    intervalMs: 20, onReport: () => {},
+    runCycle: async (descriptorPath, options) => {
+      await runIdentityMaintenance(descriptorPath, { ...options, execute });
+      if (++passes === 2) resolveTwo();
+    },
+  }), {
+    verifyMaintenanceRelease: sha => { assert.equal(sha, releaseSha); calls.push('git'); },
+    verifyMaintenanceComposition: () => calls.push('composition'),
+  });
   try {
-    const until = performance.now() + 4000;
-    while (!existsSync(descendantReady) && performance.now() < until) await delay(20);
-    const pid = Number(readFileSync(ready, 'utf8'));
-    descendantPid = Number(readFileSync(descendantReady, 'utf8'));
-    assert.ok(Number.isSafeInteger(pid) && pid > 0);
-    assert.ok(Number.isSafeInteger(descendantPid) && descendantPid > 0 && descendantPid !== pid);
-    process.kill(pid, 0);
-    process.kill(descendantPid, 0);
+    await Promise.race([ready, f.waiting, delay(5000, undefined, { ref: false }).then(() => {
+      throw new Error('PHP passes did not complete within the test deadline');
+    })]);
+    assert.deepEqual(calls, ['git', 'composition', 'php', 'php']);
+  } finally {
+    f.signals.emit('SIGTERM');
+    await f.waiting;
+  }
+});
+
+for (const failure of ['release', 'composition']) {
+  test(`initial ${failure} verification failure prevents all passes and retires the deployment`, async () => {
+    const checks = [];
+    const f = fixture(undefined, descriptor, undefined, {
+      verifyMaintenanceRelease: sha => {
+        assert.equal(sha, releaseSha);
+        checks.push('release');
+        if (failure === 'release') throw new Error('SYNTHETIC-PRIVATE');
+      },
+      verifyMaintenanceComposition: () => {
+        checks.push('composition');
+        throw new Error('SYNTHETIC-PRIVATE');
+      },
+    });
+    await assert.rejects(f.waiting, { code: 'maintenance_start_failed' });
+    assert.deepEqual(checks, failure === 'release' ? ['release'] : ['release', 'composition']);
+    assert.deepEqual(f.events, ['observer-stop', 'deployment-stop']);
+  });
+}
+
+test('the supervisor retires a running PHP pass on SIGTERM', { timeout: 12000 }, async t => {
+  let child;
+  let phpReady;
+  const ready = new Promise(resolve => { phpReady = resolve; });
+  const execute = executeSyntheticPhp('echo "ready"; sleep(15);', launched => {
+    child = launched;
+    child.stdout.once('data', phpReady);
+  });
+  const f = fixture(undefined, maintenanceDescriptor(t), path => startIdentityMaintenance(path, {
+    onReport: () => {},
+    runCycle: (descriptorPath, options) => runIdentityMaintenance(descriptorPath, { ...options, execute }),
+  }));
+  let readyTimer;
+  try {
+    await Promise.race([ready, new Promise((_, reject) => {
+      readyTimer = setTimeout(() => reject(new Error('PHP did not start within the test deadline')), 4000);
+    })]);
+    process.kill(child.pid, 0);
     const started = performance.now();
     f.signals.emit('SIGTERM');
     await f.waiting;
-    assert.ok(performance.now() - started < 4000);
-    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
-    assert.throws(() => process.kill(descendantPid, 0), { code: 'ESRCH' });
-    descendantPid = undefined;
+    assert.ok(performance.now() - started < 7500);
+    assert.throws(() => process.kill(child.pid, 0), { code: 'ESRCH' });
     assert.deepEqual(f.events, ['maintenance-start', 'observer-stop', 'deployment-stop']);
   } finally {
+    clearTimeout(readyTimer);
     f.signals.emit('SIGTERM');
-    try { await f.waiting; } finally {
-      if (Number.isSafeInteger(descendantPid) && descendantPid > 0) {
-        try { process.kill(descendantPid, 'SIGKILL'); }
-        catch (error) { if (error.code !== 'ESRCH') throw error; }
-      }
-    }
+    await f.waiting;
   }
 });
 test('supervisor owns maintenance and stops it before retiring the runtime', async () => {

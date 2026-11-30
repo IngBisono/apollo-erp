@@ -1,5 +1,6 @@
-import { lifecycleFailure } from './release.mjs';
+import { lifecycleFailure, verifyRelease } from './release.mjs';
 import { join } from 'node:path';
+import { assertCoreComposition } from '../../core/runtime.mjs';
 import { startDeploymentObserver } from '../../observability/deployment-observer.mjs';
 import { startIdentityMaintenance } from '../identity-maintenance.mjs';
 
@@ -28,6 +29,7 @@ export async function runSupervisedDeployment(start, signals = process, options 
 
 export async function superviseDeployment(deployment, signals = process, {
   startObserver = startDeploymentObserver, startMaintenance = startIdentityMaintenance,
+  verifyMaintenanceRelease = verifyRelease, verifyMaintenanceComposition = assertCoreComposition,
 } = {}) {
   let observer;
   let maintenance;
@@ -57,7 +59,10 @@ export async function superviseDeployment(deployment, signals = process, {
       lifecycleFailure('observation_start_failed');
     }
     try {
-      maintenance = startMaintenance(join(deployment.server.descriptor.runtime_root, 'deployment.json'));
+      const { descriptor } = deployment.server;
+      verifyMaintenanceRelease(descriptor.release_sha);
+      verifyMaintenanceComposition();
+      maintenance = startMaintenance(join(descriptor.runtime_root, 'deployment.json'));
     } catch {
       if (!await retire()) lifecycleFailure('deployment_stop_failed');
       lifecycleFailure('maintenance_start_failed');
