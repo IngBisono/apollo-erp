@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/zones-client";
 import type { Zone, ZoneInput, ZonesApi } from "../../api/zones-v1";
-import { Input } from "../../components/Input";
+import { Button } from "../../components/Button";
+import { FormField } from "../../components/FormField";
 
 interface Props {
   zone: Zone | null;
@@ -49,28 +50,21 @@ export function ZoneEditor({ zone, api, onSaved, onCancel }: Props) {
       <form onSubmit={save}>
         <fieldset disabled={saving}>
           <legend className="sr-only">Datos de la zona de prueba</legend>
-          <label htmlFor="zone-code">
-            Código <span className="muted">(obligatorio)</span>
-          </label>
-          <Input
+          <FormField
             id="zone-code"
+            label="Código (obligatorio)"
+            hint="De 2 a 12 letras A–Z, números o guiones."
             required
             minLength={2}
             maxLength={12}
             pattern="[A-Z0-9\-]{2,12}"
             value={input.code}
-            aria-describedby="code-help"
             autoComplete="off"
             onChange={(event) => setInput({ ...input, code: event.target.value.toUpperCase() })}
           />
-          <p id="code-help" className="help">
-            De 2 a 12 letras A–Z, números o guiones.
-          </p>
-          <label htmlFor="zone-name">
-            Nombre <span className="muted">(obligatorio)</span>
-          </label>
-          <Input
+          <FormField
             id="zone-name"
+            label="Nombre (obligatorio)"
             required
             minLength={2}
             maxLength={80}
@@ -84,12 +78,10 @@ export function ZoneEditor({ zone, api, onSaved, onCancel }: Props) {
             </p>
           )}
           <div className="actions">
-            <button type="submit" className="primary">
-              {saving ? "Guardando…" : "Guardar zona"}
-            </button>
-            <button type="button" onClick={onCancel}>
-              Cancelar
-            </button>
+            <Button type="submit" variant="primary" pending={saving} pendingLabel="Guardando…">
+              Guardar zona
+            </Button>
+            <Button onClick={onCancel}>Cancelar</Button>
           </div>
         </fieldset>
       </form>

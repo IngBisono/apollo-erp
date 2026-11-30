@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "noticeSources": {
+    "npm:storybook@10.6.3": { "repository": "storybookjs/storybook", "commit": "9b4e295a7f994b6496cb1fdd50b436dd64925cca" },
+    "npm:oxc-resolver@11.21.2": { "repository": "oxc-project/oxc-resolver", "commit": "f4bd0eeaa6045b42f2ac6de3bd9a4102514082a4" },
+    "npm:@napi-rs/wasm-runtime@1.2.5": { "repository": "napi-rs/napi-rs", "commit": "023a9f067af5d44c9a06c9a30b48fdd50ab18ac0" },
+    "npm:@joshwooding/vite-plugin-react-docgen-typescript@0.7.0": { "repository": "joshwooding/vite-plugin-react-docgen-typescript", "commit": "ffd553bece174c3cda7b33268648ca2ff2f6b357" },
     "npm:change-case@5.4.4": { "repository": "blakeembrey/change-case", "commit": "8aaff31471c918d3eac2b40939c601bee37375dd" },
     "npm:uri-js-replace@1.0.1": { "repository": "andreinwald/uri-js-replace", "commit": "06b35553cf4707fc87bbd9740c23c153e7086562" },
     "npm:saxes@6.0.0": { "repository": "lddubeau/saxes", "commit": "00995588adf4ac35923c92a3df791b3457f79279" }

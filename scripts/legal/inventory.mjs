@@ -23,6 +23,12 @@ export function buildInventory(items, evidence, policy, root) {
     try {
       if (!record || record.distribution !== item.distribution || record.integrity !== item.integrity ||
           record.declaredLicense !== item.declaredLicense) throw new Error('Missing/stale artifact evidence');
+      if (item.sourceFiles && JSON.stringify(record.sourceFiles) !== JSON.stringify(item.sourceFiles)) {
+        throw new Error('Missing/stale reviewed fragment source');
+      }
+      if (item.id.startsWith('fragment:') && JSON.stringify(record.modifiedFiles?.map(file => file.path)) !== JSON.stringify(item.locations)) {
+        throw new Error('Missing/stale adapted fragment locations');
+      }
       if (!item.declaredLicense && !resolutions.some(resolution => resolution.license === declaredLicense)) {
         throw new Error('License metadata absent; artifact-based resolution requires review');
       }
@@ -61,7 +67,7 @@ export function buildInventory(items, evidence, policy, root) {
       notices: record?.notices ?? [], sourceNotices: record?.sourceNotices ?? [],
       correspondingSource: record?.sourceUrl ? { url: record.sourceUrl, sha256: record.sourceSha256 } : undefined,
       modification: review?.modification ?? (item.id.startsWith('fragment:') ? 'modified' : 'unmodified'),
-      modifiedFiles: record?.modifiedFiles ?? [], obligations: obligations(selectedLicenses), errors };
+      modifiedFiles: record?.modifiedFiles ?? [], ...(record?.sourceFiles ? { sourceFiles: record.sourceFiles } : {}), obligations: obligations(selectedLicenses), errors };
   });
   return { schemaVersion: 1, scope: 'Initial locked inventory, not a commercial distribution certification', components, findings };
 }
