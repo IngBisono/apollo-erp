@@ -1,7 +1,8 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { join, isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { assertCoreComposition, php, root } from '../core/runtime.mjs';
 import { prepareDeployment } from './runtime-launcher.mjs';
 import { ownChild } from './lifecycle/owned-child.mjs';
@@ -13,34 +14,75 @@ function unavailable(code = 'maintenance_unavailable') {
   return Object.freeze(error);
 }
 
-async function runPassCommand(command, args, signal, environment) {
+const execFileAsync = promisify(execFile);
+
+function signalVerifierGroup(pid, signal) {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+async function stopVerifierTree(pid) {
+  if (!pid) return;
+  if (process.platform === 'win32') {
+    const systemRoot = process.env.SystemRoot;
+    if (!systemRoot || !isAbsolute(systemRoot)) throw unavailable('maintenance_stop_failed');
+    await execFileAsync(join(systemRoot, 'System32', 'taskkill.exe'), ['/PID', String(pid), '/T', '/F'],
+      { windowsHide: true, timeout: 5000 });
+    return;
+  }
+  for (const signal of ['SIGTERM', 'SIGKILL']) {
+    if (!signalVerifierGroup(pid, signal)) return;
+    const deadline = performance.now() + 3000;
+    while (signalVerifierGroup(pid, 0) && performance.now() < deadline) await delay(50);
+    if (!signalVerifierGroup(pid, 0)) return;
+  }
+  throw unavailable('maintenance_stop_failed');
+}
+
+async function runPassCommand(command, args, signal, { environment, verifier = false } = {}) {
   let owned;
   let cancel;
   let stopping;
   try {
     signal.throwIfAborted();
     let result;
-    const child = execFile(command, args, {
-      cwd: root, env: environment, windowsHide: true,
-      maxBuffer: 1024, encoding: 'utf8', killSignal: 'SIGKILL',
-    }, (error, stdout, stderr) => { result = { error, stdout, stderr }; });
+    let verifierOutput = false;
+    const options = { cwd: root, env: environment, windowsHide: true };
+    // execFile does not forward detached to spawn. The verifier must own its POSIX process group.
+    const child = verifier
+      ? spawn(command, args, { ...options, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] })
+      : execFile(command, args, { ...options, maxBuffer: 1024, encoding: 'utf8', killSignal: 'SIGKILL' },
+        (error, stdout, stderr) => { result = { error, stdout, stderr }; });
     owned = ownChild(child);
+    if (verifier) {
+      for (const stream of [child.stdout, child.stderr]) {
+        stream.once('data', () => { verifierOutput = true; });
+        stream.resume();
+      }
+    }
     let failedRetirement;
     const retirementFailure = new Promise(resolve => { failedRetirement = resolve; });
     cancel = () => {
       stopping ??= (async () => {
         try {
-          await owned.stop();
+          if (verifier) await stopVerifierTree(child.pid);
+          else await owned.stop();
           let timer;
           const closed = await Promise.race([owned.exited.then(() => true),
             new Promise(resolve => { timer = setTimeout(() => resolve(false), 1000); })]);
           clearTimeout(timer);
-          if (closed) return;
+          if (closed) return true;
         } catch { /* Report unverified retirement below, never as success. */ }
         for (const stream of [child.stdout, child.stderr]) {
           try { stream?.destroy(); } catch { /* Only owned capture streams. */ }
         }
         failedRetirement(null);
+        return false;
       })();
     };
     signal.addEventListener('abort', cancel, { once: true });
@@ -48,15 +90,20 @@ async function runPassCommand(command, args, signal, environment) {
     // Do not treat sending a signal or an exec callback as proof of retirement.
     const terminal = await Promise.race([owned.exited, retirementFailure]);
     if (!terminal) throw unavailable('maintenance_stop_failed');
-    if (signal.aborted || terminal.failed || terminal.code !== 0 || terminal.signal !== null ||
-      !result || result.error || result.stderr !== '') {
-      throw unavailable();
+    if (signal.aborted || terminal.failed || terminal.code !== 0 || terminal.signal !== null) throw unavailable();
+    if (verifier) {
+      if (verifierOutput) throw unavailable();
+      return '';
     }
+    if (!result || result.error || result.stderr !== '') throw unavailable();
     return result.stdout;
   } finally {
     if (cancel) signal.removeEventListener('abort', cancel);
-    await stopping;
-    try { await owned?.stop(); } catch { throw unavailable('maintenance_stop_failed'); }
+    if (stopping) {
+      if (!await stopping) throw unavailable('maintenance_stop_failed');
+    } else {
+      try { await owned?.stop(); } catch { throw unavailable('maintenance_stop_failed'); }
+    }
   }
 }
 
@@ -70,12 +117,11 @@ export async function runIdentityMaintenance(absoluteDescriptor, { signal, syste
     cancellation.throwIfAborted();
     const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
     // Release and composition checks perform synchronous Git and filesystem work.
-    const verification = await runPassCommand(process.execPath,
-      verificationArgs(layout.descriptor.release_sha), cancellation);
-    if (verification !== '') throw unavailable();
+    await runPassCommand(process.execPath,
+      verificationArgs(layout.descriptor.release_sha), cancellation, { verifier: true });
     // Fixed PHP entry point, no request-controlled commands, flags or operator.
     const result = await runPassCommand(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
-      join(root, 'apps/apollo/identity-maintenance.php')], cancellation, environment);
+      join(root, 'apps/apollo/identity-maintenance.php')], cancellation, { environment });
     if (result !== 'Apollo identity maintenance completed.\n') throw unavailable();
   } catch (error) {
     throw unavailable(error?.code === 'maintenance_stop_failed' ? 'maintenance_stop_failed' : 'maintenance_unavailable');

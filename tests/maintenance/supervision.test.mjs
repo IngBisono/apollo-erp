@@ -89,11 +89,12 @@ function fixture(failure, descriptorFile = descriptor, start) {
     worker: { exited: new Promise(() => {}) }, stop: async () => { events.push('deployment-stop'); } };
   return { events, signals, finish, reject, waiting: superviseDeployment(deployment, signals, options) };
 }
-test('the supervisor retires a blocked release verifier on SIGTERM', { timeout: 10000 }, async t => {
+test('the supervisor retires a blocked release verifier tree on SIGTERM', { timeout: 10000 }, async t => {
   const parent = realpathSync(tmpdir());
   const runtime = mkdtempSync(join(parent, 'apollo-maintenance-unit-'));
   const file = join(runtime, 'deployment.json');
   const ready = join(runtime, 'verifier.pid');
+  const descendantReady = join(runtime, 'descendant.pid');
   t.after(() => {
     const resolved = realpathSync(runtime);
     assert.equal(dirname(resolved), parent); assert.equal(resolved, runtime);
@@ -107,28 +108,43 @@ test('the supervisor retires a blocked release verifier on SIGTERM', { timeout: 
     database_name: 'apollo_a', trusted_origin: 'http://127.0.0.1:8080', cookie_name: 'apollo_a',
     key_reference: 'keyref:operator-a/app-v1',
   }));
-  const blocked = "const fs = require('node:fs'); const ready = process.argv[1]; " +
-    "fs.writeFileSync(ready + '.tmp', String(process.pid)); fs.renameSync(ready + '.tmp', ready); " +
-    'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 12000)';
+  const writePid = "const fs = require('node:fs'); const ready = process.argv[1]; " +
+    "fs.writeFileSync(ready + '.tmp', String(process.pid)); fs.renameSync(ready + '.tmp', ready); ";
+  const descendant = writePid + 'setTimeout(() => {}, 12000)';
+  const blocked = writePid + "require('node:child_process').spawn(process.execPath, " +
+    "['-e', process.argv[2], process.argv[3]], { stdio: 'ignore', detached: process.platform === 'win32', windowsHide: true }); " +
+    'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 13000);';
   const f = fixture(undefined, file, path => startIdentityMaintenance(path, {
     runCycle: (descriptorPath, options) => runIdentityMaintenance(descriptorPath, {
-      ...options, verificationArgs: () => ['-e', blocked, ready],
+      ...options, verificationArgs: () => ['-e', blocked, ready, descendant, descendantReady],
     }),
   }));
+  let descendantPid;
   try {
     const until = performance.now() + 4000;
-    while (!existsSync(ready) && performance.now() < until) await delay(20);
+    while (!existsSync(descendantReady) && performance.now() < until) await delay(20);
     const pid = Number(readFileSync(ready, 'utf8'));
+    descendantPid = Number(readFileSync(descendantReady, 'utf8'));
     assert.ok(Number.isSafeInteger(pid) && pid > 0);
+    assert.ok(Number.isSafeInteger(descendantPid) && descendantPid > 0 && descendantPid !== pid);
+    process.kill(pid, 0);
+    process.kill(descendantPid, 0);
     const started = performance.now();
     f.signals.emit('SIGTERM');
     await f.waiting;
     assert.ok(performance.now() - started < 4000);
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    assert.throws(() => process.kill(descendantPid, 0), { code: 'ESRCH' });
+    descendantPid = undefined;
     assert.deepEqual(f.events, ['maintenance-start', 'observer-stop', 'deployment-stop']);
   } finally {
     f.signals.emit('SIGTERM');
-    await f.waiting;
+    try { await f.waiting; } finally {
+      if (Number.isSafeInteger(descendantPid) && descendantPid > 0) {
+        try { process.kill(descendantPid, 'SIGKILL'); }
+        catch (error) { if (error.code !== 'ESRCH') throw error; }
+      }
+    }
   }
 });
 test('supervisor owns maintenance and stops it before retiring the runtime', async () => {

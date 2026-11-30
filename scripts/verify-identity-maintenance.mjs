@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { assertCoreComposition, php, root, run } from './core/runtime.mjs';
 import { lifecycleFixture } from '../tests/platform/lifecycle/fixture.mjs';
 
@@ -25,8 +26,8 @@ async function runWithIntegrationFixture(commandArgs, timeout = 240000) {
 async function verifyTimeoutCleanup() {
   let owned;
   let containerId;
-  const findContainer = () => run('docker', ['ps', '--all', '--no-trunc',
-    '--filter', `id=${containerId}`, '--format={{.ID}}']);
+  const findContainer = (timeout = 30000) => run('docker', ['ps', '--all', '--no-trunc',
+    '--filter', `id=${containerId}`, '--format={{.ID}}'], { timeout });
   await assert.rejects(runWithIntegrationFixture((directory, name) => {
     owned = directory;
     containerId = run('docker', ['inspect', '--format={{.Id}}', name]);
@@ -36,8 +37,21 @@ async function verifyTimeoutCleanup() {
     return ['-e', 'setInterval(() => {}, 1000)'];
   }, 1000), { code: 'ETIMEDOUT' });
   assert.equal(existsSync(owned), false);
-  assert.equal(findContainer(), '');
-  console.log('Apollo identity maintenance timeout cleanup verified');
+  const deadline = performance.now() + 30000;
+  while (performance.now() < deadline) {
+    const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+    try {
+      if (findContainer(remaining) === '') {
+        console.log('Apollo identity maintenance timeout cleanup verified');
+        return;
+      }
+    } catch (error) {
+      if (error.code !== 'ETIMEDOUT') throw error;
+      break;
+    }
+    await delay(Math.min(500, Math.max(0, deadline - performance.now())));
+  }
+  throw new Error(`Docker did not confirm removal of timeout fixture container ${containerId} within 30 seconds.`);
 }
 
 const mode = process.argv[2];
