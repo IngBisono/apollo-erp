@@ -55,6 +55,12 @@ rechaza una lectura porque un hermano ajeno cambie tamaño, fechas o número de
 enlaces del ancestro compartido. La policy conserva además todas las comprobaciones
 de tamaño, fechas y enlace único. El cambio no permite sustituir rutas ni abrir permisos.
 
+Cada ancestro de la ruta de la policy debe ser legible por el propietario además de
+recorrible: la verificación abre cada directorio para conservar su descriptor. Un
+ancestro solo de búsqueda (por ejemplo `0711` de root) se rechaza aunque permita
+llegar a la policy. Al aprovisionar, usar ancestros con lectura para el propietario
+(por ejemplo `0755` de root o directorios propios `0700`).
+
 PHP no ofrece aquí `openat`/`O_NOFOLLOW`: la verificación por descriptor y jerarquía
 protegida no promete resistir a root ni a procesos del mismo UID. Un filesystem
 sin estas garantías no está admitido.

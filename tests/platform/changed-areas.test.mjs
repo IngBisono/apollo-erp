@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { changedPaths, classifyPaths } from '../../scripts/ci/changed-areas.mjs';
+
+const none = { frontend: false, core: false, legal: false, windows: false, owner_policy: false };
+const all = { frontend: true, core: true, legal: true, windows: true, owner_policy: true };
+
+test('prose changes use only the Linux baseline', () => {
+  assert.deepEqual(classifyPaths(['docs/development/core-foundation.md', 'AGENTS.md', 'modules/Apollo/README.md']), none);
+});
+
+test('frontend runtime and contract inputs also select their Core consumers', () => {
+  assert.deepEqual(classifyPaths(['apps/backoffice/src/App.tsx']), { ...none, frontend: true, core: true });
+  assert.deepEqual(classifyPaths(['docs/contracts/platform-v1.openapi.json']), { ...none, frontend: true, core: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts']), { ...none, frontend: true, core: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/playwright.config.ts']), { ...none, frontend: true, core: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/tests/App.test.tsx']), { ...none, frontend: true });
+});
+
+test('PHP, legal data and Windows-specific paths select the affected suites', () => {
+  assert.deepEqual(classifyPaths(['modules/Apollo/Identity/src/Provider.php']), { ...none, core: true });
+  assert.deepEqual(classifyPaths(['tests/platform/deployment-descriptor.test.mjs']), { ...none, windows: true });
+  assert.deepEqual(classifyPaths(['scripts/platform/runtime-launcher.mjs']), { ...none, windows: true, core: true });
+  assert.deepEqual(classifyPaths(['docs/licensing/inventory.json']), { ...none, legal: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts', 'config/licensing-policy.json']), { ...none, frontend: true, core: true, legal: true });
+});
+
+test('owner-policy inputs select the full Windows policy checks and Core', () => {
+  for (const path of ['modules/Apollo/Platform/src/Owner/WindowsOwnerPolicyReader.php',
+    'modules/Apollo/Platform/src/Contracts/LocalOwnerPolicyAuthority.php',
+    'modules/Apollo/Platform/src/Contracts/VerifiedLocalOwnerPolicy.php',
+    'modules/Apollo/Platform/native/owner-policy-windows.ps1',
+    'modules/Apollo/Platform/native/owner-policy-windows.cs', 'scripts/verify-local-owner-policy.mjs',
+    'tests/core/local-owner-policy-unit.php', 'tests/core/local-owner-policy-host.php',
+    'tests/core/local-owner-policy-unix-race.php', 'tests/platform/owner-policy-windows-fixture.mjs', 'tests/platform/owner-policy-windows-fixture.ps1']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, windows: true, core: true, owner_policy: true }, path);
+  }
+  assert.deepEqual(classifyPaths(['modules/Apollo/Platform/src/Contracts/VerifiedInstallation.php']), { ...none, core: true });
+});
+
+test('workflows, setup, composition and locks select every suite, as does full dispatch', () => {
+  for (const path of ['.github/workflows/ci.yml', 'scripts/ci/acquire-postgres.mjs', 'scripts/setup-core.mjs',
+    'scripts/core/runtime.mjs', 'patches/aureuserp/070cacc4-apollo-composition.patch', 'apps/core/composer.lock',
+    'apps/backoffice/package-lock.json', 'tools/api-contracts/package-lock.json']) {
+    assert.deepEqual(classifyPaths([path]), all, path);
+  }
+  assert.deepEqual(classifyPaths([], { full: true }), all);
+});
+
+test('owner recovery delivery, executor and fixtures select Windows with PHP and Core', () => {
+  for (const path of [
+    'modules/Apollo/Platform/src/OwnerDelivery/OwnerRecoveryDelivery.php',
+    'modules/Apollo/Platform/native/owner-recovery-windows.cs',
+    'modules/Apollo/Platform/native/owner-recovery-windows.ps1',
+    'modules/Apollo/Identity/src/Infrastructure/LocalOwnerMfaRecoveryAuthority.php',
+    'apps/apollo/owner-recovery.php',
+    'scripts/platform/owner-recovery.mjs',
+    'scripts/platform/owner-supervision.mjs',
+    'scripts/verify-owner-delivery.mjs',
+    'scripts/verify-owner-recovery-executor.mjs',
+    'scripts/verify-owner-policy-registry.mjs',
+    'tests/identity/owner-recovery-windows-delivery.test.mjs',
+    'tests/identity/owner-recovery-runtime-fixture.php',
+    'tests/identity/owner-mfa-recovery-authority.php',
+    'tests/platform/owner-composition-host.mjs',
+    'tests/platform/owner-recovery-linux-supervision.test.mjs',
+    'tests/platform/owner-recovery-native-layout.ps1',
+  ]) {
+    assert.deepEqual(classifyPaths([path]), { ...none, windows: true, core: true, owner_policy: true }, path);
+  }
+});
+
+test('maintenance tests, verifier, launcher and cleanup index migration select Core', () => {
+  for (const path of ['tests/maintenance/integration.mjs', 'scripts/verify-identity-maintenance.mjs',
+    'scripts/platform/identity-maintenance.mjs',
+    'modules/Apollo/Identity/database/migrations/2026_10_23_000001_index_mfa_recovery_cleanup.php']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});
+
+test('the three-dot diff excludes base-only changes and preserves both sides of renames', t => {
+  const parent = realpathSync(tmpdir());
+  const directory = mkdtempSync(join(parent, 'apollo-ci-paths-'));
+  t.after(() => {
+    assert.equal(dirname(realpathSync(directory)), parent);
+    assert.equal(realpathSync(directory), directory);
+    rmSync(directory, { recursive: true });
+  });
+  const git = (...args) => execFileSync('git', args, { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const commit = message => git('commit', '--quiet', '-m', message);
+  git('init', '--quiet', '--initial-branch=base');
+  git('config', 'user.name', 'CI fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  git('config', 'commit.gpgsign', 'false');
+  writeFileSync(join(directory, 'old space.php'), 'synthetic');
+  git('add', '.');
+  commit('Common ancestor');
+  git('branch', 'candidate');
+  writeFileSync(join(directory, 'package-lock.json'), '{}');
+  git('add', '.');
+  commit('Base-only change');
+  const base = git('rev-parse', 'HEAD');
+  git('checkout', '--quiet', 'candidate');
+  git('mv', 'old space.php', 'guía.md');
+  commit('Rename');
+  const head = git('rev-parse', 'HEAD');
+  assert.deepEqual(changedPaths(base, head, directory), ['guía.md', 'old space.php']);
+  assert.throws(() => changedPaths(base, '--help', directory), /exact commit SHA/);
+});

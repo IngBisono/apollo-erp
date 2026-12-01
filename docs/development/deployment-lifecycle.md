@@ -167,13 +167,20 @@ de observabilidad sin rastrear tanto en la raíz del directorio como anidados,
 destinos/flags no autorizados y ausencia de overrides de fixtures.
 
 Los permisos de OS/mounts y backup/restore completo pertenecen a APOLLO-021. El
-pipeline CI debe invocar este runner como paso bloqueante; la configuración del
-check protegido y el cierre de #13 corresponden al coordinador. No se declara M1
+flujo de validación local debe invocar este runner como control obligatorio; la revisión
+de su evidencia y el cierre de #13 corresponden al coordinador. No se declara M1
 completo por este incremento.
 
-El job protegido conserva un límite de 30 minutos para incluir los tres builds
-locales y el ejercicio real de migración/rollback, además de las suites previas.
+El workflow histórico disponía de 30 minutos para los tres builds locales y el
+ejercicio real de migración/rollback. Desde ADR-0023 estos controles se ejecutan
+localmente antes del push y conservan sus límites propios y evidencia.
 
 Una terminación forzosa del host (SIGKILL o TerminateProcess en Windows) no puede
 ejecutar cleanup en Node; no se promete supervivencia ni recuperación automática
 ante ese caso. La supervisión del host/servicio sigue siendo un criterio aparte.
+
+El mismo supervisor inicia y retira el [mantenimiento periódico MFA](identity-maintenance.md).
+Los fallos de pasada se reportan sin datos privados y se reintentan en el siguiente
+intervalo, conservando el ciclo de degradación/recuperación del entorno. Si no se
+puede acreditar la retirada de su proceso, se retira el despliegue y se devuelve
+un error finito.

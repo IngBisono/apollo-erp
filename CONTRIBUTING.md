@@ -8,7 +8,7 @@ Apollo ha iniciado su desarrollo local autorizado, comenzando por APOLLO-011. Es
 2. Crear una rama corta desde `main` con el ID: `feat/APOLLO-xxx-descripcion`, `fix/APOLLO-xxx-descripcion`, `docs/APOLLO-xxx-descripcion`, `test/APOLLO-xxx-descripcion`, `chore/APOLLO-xxx-descripcion` o `security/APOLLO-xxx-descripcion`. Codex usa el prefijo obligatorio `codex/APOLLO-xxx-descripcion`.
 3. Mantener cada commit enfocado, referenciar el ID/issue y usar un mensaje imperativo compatible con Conventional Commits.
 4. No modificar el nucleo de AureusERP. Las extensiones de Apollo deben vivir en plugins, adaptadores o contratos propios.
-5. Agregar pruebas proporcionales al riesgo y ejecutar las verificaciones del area afectada antes de abrir un pull request.
+5. Agregar pruebas proporcionales al riesgo y pasar los filtros rápidos y unitarios del área antes del push. Registrar comandos, resultados y revisión exacta según `docs/development/local-validation.md`.
 6. Documentar decisiones arquitectonicas o incompatibilidades relevantes mediante un ADR.
 7. Abrir un pull request que enlace el issue y lo cierre solo después de aportar evidencia vigente.
 
@@ -22,10 +22,11 @@ Antes de publicar una rama:
 git diff --check
 node scripts/verify-planning-baseline.mjs
 node scripts/verify-documentation-coherence.mjs
-node scripts/verify-github-tracker.mjs
 ```
 
-Para la base PHP ejecutar ademas los comandos de `docs/development/core-foundation.md`: integridad del upstream, pruebas Node, sintaxis, Pint, PHPStan, arranque, auditoria Composer e integracion PostgreSQL. El workflow `Core foundation` repite estas verificaciones en Linux. No modificar `apps/core` manualmente ni ejecutar alli una actualizacion general de dependencias.
+GitHub Actions ejecuta base, frontend/contratos, Core PHP, Windows y legal según [ADR-0025](docs/decisions/0025-hosted-ci-with-budget-controls.md). La PR conserva la revisión y resolución de conversaciones y requiere `ci-required` en la revisión actual. Las actualizaciones de Dependabot siguen el mismo CI y revisión que las demás dependencias. Consultar la [guía de validación](docs/development/local-validation.md) para ejecutar la combinación completa.
+
+No modificar `apps/core` manualmente ni ejecutar allí una actualización general de dependencias.
 
 Cada interfaz futura debe incorporar su build, pruebas de componentes, E2E y accesibilidad antes de considerarse entregada; la entrega CLI actual no valida ninguna pantalla.
 

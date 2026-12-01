@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, parse, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { pin, root as checkoutRoot } from '../../scripts/core/runtime.mjs';
-import { assertDisjointRuntimeLayouts, loadDeploymentDescriptor, validateDeploymentDescriptor } from '../../scripts/platform/deployment-descriptor.mjs';
+import { assertDisjointRuntimeLayouts, loadDeploymentDescriptor, readDeploymentReleaseSha, validateDeploymentDescriptor } from '../../scripts/platform/deployment-descriptor.mjs';
 
 const ERROR_MESSAGES = {
   descriptor_invalid: 'Deployment descriptor is invalid.',
@@ -239,6 +239,17 @@ test('loads fixed frozen layouts, permits same operator separate environments an
     assert.equal(environment.ctimeMs, before[index][1].ctimeMs);
   }
   assert.equal(Object.values(a).includes(SENTINEL), false);
+});
+
+test('reads only the release SHA before the runtime layout exists', t => {
+  const directory = ownedDirectory(t);
+  const file = join(directory, 'deployment.json');
+  const value = descriptor(directory);
+  writeFileSync(file, JSON.stringify(value));
+  assert.equal(readDeploymentReleaseSha(file), value.release_sha);
+  fails(() => loadDeploymentDescriptor(file), 'layout_invalid');
+  writeFileSync(file, JSON.stringify({ ...value, release_sha: value.release_sha.toUpperCase() }));
+  fails(() => readDeploymentReleaseSha(file), 'descriptor_invalid');
 });
 
 test('enforces descriptor location, JSON/UTF-8 size, missing paths and wrong filesystem kinds', t => {

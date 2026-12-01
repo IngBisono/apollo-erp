@@ -1,5 +1,7 @@
 # Preparación de dependencias de navegador en CI
 
+ADR-0025 reactiva este helper en los jobs frontend y Core. Su ejecución se limita al runner de GitHub según la [guía de validación](local-validation.md).
+
 Las ejecuciones del frontend para `000b2a0` y `84d66d3` agotaron su tiempo durante
 APT, antes de ejecutar E2E: los logs muestran esperas del mirror Ubuntu de Azure.
 El backend sí completó los mismos controles de navegador en otros runners.

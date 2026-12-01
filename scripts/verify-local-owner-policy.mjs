@@ -5,9 +5,9 @@ import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, rea
   renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { assertCheckout, assertCoreComposition, php, root, run } from './core/runtime.mjs';
+import { assertCoreComposition, php, root, run } from './core/runtime.mjs';
 
-assertCheckout(); assertCoreComposition();
+assertCoreComposition();
 const mode = process.argv[2];
 assert.ok(['unit', 'host'].includes(mode), 'Usage: verify-local-owner-policy.mjs unit|host');
 if (mode === 'unit') {
