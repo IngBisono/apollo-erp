@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Apollo\Platform\Contracts\LocalOwnerPolicyAuthority;
 use Apollo\Platform\Contracts\OwnerPolicyRegistry;
 use Apollo\Platform\Contracts\RegisteredOwnerPolicy;
+use Apollo\Platform\Contracts\VerifiedLocalOwnerPolicy;
 use Apollo\Platform\Owner\LocalOwnerPolicy;
 use Apollo\Platform\OwnerDelivery\OwnerRecoveryDelivery;
 
@@ -30,6 +32,36 @@ function deniedDelivery(callable $operation): void
         return;
     }
     throw new RuntimeException('Expected Linux delivery refusal.');
+}
+if (($argv[1] ?? '') === 'interrupt-publish') {
+    $input = json_decode(stream_get_contents(STDIN), true, 8, JSON_THROW_ON_ERROR);
+    $registry = new class(new RegisteredOwnerPolicy(...$input['registration'])) implements OwnerPolicyRegistry
+    {
+        public function __construct(private RegisteredOwnerPolicy $registration) {}
+
+        public function current(): RegisteredOwnerPolicy
+        {
+            return $this->registration;
+        }
+    };
+    $authority = new class(LocalOwnerPolicy::forHost($registry, $input['policy'])) implements LocalOwnerPolicyAuthority
+    {
+        private int $calls = 0;
+
+        public function __construct(private LocalOwnerPolicyAuthority $inner) {}
+
+        public function current(): VerifiedLocalOwnerPolicy
+        {
+            // UnixDeliveryFile revalidates the directory after flushing the receipt.
+            if (++$this->calls === 4) {
+                posix_kill(getmypid(), 9);
+            }
+
+            return $this->inner->current();
+        }
+    };
+    (new OwnerRecoveryDelivery($authority))->publish($input['operation'], $input['receipt']);
+    exit(1);
 }
 try {
     requireDelivery(PHP_OS_FAMILY === 'Linux' && posix_geteuid() !== 0);
@@ -64,12 +96,29 @@ try {
         'authorization_token' => bin2hex(random_bytes(32)), 'replayed' => false];
     $operation = '77777777-7777-4777-8777-777777777777';
     $path = $deliveryDirectory.'/'.$operation.'.grant';
+    $pending = $deliveryDirectory.'/'.$operation.'.pending';
+    $stage = 'interrupted-publish';
+    $child = proc_open([PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', __FILE__, 'interrupt-publish'],
+        [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+    requireDelivery(is_resource($child));
+    fwrite($pipes[0], json_encode(['registration' => array_values(get_object_vars($registration)), 'policy' => $policyFile,
+        'operation'                               => $operation, 'receipt' => $receipt], JSON_THROW_ON_ERROR));
+    fclose($pipes[0]);
+    requireDelivery(proc_close($child) !== 0);
+    requireDelivery(! file_exists($path) && is_file($pending) && (fileperms($pending) & 07777) === 0600);
+    requireDelivery($delivery->cleanup() === 0 && is_file($pending));
+    touch($pending, time() - 601);
+    requireDelivery($delivery->cleanup() === 1 && ! file_exists($pending));
+
     $stage = 'positive';
     $delivery->publish($operation, $receipt);
     clearstatcache(true, $path);
     requireDelivery((fileperms($path) & 07777) === 0600 && fileowner($path) === posix_geteuid());
-    deniedDelivery(fn () => $delivery->publish($operation, $receipt));
+    deniedDelivery(fn () => $delivery->publish($operation, [...$receipt, 'authorization_token' => str_repeat('a', 64)]));
+    // Model interruption between link and unlink while the receipt is already complete.
+    requireDelivery(link($path, $pending));
     requireDelivery($delivery->take($operation)['authorization_token'] === $receipt['authorization_token']);
+    requireDelivery(! file_exists($pending));
     deniedDelivery(fn () => $delivery->take($operation));
     $delivery->publish($operation, [...$receipt, 'authorization_token' => null, 'replayed' => true]);
     requireDelivery(! file_exists($path));
@@ -160,7 +209,15 @@ try {
     $expired['expires_at'] = '2000-01-01T00:00:00.000000Z';
     file_put_contents($path, json_encode($expired, JSON_THROW_ON_ERROR));
     deniedDelivery(fn () => $delivery->take($operation));
+    $renamed = $deliveryDirectory.'/88888888-8888-4888-8888-888888888888.grant';
+    requireDelivery(rename($path, $renamed));
+    deniedDelivery(fn () => $delivery->cleanup());
+    requireDelivery(is_file($renamed) && rename($renamed, $path));
+    $earlierPending = $deliveryDirectory.'/00000000-0000-4000-8000-000000000000.pending';
+    file_put_contents($earlierPending, '{');
+    chmod($earlierPending, 0600);
     requireDelivery($delivery->cleanup() === 1 && ! file_exists($path));
+    requireDelivery(is_file($earlierPending) && unlink($earlierPending));
     requireDelivery($delivery->take($live)['authorization_token'] === $receipt['authorization_token']);
     requireDelivery($delivery->cleanup() === 0 && file_get_contents($neighbor) === 'synthetic-neighbor');
     $stage = 'complete';
@@ -176,7 +233,7 @@ try {
             if ($name === '.' || $name === '..') {
                 continue;
             }
-            requireDelivery((bool) preg_match('/^[a-f0-9-]{36}\.grant$/D', $name));
+            requireDelivery((bool) preg_match('/^[a-f0-9-]{36}\.(grant|pending)$/D', $name));
             unlink($directory.'/delivery/'.$name);
         }
         rmdir($directory.'/delivery');

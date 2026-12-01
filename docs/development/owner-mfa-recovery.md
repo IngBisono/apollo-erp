@@ -114,12 +114,16 @@ un segundo grant en una tabla ni modifica factores, permisos, revisiones o
 sesiones por su cuenta. Exige una autoridad OS vigente antes de actuar y la vuelve
 a comprobar durante el acceso. El replay sin token no recrea el archivo.
 
-En Windows usa la [entrega nativa](owner-windows-transport.md). En Linux verifica
-modo `0700` del directorio, `0600`/UID/enlace único del archivo, identidad de
-descriptores, lock exclusivo y el nombre antes de retirarlo. El UID propietario y
-root siguen siendo confiables; estos controles no los aíslan entre sí. Los
-recibos caducados no pueden consumirse; su limpieza no levanta el bloqueo MFA.
-Un archivo malformado o desconocido se conserva y provoca rechazo.
+Ambas plataformas escriben y vacían un `.pending` privado antes de publicar
+atómicamente el `.grant` sin reemplazo. En Windows la
+[entrega nativa](owner-windows-transport.md) reclama el recibo por identidad
+y huella después de validar datos y autoridad. Linux verifica el modo `0700`
+del directorio, modo `0600`, UID, identidad de descriptores y lock exclusivo.
+Si el escritor se detiene después de enlazar el grant, al abrirlo se retira
+el alias temporal verificado. El UID propietario y root siguen siendo confiables.
+La limpieza retira temporales privados huérfanos tras diez minutos y conserva
+recibos inválidos, incluidos los que tienen un ID distinto al de su nombre.
+El bloqueo MFA permanece cuando caduca un recibo.
 
 ```text
 node scripts/verify-owner-delivery.mjs host
@@ -145,8 +149,10 @@ El ejecutor separado ya contiene validación del consentimiento personal y del
 formato de la intención, comprobación de la revisión Git y supervisión del proceso.
 Su salida está limitada a metadatos ligados al mismo usuario, operación y revisión
 solicitados. No acepta una respuesta de limpieza como confirmación de recuperación.
-Un fallo anterior al despacho se distingue de un resultado incierto tras despachar;
-el segundo exige reconciliar la misma intención y no inventa un éxito.
+PHP devuelve estados redactados para el rechazo sin commit, la autorización
+incierta y el fallo de limpieza. La CLI los traduce a los códigos 3, 2 y 4,
+respectivamente. Si se pierde la respuesta de `authorize` tras el despacho,
+el resultado también es incierto y se reconcilia la misma intención.
 
 ```text
 node scripts/verify-owner-recovery-executor.mjs unit

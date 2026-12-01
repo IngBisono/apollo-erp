@@ -24,16 +24,19 @@ Elimina los recursos del compilador antes de despachar un proceso supervisado.
 Una instalación de solo lectura rechaza la operación; no usa un directorio
 compartido como alternativa.
 
-La publicación crea exclusivamente `<operation_id>.grant`; no sobrescribe un
-archivo existente ni un `.taken` de la misma intención. La lectura/consumo reclama
-el nombre mediante un rename sin sustitución. Los handles de los antecesores
-permanecen abiertos y se reutiliza el lector de policy. Se rechazan reparse points,
-archivos con enlaces adicionales y ACL ajenas al SID.
+La publicación vacía a disco un `<operation_id>.pending` con la ACL privada del
+SID y lo renombra por handle a `<operation_id>.grant` sin sustitución. Un
+`.taken` de una revisión anterior impide publicar para la misma intención y se
+revisa durante la limpieza. Los handles de los antecesores permanecen abiertos
+y se reutiliza el lector de policy. Se rechazan reparse points, archivos con
+enlaces adicionales y ACL ajenas al SID.
 
-La eliminación pide acceso DELETE, valida ACL y huella sobre el mismo handle
-exclusivo y solo entonces solicita `FileDispositionInfo`. Cerrar un handle aún no
-validado conserva el archivo. La lectura del digest no cierra el handle original.
-No se promete borrado físico seguro.
+El consumidor valida vigencia y autoridad antes de reclamar. La reclamación
+vuelve a verificar la identidad y huella del archivo sobre un handle exclusivo
+con acceso DELETE y solo entonces solicita `FileDispositionInfo`. Solo el
+consumidor que completa esa eliminación obtiene el recibo. La limpieza también
+retira temporales privados que llevan diez minutos sin escritura y pueden
+abrirse en exclusiva.
 
 ## Ejecución y cancelación
 

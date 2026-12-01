@@ -20,14 +20,12 @@ final class WindowsDeliveryFile
 
     public function take(string $operation, callable $validate): array
     {
-        // An exclusive native rename claims the private name. No token crosses
-        // native stdout: PHP reads the claimed private file directly, then the
-        // native helper deletes that exact, digest-bound file by handle.
-        $this->native('claim', $operation);
-        $path = $this->context->deliveryDirectory.DIRECTORY_SEPARATOR.$operation.'.taken';
-        $bytes = $this->read($path, $operation);
+        $path = $this->context->deliveryDirectory.DIRECTORY_SEPARATOR.$operation.'.grant';
+        [$bytes, $fingerprint] = $this->read($path, $operation, 'grant');
         $data = $validate($bytes);
-        $this->native('erase', $operation, hash('sha256', $bytes));
+        // Only the caller that deletes the validated bytes under an exclusive
+        // native handle can return a token.
+        $this->native('erase-grant', $operation, $fingerprint);
 
         return $data;
     }
@@ -44,13 +42,18 @@ final class WindowsDeliveryFile
             if ($name === '.' || $name === '..') {
                 continue;
             }
-            if (! preg_match('/^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.(grant|taken)$/D', $name, $match)) {
+            if (! preg_match('/^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.(grant|taken|pending)$/D', $name, $match)) {
                 self::fail();
             }
+            if ($match[2] === 'pending') {
+                $count += (int) ($this->native('cleanup-pending', $match[1]) === 'OK');
+
+                continue;
+            }
             $path = $this->context->deliveryDirectory.DIRECTORY_SEPARATOR.$name;
-            $bytes = $this->read($path, $match[1], $match[2]);
-            if ($expired($bytes)) {
-                $this->native('erase-'.$match[2], $match[1], hash('sha256', $bytes));
+            [$bytes, $fingerprint] = $this->read($path, $match[1], $match[2]);
+            if ($expired($bytes, $match[1])) {
+                $this->native('erase-'.$match[2], $match[1], $fingerprint);
                 $count++;
             }
         }
@@ -58,7 +61,8 @@ final class WindowsDeliveryFile
         return $count;
     }
 
-    private function read(string $path, string $operation, string $extension = 'taken'): string
+    /** @return array{string,string} */
+    private function read(string $path, string $operation, string $extension): array
     {
         $before = $this->native('inspect-'.$extension, $operation);
         $stream = @fopen($path, 'rb');
@@ -71,11 +75,11 @@ final class WindowsDeliveryFile
             fclose($stream);
         }
         if (! is_string($bytes) || strlen($bytes) < 1 || strlen($bytes) > 4096 ||
-            ! hash_equals($before, hash('sha256', $bytes)) || $this->native('inspect-'.$extension, $operation) !== $before) {
+            ! hash_equals(substr($before, 24), hash('sha256', $bytes)) || $this->native('inspect-'.$extension, $operation) !== $before) {
             self::fail();
         }
 
-        return $bytes;
+        return [$bytes, $before];
     }
 
     private function fresh(): void
@@ -113,7 +117,12 @@ final class WindowsDeliveryFile
             unset($pipes[1]);
             $code = proc_close($process);
             $process = null;
-            if ($code !== 0 || ! is_string($output) || ! preg_match('/^(?:OK|[a-f0-9]{64})$/D', $output)) {
+            $expected = match (true) {
+                str_starts_with($action, 'inspect-') => '/^[a-f0-9]{88}$/D',
+                $action === 'cleanup-pending'        => '/^(?:OK|SKIP)$/D',
+                default                              => '/^OK$/D',
+            };
+            if ($code !== 0 || ! is_string($output) || ! preg_match($expected, $output)) {
                 self::fail();
             }
 

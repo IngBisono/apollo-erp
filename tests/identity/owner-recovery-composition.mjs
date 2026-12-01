@@ -38,7 +38,7 @@ try {
   const before = await probe('snapshot');
   const denied = async value => {
     await assert.rejects(runOwnerRecovery(fixture.descriptorFile, owner.policyFile, 'authorize', value),
-      error => error.message === 'Owner recovery unavailable.' && error.uncertain === true);
+      { exitCode: 3, uncertain: false });
     assert.deepEqual(await probe('snapshot'), before, 'Denied composition must preserve canonical state');
   };
   await denied(intent); // Optional owner registration is not inferred from host control.

@@ -71,9 +71,12 @@ pertenecen a esa persona; no son parte del recibo del propietario.
 
 ## Resultado incierto y renovación
 
-Exit 1 indica fallo de preflight/entrada; exit 2 indica resultado incierto después
-de despachar. Un timeout, cierre o error de entrega no demuestra rollback: puede
-existir un commit que ya revocó factores/sesiones y dejó MFA pendiente.
+El código 1 corresponde a un fallo local de preflight o entrada. El código 3
+indica que PHP confirmó el rechazo sin confirmar la autorización del intento,
+por ejemplo, por falta de registro del propietario. Corrige la causa del rechazo.
+El código 2 indica un resultado incierto de `authorize`. Tras un timeout, cierre
+o error de entrega puede existir un commit que ya revocó factores y sesiones y
+dejó MFA pendiente.
 
 Antes de volver a autorizar, se reenvía la **misma intención íntegra**, incluido
 UUID, revisión, motivo y referencia. `reconciled` confirma metadatos del commit
@@ -96,11 +99,17 @@ anteriores. Las migraciones impiden eliminar ese historial si ya existen rescate
 node scripts/platform/owner-recovery.mjs DEPLOYMENT_ABSOLUTO POLICY_ABSOLUTA cleanup
 ```
 
-Recibe `{}` por stdin y devuelve el número de entregas caducadas retiradas.
-No cancela grants, desbloquea MFA, altera permisos ni borra historial canónico.
-Un archivo desconocido, inválido, enlazado o con permisos inseguros provoca rechazo;
-se conserva para revisión autorizada. No se deben abrir permisos ni borrar todo
-el directorio para hacer pasar el comando. No hay promesa de borrado físico seguro.
+Recibe `{}` por stdin. `removed` cuenta los recibos caducados y temporales
+huérfanos retirados. Los `.pending` activos o recientes se saltan. Pasados diez
+minutos desde la última escritura, se retiran si se puede verificar el archivo
+privado y adquirir su acceso exclusivo. Linux también retira el alias temporal
+de un `.grant` ya publicado al abrir el recibo.
+
+Un recibo desconocido, inválido, con un ID distinto al de su nombre o con
+permisos inseguros se conserva para revisión autorizada. El código 4 informa
+un fallo de limpieza. Revisa los artefactos y vuelve a ejecutar `cleanup` cuando
+se resuelva la causa. La limpieza deja intacto el historial canónico y el bloqueo
+MFA.
 
 Los auxiliares compilan fuentes fijas en staging privado. Una terminación forzada
 durante compilación puede conservar residuos privados de código: se inspeccionan

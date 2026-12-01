@@ -7,9 +7,15 @@ import { supervise } from './owner-supervision.mjs';
 import { php, root, assertCheckout, assertCoreComposition } from '../core/runtime.mjs';
 
 const self = fileURLToPath(import.meta.url);
-const unavailable = (uncertain = false) => {
-  const error = new Error('Owner recovery unavailable.');
-  error.uncertain = uncertain;
+const unavailable = (exitCode = 1) => {
+  const error = new Error({
+    1: 'Owner recovery unavailable.',
+    2: 'Owner recovery result uncertain; reconcile the same intention.',
+    3: 'Owner recovery rejected before authorization was committed.',
+    4: 'Owner recovery cleanup failed.',
+  }[exitCode]);
+  error.exitCode = exitCode;
+  error.uncertain = exitCode === 2;
   error.stack = undefined;
   return error;
 };
@@ -40,6 +46,10 @@ export function parseOwnerRecoveryReport(raw, action, intent) {
     validateOwnerIntent(action, intent);
     if (typeof raw !== 'string' || Buffer.byteLength(raw) > 1024) throw unavailable();
     const report = JSON.parse(raw);
+    if (fields(report, 'status') &&
+        (action === 'cleanup' ? report.status === 'cleanup_failed' : ['rejected', 'uncertain'].includes(report.status))) {
+      return Object.freeze(report);
+    }
     if (action === 'cleanup') {
       if (!fields(report, 'removed,status') || report.status !== 'cleaned' || !Number.isInteger(report.removed) || report.removed < 0 || report.removed > 1024) throw unavailable();
     } else {
@@ -51,6 +61,16 @@ export function parseOwnerRecoveryReport(raw, action, intent) {
     }
     return Object.freeze(report);
   } catch { throw unavailable(); }
+}
+
+export function resolveOwnerRecoveryReport(raw, action, intent) {
+  let report;
+  try { report = parseOwnerRecoveryReport(raw, action, intent); }
+  catch { throw unavailable(action === 'cleanup' ? 4 : 2); }
+  if (report.status === 'rejected') throw unavailable(3);
+  if (report.status === 'uncertain') throw unavailable(2);
+  if (report.status === 'cleanup_failed') throw unavailable(4);
+  return report;
 }
 
 function executable(name, environment) {
@@ -66,21 +86,25 @@ function executable(name, environment) {
 }
 
 export async function runOwnerRecovery(descriptorFile, policyFile, action, intent, timeout = 60000) {
-  let dispatched = false;
+  let environment, input, binary;
   try {
     validateOwnerIntent(action, intent);
     if (typeof policyFile !== 'string' || !isAbsolute(policyFile) || !policyFile.isWellFormed() ||
         Buffer.byteLength(policyFile) > 4096 || /[\x00-\x1f\x7f]/.test(policyFile) ||
         !Number.isInteger(timeout) || timeout < 100 || timeout > 60000) throw unavailable();
     assertCheckout(); assertCoreComposition();
-    const { layout, environment } = prepareDeployment(descriptorFile);
+    const { layout, environment: prepared } = prepareDeployment(descriptorFile);
     verifyRelease(layout.descriptor.release_sha);
-    const input = JSON.stringify(intent), binary = executable(php, environment);
-    dispatched = true;
-    const result = await supervise(binary, ['-d', 'display_errors=0', '-d', 'log_errors=0',
+    environment = prepared;
+    input = JSON.stringify(intent);
+    binary = executable(php, environment);
+  } catch { throw unavailable(action === 'cleanup' ? 4 : 1); }
+  let result;
+  try {
+    result = await supervise(binary, ['-d', 'display_errors=0', '-d', 'log_errors=0',
       join(root, 'apps/apollo/owner-recovery.php'), policyFile, action], input, environment, timeout);
-    return parseOwnerRecoveryReport(result.output, action, intent);
-  } catch { throw unavailable(dispatched); }
+  } catch { throw unavailable(action === 'cleanup' ? 4 : 2); }
+  return resolveOwnerRecoveryReport(result.output, action, intent);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === self) {
@@ -94,7 +118,8 @@ if (process.argv[1] && resolve(process.argv[1]) === self) {
     const input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     console.log(JSON.stringify(await runOwnerRecovery(process.argv[2], process.argv[3], process.argv[4], input)));
   } catch (error) {
-    console.error(error?.uncertain === true ? 'Owner recovery result uncertain; reconcile the same intention.' : 'Owner recovery unavailable.');
-    process.exitCode = error?.uncertain === true ? 2 : 1;
+    const failure = unavailable(process.argv[4] === 'cleanup' ? 4 : error?.exitCode ?? 1);
+    console.error(failure.message);
+    process.exitCode = failure.exitCode;
   }
 }

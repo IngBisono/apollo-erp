@@ -38,14 +38,12 @@ try {
     if (-not [IO.File]::Exists($grant)) { throw 'An unvalidated handle deleted the artifact.' }
     $stage = 'digest-refusal'
     $denied = $false
-    try { $null = [ApolloOwnerRecoveryNative]::Delivery($inputData.principal, $inputData.policy, 'erase-grant', $inputData.operation, ('0' * 64)) }
+    try { $null = [ApolloOwnerRecoveryNative]::Delivery($inputData.principal, $inputData.policy, 'erase-grant', $inputData.operation, ('0' * 88)) }
     catch { $denied = $true }
     if (-not $denied -or -not [IO.File]::Exists($grant) -or [IO.File]::ReadAllText($grant) -cne $payload) { throw 'Rejected digest must preserve the private artifact.' }
     $stage = 'verified-delete'
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { $digest = [BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($payload))).Replace('-', '').ToLowerInvariant() }
-    finally { $sha.Dispose() }
-    if ([ApolloOwnerRecoveryNative]::Delivery($inputData.principal, $inputData.policy, 'erase-grant', $inputData.operation, $digest) -cne 'OK') { throw 'Verified delete failed.' }
+    $fingerprint = [ApolloOwnerRecoveryNative]::Delivery($inputData.principal, $inputData.policy, 'inspect-grant', $inputData.operation, '')
+    if ([ApolloOwnerRecoveryNative]::Delivery($inputData.principal, $inputData.policy, 'erase-grant', $inputData.operation, $fingerprint) -cne 'OK') { throw 'Verified delete failed.' }
     if ([IO.File]::Exists($grant)) { throw 'Validated artifact was not removed.' }
     [Console]::Out.Write('Apollo owner delete disposition verified')
     exit 0

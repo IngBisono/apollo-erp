@@ -30,7 +30,7 @@ try {
             if ($data.$field -isnot [string] -or $data.$field.Contains([string][char]0)) { throw 'Invalid delivery field.' }
         }
         if ($data.principal -cne ('windows:' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) -or
-            $data.action -cnotmatch '^(publish|claim|erase|erase-grant|erase-taken|inspect-grant|inspect-taken)$' -or
+            $data.action -cnotmatch '^(publish|cleanup-pending|erase-grant|erase-taken|inspect-grant|inspect-taken)$' -or
             -not [IO.Path]::IsPathRooted($data.policy) -or $utf8.GetByteCount($data.payload) -gt 4096) { throw 'Invalid delivery request.' }
     } elseif ($data.mode -ceq 'supervise') {
         Assert-Fields $data 'arguments,executable,input,mode,timeout'
@@ -89,7 +89,7 @@ try {
     # Compiler resources are removed before running a potentially long child.
     if ($data.mode -ceq 'delivery') {
         $response = [ApolloOwnerRecoveryNative]::Delivery($data.principal, $data.policy, $data.action, $data.operation, $data.payload)
-        if ($response -cnotmatch '^(OK|[a-f0-9]{64})$') { throw 'Invalid delivery response.' }
+        if ($response -cnotmatch '^(OK|SKIP|[a-f0-9]{88})$') { throw 'Invalid delivery response.' }
     } else {
         $response = [ApolloOwnerRecoveryNative]::Supervise($data.executable, [string[]]$data.arguments, $data.input, $data.timeout, $inputStream)
     }

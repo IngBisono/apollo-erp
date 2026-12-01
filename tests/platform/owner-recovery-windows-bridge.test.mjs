@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, linkSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, readFileSync, renameSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -34,20 +34,35 @@ test('fixed owner helper preserves private delivery and refuses malformed reques
     }
     expect(request, 'OK'); assert.equal(readFileSync(grant, 'utf8'), payload);
     const digest = createHash('sha256').update(payload).digest('hex');
-    expect({ ...request, action: 'inspect-grant', payload: '' }, digest);
-    deny(request); assert.equal(readFileSync(grant, 'utf8'), payload);
+    const pending = join(fixture.deliveryDirectory, operation + '.pending');
+    const inspect = invoke({ ...request, action: 'inspect-grant', payload: '' });
+    assert.ok(!inspect.error && inspect.status === 0 && inspect.stderr === '');
+    assert.match(inspect.stdout, /^[a-f0-9]{88}$/);
+    assert.equal(inspect.stdout.slice(24), digest);
+    const fingerprint = inspect.stdout;
+    deny({ ...request, payload: 'synthetic-replacement' });
+    assert.equal(readFileSync(grant, 'utf8'), payload);
+    assert.equal(existsSync(pending), false);
     fixture.allowEveryoneRead(grant);
-    deny({ ...request, action: 'erase-grant', payload: digest }); assert.equal(readFileSync(grant, 'utf8'), payload);
+    deny({ ...request, action: 'erase-grant', payload: fingerprint }); assert.equal(readFileSync(grant, 'utf8'), payload);
     fixture.setPrivate(grant);
     const alias = join(fixture.root, 'grant-alias'); linkSync(grant, alias);
-    try { deny({ ...request, action: 'erase-grant', payload: digest }); assert.equal(readFileSync(alias, 'utf8'), payload); }
+    try { deny({ ...request, action: 'erase-grant', payload: fingerprint }); assert.equal(readFileSync(alias, 'utf8'), payload); }
     finally { unlinkSync(alias); }
-    expect({ ...request, action: 'claim', payload: '' }, 'OK');
+    renameSync(grant, taken); // Legacy artifact left by an earlier executor.
     assert.equal(existsSync(grant), false); assert.equal(readFileSync(taken, 'utf8'), payload);
-    deny(request); deny({ ...request, action: 'claim', payload: '' });
-    expect({ ...request, action: 'inspect-taken', payload: '' }, digest);
-    deny({ ...request, action: 'erase', payload: '0'.repeat(64) }); assert.equal(readFileSync(taken, 'utf8'), payload);
-    expect({ ...request, action: 'erase', payload: digest }, 'OK'); assert.equal(existsSync(taken), false);
+    deny(request);
+    expect({ ...request, action: 'inspect-taken', payload: '' }, fingerprint);
+    deny({ ...request, action: 'erase-taken', payload: '0'.repeat(88) }); assert.equal(readFileSync(taken, 'utf8'), payload);
+    expect({ ...request, action: 'erase-taken', payload: fingerprint }, 'OK'); assert.equal(existsSync(taken), false);
+    expect(request, 'OK');
+    deny({ ...request, action: 'erase-grant', payload: fingerprint });
+    assert.equal(readFileSync(grant, 'utf8'), payload);
+    writeFileSync(pending, '{', { flag: 'wx' }); fixture.setPrivate(pending);
+    expect({ ...request, action: 'cleanup-pending', payload: '' }, 'SKIP');
+    const stale = new Date(Date.now() - 601000); utimesSync(pending, stale, stale);
+    expect({ ...request, action: 'cleanup-pending', payload: '' }, 'OK');
+    assert.equal(existsSync(pending), false);
     assert.equal(readFileSync(neighbor, 'utf8'), payload);
     console.log('Apollo owner Windows bridge verified');
   } finally { fixture.close(); }

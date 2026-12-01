@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import test from 'node:test';
-import { parseOwnerRecoveryReport, runOwnerRecovery, validateOwnerIntent } from '../../scripts/platform/owner-recovery.mjs';
+import { php, root } from '../../scripts/core/runtime.mjs';
+import { parseOwnerRecoveryReport, resolveOwnerRecoveryReport, runOwnerRecovery, validateOwnerIntent } from '../../scripts/platform/owner-recovery.mjs';
 
 const intent = { operation_id: '77777777-7777-4777-8777-777777777777', user_id: 11, expected_revision: 0,
   personally_verified: true, reason: 'Synthetic owner recovery', evidence_reference: 'SYNTHETIC-OWNER' };
@@ -22,6 +25,40 @@ test('owner intents reject missing human confirmation and malformed flat data be
   assert.throws(() => validateOwnerIntent('cleanup', []), denied);
   assert.throws(() => validateOwnerIntent('cleanup', { ...intent }), denied);
   assert.throws(() => validateOwnerIntent('unknown', {}), denied);
+});
+
+test('PHP returns redacted rejections through the executor protocol', t => {
+  const entry = join(root, 'apps/apollo/owner-recovery.php');
+  const env = { ...process.env };
+  delete env.APOLLO_RUNTIME_CONTEXT;
+  for (const [action, input, status, code, message] of [
+    ['authorize', intent, 'rejected', 3, 'Owner recovery rejected before authorization was committed.'],
+    ['cleanup', {}, 'cleanup_failed', 4, 'Owner recovery cleanup failed.'],
+  ]) {
+    const result = spawnSync(php, [entry, 'unused', action], { input: JSON.stringify(input), encoding: 'utf8', env, windowsHide: true });
+    if (result.error?.code === 'ENOENT' && process.platform !== 'win32') {
+      t.skip('PHP is absent in the Node-only protocol fixture');
+      return;
+    }
+    assert.ok(!result.error && result.status === 0 && result.stderr === '');
+    assert.deepEqual(JSON.parse(result.stdout), { status });
+    assert.throws(() => resolveOwnerRecoveryReport(result.stdout, action, input), { exitCode: code, uncertain: false, message });
+  }
+});
+
+test('the CLI requires reconciliation only for uncertain authorization', () => {
+  assert.throws(() => resolveOwnerRecoveryReport('{"status":"rejected"}', 'authorize', intent), { exitCode: 3, uncertain: false });
+  assert.throws(() => resolveOwnerRecoveryReport('{"status":"cleanup_failed"}', 'cleanup', {}), { exitCode: 4, uncertain: false });
+  const uncertain = { exitCode: 2, uncertain: true, message: 'Owner recovery result uncertain; reconcile the same intention.' };
+  for (const raw of ['{"status":"uncertain"}', '{"status":"rejected","extra":"synthetic-private"}', undefined]) {
+    assert.throws(() => resolveOwnerRecoveryReport(raw, 'authorize', intent), uncertain);
+  }
+  assert.throws(() => resolveOwnerRecoveryReport(undefined, 'cleanup', {}), { exitCode: 4, uncertain: false });
+  const cliCleanup = spawnSync(process.execPath, [join(root, 'scripts/platform/owner-recovery.mjs'), 'unused', 'unused', 'cleanup'],
+    { input: '{}', encoding: 'utf8', windowsHide: true });
+  assert.equal(cliCleanup.status, 4);
+  assert.equal(cliCleanup.stdout, '');
+  assert.equal(cliCleanup.stderr.trim(), 'Owner recovery cleanup failed.');
 });
 test('owner metadata is bound to the requested account, intention and revision', () => {
   assert.deepEqual(parseOwnerRecoveryReport(JSON.stringify(report), 'authorize', intent), report);

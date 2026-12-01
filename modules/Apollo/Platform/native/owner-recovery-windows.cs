@@ -31,9 +31,16 @@ public static class ApolloOwnerRecoveryNative
     [StructLayout(LayoutKind.Sequential)] private struct ProcessInfo { public IntPtr Process, Thread; public uint Pid, Tid; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct StartupEx { public Startup Startup; public IntPtr List; }
     [StructLayout(LayoutKind.Sequential)] private struct Disposition { public byte DeleteFile; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct Rename {
+        public uint Flags;
+        public IntPtr RootDirectory;
+        public uint NameLength;
+        public char Name;
+    }
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern SafeFileHandle CreateFileW(string path,uint access,uint share,ref Attributes security,uint disposition,uint flags,IntPtr template);
     [DllImport("kernel32.dll", SetLastError=true)] private static extern bool GetFileInformationByHandle(SafeFileHandle handle,out Info info);
     [DllImport("kernel32.dll", SetLastError=true)] private static extern bool SetFileInformationByHandle(SafeFileHandle handle,int kind,ref Disposition disposition,uint size);
+    [DllImport("kernel32.dll", SetLastError=true)] private static extern bool SetFileInformationByHandle(SafeFileHandle handle,int kind,IntPtr information,uint size);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern uint GetFinalPathNameByHandleW(SafeFileHandle handle,StringBuilder path,uint size,uint flags);
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern IntPtr CreateJobObjectW(IntPtr security,string name);
     [DllImport("kernel32.dll", SetLastError=true)] private static extern bool SetInformationJobObject(IntPtr job,int kind,IntPtr info,uint length);
@@ -92,6 +99,36 @@ public static class ApolloOwnerRecoveryNative
             }
         } finally { if(retained) handle.DangerousRelease(); }
     }
+    private static void Delete(SafeFileHandle handle) {
+        var disposition=new Disposition {DeleteFile=1};
+        Require(SetFileInformationByHandle(handle,4,ref disposition,(uint)Marshal.SizeOf(typeof(Disposition))));
+    }
+    private static void PublishName(SafeFileHandle handle,string path) {
+        byte[] name=Encoding.Unicode.GetBytes(path+"\0");
+        int nameOffset=Marshal.OffsetOf(typeof(Rename),"Name").ToInt32();
+        int size=Math.Max(Marshal.SizeOf(typeof(Rename)),nameOffset+name.Length);
+        IntPtr buffer=Marshal.AllocHGlobal(size);
+        try {
+            // Zero flags request a same-volume rename without replacement.
+            Marshal.StructureToPtr(new Rename {NameLength=(uint)(name.Length-2)},buffer,false);
+            Marshal.Copy(name,0,IntPtr.Add(buffer,nameOffset),name.Length);
+            Require(SetFileInformationByHandle(handle,3,buffer,(uint)size));
+        } finally { Marshal.FreeHGlobal(buffer); }
+    }
+    private static string CleanupPending(string path,SecurityIdentifier sid) {
+        SafeFileHandle handle;
+        try { handle=Open(path,false,true,false,sid); }
+        catch(InvalidOperationException) { return "SKIP"; } // Active, vanished or unsafe temporary entry.
+        using(handle) {
+            try { Private(path,sid,false); }
+            catch(InvalidOperationException) { return "SKIP"; }
+            var write=Information(handle,path,false).Write;
+            long modified=((long)write.dwHighDateTime<<32)|(uint)write.dwLowDateTime;
+            if(modified>DateTime.UtcNow.AddMinutes(-10).ToFileTimeUtc()) return "SKIP";
+            Delete(handle);
+            return "OK";
+        }
+    }
     public static string Delivery(string principal,string policy,string action,string operation,string payload) {
         Require(Regex.IsMatch(operation,"\\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\z") && payload.Length<=4096);
         SecurityIdentifier sid=new SecurityIdentifier(principal.Substring(8));
@@ -110,35 +147,39 @@ public static class ApolloOwnerRecoveryNative
             finally { Console.SetOut(previous); capture.Dispose(); }
             Require(code==0); Private(directory,sid,true);
             string grant=Path.Combine(directory,operation+".grant"), taken=Path.Combine(directory,operation+".taken");
+            string pending=Path.Combine(directory,operation+".pending");
+            if(action=="cleanup-pending") return CleanupPending(pending,sid);
             if(action=="publish") {
                 byte[] bytes=Utf8.GetBytes(payload); Require(bytes.Length>0 && bytes.Length<=4096);
                 Require(!File.Exists(taken) && !Directory.Exists(taken));
-                using(var handle=Open(grant,false,false,true,sid)) {
-                    Private(grant,sid,false);
-                    using(var stream=new FileStream(handle,FileAccess.ReadWrite)) { stream.Write(bytes,0,bytes.Length); stream.Flush(true); }
+                using(var handle=Open(pending,false,true,true,sid))
+                using(var borrowed=new SafeFileHandle(handle.DangerousGetHandle(),false))
+                using(var stream=new FileStream(borrowed,FileAccess.ReadWrite)) {
+                    Private(pending,sid,false);
+                    try {
+                        stream.Write(bytes,0,bytes.Length);
+                        stream.Flush(true);
+                        PublishName(handle,grant);
+                    } catch {
+                        Delete(handle);
+                        throw;
+                    }
                 }
-                return "OK";
-            }
-            if(action=="claim") {
-                using(var handle=Open(grant,false,false,false,sid)) { Private(grant,sid,false); }
-                // File.Move never replaces an existing claimed file. A crash
-                // preserves a private .taken artifact for expiry cleanup.
-                File.Move(grant,taken);
-                using(var handle=Open(taken,false,false,false,sid)) { Private(taken,sid,false); }
                 return "OK";
             }
             string extension=action.EndsWith("-grant",StringComparison.Ordinal) ? "grant" : "taken";
             string path=extension=="grant" ? grant : taken;
-            Require(action=="erase" || action=="erase-grant" || action=="erase-taken" || action=="inspect-grant" || action=="inspect-taken");
+            Require(action=="erase-grant" || action=="erase-taken" || action=="inspect-grant" || action=="inspect-taken");
             bool inspect=action.StartsWith("inspect-",StringComparison.Ordinal);
             using(var handle=Open(path,false,!inspect,false,sid)) {
-                Private(path,sid,false); string digest=Digest(Read(handle));
-                if(inspect) return digest;
-                Require(digest==payload);
+                Private(path,sid,false);
+                var info=Information(handle,path,false);
+                string fingerprint=info.Volume.ToString("x8")+info.IndexHigh.ToString("x8")+info.IndexLow.ToString("x8")+Digest(Read(handle));
+                if(inspect) return fingerprint;
+                Require(fingerprint==payload);
                 // DELETE access alone has no side effect. Mark only this held,
                 // validated file; a refused digest must survive handle closure.
-                var disposition=new Disposition {DeleteFile=1};
-                Require(SetFileInformationByHandle(handle,4,ref disposition,(uint)Marshal.SizeOf(typeof(Disposition))));
+                Delete(handle);
             }
             return "OK";
         } finally { for(int i=held.Count-1;i>=0;i--) held[i].Dispose(); }

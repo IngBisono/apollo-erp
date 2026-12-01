@@ -6,6 +6,8 @@ use Apollo\Identity\Application\MembershipAdministrationStore;
 use Apollo\Identity\Application\MfaRecoveryRevocation;
 use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Application\OwnerMfaRecovery;
+use Apollo\Identity\Domain\AccessDenied;
+use Apollo\Identity\Domain\MembershipConflict;
 use Apollo\Identity\Domain\MfaRecoveryAuthorization;
 use Apollo\Identity\Infrastructure\LocalOwnerMfaRecoveryAuthority;
 use Apollo\Identity\Infrastructure\PostgresOwnerMfaRecoveryStore;
@@ -23,6 +25,7 @@ ini_set('log_errors', '0');
 $baseLevel = ob_get_level();
 ob_start();
 $uncertain = false;
+$action = $argv[2] ?? null;
 try {
     if (PHP_SAPI !== 'cli' || count($argv) !== 3 || ! in_array($argv[2], ['authorize', 'cleanup'], true) ||
         getenv('APOLLO_RUNTIME_CONTEXT') === false) {
@@ -67,7 +70,12 @@ try {
             $app->make(MfaRecoveryRevocation::class));
         // Even a disconnect during COMMIT cannot safely be called a rejection.
         $uncertain = true;
-        $receipt = $case->authorize($command);
+        try {
+            $receipt = $case->authorize($command);
+        } catch (AccessDenied|MembershipConflict $rejection) {
+            $uncertain = false;
+            throw $rejection;
+        }
         $delivery->publish($command->operationId, $receipt);
         $report = ['status' => $receipt['replayed'] ? 'reconciled' : 'delivered', 'operation_id' => $command->operationId,
             'user_id'       => $receipt['user_id'], 'revision' => $receipt['revision'], 'expires_at' => $receipt['expires_at']];
@@ -82,6 +90,16 @@ try {
     while (ob_get_level() > $baseLevel) {
         ob_end_clean();
     }
-    fwrite(STDERR, $uncertain ? "Owner recovery result uncertain; reconcile the same intention.\n" : "Owner recovery unavailable.\n");
-    exit($uncertain ? 2 : 1);
+    // The supervisor accepts only exit 0 without diagnostics. Carry the
+    // adjudicated outcome in a bounded report, never in a diagnostic or exit code.
+    $status = match ($action) {
+        'authorize' => $uncertain ? 'uncertain' : 'rejected',
+        'cleanup'   => 'cleanup_failed',
+        default     => null,
+    };
+    if ($status === null) {
+        exit(1);
+    }
+    fwrite(STDOUT, json_encode(['status' => $status], JSON_THROW_ON_ERROR)."\n");
+    exit(0);
 }

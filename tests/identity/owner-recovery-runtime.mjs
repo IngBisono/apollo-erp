@@ -57,11 +57,11 @@ try {
   const cleanup = () => runOwnerRecovery(fixture.descriptorFile, owner.policyFile, 'cleanup', {});
   const lost = intent(0), canary = join(owner.deliveryDirectory, `${lost.operation_id}.grant`);
   writeFileSync(canary, 'synthetic-owner-delivery-refusal', { flag: 'wx', mode: 0o600 }); owner.setPrivate(canary);
-  await assert.rejects(authorize(lost), error => error.message === 'Owner recovery unavailable.' && error.uncertain === true);
+  await assert.rejects(authorize(lost), { exitCode: 2, uncertain: true });
   assert.deepEqual(await runtime('inspect'), { pending: true, revision: 1, grants: 1 });
   const uncertain = await composition('snapshot');
   assert.equal(uncertain.memberships, baseline.memberships); assert.equal(uncertain.password, baseline.password);
-  await assert.rejects(cleanup()); assert.deepEqual(await composition('snapshot'), uncertain);
+  await assert.rejects(cleanup(), { exitCode: 4, uncertain: false }); assert.deepEqual(await composition('snapshot'), uncertain);
   assert.ok(lstatSync(canary).isFile() && lstatSync(canary).nlink === 1 && realpathSync(canary) === canary);
   assert.equal(readFileSync(canary, 'utf8'), 'synthetic-owner-delivery-refusal'); unlinkSync(canary);
   assert.equal((await authorize(lost)).status, 'reconciled');

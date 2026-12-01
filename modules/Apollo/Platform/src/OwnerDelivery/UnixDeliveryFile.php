@@ -17,9 +17,10 @@ final class UnixDeliveryFile
     {
         $directory = $this->directory();
         $path = $this->path($operation);
+        $pending = $this->pending($path);
         $mask = umask(0077);
         try {
-            $stream = @fopen($path, 'x+b');
+            $stream = @fopen($pending, 'x+b');
         } finally {
             umask($mask);
         }
@@ -27,14 +28,21 @@ final class UnixDeliveryFile
             if (! is_resource($stream)) {
                 self::fail();
             }
-            $this->regular($path, $stream);
+            $this->regular($pending, $stream);
             if (! flock($stream, LOCK_EX | LOCK_NB) || fwrite($stream, $bytes) !== strlen($bytes) || ! fflush($stream) || ! fsync($stream)) {
                 self::fail();
             }
-            $this->regular($path, $stream);
             $this->revalidateDirectory($directory);
+            $this->regular($pending, $stream);
+            if (! @link($pending, $path)) {
+                self::fail();
+            }
         } finally {
             if (is_resource($stream)) {
+                // Keep the writer lock until the temporary name disappears.
+                if ($this->sameFile($pending, $stream)) {
+                    @unlink($pending);
+                }
                 fclose($stream);
             }
             fclose($directory);
@@ -45,19 +53,21 @@ final class UnixDeliveryFile
     {
         $directory = $this->directory();
         $path = $this->path($operation);
-        $stream = $this->open($path);
         try {
-            $data = $validate($this->read($path, $stream));
-            $this->revalidateDirectory($directory);
-            $this->regular($path, $stream);
-            if (! unlink($path)) {
-                self::fail();
-            }
+            $stream = $this->open($path, $directory);
+            try {
+                $data = $validate($this->read($path, $stream));
+                $this->revalidateDirectory($directory);
+                $this->regular($path, $stream);
+                if (! unlink($path)) {
+                    self::fail();
+                }
 
-            // The exclusive lock remains held until the name has disappeared.
-            return $data;
+                return $data;
+            } finally {
+                fclose($stream);
+            }
         } finally {
-            fclose($stream);
             fclose($directory);
         }
     }
@@ -75,13 +85,18 @@ final class UnixDeliveryFile
                 if ($name === '.' || $name === '..') {
                     continue;
                 }
-                if (! preg_match('/^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.grant$/D', $name, $match)) {
+                if (! preg_match('/^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.(grant|pending)$/D', $name, $match)) {
                     self::fail();
                 }
                 $path = $this->path($match[1]);
-                $stream = $this->open($path);
+                if ($match[2] === 'pending') {
+                    $count += (int) $this->discardPending($this->pending($path), $directory);
+
+                    continue;
+                }
+                $stream = $this->open($path, $directory);
                 try {
-                    if ($expired($this->read($path, $stream))) {
+                    if ($expired($this->read($path, $stream), $match[1])) {
                         $this->revalidateDirectory($directory);
                         $this->regular($path, $stream);
                         if (! unlink($path)) {
@@ -105,6 +120,43 @@ final class UnixDeliveryFile
         OwnerRecoveryDelivery::operation($operation);
 
         return $this->context->deliveryDirectory.'/'.$operation.'.grant';
+    }
+
+    private function pending(string $grant): string
+    {
+        return substr($grant, 0, -strlen('.grant')).'.pending';
+    }
+
+    /** @param resource $directory */
+    private function discardPending(string $path, $directory): bool
+    {
+        $cutoff = time() - 600;
+        clearstatcache(true, $path);
+        $stat = @lstat($path);
+        if (! is_array($stat) || ($stat['mode'] & 0177777) !== 0100600 || $stat['uid'] !== posix_geteuid() ||
+            $stat['nlink'] !== 1 || $stat['size'] > 4096 || $stat['mtime'] > $cutoff) {
+            return false;
+        }
+        $stream = @fopen($path, 'r+b');
+        if (! is_resource($stream)) {
+            return false;
+        }
+        try {
+            if (! flock($stream, LOCK_EX | LOCK_NB) || ! $this->sameFile($path, $stream)) {
+                return false;
+            }
+            $held = fstat($stream);
+            if (! is_array($held) || $held['mtime'] > $cutoff) {
+                return false;
+            }
+            $this->regular($path, $stream);
+            $this->revalidateDirectory($directory);
+            $this->regular($path, $stream);
+
+            return unlink($path);
+        } finally {
+            fclose($stream);
+        }
     }
 
     /** @return resource */
@@ -144,8 +196,11 @@ final class UnixDeliveryFile
         }
     }
 
-    /** @return resource */
-    private function open(string $path)
+    /**
+     * @param  resource  $directory
+     * @return resource
+     */
+    private function open(string $path, $directory)
     {
         clearstatcache(true, $path);
         $before = @lstat($path);
@@ -160,6 +215,17 @@ final class UnixDeliveryFile
             if (! flock($stream, LOCK_EX | LOCK_NB)) {
                 self::fail();
             }
+            $held = fstat($stream);
+            $pending = $this->pending($path);
+            if (is_array($held) && $held['nlink'] === 2 && $this->sameFile($pending, $stream)) {
+                // A stopped publisher may have linked the flushed file before dropping its temporary name.
+                $this->regular($path, $stream, 2);
+                $this->revalidateDirectory($directory);
+                $this->regular($pending, $stream, 2);
+                if (! unlink($pending)) {
+                    self::fail();
+                }
+            }
             $this->regular($path, $stream);
         } catch (\Throwable $error) {
             fclose($stream);
@@ -170,16 +236,26 @@ final class UnixDeliveryFile
     }
 
     /** @param resource $stream */
-    private function regular(string $path, $stream): void
+    private function regular(string $path, $stream, int $links = 1): void
     {
         clearstatcache(true, $path);
         $named = @lstat($path);
         $held = fstat($stream);
         if (! is_array($held) || ! is_array($named) || $held['dev'] !== $named['dev'] || $held['ino'] !== $named['ino'] ||
-            ($held['mode'] & 0177777) !== 0100600 || $held['uid'] !== posix_geteuid() || $held['nlink'] !== 1 ||
-            $named['nlink'] !== 1 || $held['size'] > 4096 || realpath($path) !== $path) {
+            ($held['mode'] & 0177777) !== 0100600 || $held['uid'] !== posix_geteuid() || $held['nlink'] !== $links ||
+            $named['nlink'] !== $links || $held['size'] > 4096 || realpath($path) !== $path) {
             self::fail();
         }
+    }
+
+    /** @param resource $stream */
+    private function sameFile(string $path, $stream): bool
+    {
+        clearstatcache(true, $path);
+        $named = @lstat($path);
+        $held = fstat($stream);
+
+        return is_array($named) && is_array($held) && $named['dev'] === $held['dev'] && $named['ino'] === $held['ino'];
     }
 
     /** @param resource $stream */
