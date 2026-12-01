@@ -76,7 +76,8 @@ indica que PHP confirmó el rechazo sin confirmar la autorización del intento,
 por ejemplo, por falta de registro del propietario. Corrige la causa del rechazo.
 El código 2 indica un resultado incierto de `authorize`. Tras un timeout, cierre
 o error de entrega puede existir un commit que ya revocó factores y sesiones y
-dejó MFA pendiente.
+dejó MFA pendiente; en Linux también se informa si no se pudo retirar el nombre
+temporal `.pending` después de publicar el `.grant`.
 
 Antes de volver a autorizar, se reenvía la **misma intención íntegra**, incluido
 UUID, revisión, motivo y referencia. `reconciled` confirma metadatos del commit
@@ -107,7 +108,8 @@ de un `.grant` ya publicado al abrir el recibo.
 
 Un recibo desconocido, inválido, con un ID distinto al de su nombre o con
 permisos inseguros se conserva para revisión autorizada. El código 4 informa
-un fallo de limpieza. Revisa los artefactos y vuelve a ejecutar `cleanup` cuando
+un fallo de limpieza; también se informa si no se pudo borrar un `.pending`
+vencido y elegible. Revisa los artefactos y vuelve a ejecutar `cleanup` cuando
 se resuelva la causa. La limpieza deja intacto el historial canónico y el bloqueo
 MFA.
 

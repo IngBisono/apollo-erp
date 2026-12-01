@@ -37,6 +37,10 @@ final class UnixDeliveryFile
             if (! @link($pending, $path)) {
                 self::fail();
             }
+            // The receipt is consumable only once its temporary alias is gone; otherwise report the delivery as uncertain.
+            if (! @unlink($pending)) {
+                self::fail();
+            }
         } finally {
             if (is_resource($stream)) {
                 // Keep the writer lock until the temporary name disappears.
@@ -153,7 +157,12 @@ final class UnixDeliveryFile
             $this->revalidateDirectory($directory);
             $this->regular($path, $stream);
 
-            return unlink($path);
+            // An eligible stale file that cannot be removed is a cleanup failure, not an ordinary skip.
+            if (! unlink($path)) {
+                self::fail();
+            }
+
+            return true;
         } finally {
             fclose($stream);
         }
