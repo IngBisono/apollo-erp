@@ -32,7 +32,7 @@ Los siguientes grupos documentan los controles de `.github/workflows/ci.yml`. Se
 
 El job base Linux ejecuta estos controles. El job Windows ejecuta la suite de plataforma para rutas que afectan filesystem, descriptor, lanzador o políticas nativas, además de los cambios compartidos que activan todos los jobs.
 
-Windows prepara PHP y la composición Core para ejecutar `verify-local-owner-policy.mjs unit` y `host` cuando cambian las implementaciones `src/Owner/`, los contratos `*OwnerPolicy*`, los adaptadores nativos `owner-policy-*`, el verificador, las pruebas `tests/core/local-owner-policy-*` o su fixture de Windows. Los cambios compartidos que activan todos los jobs y el despacho completo también activan estos pasos. La ejecución con PHP se estima en 10–15 minutos de Windows (20–30 minutos Linux equivalentes en el presupuesto de Apollo). La suite de plataforma por sí sola suele tardar alrededor de un minuto.
+Cuando el diff selecciona `owner_policy`, Windows prepara PHP y la composición Core, ejecuta `node scripts/verify-local-owner-policy.mjs unit` y `node scripts/verify-local-owner-policy.mjs host`, y comprueba la entrega privada con `node --test tests/identity/owner-recovery-windows-delivery.test.mjs`. El filtro cubre la política y la recuperación del propietario, incluidos sus contratos, autoridad MFA, ejecutor, entrega, adaptadores nativos, scripts y pruebas. Los cambios compartidos que activan todos los jobs y el despacho completo también activan estos pasos. La reserva con PHP es de 10–15 minutos de Windows (20–30 minutos Linux equivalentes) y se revisará con las primeras mediciones de recuperación en Actions. La suite de plataforma por sí sola suele tardar alrededor de un minuto.
 
 ```powershell
 git diff --check
@@ -100,6 +100,11 @@ node scripts/verify-database-binding.mjs
 node scripts/verify-owner-policy-registry.mjs
 node scripts/verify-local-owner-policy.mjs unit
 node scripts/verify-local-owner-policy.mjs host
+node scripts/verify-owner-delivery.mjs linux
+node --test tests/identity/owner-recovery-protocol.test.mjs tests/platform/owner-recovery-linux-supervision.test.mjs tests/platform/owner-composition-host.test.mjs
+node scripts/verify-owner-recovery-executor.mjs quality
+node scripts/verify-owner-recovery-executor.mjs integration
+node scripts/verify-owner-recovery-executor.mjs runtime
 node scripts/verify-core.mjs integration
 node scripts/verify-core.mjs integrity
 node scripts/verify-identity.mjs unit

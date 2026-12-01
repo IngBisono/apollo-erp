@@ -1,13 +1,31 @@
 # Rescate local del propietario: avance y límites
 
 Procedimiento aprobado en [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
-Este documento describe un incremento de M1 todavía en desarrollo. No habilita
-cuentas reales ni certifica el rescate completo.
+Este documento describe el incremento de M1 en PR #132. El flujo completo tiene
+pruebas locales con cuentas sintéticas; su aceptación requiere revisión final y
+CI. No autoriza ejecutar pruebas contra cuentas reales.
 
 El dominio y persistencia están integrados mediante PR #120, después de cuatro
 controles CI y revisión. El ancla opcional quedó integrada mediante PR #121.
-La [autoridad OS de lectura](local-owner-policy.md) está en verificación separada;
-ninguno de estos incrementos habilita aún ejecutor o entrega privada.
+La [autoridad OS de lectura](local-owner-policy.md) depende de PR #123. El ejecutor
+compone esa autoridad con el registro PostgreSQL real, entrega privada y la
+inscripción MFA HTTP existente. Windows tiene prueba local del flujo completo;
+Linux tiene pruebas locales de policy, entrega y supervisión. La composición
+Linux completa está conectada al CI y requiere su resultado real.
+El CI conserva la prueba nativa Windows; la composición con PostgreSQL se ejecuta
+en Ubuntu después de adquirir la imagen con los reintentos existentes. GitHub
+[requiere un runner Linux para los contenedores de servicios](https://docs.github.com/en/actions/tutorials/use-containerized-services/use-docker-service-containers).
+
+El adaptador local `LocalOwnerMfaRecoveryAuthority` conecta el puerto Identity
+con el contrato público `LocalOwnerPolicyAuthority` de Platform. No lee tablas
+internas ni admite un principal aportado por la solicitud. Cada llamada obtiene
+una lectura verificada nueva; no conserva el actor entre llamadas. Convierte
+fallos de autoridad o metadata inválida en una denegación fija sin encadenar el
+diagnóstico privado. No está registrado en el contenedor HTTP ni activa rescate.
+
+Su prueba unitaria verifica mapeo, revalidación y denegación con un doble explícito;
+no prueba propietario OS, conexión PostgreSQL o entrega privada. Las pruebas
+de composición y runtime descritas al final sí recorren esas fronteras reales.
 
 ## Reglas implementadas y verificadas en el dominio
 
@@ -33,13 +51,13 @@ ninguno de estos incrementos habilita aún ejecutor o entrega privada.
 `VerifiedInstallation`, publicado por Platform después de comprobar la conexión
 y el binding dedicado reales, contiene únicamente operador e instalación.
 No contiene credenciales y no sustituye la acreditación del propietario por OS.
-Identity consumirá ese contrato, sin leer las tablas internas de Platform.
+Identity consume el contrato público, sin leer las tablas internas de Platform.
 
 El incremento local de [registro del propietario](owner-policy-registry.md)
 añade un ancla opcional inmutable control-plane y `OwnerPolicyRegistry` con
 revalidación PDO dinámica. Vincula principal y bytes de policy a la instalación;
-no permite que el servicio se registre a sí mismo. No autentica todavía el OS ni
-habilita el ejecutor; el ERP normal no exige ese registro para arrancar.
+no permite que el servicio se registre a sí mismo. Por sí solo no autentica el OS;
+el ejecutor añade la comprobación nativa. El ERP normal no exige ese registro para arrancar.
 
 ## Verificación disponible
 
@@ -47,6 +65,7 @@ Desde la raíz del repositorio:
 
 ```text
 php tests/identity/owner-mfa-recovery-domain.php
+php tests/identity/owner-mfa-recovery-authority.php
 node scripts/verify-identity.mjs unit
 node scripts/verify-identity.mjs quality
 node scripts/verify-identity.mjs integration
@@ -83,21 +102,92 @@ y auditoría con factores/sesiones presentes y dos procesos realmente esperando
 el lock: reconciliación sin secreto y rechazo de una intención con revisión vieja.
 Solo se confirma un grant y una revisión por intención. Las regresiones HTTP de
 autorización e inscripción, el dominio y el análisis estático también pasaron.
-La autoridad del propietario en estas pruebas sigue siendo un doble explícito:
+La autoridad del propietario en esas pruebas de persistencia es un doble explícito:
 la evidencia de base de datos no acredita al propietario por el sistema operativo.
 
-## Trabajo todavía necesario
+## Entrega privada y ejecutor
 
-Aceptación e integración de la autoridad OS/policy privada, ejecutor separado y
-entrega temporal exclusiva del token. El lector OS ya tiene pruebas locales de
-contrato/host Windows y revisión independiente, pero la comprobación Linux en CI
-y composición con el rescate siguen pendientes. El ejecutor no debe ampliar las allowlists
-de comandos ordinarios ni enviar tokens por salida, argumentos, entorno o correo.
+### Entrega privada verificada como componente
 
-Un fallo de entrega posterior al commit debe conservar el resultado incierto y
-el bloqueo pendiente. El replay no recuperará el secreto; hará falta reconciliar
-la operación y renovar explícitamente. Deben probarse limpieza y residuos tras
-interrupciones, sin prometer borrado físico seguro.
+`OwnerRecoveryDelivery` transporta temporalmente el resultado canónico. No guarda
+un segundo grant en una tabla ni modifica factores, permisos, revisiones o
+sesiones por su cuenta. Exige una autoridad OS vigente antes de actuar y la vuelve
+a comprobar durante el acceso. El replay sin token no recrea el archivo.
+
+Ambas plataformas escriben y vacían un `.pending` privado antes de publicar
+atómicamente el `.grant` sin reemplazo. En Windows la
+[entrega nativa](owner-windows-transport.md) reclama el recibo por identidad
+y huella después de validar datos y autoridad. Linux verifica el modo `0700`
+del directorio, modo `0600`, UID, identidad de descriptores y lock exclusivo.
+Si el escritor se detiene después de enlazar el grant, al abrirlo se retira
+el alias temporal verificado. El UID propietario y root siguen siendo confiables.
+La limpieza retira temporales privados huérfanos tras diez minutos y conserva
+recibos inválidos, incluidos los que tienen un ID distinto al de su nombre.
+El bloqueo MFA permanece cuando caduca un recibo.
+
+```text
+node scripts/verify-owner-delivery.mjs host
+node scripts/verify-owner-delivery.mjs linux
+node scripts/verify-owner-delivery.mjs quality
+```
+
+`host` exige Windows real y PHP/core preparados. `linux` ejecuta PHP directamente
+en Linux con UID no root; desde Windows usa un contenedor sin red/capacidades,
+fuentes de solo lectura y `/tmp` efímero, con UID 10001. Requiere la imagen ya
+adquirida `php@sha256:60a100afa8efd88c0f556ce60e891c9bb8b1e8bca15721e4db07eca4fa79c07a`
+(PHP 8.3.36); no instala herramientas ni cambia el equipo. Solo retira un
+contenedor con el nombre aleatorio y la etiqueta de esta ejecución.
+
+Las pruebas usan un registro doble explícito, archivos y valores sintéticos.
+Comprueban publicación/consumo, duplicados, replay, expiración y conservación de
+archivos vecinos. Linux añade negativos de UID, permisos, enlaces, FIFO, lock y
+datos inválidos. No son evidencia de un rescate canónico con PostgreSQL o HTTP.
+
+### Composición y operación
+
+El ejecutor separado ya contiene validación del consentimiento personal y del
+formato de la intención, comprobación de la revisión Git y supervisión del proceso.
+Su salida está limitada a metadatos ligados al mismo usuario, operación y revisión
+solicitados. No acepta una respuesta de limpieza como confirmación de recuperación.
+PHP devuelve estados redactados para el rechazo sin commit, la autorización
+incierta y el fallo de limpieza. La CLI los traduce a los códigos 3, 2 y 4,
+respectivamente. Si se pierde la respuesta de `authorize` tras el despacho,
+el resultado también es incierto y se reconcilia la misma intención.
+
+```text
+node scripts/verify-owner-recovery-executor.mjs unit
+node scripts/verify-owner-recovery-executor.mjs quality
+node scripts/verify-owner-recovery-executor.mjs integration
+node scripts/verify-owner-recovery-executor.mjs runtime
+```
+
+La supervisión tiene pruebas reales Windows/Linux, incluidas cancelación y muerte
+del llamador. Linux mantiene un líder de grupo hasta el retiro de sus descendientes;
+el código instalado es confiable y no debe escaparse voluntariamente de ese grupo
+mediante `setsid`. No es un sandbox de código ajeno. El contenedor de prueba usa la
+imagen fijada `node@sha256:3ed98443660ff48413b5af19ecefce3b9d50845a901a43420d47cc63a9fddbe9`
+(Node 22.23.3), sin red, sin capacidades y con UID 10001. La revisión de arranque
+corrigió la construcción del comando para que ocurra después de cargar las clases.
+`integration` recorre el ejecutor comprometido en Git y las autoridades OS/PDO
+reales. Rechaza ausencia de registro, revisión incorrecta, administrador de
+sucursal, otro administrador activo e historial de membresías ajenas, sin cambiar
+el estado canónico. El control positivo conserva contraseña/permisos, revoca
+factores/sesiones, rota remember_token y verifica procedencia/hash del grant.
+
+`runtime` inicia el servidor HTTP local con el descriptor dedicado. Fuerza un
+fallo de entrega después del commit: la revisión, constancia y bloqueo permanecen;
+limpiar un archivo inválido se rechaza y el replay no regenera el secreto. Expirar
+y limpiar la entrega tampoco libera MFA. La renovación personal explícita crea
+otra revisión. Un consumidor PHP privado toma el grant y realiza la inscripción
+HTTP sin imprimirlo: prueba rechazo de contraseña sola, consumo único del grant,
+TOTP incorrecto/correcto, almacenamiento canónico cifrado/hasheado, acceso y códigos
+nuevos de un uso. Los códigos anteriores fallan. No se cambian contraseña/permisos.
+
+El [procedimiento operativo](owner-mfa-recovery-runbook.md) explica entrega,
+reconciliación, caducidad y la responsabilidad humana. No hay allowlist ampliada
+ni emisión de secretos por consola, argumentos, entorno o correo. No se promete
+borrado físico seguro. Faltan revisión del candidato final y CI protegido antes
+de integrar; los resultados locales no sustituyen los checks agotados por cuota.
 
 La prueba OS será sobre directorios sintéticos propios. Si PHP y el propietario
 se ejecutan con el mismo SID/UID, comparten la autoridad de ese principal: una ACL

@@ -51,6 +51,29 @@ test('workflows, setup, composition and locks select every suite, as does full d
   assert.deepEqual(classifyPaths([], { full: true }), all);
 });
 
+test('owner recovery delivery, executor and fixtures select Windows with PHP and Core', () => {
+  for (const path of [
+    'modules/Apollo/Platform/src/OwnerDelivery/OwnerRecoveryDelivery.php',
+    'modules/Apollo/Platform/native/owner-recovery-windows.cs',
+    'modules/Apollo/Platform/native/owner-recovery-windows.ps1',
+    'modules/Apollo/Identity/src/Infrastructure/LocalOwnerMfaRecoveryAuthority.php',
+    'apps/apollo/owner-recovery.php',
+    'scripts/platform/owner-recovery.mjs',
+    'scripts/platform/owner-supervision.mjs',
+    'scripts/verify-owner-delivery.mjs',
+    'scripts/verify-owner-recovery-executor.mjs',
+    'scripts/verify-owner-policy-registry.mjs',
+    'tests/identity/owner-recovery-windows-delivery.test.mjs',
+    'tests/identity/owner-recovery-runtime-fixture.php',
+    'tests/identity/owner-mfa-recovery-authority.php',
+    'tests/platform/owner-composition-host.mjs',
+    'tests/platform/owner-recovery-linux-supervision.test.mjs',
+    'tests/platform/owner-recovery-native-layout.ps1',
+  ]) {
+    assert.deepEqual(classifyPaths([path]), { ...none, windows: true, core: true, owner_policy: true }, path);
+  }
+});
+
 test('maintenance tests, verifier, launcher and cleanup index migration select Core', () => {
   for (const path of ['tests/maintenance/integration.mjs', 'scripts/verify-identity-maintenance.mjs',
     'scripts/platform/identity-maintenance.mjs',

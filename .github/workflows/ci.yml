@@ -137,6 +137,8 @@ jobs:
           node scripts/verify-local-owner-policy.mjs unit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-local-owner-policy.mjs host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/identity/owner-recovery-windows-delivery.test.mjs
 
   frontend:
     needs: changes
@@ -244,6 +246,15 @@ jobs:
         run: |
           node scripts/verify-local-owner-policy.mjs unit
           node scripts/verify-local-owner-policy.mjs host
+      - name: Verify Linux owner recovery delivery, supervision and executor quality
+        run: |
+          node scripts/verify-owner-delivery.mjs linux
+          node --test tests/identity/owner-recovery-protocol.test.mjs tests/platform/owner-recovery-linux-supervision.test.mjs tests/platform/owner-composition-host.test.mjs
+          node scripts/verify-owner-recovery-executor.mjs quality
+      - name: Verify owner recovery with dedicated PostgreSQL and real HTTP enrollment
+        run: |
+          node scripts/verify-owner-recovery-executor.mjs integration
+          node scripts/verify-owner-recovery-executor.mjs runtime
       - name: Test isolated PostgreSQL integration
         run: node scripts/verify-core.mjs integration
       - name: Recheck upstream integrity after tests
