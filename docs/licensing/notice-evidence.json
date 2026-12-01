@@ -8239,14 +8239,14 @@
       ]
     },
     {
-      "id": "npm:glob@14.0.2",
-      "distribution": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz",
-      "integrity": "sha512-vfMgTR2djMHPUchsJMLpZlYQvtjVL+mHpEr5wPpoCbQs2vr/FBNK+3Gnl9Ara1DSs4Aeg4eG9HiADb5/rkY/ZA==",
+      "id": "npm:glob@14.0.6",
+      "distribution": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
+      "integrity": "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
       "declaredLicense": "BlueOak-1.0.0",
       "packageLicense": "BlueOak-1.0.0",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09.txt",
           "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
         }
