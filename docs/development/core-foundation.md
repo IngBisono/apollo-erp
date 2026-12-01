@@ -25,22 +25,58 @@ php apps/apollo/artisan apollo:about
 
 El resultado de `apollo:about` es JSON sin credenciales: aplicación, idioma, zona de negocio y zona de almacenamiento. El español inicial es configuración de locale, no una afirmación de que todas las traducciones upstream ya estén completas.
 
-El instalador no hace `composer update`, no ejecuta hooks de instalación indiscriminadamente y no sobrescribe un checkout desconocido. Aplica el diff exacto aprobado, instala el lock resultante con dependencias de desarrollo y ejecuta explícitamente `package:discover`. La composición excluye NativePHP y no registra Barcode; repetir el instalador es seguro para un checkout aprobado.
+El instalador aplica los parches aprobados de dependencias y assets públicos
+de Filament, instala el lock con `composer install --no-scripts` y ejecuta
+explícitamente `package:discover`. La composición excluye NativePHP y evita
+registrar Barcode. Repetir el instalador es seguro para un checkout aprobado.
 
-ADR-0019 añade la actualización acotada a Filament v5.8.3 por CVE-2026-104181.
+Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139) o
+`5f4eece` (PR #145, sin los assets de Filament v5.12.1), ejecuta de nuevo
+`node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
+El instalador verifica el pin y compara el árbol Git de la composición por
+contenido. Si coincide con un árbol histórico aprobado, aplica la transición
+al parche vigente en una sola operación. Conserva `.env` y los demás archivos locales
+ignorados ajenos a la instalación. Composer sincroniza las dependencias con el
+lock y se regeneran las cachés de descubrimiento de paquetes. Si hay cambios
+adicionales o una composición desconocida, revisa el estado de `apps/core` y
+resguarda tus cambios antes de volver a intentar.
+
+La verificación de composición calcula los árboles SHA-1 en memoria. Lee los
+blobs del pin y usa `git hash-object --stdin-paths` para normalizar los
+archivos de dependencias según los atributos del checkout. Comprueba los bytes
+de los assets contra las identidades completas del parche binario, incluidas
+las rutas nuevas exactas. Rechaza repositorios
+SHA-256 y filtros `clean` o `process` configurados para rutas rastreadas.
+Desactiva los filtros externos, `core.fsmonitor` y los bloqueos opcionales de Git.
+Ignora `GIT_CONFIG` para detectar filtros en la configuración efectiva del checkout.
+Mantiene desactivados `core.autocrlf` y `core.safecrlf` para respetar la regla LF
+del pin. Desactiva `core.ignoreStat`, `core.sparseCheckout` y `core.splitIndex`.
+Excluye los diffs externos, textconv, los objetos de reemplazo y la descarga
+implícita de objetos. Setup fija `apply.ignoreWhitespace=no` para aplicar el parche.
+La verificación no crea índices, objetos Git ni directorios temporales. La
+transición que escribe en el checkout se ejecuta desde `setup-core`.
+
+ADR-0019 añadió la reautenticación de Filament por CVE-2026-104181.
+[ADR-0026](../decisions/0026-filament-security-remediation.md) fija la familia
+en v5.12.1 y registra los cambios transitivos obligatorios.
 El pin Aureus permanece igual. Las pruebas de composición comprueban la versión
 de toda la familia y los guards de contraseña de las acciones MFA upstream;
 no sustituyen las pruebas E2E de autenticación propias de APOLLO-020.
 
-ADR-0022 actualiza únicamente Symfony HTTP Foundation v7.4.21 y YAML v7.4.18
-ante CVE-2026-108082/CVE-2026-109413. Conserva el pin, paquetes restantes y
-avisos MIT. `node scripts/verify-symfony-security.mjs` comprueba headers bajo
-presupuesto PCRE acotado, separadores de espacios y profundidad del lexer YAML;
-la auditoría, integridad y regresión completa siguen siendo obligatorias.
+[ADR-0022](../decisions/0022-symfony-security-composition.md) estableció la
+remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
+[ADR-0024](../decisions/0024-core-composer-security-remediation.md) registra
+la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire.
+`node scripts/verify-symfony-security.mjs` sigue comprobando los encabezados con
+un presupuesto PCRE acotado, los separadores de espacios y la profundidad del
+lexer YAML. También se requieren auditoría, integridad y regresión completa.
 
 `APOLLO_PHP` permite elegir el binario PHP; `APOLLO_COMPOSER_PHAR` permite elegir Composer. En Windows se detecta la instalación versionada bajo `%LOCALAPPDATA%/ApolloTools/composer`. En otros entornos se utiliza `composer` desde PATH.
 
 ## Verificación
+
+Las pruebas de actualización leen los parches históricos desde
+`tests/core/fixtures/`, incluidos en los clones superficiales de Apollo.
 
 ```powershell
 node scripts/verify-core.mjs integrity
@@ -51,11 +87,11 @@ node scripts/verify-core.mjs integration
 node scripts/verify-core.mjs integrity
 ```
 
-- Integridad: pin, diff exacto de la composición autorizada y versiones instaladas contra `composer.lock`.
+- Integridad del pin, árbol Git de la composición autorizada, versiones instaladas contra `composer.lock` y archivos públicos registrados por Filament frente a su fuente instalada.
 - Seguridad del instalador: rechaza repositorios/revisiones incompatibles y diferencias no autorizadas de la composición.
 - Calidad: sintaxis PHP, Pint con la configuración upstream, PHPStan nivel 5 del módulo propio y arranque real Apollo.
 - Auditoría: dependencias Composer runtime y desarrollo; falla si el servicio de auditoría falla o hay avisos bloqueantes.
-- Integración: suite seleccionada upstream de contactos/permisos, contexto de empresas y workflows contables; además verifica el provider Apollo y las tablas esperadas en PostgreSQL 16.
+- Integración de la suite upstream de contactos y permisos, contexto de empresas y workflows contables. Verifica el provider Apollo, las tablas esperadas en PostgreSQL 16 y la entrega HTTP del JS del repetidor. Para ejecutar solo los controles de assets, usa `node scripts/verify-core.mjs assets`.
 
 La integración crea un contenedor `apollo-test-<uuid>` con contraseña aleatoria y puerto dinámico solo en `127.0.0.1`. Fuerza las coordenadas de esa base; no acepta una base externa. Rechaza configuración/rutas Laravel cacheadas. Crea `.env.testing` de forma exclusiva y lo elimina únicamente si conserva su marcador; si ya existe un archivo del desarrollador, se detiene sin sobrescribirlo. No ejecutar dos integraciones simultáneas sobre el mismo checkout.
 
@@ -67,4 +103,9 @@ El bloque `finally` elimina el contenedor y su base desechable incluso si las pr
 
 ## Límites
 
-No se expone el API administrativo upstream, no se configura una cuenta de negocio, no se ejecuta el build del frontend upstream y no se abre un puerto HTTP. Build de React, navegador, accesibilidad y pruebas E2E de usuarios pertenecen al siguiente corte. Antes de exposición real deben cerrarse identidad/MFA/API, aislamiento, auditoría transaccional y cumplimiento legal de dependencias. Véase la [matriz de adopción](../audits/aureus-adoption.md).
+La prueba HTTP de assets abre un puerto efímero en loopback y sirve el
+directorio público de Aureus. El alcance operativo sigue siendo la base CLI.
+Build de React, navegador, accesibilidad y pruebas E2E de usuarios pertenecen
+al siguiente corte. Antes de exposición real deben cerrarse identidad/MFA/API,
+aislamiento, auditoría transaccional y cumplimiento legal de dependencias.
+Véase la [matriz de adopción](../audits/aureus-adoption.md).

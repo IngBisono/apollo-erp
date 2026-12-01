@@ -4,7 +4,7 @@ Apollo es el nombre provisional del nuevo ERP turístico de Alcega Travel. El ob
 
 ## Estado actual
 
-El desarrollo está iniciado por autorización del propietario. M0 está completado: base Aureus fijada con extensión externa, laboratorio React → API PHP → PostgreSQL + outbox transaccional, inventario legal/SBOM de 577 componentes y gobernanza de `main`. Desde ADR-0023 (2026-10-29), GitHub Actions está desactivado: las pruebas pasan en local antes del push, con evidencia de la revisión exacta; se conservan PR, conversaciones resueltas y protección contra borrado/force-push. M1 sigue en curso; los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
+El desarrollo está iniciado por autorización del propietario. M0 está completado: base Aureus fijada con extensión externa, laboratorio React → API PHP → PostgreSQL + outbox transaccional, inventario legal/SBOM de 577 componentes y gobernanza de `main`. ADR-0025 restablece GitHub Actions como autoridad de integración, con filtros rápidos locales antes del push y `ci-required` como único check requerido. M1 sigue en curso; los módulos turísticos y las pantallas operativas de usuarios todavía no están implementados. Travel Easy sigue siendo la fuente operativa oficial.
 
 En M1, PR #82 integra la consulta interna de eventos de seguridad y PR #83 el contrato inicial de las 17 operaciones de identidad/sesión, cliente TypeScript, documentación API y controles de conformidad/compatibilidad. El inventario legal actual tiene 609 componentes; la cifra anterior corresponde al cierre de M0. Estos avances no completan M1 ni activan un servidor operativo.
 
@@ -32,7 +32,7 @@ El MVP aprobado es el **back-office interno**. Incluye plataforma, catálogo y t
 - [Plan maestro](tasks/plan.md)
 - [Checklist ejecutable](tasks/todo.md)
 - [Gobierno y seguimiento en GitHub](docs/project/github-tracking.md)
-- [Filtros locales antes de publicar](docs/development/local-validation.md)
+- [Filtros locales y GitHub Actions](docs/development/local-validation.md)
 - [Cierre verificado de M0](docs/project/m0-verification-2026-10-06.md)
 - [Correspondencia de tareas e issues](tasks/github-tracker.json)
 - [Preguntas de dirección del producto](docs/product/decision-questions.md)

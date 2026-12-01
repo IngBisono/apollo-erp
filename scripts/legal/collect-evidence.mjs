@@ -4,6 +4,7 @@ import { components, json } from './graphs.mjs';
 import { archive, archiveFiles, archiveText, archiveTreeHash, sha256 } from './archives.mjs';
 import { core, root } from '../core/runtime.mjs';
 import { sourceTreeHash } from './evidence.mjs';
+import { reusedFragments } from './fragments.mjs';
 
 const pins = json(resolve(root, 'config/legal-source-pins.json'));
 const items = components();
@@ -53,8 +54,12 @@ async function collect(component) {
     if (component.name.startsWith('@rolldown/binding-')) parent = 'rolldown';
     if (component.name.startsWith('@rollup/rollup-')) parent = 'rollup';
     if (component.name.startsWith('@biomejs/cli-')) parent = '@biomejs/biome';
+    if (component.name.startsWith('@oxc-parser/binding-')) parent = 'oxc-parser';
+    if (component.name.startsWith('@oxc-resolver/binding-')) parent = 'oxc-resolver';
+    if (component.name.startsWith('@storybook/')) parent = 'storybook';
+    let canonical;
     if (!notices.length && parent) {
-      const canonical = items.find(item => item.name === parent && item.version === component.version);
+      canonical = items.find(item => item.name === parent && item.version === component.version);
       if (!canonical?.integrity) throw new Error(`Canonical release not locked: ${component.id}`);
       const url = canonical.distribution;
       const archivePath = await archive(url, canonical.integrity);
@@ -63,8 +68,9 @@ async function collect(component) {
       notices = archiveFiles(archivePath).filter(member => legalName(basename(member)))
         .map(member => retain(`${url}#${member}`, archiveText(archivePath, member)));
     }
-    if (!notices.length && pins.noticeSources?.[component.id]) {
-      const pin = pins.noticeSources[component.id];
+    const noticePin = pins.noticeSources?.[component.id] ?? pins.noticeSources?.[canonical?.id];
+    if (!notices.length && noticePin) {
+      const pin = noticePin;
       const url = `https://codeload.github.com/${pin.repository}/tar.gz/${pin.commit}`;
       const path = await archive(url);
       notices = archiveFiles(path).filter(member => member.split('/').length === 2 && legalName(basename(member)))
@@ -115,11 +121,11 @@ async function collect(component) {
 const records = [];
 // Four downloads at a time; generated record order remains deterministic.
 for (let i = 0; i < items.length; i += 4) records.push(...await Promise.all(items.slice(i, i + 4).map(collect)));
-const atomicNotice = 'apps/backoffice/public/licenses/atomic-crm.txt';
-records.push({ id: 'fragment:atomic-input@1c3155af107646c9a1d55ba4dcd284f69e2e8903',
-  declaredLicense: 'MIT', distribution: 'https://github.com/marmelab/atomic-crm/blob/1c3155af107646c9a1d55ba4dcd284f69e2e8903/src/components/ui/input.tsx',
-  notices: [retain(atomicNotice, readFileSync(resolve(root, atomicNotice), 'utf8'))],
-  modifiedFiles: [{ path: 'apps/backoffice/src/components/Input.tsx',
-    sha256: sha256(readFileSync(resolve(root, 'apps/backoffice/src/components/Input.tsx'))) }] });
+for (const { component, noticeFile, sourceFiles } of reusedFragments) {
+  records.push({ id: component.id, declaredLicense: component.declaredLicense, distribution: component.distribution,
+    notices: [retain(noticeFile, readFileSync(resolve(root, noticeFile), 'utf8'))],
+    ...(sourceFiles ? { sourceFiles } : {}),
+    modifiedFiles: component.locations.map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) })) });
+}
 writeFileSync(resolve(root, 'docs/licensing/notice-evidence.json'), JSON.stringify({ schemaVersion: 1, records }, null, 2) + '\n');
 console.log(`Notice evidence collected for ${records.length} components; this does not approve licenses.`);

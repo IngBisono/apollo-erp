@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, MapPin, Pencil, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { pageSize, type Zone, type ZonePage, type ZonesApi } from "../../api/zones-v1";
+import { StatePanel } from "../../components/StatePanel";
 import { ZoneEditor } from "./ZoneEditor";
 
 export function ZoneWorkspace({ api }: { api: ZonesApi }) {
@@ -87,20 +88,15 @@ export function ZoneWorkspace({ api }: { api: ZonesApi }) {
             </button>
           </div>
           {loading ? (
-            <p className="list-state" role="status">
-              Cargando zonas…
-            </p>
+            <StatePanel kind="loading" title="Cargando zonas…" />
           ) : error ? (
-            <div className="list-state">
-              <p role="alert" className="error">
-                {error}
-              </p>
-              <button type="button" onClick={() => setRevision((value) => value + 1)}>
-                Reintentar
-              </button>
-            </div>
+            <StatePanel
+              kind="error"
+              title={error}
+              onRetry={() => setRevision((value) => value + 1)}
+            />
           ) : result?.data.length === 0 ? (
-            <p className="list-state">No hay zonas en esta página.</p>
+            <StatePanel kind="empty" title="No hay zonas en esta página." />
           ) : (
             // biome-ignore lint/a11y/noNoninteractiveTabindex: A horizontal scroll region needs its own keyboard stop when row controls are disabled.
             <section className="table-scroll" tabIndex={0} aria-label="Tabla de zonas desplazable">

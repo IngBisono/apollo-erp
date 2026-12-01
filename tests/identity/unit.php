@@ -126,3 +126,4 @@ require __DIR__.'/security-events-unit.php';
 require __DIR__.'/mfa-recovery-unit.php';
 require __DIR__.'/mfa-recovery-challenge-unit.php';
 require __DIR__.'/owner-mfa-recovery-domain.php';
+require __DIR__.'/owner-mfa-recovery-authority.php';
