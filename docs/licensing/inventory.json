@@ -19544,17 +19544,17 @@
       "errors": []
     },
     {
-      "id": "npm:glob@14.0.2",
+      "id": "npm:glob@14.0.6",
       "name": "glob",
-      "version": "14.0.2",
+      "version": "14.0.6",
       "declaredLicense": "BlueOak-1.0.0",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/glob"
       ],
-      "distribution": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz",
-      "integrity": "sha512-vfMgTR2djMHPUchsJMLpZlYQvtjVL+mHpEr5wPpoCbQs2vr/FBNK+3Gnl9Ara1DSs4Aeg4eG9HiADb5/rkY/ZA==",
+      "distribution": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
+      "integrity": "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
       "dormant": false,
       "selectedLicenses": [
         "BlueOak-1.0.0"
@@ -19562,7 +19562,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09.txt",
           "sha256": "a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09"
         }
@@ -26261,7 +26261,7 @@
     },
     {
       "path": "apps/backoffice/package-lock.json",
-      "sha256": "02e2fdd8c56558a3948ff84aa9119b617855d54023e36365dd77d61005cb53a4"
+      "sha256": "aef76e30233eefe8c8ad4024a3c6856aaa3e188eb6df80ea03811fae1e7b4ed0"
     },
     {
       "path": "tools/api-contracts/package-lock.json",
@@ -26269,7 +26269,7 @@
     },
     {
       "path": "config/licensing-policy.json",
-      "sha256": "8e4c85fff675028bc15ad9708a816f9fb6049fb2b6254160f93fdb9834e7a693"
+      "sha256": "a7694b994916d8abbc040a3f1bcecd5d220d8b9dceff01963b851299004c75cb"
     },
     {
       "path": "config/legal-source-pins.json",
@@ -26277,7 +26277,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "df532da3990863ab3c21441ba97b09f38380fc865581d7d5852e19170d403c52"
+      "sha256": "7dadd93256ae6912644af9ca7d09d00b82c1c060b64e7fb58773571f0930c8f4"
     },
     {
       "path": "scripts/legal/fragments.mjs",

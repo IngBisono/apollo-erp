@@ -8781,12 +8781,12 @@
       ]
     },
     {
-      "bom-ref": "glob@14.0.2",
+      "bom-ref": "glob@14.0.6",
       "type": "library",
       "name": "glob",
-      "version": "14.0.2",
+      "version": "14.0.6",
       "scope": "optional",
-      "purl": "pkg:npm/glob@14.0.2",
+      "purl": "pkg:npm/glob@14.0.6",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8800,13 +8800,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/glob/-/glob-14.0.2.tgz"
+          "url": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "bdf3204d1d9d8cc1cf51c86c24c2e9665610bed8d52fe987a44af9c0fa6809b42cdafaff14134afb71a797d02b6b50d2b3801e838786f478800dbe7fae463f64"
+          "content": "3b05e354fdacbd8e44c8b63be557a4f7a0bca8ae3782aaede31b19faa4882dd9da12224f5e477ada671f512371fd3404ad045dbb9b8ce6417aeec7ce36b6a02b"
         }
       ],
       "licenses": [
@@ -13276,7 +13276,7 @@
       "dependsOn": [
         "vite@8.3.5",
         "typescript@7.0.2",
-        "glob@14.0.2",
+        "glob@14.0.6",
         "react-docgen-typescript@2.4.0"
       ]
     },
@@ -14159,7 +14159,7 @@
       "dependsOn": []
     },
     {
-      "ref": "glob@14.0.2",
+      "ref": "glob@14.0.6",
       "dependsOn": [
         "minimatch@11.0.9",
         "minipass@7.1.3",
