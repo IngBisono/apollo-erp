@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { verifyFilamentAssetHttp, verifyFilamentAssets } from './core/filament-assets.mjs';
 import { waitForPostgres } from './core/postgres.mjs';
-import { assertCheckout, assertCoreComposition, composer, core, patch, php, root, run } from './core/runtime.mjs';
+import { assetPatch, assertCheckout, assertCoreComposition, composer, core, patch, php, root, run } from './core/runtime.mjs';
 
 const mode = process.argv[2];
 assertCheckout();
@@ -17,7 +18,7 @@ function phpFiles(directory) {
 
 if (mode === 'integrity') {
   assertCoreComposition();
-  run('git', ['apply', '--reverse', '--check', patch]);
+  run('git', ['apply', '--reverse', '--check', patch, assetPatch], { rejectStderr: true });
   const lock = JSON.parse(readFileSync(resolve(core, 'composer.lock'), 'utf8'));
   const installed = JSON.parse(readFileSync(resolve(core, 'vendor/composer/installed.json'), 'utf8'));
   assert.equal(installed.packages.length, lock.packages.length + lock['packages-dev'].length,
@@ -26,7 +27,10 @@ if (mode === 'integrity') {
     assert.ok(installed.packages.some(p => p.name === entry.name && p.version === entry.version),
       `Installed package diverges: ${entry.name}`);
   }
+  verifyFilamentAssets();
   console.log('Apollo core integrity verified');
+} else if (mode === 'assets') {
+  await verifyFilamentAssetHttp(verifyFilamentAssets());
 } else if (mode === 'quality') {
   const paths = ['apps/apollo', 'modules/Apollo/Platform', 'tests/core'].map(path => resolve(root, path));
   for (const file of paths.flatMap(phpFiles)) run(php, ['-l', file]);
@@ -47,6 +51,7 @@ if (mode === 'integrity') {
   for (const file of ['bootstrap/cache/config.php', 'bootstrap/cache/routes-v7.php']) {
     assert.ok(!existsSync(resolve(core, file)), `Remove the generated ${file} before isolated tests`);
   }
+  await verifyFilamentAssetHttp(verifyFilamentAssets());
   const name = `apollo-test-${randomUUID()}`;
   const environmentFile = resolve(core, '.env.testing');
   const environmentContents = `# Disposable Apollo test environment: ${name}\n`;
@@ -83,7 +88,7 @@ if (mode === 'integrity') {
       'plugins/webkul/support/tests/Feature/Workflows/CompanyIsolationTest.php',
       'plugins/webkul/accounts/tests/Feature/Workflows',
     ];
-    const output = run(php, ['vendor/bin/pest', '--colors=never', '--display-all-issues',
+    const output = run(php, ['-d', 'memory_limit=512M', 'vendor/bin/pest', '--colors=never', '--display-all-issues',
       '--fail-on-all-issues', '--fail-on-empty-test-suite', ...selected], { env, timeout: 600_000 });
     console.log(output.replaceAll(password, '[redacted]'));
     console.log(run(php, [resolve(root, 'tests/core/integration.php')], {
@@ -104,5 +109,5 @@ if (mode === 'integrity') {
   }
   console.log('Apollo core integration verified');
 } else {
-  throw new Error('Usage: node scripts/verify-core.mjs integrity|quality|audit|integration');
+  throw new Error('Usage: node scripts/verify-core.mjs integrity|assets|quality|audit|integration');
 }

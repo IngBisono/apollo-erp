@@ -1,5 +1,6 @@
 import type { EnrollmentCredentials } from "../../api/mfa-response";
-import { Input } from "../../components/Input";
+import { Button } from "../../components/Button";
+import { FormField } from "../../components/FormField";
 
 export function MfaCredentialsForm({
   busy,
@@ -24,9 +25,9 @@ export function MfaCredentialsForm({
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
         <legend className="sr-only">Verificar cuenta para configurar MFA</legend>
-        <label htmlFor="enrollment-email">Correo electrónico</label>
-        <Input
+        <FormField
           id="enrollment-email"
+          label="Correo electrónico"
           name="email"
           type="text"
           inputMode="email"
@@ -34,9 +35,9 @@ export function MfaCredentialsForm({
           maxLength={254}
           autoComplete="username"
         />
-        <label htmlFor="enrollment-password">Contraseña</label>
-        <Input
+        <FormField
           id="enrollment-password"
+          label="Contraseña"
           name="password"
           type="password"
           required
@@ -47,9 +48,9 @@ export function MfaCredentialsForm({
           Solo permite configurar MFA si la cuenta todavía no lo tiene activo. No desactiva ni
           reemplaza factores existentes.
         </p>
-        <button className="primary" type="submit">
+        <Button variant="primary" type="submit" pending={busy}>
           Iniciar configuración MFA
-        </button>
+        </Button>
       </fieldset>
     </form>
   );

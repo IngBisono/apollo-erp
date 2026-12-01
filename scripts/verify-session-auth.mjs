@@ -143,6 +143,7 @@ try {
     const result = run(php, [resolve(root, 'tests/identity/session-fixture.php'), action,
       ...(userId === undefined ? [] : [String(userId)])], { env, input: JSON.stringify(input) });
     if (['code', 'enrollment-code', 'mfa-recovery-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
+    else if (action === 'authorization-state') assert.match(result, /^[a-f0-9]{64}$/);
     else if (action === 'password-literal') assert.match(result, /^\$2y\$04\$.{53}$/);
     else if (!['seed', 'password-state', 'mfa-admin-state'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
     if (['audit-restore', 'mfa-admin-restore-grant'].includes(action)) { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }

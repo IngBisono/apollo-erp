@@ -39,4 +39,8 @@ export function verifyNotices(root, evidence) {
     if (!item.origin?.trim()) throw new Error('Notice origin absent');
   }
   for (const item of evidence.modifiedFiles ?? []) retainedFile(root, item);
+  for (const item of evidence.sourceFiles ?? []) {
+    retainedFile(root, item);
+    if (!item.origin?.trim()) throw new Error('Source origin absent');
+  }
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { administrativeAttempts } from './administrative-attempts.mjs';
 
 export async function checkContextBrowser({ page, context, origin, users, fixture, enter, verified, logout, audit, screenshot, secrets, expect }) {
   const labels = { reservations: 'Reservaciones', operations: 'Operaciones', sales: 'Ventas', finance: 'Finanzas', administration: 'Administración' };
@@ -22,18 +23,66 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
       await audit(); await screenshot('context-loading');
     } finally { release(); }
   }
+  const target = users['mfa-admin-matrix-target'];
   for (const profile of ['reservations', 'operations', 'sales', 'finance', 'administrator']) {
-    const extra = profile === 'administrator' ? { recovery_code: users.administrator.recovery }
-      : profile === 'finance' ? { code: fixture('code', users.finance.id) } : {};
+    fixture('clear-limits');
+    const user = profile === 'administrator' ? users.administrator : users[`mfa-negative-${profile}`];
+    const extra = profile === 'administrator' ? { recovery_code: user.recovery } : { code: fixture('code', user.id) };
     if (extra.code) secrets.push(extra.code);
-    if (profile === 'reservations') await pendingContext(() => enter(users[profile], extra));
-    else await enter(users[profile], extra);
+    if (profile === 'reservations') await pendingContext(() => enter(user, extra));
+    else await enter(user, extra);
     await verified();
     const allowed = profile === 'administrator' ? Object.keys(labels) : [profile];
     await navigation(allowed);
+    const session = await context.request.get(`${origin}/api/apollo/v1/session`, { headers: { Accept: 'application/json' } });
+    assert.equal(session.status(), 200);
+    const csrf = (await session.json()).data.csrf_token;
+    assert.equal(typeof csrf, 'string');
+    const before = fixture('authorization-state');
+    const attempts = administrativeAttempts(target, profile);
+    const request = ({ path, method, body }, membership, extraHeaders = {}) =>
+      context.request.fetch(`${origin}/api/apollo/v1${path}`, {
+        method, ...(body ? { data: body } : {}), headers: { Accept: 'application/json', Origin: origin,
+          'X-CSRF-TOKEN': csrf, 'X-Apollo-Membership': membership, ...extraHeaders },
+      });
+    for (const { path, method, body } of attempts) {
+      if (profile === 'administrator' && method !== 'GET') continue;
+      const memberships = profile === 'administrator' ? [user.membership] : [user.membership, users.administrator.membership];
+      for (const membership of memberships) {
+        const response = await request({ path, method, body }, membership);
+        assert.equal(response.status(), profile === 'administrator' ? 200 : 403,
+          `Real ${profile} session must enforce ${method} ${path}`);
+        assert.equal(response.headers()['cache-control'], 'no-store, private');
+        if (profile === 'administrator') {
+          const overridden = await request({ path, method }, membership, { 'X-Apollo-Operator': 'operator-b' });
+          assert.equal(overridden.status(), 200, `Operator override must preserve access to ${path}`);
+          assert.deepEqual(await overridden.json(), await response.json(), `Operator override must preserve the authorized result for ${path}`);
+        } else {
+          assert.equal((await response.json()).error.code, 'access_denied');
+        }
+      }
+    }
+    assert.equal(fixture('authorization-state'), before, `Direct administrative requests by ${profile} preserve canonical state`);
+    if (profile === 'administrator') {
+      const authorization = attempts.find(({ path }) => path === '/identity/mfa-recovery/authorizations');
+      const response = await request(authorization, user.membership);
+      assert.equal(response.status(), 200, 'MFA-verified administrator may authorize recovery');
+      const { data: receipt } = await response.json();
+      assert.equal(receipt.user_id, target.id);
+      assert.equal(receipt.revision, 1);
+    }
     for (const area of allowed) {
-      await page.getByRole('button', { name: labels[area], exact: true }).focus();
-      await page.keyboard.press('Enter');
+      const trigger = page.getByRole('button', { name: labels[area], exact: true });
+      await trigger.focus();
+      await expect(trigger).toBeFocused();
+      // Observe the actual request before asserting presentation; an absent region
+      // alone cannot distinguish a lost keyboard action from a server rejection.
+      const [response] = await Promise.all([
+        page.waitForResponse(response => response.request().method() === 'GET' &&
+          new URL(response.url()).pathname === `/api/apollo/v1/identity/areas/${area}`, { timeout: 15000 }),
+        page.keyboard.press('Enter'),
+      ]);
+      assert.equal(response.status(), 200, 'Area navigation must authorize through the real server');
       const result = page.getByRole('region', { name: `${labels[area]}: acceso verificado` });
       await expect(result).toBeVisible();
       if (area === 'administration') {
@@ -45,7 +94,7 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
     }
     if (profile !== 'administrator') {
       const forbidden = await context.request.get(`${origin}/api/apollo/v1/identity/areas/${profile === 'finance' ? 'administration' : 'finance'}`, {
-        headers: { Accept: 'application/json', 'X-Apollo-Membership': users[profile].membership },
+        headers: { Accept: 'application/json', 'X-Apollo-Membership': user.membership },
       });
       assert.equal(forbidden.status(), 403, 'Hiding a button cannot replace backend authorization');
     }
@@ -60,7 +109,7 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
         await audit(); await screenshot(`context-admin-${width}`);
       }
     }
-    await audit(); await logout();
+    await audit(); await screenshot(`authorization-profile-${profile}`); await logout();
   }
 
   fixture('context-add-operations', users.sales.id);
@@ -119,5 +168,6 @@ export async function checkContextBrowser({ page, context, origin, users, fixtur
   await expect(page.getByRole('alert')).toContainText('acceso ya no está disponible');
   await expect(page.getByRole('navigation')).toHaveCount(0);
   await logout();
+  console.log('Apollo administrative authorization matrix browser verified');
   console.log('Apollo scoped context profiles, switching and revocation verified');
 }

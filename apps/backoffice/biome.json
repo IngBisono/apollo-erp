@@ -3,8 +3,11 @@
     "includes": [
       "**",
       "!!dist",
+      "!!.storybook-static",
       "!!node_modules",
       "!!test-results",
+      "!!test-results-catalog",
+      "!!test-results-identity",
       "!!playwright-report",
       "!!package-lock.json",
       "!!src/api/platform-v1.generated.ts",

@@ -5,9 +5,21 @@ El inventario completo inicial, textos conservados, revisiones y hallazgos está
 La composición del MVP excluye `aureuserp/nativephp-remote` y `nativephp/mobile` según
 ADR-0018; ninguno forma parte del lock distribuible de esta entrega.
 
-Apollo incorpora codigo de composicion propio que utiliza AureusERP como dependencia local. `scripts/setup-core.mjs` descarga el repositorio oficial en `apps/core` (ignorado por Git); no se redistribuye su arbol fuente dentro de este repositorio. El laboratorio React incorpora una primitiva adaptada de Atomic CRM. No se ha incorporado codigo de Voyant, Odoo, ERPNext, Krayin, Bagisto ni componentes de 21st.dev.
+Apollo incorpora codigo de composicion propio que utiliza AureusERP como dependencia local. `scripts/setup-core.mjs` descarga el repositorio oficial en `apps/core` (ignorado por Git); no se redistribuye su arbol fuente dentro de este repositorio. El laboratorio React incorpora una primitiva adaptada de Atomic CRM y el Spinner de shadcn seleccionado mediante 21st. No se ha incorporado codigo de Voyant, Odoo, ERPNext, Krayin ni Bagisto.
 
 ## Frontend experimental
+
+- Spinner de shadcn/ui, seleccionado mediante 21st: MIT, copyright (c) 2023 shadcn.
+  Fuente fijada en `8f04138777c1b6996e709993362a7b0a12888ecf`; adaptación en
+  `apps/backoffice/src/components/Spinner.tsx`, aviso íntegro en
+  `apps/backoffice/public/licenses/shadcn-ui.txt`. Fuente original, cambios,
+  dependencias y huellas se conservan en `docs/licensing/21st-spinner.md` y ledger/SBOM.
+
+- Storybook y `@storybook/react-vite` 10.6.3: MIT, herramientas locales de desarrollo,
+  sin incorporar su runtime al bundle de Apollo. Aviso de Storybook conservado
+  desde el commit de publicación `9b4e295a7f994b6496cb1fdd50b436dd64925cca`.
+  Procedencia, utilidades transitivas y alcance en `docs/development/design-catalog.md`;
+  textos completos, fuentes fijadas e integridades en el inventario legal.
 
 - Vite 8.3.5 y su actualización transitoria de Rolldown/OXC/PostCSS/Nanoid: MIT, sin modificar fuentes upstream. Procedencia y motivo en `docs/development/vite-security-update.md`; versiones e integridades en el lock y SBOM del frontend.
 
@@ -27,7 +39,7 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
 - Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
 - Aviso conservado: `apps/core/LICENSE` tras instalar.
-- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`; conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 actualiza la familia Filament a v5.8.3 para corregir CVE-2026-104181. ADR-0022 actualiza `symfony/http-foundation` a v7.4.21 y `symfony/yaml` a v7.4.18 para corregir CVE-2026-108082 y CVE-2026-109413; ambos conservan sus avisos MIT en el inventario y los paquetes instalados.
+- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1 y describe los cambios transitivos requeridos. El [inventario](docs/licensing/inventory.json) registra las distribuciones y los avisos MIT vigentes.
 - Procedencia y adopcion: `docs/audits/aureus-adoption.md`; no se copian fragmentos upstream a los modulos propios.
 
 ## Dependencias que requieren seguimiento de cumplimiento

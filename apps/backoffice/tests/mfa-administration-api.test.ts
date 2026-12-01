@@ -324,37 +324,49 @@ it.each([
   },
 );
 
-it.each([401, 403, 409, 419, 422, 429, 500, 503])(
-  "maps contractual denial %s and preserves uncertainty for 5xx",
-  async (status) => {
-    const transport = vi
-      .fn<typeof fetch>()
-      .mockImplementation(async () =>
-        json({ error: { code: "access_denied", message: "private-provider-sentinel" } }, status),
-      );
-    const api = createMfaAdministrationApi(origin, transport);
-    await expect(api.status(actor, 2)).rejects.toMatchObject({
-      kind: "api",
-      status,
-      code: "access_denied",
-    });
-    const failure = await api.authorize(actor, "csrf", input).catch((error: unknown) => error);
-    expect(failure).toMatchObject({
-      kind: "api",
-      status,
-      uncertain: status >= 500,
-      code: "access_denied",
-    });
-    expect(String(failure)).not.toContain("private-provider-sentinel");
-    expect(JSON.stringify(failure)).not.toContain("private-provider-sentinel");
-    expect(transport).toHaveBeenCalledTimes(2);
-  },
-);
+it.each([
+  [401, "unauthenticated", false],
+  [403, "access_denied", false],
+  [403, "origin_denied", true],
+  [408, "service_unavailable", true],
+  [409, "conflict", false],
+  [409, "identity_conflict", true],
+  [419, "csrf_mismatch", false],
+  [422, "validation_failed", false],
+  [429, "too_many_attempts", false],
+  [500, "server_error", true],
+  [503, "service_unavailable", true],
+] as const)("maps HTTP %s with code %s and uncertainty %s", async (status, code, uncertain) => {
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () =>
+      json({ error: { code, message: "private-provider-sentinel" } }, status),
+    );
+  const api = createMfaAdministrationApi(origin, transport);
+  await expect(api.status(actor, 2)).rejects.toMatchObject({
+    kind: "api",
+    status,
+    code,
+  });
+  const failure = await api.authorize(actor, "csrf", input).catch((error: unknown) => error);
+  expect(failure).toMatchObject({
+    kind: "api",
+    status,
+    uncertain,
+    code,
+  });
+  expect(String(failure)).not.toContain("private-provider-sentinel");
+  expect(JSON.stringify(failure)).not.toContain("private-provider-sentinel");
+  expect(transport).toHaveBeenCalledTimes(2);
+});
 
 it.each([
   () => new Response("private-sentinel", { headers: { "Content-Type": "application/json" } }),
   () => new Response("private-sentinel", { headers: { "Content-Type": "text/html" } }),
   () => json({ data: authorization }, 201),
+  () => new Response(null, { status: 401 }),
+  () => new Response(null, { status: 419 }),
+  () => new Response(null, { status: 422 }),
   () => json({ error: { code: "access_denied", message: "private-sentinel" } }, 302),
   () => json({ error: { code: "unknown", message: "private-sentinel" } }, 409),
   () =>
@@ -400,6 +412,31 @@ it("separates pre-abort from lost response and late abort without automatic repe
     uncertain: true,
   });
   expect(transport).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  () => new Response(null, { status: 413 }),
+  () => new Response("Payload Too Large", { status: 413 }),
+  () =>
+    new Response(
+      new ReadableStream({
+        start(stream) {
+          stream.error(new Error("synthetic truncated response"));
+        },
+      }),
+      { status: 413 },
+    ),
+  () =>
+    new Response("invalid JSON", {
+      status: 413,
+      headers: { "Content-Type": "application/json" },
+    }),
+])("treats a 413 as a definitive rejection without a domain envelope: %#", async (response) => {
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(response());
+  await expect(
+    createMfaAdministrationApi(origin, transport).authorize(actor, "csrf", input),
+  ).rejects.toMatchObject({ status: 413, uncertain: false });
+  expect(transport).toHaveBeenCalledTimes(1);
 });
 
 it("uses the 15-second bounded signal and leaves dispatched timeout uncertain", async () => {

@@ -1,6 +1,7 @@
 import { lifecycleFailure } from './release.mjs';
 import { join } from 'node:path';
 import { startDeploymentObserver } from '../../observability/deployment-observer.mjs';
+import { startIdentityMaintenance } from '../identity-maintenance.mjs';
 
 // Install cancellation before any asynchronous startup can own a child.
 export async function runSupervisedDeployment(start, signals = process, options = {}) {
@@ -25,15 +26,19 @@ export async function runSupervisedDeployment(start, signals = process, options 
   }
 }
 
-export async function superviseDeployment(deployment, signals = process, { startObserver = startDeploymentObserver } = {}) {
+export async function superviseDeployment(deployment, signals = process, {
+  startObserver = startDeploymentObserver, startMaintenance = startIdentityMaintenance,
+} = {}) {
   let observer;
+  let maintenance;
   let retirement;
   let closing;
   let signalComplete;
   const stoppedBySignal = new Promise(resolve => { signalComplete = resolve; });
   const retire = () => retirement ??= Promise.resolve().then(async () => {
     let failed = false;
-    // Observation owns subprocesses too; cancel it before retiring the runtime.
+    // Both background services own subprocesses; retire them before the runtime.
+    try { await maintenance?.stop(); } catch { failed = true; }
     try { await observer?.stop(); } catch { failed = true; }
     try { await deployment.stop(); } catch { failed = true; }
     return !failed;
@@ -51,10 +56,23 @@ export async function superviseDeployment(deployment, signals = process, { start
       if (!await retire()) lifecycleFailure('deployment_stop_failed');
       lifecycleFailure('observation_start_failed');
     }
+    try {
+      const { descriptor } = deployment.server;
+      maintenance = startMaintenance(join(descriptor.runtime_root, 'deployment.json'), {
+        verifiedReleaseSha: descriptor.release_sha,
+      });
+    } catch {
+      if (!await retire()) lifecycleFailure('deployment_stop_failed');
+      lifecycleFailure('maintenance_start_failed');
+    }
     const terminal = await Promise.race([
       deployment.server.exited.then(() => 'child'), deployment.worker.exited.then(() => 'child'),
       stoppedBySignal.then(() => 'signal'),
       observer.stopped.then(() => 'observation', () => 'observation'),
+      maintenance.stopped.then(
+        result => result === 'maintenance_release_mismatch' ? result : 'maintenance',
+        () => 'maintenance',
+      ),
     ]);
     if (closing) {
       if (!await closing) lifecycleFailure('deployment_stop_failed');
@@ -63,6 +81,8 @@ export async function superviseDeployment(deployment, signals = process, { start
     // Even code zero is unexpected unless our own signal handler began teardown.
     // Stop the sibling too, rather than leaving a degraded partial deployment.
     if (!await retire()) lifecycleFailure('deployment_stop_failed');
+    if (terminal === 'maintenance_release_mismatch') lifecycleFailure(terminal);
+    if (terminal === 'maintenance') lifecycleFailure('maintenance_exited');
     lifecycleFailure(terminal === 'observation' ? 'observation_exited' : 'child_exited');
   } finally {
     signals.removeListener('SIGINT', close); signals.removeListener('SIGTERM', close);

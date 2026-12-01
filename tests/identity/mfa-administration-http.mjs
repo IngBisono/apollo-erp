@@ -24,7 +24,7 @@ export async function checkMfaAdministration(client, users, password, fixture, r
   assert.deepEqual(snapshot(target), before, 'Read cannot create state/audit/factors');
   for (const profile of ['reservations', 'operations', 'sales', 'finance']) {
     const actor = client(); const user = users[`mfa-negative-${profile}`];
-    await actor.login(user, profile === 'finance' ? { code: fixture('code', user.id) } : {});
+    await actor.login(user, { recovery_code: user.recovery });
     const own = { 'X-Apollo-Membership': user.membership };
     await actor.request(path, 'GET', undefined, 403, own);
     await actor.request(authorizations, 'POST', command, 403, own);
@@ -70,13 +70,16 @@ export async function checkMfaAdministration(client, users, password, fixture, r
     await admin.request(authorizations, 'POST', { ...command, operation_id: randomUUID(), user_id: rollback.id }, 500, headers);
     assert.deepEqual(snapshot(rollback), rollbackBefore, 'Audit failure rolls back factors, sessions and epoch');
   } finally { fixture('mfa-admin-restore-grant', rollback.id); }
-  const receipt = (await admin.request(authorizations, 'POST', command, 200, headers)).data;
+  const escapedCommand = { ...command, reason: 'Verified\x01' + '\x01'.repeat(1990) + 'R' };
+  assert.equal(Buffer.byteLength(escapedCommand.reason), 2000);
+  assert.ok(Buffer.byteLength(JSON.stringify(escapedCommand)) > 4096, 'Contract-valid JSON exceeds the old test body limit');
+  const receipt = (await admin.request(authorizations, 'POST', escapedCommand, 200, headers)).data;
   assert.match(receipt.authorization_token, /^[a-f0-9]{64}$/);
   assert.deepEqual(Object.keys(receipt).sort(), ['authorization_token', 'expires_at', 'replayed', 'revision', 'user_id']);
   assert.equal(receipt.replayed, false); assert.equal(receipt.revision, 1);
   assert.ok(Date.parse(receipt.expires_at) > Date.now() + 590000);
   fixture('mfa-admin-grant', target.id, { token: receipt.authorization_token, actor: adminUser.id,
-    membership: adminUser.membership, ...command });
+    membership: adminUser.membership, ...escapedCommand });
   const after = snapshot(target);
   assert.equal(after.pending, true); assert.equal(after.revision, 1);
   assert.equal(after.secret, false); assert.equal(after.codes, false); assert.equal(after.sessions, 0);
@@ -87,13 +90,13 @@ export async function checkMfaAdministration(client, users, password, fixture, r
   await client().login(target, {}, 422);
   const enrollment = client(); await enrollment.request();
   await enrollment.request('/session/mfa/enroll', 'POST', { email: target.email, password }, 422);
-  const replay = (await admin.request(authorizations, 'POST', command, 200, headers)).data;
+  const replay = (await admin.request(authorizations, 'POST', escapedCommand, 200, headers)).data;
   assert.deepEqual(replay, { ...receipt, authorization_token: null, replayed: true });
   assert.deepEqual(snapshot(target), after, 'Replay has no second revocation or audit');
   for (const override of [{ reason: 'Other intent' }, { evidence_reference: 'OTHER' }, { user_id: rollback.id }]) {
-    await admin.request(authorizations, 'POST', { ...command, ...override }, 409, headers);
+    await admin.request(authorizations, 'POST', { ...escapedCommand, ...override }, 409, headers);
   }
-  await admin.request(authorizations, 'POST', { ...command, operation_id: randomUUID() }, 409, headers);
+  await admin.request(authorizations, 'POST', { ...escapedCommand, operation_id: randomUUID() }, 409, headers);
   assert.deepEqual((await admin.request(path, 'GET', undefined, 200, headers)).data,
     { user_id: target.id, revision: 1, pending: true });
   fixture('clear-limits');
@@ -103,7 +106,7 @@ export async function checkMfaAdministration(client, users, password, fixture, r
     const changed = snapshot(target);
     try {
       await admin.request(path, 'GET', undefined, 403, headers);
-      assert.deepEqual((await admin.request(authorizations, 'POST', command, 200, headers)).data, replay,
+      assert.deepEqual((await admin.request(authorizations, 'POST', escapedCommand, 200, headers)).data, replay,
         'An identical committed intent remains reconcilable without new authority over the changed target');
       await admin.request(authorizations, 'POST', { ...command, operation_id: randomUUID(), expected_revision: 1 }, 403, headers);
       assert.deepEqual(snapshot(target), changed, 'Metadata replay cannot revoke or modify changed target');
@@ -114,10 +117,14 @@ export async function checkMfaAdministration(client, users, password, fixture, r
   }
   const unchanged = snapshot(target);
   fixture('audit-branch', adminUser.id);
-  try { await admin.request(authorizations, 'POST', command, 403, headers); }
+  try {
+    await admin.request('/identity/memberships', 'GET', undefined, 200, headers);
+    assert.equal((await admin.request('/identity/context', 'GET', undefined, 200, headers)).data.scope.branch_id, 'branch-a');
+    await admin.request(authorizations, 'POST', escapedCommand, 403, headers);
+  }
   finally { fixture('audit-full', adminUser.id); }
   fixture('mfa', adminUser.id);
-  await admin.request(authorizations, 'POST', command, 401, headers);
+  await admin.request(authorizations, 'POST', escapedCommand, 401, headers);
   assert.deepEqual(snapshot(target), unchanged, 'Replay requires the original approver current scope and valid canonical MFA proof');
   await mail.drain(); assert.equal(mail.messages.length, mailCount, 'Personal authorization never emails a token');
   console.log('Apollo MFA administration HTTP verified');

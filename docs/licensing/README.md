@@ -1,8 +1,9 @@
 # Inventario legal inicial — APOLLO-015
 
 Alcance: locks completos de Composer y npm (incluidos desarrollo, binarios opcionales
-y herramientas Aureus no instaladas), 28 módulos del núcleo, su raíz MIT y el Input
-adaptado de Atomic. No equivale a certificar una distribución comercial.
+y herramientas Aureus no instaladas), 28 módulos del núcleo, su raíz MIT y las
+piezas explícitas de `scripts/legal/fragments.mjs`: Input de Atomic y Spinner de
+shadcn seleccionado mediante 21st. No equivale a certificar una distribución comercial.
 
 ## Artefactos y control
 
@@ -68,7 +69,8 @@ LGPL se consume como PHP separable/reemplazable, sin editar sus bibliotecas. MPL
 se usa en herramientas QA/build, no en el bundle de la aplicación. Fuentes, avisos
 y modificaciones deben volver a evaluarse antes de empaquetar o distribuir Apollo.
 La licencia propietaria de Apollo no elimina estas obligaciones. No se incorpora
-código de Odoo, ERPNext, Voyant, Krayin, Bagisto ni 21st.dev.
+código de Odoo, ERPNext, Voyant, Krayin ni Bagisto. La selección de 21st es
+individual y está documentada en [21st-spinner.md](21st-spinner.md).
 
 Fuentes: [política aprobada](../decisions/0004-licensing-and-provenance.md),
 [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/),

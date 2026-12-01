@@ -186,13 +186,27 @@ function readDescriptor(file) {
   });
 }
 
-export function loadDeploymentDescriptor(absoluteFile) {
+function readDescriptorAtRuntimePath(absoluteFile) {
   return safely('layout_invalid', () => {
     absolutePath(absoluteFile, 'layout_invalid');
     runtimeRoot(dirname(absoluteFile), 'layout_invalid');
     if (!samePath(absoluteFile, join(dirname(absoluteFile), 'deployment.json'))) fail('layout_invalid');
     regularPath(absoluteFile, 'file');
-    const descriptor = validateDeploymentDescriptor(readDescriptor(absoluteFile));
+    return readDescriptor(absoluteFile);
+  });
+}
+
+export function readDeploymentReleaseSha(absoluteFile) {
+  // Full descriptor validation resolves runtime_root on disk. Read only the
+  // release SHA here so runtime layout failures cannot mask a mismatch.
+  const sha = readDescriptorAtRuntimePath(absoluteFile)?.release_sha;
+  if (typeof sha !== 'string' || sha.length !== 40 || !/^[a-f0-9]{40}$/.test(sha)) fail('descriptor_invalid');
+  return sha;
+}
+
+export function loadDeploymentDescriptor(absoluteFile) {
+  return safely('layout_invalid', () => {
+    const descriptor = validateDeploymentDescriptor(readDescriptorAtRuntimePath(absoluteFile));
     if (!samePath(descriptor.runtime_root, dirname(absoluteFile))) fail('layout_invalid');
     const layout = expectedLayout(descriptor, absoluteFile);
     verifyLayout(layout);
