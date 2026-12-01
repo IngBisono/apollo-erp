@@ -30,8 +30,11 @@ real y cuatro controles CI; no certifican recuperación completa. Véase
 El dominio y persistencia del rescate del propietario están integrados mediante
 PR #120, con PostgreSQL normal/cacheado, multiproceso y cuatro controles CI; véase
 [avance y límites](owner-mfa-recovery.md). El ancla opcional e inmutable de policy
-pasó verificación local de PDO/permisos y regresiones, pero no certifica OS.
-El ejecutor, autoridad OS y entrega privada todavía no están implementados ni habilitados.
+quedó integrado mediante PR #121, con PDO/permisos y regresiones; no certifica OS.
+La [autoridad OS de lectura](local-owner-policy.md) tiene pruebas locales de
+contrato y host Windows, con revisión independiente; la aceptación Linux se
+verifica en CI. El auxiliar Windows está propuesto en PR #122. No se certifica
+el rescate completo: ejecutor y entrega privada siguen sin implementar/habilitar.
 Continúan pendientes la interfaz administrativa de autorización, rescate local del propietario,
 limpieza periódica, soporte técnico temporal, pruebas negativas completas API/UI
 y segregación financiera. La aceptación conjunta permanece en el ledger original

@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { changedPaths, classifyPaths } from '../../scripts/ci/changed-areas.mjs';
 
-const none = { frontend: false, core: false, legal: false, windows: false };
-const all = { frontend: true, core: true, legal: true, windows: true };
+const none = { frontend: false, core: false, legal: false, windows: false, owner_policy: false };
+const all = { frontend: true, core: true, legal: true, windows: true, owner_policy: true };
 
 test('prose changes use only the Linux baseline', () => {
   assert.deepEqual(classifyPaths(['docs/development/core-foundation.md', 'AGENTS.md', 'modules/Apollo/README.md']), none);
@@ -24,9 +24,22 @@ test('frontend runtime and contract inputs also select their Core consumers', ()
 test('PHP, legal data and Windows-specific paths select the affected suites', () => {
   assert.deepEqual(classifyPaths(['modules/Apollo/Identity/src/Provider.php']), { ...none, core: true });
   assert.deepEqual(classifyPaths(['tests/platform/deployment-descriptor.test.mjs']), { ...none, windows: true });
-  assert.deepEqual(classifyPaths(['modules/Apollo/Platform/native/owner-policy-windows.ps1']), { ...none, windows: true, core: true });
+  assert.deepEqual(classifyPaths(['scripts/platform/runtime-launcher.mjs']), { ...none, windows: true, core: true });
   assert.deepEqual(classifyPaths(['docs/licensing/inventory.json']), { ...none, legal: true });
   assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts', 'config/licensing-policy.json']), { ...none, frontend: true, core: true, legal: true });
+});
+
+test('owner-policy inputs select the full Windows policy checks and Core', () => {
+  for (const path of ['modules/Apollo/Platform/src/Owner/WindowsOwnerPolicyReader.php',
+    'modules/Apollo/Platform/src/Contracts/LocalOwnerPolicyAuthority.php',
+    'modules/Apollo/Platform/src/Contracts/VerifiedLocalOwnerPolicy.php',
+    'modules/Apollo/Platform/native/owner-policy-windows.ps1',
+    'modules/Apollo/Platform/native/owner-policy-windows.cs', 'scripts/verify-local-owner-policy.mjs',
+    'tests/core/local-owner-policy-unit.php', 'tests/core/local-owner-policy-host.php',
+    'tests/core/local-owner-policy-unix-race.php', 'tests/platform/owner-policy-windows-fixture.mjs', 'tests/platform/owner-policy-windows-fixture.ps1']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, windows: true, core: true, owner_policy: true }, path);
+  }
+  assert.deepEqual(classifyPaths(['modules/Apollo/Platform/src/Contracts/VerifiedInstallation.php']), { ...none, core: true });
 });
 
 test('workflows, setup, composition and locks select every suite, as does full dispatch', () => {

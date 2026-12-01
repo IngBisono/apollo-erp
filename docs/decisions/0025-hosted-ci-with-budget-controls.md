@@ -24,7 +24,7 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | --- | ---: | ---: |
 | `changes` | <1 min | 1 min |
 | `baseline-linux` | <1 min | 1 min |
-| `baseline-windows` | ≈1 min | 2 min (hospedado) |
+| `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
 | `frontend` con E2E | 2–4 min | 4 min |
 | `core` | 15–19 min históricos | 20 min con redondeo y nuevas pruebas |
 | `legal` | 1–2 min | 2 min |
@@ -33,11 +33,13 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 
 Los jobs históricos de [Core, 15 min 18 s](https://github.com/IngBisono/apollo-erp/actions/runs/39982972841/job/120514779329), [Core, 18 min 46 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132153/job/120518777957) y [frontend, 1 min 59 s](https://github.com/IngBisono/apollo-erp/actions/runs/39983116533/job/120515269266) sirven de referencia. La [base histórica](https://github.com/IngBisono/apollo-erp/actions/runs/39984132295) midió 11 s en Linux y 57 s en Windows. [Legal midió 45 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132412/job/120518778575).
 
-Para 60–80 aperturas o actualizaciones de PR, se reservan 227–291 min/mes si solo cambia documentación y se incluye una ejecución completa de CP3 y cuatro o cinco auditorías semanales. Si las 60–80 ejecuciones activan todos los jobs, la previsión es 1 907–2 531 min/mes incluyendo CP3 y las auditorías. El cálculo trata cada ejecución completa como 31 minutos y cada revisión documental como 3, y excluye otros repositorios, reintentos y desaceleraciones. Revisar consumo real después de las primeras ejecuciones. Mantener el presupuesto de Actions en 0 USD con detención del gasto como tope duro y habilitar avisos al 90 y 100 % de la asignación incluida. [Presupuestos de GitHub](https://docs.github.com/en/billing/how-tos/set-up-budgets).
+La salida `owner_policy` activa PHP, Core y las pruebas de política del propietario en Windows cuando cambian sus implementaciones, contratos, adaptadores nativos, verificador o pruebas. También se activa con los cambios compartidos que seleccionan todos los jobs y con el despacho completo. Para los demás cambios que seleccionan Windows, el job ejecuta la suite de plataforma.
+
+Para 60–80 aperturas o actualizaciones de PR, se reservan 245–319 min/mes si solo cambia documentación y se incluye una ejecución completa de CP3 y cuatro o cinco auditorías semanales. Si las 60–80 ejecuciones activan todos los jobs, la previsión sube a 3 005–4 799 min/mes incluyendo CP3 y las auditorías. El cálculo estima cada ejecución completa en 49–59 minutos equivalentes (29 de los jobs Linux y 20–30 del job Windows con PHP) y cada revisión documental en 3. Excluye otros repositorios, reintentos y desaceleraciones. Revisar consumo real después de las primeras ejecuciones. Mantener el presupuesto de Actions en 0 USD con detención del gasto como tope duro y habilitar avisos al 90 y 100 % de la asignación incluida. [Presupuestos de GitHub](https://docs.github.com/en/billing/how-tos/set-up-budgets).
 
 ## Runner Windows
 
-`baseline-windows` usa siempre el runner hospedado `windows-2025`. Se evaluó registrar un runner propio en la laptop del propietario para ahorrar minutos, pero se descartó: `workflow_dispatch` se puede lanzar sobre cualquier rama con permiso de escritura, y restringirlo a revisiones revisadas exigiría controles fuera del workflow (grupos de runners y refs protegidas). El ahorro (≈2 minutos facturables solo cuando cambian rutas de Windows) no compensa ese riesgo. Una VPS compartida con servicios de producción también se descartó.
+`baseline-windows` usa siempre el runner hospedado `windows-2025`. Se evaluó registrar un runner propio en la laptop del propietario para ahorrar minutos, pero se descartó: `workflow_dispatch` se puede lanzar sobre cualquier rama con permiso de escritura, y restringirlo a revisiones revisadas exigiría controles fuera del workflow (grupos de runners y refs protegidas). Una VPS compartida con servicios de producción también se descartó.
 
 ## Consecuencias
 

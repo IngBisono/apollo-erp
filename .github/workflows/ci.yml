@@ -27,6 +27,7 @@ jobs:
       core: ${{ steps.areas.outputs.core }}
       legal: ${{ steps.areas.outputs.legal }}
       windows: ${{ steps.areas.outputs.windows }}
+      owner_policy: ${{ steps.areas.outputs.owner_policy }}
     steps:
       - name: Checkout exact merge tree and commit history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,7 +93,8 @@ jobs:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.windows == 'true'
     runs-on: windows-2025
-    timeout-minutes: 5
+    # PHP and pinned Core setup need the extra time on owner-policy runs.
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,6 +109,34 @@ jobs:
         env:
           APOLLO_OWNER_FIXTURE_TRACE: '1'
         run: node --test tests/platform/*.test.mjs
+      - name: Set up PHP for the real Windows policy adapter
+        if: needs.changes.outputs.owner_policy == 'true'
+        uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        with:
+          php-version: '8.3.36'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
+          # Composer comes only from the SHA-256-verified PHAR downloaded in the next step.
+          tools: none
+          coverage: none
+      - name: Materialize the pinned core on Windows
+        if: needs.changes.outputs.owner_policy == 'true'
+        shell: pwsh
+        run: |
+          # Invoke the PHAR through PHP, not a .bat/.cmd through Node execFile.
+          $composerPhar = Join-Path $env:RUNNER_TEMP 'composer-2.10.3.phar'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://getcomposer.org/download/2.10.3/composer.phar' -OutFile $composerPhar
+          $composerSha256 = (Get-FileHash -LiteralPath $composerPhar -Algorithm SHA256).Hash
+          if ($composerSha256 -ne '7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6') {
+            throw 'Composer PHAR SHA-256 mismatch.'
+          }
+          $env:APOLLO_COMPOSER_PHAR = $composerPhar
+          node scripts/setup-core.mjs
+      - name: Verify real Windows PHP owner-policy contract and host protocol
+        if: needs.changes.outputs.owner_policy == 'true'
+        run: |
+          node scripts/verify-local-owner-policy.mjs unit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-local-owner-policy.mjs host
 
   frontend:
     needs: changes
@@ -210,6 +240,10 @@ jobs:
           node scripts/verify-runtime-bootstrap.mjs
           node scripts/verify-database-binding.mjs
           node scripts/verify-owner-policy-registry.mjs
+      - name: Verify local owner policy contract and actual Linux principal and permissions
+        run: |
+          node scripts/verify-local-owner-policy.mjs unit
+          node scripts/verify-local-owner-policy.mjs host
       - name: Test isolated PostgreSQL integration
         run: node scripts/verify-core.mjs integration
       - name: Recheck upstream integrity after tests

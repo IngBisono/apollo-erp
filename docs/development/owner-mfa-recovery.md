@@ -5,8 +5,9 @@ Este documento describe un incremento de M1 todavía en desarrollo. No habilita
 cuentas reales ni certifica el rescate completo.
 
 El dominio y persistencia están integrados mediante PR #120, después de cuatro
-controles CI y revisión. El ancla opcional de policy tiene verificación local
-separada; todavía no demuestra autoridad OS ni entrega privada.
+controles CI y revisión. El ancla opcional quedó integrada mediante PR #121.
+La [autoridad OS de lectura](local-owner-policy.md) está en verificación separada;
+ninguno de estos incrementos habilita aún ejecutor o entrega privada.
 
 ## Reglas implementadas y verificadas en el dominio
 
@@ -87,8 +88,10 @@ la evidencia de base de datos no acredita al propietario por el sistema operativ
 
 ## Trabajo todavía necesario
 
-Autoridad OS/policy privada, ejecutor separado y entrega temporal exclusiva del
-token. El ejecutor no debe ampliar las allowlists
+Aceptación e integración de la autoridad OS/policy privada, ejecutor separado y
+entrega temporal exclusiva del token. El lector OS ya tiene pruebas locales de
+contrato/host Windows y revisión independiente, pero la comprobación Linux en CI
+y composición con el rescate siguen pendientes. El ejecutor no debe ampliar las allowlists
 de comandos ordinarios ni enviar tokens por salida, argumentos, entorno o correo.
 
 Un fallo de entrega posterior al commit debe conservar el resultado incierto y
