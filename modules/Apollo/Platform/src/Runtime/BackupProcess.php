@@ -69,7 +69,8 @@ final class BackupProcess
                     foreach ($captures as $index => $capture) {
                         rewind($capture);
                         $chunk = stream_get_contents($capture, 65537);
-                        if ($chunk === false) {
+                        // The child may exceed the limit and exit between the size poll and the status check.
+                        if ($chunk === false || strlen($chunk) > 65536) {
                             throw new RuntimeException('Backup process unavailable.');
                         }
                         if ($index === 1) {
