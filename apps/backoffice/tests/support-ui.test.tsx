@@ -303,9 +303,9 @@ it("reports pending support writes so the host can block mode changes", async ()
     />,
   );
   await userEvent.click(await prepareInvitation());
-  expect(changes).toHaveBeenLastCalledWith(true);
+  expect(changes).toHaveBeenLastCalledWith("sending");
   await act(async () => pending.resolve(supportSnapshot));
-  expect(changes).toHaveBeenLastCalledWith(false);
+  expect(changes).toHaveBeenLastCalledWith("none");
 });
 it("shows the accessible empty state when the account has no current support grant", async () => {
   const api = apis();
@@ -345,7 +345,7 @@ it("treats a canonical 429 on the first attempt as a closable, non-pending rejec
   );
   await userEvent.click(await prepareInvitation());
   expect((await screen.findByRole("alert")).textContent).toContain("No se aplicó nada");
-  expect(pending).toHaveBeenLastCalledWith(false);
+  expect(pending).toHaveBeenLastCalledWith("none");
   expect(screen.getByRole("button", { name: "Cerrar revisión de soporte" })).toBeTruthy();
   await userEvent.click(
     screen.getByRole("button", { name: "Reintentar la misma operación de soporte" }),
@@ -384,6 +384,76 @@ it.each([
     await waitFor(() => expect(api.invite).toHaveBeenCalledTimes(2));
     await screen.findByRole("button", { name: "Reintentar la misma operación de soporte" });
     expect(screen.queryByRole("button", { name: "Cerrar revisión de soporte" })).toBeNull();
-    expect(pending).toHaveBeenLastCalledWith(true);
+    expect(pending).toHaveBeenLastCalledWith("uncertain");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Reintentar la misma operación de soporte" }),
+    );
+    await screen.findByText("Cambio de soporte confirmado por el servidor.");
+    const inputs = vi.mocked(api.invite).mock.calls.map((call) => call[2]);
+    expect(inputs).toHaveLength(3);
+    expect(inputs[2]).toBe(inputs[0]);
+    expect(inputs[1]).toBe(inputs[0]);
+    expect(inputs[2].operation_id).toBe(inputs[0].operation_id);
   },
 );
+it("keeps an uncertain operation pending after a 403 and releases it only by confirmed discard", async () => {
+  const api = apis();
+  vi.mocked(api.invite)
+    .mockRejectedValueOnce(new AdministrationWriteError("unavailable", true))
+    .mockRejectedValueOnce(new AdministrationWriteError("api", false, 403, "access_denied"));
+  const pending = vi.fn();
+  const onClose = vi.fn();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(
+    <SupportEditor
+      api={api}
+      actor={administrator}
+      csrf="synthetic"
+      target="invite"
+      onClose={onClose}
+      onSaved={vi.fn()}
+      onFailure={vi.fn()}
+      onPendingChange={pending}
+    />,
+  );
+  await userEvent.click(await prepareInvitation());
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Reintentar la misma operación de soporte" }),
+  );
+  await waitFor(() => expect(api.invite).toHaveBeenCalledTimes(2));
+  const discard = await screen.findByRole("button", {
+    name: "Descartar y revisar en el directorio",
+  });
+  expect(screen.queryByRole("button", { name: "Cerrar revisión de soporte" })).toBeNull();
+  expect(pending).toHaveBeenLastCalledWith("uncertain");
+  await userEvent.click(discard);
+  expect(confirm.mock.calls[0][0]).toMatch(/pudo haberse aplicado.*directorio/);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(pending).toHaveBeenLastCalledWith("uncertain");
+  await userEvent.click(discard);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(pending).toHaveBeenLastCalledWith("none");
+});
+it("keeps a first-attempt rejection as an ordinary rejection", async () => {
+  const api = apis();
+  vi.mocked(api.invite).mockRejectedValue(
+    new AdministrationWriteError("api", false, 422, "validation_failed"),
+  );
+  const pending = vi.fn();
+  render(
+    <SupportEditor
+      api={api}
+      actor={administrator}
+      csrf="synthetic"
+      target="invite"
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+      onFailure={vi.fn()}
+      onPendingChange={pending}
+    />,
+  );
+  await userEvent.click(await prepareInvitation());
+  expect((await screen.findByRole("alert")).textContent).toContain("rechazado");
+  expect(pending).toHaveBeenLastCalledWith("none");
+  expect(screen.getByRole("button", { name: "Cerrar revisión de soporte" })).toBeTruthy();
+});

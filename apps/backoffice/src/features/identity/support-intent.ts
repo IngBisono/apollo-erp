@@ -12,6 +12,8 @@ export type SupportIntent =
   | { kind: "invite"; input: SupportInvitation }
   | { kind: "create"; input: SupportChange }
   | { kind: "revise"; target: string; input: SupportChange };
+/** Write state reported to hosts that must not drop an in-flight or unknown operation. */
+export type SupportWriteState = "none" | "sending" | "uncertain";
 export type SupportTarget = "invite" | "create" | SupportSnapshot;
 
 export function prepareSupportIntent(

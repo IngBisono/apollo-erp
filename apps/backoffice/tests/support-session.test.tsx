@@ -62,7 +62,7 @@ function setup(row = supportRow, business = false, extra: (typeof supportRow)[] 
   const session = {
     read: vi.fn().mockResolvedValue({ authenticated: true, csrf_token: "csrf" }),
     login: vi.fn(),
-    logout: vi.fn(),
+    logout: vi.fn().mockResolvedValue({ authenticated: false, csrf_token: "rotated" }),
   };
   render(
     <SessionAccess
@@ -73,7 +73,7 @@ function setup(row = supportRow, business = false, extra: (typeof supportRow)[] 
       supportApi={support}
     />,
   );
-  return { support, mfa };
+  return { support, mfa, session };
 }
 async function openAdministration() {
   await userEvent.selectOptions(
@@ -214,4 +214,61 @@ it("announces each successive support expiry on the same page", async () => {
   fireEvent.click(two);
   await screen.findByText(/SUPPORT-77 de Segundo técnico .* ya no está vigente/);
   expect(screen.queryByText(/SUPPORT-42 de .* ya no está vigente/)).toBeNull();
+});
+it("requires explicit confirmation to log out during an uncertain support write", async () => {
+  const { support, session } = setup();
+  vi.mocked(support.invite).mockRejectedValue(new AdministrationWriteError("unavailable", true));
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  await openAdministration();
+  await userEvent.click(await screen.findByRole("button", { name: "Invitar cuenta de soporte" }));
+  await userEvent.type(screen.getByLabelText("Nombre de la cuenta técnica"), "Cuenta sintética");
+  await userEvent.type(
+    screen.getByLabelText("Correo de invitación técnica"),
+    "support@example.invalid",
+  );
+  await userEvent.type(screen.getByLabelText("Ticket de soporte"), "SUPPORT-42");
+  fireEvent.change(screen.getByLabelText("Fin obligatorio del soporte"), {
+    target: { value: "2099-10-27T09:00:00" },
+  });
+  await userEvent.type(
+    screen.getByLabelText("Motivo y constancia de aprobación personal"),
+    "Identidad y aprobación verificadas personalmente",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Revisar soporte antes de confirmar" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Confirmar cambio de soporte" }));
+  await screen.findByRole("button", { name: "Reintentar la misma operación de soporte" });
+  const logout = screen.getByRole("button", { name: "Cerrar sesión" });
+  await userEvent.click(logout);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(confirm.mock.calls[0][0]).toMatch(/pudo haberse aplicado.*directorio/);
+  expect(screen.getByText("Operación")).toBeTruthy();
+  expect(session.logout).not.toHaveBeenCalled();
+  await userEvent.click(logout);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(session.logout).toHaveBeenCalledTimes(1));
+});
+it("announces successive expiries of grants that share account and ticket", async () => {
+  const now = Date.now();
+  const first = { ...supportRow, ends_at: new Date(now + 60000).toISOString() };
+  const second = {
+    ...supportRow,
+    id: "62345678-1234-1234-1234-123456789abc",
+    ends_at: new Date(now + 90000).toISOString(),
+  };
+  setup(first, false, [second]);
+  await openAdministration();
+  const buttons = await screen.findAllByRole("button", {
+    name: /^Autorizar recuperación MFA de support@example.invalid/,
+  });
+  expect(buttons).toHaveLength(2);
+  const date = vi.spyOn(Date, "now").mockReturnValue(now + 70000);
+  fireEvent.click(buttons[0]);
+  const live = () =>
+    screen.getByText(/ya no está vigente/).closest("[aria-live]")?.textContent ?? "";
+  await waitFor(() => expect(live()).toContain(first.id));
+  const before = live();
+  date.mockReturnValue(now + 100000);
+  fireEvent.click(buttons[1]);
+  await waitFor(() => expect(live()).toContain(second.id));
+  expect(live()).not.toBe(before);
 });

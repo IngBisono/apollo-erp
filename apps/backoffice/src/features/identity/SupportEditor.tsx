@@ -5,7 +5,12 @@ import type { SupportApi } from "../../api/support-api";
 import type { SupportSnapshot } from "../../api/support-response";
 import { AdministrativeInstant } from "./AdministrativeRecords";
 import { SupportChangeForm } from "./SupportChangeForm";
-import { prepareSupportIntent, type SupportIntent, type SupportTarget } from "./support-intent";
+import {
+  prepareSupportIntent,
+  type SupportIntent,
+  type SupportTarget,
+  type SupportWriteState,
+} from "./support-intent";
 
 export function SupportEditor({
   api,
@@ -25,7 +30,7 @@ export function SupportEditor({
   onSaved: () => void;
   onFailure: (error: unknown) => void;
   /** True while a write is in flight or its outcome is unknown. */
-  onPendingChange?: (pending: boolean) => void;
+  onPendingChange?: (state: SupportWriteState) => void;
 }) {
   const [intent, setIntent] = useState<SupportIntent | null>(null);
   const [phase, setPhase] = useState<
@@ -48,11 +53,12 @@ export function SupportEditor({
       request.current?.abort();
     };
   }, []);
-  const pending = phase === "sending" || phase === "uncertain";
+  const writeState: SupportWriteState =
+    phase === "sending" ? "sending" : phase === "uncertain" ? "uncertain" : "none";
   useEffect(() => {
-    onPendingChange?.(pending);
-  }, [pending, onPendingChange]);
-  useEffect(() => () => onPendingChange?.(false), [onPendingChange]);
+    onPendingChange?.(writeState);
+  }, [writeState, onPendingChange]);
+  useEffect(() => () => onPendingChange?.("none"), [onPendingChange]);
   useEffect(() => {
     if (notice || phase === "sending") status.current?.focus();
     else heading.current?.focus();
@@ -111,14 +117,11 @@ export function SupportEditor({
         !error.uncertain &&
         status === 429 &&
         error.code === "too_many_attempts";
-      // After an unknown result only a business refusal can prove nothing was applied;
-      // any 429 (whatever its code) and other responses keep the same operation pending.
-      const rejected =
-        known &&
-        !error.uncertain &&
-        status !== 429 &&
-        (!unknownBefore.current ||
-          (error.kind === "api" && [403, 404, 409, 422].includes(status ?? 0)));
+      // After an unknown result only a validated 200 releases the operation; every error
+      // keeps the same operation pending until the administrator resolves it explicitly.
+      // The backend checks actor and recipient before looking up the operation, and 403/404/409/422
+      // can come from routing or another registration, so none of them proves non-application.
+      const rejected = known && !error.uncertain && status !== 429 && !unknownBefore.current;
       const closableThrottle = canonicalThrottle && !unknownBefore.current;
       if (!rejected && !closableThrottle) unknownBefore.current = true;
       setPhase(rejected ? "rejected" : closableThrottle ? "throttled" : "uncertain");
@@ -129,11 +132,22 @@ export function SupportEditor({
             ? "Cambio rechazado. Actualiza el directorio antes de preparar otra intención. La revisión no se ajustará automáticamente."
             : status === 429
               ? "El servidor limitó las solicitudes y el resultado original no está verificado. Espera a que pase el límite y reintenta esta misma operación; el cambio podría haberse aplicado."
-              : "Resultado no verificado. El cambio podría haberse aplicado. Conserva esta operación y reintenta solo esta misma intención.",
+              : "Resultado no verificado. El cambio podría haberse aplicado. Reintenta esta misma operación o compruébala en el directorio; no prepares otra intención.",
       );
     } finally {
       busy.current = false;
     }
+  }
+  function discard() {
+    if (
+      !window.confirm(
+        "La operación de soporte pudo haberse aplicado. Si la descartas, perderás la posibilidad de reconciliarla aquí y deberás verificarla en el directorio. ¿Quieres descartarla?",
+      )
+    )
+      return;
+    setPhase("rejected");
+    setNotice(null);
+    onClose();
   }
   return (
     <section aria-labelledby={id} className="administrative-editor">
@@ -210,9 +224,13 @@ export function SupportEditor({
                     : "Confirmar cambio de soporte"}
                 </button>
               )}
-              {phase !== "uncertain" && (
+              {phase !== "uncertain" ? (
                 <button type="button" onClick={onClose}>
                   Cerrar revisión de soporte
+                </button>
+              ) : (
+                <button type="button" onClick={discard}>
+                  Descartar y revisar en el directorio
                 </button>
               )}
             </div>

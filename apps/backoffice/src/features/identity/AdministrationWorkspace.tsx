@@ -15,6 +15,7 @@ import { AdministrationQueries } from "./AdministrationQueries";
 import type { EditorTarget } from "./administration-intent";
 import { MfaRecoveryAdministration } from "./MfaRecoveryAdministration";
 import { SupportAdministration } from "./SupportAdministration";
+import type { SupportWriteState } from "./support-intent";
 import type { MfaRecoveryProtection, MfaRecoveryTarget } from "./use-mfa-administration";
 
 export function AdministrationWorkspace({
@@ -39,7 +40,7 @@ export function AdministrationWorkspace({
   mfaApi?: MfaAdministrationApi;
   actorUserId?: number;
   onProtectionChange?: (protection: MfaRecoveryProtection) => void;
-  onSupportWriteChange?: (pending: boolean) => void;
+  onSupportWriteChange?: (state: SupportWriteState) => void;
   verifyMfaAccess: (signal: AbortSignal) => Promise<void>;
 }) {
   const defaultMfaApi = useMemo(() => createMfaAdministrationApi(), []);

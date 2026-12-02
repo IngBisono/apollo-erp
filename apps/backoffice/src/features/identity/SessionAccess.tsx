@@ -8,6 +8,7 @@ import type { SupportApi } from "../../api/support-api";
 import { Input } from "../../components/Input";
 import { MembershipContextAccess } from "./MembershipContextAccess";
 import { SupportAccess } from "./SupportAccess";
+import type { SupportWriteState } from "./support-intent";
 import type { MfaRecoveryProtection } from "./use-mfa-administration";
 import { type SessionApi, useSessionAccess } from "./use-session-access";
 
@@ -48,12 +49,14 @@ export function SessionAccess({
     mfaProtectionNow.current = value;
     setMfaProtection(value);
   }, []);
-  const [supportWrite, setSupportWrite] = useState(false);
-  const supportWriteNow = useRef(false);
-  const changeSupportWrite = useCallback((pending: boolean) => {
-    supportWriteNow.current = pending;
-    setSupportWrite(pending);
+  const [supportState, setSupportState] = useState<SupportWriteState>("none");
+  const supportWriteNow = useRef<SupportWriteState>("none");
+  const changeSupportWrite = useCallback((value: SupportWriteState) => {
+    supportWriteNow.current = value;
+    setSupportState(value);
   }, []);
+  const supportWrite = supportState !== "none";
+  const supportSending = supportState === "sending";
   const modeHelp = useId();
   const mfaPending = mfaProtection === "pending";
   const oversizedRetry = mfaProtection === "oversized-retry";
@@ -86,11 +89,18 @@ export function SessionAccess({
   }
 
   function endSession() {
-    if (mfaProtectionNow.current === "pending") return;
+    if (mfaProtectionNow.current === "pending" || supportWriteNow.current === "sending") return;
     if (
       mfaProtectionNow.current === "oversized-retry" &&
       !window.confirm(
         "El primer envío pudo aplicarse. Si continúas, perderás la posibilidad de reconciliar esta autorización aunque falle el cierre de sesión. ¿Quieres cerrar sesión?",
+      )
+    )
+      return;
+    if (
+      supportWriteNow.current === "uncertain" &&
+      !window.confirm(
+        "Una operación de soporte tiene un resultado no verificado y pudo haberse aplicado. Si cierras sesión, perderás la posibilidad de reconciliarla aquí y deberás verificarla en el directorio. ¿Quieres cerrar sesión?",
       )
     )
       return;
@@ -170,7 +180,7 @@ export function SessionAccess({
                   disabled={mfaPending || oversizedRetry || supportWrite}
                   aria-describedby={supportWrite ? modeHelp : undefined}
                   onClick={() => {
-                    if (mfaProtectionNow.current === "none" && !supportWriteNow.current)
+                    if (mfaProtectionNow.current === "none" && supportWriteNow.current === "none")
                       setContext("business");
                   }}
                 >
@@ -182,7 +192,7 @@ export function SessionAccess({
                   disabled={mfaPending || oversizedRetry || supportWrite}
                   aria-describedby={supportWrite ? modeHelp : undefined}
                   onClick={() => {
-                    if (mfaProtectionNow.current === "none" && !supportWriteNow.current)
+                    if (mfaProtectionNow.current === "none" && supportWriteNow.current === "none")
                       setContext("support");
                   }}
                 >
@@ -212,18 +222,24 @@ export function SessionAccess({
             )}
             <button
               type="button"
-              disabled={state.phase === "submitting" || mfaPending}
-              aria-describedby={mfaPending || oversizedRetry ? logoutHelp : undefined}
+              disabled={state.phase === "submitting" || mfaPending || supportSending}
+              aria-describedby={
+                mfaPending || oversizedRetry || supportWrite ? logoutHelp : undefined
+              }
               onClick={endSession}
             >
               <LogOut aria-hidden="true" />
               {state.phase === "submitting" ? "Cerrando sesión…" : "Cerrar sesión"}
             </button>
-            {(mfaPending || oversizedRetry) && (
+            {(mfaPending || oversizedRetry || supportWrite) && (
               <p id={logoutHelp} role="status" className="help">
-                {oversizedRetry
-                  ? "El reintento excedió el tamaño permitido. Para cerrar sesión sin reconciliar la autorización MFA, confirma que perderás esta operación."
-                  : "Para cerrar sesión, espera el resultado o reconcilia la autorización MFA pendiente."}
+                {supportWrite && !mfaPending && !oversizedRetry
+                  ? supportSending
+                    ? "Para cerrar sesión, espera el resultado del cambio de soporte."
+                    : "Un cambio de soporte tiene resultado no verificado. Cerrar sesión exige confirmar que perderás su reconciliación."
+                  : oversizedRetry
+                    ? "El reintento excedió el tamaño permitido. Para cerrar sesión sin reconciliar la autorización MFA, confirma que perderás esta operación."
+                    : "Para cerrar sesión, espera el resultado o reconcilia la autorización MFA pendiente."}
               </p>
             )}
           </>

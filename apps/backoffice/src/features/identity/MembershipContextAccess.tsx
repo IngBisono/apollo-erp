@@ -7,6 +7,7 @@ import type { SupportApi } from "../../api/support-api";
 import { AdministrationQueries } from "./AdministrationQueries";
 import { AdministrationWorkspace } from "./AdministrationWorkspace";
 import { areas, profiles } from "./context-navigation";
+import type { SupportWriteState } from "./support-intent";
 import { useMembershipContext } from "./use-membership-context";
 import type { MfaRecoveryProtection } from "./use-mfa-administration";
 
@@ -25,7 +26,7 @@ export function MembershipContextAccess({
   csrf?: string;
   supportApi?: SupportApi;
   onProtectionChange?: (protection: MfaRecoveryProtection) => void;
-  onSupportWriteChange?: (pending: boolean) => void;
+  onSupportWriteChange?: (state: SupportWriteState) => void;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
   const [mfaCritical, setMfaCritical] = useState(false);
@@ -48,10 +49,10 @@ export function MembershipContextAccess({
     [onProtectionChange],
   );
   const changeSupportWrite = useCallback(
-    (pending: boolean) => {
-      supportBusyNow.current = pending;
-      setSupportBusy(pending);
-      onSupportWriteChange?.(pending);
+    (state: SupportWriteState) => {
+      supportBusyNow.current = state !== "none";
+      setSupportBusy(state !== "none");
+      onSupportWriteChange?.(state);
     },
     [onSupportWriteChange],
   );

@@ -5,7 +5,7 @@ import type { SupportApi } from "../../api/support-api";
 import { isCurrentMembership } from "./AdministrationQueries";
 import { AdministrativeInstant } from "./AdministrativeRecords";
 import { SupportEditor } from "./SupportEditor";
-import type { SupportTarget } from "./support-intent";
+import type { SupportTarget, SupportWriteState } from "./support-intent";
 import type { MfaRecoveryTarget } from "./use-mfa-administration";
 import { useSupportQuery } from "./use-support-query";
 
@@ -14,7 +14,7 @@ type Props = {
   actor: Membership;
   csrf: string;
   onFailure: (error: unknown) => void;
-  onWriteChange?: (pending: boolean) => void;
+  onWriteChange?: (state: SupportWriteState) => void;
   /** True while the support editor is open, so the workspace can keep MFA recovery exclusive. */
   onEditorChange?: (open: boolean) => void;
   /** True while an MFA recovery is open: grant changes must wait for it to close. */
@@ -195,7 +195,7 @@ function SupportManagement({
                         if (!isCurrentMembership(row)) {
                           setExpired({
                             data: query.data,
-                            label: `${row.support_ticket} de ${row.user.name} (${row.user.email})`,
+                            label: `${row.support_ticket} de ${row.user.name} (${row.user.email}), membresía ${row.id}, fin ${row.ends_at}`,
                           });
                           refresh.current?.focus();
                           return;

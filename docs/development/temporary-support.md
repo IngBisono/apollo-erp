@@ -68,9 +68,14 @@ Un `429` canónico (`too_many_attempts`) lo emite el límite de la ruta antes de
 escritura, así que no puede haber aplicado nada. Si ningún intento anterior tuvo un resultado
 desconocido, es un rechazo reintentable: se puede cerrar la revisión o reintentar la misma
 intención y el mismo `operation_id`, y no se bloquea la navegación. Si un intento anterior
-quedó incierto, cualquier `429`, con el código que sea, mantiene esa operación pendiente para
-reconciliarla tras esperar; solo un éxito o un rechazo de negocio (`403`, `404`, `409`, `422`)
-libera el bloqueo. Mientras una concesión se envía o su resultado es
+quedó incierto, ninguna respuesta de error (`403`, `404`, `409`, `422`, `429`, `5xx` ni red)
+libera el bloqueo: el servidor comprueba actor y destinatario antes de buscar la operación y
+esos códigos pueden venir del enrutamiento u otro registro, así que no prueban que no se aplicó.
+Solo un `200` validado contra la intención original, o la acción explícita y confirmada
+«Descartar y revisar en el directorio», libera la operación; esta última advierte que pudo
+aplicarse y que debe verificarse en el directorio. «Cerrar sesión» exige esa misma confirmación
+durante un resultado incierto y queda bloqueado mientras se envía.
+Mientras una concesión se envía o su resultado es
 incierto, el selector de modo, el perfil y las áreas quedan deshabilitados para no
 desmontar el editor ni perder el ID de operación.
 El editor de concesiones de soporte y la recuperación MFA son excluyentes: mientras uno
