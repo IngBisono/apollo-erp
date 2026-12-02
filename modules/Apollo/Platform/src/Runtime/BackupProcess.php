@@ -13,9 +13,14 @@ final class BackupProcess
      */
     public static function run(array $command, array $environment, ?string $input = null, mixed $output = null): string
     {
+        $cancellation = $environment['APOLLO_BACKUP_RESTORE_CANCEL'] ?? null;
+        unset($environment['APOLLO_BACKUP_RESTORE_CANCEL']);
+        self::assertNotCancelled($cancellation);
         $forward = is_resource($output);
+        // Windows proc_open pipes cannot be polled in nonblocking mode.
+        $reader = $cancellation !== null && PHP_OS_FAMILY === 'Windows' ? ['socket', 'w'] : ['pipe', 'w'];
         $process = proc_open($command, [0 => $input === null ? ['pipe', 'r'] : ['file', $input, 'r'],
-            1                             => $forward ? $output : ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $environment, ['bypass_shell' => true]);
+            1                             => $forward ? $output : $reader, 2 => $reader], $pipes, null, $environment, ['bypass_shell' => true]);
         if (! is_resource($process)) {
             throw new RuntimeException('Backup process unavailable.');
         }
@@ -32,6 +37,7 @@ final class BackupProcess
         $exit = null;
         try {
             do {
+                self::assertNotCancelled($cancellation);
                 foreach ($pipes as $index => $pipe) {
                     $chunk = stream_get_contents($pipe, 8192);
                     if ($chunk === false) {
@@ -78,5 +84,15 @@ final class BackupProcess
         }
 
         return $stdout;
+    }
+
+    private static function assertNotCancelled(?string $directory): void
+    {
+        if ($directory !== null) {
+            clearstatcache(true, $directory);
+            if (is_dir($directory)) {
+                throw new RuntimeException('Backup process unavailable.');
+            }
+        }
     }
 }

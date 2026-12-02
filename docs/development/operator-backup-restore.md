@@ -44,6 +44,19 @@ se requiere conciliación por los módulos propietarios y revocación de accesos
 obsoletos. Ese procedimiento de activación sigue pendiente. Una restauración
 con resultado SQL desconocido conserva los archivos candidatos fuera de servicio
 y devuelve `backup_recovery_uncertain`; no asume que hubo rollback.
+Si además queda pendiente la limpieza del espacio privado de trabajo, el error
+conserva ese código y añade `cleanupRequired: true`, sin exponer rutas ni datos.
+Mantener el candidato fuera de servicio y revisar el espacio de trabajo privado
+antes de reintentar. El watchdog de restauración reserva tiempo para las fases
+de PostgreSQL y solicita a PHP una cancelación cooperativa antes de forzar su
+terminación. Una terminación forzosa puede requerir limpieza manual.
+
+El perfil de despliegue actual usa una misma cuenta del sistema operativo para
+control y runtime, con roles de PostgreSQL separados. En POSIX, ejecutar la
+restauración con la cuenta propietaria de `runtime_root`. Un UID efectivo
+distinto se rechaza antes de extraer archivos o inspeccionar la base. Los
+archivos y directorios nuevos conservan modos privados `0600` y `0700`,
+respectivamente. El soporte de cuentas de sistema separadas queda pendiente.
 
 El operador debe detener HTTP, workers y otros escritores para mantener una
 copia coherente entre base y archivos. El control plane conserva el rol runtime

@@ -5,10 +5,61 @@ import { pipeline } from 'node:stream/promises';
 import { assertCheckout, assertCoreComposition, php, root } from '../../core/runtime.mjs';
 import { prepareDeployment } from '../runtime-launcher.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
+import { ownChild } from '../lifecycle/owned-child.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { makeBackupIdentity } from './archive.mjs';
-import { backupFailure, pathsOverlap } from './files.mjs';
+import { backupFailure, ownedTree, pathsOverlap } from './files.mjs';
 import { assertBackupContext } from './context.mjs';
+
+// Four 120 s PHP subprocess budgets (Docker port, version, pg_restore, psql),
+// plus teardown, PDO preflight and workspace cleanup.
+const RESTORE_WATCHDOG_MS = 600_000;
+const RESTORE_CLEANUP_GRACE_MS = 15_000;
+
+export async function waitForBackupControl(child, { output, cancellationDirectory } = {}) {
+  const { exited, stop } = ownChild(child);
+  let stderr = false; let stdout = ''; let overflow = false;
+  let timedOut = false; let cancellation; let watchdogTimer; let forceTimer;
+  const watchdog = new Promise(resolve => {
+    const forceStop = () => { stop().then(() => resolve(null), () => resolve(null)); };
+    watchdogTimer = setTimeout(() => {
+      timedOut = true;
+      if (!cancellationDirectory) { forceStop(); return; }
+      // Signal PHP without killing it. BackupProcess polls this marker so its
+      // own child teardown and backup-control.php's SQL cleanup can run.
+      try { cancellation = ownedTree(cancellationDirectory); }
+      catch { /* The bounded fallback still applies if signaling fails. */ }
+      forceTimer = setTimeout(forceStop, RESTORE_CLEANUP_GRACE_MS);
+    }, cancellationDirectory ? RESTORE_WATCHDOG_MS : 180_000);
+  });
+
+  child.stderr.on('data', chunk => { stderr ||= chunk.length > 0; });
+  if (!output) child.stdout.on('data', chunk => {
+    if (overflow) return;
+    stdout += chunk.toString();
+    if (Buffer.byteLength(stdout) > 16384) { overflow = true; stdout = ''; }
+  });
+  const completed = output ? Promise.all([exited, pipeline(child.stdout, output)]).then(([status]) => status) : exited;
+  try {
+    const status = await Promise.race([completed, watchdog]);
+    if (cancellationDirectory && (timedOut || status?.signal)) {
+      backupFailure('backup_recovery_uncertain');
+    }
+    if (!status || status.failed || status.code !== 0 || status.signal !== null || stderr || overflow) backupFailure();
+    return stdout;
+  } catch (error) {
+    if (error?.name === 'OperatorBackupError') throw error;
+    try { await stop(); } catch { backupFailure(); }
+    backupFailure();
+  } finally {
+    clearTimeout(watchdogTimer);
+    clearTimeout(forceTimer);
+    if (cancellation && (child.exitCode !== null || child.signalCode !== null)) {
+      try { cancellation.cleanup(); }
+      catch { backupFailure('backup_recovery_uncertain', { cleanupRequired: true }); }
+    }
+  }
+}
 
 export function createBackupControl({ descriptorFile, controlFile, container }) {
   try {
@@ -21,35 +72,14 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
       (container !== undefined && (typeof container !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)))) backupFailure();
     const run = async (operation, { archive, output } = {}) => {
       assertBackupContext(layout);
-      let stderr = ''; let stdout = ''; let failed = false;
+      const cancellationDirectory = operation === 'restore' ? `${archive}.cancel` : undefined;
       const child = spawn(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
         join(root, 'modules/Apollo/Platform/src/Runtime/backup-control.php'), operation, controlFile, ...(archive ? [archive] : [])], {
-        cwd: root, env: { ...environment, ...(container ? { APOLLO_BACKUP_POSTGRES_CONTAINER: container } : {}) },
+        cwd: root, env: { ...environment, ...(container ? { APOLLO_BACKUP_POSTGRES_CONTAINER: container } : {}),
+          ...(cancellationDirectory ? { APOLLO_BACKUP_RESTORE_CANCEL: cancellationDirectory } : {}) },
         windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       });
-      const finished = new Promise(resolve => {
-        child.once('error', () => { failed = true; });
-        child.once('close', (code, signal) => resolve({ code, signal }));
-      });
-      child.stderr.on('data', chunk => {
-        stderr += chunk.toString();
-        if (Buffer.byteLength(stderr) > 8192) { failed = true; child.kill(); }
-      });
-      if (!output) child.stdout.on('data', chunk => {
-        stdout += chunk.toString();
-        if (Buffer.byteLength(stdout) > 16384) { failed = true; child.kill(); }
-      });
-      const timer = setTimeout(() => { failed = true; child.kill(); }, 180000);
-      let streamFailed = false;
-      try {
-        if (output) {
-          try { await pipeline(child.stdout, output); }
-          catch { streamFailed = true; child.kill(); }
-        }
-        const status = await finished;
-        if (failed || streamFailed || status.code !== 0 || status.signal !== null || stderr !== '') backupFailure();
-        return stdout;
-      } finally { clearTimeout(timer); }
+      return waitForBackupControl(child, { output, cancellationDirectory });
     };
     return Object.freeze({
       layout,

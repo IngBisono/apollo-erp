@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 import { Transform } from 'node:stream';
@@ -59,6 +59,9 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
   try {
     signal?.throwIfAborted(); separated(directory, control); separated(workDirectory, control);
     if (pathsOverlap(directory, workDirectory)) backupFailure();
+    const runtimeRoot = control.layout.descriptor.runtime_root;
+    assertPhysicalPath(runtimeRoot, 'directory');
+    if (process.geteuid && lstatSync(runtimeRoot).uid !== process.geteuid()) backupFailure();
     const identity = await control.inspect('target');
     workspace = await openBackupWorkspace({ directory, identity, key, destination: workDirectory, signal });
     target = ownedTree(join(control.layout.storageRoot, 'app'), { emptyStorage: true });
@@ -87,11 +90,21 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
     sameIdentity(identity, await control.inspect('source'));
     return Object.freeze({ snapshot_id: workspace.manifest.snapshot_id, file_count: workspace.manifest.files.length, status: 'restored-offline' });
   } catch (error) {
-    if (restoreStarted && !committed) {
+    const controlUncertain = error?.name === 'OperatorBackupError' && error.code === 'backup_recovery_uncertain';
+    uncertain = committed || controlUncertain;
+    if (restoreStarted && !uncertain) {
       try { await control.inspect('target'); } catch { uncertain = true; }
     }
-    if (committed || uncertain) backupFailure('backup_recovery_uncertain');
+    if (uncertain) backupFailure('backup_recovery_uncertain', { cleanupRequired: controlUncertain && error.cleanupRequired === true });
     if (target) { try { target.cleanup(); } catch { backupFailure('backup_cleanup_required'); } }
     backupFailure(error?.name === 'OperatorBackupError' ? error.code : undefined);
-  } finally { if (workspace) { try { workspace.discard(); } catch { backupFailure('backup_cleanup_required'); } } }
+  } finally {
+    if (workspace) {
+      try { workspace.discard(); }
+      catch {
+        if (uncertain) backupFailure('backup_recovery_uncertain', { cleanupRequired: true });
+        backupFailure('backup_cleanup_required');
+      }
+    }
+  }
 }

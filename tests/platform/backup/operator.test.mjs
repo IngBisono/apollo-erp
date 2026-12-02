@@ -110,3 +110,49 @@ test('a lower-level cleanup requirement is preserved for operator intervention',
     await assert.rejects(operation(f.options), error => opaqueFailure(error) && error.code === 'backup_cleanup_required');
   }
 });
+
+test('uncertain SQL retains the candidate and reports failed scratch cleanup without private details', async t => {
+  const f = context(t); await f.seal();
+  const residue = join(f.options.workDirectory, '.apollo-restore-sql-synthetic');
+  f.control.restore = async () => {
+    writeFileSync(residue, 'synthetic SQL residue', { mode: 0o600 });
+    f.setRestored();
+    throw new Error('unconfirmed SQL outcome');
+  };
+  await assert.rejects(restoreOperator(f.options), error => {
+    assert.equal(error.code, 'backup_recovery_uncertain');
+    assert.equal(error.cleanupRequired, true);
+    assert.deepEqual(Object.keys(error).sort(), ['cleanupRequired', 'code', 'name']);
+    assert.equal(error.stack, undefined);
+    assert.equal(error.message, 'Apollo operator backup unavailable.');
+    return true;
+  });
+  assert.equal(existsSync(residue), true);
+  assert.equal(existsSync(join(f.options.workDirectory, 'database.dump')), false);
+  assert.deepEqual(readFileSync(join(f.storageRoot, 'app/private/passenger-document.txt')), f.contents[1]);
+});
+
+test('a watchdog uncertainty is never downgraded by a later empty-target inspection', async t => {
+  const f = context(t); await f.seal();
+  f.control.restore = async () => backupFailure('backup_recovery_uncertain');
+  await assert.rejects(restoreOperator(f.options), error => opaqueFailure(error) && error.code === 'backup_recovery_uncertain');
+  assert.deepEqual(readFileSync(join(f.storageRoot, 'app/private/passenger-document.txt')), f.contents[1]);
+  assert.equal(existsSync(f.options.workDirectory), false);
+});
+
+test('restore rejects a foreign runtime root owner before inspecting SQL or opening scratch', async t => {
+  const f = context(t); await f.seal();
+  const foreignUid = (process.geteuid?.() ?? 0) + 1;
+  if (process.geteuid) t.mock.method(process, 'geteuid', () => foreignUid);
+  else {
+    Object.defineProperty(process, 'geteuid', { value: () => foreignUid, configurable: true });
+    t.after(() => { delete process.geteuid; });
+  }
+  let inspected = false;
+  f.control.inspect = async () => { inspected = true; return f.identity; };
+  await assert.rejects(restoreOperator(f.options), error => opaqueFailure(error) && error.code === 'backup_unavailable');
+  assert.equal(inspected, false);
+  assert.equal(f.restores(), 0);
+  assert.equal(existsSync(f.options.workDirectory), false);
+  assert.deepEqual(readdirSync(join(f.storageRoot, 'app/private')), []);
+});

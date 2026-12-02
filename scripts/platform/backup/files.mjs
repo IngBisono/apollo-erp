@@ -2,9 +2,10 @@ import { constants, createReadStream, createWriteStream, fstatSync, lstatSync, m
 import { dirname, join, relative, isAbsolute, sep } from 'node:path';
 import { assertCanonicalPath, assertPhysicalPath } from '../deployment-descriptor.mjs';
 
-export function backupFailure(code = 'backup_unavailable') {
+export function backupFailure(code = 'backup_unavailable', { cleanupRequired = false } = {}) {
   const error = new Error('Apollo operator backup unavailable.');
   error.name = 'OperatorBackupError'; error.code = ['backup_cleanup_required', 'backup_recovery_uncertain'].includes(code) ? code : 'backup_unavailable'; error.stack = undefined;
+  if (error.code === 'backup_recovery_uncertain' && cleanupRequired) error.cleanupRequired = true;
   throw Object.freeze(error);
 }
 
