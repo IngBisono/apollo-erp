@@ -7,15 +7,19 @@ use Apollo\Platform\Observability\SafeExceptionHandler;
 use Apollo\Platform\Observability\SafeFailedJobProvider;
 use Apollo\Platform\Observability\SafeWorkCommand;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Console\OutputStyle;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Queue\Console\WorkCommand;
+use Illuminate\Queue\Events\WorkerQueuePaused;
+use Illuminate\Queue\Events\WorkerQueueResumed;
 use Illuminate\Support\Facades\DB;
 use Monolog\Handler\StreamHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
 function verify(bool $condition, string $message): void
@@ -31,10 +35,20 @@ $kernel->bootstrap();
 $handler = $app->make(ExceptionHandler::class);
 verify($handler instanceof SafeExceptionHandler, 'Actual exception binding is safe');
 verify($app->make('queue.failer') instanceof SafeFailedJobProvider, 'Actual failed-job binding is safe');
-verify($kernel->all()['queue:work'] instanceof SafeWorkCommand, 'Actual Artisan worker command is safe');
+$worker = $kernel->all()['queue:work'];
+verify($worker instanceof SafeWorkCommand, 'Actual Artisan worker command is safe');
 verify($app->make(WorkCommand::class) instanceof SafeWorkCommand, 'Deferred work command binding is safe');
 
 $sentinel = 'synthetic-private@example.invalid /reset#token=synthetic-private-value';
+$queueOutput = new BufferedOutput;
+$worker->setOutput(new OutputStyle(new ArrayInput([]), $queueOutput));
+// Register Laravel's listeners without starting a queue daemon in this fixture.
+(new ReflectionMethod($worker, 'listenForEvents'))->invoke($worker);
+$app['events']->dispatch(new WorkerQueuePaused($sentinel, $sentinel));
+$app['events']->dispatch(new WorkerQueueResumed($sentinel, 'paused'));
+verify(preg_split('/\R/', trim($queueOutput->fetch())) === ['Apollo queue paused.', 'Apollo queue resumed.'],
+    'Queue status uses the event status and omits connection and queue data');
+
 $error = new QueryException('pgsql', 'SELECT '.$sentinel, [], new PDOException($sentinel));
 $unsafe = fopen('php://memory', 'w+');
 $logger = new Logger('positive-control', [new StreamHandler($unsafe)]);

@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src", "lab", "tests", "e2e", "*.ts"]
+  "include": ["src", "lab", "tests", "e2e", ".storybook", "*.ts"]
 }

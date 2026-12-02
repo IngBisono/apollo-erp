@@ -1,5 +1,5 @@
 import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
@@ -8,6 +8,7 @@ import type { SupportApi } from "../../api/support-api";
 import { Input } from "../../components/Input";
 import { MembershipContextAccess } from "./MembershipContextAccess";
 import { SupportAccess } from "./SupportAccess";
+import type { MfaRecoveryProtection } from "./use-mfa-administration";
 import { type SessionApi, useSessionAccess } from "./use-session-access";
 
 export function SessionAccess({
@@ -40,6 +41,15 @@ export function SessionAccess({
   );
   const [method, setMethod] = useState("none");
   const [context, setContext] = useState(initialContext);
+  const [mfaProtection, setMfaProtection] = useState<MfaRecoveryProtection>("none");
+  const mfaProtectionNow = useRef<MfaRecoveryProtection>("none");
+  const logoutHelp = useId();
+  const changeMfaProtection = useCallback((value: MfaRecoveryProtection) => {
+    mfaProtectionNow.current = value;
+    setMfaProtection(value);
+  }, []);
+  const mfaPending = mfaProtection === "pending";
+  const oversizedRetry = mfaProtection === "oversized-retry";
   const alert = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const progress = useRef<HTMLParagraphElement>(null);
@@ -66,6 +76,18 @@ export function SessionAccess({
     focusAfterCheck.current = true;
     heading.current?.focus();
     void check();
+  }
+
+  function endSession() {
+    if (mfaProtectionNow.current === "pending") return;
+    if (
+      mfaProtectionNow.current === "oversized-retry" &&
+      !window.confirm(
+        "El primer envío pudo aplicarse. Si continúas, perderás la posibilidad de reconciliar esta autorización aunque falle el cierre de sesión. ¿Quieres cerrar sesión?",
+      )
+    )
+      return;
+    void logout();
   }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
@@ -138,14 +160,20 @@ export function SessionAccess({
                 <button
                   type="button"
                   aria-pressed={context === "business"}
-                  onClick={() => setContext("business")}
+                  disabled={mfaPending || oversizedRetry}
+                  onClick={() => {
+                    if (mfaProtectionNow.current === "none") setContext("business");
+                  }}
                 >
                   Áreas de trabajo
                 </button>
                 <button
                   type="button"
                   aria-pressed={context === "support"}
-                  onClick={() => setContext("support")}
+                  disabled={mfaPending || oversizedRetry}
+                  onClick={() => {
+                    if (mfaProtectionNow.current === "none") setContext("support");
+                  }}
                 >
                   Soporte técnico
                 </button>
@@ -161,16 +189,25 @@ export function SessionAccess({
                 administrationWrites={administrationWrites}
                 csrf={state.session?.csrf_token}
                 supportApi={supportApi}
+                onProtectionChange={changeMfaProtection}
               />
             )}
             <button
               type="button"
-              disabled={state.phase === "submitting"}
-              onClick={() => void logout()}
+              disabled={state.phase === "submitting" || mfaPending}
+              aria-describedby={mfaPending || oversizedRetry ? logoutHelp : undefined}
+              onClick={endSession}
             >
               <LogOut aria-hidden="true" />
               {state.phase === "submitting" ? "Cerrando sesión…" : "Cerrar sesión"}
             </button>
+            {(mfaPending || oversizedRetry) && (
+              <p id={logoutHelp} role="status" className="help">
+                {oversizedRetry
+                  ? "El reintento excedió el tamaño permitido. Para cerrar sesión sin reconciliar la autorización MFA, confirma que perderás esta operación."
+                  : "Para cerrar sesión, espera el resultado o reconcilia la autorización MFA pendiente."}
+              </p>
+            )}
           </>
         )}
         {!authenticated && state.session && (

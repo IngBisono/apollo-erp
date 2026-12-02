@@ -33,6 +33,27 @@ export class MfaAdministrationError extends Error {
   }
 }
 
+function isContractAccessError(
+  error: unknown,
+): error is (IdentityApiError | MfaAdministrationError) & { kind: "api" } {
+  return (
+    (error instanceof IdentityApiError || error instanceof MfaAdministrationError) &&
+    error.kind === "api"
+  );
+}
+
+export function isMfaSessionLoss(error: unknown) {
+  return (
+    isContractAccessError(error) &&
+    ((error.status === 401 && error.code === "unauthenticated") ||
+      (error.status === 419 && error.code === "csrf_mismatch"))
+  );
+}
+
+export function isMfaAccessDenied(error: unknown) {
+  return isContractAccessError(error) && error.status === 403 && error.code === "access_denied";
+}
+
 function actorSnapshot(actor: Membership): Membership | null {
   try {
     const context = structuredClone(actor);
@@ -50,6 +71,13 @@ export function createMfaAdministrationApi(
   transport: typeof fetch = fetch,
 ) {
   const client = createPlatformClient(origin, transport);
+  client.use({
+    onResponse({ request, response }) {
+      // An ingress can reject a body without a readable API error envelope.
+      if (request.method === "POST" && response.status === 413)
+        throw new MfaAdministrationError("api", false, 413);
+    },
+  });
 
   async function sendAuthorization(
     context: Membership,
@@ -77,12 +105,15 @@ export function createMfaAdministrationApi(
       if (!response.ok) {
         if (response.status < 400 || !isApiError(error))
           throw new MfaAdministrationError("protocol", true, response.status);
-        throw new MfaAdministrationError(
-          "api",
-          response.status >= 500,
-          response.status,
-          error.error.code,
-        );
+        const code = error.error.code;
+        const rejected =
+          (response.status === 401 && code === "unauthenticated") ||
+          (response.status === 403 && code === "access_denied") ||
+          (response.status === 409 && code === "conflict") ||
+          (response.status === 419 && code === "csrf_mismatch") ||
+          (response.status === 422 && code === "validation_failed") ||
+          (response.status === 429 && code === "too_many_attempts");
+        throw new MfaAdministrationError("api", !rejected, response.status, code);
       }
       const authorization =
         response.status === 200 ? mfaRecoveryAuthorizationResponse(data, body) : null;

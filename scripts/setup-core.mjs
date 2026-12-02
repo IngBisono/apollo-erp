@@ -1,28 +1,59 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { assertCheckout, assertCoreComposition, composer, core, patch, php, pin, root, run, upstream } from './core/runtime.mjs';
+import {
+  assertApprovedComposition, assertCheckout, composer, compositionGit,
+  core, php, pin, readCoreComposition, root, run, upstream,
+} from './core/runtime.mjs';
 
-// Never reset an existing checkout: uncommitted upstream work belongs to its author.
-if (!existsSync(core)) {
-  mkdirSync(dirname(core), { recursive: true });
-  run('git', ['clone', '--no-checkout', upstream, core], { cwd: root, stdio: 'inherit' });
-  run('git', ['config', 'core.longpaths', 'true']);
-  run('git', ['checkout', '--detach', pin], { stdio: 'inherit' });
+// Exact Git trees of the AureusERP pin with earlier approved Apollo compositions.
+const previousCompositions = new Map([
+  ['f80f0fc8bc845e45d545bd945f3a70b154e8db3b', '2fcef9a'],
+  ['759de7c8b449e37a0941745a7c011e8bbdfc3724', 'f084ad7'],
+  ['da53720587a0d97d44bbdd4e65b67fdc236d3496', '5f4eece'],
+]);
+
+export function prepareCoreComposition(directory = core) {
+  assertCheckout(directory);
+  const git = compositionGit(directory);
+  if (git(['diff', '--cached', '--name-only', '--no-relative', '-O/dev/null', 'HEAD'])) {
+    throw new Error('Upstream core contains staged changes');
+  }
+  const apply = (args, input) => git(['apply', '--whitespace=nowarn', ...args, '-'], { input, rejectStderr: true });
+  const { clean, actual, approved, transition, fullPatch } = readCoreComposition(git, previousCompositions);
+  const previousRevision = previousCompositions.get(actual);
+  if (actual === approved) {
+    apply(['--reverse', '--check'], fullPatch);
+    return;
+  }
+  if (actual === clean) {
+    apply(['--check'], fullPatch);
+    apply([], fullPatch);
+  } else if (previousRevision) {
+    // Apply the transition in one operation so a failed application leaves the old patch in place.
+    apply(['--check'], transition);
+    apply([], transition);
+  } else {
+    assertApprovedComposition(actual, approved);
+  }
+  assertApprovedComposition(readCoreComposition(git).actual, approved);
+  if (previousRevision) console.log(`Upgraded approved Apollo core composition from ${previousRevision}`);
 }
-assertCheckout();
-const changes = run('git', ['diff', '--name-only', 'HEAD']);
-if (!changes) {
-  run('git', ['apply', '--check', patch]);
-  run('git', ['apply', patch]);
-} else {
-  run('git', ['apply', '--reverse', '--check', patch]);
+
+if (import.meta.main) {
+  // Never reset an existing checkout: uncommitted upstream work belongs to its author.
+  if (!existsSync(core)) {
+    mkdirSync(dirname(core), { recursive: true });
+    run('git', ['clone', '--no-checkout', upstream, core], { cwd: root, stdio: 'inherit' });
+    run('git', ['config', 'core.longpaths', 'true']);
+    run('git', ['checkout', '--detach', pin], { stdio: 'inherit' });
+  }
+  prepareCoreComposition();
+  // Scripts are deliberately explicit; never execute install/update lifecycle hooks blindly.
+  composer(['install', '--no-scripts', '--no-interaction', '--prefer-dist'], { stdio: 'inherit' });
+  // These generated caches may still reference providers removed by the approved composition.
+  for (const cache of ['packages.php', 'services.php']) {
+    rmSync(resolve(core, 'bootstrap/cache', cache), { force: true });
+  }
+  run(php, ['artisan', 'package:discover', '--quiet'], { stdio: 'inherit' });
+  console.log('Apollo core setup complete');
 }
-assertCoreComposition();
-// Scripts are deliberately explicit; never execute install/update lifecycle hooks blindly.
-composer(['install', '--no-scripts', '--no-interaction', '--prefer-dist'], { stdio: 'inherit' });
-// These generated caches may still reference providers removed by the approved composition.
-for (const cache of ['packages.php', 'services.php']) {
-  rmSync(resolve(core, 'bootstrap/cache', cache), { force: true });
-}
-run(php, ['artisan', 'package:discover', '--quiet'], { stdio: 'inherit' });
-console.log('Apollo core setup complete');

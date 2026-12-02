@@ -1,0 +1,1742 @@
+diff --git a/bootstrap/providers.php b/bootstrap/providers.php
+index 1d2f5810a..15e51667a 100644
+--- a/bootstrap/providers.php
++++ b/bootstrap/providers.php
+@@ -6,7 +6,6 @@
+ use Webkul\Account\AccountServiceProvider;
+ use Webkul\Accounting\AccountingServiceProvider;
+ use Webkul\Analytic\AnalyticServiceProvider;
+-use Webkul\Barcode\BarcodeServiceProvider;
+ use Webkul\Blog\BlogServiceProvider;
+ use Webkul\Chatter\ChatterServiceProvider;
+ use Webkul\Contact\ContactServiceProvider;
+@@ -39,7 +38,6 @@
+     AccountingServiceProvider::class,
+     AccountServiceProvider::class,
+     AnalyticServiceProvider::class,
+-    BarcodeServiceProvider::class,
+     BlogServiceProvider::class,
+     ChatterServiceProvider::class,
+     ContactServiceProvider::class,
+diff --git a/composer.json b/composer.json
+index 783bfb2e1..286566167 100644
+--- a/composer.json
++++ b/composer.json
+@@ -10,7 +10,6 @@
+     "license": "MIT",
+     "require": {
+         "php": "^8.3",
+-        "aureuserp/nativephp-remote": "^0.1.0",
+         "barryvdh/laravel-debugbar": "^4.0",
+         "barryvdh/laravel-dompdf": "^3.1",
+         "bezhansalleh/filament-language-switch": "^4.3",
+@@ -30,7 +29,6 @@
+         "maatwebsite/excel": "^3.1",
+         "malzariey/filament-daterangepicker-filter": "^5.0",
+         "milon/barcode": "^13.0",
+-        "nativephp/mobile": "^3.3",
+         "spatie/eloquent-sortable": "^5.0",
+         "spatie/laravel-query-builder": "^7.0",
+         "spatie/laravel-translatable": "^6.14",
+diff --git a/composer.lock b/composer.lock
+index 8e3cf0039..f076730a4 100644
+--- a/composer.lock
++++ b/composer.lock
+@@ -4,7 +4,7 @@
+         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+         "This file is @generated automatically"
+     ],
+-    "content-hash": "c561a29bfd2393186039d4a070e28d59",
++    "content-hash": "ff2e46084214fa091e98256665d7709b",
+     "packages": [
+         {
+             "name": "anourvalar/eloquent-serialize",
+@@ -71,112 +71,6 @@
+             },
+             "time": "2026-09-13T06:25:37+00:00"
+         },
+-        {
+-            "name": "aureuserp/nativephp-remote",
+-            "version": "v0.1.0",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/aureuserp/nativephp-remote.git",
+-                "reference": "398e13f6c59c1eb38e91c0082cc970c3dc6bc037"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/aureuserp/nativephp-remote/zipball/398e13f6c59c1eb38e91c0082cc970c3dc6bc037",
+-                "reference": "398e13f6c59c1eb38e91c0082cc970c3dc6bc037",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "illuminate/support": "^11.0|^12.0|^13.0",
+-                "php": "^8.2"
+-            },
+-            "suggest": {
+-                "nativephp/mobile": "Required for Edge UI components and native bridge functions"
+-            },
+-            "type": "library",
+-            "extra": {
+-                "laravel": {
+-                    "providers": [
+-                        "Webkul\\NativephpRemote\\NativephpRemoteServiceProvider"
+-                    ]
+-                }
+-            },
+-            "autoload": {
+-                "psr-4": {
+-                    "Webkul\\NativephpRemote\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Webkul",
+-                    "email": "support@webkul.com"
+-                }
+-            ],
+-            "description": "NativePHP hosted remote mode support — connect NativePHP mobile apps to a centralized web server",
+-            "support": {
+-                "issues": "https://github.com/aureuserp/nativephp-remote/issues",
+-                "source": "https://github.com/aureuserp/nativephp-remote/tree/v0.1.0"
+-            },
+-            "time": "2026-05-28T14:18:53+00:00"
+-        },
+-        {
+-            "name": "bacon/bacon-qr-code",
+-            "version": "v3.1.1",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/Bacon/BaconQrCode.git",
+-                "reference": "4da2233e72eeecd9be3b62e0dc2cc9ed8e2e31c2"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/Bacon/BaconQrCode/zipball/4da2233e72eeecd9be3b62e0dc2cc9ed8e2e31c2",
+-                "reference": "4da2233e72eeecd9be3b62e0dc2cc9ed8e2e31c2",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "dasprid/enum": "^1.0.3",
+-                "ext-iconv": "*",
+-                "php": "^8.1"
+-            },
+-            "require-dev": {
+-                "phly/keep-a-changelog": "^2.12",
+-                "phpunit/phpunit": "^10.5.11 || ^11.0.4",
+-                "spatie/phpunit-snapshot-assertions": "^5.1.5",
+-                "spatie/pixelmatch-php": "^1.2.0",
+-                "squizlabs/php_codesniffer": "^3.9"
+-            },
+-            "suggest": {
+-                "ext-imagick": "to generate QR code images"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "BaconQrCode\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "BSD-2-Clause"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Ben Scholzen 'DASPRiD'",
+-                    "email": "mail@dasprids.de",
+-                    "homepage": "https://dasprids.de/",
+-                    "role": "Developer"
+-                }
+-            ],
+-            "description": "BaconQrCode is a QR code generator for PHP.",
+-            "homepage": "https://github.com/Bacon/BaconQrCode",
+-            "support": {
+-                "issues": "https://github.com/Bacon/BaconQrCode/issues",
+-                "source": "https://github.com/Bacon/BaconQrCode/tree/v3.1.1"
+-            },
+-            "time": "2026-04-05T21:06:35+00:00"
+-        },
+         {
+             "name": "barryvdh/laravel-debugbar",
+             "version": "v4.4.0",
+@@ -1317,56 +1211,6 @@
+             ],
+             "time": "2026-08-06T08:41:51+00:00"
+         },
+-        {
+-            "name": "dasprid/enum",
+-            "version": "1.0.7",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/DASPRiD/Enum.git",
+-                "reference": "b5874fa9ed0043116c72162ec7f4fb50e02e7cce"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/DASPRiD/Enum/zipball/b5874fa9ed0043116c72162ec7f4fb50e02e7cce",
+-                "reference": "b5874fa9ed0043116c72162ec7f4fb50e02e7cce",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "php": ">=7.1 <9.0"
+-            },
+-            "require-dev": {
+-                "phpunit/phpunit": "^7 || ^8 || ^9 || ^10 || ^11",
+-                "squizlabs/php_codesniffer": "*"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "DASPRiD\\Enum\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "BSD-2-Clause"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Ben Scholzen 'DASPRiD'",
+-                    "email": "mail@dasprids.de",
+-                    "homepage": "https://dasprids.de/",
+-                    "role": "Developer"
+-                }
+-            ],
+-            "description": "PHP 7.1 enum implementation",
+-            "keywords": [
+-                "enum",
+-                "map"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/DASPRiD/Enum/issues",
+-                "source": "https://github.com/DASPRiD/Enum/tree/1.0.7"
+-            },
+-            "time": "2025-09-16T12:23:56+00:00"
+-        },
+         {
+             "name": "dflydev/dot-access-data",
+             "version": "v3.0.3",
+@@ -1943,125 +1787,6 @@
+             ],
+             "time": "2025-03-06T22:45:56+00:00"
+         },
+-        {
+-            "name": "endroid/qr-code",
+-            "version": "6.0.9",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/endroid/qr-code.git",
+-                "reference": "21e888e8597440b2205e2e5c484b6c8e556bcd1a"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/endroid/qr-code/zipball/21e888e8597440b2205e2e5c484b6c8e556bcd1a",
+-                "reference": "21e888e8597440b2205e2e5c484b6c8e556bcd1a",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "bacon/bacon-qr-code": "^3.0",
+-                "php": "^8.2"
+-            },
+-            "require-dev": {
+-                "endroid/quality": "dev-main",
+-                "ext-gd": "*",
+-                "khanamiryan/qrcode-detector-decoder": "^2.0.2",
+-                "setasign/fpdf": "^1.8.2"
+-            },
+-            "suggest": {
+-                "ext-gd": "Enables you to write PNG images",
+-                "khanamiryan/qrcode-detector-decoder": "Enables you to use the image validator",
+-                "roave/security-advisories": "Makes sure package versions with known security issues are not installed",
+-                "setasign/fpdf": "Enables you to use the PDF writer"
+-            },
+-            "type": "library",
+-            "extra": {
+-                "branch-alias": {
+-                    "dev-main": "6.x-dev"
+-                }
+-            },
+-            "autoload": {
+-                "psr-4": {
+-                    "Endroid\\QrCode\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Jeroen van den Enden",
+-                    "email": "info@endroid.nl"
+-                }
+-            ],
+-            "description": "Endroid QR Code",
+-            "homepage": "https://github.com/endroid/qr-code",
+-            "keywords": [
+-                "code",
+-                "endroid",
+-                "php",
+-                "qr",
+-                "qrcode"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/endroid/qr-code/issues",
+-                "source": "https://github.com/endroid/qr-code/tree/6.0.9"
+-            },
+-            "funding": [
+-                {
+-                    "url": "https://github.com/endroid",
+-                    "type": "github"
+-                }
+-            ],
+-            "time": "2025-07-13T19:59:45+00:00"
+-        },
+-        {
+-            "name": "evenement/evenement",
+-            "version": "v3.0.2",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/igorw/evenement.git",
+-                "reference": "0a16b0d71ab13284339abb99d9d2bd813640efbc"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/igorw/evenement/zipball/0a16b0d71ab13284339abb99d9d2bd813640efbc",
+-                "reference": "0a16b0d71ab13284339abb99d9d2bd813640efbc",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "php": ">=7.0"
+-            },
+-            "require-dev": {
+-                "phpunit/phpunit": "^9 || ^6"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "Evenement\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Igor Wiedler",
+-                    "email": "igor@wiedler.ch"
+-                }
+-            ],
+-            "description": "Événement is a very simple event dispatching library for PHP",
+-            "keywords": [
+-                "event-dispatcher",
+-                "event-emitter"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/igorw/evenement/issues",
+-                "source": "https://github.com/igorw/evenement/tree/v3.0.2"
+-            },
+-            "time": "2023-08-08T05:53:35+00:00"
+-        },
+         {
+             "name": "ezyang/htmlpurifier",
+             "version": "v4.19.0",
+@@ -2188,16 +1913,16 @@
+         },
+         {
+             "name": "filament/actions",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/actions.git",
+-                "reference": "2a85c76d75854c5a633ea162ae541af6f9205f21"
++                "reference": "d52683c6624d7adbae5979dc5474632b3299f47f"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/actions/zipball/2a85c76d75854c5a633ea162ae541af6f9205f21",
+-                "reference": "2a85c76d75854c5a633ea162ae541af6f9205f21",
++                "url": "https://api.github.com/repos/filamentphp/actions/zipball/d52683c6624d7adbae5979dc5474632b3299f47f",
++                "reference": "d52683c6624d7adbae5979dc5474632b3299f47f",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2233,20 +1958,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-07T18:43:33+00:00"
++            "time": "2026-09-15T16:56:37+00:00"
+         },
+         {
+             "name": "filament/filament",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/panels.git",
+-                "reference": "1c2d8ed04959da6da7b54bcd6e6b75aeb50ab19a"
++                "reference": "9fc9ab2097329a45ad4b5f00dcbd64cad1654729"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/panels/zipball/1c2d8ed04959da6da7b54bcd6e6b75aeb50ab19a",
+-                "reference": "1c2d8ed04959da6da7b54bcd6e6b75aeb50ab19a",
++                "url": "https://api.github.com/repos/filamentphp/panels/zipball/9fc9ab2097329a45ad4b5f00dcbd64cad1654729",
++                "reference": "9fc9ab2097329a45ad4b5f00dcbd64cad1654729",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2291,20 +2016,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-08T10:21:33+00:00"
++            "time": "2026-09-20T18:51:07+00:00"
+         },
+         {
+             "name": "filament/forms",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/forms.git",
+-                "reference": "74b5cda7693267a55af24d314944c667d4669fab"
++                "reference": "d7567d2dd57222ac15700324bbaae38405196d46"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/forms/zipball/74b5cda7693267a55af24d314944c667d4669fab",
+-                "reference": "74b5cda7693267a55af24d314944c667d4669fab",
++                "url": "https://api.github.com/repos/filamentphp/forms/zipball/d7567d2dd57222ac15700324bbaae38405196d46",
++                "reference": "d7567d2dd57222ac15700324bbaae38405196d46",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2341,20 +2066,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-08T10:24:44+00:00"
++            "time": "2026-09-20T18:46:41+00:00"
+         },
+         {
+             "name": "filament/infolists",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/infolists.git",
+-                "reference": "6ebe9b6831c82ca8eab131e41317648d0482fce0"
++                "reference": "1046d42cf71cf96732e4b830b62f6787564d55f1"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/infolists/zipball/6ebe9b6831c82ca8eab131e41317648d0482fce0",
+-                "reference": "6ebe9b6831c82ca8eab131e41317648d0482fce0",
++                "url": "https://api.github.com/repos/filamentphp/infolists/zipball/1046d42cf71cf96732e4b830b62f6787564d55f1",
++                "reference": "1046d42cf71cf96732e4b830b62f6787564d55f1",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2386,20 +2111,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-07T18:43:33+00:00"
++            "time": "2026-09-20T18:47:13+00:00"
+         },
+         {
+             "name": "filament/notifications",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/notifications.git",
+-                "reference": "a42cb3e6b217a5478bf974dbe4880daed2033cfd"
++                "reference": "1e4c9d6a781006550e18cd2f22d1d11b875b505b"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/notifications/zipball/a42cb3e6b217a5478bf974dbe4880daed2033cfd",
+-                "reference": "a42cb3e6b217a5478bf974dbe4880daed2033cfd",
++                "url": "https://api.github.com/repos/filamentphp/notifications/zipball/1e4c9d6a781006550e18cd2f22d1d11b875b505b",
++                "reference": "1e4c9d6a781006550e18cd2f22d1d11b875b505b",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2433,20 +2158,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-07T18:43:33+00:00"
++            "time": "2026-09-20T18:46:22+00:00"
+         },
+         {
+             "name": "filament/query-builder",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/query-builder.git",
+-                "reference": "311c5015b529043e229beeb1c8a54b95f2180f00"
++                "reference": "f6aa1da14766f5eebbb3067061cda041c424054a"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/query-builder/zipball/311c5015b529043e229beeb1c8a54b95f2180f00",
+-                "reference": "311c5015b529043e229beeb1c8a54b95f2180f00",
++                "url": "https://api.github.com/repos/filamentphp/query-builder/zipball/f6aa1da14766f5eebbb3067061cda041c424054a",
++                "reference": "f6aa1da14766f5eebbb3067061cda041c424054a",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2479,20 +2204,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-07T18:43:22+00:00"
++            "time": "2026-09-20T18:46:45+00:00"
+         },
+         {
+             "name": "filament/schemas",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/schemas.git",
+-                "reference": "ca4e860522d9149f3442468bf7eaebf04bccca67"
++                "reference": "59406389183fbdaccdae65a29f752fbfea4567bd"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/schemas/zipball/ca4e860522d9149f3442468bf7eaebf04bccca67",
+-                "reference": "ca4e860522d9149f3442468bf7eaebf04bccca67",
++                "url": "https://api.github.com/repos/filamentphp/schemas/zipball/59406389183fbdaccdae65a29f752fbfea4567bd",
++                "reference": "59406389183fbdaccdae65a29f752fbfea4567bd",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2524,11 +2249,11 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-08T10:21:40+00:00"
++            "time": "2026-09-20T18:46:28+00:00"
+         },
+         {
+             "name": "filament/spatie-laravel-settings-plugin",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/spatie-laravel-settings-plugin.git",
+@@ -2572,16 +2297,16 @@
+         },
+         {
+             "name": "filament/support",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/support.git",
+-                "reference": "1feb02e2535bdcab7e6acbf9e56ca1f5411ed24a"
++                "reference": "7e060a65d31d5325a536547acab5717ce801eed7"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/support/zipball/1feb02e2535bdcab7e6acbf9e56ca1f5411ed24a",
+-                "reference": "1feb02e2535bdcab7e6acbf9e56ca1f5411ed24a",
++                "url": "https://api.github.com/repos/filamentphp/support/zipball/7e060a65d31d5325a536547acab5717ce801eed7",
++                "reference": "7e060a65d31d5325a536547acab5717ce801eed7",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2627,20 +2352,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-07T18:43:52+00:00"
++            "time": "2026-09-20T18:50:39+00:00"
+         },
+         {
+             "name": "filament/tables",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/tables.git",
+-                "reference": "758e62c4f4690a1e1faedd7348e18c44b8145488"
++                "reference": "e07361e182118d85e02bce35653c19429f7a8349"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/tables/zipball/758e62c4f4690a1e1faedd7348e18c44b8145488",
+-                "reference": "758e62c4f4690a1e1faedd7348e18c44b8145488",
++                "url": "https://api.github.com/repos/filamentphp/tables/zipball/e07361e182118d85e02bce35653c19429f7a8349",
++                "reference": "e07361e182118d85e02bce35653c19429f7a8349",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2673,20 +2398,20 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-07T18:44:28+00:00"
++            "time": "2026-09-20T18:52:31+00:00"
+         },
+         {
+             "name": "filament/widgets",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/widgets.git",
+-                "reference": "20e52cc560b591d2e3cc01bf4a5e9aca8f176476"
++                "reference": "93f6f102b890376e68b609ba5bfce2781b5d5d33"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/filamentphp/widgets/zipball/20e52cc560b591d2e3cc01bf4a5e9aca8f176476",
+-                "reference": "20e52cc560b591d2e3cc01bf4a5e9aca8f176476",
++                "url": "https://api.github.com/repos/filamentphp/widgets/zipball/93f6f102b890376e68b609ba5bfce2781b5d5d33",
++                "reference": "93f6f102b890376e68b609ba5bfce2781b5d5d33",
+                 "shasum": ""
+             },
+             "require": {
+@@ -2717,7 +2442,7 @@
+                 "issues": "https://github.com/filamentphp/filament/issues",
+                 "source": "https://github.com/filamentphp/filament"
+             },
+-            "time": "2026-09-07T18:43:09+00:00"
++            "time": "2026-09-20T18:53:34+00:00"
+         },
+         {
+             "name": "filp/whoops",
+@@ -3855,20 +3580,20 @@
+         },
+         {
+             "name": "laravel/framework",
+-            "version": "v13.31.0",
++            "version": "v13.40.0",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/laravel/framework.git",
+-                "reference": "7c75fbf93f91fa077d3df1c820cc14f4e59a9774"
++                "reference": "1449bf241017087fbd38c118ecaabef3f6797fdc"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/laravel/framework/zipball/7c75fbf93f91fa077d3df1c820cc14f4e59a9774",
+-                "reference": "7c75fbf93f91fa077d3df1c820cc14f4e59a9774",
++                "url": "https://api.github.com/repos/laravel/framework/zipball/1449bf241017087fbd38c118ecaabef3f6797fdc",
++                "reference": "1449bf241017087fbd38c118ecaabef3f6797fdc",
+                 "shasum": ""
+             },
+             "require": {
+-                "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19",
++                "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
+                 "composer-runtime-api": "^2.2",
+                 "doctrine/inflector": "^2.0.5",
+                 "dragonmantank/cron-expression": "^3.4",
+@@ -3885,7 +3610,7 @@
+                 "guzzlehttp/promises": "^2.0.3 || ^3.0",
+                 "guzzlehttp/psr7": "^2.9 || ^3.0",
+                 "guzzlehttp/uri-template": "^1.0 || ^2.0",
+-                "laravel/prompts": "^0.3.11",
++                "laravel/prompts": "^0.3.25",
+                 "laravel/serializable-closure": "^2.0.10",
+                 "league/commonmark": "^2.8.1",
+                 "league/flysystem": "^3.25.1",
+@@ -3971,7 +3696,7 @@
+                 "aws/aws-sdk-php": "^3.322.9",
+                 "ext-gmp": "*",
+                 "fakerphp/faker": "^1.24",
+-                "intervention/image": "^4.0",
++                "intervention/image": "^4.2",
+                 "laravel/pint": "^1.18",
+                 "league/flysystem-aws-s3-v3": "^3.25.1",
+                 "league/flysystem-ftp": "^3.25.1",
+@@ -3980,18 +3705,20 @@
+                 "league/flysystem-sftp-v3": "^3.25.1",
+                 "mockery/mockery": "^1.6.10",
+                 "opis/json-schema": "^2.4.1",
+-                "orchestra/testbench-core": "^11.0.0",
++                "orchestra/testbench-core": "^11.6.0",
+                 "pda/pheanstalk": "^7.0.0 || ^8.0.0",
+                 "php-http/discovery": "^1.15",
+-                "phpstan/phpstan": "^2.0",
++                "phpstan/phpstan": "2.3.1",
+                 "phpunit/phpunit": "^11.5.50 || ^12.5.8 || ^13.0.3",
+                 "predis/predis": "^2.3 || ^3.0",
+                 "rector/rector": "2.6.3",
+                 "resend/resend-php": "^1.0",
+                 "symfony/cache": "^7.4.0 || ^8.0.0",
+                 "symfony/http-client": "^7.4.0 || ^8.0.0",
++                "symfony/mercure": "^0.8.0",
+                 "symfony/psr-http-message-bridge": "^7.4.0 || ^8.0.0",
+-                "symfony/translation": "^7.4.0 || ^8.0.0"
++                "symfony/translation": "^7.4.0 || ^8.0.0",
++                "web-token/jwt-library": "^4.1"
+             },
+             "suggest": {
+                 "ably/ably-php": "Required to use the Ably broadcast driver (^1.0).",
+@@ -4008,7 +3735,7 @@
+                 "ext-redis": "Required to use the Redis cache and queue drivers (^4.0 || ^5.0 || ^6.0).",
+                 "fakerphp/faker": "Required to generate fake data using the fake() helper (^1.23).",
+                 "filp/whoops": "Required for friendly error pages in development (^2.14.3).",
+-                "intervention/image": "Required to use the image processing features (^4.0).",
++                "intervention/image": "Required to use the image processing features (^4.2).",
+                 "laravel/tinker": "Required to use the tinker console command (^2.0).",
+                 "league/flysystem-aws-s3-v3": "Required to use the Flysystem S3 driver (^3.25.1).",
+                 "league/flysystem-ftp": "Required to use the Flysystem FTP driver (^3.25.1).",
+@@ -4027,8 +3754,10 @@
+                 "symfony/filesystem": "Required to enable support for relative symbolic links (^7.4 || ^8.0).",
+                 "symfony/http-client": "Required to enable support for the Symfony API mail transports (^7.4 || ^8.0).",
+                 "symfony/mailgun-mailer": "Required to enable support for the Mailgun mail transport (^7.4 || ^8.0).",
++                "symfony/mercure": "Required to use the Mercure broadcast driver (^0.8).",
+                 "symfony/postmark-mailer": "Required to enable support for the Postmark mail transport (^7.4 || ^8.0).",
+-                "symfony/psr-http-message-bridge": "Required to use PSR-7 bridging features (^7.4 || ^8.0)."
++                "symfony/psr-http-message-bridge": "Required to use PSR-7 bridging features (^7.4 || ^8.0).",
++                "web-token/jwt-library": "Required to sign Mercure JWTs and use end-to-end encrypted channels (^4.1)."
+             },
+             "type": "library",
+             "extra": {
+@@ -4078,20 +3807,20 @@
+                 "issues": "https://github.com/laravel/framework/issues",
+                 "source": "https://github.com/laravel/framework"
+             },
+-            "time": "2026-09-08T14:22:55+00:00"
++            "time": "2026-11-03T15:07:18+00:00"
+         },
+         {
+             "name": "laravel/prompts",
+-            "version": "v0.3.24",
++            "version": "v0.3.25",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/laravel/prompts.git",
+-                "reference": "5d3cdef29e93ca3b62b1871359db3078cd99908b"
++                "reference": "21b7b49d60fcb700016dd27b582ae739c75de816"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/laravel/prompts/zipball/5d3cdef29e93ca3b62b1871359db3078cd99908b",
+-                "reference": "5d3cdef29e93ca3b62b1871359db3078cd99908b",
++                "url": "https://api.github.com/repos/laravel/prompts/zipball/21b7b49d60fcb700016dd27b582ae739c75de816",
++                "reference": "21b7b49d60fcb700016dd27b582ae739c75de816",
+                 "shasum": ""
+             },
+             "require": {
+@@ -4134,10 +3863,9 @@
+             ],
+             "description": "Add beautiful and user-friendly forms to your command-line applications.",
+             "support": {
+-                "issues": "https://github.com/laravel/prompts/issues",
+-                "source": "https://github.com/laravel/prompts/tree/v0.3.24"
++                "source": "https://github.com/laravel/prompts/tree/v0.3.25"
+             },
+-            "time": "2026-08-20T12:55:36+00:00"
++            "time": "2026-10-06T02:25:49+00:00"
+         },
+         {
+             "name": "laravel/sanctum",
+@@ -4334,16 +4062,16 @@
+         },
+         {
+             "name": "league/commonmark",
+-            "version": "2.10.1",
++            "version": "2.10.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/thephpleague/commonmark.git",
+-                "reference": "9d489ab67a02960fd8ffe624d93f751daf95439e"
++                "reference": "6efbd9c472b91db0a3350fcd601c8332c2382e1f"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/9d489ab67a02960fd8ffe624d93f751daf95439e",
+-                "reference": "9d489ab67a02960fd8ffe624d93f751daf95439e",
++                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6efbd9c472b91db0a3350fcd601c8332c2382e1f",
++                "reference": "6efbd9c472b91db0a3350fcd601c8332c2382e1f",
+                 "shasum": ""
+             },
+             "require": {
+@@ -4437,7 +4165,7 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-09-07T13:44:26+00:00"
++            "time": "2026-09-21T13:07:34+00:00"
+         },
+         {
+             "name": "league/config",
+@@ -4523,16 +4251,16 @@
+         },
+         {
+             "name": "league/csv",
+-            "version": "9.28.0",
++            "version": "9.28.1",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/thephpleague/csv.git",
+-                "reference": "6582ace29ae09ba5b07049d40ea13eb19c8b5073"
++                "reference": "73aec103102f9675fc1f294f04ebaa37d24ee372"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/thephpleague/csv/zipball/6582ace29ae09ba5b07049d40ea13eb19c8b5073",
+-                "reference": "6582ace29ae09ba5b07049d40ea13eb19c8b5073",
++                "url": "https://api.github.com/repos/thephpleague/csv/zipball/73aec103102f9675fc1f294f04ebaa37d24ee372",
++                "reference": "73aec103102f9675fc1f294f04ebaa37d24ee372",
+                 "shasum": ""
+             },
+             "require": {
+@@ -4610,7 +4338,7 @@
+                     "type": "github"
+                 }
+             ],
+-            "time": "2025-12-27T15:18:42+00:00"
++            "time": "2026-11-22T13:53:16+00:00"
+         },
+         {
+             "name": "league/flysystem",
+@@ -5133,16 +4861,16 @@
+         },
+         {
+             "name": "livewire/livewire",
+-            "version": "v4.4.5",
++            "version": "v4.4.8",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/livewire/livewire.git",
+-                "reference": "10aa0b5ee44c99b5bce0f78ad265bbcf0e74abdc"
++                "reference": "8d7f8fc6138274a2f3384c9db354ca012215a259"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/livewire/livewire/zipball/10aa0b5ee44c99b5bce0f78ad265bbcf0e74abdc",
+-                "reference": "10aa0b5ee44c99b5bce0f78ad265bbcf0e74abdc",
++                "url": "https://api.github.com/repos/livewire/livewire/zipball/8d7f8fc6138274a2f3384c9db354ca012215a259",
++                "reference": "8d7f8fc6138274a2f3384c9db354ca012215a259",
+                 "shasum": ""
+             },
+             "require": {
+@@ -5197,7 +4925,7 @@
+             "description": "A front-end framework for Laravel.",
+             "support": {
+                 "issues": "https://github.com/livewire/livewire/issues",
+-                "source": "https://github.com/livewire/livewire/tree/v4.4.5"
++                "source": "https://github.com/livewire/livewire/tree/v4.4.8"
+             },
+             "funding": [
+                 {
+@@ -5205,20 +4933,20 @@
+                     "type": "github"
+                 }
+             ],
+-            "time": "2026-09-14T19:27:16+00:00"
++            "time": "2026-10-21T12:53:46+00:00"
+         },
+         {
+             "name": "maatwebsite/excel",
+-            "version": "3.1.69",
++            "version": "3.1.70",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/SpartnerNL/Laravel-Excel.git",
+-                "reference": "ae5d65b7c9a2fac43bff4d44f796ac95d7a8e760"
++                "reference": "b5cafdfcf7ec63924e83303763be8fcae340f70b"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/SpartnerNL/Laravel-Excel/zipball/ae5d65b7c9a2fac43bff4d44f796ac95d7a8e760",
+-                "reference": "ae5d65b7c9a2fac43bff4d44f796ac95d7a8e760",
++                "url": "https://api.github.com/repos/SpartnerNL/Laravel-Excel/zipball/b5cafdfcf7ec63924e83303763be8fcae340f70b",
++                "reference": "b5cafdfcf7ec63924e83303763be8fcae340f70b",
+                 "shasum": ""
+             },
+             "require": {
+@@ -5226,7 +4954,7 @@
+                 "ext-json": "*",
+                 "illuminate/support": "5.8.*||^6.0||^7.0||^8.0||^9.0||^10.0||^11.0||^12.0||^13.0",
+                 "php": "^7.0||^8.0",
+-                "phpoffice/phpspreadsheet": "^1.30.4",
++                "phpoffice/phpspreadsheet": "^1.30.5",
+                 "psr/simple-cache": "^1.0||^2.0||^3.0"
+             },
+             "require-dev": {
+@@ -5274,7 +5002,7 @@
+             ],
+             "support": {
+                 "issues": "https://github.com/SpartnerNL/Laravel-Excel/issues",
+-                "source": "https://github.com/SpartnerNL/Laravel-Excel/tree/3.1.69"
++                "source": "https://github.com/SpartnerNL/Laravel-Excel/tree/3.1.70"
+             },
+             "funding": [
+                 {
+@@ -5286,7 +5014,7 @@
+                     "type": "github"
+                 }
+             ],
+-            "time": "2026-04-30T20:03:58+00:00"
++            "time": "2026-08-13T09:11:54+00:00"
+         },
+         {
+             "name": "maennchen/zipstream-php",
+@@ -5846,89 +5574,6 @@
+             },
+             "time": "2016-06-20T20:53:12+00:00"
+         },
+-        {
+-            "name": "nativephp/mobile",
+-            "version": "3.3.6",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/NativePHP/mobile-air.git",
+-                "reference": "045bebc999463a351827d7bb7e6087e592e5defe"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/NativePHP/mobile-air/zipball/045bebc999463a351827d7bb7e6087e592e5defe",
+-                "reference": "045bebc999463a351827d7bb7e6087e592e5defe",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "endroid/qr-code": "^6.0.9",
+-                "ext-dom": "*",
+-                "ext-simplexml": "*",
+-                "guzzlehttp/guzzle": "^7.9",
+-                "illuminate/contracts": "^10.0|^11.0|^12.0|^13.0",
+-                "illuminate/support": "^10.0|^11.0|^12.0|^13.0",
+-                "laravel/prompts": "^0.1.1|^0.2|^0.3",
+-                "php": "^8.3",
+-                "react/datagram": "^1.10",
+-                "spatie/laravel-package-tools": "^1.14.0",
+-                "workerman/workerman": "^4.1"
+-            },
+-            "require-dev": {
+-                "larastan/larastan": "^2.0",
+-                "laravel/pint": "^1.0",
+-                "nunomaduro/collision": "^7.9",
+-                "orchestra/testbench": "^8.18",
+-                "pestphp/pest": "^2.7|^3.0|^4.0",
+-                "pestphp/pest-plugin-arch": "^2.0",
+-                "pestphp/pest-plugin-laravel": "^2.0",
+-                "phpstan/extension-installer": "^1.1",
+-                "phpstan/phpstan-deprecation-rules": "^1.0",
+-                "phpstan/phpstan-phpunit": "^1.0",
+-                "spatie/laravel-ray": "^1.26"
+-            },
+-            "type": "library",
+-            "extra": {
+-                "laravel": {
+-                    "providers": [
+-                        "Native\\Mobile\\NativeServiceProvider"
+-                    ]
+-                }
+-            },
+-            "autoload": {
+-                "psr-4": {
+-                    "Native\\Mobile\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Simon Hamp",
+-                    "email": "simon@nativephp.com",
+-                    "role": "Co-founder"
+-                },
+-                {
+-                    "name": "Shane Rosenthal",
+-                    "email": "shane@nativephp.com",
+-                    "role": "Co-founder"
+-                }
+-            ],
+-            "description": "NativePHP for Mobile",
+-            "homepage": "https://nativephp.com/mobile",
+-            "keywords": [
+-                "android",
+-                "ios",
+-                "laravel",
+-                "nativephp"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/NativePHP/mobile-air/issues",
+-                "source": "https://github.com/NativePHP/mobile-air/tree/3.3.6"
+-            },
+-            "time": "2026-06-05T17:27:23+00:00"
+-        },
+         {
+             "name": "nesbot/carbon",
+             "version": "3.14.0",
+@@ -6999,16 +6644,16 @@
+         },
+         {
+             "name": "phpoffice/phpspreadsheet",
+-            "version": "1.30.6",
++            "version": "1.30.7",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/PHPOffice/PhpSpreadsheet.git",
+-                "reference": "a416375ffc8bf5b661c1bb4e6c60d8f3fddbe5ce"
++                "reference": "f5dd9c1f084d336ea63cf53099533e061a9c157a"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/PHPOffice/PhpSpreadsheet/zipball/a416375ffc8bf5b661c1bb4e6c60d8f3fddbe5ce",
+-                "reference": "a416375ffc8bf5b661c1bb4e6c60d8f3fddbe5ce",
++                "url": "https://api.github.com/repos/PHPOffice/PhpSpreadsheet/zipball/f5dd9c1f084d336ea63cf53099533e061a9c157a",
++                "reference": "f5dd9c1f084d336ea63cf53099533e061a9c157a",
+                 "shasum": ""
+             },
+             "require": {
+@@ -7101,9 +6746,9 @@
+             ],
+             "support": {
+                 "issues": "https://github.com/PHPOffice/PhpSpreadsheet/issues",
+-                "source": "https://github.com/PHPOffice/PhpSpreadsheet/tree/1.30.6"
++                "source": "https://github.com/PHPOffice/PhpSpreadsheet/tree/1.30.7"
+             },
+-            "time": "2026-07-12T19:59:31+00:00"
++            "time": "2026-09-17T03:56:23+00:00"
+         },
+         {
+             "name": "phpoption/phpoption",
+@@ -8048,380 +7693,6 @@
+             },
+             "time": "2026-06-18T03:57:49+00:00"
+         },
+-        {
+-            "name": "react/cache",
+-            "version": "v1.2.0",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/reactphp/cache.git",
+-                "reference": "d47c472b64aa5608225f47965a484b75c7817d5b"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/reactphp/cache/zipball/d47c472b64aa5608225f47965a484b75c7817d5b",
+-                "reference": "d47c472b64aa5608225f47965a484b75c7817d5b",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "php": ">=5.3.0",
+-                "react/promise": "^3.0 || ^2.0 || ^1.1"
+-            },
+-            "require-dev": {
+-                "phpunit/phpunit": "^9.5 || ^5.7 || ^4.8.35"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "React\\Cache\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Christian Lück",
+-                    "email": "christian@clue.engineering",
+-                    "homepage": "https://clue.engineering/"
+-                },
+-                {
+-                    "name": "Cees-Jan Kiewiet",
+-                    "email": "reactphp@ceesjankiewiet.nl",
+-                    "homepage": "https://wyrihaximus.net/"
+-                },
+-                {
+-                    "name": "Jan Sorgalla",
+-                    "email": "jsorgalla@gmail.com",
+-                    "homepage": "https://sorgalla.com/"
+-                },
+-                {
+-                    "name": "Chris Boden",
+-                    "email": "cboden@gmail.com",
+-                    "homepage": "https://cboden.dev/"
+-                }
+-            ],
+-            "description": "Async, Promise-based cache interface for ReactPHP",
+-            "keywords": [
+-                "cache",
+-                "caching",
+-                "promise",
+-                "reactphp"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/reactphp/cache/issues",
+-                "source": "https://github.com/reactphp/cache/tree/v1.2.0"
+-            },
+-            "funding": [
+-                {
+-                    "url": "https://opencollective.com/reactphp",
+-                    "type": "open_collective"
+-                }
+-            ],
+-            "time": "2022-11-30T15:59:55+00:00"
+-        },
+-        {
+-            "name": "react/datagram",
+-            "version": "v1.10.0",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/reactphp/datagram.git",
+-                "reference": "9236e1f5a67a6029be17d551e9858c487836c301"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/reactphp/datagram/zipball/9236e1f5a67a6029be17d551e9858c487836c301",
+-                "reference": "9236e1f5a67a6029be17d551e9858c487836c301",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "evenement/evenement": "^3.0 || ^2.0 || ^1.0",
+-                "php": ">=5.3",
+-                "react/dns": "^1.13",
+-                "react/event-loop": "^1.2",
+-                "react/promise": "^3.2 || ^2.1 || ^1.2"
+-            },
+-            "require-dev": {
+-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36",
+-                "react/async": "^4.3 || ^3 || ^2"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "React\\Datagram\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Christian Lück",
+-                    "email": "christian@clue.engineering",
+-                    "homepage": "https://clue.engineering/"
+-                },
+-                {
+-                    "name": "Cees-Jan Kiewiet",
+-                    "email": "reactphp@ceesjankiewiet.nl",
+-                    "homepage": "https://wyrihaximus.net/"
+-                },
+-                {
+-                    "name": "Jan Sorgalla",
+-                    "email": "jsorgalla@gmail.com",
+-                    "homepage": "https://sorgalla.com/"
+-                },
+-                {
+-                    "name": "Chris Boden",
+-                    "email": "cboden@gmail.com",
+-                    "homepage": "https://cboden.dev/"
+-                }
+-            ],
+-            "description": "Event-driven UDP datagram socket client and server for ReactPHP",
+-            "homepage": "https://github.com/reactphp/datagram",
+-            "keywords": [
+-                "Socket",
+-                "async",
+-                "client",
+-                "datagram",
+-                "dgram",
+-                "reactphp",
+-                "server",
+-                "udp"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/reactphp/datagram/issues",
+-                "source": "https://github.com/reactphp/datagram/tree/v1.10.0"
+-            },
+-            "funding": [
+-                {
+-                    "url": "https://opencollective.com/reactphp",
+-                    "type": "open_collective"
+-                }
+-            ],
+-            "time": "2024-09-06T11:22:35+00:00"
+-        },
+-        {
+-            "name": "react/dns",
+-            "version": "v1.14.0",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/reactphp/dns.git",
+-                "reference": "7562c05391f42701c1fccf189c8225fece1cd7c3"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/reactphp/dns/zipball/7562c05391f42701c1fccf189c8225fece1cd7c3",
+-                "reference": "7562c05391f42701c1fccf189c8225fece1cd7c3",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "php": ">=5.3.0",
+-                "react/cache": "^1.0 || ^0.6 || ^0.5",
+-                "react/event-loop": "^1.2",
+-                "react/promise": "^3.2 || ^2.7 || ^1.2.1"
+-            },
+-            "require-dev": {
+-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36",
+-                "react/async": "^4.3 || ^3 || ^2",
+-                "react/promise-timer": "^1.11"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "React\\Dns\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Christian Lück",
+-                    "email": "christian@clue.engineering",
+-                    "homepage": "https://clue.engineering/"
+-                },
+-                {
+-                    "name": "Cees-Jan Kiewiet",
+-                    "email": "reactphp@ceesjankiewiet.nl",
+-                    "homepage": "https://wyrihaximus.net/"
+-                },
+-                {
+-                    "name": "Jan Sorgalla",
+-                    "email": "jsorgalla@gmail.com",
+-                    "homepage": "https://sorgalla.com/"
+-                },
+-                {
+-                    "name": "Chris Boden",
+-                    "email": "cboden@gmail.com",
+-                    "homepage": "https://cboden.dev/"
+-                }
+-            ],
+-            "description": "Async DNS resolver for ReactPHP",
+-            "keywords": [
+-                "async",
+-                "dns",
+-                "dns-resolver",
+-                "reactphp"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/reactphp/dns/issues",
+-                "source": "https://github.com/reactphp/dns/tree/v1.14.0"
+-            },
+-            "funding": [
+-                {
+-                    "url": "https://opencollective.com/reactphp",
+-                    "type": "open_collective"
+-                }
+-            ],
+-            "time": "2025-11-18T19:34:28+00:00"
+-        },
+-        {
+-            "name": "react/event-loop",
+-            "version": "v1.6.0",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/reactphp/event-loop.git",
+-                "reference": "ba276bda6083df7e0050fd9b33f66ad7a4ac747a"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/reactphp/event-loop/zipball/ba276bda6083df7e0050fd9b33f66ad7a4ac747a",
+-                "reference": "ba276bda6083df7e0050fd9b33f66ad7a4ac747a",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "php": ">=5.3.0"
+-            },
+-            "require-dev": {
+-                "phpunit/phpunit": "^9.6 || ^5.7 || ^4.8.36"
+-            },
+-            "suggest": {
+-                "ext-pcntl": "For signal handling support when using the StreamSelectLoop"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "React\\EventLoop\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Christian Lück",
+-                    "email": "christian@clue.engineering",
+-                    "homepage": "https://clue.engineering/"
+-                },
+-                {
+-                    "name": "Cees-Jan Kiewiet",
+-                    "email": "reactphp@ceesjankiewiet.nl",
+-                    "homepage": "https://wyrihaximus.net/"
+-                },
+-                {
+-                    "name": "Jan Sorgalla",
+-                    "email": "jsorgalla@gmail.com",
+-                    "homepage": "https://sorgalla.com/"
+-                },
+-                {
+-                    "name": "Chris Boden",
+-                    "email": "cboden@gmail.com",
+-                    "homepage": "https://cboden.dev/"
+-                }
+-            ],
+-            "description": "ReactPHP's core reactor event loop that libraries can use for evented I/O.",
+-            "keywords": [
+-                "asynchronous",
+-                "event-loop"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/reactphp/event-loop/issues",
+-                "source": "https://github.com/reactphp/event-loop/tree/v1.6.0"
+-            },
+-            "funding": [
+-                {
+-                    "url": "https://opencollective.com/reactphp",
+-                    "type": "open_collective"
+-                }
+-            ],
+-            "time": "2025-11-17T20:46:25+00:00"
+-        },
+-        {
+-            "name": "react/promise",
+-            "version": "v3.3.0",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/reactphp/promise.git",
+-                "reference": "23444f53a813a3296c1368bb104793ce8d88f04a"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/reactphp/promise/zipball/23444f53a813a3296c1368bb104793ce8d88f04a",
+-                "reference": "23444f53a813a3296c1368bb104793ce8d88f04a",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "php": ">=7.1.0"
+-            },
+-            "require-dev": {
+-                "phpstan/phpstan": "1.12.28 || 1.4.10",
+-                "phpunit/phpunit": "^9.6 || ^7.5"
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "files": [
+-                    "src/functions_include.php"
+-                ],
+-                "psr-4": {
+-                    "React\\Promise\\": "src/"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "Jan Sorgalla",
+-                    "email": "jsorgalla@gmail.com",
+-                    "homepage": "https://sorgalla.com/"
+-                },
+-                {
+-                    "name": "Christian Lück",
+-                    "email": "christian@clue.engineering",
+-                    "homepage": "https://clue.engineering/"
+-                },
+-                {
+-                    "name": "Cees-Jan Kiewiet",
+-                    "email": "reactphp@ceesjankiewiet.nl",
+-                    "homepage": "https://wyrihaximus.net/"
+-                },
+-                {
+-                    "name": "Chris Boden",
+-                    "email": "cboden@gmail.com",
+-                    "homepage": "https://cboden.dev/"
+-                }
+-            ],
+-            "description": "A lightweight implementation of CommonJS Promises/A for PHP",
+-            "keywords": [
+-                "promise",
+-                "promises"
+-            ],
+-            "support": {
+-                "issues": "https://github.com/reactphp/promise/issues",
+-                "source": "https://github.com/reactphp/promise/tree/v3.3.0"
+-            },
+-            "funding": [
+-                {
+-                    "url": "https://opencollective.com/reactphp",
+-                    "type": "open_collective"
+-                }
+-            ],
+-            "time": "2025-08-19T18:57:03+00:00"
+-        },
+         {
+             "name": "ryangjchandler/blade-capture-directive",
+             "version": "v1.1.1",
+@@ -9998,16 +9269,16 @@
+         },
+         {
+             "name": "symfony/html-sanitizer",
+-            "version": "v7.4.18",
++            "version": "v7.4.24",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/html-sanitizer.git",
+-                "reference": "5394e10c12b6190c019e3112e8b534180c22f0da"
++                "reference": "039fc79ded9961cc4d9dd8bc6f871ebb8402d68c"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/html-sanitizer/zipball/5394e10c12b6190c019e3112e8b534180c22f0da",
+-                "reference": "5394e10c12b6190c019e3112e8b534180c22f0da",
++                "url": "https://api.github.com/repos/symfony/html-sanitizer/zipball/039fc79ded9961cc4d9dd8bc6f871ebb8402d68c",
++                "reference": "039fc79ded9961cc4d9dd8bc6f871ebb8402d68c",
+                 "shasum": ""
+             },
+             "require": {
+@@ -10048,7 +9319,7 @@
+                 "sanitizer"
+             ],
+             "support": {
+-                "source": "https://github.com/symfony/html-sanitizer/tree/v7.4.18"
++                "source": "https://github.com/symfony/html-sanitizer/tree/v7.4.24"
+             },
+             "funding": [
+                 {
+@@ -10068,20 +9339,20 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-08-30T00:47:26+00:00"
++            "time": "2026-11-24T18:01:43+00:00"
+         },
+         {
+             "name": "symfony/http-foundation",
+-            "version": "v7.4.18",
++            "version": "v7.4.24",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/http-foundation.git",
+-                "reference": "d070b716a32fbe3bf04204db0f58ace73b86d133"
++                "reference": "3b6540d9640f5f717c0bac5192748925e81f4533"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/http-foundation/zipball/d070b716a32fbe3bf04204db0f58ace73b86d133",
+-                "reference": "d070b716a32fbe3bf04204db0f58ace73b86d133",
++                "url": "https://api.github.com/repos/symfony/http-foundation/zipball/3b6540d9640f5f717c0bac5192748925e81f4533",
++                "reference": "3b6540d9640f5f717c0bac5192748925e81f4533",
+                 "shasum": ""
+             },
+             "require": {
+@@ -10130,7 +9401,7 @@
+             "description": "Defines an object-oriented layer for the HTTP specification",
+             "homepage": "https://symfony.com",
+             "support": {
+-                "source": "https://github.com/symfony/http-foundation/tree/v7.4.18"
++                "source": "https://github.com/symfony/http-foundation/tree/v7.4.24"
+             },
+             "funding": [
+                 {
+@@ -10150,20 +9421,20 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-08-30T20:10:52+00:00"
++            "time": "2026-11-24T18:01:43+00:00"
+         },
+         {
+             "name": "symfony/http-kernel",
+-            "version": "v7.4.18",
++            "version": "v7.4.24",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/http-kernel.git",
+-                "reference": "275d2d2d24530f2a0eaf17704a3a93860a036351"
++                "reference": "20d99a1a03c36fa1d16b47dd77dc148d2f9f8d82"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/http-kernel/zipball/275d2d2d24530f2a0eaf17704a3a93860a036351",
+-                "reference": "275d2d2d24530f2a0eaf17704a3a93860a036351",
++                "url": "https://api.github.com/repos/symfony/http-kernel/zipball/20d99a1a03c36fa1d16b47dd77dc148d2f9f8d82",
++                "reference": "20d99a1a03c36fa1d16b47dd77dc148d2f9f8d82",
+                 "shasum": ""
+             },
+             "require": {
+@@ -10172,7 +9443,7 @@
+                 "symfony/deprecation-contracts": "^2.5|^3",
+                 "symfony/error-handler": "^6.4|^7.0|^8.0",
+                 "symfony/event-dispatcher": "^7.3|^8.0",
+-                "symfony/http-foundation": "^7.4|^8.0",
++                "symfony/http-foundation": "^7.4.24|^8.1.12",
+                 "symfony/polyfill-ctype": "^1.8"
+             },
+             "conflict": {
+@@ -10249,7 +9520,7 @@
+             "description": "Provides a structured process for converting a Request into a Response",
+             "homepage": "https://symfony.com",
+             "support": {
+-                "source": "https://github.com/symfony/http-kernel/tree/v7.4.18"
++                "source": "https://github.com/symfony/http-kernel/tree/v7.4.24"
+             },
+             "funding": [
+                 {
+@@ -10269,20 +9540,20 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-08-30T21:24:29+00:00"
++            "time": "2026-11-25T09:22:14+00:00"
+         },
+         {
+             "name": "symfony/mailer",
+-            "version": "v7.4.17",
++            "version": "v7.4.24",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/mailer.git",
+-                "reference": "b17c9bf3a551d5f635638a3b6c05f06c4dc87584"
++                "reference": "19470de2526c9d5cdb136c5574e504024f523882"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/mailer/zipball/b17c9bf3a551d5f635638a3b6c05f06c4dc87584",
+-                "reference": "b17c9bf3a551d5f635638a3b6c05f06c4dc87584",
++                "url": "https://api.github.com/repos/symfony/mailer/zipball/19470de2526c9d5cdb136c5574e504024f523882",
++                "reference": "19470de2526c9d5cdb136c5574e504024f523882",
+                 "shasum": ""
+             },
+             "require": {
+@@ -10333,7 +9604,7 @@
+             "description": "Helps sending emails",
+             "homepage": "https://symfony.com",
+             "support": {
+-                "source": "https://github.com/symfony/mailer/tree/v7.4.17"
++                "source": "https://github.com/symfony/mailer/tree/v7.4.24"
+             },
+             "funding": [
+                 {
+@@ -10353,20 +9624,20 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-08-21T17:40:08+00:00"
++            "time": "2026-11-24T17:14:14+00:00"
+         },
+         {
+             "name": "symfony/mime",
+-            "version": "v7.4.18",
++            "version": "v7.4.22",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/mime.git",
+-                "reference": "bf328d82105831db3e409195db0540ff57f27c80"
++                "reference": "94a4c017435bc515f5ac80421a2c555fb9ca3676"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/mime/zipball/bf328d82105831db3e409195db0540ff57f27c80",
+-                "reference": "bf328d82105831db3e409195db0540ff57f27c80",
++                "url": "https://api.github.com/repos/symfony/mime/zipball/94a4c017435bc515f5ac80421a2c555fb9ca3676",
++                "reference": "94a4c017435bc515f5ac80421a2c555fb9ca3676",
+                 "shasum": ""
+             },
+             "require": {
+@@ -10422,7 +9693,7 @@
+                 "mime-type"
+             ],
+             "support": {
+-                "source": "https://github.com/symfony/mime/tree/v7.4.18"
++                "source": "https://github.com/symfony/mime/tree/v7.4.22"
+             },
+             "funding": [
+                 {
+@@ -10442,7 +9713,7 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-08-22T09:04:42+00:00"
++            "time": "2026-10-28T17:57:58+00:00"
+         },
+         {
+             "name": "symfony/polyfill-ctype",
+@@ -11420,16 +10691,16 @@
+         },
+         {
+             "name": "symfony/routing",
+-            "version": "v7.4.18",
++            "version": "v7.4.24",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/routing.git",
+-                "reference": "ddd558991e98f693ae6bf5063cc1b0362c6bbec3"
++                "reference": "63fd985c6afe7ac69f89fb90a72715ca20cddc08"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/routing/zipball/ddd558991e98f693ae6bf5063cc1b0362c6bbec3",
+-                "reference": "ddd558991e98f693ae6bf5063cc1b0362c6bbec3",
++                "url": "https://api.github.com/repos/symfony/routing/zipball/63fd985c6afe7ac69f89fb90a72715ca20cddc08",
++                "reference": "63fd985c6afe7ac69f89fb90a72715ca20cddc08",
+                 "shasum": ""
+             },
+             "require": {
+@@ -11481,7 +10752,7 @@
+                 "url"
+             ],
+             "support": {
+-                "source": "https://github.com/symfony/routing/tree/v7.4.18"
++                "source": "https://github.com/symfony/routing/tree/v7.4.24"
+             },
+             "funding": [
+                 {
+@@ -11501,7 +10772,7 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-08-17T13:12:36+00:00"
++            "time": "2026-11-24T18:01:43+00:00"
+         },
+         {
+             "name": "symfony/service-contracts",
+@@ -12111,16 +11382,16 @@
+         },
+         {
+             "name": "symfony/yaml",
+-            "version": "v7.4.14",
++            "version": "v7.4.23",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/symfony/yaml.git",
+-                "reference": "f8f328665ace2370d1e10645b807ba1646dc7dcc"
++                "reference": "1e601207ffe627a2e621faa9d661f1d32dcf1cec"
+             },
+             "dist": {
+                 "type": "zip",
+-                "url": "https://api.github.com/repos/symfony/yaml/zipball/f8f328665ace2370d1e10645b807ba1646dc7dcc",
+-                "reference": "f8f328665ace2370d1e10645b807ba1646dc7dcc",
++                "url": "https://api.github.com/repos/symfony/yaml/zipball/1e601207ffe627a2e621faa9d661f1d32dcf1cec",
++                "reference": "1e601207ffe627a2e621faa9d661f1d32dcf1cec",
+                 "shasum": ""
+             },
+             "require": {
+@@ -12163,7 +11434,7 @@
+             "description": "Loads and dumps YAML files",
+             "homepage": "https://symfony.com",
+             "support": {
+-                "source": "https://github.com/symfony/yaml/tree/v7.4.14"
++                "source": "https://github.com/symfony/yaml/tree/v7.4.23"
+             },
+             "funding": [
+                 {
+@@ -12183,7 +11454,7 @@
+                     "type": "tidelift"
+                 }
+             ],
+-            "time": "2026-06-08T20:24:16+00:00"
++            "time": "2026-11-04T08:27:22+00:00"
+         },
+         {
+             "name": "thecodingmachine/safe",
+@@ -12665,69 +11936,6 @@
+                 "source": "https://github.com/wikimedia/composer-merge-plugin/tree/v2.1.0"
+             },
+             "time": "2023-04-15T19:07:00+00:00"
+-        },
+-        {
+-            "name": "workerman/workerman",
+-            "version": "v4.2.1",
+-            "source": {
+-                "type": "git",
+-                "url": "https://github.com/walkor/workerman.git",
+-                "reference": "cafb5a43d93d7d30a16b32a57948581cca993562"
+-            },
+-            "dist": {
+-                "type": "zip",
+-                "url": "https://api.github.com/repos/walkor/workerman/zipball/cafb5a43d93d7d30a16b32a57948581cca993562",
+-                "reference": "cafb5a43d93d7d30a16b32a57948581cca993562",
+-                "shasum": ""
+-            },
+-            "require": {
+-                "php": ">=8.0"
+-            },
+-            "suggest": {
+-                "ext-event": "For better performance. "
+-            },
+-            "type": "library",
+-            "autoload": {
+-                "psr-4": {
+-                    "Workerman\\": "./"
+-                }
+-            },
+-            "notification-url": "https://packagist.org/downloads/",
+-            "license": [
+-                "MIT"
+-            ],
+-            "authors": [
+-                {
+-                    "name": "walkor",
+-                    "email": "walkor@workerman.net",
+-                    "homepage": "http://www.workerman.net",
+-                    "role": "Developer"
+-                }
+-            ],
+-            "description": "An asynchronous event driven PHP framework for easily building fast, scalable network applications.",
+-            "homepage": "http://www.workerman.net",
+-            "keywords": [
+-                "asynchronous",
+-                "event-loop"
+-            ],
+-            "support": {
+-                "email": "walkor@workerman.net",
+-                "forum": "http://wenda.workerman.net/",
+-                "issues": "https://github.com/walkor/workerman/issues",
+-                "source": "https://github.com/walkor/workerman",
+-                "wiki": "http://doc.workerman.net/"
+-            },
+-            "funding": [
+-                {
+-                    "url": "https://opencollective.com/workerman",
+-                    "type": "open_collective"
+-                },
+-                {
+-                    "url": "https://www.patreon.com/walkor",
+-                    "type": "patreon"
+-                }
+-            ],
+-            "time": "2024-11-24T11:45:37+00:00"
+         }
+     ],
+     "packages-dev": [
+@@ -12953,7 +12161,7 @@
+         },
+         {
+             "name": "filament/upgrade",
+-            "version": "v5.8.1",
++            "version": "v5.8.3",
+             "source": {
+                 "type": "git",
+                 "url": "https://github.com/filamentphp/upgrade.git",

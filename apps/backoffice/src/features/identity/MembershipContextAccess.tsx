@@ -1,13 +1,14 @@
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
-import type { IdentityApi } from "../../api/identity-api";
+import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
 import type { SupportApi } from "../../api/support-api";
 import { AdministrationQueries } from "./AdministrationQueries";
 import { AdministrationWorkspace } from "./AdministrationWorkspace";
 import { areas, profiles } from "./context-navigation";
 import { useMembershipContext } from "./use-membership-context";
+import type { MfaRecoveryProtection } from "./use-mfa-administration";
 
 export function MembershipContextAccess({
   api,
@@ -15,14 +16,27 @@ export function MembershipContextAccess({
   administrationWrites,
   csrf,
   supportApi,
+  onProtectionChange,
 }: {
   api: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
   csrf?: string;
   supportApi?: SupportApi;
+  onProtectionChange?: (protection: MfaRecoveryProtection) => void;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
+  const [critical, setCritical] = useState(false);
+  const criticalNow = useRef(false);
+  const changeProtection = useCallback(
+    (protection: MfaRecoveryProtection) => {
+      const pending = protection === "pending" || protection === "oversized-retry";
+      criticalNow.current = pending;
+      setCritical(pending);
+      onProtectionChange?.(protection);
+    },
+    [onProtectionChange],
+  );
   const queryFailure = useCallback(
     (error: unknown) => {
       if (state.area) retire(state.area, error);
@@ -36,6 +50,24 @@ export function MembershipContextAccess({
     else if (state.area) result.current?.focus();
   }, [state.notice, state.area]);
   const membership = state.membership;
+  const identity = state.identity;
+  const verifyMfaAccess = useCallback(
+    async (signal: AbortSignal) => {
+      if (!identity || !membership) throw new IdentityApiError("api", 403, "access_denied");
+      const current = await api.context(identity, membership.id, signal);
+      if (
+        current.id !== membership.id ||
+        current.profile !== membership.profile ||
+        current.scope.operator_id !== membership.scope.operator_id ||
+        current.scope.branch_id !== membership.scope.branch_id ||
+        current.scope.assigned_user_id !== membership.scope.assigned_user_id ||
+        current.capabilities.length !== membership.capabilities.length ||
+        membership.capabilities.some((capability) => !current.capabilities.includes(capability))
+      )
+        throw new IdentityApiError("api", 403, "access_denied");
+    },
+    [api, identity, membership],
+  );
   const allowed = membership
     ? areas.filter((area) => membership.capabilities.includes(area.capability))
     : [];
@@ -46,6 +78,12 @@ export function MembershipContextAccess({
       <p className="help">
         Un perfil activo a la vez. Sus permisos no se combinan con los de otros perfiles.
       </p>
+      {critical && (
+        <p className="help" role="status">
+          Antes de cambiar de perfil o área, espera el resultado o reconcilia la autorización MFA
+          pendiente.
+        </p>
+      )}
       {state.notice && (
         <p className="error" role="alert" ref={alert} tabIndex={-1}>
           {state.notice}
@@ -63,7 +101,10 @@ export function MembershipContextAccess({
             id="membership-select"
             className="input"
             value={membership?.id ?? state.selectedId ?? ""}
-            onChange={(event) => void select(event.target.value)}
+            disabled={critical}
+            onChange={(event) => {
+              if (!criticalNow.current) void select(event.target.value);
+            }}
             aria-describedby="membership-help"
           >
             <option value="" disabled>
@@ -107,9 +148,11 @@ export function MembershipContextAccess({
               <button
                 key={area.id}
                 type="button"
-                disabled={loading}
+                disabled={loading || critical}
                 aria-current={state.area?.area === area.id ? "page" : undefined}
-                onClick={() => void open(area.id)}
+                onClick={() => {
+                  if (!criticalNow.current) void open(area.id);
+                }}
               >
                 {area.label}
                 <ArrowRight aria-hidden="true" />
@@ -137,9 +180,12 @@ export function MembershipContextAccess({
                 queries={administrationApi}
                 writes={administrationWrites}
                 actor={membership}
+                actorUserId={state.identity?.user_id}
                 csrf={csrf}
                 onFailure={queryFailure}
                 supportApi={supportApi}
+                onProtectionChange={changeProtection}
+                verifyMfaAccess={verifyMfaAccess}
               />
             ) : (
               <AdministrationQueries
@@ -156,7 +202,13 @@ export function MembershipContextAccess({
           )}
         </section>
       )}
-      <button type="button" onClick={() => void refresh()}>
+      <button
+        type="button"
+        disabled={critical}
+        onClick={() => {
+          if (!criticalNow.current) void refresh();
+        }}
+      >
         <RefreshCw aria-hidden="true" />
         Actualizar perfiles
       </button>

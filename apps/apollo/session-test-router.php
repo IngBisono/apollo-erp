@@ -15,7 +15,10 @@ if (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|
     http_response_code(404);
     exit;
 }
-if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 4096) {
+// The authorization contract bounds decoded fields. JSON escaping can use six
+// bytes per reason byte and two per reference byte, plus the command envelope.
+$bodyLimit = rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096;
+if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $bodyLimit) {
     http_response_code(413);
     exit;
 }

@@ -76,7 +76,7 @@ it("retires data and reports only the current request failure without retry", as
   });
   expect(hook.result.current.phase).toBe("unavailable");
   expect(hook.result.current.result).toBeNull();
-  expect(fail).toHaveBeenCalledExactlyOnceWith(error);
+  expect(fail).toHaveBeenCalledExactlyOnceWith(error, expect.any(AbortSignal));
   expect(api.history).toHaveBeenCalledTimes(1);
 });
 it("cancels old context/API reads and unmounts without forwarding late failures", async () => {

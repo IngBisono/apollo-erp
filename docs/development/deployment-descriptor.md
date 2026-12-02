@@ -59,7 +59,7 @@ node --test tests/platform/deployment-descriptor.test.mjs
 
 Los tests escriben solamente fixtures temporales propias y verifican el objetivo absoluto exacto de `mkdtemp` antes de borrarlo recursivamente. Un enlace negativo propio apunta al checkout para comprobar que se rechaza; no modifica su destino y elimina ese enlace exacto sin eliminación recursiva antes del cleanup. Cubren controles positivos, campos y tipos inválidos, inmutabilidad, errores constantes, límites UTF-8/JSON/tamaño, rutas ausentes/no regulares, no creación/escritura de rutas, alias de padres/directorios/archivos y solapamiento de pares. Windows utiliza junctions sin privilegio y prueba nombres de dispositivo, incluidos los dígitos en superíndice; POSIX utiliza symlinks. Un fallo al crear los enlaces hace fallar el test. La suite POSIX no acredita por sí sola la comparación de mayúsculas de Windows y viceversa.
 
-CI ejecuta esta suite en Windows y Linux. El job protegido `planning-baseline` exige un resultado exitoso del job Windows mediante una comprobación explícita que se ejecuta aun si la dependencia falló o fue omitida; no se acepta un job requerido omitido como prueba de portabilidad. Se conservan los cuatro contextos de protección existentes.
+Desde ADR-0023, esta suite se ejecuta localmente en Windows y Linux, con evidencia por plataforma antes del push. Un control omitido o ejecutado solo en POSIX no acredita portabilidad Windows. GitHub Actions y sus cuatro checks obligatorios se retiran; se conservan las pruebas y la revisión de sus resultados.
 
 ## Requisitos M1 que siguen completos y pendientes
 

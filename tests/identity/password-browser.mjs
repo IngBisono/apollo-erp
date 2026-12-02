@@ -13,6 +13,7 @@ export async function checkPasswordBrowser({ page, context, origin, users, passw
   async function requestLink(user) {
     await page.goto(`${origin}/access`);
     await page.getByRole('button', { name: 'Recuperar contraseña', exact: true }).click();
+    await audit(); await screenshot('password-request-form');
     await page.getByLabel('Correo electrónico de acceso').fill(user.email);
     const pending = page.waitForResponse(response => response.url().endsWith('/session/password/request'));
     await page.getByRole('button', { name: 'Solicitar enlace', exact: true }).click();

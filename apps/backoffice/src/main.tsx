@@ -11,6 +11,7 @@ import { ApplicationShell } from "./components/ApplicationShell";
 import { AccessWorkspace } from "./features/identity/AccessWorkspace";
 import { PasswordRecovery } from "./features/identity/PasswordRecovery";
 import { consumePasswordRecoveryLink } from "./features/identity/password-link";
+import "./theme/tokens.css";
 import "./styles.css";
 
 const element = document.getElementById("root");

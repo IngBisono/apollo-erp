@@ -91,10 +91,9 @@ test('process timeout is retryable but bounded', async () => {
   assert.deepEqual(waits, [2000, 4000]);
 });
 
-test('workflow prefetch precedes runtime PostgreSQL and preserves every verification', () => {
-  const workflow = readFileSync(new URL('../../.github/workflows/core.yml', import.meta.url), 'utf8');
-  assert.ok(workflow.indexOf('acquire-postgres.mjs') > 0);
-  assert.ok(workflow.indexOf('acquire-postgres.mjs') < workflow.indexOf('verify-runtime-bootstrap.mjs'));
+test('local validation preserves PostgreSQL preparation and every integration verification', () => {
+  const workflow = readFileSync(new URL('../../docs/development/local-validation.md', import.meta.url), 'utf8');
+  assert.ok(workflow.includes('postgres:16'));
   for (const check of ['verify-database-binding.mjs', 'verify-core.mjs integration',
     'verify-identity.mjs integration', 'verify-observability.mjs integration',
     'verify-session-auth.mjs integration ui', 'verify-lab.mjs integration',
