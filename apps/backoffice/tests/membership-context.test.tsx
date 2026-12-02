@@ -126,8 +126,8 @@ it.each([401, 403, 409])(
     vi.mocked(api.area).mockRejectedValueOnce(new IdentityApiError("api", status, "access_denied"));
     render(<MembershipContextAccess api={api} />);
     await userEvent.click(await screen.findByRole("button", { name: "Reservaciones" }));
-    const alert = screen.getByRole("alert");
-    expect(document.activeElement).toBe(alert);
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => expect(document.activeElement).toBe(alert));
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.queryByText("operator-a")).toBeNull();
     expect(api.area).toHaveBeenCalledTimes(1);
