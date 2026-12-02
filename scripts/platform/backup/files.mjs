@@ -1,6 +1,9 @@
-import { constants, createReadStream, createWriteStream, fstatSync, lstatSync, mkdirSync, openSync, closeSync, readSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
+import { constants, createReadStream, createWriteStream, fstatSync, lstatSync, mkdirSync, openSync, closeSync, fsyncSync, readSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, isAbsolute, sep } from 'node:path';
 import { assertCanonicalPath, assertPhysicalPath } from '../deployment-descriptor.mjs';
+
+// Indirection so tests can observe and fail durability flushes.
+export const durability = { fsync: fsyncSync };
 
 export function backupFailure(code = 'backup_unavailable') {
   const error = new Error('Apollo operator backup unavailable.');
@@ -128,5 +131,24 @@ export function ownedTree(destination, { emptyStorage = false } = {}) {
       rmdirSync(path);
     }
   }
-  return { file, cleanup, checkRoot };
+  // Flush every written file, then each directory and the destination's parent, so a returned
+  // receipt survives power loss. Windows cannot fsync a directory handle; there the file
+  // flushes are the strongest durability available and directory flushes are skipped.
+  function sync() {
+    checkRoot();
+    for (const { path, info } of files) {
+      const handle = openSync(path, constants.O_RDWR | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const opened = fstatSync(handle, { bigint: true });
+        if (!opened.isFile() || opened.ino !== info.ino || (process.platform !== 'win32' && opened.dev !== info.dev)) backupFailure();
+        durability.fsync(handle);
+      } finally { closeSync(handle); }
+    }
+    if (process.platform === 'win32') return;
+    for (const path of [...directories].reverse().concat(dirname(destination))) {
+      const handle = openSync(path, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0));
+      try { durability.fsync(handle); } finally { closeSync(handle); }
+    }
+  }
+  return { file, cleanup, checkRoot, sync };
 }

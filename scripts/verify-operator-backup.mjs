@@ -97,6 +97,15 @@ try {
   await assert.rejects(restoreOperator(options()), { code: 'backup_unavailable' }); assert.equal(readFileSync(existing, 'utf8'), 'keep');
   // Exact synthetic marker removal through the test's owned hierarchy.
   const { unlinkSync } = await import('node:fs'); unlinkSync(existing); pristine(target);
+  stage = 'reserved-prefix-and-runtime-connect-rejection';
+  // `_` is a LIKE wildcard: a populated pgx_* schema is user data, not a reserved pg_ schema.
+  target.sql('CREATE SCHEMA pgx_finance; CREATE TABLE pgx_finance.ledger (value text);');
+  await assert.rejects(restoreOperator(options()), { code: 'backup_unavailable' });
+  target.sql('DROP SCHEMA pgx_finance CASCADE;'); pristine(target);
+  // Without CONNECT on its own database the runtime could not start once LOGIN is re-enabled.
+  target.sql('REVOKE CONNECT ON DATABASE apollo_i21 FROM i21_runtime;');
+  await assert.rejects(restoreOperator(options()), { code: 'backup_unavailable' }); pristine(target);
+  target.sql('GRANT CONNECT ON DATABASE apollo_i21 TO i21_runtime;'); pristine(target);
   stage = 'atomic-restore-postcondition';
   source.sql('GRANT UPDATE ON apollo_platform.installation_binding TO i21_runtime;');
   const unsafeArchive = join(owned, 'unsafe-snapshot');

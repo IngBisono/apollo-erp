@@ -117,6 +117,7 @@ export async function sealBackup({ directory, identity, key, files, signal, befo
     const output = tree.file('manifest.bin');
     await pipeline([Buffer.concat([MAGIC, iv, cipher.getAuthTag(), encrypted])], output.stream, { signal });
     tree.checkRoot();
+    tree.sync();
     return Object.freeze({ snapshot_id: snapshot, file_count: metadata.length });
   } catch {
     if (tree) { try { tree.cleanup(); } catch { backupFailure('backup_cleanup_required'); } }
