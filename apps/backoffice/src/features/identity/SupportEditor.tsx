@@ -15,6 +15,7 @@ export function SupportEditor({
   onClose,
   onSaved,
   onFailure,
+  onPendingChange,
 }: {
   api: SupportApi;
   actor: Membership;
@@ -23,6 +24,8 @@ export function SupportEditor({
   onClose: () => void;
   onSaved: () => void;
   onFailure: (error: unknown) => void;
+  /** True while a write is in flight or its outcome is unknown. */
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const [intent, setIntent] = useState<SupportIntent | null>(null);
   const [phase, setPhase] = useState<
@@ -43,6 +46,11 @@ export function SupportEditor({
       request.current?.abort();
     };
   }, []);
+  const pending = phase === "sending" || phase === "uncertain";
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [pending, onPendingChange]);
+  useEffect(() => () => onPendingChange?.(false), [onPendingChange]);
   useEffect(() => {
     if (notice || phase === "sending") status.current?.focus();
     else heading.current?.focus();
@@ -92,12 +100,16 @@ export function SupportEditor({
         }
         if (!alive.current) return;
       }
-      const uncertain = !known || error.uncertain;
+      // A throttled request says nothing about the original write: keep it retryable.
+      const throttled = known && error.status === 429;
+      const uncertain = !known || error.uncertain || throttled;
       setPhase(uncertain ? "uncertain" : "rejected");
       setNotice(
-        uncertain
-          ? "Resultado no verificado. El cambio podría haberse aplicado. Conserva esta operación y reintenta solo esta misma intención."
-          : "Cambio rechazado. Actualiza el directorio antes de preparar otra intención. La revisión no se ajustará automáticamente.",
+        throttled
+          ? "El servidor limitó las solicitudes y el resultado original no está verificado. Espera a que pase el límite y reintenta esta misma operación; el cambio podría haberse aplicado."
+          : uncertain
+            ? "Resultado no verificado. El cambio podría haberse aplicado. Conserva esta operación y reintenta solo esta misma intención."
+            : "Cambio rechazado. Actualiza el directorio antes de preparar otra intención. La revisión no se ajustará automáticamente.",
       );
     } finally {
       busy.current = false;

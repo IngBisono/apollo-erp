@@ -15,12 +15,13 @@ export function SupportAccess({
   const read = useCallback((signal: AbortSignal) => api.identity(signal), [api]);
   const {
     data: identity,
+    denied,
     notice,
     loading,
     status,
     reload,
     retire,
-  } = useSupportQuery(read, onFailure);
+  } = useSupportQuery(read, onFailure, false, true);
   const [selected, setSelected] = useState("");
   const field = useId();
   useEffect(() => {
@@ -58,7 +59,7 @@ export function SupportAccess({
           {notice}
         </p>
       )}
-      {identity && identity.memberships.length === 0 && (
+      {((identity && identity.memberships.length === 0) || denied) && (
         <p role="status">No tienes concesiones técnicas vigentes.</p>
       )}
       {identity && identity.memberships.length > 0 && (

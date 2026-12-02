@@ -27,6 +27,7 @@ export function AdministrationWorkspace({
   mfaApi,
   actorUserId,
   onProtectionChange,
+  onSupportWriteChange,
   verifyMfaAccess,
 }: {
   queries: AdministrationQueriesApi;
@@ -38,6 +39,7 @@ export function AdministrationWorkspace({
   mfaApi?: MfaAdministrationApi;
   actorUserId?: number;
   onProtectionChange?: (protection: MfaRecoveryProtection) => void;
+  onSupportWriteChange?: (pending: boolean) => void;
   verifyMfaAccess: (signal: AbortSignal) => Promise<void>;
 }) {
   const defaultMfaApi = useMemo(() => createMfaAdministrationApi(), []);
@@ -127,6 +129,13 @@ export function AdministrationWorkspace({
   useEffect(() => {
     if (recovery && !currentRecovery) setRecovery(null);
   }, [recovery, currentRecovery]);
+  const openRecovery =
+    globalManaging && !editor && !recovery
+      ? (target: MfaRecoveryTarget) => {
+          openerId.current = document.activeElement?.id || null;
+          setRecovery({ target: Object.freeze({ ...target }), owner });
+        }
+      : undefined;
   if (retired) return null;
   return (
     <div ref={workspace} tabIndex={-1}>
@@ -179,20 +188,18 @@ export function AdministrationWorkspace({
             : undefined
         }
         actorUserId={actorUserId}
-        onMfaRecovery={
-          globalManaging && !editor && !recovery
-            ? (target) => {
-                openerId.current = document.activeElement?.id || null;
-                setRecovery({
-                  target: Object.freeze({ ...target }),
-                  owner,
-                });
-              }
-            : undefined
-        }
+        onMfaRecovery={openRecovery}
       />
       {supportApi && (
-        <SupportAdministration api={supportApi} actor={actor} csrf={csrf} onFailure={onFailure} />
+        <SupportAdministration
+          api={supportApi}
+          actor={actor}
+          csrf={csrf}
+          onFailure={onFailure}
+          onWriteChange={onSupportWriteChange}
+          onMfaRecovery={openRecovery}
+          actorUserId={actorUserId}
+        />
       )}
     </div>
   );

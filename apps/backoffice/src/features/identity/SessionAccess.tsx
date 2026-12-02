@@ -48,6 +48,13 @@ export function SessionAccess({
     mfaProtectionNow.current = value;
     setMfaProtection(value);
   }, []);
+  const [supportWrite, setSupportWrite] = useState(false);
+  const supportWriteNow = useRef(false);
+  const changeSupportWrite = useCallback((pending: boolean) => {
+    supportWriteNow.current = pending;
+    setSupportWrite(pending);
+  }, []);
+  const modeHelp = useId();
   const mfaPending = mfaProtection === "pending";
   const oversizedRetry = mfaProtection === "oversized-retry";
   const alert = useRef<HTMLParagraphElement>(null);
@@ -160,9 +167,11 @@ export function SessionAccess({
                 <button
                   type="button"
                   aria-pressed={context === "business"}
-                  disabled={mfaPending || oversizedRetry}
+                  disabled={mfaPending || oversizedRetry || supportWrite}
+                  aria-describedby={supportWrite ? modeHelp : undefined}
                   onClick={() => {
-                    if (mfaProtectionNow.current === "none") setContext("business");
+                    if (mfaProtectionNow.current === "none" && !supportWriteNow.current)
+                      setContext("business");
                   }}
                 >
                   Áreas de trabajo
@@ -170,14 +179,22 @@ export function SessionAccess({
                 <button
                   type="button"
                   aria-pressed={context === "support"}
-                  disabled={mfaPending || oversizedRetry}
+                  disabled={mfaPending || oversizedRetry || supportWrite}
+                  aria-describedby={supportWrite ? modeHelp : undefined}
                   onClick={() => {
-                    if (mfaProtectionNow.current === "none") setContext("support");
+                    if (mfaProtectionNow.current === "none" && !supportWriteNow.current)
+                      setContext("support");
                   }}
                 >
                   Soporte técnico
                 </button>
               </fieldset>
+            )}
+            {supportWrite && (
+              <p id={modeHelp} role="status" className="help">
+                Para cambiar de modo, espera el resultado o reconcilia el cambio de soporte
+                pendiente.
+              </p>
             )}
             {state.phase === "ready" && context === "support" && supportApi && (
               <SupportAccess api={supportApi} onFailure={supportFailure} />
@@ -190,6 +207,7 @@ export function SessionAccess({
                 csrf={state.session?.csrf_token}
                 supportApi={supportApi}
                 onProtectionChange={changeMfaProtection}
+                onSupportWriteChange={changeSupportWrite}
               />
             )}
             <button

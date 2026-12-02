@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import type { AdministrationQueriesApi } from "../src/api/administration-api";
+import { AdministrationWriteError } from "../src/api/administration-write-api";
+import type { IdentityApi } from "../src/api/identity-api";
+import * as mfaModule from "../src/api/mfa-administration-api";
+import type { SupportApi } from "../src/api/support-api";
+import { SessionAccess } from "../src/features/identity/SessionAccess";
+import { administrator } from "./administration-editor-fixture";
+import { emptySupportPage, supportIdentity, supportRow, supportSnapshot } from "./support-fixture";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+function setup(row = supportRow) {
+  const identity: IdentityApi = {
+    identity: vi.fn().mockResolvedValue({
+      user_id: 1,
+      operator_id: "operator-a",
+      memberships: [administrator],
+    }),
+    context: vi.fn().mockResolvedValue(administrator),
+    area: vi.fn().mockResolvedValue({
+      area: "administration",
+      membership_id: administrator.id,
+      scope: administrator.scope,
+    }),
+  };
+  const empty = { data: [], page: 1, has_more: false };
+  const queries: AdministrationQueriesApi = {
+    directory: vi.fn().mockResolvedValue(empty),
+    history: vi.fn().mockResolvedValue(empty),
+    security: vi.fn().mockResolvedValue(empty),
+  };
+  const support: SupportApi = {
+    identity: vi.fn().mockResolvedValue(supportIdentity),
+    directory: vi.fn().mockResolvedValue({ ...emptySupportPage, data: [row] }),
+    history: vi.fn().mockResolvedValue(emptySupportPage),
+    create: vi.fn().mockResolvedValue(supportSnapshot),
+    revise: vi.fn().mockResolvedValue(supportSnapshot),
+    invite: vi.fn().mockResolvedValue(supportSnapshot),
+  };
+  const mfa = {
+    status: vi.fn().mockResolvedValue({ user_id: 2, revision: 3, pending: false }),
+    authorize: vi.fn(),
+  };
+  vi.spyOn(mfaModule, "createMfaAdministrationApi").mockReturnValue(mfa);
+  const session = {
+    read: vi.fn().mockResolvedValue({ authenticated: true, csrf_token: "csrf" }),
+    login: vi.fn(),
+    logout: vi.fn(),
+  };
+  render(
+    <SessionAccess
+      api={session}
+      identityApi={identity}
+      administrationApi={queries}
+      administrationWrites={{ invite: vi.fn(), create: vi.fn(), revise: vi.fn() }}
+      supportApi={support}
+    />,
+  );
+  return { support, mfa };
+}
+async function openAdministration() {
+  await userEvent.selectOptions(
+    await screen.findByLabelText("Perfil disponible"),
+    administrator.id,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Administración" }));
+}
+it("blocks switching to technical support while a support write is uncertain", async () => {
+  const { support } = setup();
+  vi.mocked(support.invite).mockRejectedValue(new AdministrationWriteError("unavailable", true));
+  await openAdministration();
+  await userEvent.click(await screen.findByRole("button", { name: "Invitar cuenta de soporte" }));
+  await userEvent.type(screen.getByLabelText("Nombre de la cuenta técnica"), "Cuenta sintética");
+  await userEvent.type(
+    screen.getByLabelText("Correo de invitación técnica"),
+    "support@example.invalid",
+  );
+  await userEvent.type(screen.getByLabelText("Ticket de soporte"), "SUPPORT-42");
+  fireEvent.change(screen.getByLabelText("Fin obligatorio del soporte"), {
+    target: { value: "2099-10-27T09:00:00" },
+  });
+  await userEvent.type(
+    screen.getByLabelText("Motivo y constancia de aprobación personal"),
+    "Identidad y aprobación verificadas personalmente",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Revisar soporte antes de confirmar" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Confirmar cambio de soporte" }));
+  await screen.findByRole("button", { name: "Reintentar la misma operación de soporte" });
+  const mode = screen.getByRole("button", { name: "Soporte técnico" }) as HTMLButtonElement;
+  expect(mode.disabled).toBe(true);
+  expect(mode.getAttribute("aria-describedby")).toBeTruthy();
+  expect(
+    (screen.getByRole("button", { name: "Áreas de trabajo" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  expect((screen.getByLabelText("Perfil disponible") as HTMLSelectElement).disabled).toBe(true);
+  fireEvent.click(mode);
+  expect(screen.getByText("Operación")).toBeTruthy();
+  // Resolving the retry releases the guard.
+  vi.mocked(support.invite).mockResolvedValue(supportSnapshot);
+  await userEvent.click(
+    screen.getByRole("button", { name: "Reintentar la misma operación de soporte" }),
+  );
+  await waitFor(() => expect(mode.disabled).toBe(false));
+});
+it("offers MFA recovery on eligible support rows through the existing flow", async () => {
+  const { mfa } = setup();
+  await openAdministration();
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: /^Autorizar recuperación MFA de support@example.invalid/,
+    }),
+  );
+  await screen.findByRole("heading", { name: "Autorizar recuperación MFA" });
+  await waitFor(() => expect(mfa.status).toHaveBeenCalledTimes(1));
+  expect(mfa.status.mock.calls[0][1]).toBe(2);
+});
+it.each([
+  ["own account", { ...supportRow, user_id: 1 }],
+  ["inactive account", { ...supportRow, user: { ...supportRow.user, active: false } }],
+  ["revoked grant", { ...supportRow, active: false }],
+  ["expired grant", { ...supportRow, ends_at: "2020-01-01T00:00:00+00:00" }],
+])("does not offer MFA recovery for a support row of an %s", async (_name, row) => {
+  setup(row);
+  await openAdministration();
+  await screen.findByText(row.support_ticket);
+  expect(screen.queryByRole("button", { name: /^Autorizar recuperación MFA/ })).toBeNull();
+});

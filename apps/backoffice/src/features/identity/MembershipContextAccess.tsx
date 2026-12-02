@@ -17,6 +17,7 @@ export function MembershipContextAccess({
   csrf,
   supportApi,
   onProtectionChange,
+  onSupportWriteChange,
 }: {
   api: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
@@ -24,18 +25,35 @@ export function MembershipContextAccess({
   csrf?: string;
   supportApi?: SupportApi;
   onProtectionChange?: (protection: MfaRecoveryProtection) => void;
+  onSupportWriteChange?: (pending: boolean) => void;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
-  const [critical, setCritical] = useState(false);
-  const criticalNow = useRef(false);
+  const [mfaCritical, setMfaCritical] = useState(false);
+  const [supportBusy, setSupportBusy] = useState(false);
+  const mfaCriticalNow = useRef(false);
+  const supportBusyNow = useRef(false);
+  const critical = mfaCritical || supportBusy;
+  const criticalNow = {
+    get current() {
+      return mfaCriticalNow.current || supportBusyNow.current;
+    },
+  };
   const changeProtection = useCallback(
     (protection: MfaRecoveryProtection) => {
       const pending = protection === "pending" || protection === "oversized-retry";
-      criticalNow.current = pending;
-      setCritical(pending);
+      mfaCriticalNow.current = pending;
+      setMfaCritical(pending);
       onProtectionChange?.(protection);
     },
     [onProtectionChange],
+  );
+  const changeSupportWrite = useCallback(
+    (pending: boolean) => {
+      supportBusyNow.current = pending;
+      setSupportBusy(pending);
+      onSupportWriteChange?.(pending);
+    },
+    [onSupportWriteChange],
   );
   const queryFailure = useCallback(
     (error: unknown) => {
@@ -80,8 +98,9 @@ export function MembershipContextAccess({
       </p>
       {critical && (
         <p className="help" role="status">
-          Antes de cambiar de perfil o área, espera el resultado o reconcilia la autorización MFA
-          pendiente.
+          {supportBusy
+            ? "Antes de cambiar de perfil o área, espera el resultado o reconcilia el cambio de soporte pendiente."
+            : "Antes de cambiar de perfil o área, espera el resultado o reconcilia la autorización MFA pendiente."}
         </p>
       )}
       {state.notice && (
@@ -185,6 +204,7 @@ export function MembershipContextAccess({
                 onFailure={queryFailure}
                 supportApi={supportApi}
                 onProtectionChange={changeProtection}
+                onSupportWriteChange={changeSupportWrite}
                 verifyMfaAccess={verifyMfaAccess}
               />
             ) : (

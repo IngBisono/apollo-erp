@@ -251,3 +251,76 @@ it("shows the support directory, opens history and restores editor focus", async
     screen.getByRole("button", { name: "Invitar cuenta de soporte" }),
   );
 });
+it("keeps the same operation retryable after a throttled explicit retry", async () => {
+  const api = apis();
+  vi.mocked(api.invite)
+    .mockRejectedValueOnce(new AdministrationWriteError("unavailable", true))
+    .mockRejectedValueOnce(new AdministrationWriteError("api", false, 429, "too_many_attempts"))
+    .mockResolvedValueOnce(supportSnapshot);
+  const failure = vi.fn();
+  render(
+    <SupportEditor
+      api={api}
+      actor={administrator}
+      csrf="synthetic"
+      target="invite"
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+      onFailure={failure}
+    />,
+  );
+  await userEvent.click(await prepareInvitation());
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Reintentar la misma operación de soporte" }),
+  );
+  await waitFor(() => expect(api.invite).toHaveBeenCalledTimes(2));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/Espera.*reintenta/);
+  expect(screen.queryByRole("button", { name: "Cerrar revisión de soporte" })).toBeNull();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Reintentar la misma operación de soporte" }),
+  );
+  await screen.findByText("Cambio de soporte confirmado por el servidor.");
+  const inputs = vi.mocked(api.invite).mock.calls.map((call) => call[2]);
+  expect(inputs[2]).toBe(inputs[0]);
+  expect(inputs[1]).toBe(inputs[0]);
+  expect(failure).not.toHaveBeenCalled();
+});
+it("reports pending support writes so the host can block mode changes", async () => {
+  const api = apis();
+  const pending = deferred<typeof supportSnapshot>();
+  vi.mocked(api.invite).mockReturnValue(pending.promise);
+  const changes = vi.fn();
+  render(
+    <SupportEditor
+      api={api}
+      actor={administrator}
+      csrf="synthetic"
+      target="invite"
+      onClose={vi.fn()}
+      onSaved={vi.fn()}
+      onFailure={vi.fn()}
+      onPendingChange={changes}
+    />,
+  );
+  await userEvent.click(await prepareInvitation());
+  expect(changes).toHaveBeenLastCalledWith(true);
+  await act(async () => pending.resolve(supportSnapshot));
+  expect(changes).toHaveBeenLastCalledWith(false);
+});
+it("shows the accessible empty state when the account has no current support grant", async () => {
+  const api = apis();
+  vi.mocked(api.identity).mockRejectedValue(new IdentityApiError("api", 403, "access_denied"));
+  const failure = vi.fn();
+  render(<SupportAccess api={api} onFailure={failure} />);
+  const empty = await screen.findByText("No tienes concesiones técnicas vigentes.");
+  expect(empty.getAttribute("role")).toBe("status");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(failure).not.toHaveBeenCalled();
+});
+it("still reports other verification failures as errors", async () => {
+  const api = apis();
+  vi.mocked(api.identity).mockRejectedValue(new IdentityApiError("unavailable"));
+  render(<SupportAccess api={api} />);
+  await screen.findByRole("alert");
+  expect(screen.queryByText("No tienes concesiones técnicas vigentes.")).toBeNull();
+});

@@ -64,6 +64,14 @@ el alcance y la vigencia del administrador. Las fechas se introducen en
 Un resultado incierto conserva la intención original y su `operation_id`.
 Únicamente un reintento explícito puede reenviar esa misma operación. Un conflicto
 de revisión no la actualiza automáticamente; hay que consultar el directorio.
+Un `429` en un envío o reintento solo indica que se limitó la solicitud: no es un
+resultado definitivo, así que se conserva la misma intención y el mismo `operation_id`
+para reintentarlos tras esperar. Mientras una concesión se envía o su resultado es
+incierto, el selector de modo, el perfil y las áreas quedan deshabilitados para no
+desmontar el editor ni perder el ID de operación.
+Una cuenta cuya única membresía es de soporte vigente puede recibir la autorización de
+recuperación MFA desde su fila del directorio de soporte, con el mismo flujo y las
+mismas comprobaciones que el directorio de negocio.
 La intención se conserva en memoria mientras el editor permanece abierto. Si se
 abandona o recarga la pantalla, hay que consultar directorio e historial antes de
 preparar otro cambio; no se guardan datos de soporte en el almacenamiento del navegador.
@@ -73,7 +81,8 @@ nuevos del ticket, habilitación, sucursal y vigencia. No hay borrado de histori
 El técnico entra por `/soporte`, con la misma autenticación canónica y MFA.
 **Diagnóstico de acceso técnico** solo comprueba conexión, autorización, alcance,
 ticket y fin de su propia concesión; no es un visor de logs, métricas generales,
-configuración del servidor ni información comercial. El selector muestra una
+configuración del servidor ni información comercial. Una cuenta sin concesión vigente (`403 access_denied`) ve un estado vacío, no un error.
+El selector muestra una
 concesión a la vez. El cliente descarta respuestas obsoletas, vuelve a consultar
 al recuperar foco y retira el resultado ante un rechazo o el vencimiento conocido.
 Un `401` vuelve a comprobar la sesión mediante una lectura; no reenvía credenciales

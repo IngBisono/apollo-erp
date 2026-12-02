@@ -2,9 +2,11 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { hasAdministrationQueryAccess } from "../../api/administration-response";
 import type { Membership } from "../../api/identity-response";
 import type { SupportApi } from "../../api/support-api";
+import { isCurrentMembership } from "./AdministrationQueries";
 import { AdministrativeInstant } from "./AdministrativeRecords";
 import { SupportEditor } from "./SupportEditor";
 import type { SupportTarget } from "./support-intent";
+import type { MfaRecoveryTarget } from "./use-mfa-administration";
 import { useSupportQuery } from "./use-support-query";
 
 type Props = {
@@ -12,13 +14,25 @@ type Props = {
   actor: Membership;
   csrf: string;
   onFailure: (error: unknown) => void;
+  onWriteChange?: (pending: boolean) => void;
+  /** Reuses the existing MFA recovery flow; omitted while another editor owns the workspace. */
+  onMfaRecovery?: (target: MfaRecoveryTarget) => void;
+  actorUserId?: number;
 };
 export function SupportAdministration(props: Props) {
   return hasAdministrationQueryAccess(props.actor, "identity.members.manage") ? (
     <SupportManagement {...props} />
   ) : null;
 }
-function SupportManagement({ api, actor, csrf, onFailure }: Props) {
+function SupportManagement({
+  api,
+  actor,
+  csrf,
+  onFailure,
+  onWriteChange,
+  onMfaRecovery,
+  actorUserId,
+}: Props) {
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<{ target: SupportTarget } | null>(null);
   const [history, setHistory] = useState<string | null>(null);
@@ -67,6 +81,7 @@ function SupportManagement({ api, actor, csrf, onFailure }: Props) {
           onClose={() => setEditor(null)}
           onSaved={query.reload}
           onFailure={onFailure}
+          onPendingChange={onWriteChange}
         />
       )}
       {query.loading && <p role="status">Consultando concesiones de soporte…</p>}
@@ -130,6 +145,31 @@ function SupportManagement({ api, actor, csrf, onFailure }: Props) {
                     Historial de soporte {row.support_ticket}
                   </button>
                 )}
+                {onMfaRecovery &&
+                  !editor &&
+                  hasAdministrationQueryAccess(actor, "identity.members.manage", true) &&
+                  row.user.active &&
+                  isCurrentMembership(row) &&
+                  row.user_id !== actorUserId && (
+                    <button
+                      id={`${id}-mfa-${row.id}`}
+                      type="button"
+                      aria-label={`Autorizar recuperación MFA de ${row.user.email}, membresía ${row.id}`}
+                      onClick={() => {
+                        if (!isCurrentMembership(row)) {
+                          query.reload();
+                          return;
+                        }
+                        onMfaRecovery({
+                          user_id: row.user_id,
+                          name: row.user.name,
+                          email: row.user.email,
+                        });
+                      }}
+                    >
+                      Autorizar recuperación MFA
+                    </button>
+                  )}
               </div>
             </article>
           ))}
