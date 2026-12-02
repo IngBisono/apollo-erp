@@ -17,10 +17,15 @@ final class BackupProcess
         unset($environment['APOLLO_BACKUP_RESTORE_CANCEL']);
         self::assertNotCancelled($cancellation);
         $forward = is_resource($output);
-        // Windows proc_open pipes cannot be polled in nonblocking mode.
-        $reader = $cancellation !== null && PHP_OS_FAMILY === 'Windows' ? ['socket', 'w'] : ['pipe', 'w'];
+        // Windows proc_open pipes cannot be polled in nonblocking mode and sockets lose child output,
+        // so cancellable runs capture into anonymous private temporary files read after the child exits.
+        $captures = $cancellation !== null && PHP_OS_FAMILY === 'Windows' ? [1 => tmpfile(), 2 => tmpfile()] : [];
+        if (in_array(false, $captures, true)) {
+            throw new RuntimeException('Backup process unavailable.');
+        }
         $process = proc_open($command, [0 => $input === null ? ['pipe', 'r'] : ['file', $input, 'r'],
-            1                             => $forward ? $output : $reader, 2 => $reader], $pipes, null, $environment, ['bypass_shell' => true]);
+            1                             => $forward ? $output : ($captures[1] ?? ['pipe', 'w']), 2 => $captures[2] ?? ['pipe', 'w']],
+            $pipes, null, $environment, ['bypass_shell' => true]);
         if (! is_resource($process)) {
             throw new RuntimeException('Backup process unavailable.');
         }
@@ -49,18 +54,36 @@ final class BackupProcess
                         $stderr .= $chunk;
                     }
                 }
+                foreach ($captures as $index => $capture) {
+                    clearstatcache();
+                    if (($index === 2 || ! $forward) && (fstat($capture)['size'] ?? 65537) > 65536) {
+                        throw new RuntimeException('Backup process unavailable.');
+                    }
+                }
                 if (strlen($stdout) > 65536 || strlen($stderr) > 65536 || hrtime(true) >= $deadline) {
                     throw new RuntimeException('Backup process unavailable.');
                 }
                 $state = proc_get_status($process);
-                if (! $state['running'] && (! isset($pipes[1]) || feof($pipes[1])) && feof($pipes[2])) {
+                if (! $state['running'] && (! isset($pipes[1]) || feof($pipes[1])) && (! isset($pipes[2]) || feof($pipes[2]))) {
                     $exit = $state['exitcode'];
+                    foreach ($captures as $index => $capture) {
+                        rewind($capture);
+                        $chunk = stream_get_contents($capture, 65537);
+                        if ($chunk === false) {
+                            throw new RuntimeException('Backup process unavailable.');
+                        }
+                        if ($index === 1) {
+                            $stdout = $chunk;
+                        } else {
+                            $stderr = $chunk;
+                        }
+                    }
                     break;
                 }
                 usleep(10000);
             } while (true);
         } finally {
-            foreach ($pipes as $pipe) {
+            foreach ([...$pipes, ...$captures] as $pipe) {
                 fclose($pipe);
             }
             if ($exit === null) {

@@ -78,3 +78,21 @@ test('PHP observes cancellation during a subprocess and unwinds through cleanup'
   assert.equal(existsSync(sql), false);
   assert.equal(existsSync(completed), false);
 });
+
+test('PHP keeps captured stdout intact while polling for restore cancellation', async t => {
+  const f = backupFixture(t);
+  const program = String.raw`
+    require $argv[1];
+    echo Apollo\Platform\Runtime\BackupProcess::run([$argv[2], '-r', 'echo "apollo-capture-ok";'], getenv());
+  `;
+  const child = spawn(php, ['-r', program, join(root, 'modules/Apollo/Platform/src/Runtime/BackupProcess.php'), php], {
+    windowsHide: true, env: { ...process.env, APOLLO_BACKUP_RESTORE_CANCEL: join(f.owned, 'restore-cancel') },
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', chunk => { stdout += chunk; });
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const [code] = await once(child, 'close');
+  assert.equal(stdout, 'apollo-capture-ok', stderr);
+  assert.equal(code, 0, stderr);
+});
