@@ -8,14 +8,14 @@ import type { IdentityApi } from "../src/api/identity-api";
 import * as mfaModule from "../src/api/mfa-administration-api";
 import type { SupportApi } from "../src/api/support-api";
 import { SessionAccess } from "../src/features/identity/SessionAccess";
-import { administrator } from "./administration-editor-fixture";
+import { administrator, concession } from "./administration-editor-fixture";
 import { emptySupportPage, supportIdentity, supportRow, supportSnapshot } from "./support-fixture";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-function setup(row = supportRow) {
+function setup(row = supportRow, business = false) {
   const identity: IdentityApi = {
     identity: vi.fn().mockResolvedValue({
       user_id: 1,
@@ -31,7 +31,18 @@ function setup(row = supportRow) {
   };
   const empty = { data: [], page: 1, has_more: false };
   const queries: AdministrationQueriesApi = {
-    directory: vi.fn().mockResolvedValue(empty),
+    directory: vi.fn().mockResolvedValue({
+      ...empty,
+      data: business
+        ? [
+            {
+              ...concession,
+              user_id: 3,
+              user: { name: "Business", email: "business@example.invalid", active: true },
+            },
+          ]
+        : [],
+    }),
     history: vi.fn().mockResolvedValue(empty),
     security: vi.fn().mockResolvedValue(empty),
   };
@@ -130,4 +141,50 @@ it.each([
   await openAdministration();
   await screen.findByText(row.support_ticket);
   expect(screen.queryByRole("button", { name: /^Autorizar recuperación MFA/ })).toBeNull();
+});
+it("keeps the support editor and MFA recovery mutually exclusive", async () => {
+  setup(supportRow, true);
+  await openAdministration();
+  const recover = await screen.findByRole("button", {
+    name: /^Autorizar recuperación MFA de support@example.invalid/,
+  });
+  // Editor open: no recovery action anywhere, with an explanation.
+  await userEvent.click(screen.getByRole("button", { name: "Invitar cuenta de soporte" }));
+  expect(screen.queryByRole("button", { name: /^Autorizar recuperación MFA/ })).toBeNull();
+  expect(screen.getByText(/Cierra el cambio de soporte antes de autorizar/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Cancelar edición de soporte" }));
+  expect(screen.queryByText(/Cierra el cambio de soporte antes de autorizar/)).toBeNull();
+  // Recovery open: support grant changes are disabled and explained.
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: /^Autorizar recuperación MFA de support@example.invalid/,
+    }),
+  );
+  await screen.findByRole("heading", { name: "Autorizar recuperación MFA" });
+  expect(recover.isConnected).toBe(false);
+  for (const name of [
+    "Invitar cuenta de soporte",
+    "Conceder soporte a cuenta existente",
+    /^Revisar soporte/,
+  ]) {
+    const button = screen.getByRole("button", { name }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-describedby")).toBeTruthy();
+  }
+  expect(screen.getByText(/Cierra la recuperación MFA antes de cambiar/)).toBeTruthy();
+});
+it("announces an expired support grant and keeps focus on the refresh control", async () => {
+  const now = Date.now();
+  setup({ ...supportRow, ends_at: new Date(now + 60000).toISOString() });
+  await openAdministration();
+  const recover = await screen.findByRole("button", {
+    name: /^Autorizar recuperación MFA de support@example.invalid/,
+  });
+  recover.focus();
+  vi.spyOn(Date, "now").mockReturnValue(now + 120000);
+  fireEvent.click(recover);
+  const refresh = screen.getByRole("button", { name: "Actualizar directorio de soporte" });
+  await waitFor(() => expect(document.activeElement).toBe(refresh));
+  expect(screen.getByText(/La concesión de soporte ya no está vigente/)).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Autorizar recuperación MFA" })).toBeNull();
 });

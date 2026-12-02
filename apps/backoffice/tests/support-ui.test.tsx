@@ -324,3 +324,33 @@ it("still reports other verification failures as errors", async () => {
   await screen.findByRole("alert");
   expect(screen.queryByText("No tienes concesiones técnicas vigentes.")).toBeNull();
 });
+it("treats a canonical 429 on the first attempt as a closable, non-pending rejection", async () => {
+  const api = apis();
+  vi.mocked(api.invite)
+    .mockRejectedValueOnce(new AdministrationWriteError("api", false, 429, "too_many_attempts"))
+    .mockResolvedValueOnce(supportSnapshot);
+  const pending = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <SupportEditor
+      api={api}
+      actor={administrator}
+      csrf="synthetic"
+      target="invite"
+      onClose={onClose}
+      onSaved={vi.fn()}
+      onFailure={vi.fn()}
+      onPendingChange={pending}
+    />,
+  );
+  await userEvent.click(await prepareInvitation());
+  expect((await screen.findByRole("alert")).textContent).toContain("No se aplicó nada");
+  expect(pending).toHaveBeenLastCalledWith(false);
+  expect(screen.getByRole("button", { name: "Cerrar revisión de soporte" })).toBeTruthy();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Reintentar la misma operación de soporte" }),
+  );
+  await screen.findByText("Cambio de soporte confirmado por el servidor.");
+  const inputs = vi.mocked(api.invite).mock.calls.map((call) => call[2]);
+  expect(inputs[1]).toBe(inputs[0]);
+});

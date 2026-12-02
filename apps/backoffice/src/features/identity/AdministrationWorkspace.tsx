@@ -56,6 +56,7 @@ export function AdministrationWorkspace({
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [critical, setCritical] = useState(false);
+  const [supportEditorOpen, setSupportEditorOpen] = useState(false);
   const protectRecovery = useRef(false);
   const retiredNow = useRef(false);
   const authority = useRef<{ owner: typeof owner; signal: AbortSignal } | null>(null);
@@ -130,7 +131,7 @@ export function AdministrationWorkspace({
     if (recovery && !currentRecovery) setRecovery(null);
   }, [recovery, currentRecovery]);
   const openRecovery =
-    globalManaging && !editor && !recovery
+    globalManaging && !editor && !recovery && !supportEditorOpen
       ? (target: MfaRecoveryTarget) => {
           openerId.current = document.activeElement?.id || null;
           setRecovery({ target: Object.freeze({ ...target }), owner });
@@ -169,6 +170,11 @@ export function AdministrationWorkspace({
           onProtectionChange={changeProtection}
         />
       )}
+      {supportEditorOpen && (
+        <p role="status" className="help">
+          Cierra el cambio de soporte antes de autorizar una recuperación MFA.
+        </p>
+      )}
       <AdministrationQueries
         key={refresh}
         api={queries}
@@ -197,6 +203,8 @@ export function AdministrationWorkspace({
           csrf={csrf}
           onFailure={onFailure}
           onWriteChange={onSupportWriteChange}
+          onEditorChange={setSupportEditorOpen}
+          recoveryOpen={!!recovery}
           onMfaRecovery={openRecovery}
           actorUserId={actorUserId}
         />

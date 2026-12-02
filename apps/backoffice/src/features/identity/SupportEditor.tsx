@@ -29,13 +29,15 @@ export function SupportEditor({
 }) {
   const [intent, setIntent] = useState<SupportIntent | null>(null);
   const [phase, setPhase] = useState<
-    "editing" | "prepared" | "sending" | "uncertain" | "rejected" | "saved"
+    "editing" | "prepared" | "sending" | "uncertain" | "throttled" | "rejected" | "saved"
   >("editing");
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<SupportSnapshot | null>(null);
   const request = useRef<AbortController | null>(null);
   const alive = useRef(false);
   const busy = useRef(false);
+  // Set once any attempt of this operation ended with an unknown result.
+  const unknownBefore = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const id = useId();
@@ -100,13 +102,18 @@ export function SupportEditor({
         }
         if (!alive.current) return;
       }
-      // A throttled request says nothing about the original write: keep it retryable.
-      const throttled = known && error.status === 429;
-      const uncertain = !known || error.uncertain || throttled;
-      setPhase(uncertain ? "uncertain" : "rejected");
+      // The route throttle (canonical 429 too_many_attempts) answers before the write
+      // handler runs, so it cannot itself have applied anything. It only keeps the
+      // operation pending when an earlier attempt already had an unknown result.
+      const throttled = known && error.status === 429 && error.code === "too_many_attempts";
+      const uncertain = !known || error.uncertain || (throttled && unknownBefore.current);
+      if (!throttled && (!known || error.uncertain)) unknownBefore.current = true;
+      setPhase(uncertain ? "uncertain" : throttled ? "throttled" : "rejected");
       setNotice(
         throttled
-          ? "El servidor limitó las solicitudes y el resultado original no está verificado. Espera a que pase el límite y reintenta esta misma operación; el cambio podría haberse aplicado."
+          ? uncertain
+            ? "El servidor limitó las solicitudes y el resultado original no está verificado. Espera a que pase el límite y reintenta esta misma operación; el cambio podría haberse aplicado."
+            : "El servidor limitó las solicitudes antes de procesar el cambio. No se aplicó nada. Espera a que pase el límite y reintenta esta misma operación, o cierra la revisión."
           : uncertain
             ? "Resultado no verificado. El cambio podría haberse aplicado. Conserva esta operación y reintenta solo esta misma intención."
             : "Cambio rechazado. Actualiza el directorio antes de preparar otra intención. La revisión no se ajustará automáticamente.",
@@ -185,7 +192,7 @@ export function SupportEditor({
             <div className="actions">
               {phase !== "rejected" && (
                 <button type="button" className="primary" onClick={() => void confirm()}>
-                  {phase === "uncertain"
+                  {phase === "uncertain" || phase === "throttled"
                     ? "Reintentar la misma operación de soporte"
                     : "Confirmar cambio de soporte"}
                 </button>

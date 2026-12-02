@@ -15,6 +15,10 @@ type Props = {
   csrf: string;
   onFailure: (error: unknown) => void;
   onWriteChange?: (pending: boolean) => void;
+  /** True while the support editor is open, so the workspace can keep MFA recovery exclusive. */
+  onEditorChange?: (open: boolean) => void;
+  /** True while an MFA recovery is open: grant changes must wait for it to close. */
+  recoveryOpen?: boolean;
   /** Reuses the existing MFA recovery flow; omitted while another editor owns the workspace. */
   onMfaRecovery?: (target: MfaRecoveryTarget) => void;
   actorUserId?: number;
@@ -30,6 +34,8 @@ function SupportManagement({
   csrf,
   onFailure,
   onWriteChange,
+  onEditorChange,
+  recoveryOpen = false,
   onMfaRecovery,
   actorUserId,
 }: Props) {
@@ -41,6 +47,13 @@ function SupportManagement({
     [api, actor, page],
   );
   const query = useSupportQuery(read, onFailure, true);
+  const [expired, setExpired] = useState<typeof query.data>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  const recoveryHelp = useId();
+  useEffect(() => {
+    onEditorChange?.(!!editor);
+  }, [editor, onEditorChange]);
+  useEffect(() => () => onEditorChange?.(false), [onEditorChange]);
   const id = useId();
   const root = useRef<HTMLElement>(null);
   const opener = useRef<string | null>(null);
@@ -62,12 +75,29 @@ function SupportManagement({
         El Administrador general registra la aprobación personal, el ticket y el fin. El técnico
         solo podrá comprobar su acceso; no recibe permisos de negocio.
       </p>
+      {recoveryOpen && (
+        <p id={recoveryHelp} role="status" className="help">
+          Cierra la recuperación MFA antes de cambiar una concesión de soporte.
+        </p>
+      )}
       {!editor && (
         <div className="actions">
-          <button id={`${id}-invite`} type="button" onClick={() => edit("invite")}>
+          <button
+            id={`${id}-invite`}
+            type="button"
+            disabled={recoveryOpen}
+            aria-describedby={recoveryOpen ? recoveryHelp : undefined}
+            onClick={() => edit("invite")}
+          >
             Invitar cuenta de soporte
           </button>
-          <button id={`${id}-create`} type="button" onClick={() => edit("create")}>
+          <button
+            id={`${id}-create`}
+            type="button"
+            disabled={recoveryOpen}
+            aria-describedby={recoveryOpen ? recoveryHelp : undefined}
+            onClick={() => edit("create")}
+          >
             Conceder soporte a cuenta existente
           </button>
         </div>
@@ -132,7 +162,8 @@ function SupportManagement({
                 <button
                   id={`${id}-edit-${row.id}`}
                   type="button"
-                  disabled={!!editor}
+                  disabled={!!editor || recoveryOpen}
+                  aria-describedby={recoveryOpen ? recoveryHelp : undefined}
                   onClick={() => {
                     const { user: _user, ...snapshot } = row;
                     edit(snapshot);
@@ -156,8 +187,11 @@ function SupportManagement({
                       type="button"
                       aria-label={`Autorizar recuperación MFA de ${row.user.email}, membresía ${row.id}`}
                       onClick={() => {
+                        // The displayed directory can outlive the grant. Announce it and keep
+                        // focus on a stable control before the stale row stops offering actions.
                         if (!isCurrentMembership(row)) {
-                          query.reload();
+                          setExpired(query.data);
+                          refresh.current?.focus();
                           return;
                         }
                         onMfaRecovery({
@@ -198,7 +232,12 @@ function SupportManagement({
           </nav>
         </>
       )}
-      <button type="button" disabled={query.loading} onClick={query.reload}>
+      <div aria-live="polite" aria-atomic="true">
+        {query.data && query.data === expired && (
+          <p>La concesión de soporte ya no está vigente. Actualiza el directorio.</p>
+        )}
+      </div>
+      <button ref={refresh} type="button" disabled={query.loading} onClick={query.reload}>
         Actualizar directorio de soporte
       </button>
       {history && (

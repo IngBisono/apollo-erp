@@ -64,11 +64,17 @@ el alcance y la vigencia del administrador. Las fechas se introducen en
 Un resultado incierto conserva la intención original y su `operation_id`.
 Únicamente un reintento explícito puede reenviar esa misma operación. Un conflicto
 de revisión no la actualiza automáticamente; hay que consultar el directorio.
-Un `429` en un envío o reintento solo indica que se limitó la solicitud: no es un
-resultado definitivo, así que se conserva la misma intención y el mismo `operation_id`
-para reintentarlos tras esperar. Mientras una concesión se envía o su resultado es
+Un `429` canónico (`too_many_attempts`) lo emite el límite de la ruta antes de ejecutar la
+escritura, así que no puede haber aplicado nada. Si ningún intento anterior tuvo un resultado
+desconocido, es un rechazo reintentable: se puede cerrar la revisión o reintentar la misma
+intención y el mismo `operation_id`, y no se bloquea la navegación. Si un intento anterior
+quedó incierto, el `429` mantiene esa operación pendiente para reconciliarla tras esperar. Mientras una concesión se envía o su resultado es
 incierto, el selector de modo, el perfil y las áreas quedan deshabilitados para no
 desmontar el editor ni perder el ID de operación.
+El editor de concesiones de soporte y la recuperación MFA son excluyentes: mientras uno
+está abierto, el otro queda deshabilitado con una explicación y hay que cerrarlo primero.
+Si la concesión vence antes de abrir la recuperación, se anuncia el vencimiento y el foco
+pasa al control de actualizar el directorio.
 Una cuenta cuya única membresía es de soporte vigente puede recibir la autorización de
 recuperación MFA desde su fila del directorio de soporte, con el mismo flujo y las
 mismas comprobaciones que el directorio de negocio.
