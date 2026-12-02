@@ -111,7 +111,7 @@ jobs:
         run: node --test tests/platform/*.test.mjs
       - name: Set up PHP for the real Windows policy adapter
         if: needs.changes.outputs.owner_policy == 'true'
-        uses: shivammathur/setup-php@b604ade2a87db23f8871b7182e69ec5e75effb45 # v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3.36'
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
@@ -210,7 +210,7 @@ jobs:
             apps/backoffice/package-lock.json
             tools/api-contracts/package-lock.json
       - name: Set up PHP
-        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3.35'
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
@@ -348,7 +348,7 @@ jobs:
       - name: Test policy with positive and negative controls
         run: node --test tests/legal/*.test.mjs
       - name: Set up PHP
-        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.3.35'
           extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
