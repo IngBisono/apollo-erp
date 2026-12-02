@@ -354,3 +354,36 @@ it("treats a canonical 429 on the first attempt as a closable, non-pending rejec
   const inputs = vi.mocked(api.invite).mock.calls.map((call) => call[2]);
   expect(inputs[1]).toBe(inputs[0]);
 });
+it.each([
+  ["a different API code", new AdministrationWriteError("api", false, 429, "conflict")],
+  ["the canonical code", new AdministrationWriteError("api", false, 429, "too_many_attempts")],
+])(
+  "keeps an uncertain operation pending when its retry gets 429 with %s",
+  async (_name, limited) => {
+    const api = apis();
+    vi.mocked(api.invite)
+      .mockRejectedValueOnce(new AdministrationWriteError("unavailable", true))
+      .mockRejectedValueOnce(limited);
+    const pending = vi.fn();
+    render(
+      <SupportEditor
+        api={api}
+        actor={administrator}
+        csrf="synthetic"
+        target="invite"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        onFailure={vi.fn()}
+        onPendingChange={pending}
+      />,
+    );
+    await userEvent.click(await prepareInvitation());
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Reintentar la misma operación de soporte" }),
+    );
+    await waitFor(() => expect(api.invite).toHaveBeenCalledTimes(2));
+    await screen.findByRole("button", { name: "Reintentar la misma operación de soporte" });
+    expect(screen.queryByRole("button", { name: "Cerrar revisión de soporte" })).toBeNull();
+    expect(pending).toHaveBeenLastCalledWith(true);
+  },
+);

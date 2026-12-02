@@ -103,20 +103,33 @@ export function SupportEditor({
         if (!alive.current) return;
       }
       // The route throttle (canonical 429 too_many_attempts) answers before the write
-      // handler runs, so it cannot itself have applied anything. It only keeps the
-      // operation pending when an earlier attempt already had an unknown result.
-      const throttled = known && error.status === 429 && error.code === "too_many_attempts";
-      const uncertain = !known || error.uncertain || (throttled && unknownBefore.current);
-      if (!throttled && (!known || error.uncertain)) unknownBefore.current = true;
-      setPhase(uncertain ? "uncertain" : throttled ? "throttled" : "rejected");
+      // handler runs, so on a first attempt it cannot have applied anything.
+      const status = known ? error.status : undefined;
+      const canonicalThrottle =
+        known &&
+        error.kind === "api" &&
+        !error.uncertain &&
+        status === 429 &&
+        error.code === "too_many_attempts";
+      // After an unknown result only a business refusal can prove nothing was applied;
+      // any 429 (whatever its code) and other responses keep the same operation pending.
+      const rejected =
+        known &&
+        !error.uncertain &&
+        status !== 429 &&
+        (!unknownBefore.current ||
+          (error.kind === "api" && [403, 404, 409, 422].includes(status ?? 0)));
+      const closableThrottle = canonicalThrottle && !unknownBefore.current;
+      if (!rejected && !closableThrottle) unknownBefore.current = true;
+      setPhase(rejected ? "rejected" : closableThrottle ? "throttled" : "uncertain");
       setNotice(
-        throttled
-          ? uncertain
-            ? "El servidor limitó las solicitudes y el resultado original no está verificado. Espera a que pase el límite y reintenta esta misma operación; el cambio podría haberse aplicado."
-            : "El servidor limitó las solicitudes antes de procesar el cambio. No se aplicó nada. Espera a que pase el límite y reintenta esta misma operación, o cierra la revisión."
-          : uncertain
-            ? "Resultado no verificado. El cambio podría haberse aplicado. Conserva esta operación y reintenta solo esta misma intención."
-            : "Cambio rechazado. Actualiza el directorio antes de preparar otra intención. La revisión no se ajustará automáticamente.",
+        closableThrottle
+          ? "El servidor limitó las solicitudes antes de procesar el cambio. No se aplicó nada. Espera a que pase el límite y reintenta esta misma operación, o cierra la revisión."
+          : rejected
+            ? "Cambio rechazado. Actualiza el directorio antes de preparar otra intención. La revisión no se ajustará automáticamente."
+            : status === 429
+              ? "El servidor limitó las solicitudes y el resultado original no está verificado. Espera a que pase el límite y reintenta esta misma operación; el cambio podría haberse aplicado."
+              : "Resultado no verificado. El cambio podría haberse aplicado. Conserva esta operación y reintenta solo esta misma intención.",
       );
     } finally {
       busy.current = false;

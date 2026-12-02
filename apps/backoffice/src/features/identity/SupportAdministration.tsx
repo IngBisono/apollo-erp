@@ -47,7 +47,10 @@ function SupportManagement({
     [api, actor, page],
   );
   const query = useSupportQuery(read, onFailure, true);
-  const [expired, setExpired] = useState<typeof query.data>(null);
+  const [expired, setExpired] = useState<{
+    data: typeof query.data;
+    label: string;
+  } | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const recoveryHelp = useId();
   useEffect(() => {
@@ -190,7 +193,10 @@ function SupportManagement({
                         // The displayed directory can outlive the grant. Announce it and keep
                         // focus on a stable control before the stale row stops offering actions.
                         if (!isCurrentMembership(row)) {
-                          setExpired(query.data);
+                          setExpired({
+                            data: query.data,
+                            label: `${row.support_ticket} de ${row.user.name} (${row.user.email})`,
+                          });
                           refresh.current?.focus();
                           return;
                         }
@@ -233,8 +239,10 @@ function SupportManagement({
         </>
       )}
       <div aria-live="polite" aria-atomic="true">
-        {query.data && query.data === expired && (
-          <p>La concesión de soporte ya no está vigente. Actualiza el directorio.</p>
+        {query.data && query.data === expired?.data && (
+          <p>
+            La concesión de soporte {expired.label} ya no está vigente. Actualiza el directorio.
+          </p>
         )}
       </div>
       <button ref={refresh} type="button" disabled={query.loading} onClick={query.reload}>

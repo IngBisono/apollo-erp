@@ -15,7 +15,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-function setup(row = supportRow, business = false) {
+function setup(row = supportRow, business = false, extra: (typeof supportRow)[] = []) {
   const identity: IdentityApi = {
     identity: vi.fn().mockResolvedValue({
       user_id: 1,
@@ -48,7 +48,7 @@ function setup(row = supportRow, business = false) {
   };
   const support: SupportApi = {
     identity: vi.fn().mockResolvedValue(supportIdentity),
-    directory: vi.fn().mockResolvedValue({ ...emptySupportPage, data: [row] }),
+    directory: vi.fn().mockResolvedValue({ ...emptySupportPage, data: [row, ...extra] }),
     history: vi.fn().mockResolvedValue(emptySupportPage),
     create: vi.fn().mockResolvedValue(supportSnapshot),
     revise: vi.fn().mockResolvedValue(supportSnapshot),
@@ -185,6 +185,33 @@ it("announces an expired support grant and keeps focus on the refresh control", 
   fireEvent.click(recover);
   const refresh = screen.getByRole("button", { name: "Actualizar directorio de soporte" });
   await waitFor(() => expect(document.activeElement).toBe(refresh));
-  expect(screen.getByText(/La concesión de soporte ya no está vigente/)).toBeTruthy();
+  expect(screen.getByText(/La concesión de soporte SUPPORT-42 .* ya no está vigente/)).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Autorizar recuperación MFA" })).toBeNull();
+});
+it("announces each successive support expiry on the same page", async () => {
+  const now = Date.now();
+  const first = { ...supportRow, ends_at: new Date(now + 60000).toISOString() };
+  const second = {
+    ...supportRow,
+    id: "52345678-1234-1234-1234-123456789abc",
+    user_id: 5,
+    support_ticket: "SUPPORT-77",
+    ends_at: new Date(now + 90000).toISOString(),
+    user: { name: "Segundo técnico", email: "second@example.invalid", active: true },
+  };
+  setup(first, false, [second]);
+  await openAdministration();
+  const one = await screen.findByRole("button", {
+    name: /^Autorizar recuperación MFA de support@example.invalid/,
+  });
+  const two = await screen.findByRole("button", {
+    name: /^Autorizar recuperación MFA de second@example.invalid/,
+  });
+  const date = vi.spyOn(Date, "now").mockReturnValue(now + 70000);
+  fireEvent.click(one);
+  await screen.findByText(/SUPPORT-42 de .* ya no está vigente/);
+  date.mockReturnValue(now + 100000);
+  fireEvent.click(two);
+  await screen.findByText(/SUPPORT-77 de Segundo técnico .* ya no está vigente/);
+  expect(screen.queryByText(/SUPPORT-42 de .* ya no está vigente/)).toBeNull();
 });
