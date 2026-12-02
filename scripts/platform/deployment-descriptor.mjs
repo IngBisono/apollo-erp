@@ -137,6 +137,15 @@ function regularPath(path, kind) {
   }
 }
 
+export function assertPhysicalPath(path, kind) {
+  if (!['file', 'directory'].includes(kind)) fail('layout_invalid');
+  return safely('layout_invalid', () => regularPath(path, kind));
+}
+
+export function assertCanonicalPath(path) {
+  return safely('layout_invalid', () => absolutePath(path, 'layout_invalid'));
+}
+
 function expectedLayout(descriptor, descriptorFile) {
   return { descriptor, descriptorFile, environmentFile: join(descriptor.runtime_root, 'environment', '.env.apollo'),
     storageRoot: join(descriptor.runtime_root, 'storage'), cacheRoot: join(descriptor.runtime_root, 'cache') };

@@ -26,10 +26,12 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `baseline-linux` | <1 min | 1 min |
 | `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
 | `frontend` con E2E | 2–4 min | 4 min |
-| `core` | 15–19 min históricos | 20 min con redondeo y nuevas pruebas |
+| `core` | 15–19 min históricos | 20 min de referencia, pendiente de medir con las nuevas pruebas |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
+
+El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 
 Los jobs históricos de [Core, 15 min 18 s](https://github.com/IngBisono/apollo-erp/actions/runs/39982972841/job/120514779329), [Core, 18 min 46 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132153/job/120518777957) y [frontend, 1 min 59 s](https://github.com/IngBisono/apollo-erp/actions/runs/39983116533/job/120515269266) sirven de referencia. La [base histórica](https://github.com/IngBisono/apollo-erp/actions/runs/39984132295) midió 11 s en Linux y 57 s en Windows. [Legal midió 45 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132412/job/120518778575).
 
