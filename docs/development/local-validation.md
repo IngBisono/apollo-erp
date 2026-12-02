@@ -20,6 +20,8 @@ Para CP3, usar **Actions → CI → Run workflow**, elegir la rama con la revisi
 
 Dependabot no regenera el SBOM ni el inventario legal. Cuando su PR cambia `apps/backoffice/package-lock.json` o `tools/api-contracts/package-lock.json`, el job Legal falla de forma intencionada. El mantenedor revisa el cambio de dependencias, hace checkout de la rama del bot, prepara la composición Core aprobada y las dependencias bloqueadas siguiendo [Reproducir el inventario legal](../licensing/README.md#reproducir) (como mínimo `node scripts/setup-core.mjs` y `npm ci --ignore-scripts` en `apps/backoffice` y `tools/api-contracts`), ejecuta `node scripts/frontend-sbom.mjs`, `node scripts/legal/collect-evidence.mjs` y `node scripts/legal-inventory.mjs --write`, revisa el diff resultante y lo sube a esa rama. No se relajan las verificaciones de procedencia.
 
+Las actualizaciones semver-major de npm están excluidas de las PR semanales (`ignore` en `.github/dependabot.yml`); una versión mayor se planifica como tarea propia con su revisión de compatibilidad. Si una vulnerabilidad exige una versión mayor, el `npm audit` del job `frontend` del CI la sigue detectando y se corrige como tarea propia.
+
 ## Entorno
 
 Usar Node de `.node-version`, PHP/Composer y composición Aureus aprobados, extensiones, Docker Linux, PostgreSQL 16 y navegador de los locks. Preparar los binarios y permisos siguiendo [entorno local](local-environment.md), [core](core-foundation.md) y [frontend](frontend-laboratory.md). No actualizar dependencias para eludir un fallo.
