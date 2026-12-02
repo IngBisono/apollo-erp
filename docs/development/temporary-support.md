@@ -72,7 +72,9 @@ quedó incierto, ninguna respuesta de error (`403`, `404`, `409`, `422`, `429`, 
 libera el bloqueo: el servidor comprueba actor y destinatario antes de buscar la operación y
 esos códigos pueden venir del enrutamiento u otro registro, así que no prueban que no se aplicó.
 Solo un `200` validado contra la intención original, o la acción explícita y confirmada
-«Descartar y revisar en el directorio», libera la operación; esta última advierte que pudo
+«Descartar y revisar en el directorio», libera la operación y recarga el directorio de
+soporte; invitar, conceder y revisar siguen deshabilitados hasta que esa recarga termine
+con éxito (si falla, se ofrece reintentarla); esta última advierte que pudo
 aplicarse y que debe verificarse en el directorio. «Cerrar sesión» exige esa misma confirmación
 durante un resultado incierto y queda bloqueado mientras se envía.
 Mientras una concesión se envía o su resultado es

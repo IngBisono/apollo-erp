@@ -53,6 +53,11 @@ function SupportManagement({
   } | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
   const recoveryHelp = useId();
+  const [verifying, setVerifying] = useState(false);
+  const verifyHelp = useId();
+  useEffect(() => {
+    if (verifying && !query.loading && query.data && !query.notice) setVerifying(false);
+  }, [verifying, query.loading, query.data, query.notice]);
   useEffect(() => {
     onEditorChange?.(!!editor);
   }, [editor, onEditorChange]);
@@ -83,13 +88,28 @@ function SupportManagement({
           Cierra la recuperación MFA antes de cambiar una concesión de soporte.
         </p>
       )}
+      {verifying && (
+        <p id={verifyHelp} role="status" className="help">
+          {query.notice
+            ? "No se pudo actualizar el directorio. Las ediciones siguen deshabilitadas hasta verificar la operación descartada."
+            : "Actualizando el directorio para verificar la operación descartada…"}
+          {query.notice && (
+            <>
+              {" "}
+              <button type="button" onClick={query.reload}>
+                Reintentar la actualización del directorio
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {!editor && (
         <div className="actions">
           <button
             id={`${id}-invite`}
             type="button"
-            disabled={recoveryOpen}
-            aria-describedby={recoveryOpen ? recoveryHelp : undefined}
+            disabled={recoveryOpen || verifying}
+            aria-describedby={verifying ? verifyHelp : recoveryOpen ? recoveryHelp : undefined}
             onClick={() => edit("invite")}
           >
             Invitar cuenta de soporte
@@ -97,8 +117,8 @@ function SupportManagement({
           <button
             id={`${id}-create`}
             type="button"
-            disabled={recoveryOpen}
-            aria-describedby={recoveryOpen ? recoveryHelp : undefined}
+            disabled={recoveryOpen || verifying}
+            aria-describedby={verifying ? verifyHelp : recoveryOpen ? recoveryHelp : undefined}
             onClick={() => edit("create")}
           >
             Conceder soporte a cuenta existente
@@ -115,6 +135,10 @@ function SupportManagement({
           onSaved={query.reload}
           onFailure={onFailure}
           onPendingChange={onWriteChange}
+          onDiscard={() => {
+            setVerifying(true);
+            query.reload();
+          }}
         />
       )}
       {query.loading && <p role="status">Consultando concesiones de soporte…</p>}
@@ -165,8 +189,10 @@ function SupportManagement({
                 <button
                   id={`${id}-edit-${row.id}`}
                   type="button"
-                  disabled={!!editor || recoveryOpen}
-                  aria-describedby={recoveryOpen ? recoveryHelp : undefined}
+                  disabled={!!editor || recoveryOpen || verifying}
+                  aria-describedby={
+                    verifying ? verifyHelp : recoveryOpen ? recoveryHelp : undefined
+                  }
                   onClick={() => {
                     const { user: _user, ...snapshot } = row;
                     edit(snapshot);

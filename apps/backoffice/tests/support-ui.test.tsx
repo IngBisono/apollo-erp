@@ -457,3 +457,41 @@ it("keeps a first-attempt rejection as an ordinary rejection", async () => {
   expect(pending).toHaveBeenLastCalledWith("none");
   expect(screen.getByRole("button", { name: "Cerrar revisión de soporte" })).toBeTruthy();
 });
+it("keeps grant edits disabled after a confirmed discard until the directory reloads successfully", async () => {
+  const api = apis();
+  vi.mocked(api.invite).mockRejectedValue(new AdministrationWriteError("unavailable", true));
+  type Page = Awaited<ReturnType<SupportApi["directory"]>>;
+  let fail!: (error: unknown) => void;
+  const second = new Promise<Page>((_, reject) => {
+    fail = reject;
+  });
+  vi.mocked(api.directory)
+    .mockResolvedValueOnce({ ...emptySupportPage, data: [supportRow] })
+    .mockReturnValueOnce(second)
+    .mockResolvedValue({ ...emptySupportPage, data: [supportRow] });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(
+    <SupportAdministration api={api} actor={administrator} csrf="synthetic" onFailure={vi.fn()} />,
+  );
+  await screen.findByText("Cuenta técnica sintética · support@example.invalid · ID 2");
+  await userEvent.click(screen.getByRole("button", { name: "Invitar cuenta de soporte" }));
+  await userEvent.click(await prepareInvitation());
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Descartar y revisar en el directorio" }),
+  );
+  expect(api.directory).toHaveBeenCalledTimes(2);
+  const blocked = () =>
+    ["Invitar cuenta de soporte", "Conceder soporte a cuenta existente"].map(
+      (name) => (screen.getByRole("button", { name }) as HTMLButtonElement).disabled,
+    );
+  expect(blocked()).toEqual([true, true]);
+  expect(screen.getByText(/Actualizando el directorio para verificar/)).toBeTruthy();
+  await act(async () => fail(new IdentityApiError("unavailable")));
+  expect(blocked()).toEqual([true, true]);
+  await userEvent.click(
+    screen.getByRole("button", { name: "Reintentar la actualización del directorio" }),
+  );
+  await waitFor(() => expect(blocked()).toEqual([false, false]));
+  expect(api.directory).toHaveBeenCalledTimes(3);
+  expect(screen.queryByText(/Actualizando el directorio para verificar/)).toBeNull();
+});

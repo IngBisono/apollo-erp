@@ -21,6 +21,7 @@ export function SupportEditor({
   onSaved,
   onFailure,
   onPendingChange,
+  onDiscard,
 }: {
   api: SupportApi;
   actor: Membership;
@@ -31,6 +32,8 @@ export function SupportEditor({
   onFailure: (error: unknown) => void;
   /** True while a write is in flight or its outcome is unknown. */
   onPendingChange?: (state: SupportWriteState) => void;
+  /** The administrator gave up an uncertain operation: the host must verify the directory. */
+  onDiscard?: () => void;
 }) {
   const [intent, setIntent] = useState<SupportIntent | null>(null);
   const [phase, setPhase] = useState<
@@ -147,6 +150,7 @@ export function SupportEditor({
       return;
     setPhase("rejected");
     setNotice(null);
+    onDiscard?.();
     onClose();
   }
   return (
