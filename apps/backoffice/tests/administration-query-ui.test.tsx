@@ -73,8 +73,11 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
-async function open() {
+async function openExpectingFailure() {
   await userEvent.click(await screen.findByRole("button", { name: "Administración" }));
+}
+async function open() {
+  await openExpectingFailure();
   await screen.findByRole("heading", { name: "Directorio de membresías · Página 1" });
 }
 it("authorizes before reads, separates account/concession status and shows history snapshots as text", async () => {
@@ -151,9 +154,9 @@ it.each([
   const { identity, queries } = readers();
   vi.mocked(queries.directory).mockRejectedValueOnce(error);
   render(<MembershipContextAccess api={identity} administrationApi={queries} />);
-  await open();
+  await openExpectingFailure();
   const alert = await screen.findByRole("alert");
-  expect(document.activeElement).toBe(alert);
+  await waitFor(() => expect(document.activeElement).toBe(alert));
   expect(alert.textContent).not.toContain("synthetic-private");
   expect(screen.queryByRole("navigation")).toBeNull();
   expect(screen.queryByText("operator-a")).toBeNull();
