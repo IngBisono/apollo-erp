@@ -9,10 +9,13 @@ import {
   isMfaSessionLoss,
   type MfaAdministrationApi,
 } from "../../api/mfa-administration-api";
+import type { SupportApi } from "../../api/support-api";
 import { AdministrationEditor } from "./AdministrationEditor";
 import { AdministrationQueries } from "./AdministrationQueries";
 import type { EditorTarget } from "./administration-intent";
 import { MfaRecoveryAdministration } from "./MfaRecoveryAdministration";
+import { SupportAdministration } from "./SupportAdministration";
+import type { SupportWriteState } from "./support-intent";
 import type { MfaRecoveryProtection, MfaRecoveryTarget } from "./use-mfa-administration";
 
 export function AdministrationWorkspace({
@@ -21,9 +24,11 @@ export function AdministrationWorkspace({
   actor,
   csrf,
   onFailure,
+  supportApi,
   mfaApi,
   actorUserId,
   onProtectionChange,
+  onSupportWriteChange,
   verifyMfaAccess,
 }: {
   queries: AdministrationQueriesApi;
@@ -31,9 +36,11 @@ export function AdministrationWorkspace({
   actor: Membership;
   csrf: string;
   onFailure: (error: unknown) => void;
+  supportApi?: SupportApi;
   mfaApi?: MfaAdministrationApi;
   actorUserId?: number;
   onProtectionChange?: (protection: MfaRecoveryProtection) => void;
+  onSupportWriteChange?: (state: SupportWriteState) => void;
   verifyMfaAccess: (signal: AbortSignal) => Promise<void>;
 }) {
   const defaultMfaApi = useMemo(() => createMfaAdministrationApi(), []);
@@ -50,6 +57,7 @@ export function AdministrationWorkspace({
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [critical, setCritical] = useState(false);
+  const [supportEditorOpen, setSupportEditorOpen] = useState(false);
   const protectRecovery = useRef(false);
   const retiredNow = useRef(false);
   const authority = useRef<{ owner: typeof owner; signal: AbortSignal } | null>(null);
@@ -123,6 +131,13 @@ export function AdministrationWorkspace({
   useEffect(() => {
     if (recovery && !currentRecovery) setRecovery(null);
   }, [recovery, currentRecovery]);
+  const openRecovery =
+    globalManaging && !editor && !recovery && !supportEditorOpen
+      ? (target: MfaRecoveryTarget) => {
+          openerId.current = document.activeElement?.id || null;
+          setRecovery({ target: Object.freeze({ ...target }), owner });
+        }
+      : undefined;
   if (retired) return null;
   return (
     <div ref={workspace} tabIndex={-1}>
@@ -156,6 +171,11 @@ export function AdministrationWorkspace({
           onProtectionChange={changeProtection}
         />
       )}
+      {supportEditorOpen && (
+        <p role="status" className="help">
+          Cierra el cambio de soporte antes de autorizar una recuperación MFA.
+        </p>
+      )}
       <AdministrationQueries
         key={refresh}
         api={queries}
@@ -175,18 +195,21 @@ export function AdministrationWorkspace({
             : undefined
         }
         actorUserId={actorUserId}
-        onMfaRecovery={
-          globalManaging && !editor && !recovery
-            ? (target) => {
-                openerId.current = document.activeElement?.id || null;
-                setRecovery({
-                  target: Object.freeze({ ...target }),
-                  owner,
-                });
-              }
-            : undefined
-        }
+        onMfaRecovery={openRecovery}
       />
+      {supportApi && (
+        <SupportAdministration
+          api={supportApi}
+          actor={actor}
+          csrf={csrf}
+          onFailure={onFailure}
+          onWriteChange={onSupportWriteChange}
+          onEditorChange={setSupportEditorOpen}
+          recoveryOpen={!!recovery}
+          onMfaRecovery={openRecovery}
+          actorUserId={actorUserId}
+        />
+      )}
     </div>
   );
 }

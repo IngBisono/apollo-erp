@@ -20,19 +20,19 @@ final readonly class MembershipQueries
     public function __construct(private IdentityAccess $access, private MembershipQueryStore $store) {}
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
-    public function directory(int $userId, string $operatorId, string $actorMembershipId, int $page): array
+    public function directory(int $userId, string $operatorId, string $actorMembershipId, int $page, bool $technical = false): array
     {
         $actor = $this->actor($userId, $operatorId, $actorMembershipId, Capability::MembersManage, $page);
 
-        return $this->store->directory($actor->operatorId, $actor->branchId, $page);
+        return $this->store->directory($actor->operatorId, $actor->branchId, $page, $technical);
     }
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
-    public function history(int $userId, string $operatorId, string $actorMembershipId, string $membershipId, int $page): array
+    public function history(int $userId, string $operatorId, string $actorMembershipId, string $membershipId, int $page, bool $technical = false): array
     {
         $actor = $this->actor($userId, $operatorId, $actorMembershipId, Capability::AuditView, $page);
 
-        return $this->store->history($actor->operatorId, $actor->branchId, $membershipId, $page) ?? throw new AccessDenied;
+        return $this->store->history($actor->operatorId, $actor->branchId, $membershipId, $page, $technical) ?? throw new AccessDenied;
     }
 
     private function actor(int $userId, string $operatorId, string $membershipId, Capability $capability, int $page): Membership

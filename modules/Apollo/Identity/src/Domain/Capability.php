@@ -30,4 +30,5 @@ enum Capability: string
     case ConfigurationManage = 'configuration.manage';
     case AuditView = 'audit.view';
     case ManagerApprove = 'approvals.manager';
+    case TechnicalDiagnosticsView = 'technical.diagnostics.view';
 }

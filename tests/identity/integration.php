@@ -26,6 +26,11 @@ $app = require $root.'/apps/apollo/bootstrap.php';
 $app->instance('request', Request::create('/'));
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
+set_exception_handler(function (Throwable $error): void {
+    $site = $error->getTrace()[0] ?? [];
+    fwrite(STDERR, 'Identity integration failed at '.basename($site['file'] ?? $error->getFile()).':'.($site['line'] ?? $error->getLine()).' ('.$error::class.")\n");
+    exit(1);
+});
 check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-identity-'), 'Use the disposable identity runner');
 check(DB::getDatabaseName() === 'apollo_identity_test' && DB::getDriverName() === 'pgsql', 'Unexpected database');
 check(Schema::hasTable('apollo_identity_memberships'), 'Identity migration registered');
@@ -183,6 +188,7 @@ fails(fn () => DB::table('users')->where('id', $admin->id)->delete(), QueryExcep
 require __DIR__.'/administration-integration.php';
 require __DIR__.'/queries-integration.php';
 require __DIR__.'/onboarding-integration.php';
+require __DIR__.'/temporary-support-integration.php';
 require __DIR__.'/security-events-integration.php';
 try {
     require __DIR__.'/mfa-recovery-integration.php';
@@ -199,6 +205,9 @@ try {
 }
 $before = DB::table('users')->count();
 $ownerActorMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_14_000001_add_owner_mfa_recovery_actor.php';
+$supportMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_27_000001_add_temporary_support_ticket.php';
+$supportMigration->down();
+check(! Schema::hasColumn('apollo_identity_memberships', 'support_ticket'), 'Support schema rollback completed');
 $ownerActorMigration->down();
 check(! Schema::hasColumn('apollo_identity_mfa_recovery_grants', 'actor_kind') && DB::table('users')->count() === $before, 'Owner actor rollback without owner history preserves canonical accounts');
 $attemptBudgetMigration = require $root.'/modules/Apollo/Identity/database/migrations/2026_10_12_000002_add_mfa_recovery_attempt_budget.php';
@@ -239,5 +248,7 @@ $attemptBudgetMigration->up();
 check(Schema::hasColumn('apollo_identity_mfa_recovery_challenges', 'attempts'), 'Attempt budget migration can be reapplied');
 $ownerActorMigration->up();
 check(Schema::hasColumn('apollo_identity_mfa_recovery_grants', 'actor_kind'), 'Owner actor migration can be reapplied');
+$supportMigration->up();
+check(Schema::hasColumn('apollo_identity_memberships', 'support_ticket'), 'Support migration can be reapplied');
 
 echo "Apollo identity PostgreSQL and HTTP permissions verified\n";

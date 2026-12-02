@@ -39,8 +39,8 @@ export async function checkMfaAdministrationBrowser({
       .filter({ has: page.getByText(user.email, { exact: false }) });
     for (let number = 1; number <= 20; number++) {
       if (await row.count()) break;
-      await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeEnabled();
-      await page.getByRole('button', { name: 'Página siguiente' }).click();
+      await expect(page.getByRole('button', { name: 'Página siguiente', exact: true })).toBeEnabled();
+      await page.getByRole('button', { name: 'Página siguiente', exact: true }).click();
       await expect(
         page.getByRole('heading', { name: `Directorio de membresías · Página ${number + 1}` }),
       ).toBeVisible();
@@ -143,7 +143,7 @@ export async function checkMfaAdministrationBrowser({
     assert.match(receipt.authorization_token, /^[a-f0-9]{64}$/);
     assert.equal(receipt.replayed, false);
     await expect(page.getByText(receipt.authorization_token, { exact: true })).toBeVisible();
-    await expect(page.getByRole('status')).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Autorizar recuperación MFA', exact: true }).getByRole('status')).toBeFocused();
     const command = commands[0];
     assert.equal(command.user_id, target.id);
     assert.equal(command.expected_revision, before.revision);
@@ -249,11 +249,11 @@ export async function checkMfaAdministrationBrowser({
     } finally {
       await page.unroute(`**${endpoint}`, malformed);
     }
-    await expect(page.getByRole('alert')).toContainText('Resultado no verificado');
+    await expect(page.getByRole('region', { name: 'Autorizar recuperación MFA', exact: true }).getByRole('alert')).toContainText('Resultado no verificado');
     await expect(page.getByLabel('Perfil disponible')).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Actualizar perfiles' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Administración', exact: true })).toBeDisabled();
-    await expect(page.getByRole('alert')).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Autorizar recuperación MFA', exact: true }).getByRole('alert')).toBeFocused();
     await expect(page.getByRole('button', { name: 'Cerrar recuperación MFA' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toHaveAccessibleDescription(

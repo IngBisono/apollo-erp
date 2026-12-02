@@ -83,6 +83,7 @@ final readonly class PostgresMembershipAdministrationStore implements Membership
             'additional_package' => $membership->additionalPackage?->value, 'branch_id' => $membership->branchId,
             'active'             => $membership->active, 'starts_at' => $membership->startsAt->format('c'),
             'ends_at'            => $membership->endsAt?->format('c'), 'revision' => $membership->revision, 'updated_at' => gmdate('c')];
+        $values['support_ticket'] = $membership->supportTicket;
         if ($membership->revision === 1) {
             $this->database->table('apollo_identity_memberships')->insert([...$values, 'id' => $membership->id,
                 'user_id'                                                                   => $membership->userId, 'operator_id' => $membership->operatorId, 'created_at' => gmdate('c')]);

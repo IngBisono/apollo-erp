@@ -16,14 +16,14 @@ final readonly class PostgresMembershipQueryStore implements MembershipQueryStor
 {
     public function __construct(private ConnectionInterface $database) {}
 
-    public function directory(string $operatorId, ?string $branchId, int $page): array
+    public function directory(string $operatorId, ?string $branchId, int $page, bool $technical = false): array
     {
         if ((new User)->getConnection() !== $this->database) {
             throw new RuntimeException('Identity users and membership queries must share the connection.');
         }
         // Use the canonical user model's soft-delete scope, never serialize the model itself.
         $query = User::query()->toBase()->join('apollo_identity_memberships as m', 'm.user_id', '=', 'users.id')
-            ->where('m.operator_id', $operatorId);
+            ->where('m.operator_id', $operatorId)->where('m.profile', $technical ? '=' : '!=', 'technical-support');
         if ($branchId !== null) {
             $query->where('m.branch_id', $branchId);
         }
@@ -43,9 +43,10 @@ final readonly class PostgresMembershipQueryStore implements MembershipQueryStor
         return ['data' => $data, 'page' => $page, 'has_more' => $more];
     }
 
-    public function history(string $operatorId, ?string $branchId, string $membershipId, int $page): ?array
+    public function history(string $operatorId, ?string $branchId, string $membershipId, int $page, bool $technical = false): ?array
     {
         $target = $this->database->table('apollo_identity_memberships')->where('operator_id', $operatorId)->where('id', $membershipId);
+        $target->where('profile', $technical ? '=' : '!=', 'technical-support');
         if ($branchId !== null) {
             $target->where('branch_id', $branchId);
         }
@@ -77,7 +78,7 @@ final readonly class PostgresMembershipQueryStore implements MembershipQueryStor
     {
         return array_intersect_key(json_decode($json, true, flags: JSON_THROW_ON_ERROR), array_flip([
             'id', 'user_id', 'operator_id', 'branch_id', 'profile', 'package_version', 'additional_package',
-            'active', 'starts_at', 'ends_at', 'revision',
+            'active', 'starts_at', 'ends_at', 'revision', 'support_ticket',
         ]));
     }
 }
