@@ -12,6 +12,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+type ProbeProps = {
+  revision: number;
+  api: MfaAdministrationApi;
+  target: { user_id: number; name: string; email: string };
+  token: string;
+  visibility: { mockReturnValue: (value: "visible" | "hidden") => unknown };
+  watch: { lostVisibility: boolean };
+};
+
+function Probe({ revision, api, target, token, visibility, watch }: ProbeProps) {
+  useLayoutEffect(() => {
+    if (revision === 0 || watch.lostVisibility || !document.body.textContent?.includes(token))
+      return;
+    watch.lostVisibility = true;
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, [revision, token, visibility, watch]);
+  return (
+    <MfaRecoveryAdministration
+      api={api}
+      actor={administrator}
+      actorUserId={1}
+      target={target}
+      csrf="csrf"
+      onClose={vi.fn()}
+      onFailure={vi.fn()}
+      verifyAccess={vi.fn()}
+    />
+  );
+}
+
 it("irreversibly hides a code when visibility is lost between its commit and passive subscription", async () => {
   const token = "b".repeat(64);
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
@@ -24,28 +55,9 @@ it("irreversibly hides a code when visibility is lost between its commit and pas
     authorize: vi.fn().mockReturnValue(pending),
   };
   const target = { user_id: 2, name: "Synthetic target", email: "target@example.invalid" };
-  let lostVisibility = false;
-  function Probe({ revision }: { revision: number }) {
-    useLayoutEffect(() => {
-      if (revision === 0 || lostVisibility || !document.body.textContent?.includes(token)) return;
-      lostVisibility = true;
-      visibility.mockReturnValue("hidden");
-      document.dispatchEvent(new Event("visibilitychange"));
-    }, [revision]);
-    return (
-      <MfaRecoveryAdministration
-        api={api}
-        actor={administrator}
-        actorUserId={1}
-        target={target}
-        csrf="csrf"
-        onClose={vi.fn()}
-        onFailure={vi.fn()}
-        verifyAccess={vi.fn()}
-      />
-    );
-  }
-  const view = render(<Probe revision={0} />);
+  const watch = { lostVisibility: false };
+  const probeProps = { api, target, token, visibility, watch };
+  const view = render(<Probe {...probeProps} revision={0} />);
   fireEvent.change(await screen.findByLabelText("Motivo de la recuperación MFA"), {
     target: { value: "Verificación personal sintética" },
   });
@@ -64,9 +76,9 @@ it("irreversibly hides a code when visibility is lost between its commit and pas
       expires_at: new Date(Date.now() + 600000).toISOString().replace("Z", "000Z"),
     });
     await Promise.resolve();
-    view.rerender(<Probe revision={1} />);
+    view.rerender(<Probe {...probeProps} revision={1} />);
   });
-  expect(lostVisibility).toBe(true);
+  expect(watch.lostVisibility).toBe(true);
   visibility.mockReturnValue("visible");
   act(() => document.dispatchEvent(new Event("visibilitychange")));
   expect(screen.queryByText(token, { exact: true })).toBeNull();

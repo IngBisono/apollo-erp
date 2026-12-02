@@ -21,7 +21,7 @@ const routes = [
   [/^(?:modules\/Apollo\/(?:Platform\/(?:src\/OwnerDelivery\/|native\/owner-recovery-)|Identity\/src\/Infrastructure\/LocalOwnerMfaRecoveryAuthority\.php$)|apps\/apollo\/owner-recovery\.php$|scripts\/(?:platform\/owner-|verify-owner-)[^/]+\.mjs$|tests\/(?:identity\/owner-(?:recovery|mfa)-|platform\/owner-))/, ['windows', 'core', 'owner_policy']],
   [/^tests\/platform\/[^/]+$/, ['windows']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],
-  [/^(?:apps\/apollo\/|modules\/|tests\/(?:core|identity|lab|maintenance|observability|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:core|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|symfony-security)\.mjs$))/, ['core']],
+  [/^(?:apps\/apollo\/|modules\/|tests\/(?:core|identity|lab|maintenance|observability|platform\/(?:lifecycle|backup))\/|scripts\/(?:platform\/|observability\/|verify-(?:core|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|operator-backup|symfony-security)\.mjs$))/, ['core']],
 ];
 
 export function classifyPaths(paths, { full = false } = {}) {

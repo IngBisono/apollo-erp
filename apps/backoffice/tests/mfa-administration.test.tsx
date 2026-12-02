@@ -1123,17 +1123,22 @@ it("permanently withdraws a code after an observed wall clock rollback within th
   expect(screen.queryByText(token, { exact: true })).toBeNull();
 });
 
+function ObservedAdministration({
+  observation,
+  ...props
+}: Parameters<typeof MfaRecoveryAdministration>[0] & { observation: { text: string } }) {
+  useLayoutEffect(() => {
+    observation.text = document.body.textContent ?? "";
+  });
+  return <MfaRecoveryAdministration {...props} />;
+}
+
 it.each(["api", "actor", "target", "csrf"] as const)(
   "hides secrets before passive cleanup on %s replacement",
   async (change) => {
-    let observed = "";
-    function Probe(props: Parameters<typeof MfaRecoveryAdministration>[0]) {
-      useLayoutEffect(() => {
-        observed = document.body.textContent ?? "";
-      });
-      return <MfaRecoveryAdministration {...props} />;
-    }
+    const observation = { text: "" };
     const props = {
+      observation,
       api: api(),
       actor: administrator,
       target,
@@ -1142,7 +1147,7 @@ it.each(["api", "actor", "target", "csrf"] as const)(
       onFailure: vi.fn(),
       verifyAccess: vi.fn(),
     };
-    const view = render(<Probe {...props} />);
+    const view = render(<ObservedAdministration {...props} />);
     await authorize();
     const next = {
       ...props,
@@ -1154,8 +1159,8 @@ it.each(["api", "actor", "target", "csrf"] as const)(
             ? { target: { ...target, user_id: 3 } }
             : { csrf: "new-csrf" }),
     };
-    view.rerender(<Probe {...next} />);
-    expect(observed).not.toContain(token);
+    view.rerender(<ObservedAdministration {...next} />);
+    expect(observation.text).not.toContain(token);
     expect(screen.queryByText(token, { exact: true })).toBeNull();
   },
 );
