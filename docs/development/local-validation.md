@@ -106,6 +106,8 @@ node scripts/verify-owner-recovery-executor.mjs quality
 node scripts/verify-owner-recovery-executor.mjs integration
 node scripts/verify-owner-recovery-executor.mjs runtime
 node scripts/verify-core.mjs integration
+node --test tests/platform/backup/*.test.mjs
+node scripts/verify-operator-backup.mjs
 node scripts/verify-core.mjs integrity
 node scripts/verify-identity.mjs unit
 node --test tests/identity/administrative-attempts.test.mjs
