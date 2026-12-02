@@ -10,6 +10,11 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
+    # Major npm upgrades are planned deliberately (ADR or tracked task), not taken from the weekly bump.
+    # A vulnerability that needs a major upgrade still fails the CI npm audit and is handled as its own task.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       version-updates:
         applies-to: version-updates
@@ -24,6 +29,11 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
+    # Major npm upgrades are planned deliberately (ADR or tracked task), not taken from the weekly bump.
+    # A vulnerability that needs a major upgrade still fails the CI npm audit and is handled as its own task.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       version-updates:
         applies-to: version-updates
