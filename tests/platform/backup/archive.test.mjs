@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openBackup, sealBackup, verifyBackup } from '../../../scripts/platform/backup/archive.mjs';
 import { backupFixture, encryptedFiles, opaqueFailure } from './fixture.mjs';
+import { durability } from '../../../scripts/platform/backup/files.mjs';
 
 test('round-trips database and private/public storage bytes with an encrypted complete manifest', async t => {
   const f = backupFixture(t); const result = await f.seal();
@@ -67,3 +68,22 @@ for (const target of ['manifest.bin', '00000.enc', '00001.enc']) {
     writeFileSync(path, original); await verifyBackup(f);
   });
 }
+
+test('a sealed snapshot is flushed to disk before the receipt is returned', async t => {
+  const f = backupFixture(t); const original = durability.fsync; const flushed = [];
+  durability.fsync = handle => { flushed.push(handle); original(handle); };
+  t.after(() => { durability.fsync = original; });
+  const result = await f.seal(); const atReceipt = flushed.length;
+  // Three encrypted files and the manifest; POSIX also flushes the directory and its parent.
+  assert.ok(atReceipt >= 4, 'every written file is flushed');
+  if (process.platform !== 'win32') assert.equal(atReceipt, 6, 'directory and parent directory are flushed too');
+  assert.equal(result.file_count, f.files.length); assert.equal(flushed.length, atReceipt);
+});
+
+test('a failed flush withholds the receipt and removes the unflushed snapshot', async t => {
+  const f = backupFixture(t); const original = durability.fsync;
+  durability.fsync = () => { throw new Error('synthetic fsync failure'); };
+  t.after(() => { durability.fsync = original; });
+  await assert.rejects(f.seal(), opaqueFailure);
+  assert.deepEqual(existsSync(f.directory) ? readdirSync(f.directory) : [], []);
+});

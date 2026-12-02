@@ -61,6 +61,7 @@ try {
             NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid OR m.roleid=r.oid) AS ungrouped,
             NOT has_database_privilege(r.oid, current_database(), 'CREATE') AS no_create,
             NOT has_database_privilege(r.oid, current_database(), 'TEMPORARY') AS no_temporary,
+            has_database_privilege(r.oid, current_database(), 'CONNECT') AS runtime_connect,
             NOT EXISTS (SELECT 1 FROM pg_database d WHERE d.datallowconn AND d.datname<>current_database()
                 AND has_database_privilege(r.oid, d.oid, 'CONNECT')) AS no_foreign_connect,
             NOT EXISTS (SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(COALESCE(d.datacl, acldefault('d',d.datdba))) a
@@ -71,14 +72,14 @@ try {
         SQL);
     $policy->execute([$role]);
     $values = $policy->fetch(PDO::FETCH_ASSOC);
-    if (! is_array($values) || count($values) !== 8 || in_array(false, $values, true)) {
+    if (! is_array($values) || count($values) !== 9 || in_array(false, $values, true)) {
         throw new RuntimeException;
     }
     $target = in_array($operation, ['inspect-target', 'restore'], true);
     $check = static function (PDO $connection) use ($descriptor, $target): void {
         if ($target) {
             $nonempty = $connection->query(<<<'SQL'
-                SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg_%')
+                SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname NOT IN ('public','information_schema') AND left(nspname, 3) <> 'pg_')
                     OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')
                     OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public')
                     OR EXISTS (SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace WHERE n.nspname='public') AS nonempty
