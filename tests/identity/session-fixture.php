@@ -41,7 +41,7 @@ if ($action === 'seed') {
         'mfa-admin-enrollment-disabled', 'mfa-admin-enrollment-renew',
         'mfa-admin-enrollment-token-other',
         'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance',
-        'mfa-admin-matrix-target',
+        'mfa-negative-technical-support', 'mfa-admin-matrix-target',
         'support-enrolled', 'support-unenrolled', 'support-foreign', 'support-hybrid', 'support-admin'] as $profile) {
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
@@ -66,8 +66,8 @@ if ($action === 'seed') {
                 },
                 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', time() - 60),
                 'branch_id'       => $profile === 'mfa-admin-branch' ? 'branch-a' : null,
-                'ends_at'         => in_array($profile, ['support-enrolled', 'support-unenrolled', 'support-foreign'], true) ? gmdate('c', time() + 3600) : null,
-                'support_ticket'  => in_array($profile, ['support-enrolled', 'support-unenrolled', 'support-foreign'], true) ? 'SYNTHETIC-42' : null,
+                'ends_at'         => in_array($profile, ['support-enrolled', 'support-unenrolled', 'support-foreign', 'mfa-negative-technical-support'], true) ? gmdate('c', time() + 3600) : null,
+                'support_ticket'  => in_array($profile, ['support-enrolled', 'support-unenrolled', 'support-foreign', 'mfa-negative-technical-support'], true) ? 'SYNTHETIC-42' : null,
             ]);
         }
         $recovery = $mfa->generateRecoveryCodes()[0];

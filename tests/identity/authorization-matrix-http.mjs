@@ -55,6 +55,36 @@ export async function checkAuthorizationMatrix(client, users, fixture) {
     }
   }
   assert.equal(denied, 64, 'Four profiles, eight administrative operations, own and forged memberships');
+
+  // Temporary technical support has only its own diagnostics scope: no administrative,
+  // commercial or financial operation, with its own grant or a forged administrator grant.
+  fixture('clear-limits');
+  const technician = users['mfa-negative-technical-support'];
+  const support = client();
+  await support.login(technician, { code: fixture('code', technician.id) });
+  const supportScope = (await support.request('/identity/support')).data;
+  assert.equal(supportScope.user_id, technician.id);
+  assert.deepEqual(supportScope.memberships.map(item => [item.id, item.profile, item.capabilities]),
+    [[technician.membership, 'technical-support', ['technical.diagnostics.view']]]);
+  const supportBefore = fixture('authorization-state');
+  let supportDenied = 0;
+  // The ordinary administrative commands only accept business profiles, so they request a
+  // valid business grant; the support-specific routes are exercised in temporary-support-http.
+  for (const { path, method, body } of administrativeAttempts(target, 'reservations')) {
+    for (const membership of [technician.membership, administrator.membership]) {
+      const result = await support.request(path, method, body, 403, { 'X-Apollo-Membership': membership });
+      assert.equal(result.error.code, 'access_denied');
+      supportDenied++;
+    }
+  }
+  for (const area of ['reservations', 'operations', 'sales', 'finance', 'administration']) {
+    await support.request(`/identity/areas/${area}`, 'GET', undefined, 403, { 'X-Apollo-Membership': technician.membership });
+    supportDenied++;
+  }
+  assert.equal(supportDenied, 21, 'Eight operations twice plus five authorized areas');
+  assert.equal(fixture('authorization-state'), supportBefore,
+    'Denied technical support reads and writes must preserve canonical data');
+  denied += supportDenied;
   const operatorState = operator => fixture('authorization-state', operator);
   async function writeWithOverride({ path, method, body }) {
     const beforeOwn = operatorState('operator-a');

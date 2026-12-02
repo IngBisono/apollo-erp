@@ -113,10 +113,22 @@ validación manual completa con tecnologías de asistencia.
 
 El modo `contracts` incluye el recorrido de soporte dentro de la suite HTTP
 completa y comprueba solicitudes aceptadas y respuestas contra OpenAPI.
-Los modos parciales no sustituyen esa regresión. La revisión independiente,
-los checks protegidos del commit final y la aceptación conjunta sobre código
-integrado siguen pendientes. Los minutos incluidos de GitHub Actions están
-agotados; no se habilita gasto ni se omiten protecciones para integrar.
+Los modos parciales no sustituyen esa regresión. Según
+[ADR-0025](../decisions/0025-hosted-ci-with-budget-controls.md), GitHub Actions
+acredita la integración de la revisión exacta mediante `ci-required`; el
+enrutador `scripts/ci/changed-areas.mjs` envía el código de Identidad y sus
+pruebas al área `core`, `apps/backoffice` y el contrato a `frontend` y `core`.
+Antes del push solo se ejecutan los filtros rápidos y las pruebas unitarias de
+[validación local](local-validation.md). La revisión independiente y la
+aceptación conjunta sobre código integrado siguen pendientes.
+
+La matriz de autorización administrativa
+([authorization-matrix.md](authorization-matrix.md)) cubre también a un
+técnico temporal con MFA: las ocho operaciones administrativas ordinarias, con su
+propia concesión y con la del administrador, y las cinco áreas de trabajo
+devuelven `403`, sin cambiar usuarios, membresías, auditoría ni factores.
+Su única lectura autorizada es `GET /api/apollo/v1/identity/support`, que lista
+sus propias concesiones.
 La migración descendente elimina la columna del ticket; un rollback de una
 instalación usada requiere el procedimiento de backup/restore aprobado, sin
 confundir la regresión de esquema en fixtures con recuperación de datos reales.
