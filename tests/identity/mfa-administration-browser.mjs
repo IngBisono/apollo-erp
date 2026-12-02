@@ -39,8 +39,8 @@ export async function checkMfaAdministrationBrowser({
       .filter({ has: page.getByText(user.email, { exact: false }) });
     for (let number = 1; number <= 20; number++) {
       if (await row.count()) break;
-      await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeEnabled();
-      await page.getByRole('button', { name: 'Página siguiente' }).click();
+      await expect(page.getByRole('button', { name: 'Página siguiente', exact: true })).toBeEnabled();
+      await page.getByRole('button', { name: 'Página siguiente', exact: true }).click();
       await expect(
         page.getByRole('heading', { name: `Directorio de membresías · Página ${number + 1}` }),
       ).toBeVisible();

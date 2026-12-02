@@ -120,7 +120,7 @@ export async function checkAdministrationChanges({ page, context, origin, header
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByRole('navigation', { name: 'Áreas autorizadas' })).toBeVisible();
     assert.equal(writes.length, beforeDenied + 1, 'Command revalidation cannot repeat a rejected write');
-    await expect(page.getByRole('button', { name: 'Reintentar la misma operación' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reintentar la misma operación', exact: true })).toHaveCount(0);
     const stillAuthorized = await context.request.get(`${origin}/api/apollo/v1/identity/memberships?page=1`, { headers });
     assert.equal(stillAuthorized.status(), 200);
     await audit(); await screenshot('administration-command-denied', false);
