@@ -318,20 +318,25 @@ test('PR138 P3: detached retirement cannot report bridge success while the live 
     await closed.promise;
     events.push('close');
   } };
-  let settled = false;
-  const retirement = retireRuntimeChildrenWithRecoveryScope(boundary, request, runtime)
-    .finally(() => { settled = true; });
-  const rejection = assert.rejects(retirement, { code: 'deployment_stop_failed' });
+  const outcome = retireRuntimeChildrenWithRecoveryScope(boundary, request, runtime)
+    .then(() => 'resolved', error => error);
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(resolve, 1000, 'timeout'); });
   try {
     await nextTurn();
     assert.deepEqual(events, ['stop']);
-    assert.equal(settled, false);
-  } finally {
+    // Cleanup finishes while the live guard is still pending.
     closed.resolve();
-    live.reject(new Error('private live guard failure'));
-    await rejection;
+    const result = await Promise.race([outcome, timeout]);
+    assert.notEqual(result, 'timeout', 'retirement hung on the pending live guard');
+    assert.equal(result?.code, 'deployment_stop_failed');
+    assert.deepEqual(events, ['stop', 'close']);
+  } finally {
+    clearTimeout(timer);
+    closed.resolve();
+    live.reject(new Error('private live guard teardown'));
+    await outcome;
   }
-  assert.deepEqual(events, ['stop', 'close']);
 });
 
 test('PR138 P4: detached startup failure is observed while the bridge is pending', async () => {
