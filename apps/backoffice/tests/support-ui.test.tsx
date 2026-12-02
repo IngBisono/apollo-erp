@@ -485,7 +485,7 @@ it("keeps grant edits disabled after a confirmed discard until the directory rel
       (name) => (screen.getByRole("button", { name }) as HTMLButtonElement).disabled,
     );
   expect(blocked()).toEqual([true, true]);
-  expect(screen.getByText(/Actualizando el directorio para verificar/)).toBeTruthy();
+  expect(screen.getByText(/Actualizando el directorio de soporte tras descartar/)).toBeTruthy();
   await act(async () => fail(new IdentityApiError("unavailable")));
   expect(blocked()).toEqual([true, true]);
   await userEvent.click(
@@ -493,5 +493,34 @@ it("keeps grant edits disabled after a confirmed discard until the directory rel
   );
   await waitFor(() => expect(blocked()).toEqual([false, false]));
   expect(api.directory).toHaveBeenCalledTimes(3);
-  expect(screen.queryByText(/Actualizando el directorio para verificar/)).toBeNull();
+  expect(screen.queryByText(/Actualizando el directorio de soporte tras descartar/)).toBeNull();
+  // Focus lands on a stable control, not on the unmounted retry button.
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Actualizar directorio de soporte" }),
+  );
+  // The reload does not confirm the discarded operation: a persistent notice remains.
+  const notice = screen.getByText(/sigue sin confirmarse y podría reflejarse más tarde/);
+  expect(notice.getAttribute("role")).toBe("status");
+  expect(notice.textContent).not.toMatch(/verificad/);
+  await userEvent.click(screen.getByRole("button", { name: "Descartar aviso" }));
+  expect(screen.queryByText(/sigue sin confirmarse/)).toBeNull();
+});
+it("keeps the unconfirmed-operation notice until a new change starts", async () => {
+  const api = apis();
+  vi.mocked(api.invite).mockRejectedValue(new AdministrationWriteError("unavailable", true));
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(
+    <SupportAdministration api={api} actor={administrator} csrf="synthetic" onFailure={vi.fn()} />,
+  );
+  await screen.findByText("Cuenta técnica sintética · support@example.invalid · ID 2");
+  await userEvent.click(screen.getByRole("button", { name: "Invitar cuenta de soporte" }));
+  await userEvent.click(await prepareInvitation());
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Descartar y revisar en el directorio" }),
+  );
+  await screen.findByText(/sigue sin confirmarse y podría reflejarse más tarde/);
+  const invite = screen.getByRole("button", { name: "Invitar cuenta de soporte" });
+  expect((invite as HTMLButtonElement).disabled).toBe(false);
+  await userEvent.click(invite);
+  expect(screen.queryByText(/sigue sin confirmarse/)).toBeNull();
 });

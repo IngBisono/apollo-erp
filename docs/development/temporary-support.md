@@ -74,7 +74,12 @@ esos códigos pueden venir del enrutamiento u otro registro, así que no prueban
 Solo un `200` validado contra la intención original, o la acción explícita y confirmada
 «Descartar y revisar en el directorio», libera la operación y recarga el directorio de
 soporte; invitar, conceder y revisar siguen deshabilitados hasta que esa recarga termine
-con éxito (si falla, se ofrece reintentarla); esta última advierte que pudo
+con éxito (si falla, se ofrece reintentarla). Esa recarga no confirma el resultado: una
+escritura todavía en curso podría reflejarse después, por lo que un aviso persistente,
+descartable y que desaparece al iniciar un cambio nuevo indica revisar de nuevo el directorio
+y el historial antes de repetirlo. El control de revisión del servidor (409 por revisión) y la
+comprobación de correo duplicado protegen frente a un cambio basado en una foto
+desactualizada; un endpoint de estado por `operation_id` queda como mejora futura; esta última advierte que pudo
 aplicarse y que debe verificarse en el directorio. «Cerrar sesión» exige esa misma confirmación
 durante un resultado incierto y queda bloqueado mientras se envía.
 Mientras una concesión se envía o su resultado es

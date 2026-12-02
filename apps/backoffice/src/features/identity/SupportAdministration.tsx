@@ -55,8 +55,15 @@ function SupportManagement({
   const recoveryHelp = useId();
   const [verifying, setVerifying] = useState(false);
   const verifyHelp = useId();
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const focusAfterRetry = useRef(false);
   useEffect(() => {
-    if (verifying && !query.loading && query.data && !query.notice) setVerifying(false);
+    if (verifying && !query.loading && query.data && !query.notice) {
+      setVerifying(false);
+      // The retry control unmounts on success: keep keyboard focus on a stable control.
+      if (focusAfterRetry.current) refresh.current?.focus();
+      focusAfterRetry.current = false;
+    }
   }, [verifying, query.loading, query.data, query.notice]);
   useEffect(() => {
     onEditorChange?.(!!editor);
@@ -73,6 +80,7 @@ function SupportManagement({
     opener.current = null;
   }, [editor]);
   function edit(target: SupportTarget) {
+    setUnconfirmed(false);
     opener.current = document.activeElement?.id ?? null;
     setEditor({ target });
   }
@@ -91,16 +99,31 @@ function SupportManagement({
       {verifying && (
         <p id={verifyHelp} role="status" className="help">
           {query.notice
-            ? "No se pudo actualizar el directorio. Las ediciones siguen deshabilitadas hasta verificar la operación descartada."
-            : "Actualizando el directorio para verificar la operación descartada…"}
+            ? "No se pudo actualizar el directorio. Las ediciones siguen deshabilitadas hasta recargarlo."
+            : "Actualizando el directorio de soporte tras descartar la operación…"}
           {query.notice && (
             <>
               {" "}
-              <button type="button" onClick={query.reload}>
+              <button
+                type="button"
+                onClick={() => {
+                  focusAfterRetry.current = true;
+                  query.reload();
+                }}
+              >
                 Reintentar la actualización del directorio
               </button>
             </>
           )}
+        </p>
+      )}
+      {unconfirmed && !verifying && !editor && (
+        <p role="status" className="help">
+          El resultado de la operación descartada sigue sin confirmarse y podría reflejarse más
+          tarde. Revisa de nuevo el directorio y el historial antes de repetir el cambio.{" "}
+          <button type="button" onClick={() => setUnconfirmed(false)}>
+            Descartar aviso
+          </button>
         </p>
       )}
       {!editor && (
@@ -137,6 +160,7 @@ function SupportManagement({
           onPendingChange={onWriteChange}
           onDiscard={() => {
             setVerifying(true);
+            setUnconfirmed(true);
             query.reload();
           }}
         />
