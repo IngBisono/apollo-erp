@@ -54,11 +54,11 @@ export async function checkAdministrationChanges({ page, context, origin, header
     await checkEditorFocus(await findButton(new RegExp(`^Revisar o revocar acceso de .*membresía ${actor.membership}$`)), 'administration-edit-empty');
     await checkEditorFocus(page.getByRole('button', { name: /^Agregar otro perfil a/ }).first(), 'administration-profile-empty');
     await page.getByRole('button', { name: 'Invitar nueva cuenta', exact: true }).click();
-    await page.getByLabel('Nombre de la cuenta').fill('Invitación sintética por navegador');
-    await page.getByLabel('Correo de invitación').fill(email);
+    await page.getByLabel('Nombre de la cuenta', { exact: true }).fill('Invitación sintética por navegador');
+    await page.getByLabel('Correo de invitación', { exact: true }).fill(email);
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 }); await audit();
-      await page.locator('.administrative-editor').scrollIntoViewIfNeeded();
+      await page.getByRole('region', { name: 'Cambio de acceso', exact: true }).scrollIntoViewIfNeeded();
       await screenshot(`administration-invite-${width}`, false);
     }
     await review(); assert.equal(writes.length, 0, 'Review cannot mutate the backend');
@@ -120,7 +120,7 @@ export async function checkAdministrationChanges({ page, context, origin, header
     await expect(page.getByRole('alert')).toBeFocused();
     await expect(page.getByRole('navigation', { name: 'Áreas autorizadas' })).toBeVisible();
     assert.equal(writes.length, beforeDenied + 1, 'Command revalidation cannot repeat a rejected write');
-    await expect(page.getByRole('button', { name: 'Reintentar la misma operación' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reintentar la misma operación', exact: true })).toHaveCount(0);
     const stillAuthorized = await context.request.get(`${origin}/api/apollo/v1/identity/memberships?page=1`, { headers });
     assert.equal(stillAuthorized.status(), 200);
     await audit(); await screenshot('administration-command-denied', false);

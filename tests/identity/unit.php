@@ -19,7 +19,9 @@ function member(WorkProfile $profile, array $overrides = []): Membership
     return new Membership(...array_replace([
         'id'       => 'a0aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'userId' => 10, 'operatorId' => 'operator-a',
         'profile'  => $profile, 'packageVersion' => 1, 'active' => true,
-        'startsAt' => new DateTimeImmutable('2026-10-05T11:00:00Z'), 'endsAt' => null, 'branchId' => null,
+        'startsAt' => new DateTimeImmutable('2026-10-05T11:00:00Z'),
+        'endsAt'   => $profile === WorkProfile::TechnicalSupport ? new DateTimeImmutable('2026-10-05T13:00:00Z') : null,
+        'branchId' => null, 'supportTicket' => $profile === WorkProfile::TechnicalSupport ? 'CASE-123' : null,
     ], $overrides));
 }
 
@@ -29,16 +31,17 @@ $matrix = [
         'reservations.collect_payment', 'operations.view', 'operations.dispatch', 'operations.transition',
         'operations.costs', 'sales.view', 'sales.write', 'sales.quote', 'sales.handoff', 'finance.view',
         'finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury', 'finance.refund',
-        'administration.view', 'identity.members.manage', 'configuration.manage', 'audit.view', 'approvals.manager'],
-    'reservations' => ['reservations.view', 'reservations.write', 'reservations.cancel', 'reservations.suspend'],
-    'operations'   => ['operations.view', 'operations.dispatch', 'operations.transition', 'operations.costs'],
-    'sales'        => ['sales.view', 'sales.write', 'sales.quote', 'sales.handoff'],
-    'finance'      => ['finance.view', 'finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury', 'finance.refund'],
+        'administration.view', 'identity.members.manage', 'configuration.manage', 'audit.view', 'approvals.manager', 'technical.diagnostics.view'],
+    'reservations'      => ['reservations.view', 'reservations.write', 'reservations.cancel', 'reservations.suspend'],
+    'operations'        => ['operations.view', 'operations.dispatch', 'operations.transition', 'operations.costs'],
+    'sales'             => ['sales.view', 'sales.write', 'sales.quote', 'sales.handoff'],
+    'finance'           => ['finance.view', 'finance.invoice', 'finance.receivable', 'finance.payable', 'finance.treasury', 'finance.refund'],
+    'technical-support' => ['technical.diagnostics.view'],
 ];
 $authorization = new Authorization;
 $tested = 0;
 foreach (WorkProfile::cases() as $profile) {
-    check($profile->requiresMfa() === in_array($profile->value, ['administrator', 'finance'], true), 'Privileged MFA policy');
+    check($profile->requiresMfa() === in_array($profile->value, ['administrator', 'finance', 'technical-support'], true), 'Privileged MFA policy');
     $membership = member($profile);
     foreach (Capability::cases() as $capability) {
         $operation = fn () => $authorization->requireCapability($membership, $capability,
@@ -120,6 +123,7 @@ fails(fn () => $access->memberships(10, 'operator-a', $now), AccessDenied::class
 
 echo "Apollo identity matrix verified: {$tested} profile/capability pairs plus contextual boundaries\n";
 require __DIR__.'/administration-unit.php';
+require __DIR__.'/temporary-support-unit.php';
 require __DIR__.'/queries-unit.php';
 require __DIR__.'/onboarding-unit.php';
 require __DIR__.'/security-events-unit.php';

@@ -30,7 +30,7 @@ export function businessDateInput(instant: string) {
   );
   return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}:${values.second}`;
 }
-function businessInstant(value: string) {
+export function businessInstant(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)) throw new Error("Invalid instant");
   const precise = value.length === 16 ? `${value}:00` : value;
   const parsed = new Date(`${precise}-04:00`);

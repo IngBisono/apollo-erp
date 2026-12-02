@@ -33,24 +33,39 @@ final readonly class MembershipAdministrationController
         return $this->change($request, $membership);
     }
 
-    private function change(Request $request, ?string $membershipId): JsonResponse
+    public function createSupport(Request $request): JsonResponse
+    {
+        return $this->change($request, null, true);
+    }
+
+    public function reviseSupport(Request $request, string $membership): JsonResponse
+    {
+        return $this->change($request, $membership, true);
+    }
+
+    private function change(Request $request, ?string $membershipId, bool $technical = false): JsonResponse
     {
         $allowed = ['operation_id', 'user_id', 'profile', 'package_version', 'additional_package', 'branch_id',
             'active', 'starts_at', 'ends_at', 'expected_revision', 'reason'];
+        if ($technical) {
+            $allowed[] = 'support_ticket';
+        }
         if (array_diff(array_keys($request->all()), $allowed) !== []) {
             throw ValidationException::withMessages(['form' => 'Campos no admitidos.']);
         }
         $uuid = 'regex:/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D';
         $input = $request->validate([
             'operation_id'       => ['required', 'string', $uuid], 'user_id' => ['required', 'integer', 'min:1'],
-            'profile'            => ['required', Rule::enum(WorkProfile::class)], 'package_version' => ['required', 'integer', 'in:1'],
+            'profile'            => ['required', Rule::in(array_map(fn (WorkProfile $profile): string => $profile->value,
+                array_filter(WorkProfile::cases(), fn (WorkProfile $profile): bool => ($profile === WorkProfile::TechnicalSupport) === $technical)))], 'package_version' => ['required', 'integer', 'in:1'],
             'additional_package' => ['nullable', Rule::enum(AdditionalPackage::class)],
             'branch_id'          => ['nullable', 'string', 'regex:/^[a-z0-9][a-z0-9-]{2,63}$/D'],
             'active'             => ['required', 'boolean'], 'starts_at' => ['required', 'date_format:Y-m-d\TH:i:sP'],
             'ends_at'            => ['nullable', 'date_format:Y-m-d\TH:i:sP', 'after:starts_at'],
             'expected_revision'  => ['required', 'integer', 'min:'.($membershipId === null ? '0' : '1'),
                 'max:'.($membershipId === null ? '0' : '2147483646')],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason'         => ['required', 'string', 'max:500'],
+            'support_ticket' => ['required_if:profile,technical-support', 'nullable', 'string', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,119}$/D'],
         ]);
         try {
             $operatorId = config('apollo.operator_id');
@@ -67,7 +82,7 @@ final readonly class MembershipAdministrationController
                 (new DateTimeImmutable($input['starts_at']))->setTimezone($utc),
                 empty($input['ends_at']) ? null : (new DateTimeImmutable($input['ends_at']))->setTimezone($utc),
                 $input['branch_id'] ?? null, empty($input['additional_package']) ? null : AdditionalPackage::from($input['additional_package']),
-                $revision + 1);
+                $revision + 1, $input['support_ticket'] ?? null);
             $result = $this->administration->apply((int) $request->user('web')->getAuthIdentifier(), $operatorId, $actorMembership,
                 new MembershipChange($input['operation_id'], $desired, $revision, trim($input['reason'])));
 

@@ -25,6 +25,12 @@ real: esa membresía permite consultar el directorio cuando se selecciona, pero
 las ocho operaciones siguen denegadas bajo Finanzas. Se revoca después mediante
 el mismo API; no se unen capacidades de perfiles simultáneos.
 
+Un técnico temporal con MFA (perfil `technical-support`, con ticket y fin) repite
+las ocho operaciones con su propia membresía y con la del administrador, y las
+cinco áreas de trabajo: 21 denegaciones HTTP adicionales sin alterar el estado.
+Solo puede leer sus propias concesiones en `GET /identity/support`; no obtiene
+alcance comercial, financiero ni administrativo.
+
 Un digest antes y después comprueba que las denegaciones no alteran usuarios,
 contactos canónicos, membresías, historial, eventos, factores/autorizaciones MFA,
 tokens de contraseña ni trabajos. No sale ningún secreto del proceso de estado.

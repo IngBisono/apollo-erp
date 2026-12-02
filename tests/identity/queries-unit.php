@@ -15,14 +15,14 @@ $queryStore = new class implements MembershipQueryStore
 
     public bool $found = true;
 
-    public function directory(string $operatorId, ?string $branchId, int $page): array
+    public function directory(string $operatorId, ?string $branchId, int $page, bool $technical = false): array
     {
         $this->calls[] = [$operatorId, $branchId, $page];
 
         return ['data' => [], 'page' => $page, 'has_more' => false];
     }
 
-    public function history(string $operatorId, ?string $branchId, string $membershipId, int $page): ?array
+    public function history(string $operatorId, ?string $branchId, string $membershipId, int $page, bool $technical = false): ?array
     {
         $this->calls[] = [$operatorId, $branchId, $membershipId, $page];
 

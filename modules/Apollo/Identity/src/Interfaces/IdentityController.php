@@ -9,6 +9,7 @@ use Apollo\Identity\Domain\AccessDenied;
 use Apollo\Identity\Domain\Capability;
 use Apollo\Identity\Domain\Membership;
 use Apollo\Identity\Domain\ResourceScope;
+use Apollo\Identity\Domain\WorkProfile;
 use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,16 +20,32 @@ final readonly class IdentityController
 
     public function show(Request $request): JsonResponse
     {
-        return $this->respond(function () use ($request): array {
+        return $this->showProfile($request, false);
+    }
+
+    public function showSupport(Request $request): JsonResponse
+    {
+        return $this->showProfile($request, true);
+    }
+
+    private function showProfile(Request $request, bool $technical): JsonResponse
+    {
+        return $this->respond(function () use ($request, $technical): array {
             $operatorId = $this->operatorId();
             $userId = (int) $request->user('web')->getAuthIdentifier();
             $memberships = $this->access->memberships($userId, $operatorId, new DateTimeImmutable);
+            $memberships = array_values(array_filter($memberships,
+                fn (Membership $membership): bool => ($membership->profile === WorkProfile::TechnicalSupport) === $technical));
             if ($memberships === []) {
                 throw new AccessDenied;
             }
 
             return ['user_id' => $userId, 'operator_id' => $operatorId,
-                'memberships' => array_map($this->projection(...), $memberships)];
+                'memberships' => array_map(function (Membership $membership) use ($technical): array {
+                    $projection = $this->projection($membership);
+
+                    return $technical ? [...$projection, 'support_ticket' => $membership->supportTicket, 'ends_at' => $membership->endsAt?->format('c')] : $projection;
+                }, $memberships)];
         });
     }
 
@@ -37,6 +54,9 @@ final readonly class IdentityController
         return $this->respond(function () use ($request): array {
             $membership = $this->access->select((int) $request->user('web')->getAuthIdentifier(),
                 $this->operatorId(), $this->membershipId($request), new DateTimeImmutable);
+            if ($membership->profile === WorkProfile::TechnicalSupport) {
+                throw new AccessDenied;
+            }
 
             return $this->projection($membership);
         });
@@ -95,7 +115,7 @@ final readonly class IdentityController
             'label'        => $membership->profile->label(), 'package_version' => $membership->packageVersion,
             'revision'     => $membership->revision, 'additional_package' => $membership->additionalPackage?->value,
             'capabilities' => array_map(fn (Capability $capability): string => $capability->value,
-                $membership->capabilities()),
+                array_values(array_filter($membership->capabilities(), fn (Capability $capability): bool => $membership->profile === WorkProfile::TechnicalSupport || $capability !== Capability::TechnicalDiagnosticsView))),
             'scope' => $this->scope($membership)];
     }
 

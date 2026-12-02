@@ -25,6 +25,9 @@ final readonly class MembershipChange
 
     public function requireAllowed(Membership $actor, ?Membership $before, DateTimeImmutable $now): void
     {
+        if ($before !== null && (($before->profile === WorkProfile::TechnicalSupport) !== ($this->desired->profile === WorkProfile::TechnicalSupport))) {
+            throw new AccessDenied;
+        }
         // Managing other users never permits self-elevation through a second membership.
         if ($actor->userId === $this->desired->userId ||
             ($before !== null && ($before->userId !== $this->desired->userId || $before->operatorId !== $this->desired->operatorId))) {

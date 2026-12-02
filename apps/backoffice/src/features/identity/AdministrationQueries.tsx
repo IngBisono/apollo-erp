@@ -9,7 +9,9 @@ import { profiles } from "./context-navigation";
 import { type AdministrationQuery, useAdministrationQueries } from "./use-administration-queries";
 import type { MfaRecoveryTarget } from "./use-mfa-administration";
 
-function isCurrentMembership(snapshot: MembershipSnapshot) {
+export function isCurrentMembership(
+  snapshot: Pick<MembershipSnapshot, "active" | "starts_at" | "ends_at">,
+) {
   const now = Date.now();
   return (
     snapshot.active &&

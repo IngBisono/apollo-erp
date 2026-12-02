@@ -34,8 +34,8 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
   async function findHistory() {
     const button = page.getByRole('button', { name: new RegExp(`^Ver historial de .*membresía ${target.id}$`) });
     for (let count = 0; count < 5 && await button.count() === 0; count++) {
-      await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeEnabled();
-      await page.getByRole('button', { name: 'Página siguiente' }).click();
+      await expect(page.getByRole('button', { name: 'Página siguiente', exact: true })).toBeEnabled();
+      await page.getByRole('button', { name: 'Página siguiente', exact: true }).click();
       await expect(page.getByText('Cargando consulta administrativa…')).toHaveCount(0);
     }
     await expect(button).toBeVisible(); await button.focus(); await page.keyboard.press('Enter');
@@ -62,11 +62,11 @@ export async function checkAdministrationBrowser({ page, context, origin, users,
   for (const width of [320, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 }); await audit(); await screenshot(`administration-security-${width}`, false);
   }
-  await page.getByRole('button', { name: 'Página siguiente' }).click();
+  await page.getByRole('button', { name: 'Página siguiente', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Eventos de seguridad · Página 2' })).toBeFocused();
   assert.equal(await page.locator('.administrative-records > li').count(), 32 + baseline.data.length - 25);
-  await expect(page.getByRole('button', { name: 'Página siguiente' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Página anterior' }).click();
+  await expect(page.getByRole('button', { name: 'Página siguiente', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Página anterior', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Eventos de seguridad · Página 1' })).toBeFocused();
   await page.getByRole('button', { name: 'Directorio', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Directorio de membresías · Página 1' })).toBeFocused();

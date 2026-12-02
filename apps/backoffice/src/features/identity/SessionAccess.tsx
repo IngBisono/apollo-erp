@@ -2,10 +2,13 @@ import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
-import type { IdentityApi } from "../../api/identity-api";
+import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
 import type { LoginInput } from "../../api/session-api";
+import type { SupportApi } from "../../api/support-api";
 import { Input } from "../../components/Input";
 import { MembershipContextAccess } from "./MembershipContextAccess";
+import { SupportAccess } from "./SupportAccess";
+import type { SupportWriteState } from "./support-intent";
 import type { MfaRecoveryProtection } from "./use-mfa-administration";
 import { type SessionApi, useSessionAccess } from "./use-session-access";
 
@@ -14,6 +17,8 @@ export function SessionAccess({
   identityApi,
   administrationApi,
   administrationWrites,
+  supportApi,
+  initialContext = "business",
   onConfigureMfa,
   onRecoverPassword,
   onRecoverMfa,
@@ -22,12 +27,21 @@ export function SessionAccess({
   identityApi?: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
+  supportApi?: SupportApi;
+  initialContext?: "business" | "support";
   onConfigureMfa?: () => void;
   onRecoverPassword?: () => void;
   onRecoverMfa?: () => void;
 }) {
   const { state, check, login, logout } = useSessionAccess(api);
+  const supportFailure = useCallback(
+    (error: unknown) => {
+      if (error instanceof IdentityApiError && [401, 419].includes(error.status ?? 0)) void check();
+    },
+    [check],
+  );
   const [method, setMethod] = useState("none");
+  const [context, setContext] = useState(initialContext);
   const [mfaProtection, setMfaProtection] = useState<MfaRecoveryProtection>("none");
   const mfaProtectionNow = useRef<MfaRecoveryProtection>("none");
   const logoutHelp = useId();
@@ -35,6 +49,15 @@ export function SessionAccess({
     mfaProtectionNow.current = value;
     setMfaProtection(value);
   }, []);
+  const [supportState, setSupportState] = useState<SupportWriteState>("none");
+  const supportWriteNow = useRef<SupportWriteState>("none");
+  const changeSupportWrite = useCallback((value: SupportWriteState) => {
+    supportWriteNow.current = value;
+    setSupportState(value);
+  }, []);
+  const supportWrite = supportState !== "none";
+  const supportSending = supportState === "sending";
+  const modeHelp = useId();
   const mfaPending = mfaProtection === "pending";
   const oversizedRetry = mfaProtection === "oversized-retry";
   const alert = useRef<HTMLParagraphElement>(null);
@@ -66,11 +89,18 @@ export function SessionAccess({
   }
 
   function endSession() {
-    if (mfaProtectionNow.current === "pending") return;
+    if (mfaProtectionNow.current === "pending" || supportWriteNow.current === "sending") return;
     if (
       mfaProtectionNow.current === "oversized-retry" &&
       !window.confirm(
         "El primer envío pudo aplicarse. Si continúas, perderás la posibilidad de reconciliar esta autorización aunque falle el cierre de sesión. ¿Quieres cerrar sesión?",
+      )
+    )
+      return;
+    if (
+      supportWriteNow.current === "uncertain" &&
+      !window.confirm(
+        "Una operación de soporte tiene un resultado no verificado y pudo haberse aplicado. Si cierras sesión, perderás la posibilidad de reconciliarla aquí y deberás verificarla en el directorio. ¿Quieres cerrar sesión?",
       )
     )
       return;
@@ -141,29 +171,75 @@ export function SessionAccess({
             <p>
               <ShieldCheck aria-hidden="true" /> La sesión está activa.
             </p>
-            {state.phase === "ready" && identityApi && (
+            {state.phase === "ready" && supportApi && (
+              <fieldset className="actions">
+                <legend className="sr-only">Modo de acceso</legend>
+                <button
+                  type="button"
+                  aria-pressed={context === "business"}
+                  disabled={mfaPending || oversizedRetry || supportWrite}
+                  aria-describedby={supportWrite ? modeHelp : undefined}
+                  onClick={() => {
+                    if (mfaProtectionNow.current === "none" && supportWriteNow.current === "none")
+                      setContext("business");
+                  }}
+                >
+                  Áreas de trabajo
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={context === "support"}
+                  disabled={mfaPending || oversizedRetry || supportWrite}
+                  aria-describedby={supportWrite ? modeHelp : undefined}
+                  onClick={() => {
+                    if (mfaProtectionNow.current === "none" && supportWriteNow.current === "none")
+                      setContext("support");
+                  }}
+                >
+                  Soporte técnico
+                </button>
+              </fieldset>
+            )}
+            {supportWrite && (
+              <p id={modeHelp} role="status" className="help">
+                Para cambiar de modo, espera el resultado o reconcilia el cambio de soporte
+                pendiente.
+              </p>
+            )}
+            {state.phase === "ready" && context === "support" && supportApi && (
+              <SupportAccess api={supportApi} onFailure={supportFailure} />
+            )}
+            {state.phase === "ready" && context === "business" && identityApi && (
               <MembershipContextAccess
                 api={identityApi}
                 administrationApi={administrationApi}
                 administrationWrites={administrationWrites}
                 csrf={state.session?.csrf_token}
+                supportApi={supportApi}
                 onProtectionChange={changeMfaProtection}
+                onSupportWriteChange={changeSupportWrite}
               />
             )}
             <button
               type="button"
-              disabled={state.phase === "submitting" || mfaPending}
-              aria-describedby={mfaPending || oversizedRetry ? logoutHelp : undefined}
+              disabled={state.phase === "submitting" || mfaPending || supportSending}
+              aria-describedby={
+                mfaPending || oversizedRetry || supportWrite ? logoutHelp : undefined
+              }
               onClick={endSession}
             >
               <LogOut aria-hidden="true" />
               {state.phase === "submitting" ? "Cerrando sesión…" : "Cerrar sesión"}
             </button>
-            {(mfaPending || oversizedRetry) && (
+            {(mfaPending || oversizedRetry || supportWrite) && (
               <p id={logoutHelp} role="status" className="help">
-                {oversizedRetry
-                  ? "El reintento excedió el tamaño permitido. Para cerrar sesión sin reconciliar la autorización MFA, confirma que perderás esta operación."
-                  : "Para cerrar sesión, espera el resultado o reconcilia la autorización MFA pendiente."}
+                {supportWrite && !mfaPending && !oversizedRetry
+                  ? supportSending
+                    ? "Para cerrar sesión, espera el resultado del cambio de soporte."
+                    : "Un cambio de soporte tiene resultado no verificado. Cerrar sesión exige confirmar que perderás su reconciliación."
+                  : oversizedRetry
+                    ? "El reintento excedió el tamaño permitido. Para cerrar sesión sin reconciliar la autorización MFA, confirma que perderás esta operación."
+                    : "Para cerrar sesión, espera el resultado o reconcilia la autorización MFA pendiente."}
               </p>
             )}
           </>
@@ -205,8 +281,8 @@ export function SessionAccess({
                 <option value="recovery">Código de recuperación</option>
               </select>
               <p id="access-mfa-help" className="help">
-                MFA es obligatorio para administración y finanzas. Seleccionar «sin código» no omite
-                esa regla.
+                MFA es obligatorio para administración, finanzas y soporte técnico. Seleccionar «sin
+                código» no omite esa regla.
               </p>
               {method === "code" && (
                 <>

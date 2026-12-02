@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
+import type { SupportApi } from "../../api/support-api";
 import { AdministrationQueries } from "./AdministrationQueries";
 import { AdministrationWorkspace } from "./AdministrationWorkspace";
 import { areas, profiles } from "./context-navigation";
+import type { SupportWriteState } from "./support-intent";
 import { useMembershipContext } from "./use-membership-context";
 import type { MfaRecoveryProtection } from "./use-mfa-administration";
 
@@ -14,25 +16,45 @@ export function MembershipContextAccess({
   administrationApi,
   administrationWrites,
   csrf,
+  supportApi,
   onProtectionChange,
+  onSupportWriteChange,
 }: {
   api: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
   administrationWrites?: AdministrationWritesApi;
   csrf?: string;
+  supportApi?: SupportApi;
   onProtectionChange?: (protection: MfaRecoveryProtection) => void;
+  onSupportWriteChange?: (state: SupportWriteState) => void;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
-  const [critical, setCritical] = useState(false);
-  const criticalNow = useRef(false);
+  const [mfaCritical, setMfaCritical] = useState(false);
+  const [supportBusy, setSupportBusy] = useState(false);
+  const mfaCriticalNow = useRef(false);
+  const supportBusyNow = useRef(false);
+  const critical = mfaCritical || supportBusy;
+  const criticalNow = {
+    get current() {
+      return mfaCriticalNow.current || supportBusyNow.current;
+    },
+  };
   const changeProtection = useCallback(
     (protection: MfaRecoveryProtection) => {
       const pending = protection === "pending" || protection === "oversized-retry";
-      criticalNow.current = pending;
-      setCritical(pending);
+      mfaCriticalNow.current = pending;
+      setMfaCritical(pending);
       onProtectionChange?.(protection);
     },
     [onProtectionChange],
+  );
+  const changeSupportWrite = useCallback(
+    (state: SupportWriteState) => {
+      supportBusyNow.current = state !== "none";
+      setSupportBusy(state !== "none");
+      onSupportWriteChange?.(state);
+    },
+    [onSupportWriteChange],
   );
   const queryFailure = useCallback(
     (error: unknown) => {
@@ -77,8 +99,9 @@ export function MembershipContextAccess({
       </p>
       {critical && (
         <p className="help" role="status">
-          Antes de cambiar de perfil o área, espera el resultado o reconcilia la autorización MFA
-          pendiente.
+          {supportBusy
+            ? "Antes de cambiar de perfil o área, espera el resultado o reconcilia el cambio de soporte pendiente."
+            : "Antes de cambiar de perfil o área, espera el resultado o reconcilia la autorización MFA pendiente."}
         </p>
       )}
       {state.notice && (
@@ -180,7 +203,9 @@ export function MembershipContextAccess({
                 actorUserId={state.identity?.user_id}
                 csrf={csrf}
                 onFailure={queryFailure}
+                supportApi={supportApi}
                 onProtectionChange={changeProtection}
+                onSupportWriteChange={changeSupportWrite}
                 verifyMfaAccess={verifyMfaAccess}
               />
             ) : (
