@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { startRuntimeChildrenWithRecoveryScope, retireRuntimeChildrenWithRecoveryScope }
   from '../../../scripts/platform/lifecycle/recovery-scope.mjs';
 
@@ -137,6 +138,7 @@ test('early bridge rejection or invalid resolution latches abort before an in-fl
     };
     const start = startRuntimeChildrenWithRecoveryScope(boundary, request,
       startHttp, actuator(events, 'worker'));
+    const rejection = assert.rejects(start, { code: 'deployment_failed' });
 
     await workerCheckStarted;
     await new Promise(resolve => setImmediate(resolve));
@@ -145,7 +147,7 @@ test('early bridge rejection or invalid resolution latches abort before an in-fl
     assert.equal(events.includes('start:worker'), false, `${outcome} must prevent worker start`);
 
     releaseWorkerCheck();
-    await assert.rejects(start, { code: 'deployment_failed' });
+    await rejection;
     assert.equal(events.includes('start:worker'), false, `${outcome} must not start worker after the check resolves`);
     assert.equal(events.at(-1), 'stop:http', 'the already-owned HTTP child must be retired');
   }
@@ -222,4 +224,129 @@ test('request identity alone cannot bypass an uninvoked lifecycle boundary', asy
   await assert.rejects(startRuntimeChildrenWithRecoveryScope(bridgeFor(events, scope(events), { skip: true }), request,
     actuator(events, 'http'), actuator(events, 'worker')), { code: 'deployment_failed' });
   assert.deepEqual(events, ['boundary:start']);
+});
+
+test('PR138 P1: bridge rejection cancels either pending worker guard and waits for HTTP cleanup', async () => {
+  for (const guard of ['requireLive', 'requireStartAuthorized']) {
+    const pendingGuard = Promise.withResolvers();
+    const guardEntered = Promise.withResolvers();
+    const httpClosed = Promise.withResolvers();
+    let calls = 0;
+    const lifecycleScope = {
+      ...scope([]),
+      [guard]: async () => {
+        if (++calls === 2) {
+          guardEntered.resolve();
+          await pendingGuard.promise;
+        }
+      },
+    };
+    const events = [];
+    const boundary = async (_request, work) => {
+      void work(lifecycleScope);
+      await guardEntered.promise;
+      throw new Error('private bridge rejection');
+    };
+    const startHttp = async () => ({ stop: async () => {
+      events.push('stop:http');
+      await httpClosed.promise;
+      events.push('close:http');
+    } });
+    const start = startRuntimeChildrenWithRecoveryScope(boundary, request, startHttp, actuator(events, 'worker'));
+    let settled = false;
+    const rejection = assert.rejects(start, { code: 'deployment_failed' }).then(() => { settled = true; });
+    try {
+      await guardEntered.promise;
+      await nextTurn();
+      assert.deepEqual(events, ['stop:http'], guard);
+      assert.equal(settled, false);
+      httpClosed.resolve();
+      await nextTurn();
+      assert.equal(settled, true, guard);
+      assert.deepEqual(events, ['stop:http', 'close:http']);
+    } finally {
+      httpClosed.resolve();
+      pendingGuard.resolve();
+      await rejection;
+    }
+  }
+});
+
+test('PR138 P2: partial startup stop failure takes precedence over an invalid or rejected bridge', async () => {
+  for (const outcome of ['reject', 'invalid-resolution', 'cancel']) {
+    const cancellation = new AbortController();
+    const workerEntered = Promise.withResolvers();
+    const events = [];
+    const boundary = async (_request, work) => {
+      void work(scope(events));
+      await workerEntered.promise;
+      if (outcome === 'cancel') cancellation.abort();
+      if (outcome === 'reject') throw new Error('private bridge rejection');
+      return undefined;
+    };
+    const startHttp = async () => ({ stop: async () => {
+      events.push('stop:http');
+      throw new Error('private HTTP stop failure');
+    } });
+    const startWorker = async signal => {
+      const aborted = new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      workerEntered.resolve();
+      await aborted;
+      signal.throwIfAborted();
+    };
+    await assert.rejects(startRuntimeChildrenWithRecoveryScope(boundary, request, startHttp, startWorker,
+      cancellation.signal), { code: 'deployment_stop_failed', stack: undefined });
+    assert.equal(events.at(-1), 'stop:http');
+  }
+});
+
+test('PR138 P3: detached retirement cannot report bridge success while the live guard is pending', async () => {
+  const live = Promise.withResolvers();
+  const liveEntered = Promise.withResolvers();
+  const closed = Promise.withResolvers();
+  const events = [];
+  const boundary = async (_request, work) => {
+    void work({ requireLive: () => {
+      liveEntered.resolve();
+      return live.promise;
+    } });
+    await liveEntered.promise;
+    return true;
+  };
+  const runtime = { stop: async () => {
+    events.push('stop');
+    await closed.promise;
+    events.push('close');
+  } };
+  let settled = false;
+  const retirement = retireRuntimeChildrenWithRecoveryScope(boundary, request, runtime)
+    .finally(() => { settled = true; });
+  const rejection = assert.rejects(retirement, { code: 'deployment_stop_failed' });
+  try {
+    await nextTurn();
+    assert.deepEqual(events, ['stop']);
+    assert.equal(settled, false);
+  } finally {
+    closed.resolve();
+    live.reject(new Error('private live guard failure'));
+    await rejection;
+  }
+  assert.deepEqual(events, ['stop', 'close']);
+});
+
+test('PR138 P4: detached startup failure is observed while the bridge is pending', async () => {
+  const guardEntered = Promise.withResolvers();
+  const events = [];
+  const boundary = async (_request, work) => {
+    void work({ ...scope(events), requireLive: async () => {
+      guardEntered.resolve();
+      throw new Error('private live guard failure');
+    } });
+    await guardEntered.promise;
+    await nextTurn();
+    return undefined;
+  };
+  await assert.rejects(startRuntimeChildrenWithRecoveryScope(boundary, request,
+    actuator(events, 'http'), actuator(events, 'worker')), { code: 'deployment_failed' });
+  assert.deepEqual(events, []);
 });

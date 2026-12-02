@@ -1,3 +1,4 @@
+import { addAbortListener } from 'node:events';
 import { startRuntimeChildren } from './runtime-children.mjs';
 import { lifecycleFailure } from './release.mjs';
 
@@ -20,6 +21,30 @@ function linkedCancellation(parent) {
     dispose: () => parent?.removeEventListener('abort', abortFromParent) });
 }
 
+async function waitForGuard(signal, guard) {
+  signal.throwIfAborted();
+  let abortListener;
+  const aborted = new Promise((_, reject) => {
+    abortListener = addAbortListener(signal, () => reject(signal.reason));
+  });
+  try {
+    await Promise.race([aborted, Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return guard();
+    })]);
+  } finally {
+    abortListener[Symbol.dispose]();
+  }
+}
+
+function trackWork(work) {
+  // The bridge can discard the callback promise. Observe it here and keep the
+  // same rejection available to the caller and to the cleanup path.
+  const promise = Promise.resolve().then(work);
+  void promise.catch(() => {});
+  return promise;
+}
+
 // Consumer seam only: production authority must be supplied by I21's registered
 // runtime bridge. A caller-created scope or these identity fields grant nothing.
 export async function startRuntimeChildrenWithRecoveryScope(withLifecycleScope, request,
@@ -27,38 +52,39 @@ export async function startRuntimeChildrenWithRecoveryScope(withLifecycleScope, 
   if (typeof withLifecycleScope !== 'function') lifecycleFailure('lifecycle_invalid');
   const lifecycleRequest = requestFor('start', request);
   const cancellation = linkedCancellation(signal);
-  let invoked = false;
   let workPromise;
   let runtime;
   try {
     const result = await withLifecycleScope(lifecycleRequest, scope => {
-      if (invoked) lifecycleFailure('deployment_failed');
-      invoked = true;
-      workPromise = (async () => {
+      if (workPromise) lifecycleFailure('deployment_failed');
+      workPromise = trackWork(async () => {
         if (!scope || typeof scope.requireLive !== 'function' || typeof scope.requireStartAuthorized !== 'function') {
           lifecycleFailure('deployment_failed');
         }
         const guardedStart = async actuator => {
-          await scope.requireLive();
-          await scope.requireStartAuthorized();
+          await waitForGuard(cancellation.signal, () => scope.requireLive());
+          await waitForGuard(cancellation.signal, () => scope.requireStartAuthorized());
           cancellation.signal.throwIfAborted();
           return actuator(cancellation.signal);
         };
         runtime = await startRuntimeChildren(() => guardedStart(startHttp), () => guardedStart(startWorker), cancellation.signal);
         return runtime;
-      })();
+      });
       return workPromise;
     }, cancellation.signal);
     cancellation.signal.throwIfAborted();
-    if (!invoked || !runtime || result !== runtime) lifecycleFailure('deployment_failed');
+    if (!runtime || result !== runtime) lifecycleFailure('deployment_failed');
     return runtime;
   } catch (error) {
     // Latch and cancel before joining workPromise: guard checks may still be in
     // flight, and must observe cancellation before another actuator can start.
     cancellation.abort();
-    try { await workPromise; } catch { /* Startup reports failure after its owned partial cleanup. */ }
+    const [work] = await Promise.allSettled([workPromise]);
     try { await runtime?.stop(); } catch { lifecycleFailure('deployment_stop_failed'); }
-    if (error?.code === 'deployment_stop_failed') lifecycleFailure('deployment_stop_failed');
+    if (error?.code === 'deployment_stop_failed' ||
+      (work.status === 'rejected' && work.reason?.code === 'deployment_stop_failed')) {
+      lifecycleFailure('deployment_stop_failed');
+    }
     lifecycleFailure(signal?.aborted ? 'deployment_cancelled' : 'deployment_failed');
   } finally {
     cancellation.dispose();
@@ -70,32 +96,37 @@ export async function retireRuntimeChildrenWithRecoveryScope(withLifecycleScope,
     lifecycleFailure('lifecycle_invalid');
   }
   const lifecycleRequest = requestFor('retire', request);
-  let invoked = false;
+  const cancellation = linkedCancellation(signal);
+  let workPromise;
+  let retired = false;
   let stopping;
   const stopOwnedChildren = () => stopping ??= Promise.resolve().then(() => runtime.stop());
-  let boundaryFailed = false;
   try {
-    const result = await withLifecycleScope(lifecycleRequest, async scope => {
-      if (invoked) lifecycleFailure('deployment_stop_failed');
-      invoked = true;
-      // Cleanup begins independently of the live check and is never cancelled by
-      // a lost guard/AbortSignal once retirement has started.
-      const cleanup = stopOwnedChildren();
-      const live = Promise.resolve().then(() => {
-        if (!scope || typeof scope.requireLive !== 'function') lifecycleFailure('deployment_stop_failed');
-        return scope.requireLive();
+    const result = await withLifecycleScope(lifecycleRequest, scope => {
+      if (workPromise) lifecycleFailure('deployment_stop_failed');
+      workPromise = trackWork(async () => {
+        // Cleanup begins independently of the live check and is never cancelled
+        // by a lost guard/AbortSignal once retirement has started.
+        const cleanup = stopOwnedChildren();
+        const live = waitForGuard(cancellation.signal, () => {
+          if (!scope || typeof scope.requireLive !== 'function') lifecycleFailure('deployment_stop_failed');
+          return scope.requireLive();
+        });
+        const settled = await Promise.allSettled([cleanup, live]);
+        if (settled.some(item => item.status === 'rejected')) lifecycleFailure('deployment_stop_failed');
+        retired = true;
+        return true;
       });
-      const settled = await Promise.allSettled([cleanup, live]);
-      if (settled.some(item => item.status === 'rejected')) lifecycleFailure('deployment_stop_failed');
-      return true;
+      return workPromise;
     }, signal);
-    if (!invoked || result !== true) boundaryFailed = true;
+    cancellation.signal.throwIfAborted();
+    if (!retired || result !== true) lifecycleFailure('deployment_stop_failed');
   } catch {
-    boundaryFailed = true;
+    // A bridge rejection/EOF/abort must not strand children already owned by I24.
+    cancellation.abort();
+    await Promise.allSettled([workPromise, stopOwnedChildren()]);
+    lifecycleFailure('deployment_stop_failed');
+  } finally {
+    cancellation.dispose();
   }
-
-  // A bridge rejection/EOF/abort must not strand children already owned by I24.
-  // Reuse the same retirement promise; never issue a second signal/stop sequence.
-  try { await stopOwnedChildren(); } catch { lifecycleFailure('deployment_stop_failed'); }
-  if (boundaryFailed) lifecycleFailure('deployment_stop_failed');
 }
