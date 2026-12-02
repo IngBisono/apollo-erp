@@ -27,7 +27,7 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "aef76e30233eefe8c8ad4024a3c6856aaa3e188eb6df80ea03811fae1e7b4ed0"
+        "value": "816b320bb9646b848a65ddffc14fbc8c15d527fe1f12b493791a5fb7b4b7ed7d"
       },
       {
         "name": "apollo:input:tools/api-contracts/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "7dadd93256ae6912644af9ca7d09d00b82c1c060b64e7fb58773571f0930c8f4"
+        "value": "2d0bab052d03e2155341bdf72f204d10dd929d368f7ab95686f63de425770479"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -33806,8 +33806,8 @@
     {
       "type": "library",
       "name": "ws",
-      "version": "8.22.0",
-      "bom-ref": "npm:ws@8.22.0",
+      "version": "8.23.1",
+      "bom-ref": "npm:ws@8.23.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -33816,7 +33816,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ws/-/ws-8.22.0.tgz"
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz"
         }
       ],
       "properties": [
@@ -33842,7 +33842,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg=="
+          "value": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="
         }
       ]
     },

@@ -12679,12 +12679,12 @@
       ]
     },
     {
-      "bom-ref": "ws@8.22.0",
+      "bom-ref": "ws@8.23.1",
       "type": "library",
       "name": "ws",
-      "version": "8.22.0",
+      "version": "8.23.1",
       "scope": "optional",
-      "purl": "pkg:npm/ws@8.22.0",
+      "purl": "pkg:npm/ws@8.23.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -12698,13 +12698,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ws/-/ws-8.22.0.tgz"
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "61d82073df3bf913b40275ad67fed6abd16d36f72b2f56ff44ed2e77d9968d43e00ebb00030412179d6c9b6866d57a1f6d4ff88e4a4612c2c5b1967153ed433a"
+          "content": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
         }
       ],
       "licenses": [
@@ -14650,7 +14650,7 @@
         "recast@0.23.21",
         "semver@7.8.5",
         "use-sync-external-store@1.7.0",
-        "ws@8.22.0"
+        "ws@8.23.1"
       ]
     },
     {
@@ -14848,7 +14848,7 @@
       "dependsOn": []
     },
     {
-      "ref": "ws@8.22.0",
+      "ref": "ws@8.23.1",
       "dependsOn": []
     },
     {
