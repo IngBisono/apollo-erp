@@ -29,6 +29,13 @@ test('PHP, legal data and Windows-specific paths select the affected suites', ()
   assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts', 'config/licensing-policy.json']), { ...none, frontend: true, core: true, legal: true });
 });
 
+test('operator backup tests, fixtures and verifier select only Core', () => {
+  for (const path of ['tests/platform/backup/archive.test.mjs', 'tests/platform/backup/canonical-data.php',
+    'scripts/verify-operator-backup.mjs']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});
+
 test('owner-policy inputs select the full Windows policy checks and Core', () => {
   for (const path of ['modules/Apollo/Platform/src/Owner/WindowsOwnerPolicyReader.php',
     'modules/Apollo/Platform/src/Contracts/LocalOwnerPolicyAuthority.php',
