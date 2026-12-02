@@ -74,24 +74,24 @@
     },
     {
       "ids": [
-        "npm:@axe-core/playwright@4.13.0"
+        "npm:@axe-core/playwright@4.14.1"
       ],
       "license": "MPL-2.0",
       "modification": "unmodified",
       "reason": "QA/build-only MPL tool, not bundled into the application; retained exact corresponding source and notices.",
-      "sourceUrl": "https://codeload.github.com/dequelabs/axe-core-npm/tar.gz/70dca949a4e55e2fb83e4e6896fbbf788c56b6fd",
-      "sourceSha256": "48dba41038b8bb5796ed725d847e72a72d05cadf2b35bd766971157a647301c6",
+      "sourceUrl": "https://codeload.github.com/dequelabs/axe-core-npm/tar.gz/722c21c130c574ad0aa52b27dc8eef12f03c89cd",
+      "sourceSha256": "b37422061d89c1197b5b7db1b7ea4752822facc4e9a5f8c8953f37a59755bfae",
       "linkage": "Separate npm tooling package or optional native binary; replacement via pinned package manager."
     },
     {
       "ids": [
-        "npm:axe-core@4.13.0"
+        "npm:axe-core@4.14.1"
       ],
       "license": "MPL-2.0",
       "modification": "unmodified",
       "reason": "QA/build-only MPL tool, not bundled into the application; retained exact corresponding source and notices.",
-      "sourceUrl": "https://codeload.github.com/dequelabs/axe-core/tar.gz/1cc54b900413660610180d631feb73c9e74f4dc9",
-      "sourceSha256": "36de293a8f70799cc6cd618b57b4944a6723c9390d98587948b3c2a653c23610",
+      "sourceUrl": "https://codeload.github.com/dequelabs/axe-core/tar.gz/c3f48c6357ceafa6677492091adbf89a72cad527",
+      "sourceSha256": "3b54d5140a3ae208271d9567e2d2c429562bf554f7451f0e36025a0b52f18346",
       "linkage": "Separate npm tooling package or optional native binary; replacement via pinned package manager."
     },
     {
@@ -162,7 +162,7 @@
   ],
   "exceptions": [
     {
-      "id": "npm:caniuse-lite@1.0.30001819",
+      "id": "npm:caniuse-lite@1.0.30001829",
       "scope": "tooling",
       "license": "CC-BY-4.0",
       "reason": "Unmodified browser compatibility data used by Storybook build tooling. Exact artifact/notice retained; preserve author attribution and license link. No runtime use or general version approval."
