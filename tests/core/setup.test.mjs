@@ -500,7 +500,7 @@ test('pins the minimum Filament transitive updates in ADR-0026', () => {
   assert.equal(packages.find(item => item.name === 'ueberdosis/tiptap-php')?.version, '2.2.1');
 });
 
-test('pins the Laravel version that closes GHSA-cq3g-fj94-c8p3 in ADR-0027', () => {
+test('pins the Laravel version that closes GHSA-cq3g-fj94-c8p3 in ADR-0028', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   assert.equal(packages.find(item => item.name === 'laravel/framework')?.version, 'v13.43.0');
 });

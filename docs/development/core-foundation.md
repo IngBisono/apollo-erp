@@ -68,7 +68,7 @@ no sustituyen las pruebas E2E de autenticación propias de APOLLO-020.
 remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
 [ADR-0024](../decisions/0024-core-composer-security-remediation.md) registra
 la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire y
-[ADR-0027](../decisions/0027-laravel-framework-security-remediation.md) fija
+[ADR-0028](../decisions/0028-laravel-framework-security-remediation.md) fija
 Laravel v13.43.0 por GHSA-cq3g-fj94-c8p3.
 `node scripts/verify-symfony-security.mjs` sigue comprobando los encabezados con
 un presupuesto PCRE acotado, los separadores de espacios y la profundidad del

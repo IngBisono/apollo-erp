@@ -1,4 +1,4 @@
-# ADR-0027: Actualizar Laravel para cerrar GHSA-cq3g-fj94-c8p3
+# ADR-0028: Actualizar Laravel para cerrar GHSA-cq3g-fj94-c8p3
 
 - Estado: remediación técnica de M1, pendiente de revisión para integrar
 - Fecha: 2026-12-02
