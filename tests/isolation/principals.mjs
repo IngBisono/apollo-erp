@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, chownSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { root, pin } from '../../scripts/core/runtime.mjs';
 import { EXECUTABLE_CACHES } from '../../scripts/platform/installation-principals.mjs';
@@ -33,6 +33,20 @@ const work = mkdtempSync(join(fixtureParent, 'apollo-principals-'));
 const admissionParent = join(fixtureParent, 'apollo');
 const cleanup = [];
 const tag = `p${process.pid}${Date.now().toString(36)}`;
+
+// The probe boots the real application as ctl and rt. Run it from a copy under
+// the same trusted ancestor as the fixture: a hosted runner's home directory is
+// not traversable by those accounts and must not be relaxed.
+const codeTree = join(work, 'code');
+for (const name of ['apps/apollo', 'apps/core', 'modules/Apollo', 'tests/isolation/principals-cache.php']) {
+  mkdirSync(dirname(join(codeTree, name)), { recursive: true });
+  cpSync(join(root, name), join(codeTree, name), {
+    recursive: true,
+    filter: source => !/(^|[\\/])(\.git|node_modules)([\\/]|$)/.test(source),
+  });
+}
+chownSync(codeTree, 0, 0);
+admin('/bin/chmod', '-R', 'u=rwX,go=rX,u-s,g-s', codeTree);
 
 function mode(path, owner, gid, bits) {
   chownSync(path, owner, gid);
@@ -165,7 +179,7 @@ function installation(token) {
   const cacheProbe = (principal, operation = 'verify', overrides = {}) => as(principal, '/usr/bin/env',
     ...Object.entries({ APOLLO_RUNTIME_CONTEXT: JSON.stringify(projection), ...cacheEnvironment, ...overrides })
       .map(([key, value]) => key + '=' + value),
-    php, join(root, 'tests/isolation/principals-cache.php'), operation, runtime_root);
+    php, join(codeTree, 'tests/isolation/principals-cache.php'), operation, runtime_root);
   return { control, runtime, descriptor, descriptorPath, home, environment, custody_root, directory, file,
     storage, neighbor, caches, runtime_root, admission, data, verify, launch, cacheProbe, coreFile, gitObject, checkout };
 }
