@@ -129,6 +129,17 @@ function stateDigest(fixture, { attempts = false, pendingSessions = [], strict =
   return createHash('sha256').update(state).digest('hex');
 }
 
+// Connectivity control: the runtime role of `target` reaches its own database
+// through the published port and sees its own installation binding.
+export function runtimeReachable(target) {
+  const { port, role, password } = target.runtimeCredentials;
+  const result = spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0', join(root, 'tests/isolation/postgres.php')], {
+    timeout: 15000, encoding: 'utf8', windowsHide: true,
+    input: JSON.stringify({ port, database: target.descriptor.database_name, role, password }),
+  });
+  return result.status === 0 && result.stdout.trim() === target.descriptor.operator_id;
+}
+
 export function checkDatabaseBoundary(origin, destination) {
   const { role, password } = origin.runtimeCredentials;
   const connect = (target, candidatePassword) => spawnSync(php, [

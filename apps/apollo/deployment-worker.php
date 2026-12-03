@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Apollo\Platform\Runtime\DatabaseBindingRejected;
 use Apollo\Platform\Runtime\RuntimeBootstrap;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Queue\Events\Looping;
@@ -35,6 +36,10 @@ try {
     });
     exit($app->handleCommand(new ArgvInput(['apollo-worker', 'queue:work', 'database',
         '--sleep=1', '--tries=1', '--timeout=30', '--force', '--no-interaction', '--quiet'])));
+} catch (DatabaseBindingRejected) {
+    // Exit code 3 is the launcher's redacted signal for a binding rejection.
+    fwrite(STDERR, "Apollo deployment worker unavailable.\n");
+    exit(3);
 } catch (Throwable) {
     fwrite(STDERR, "Apollo deployment worker unavailable.\n");
     exit(1);

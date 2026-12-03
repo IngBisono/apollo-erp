@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Apollo\Platform\Runtime;
 
 use PDO;
-use RuntimeException;
 use Throwable;
 
 final class DatabaseBinding
@@ -79,6 +78,6 @@ final class DatabaseBinding
 
     private static function fail(): never
     {
-        throw new RuntimeException('Deployment database unavailable.');
+        throw new DatabaseBindingRejected('Deployment database unavailable.');
     }
 }

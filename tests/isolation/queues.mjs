@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { recoveryLink } from '../identity/smtp-sink.mjs';
+import { runtimeReachable } from './fixture.mjs';
 
 const rows = (installation, table) => Number(installation.sql(`SELECT count(*) FROM ${table}`));
 
@@ -70,8 +71,13 @@ export async function checkQueueIsolation(pair, enqueue, signal) {
   }
   for (const [local, foreign] of directions) {
     const before = pair.map(snapshot);
-    await withForeignConnection(local, foreign, () =>
-      assert.rejects(() => local.startWorker(), { code: 'worker_start_failed' }));
+    await withForeignConnection(local, foreign, async () => {
+      // The rewritten configuration really reaches the foreign database, so the
+      // distinct redacted result below can only come from the binding check.
+      assert.ok(runtimeReachable(foreign), 'Foreign database must be reachable with the rewritten connection');
+      await assert.rejects(() => local.startWorker(), error => error.code === 'worker_binding_rejected' &&
+        error.message === 'Apollo deployment lifecycle unavailable.' && error.stack === undefined);
+    });
     assert.deepEqual(pair.map(snapshot), before, `Misconfigured worker ${local.suffix} changed installation state or mail`);
   }
   for (const [local, foreign] of directions) {

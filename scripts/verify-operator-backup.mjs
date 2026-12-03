@@ -147,7 +147,7 @@ try {
   try {
     assert.throws(() => runDeploymentCommand(target.descriptorFile, 'apollo:about'), { code: 'runtime_command_failed' });
     await assert.rejects(launchDeploymentHttp(target.descriptorFile, { readyTimeoutMs: 1500 }), { code: 'http_start_failed' });
-    await assert.rejects(launchDeploymentWorker(target.descriptorFile), { code: 'worker_start_failed' });
+    await assert.rejects(launchDeploymentWorker(target.descriptorFile), { code: 'worker_binding_rejected' });
   }
   finally { target.sql('ALTER ROLE i21_runtime NOLOGIN;'); }
   runtimeOffline(target); assert.deepEqual(snapshot(target), databaseBefore);

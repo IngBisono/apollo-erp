@@ -316,6 +316,27 @@ for (const recovery of [false, true]) {
         Cookie, 'X-CSRF-TOKEN': guest.csrf_token,
       }), 409, 'enrollment_invalid');
       assert.deepEqual(digest(), beforeContext, 'Foreign context changed a pending challenge or either installation');
+      // The case above proves session-store isolation: the foreign ID has no context
+      // here. This one has a VALID destination recovery context under a different
+      // session ID, so only the challenge-to-session binding can reject it, and it
+      // must do so before spending an attempt (even with the correct local code).
+      const cloneId = randomBytes(20).toString('hex');
+      local.sql(`INSERT INTO sessions SELECT (jsonb_populate_record(null::sessions,
+        to_jsonb(s) || jsonb_build_object('id', '${cloneId}'))).* FROM sessions s WHERE s.id = '${targetId}'`);
+      try {
+        const rebound = sealed(local, local, cloneId);
+        const clone = expect(await send(local, 'get', '/session', undefined, { Cookie: rebound }), 200);
+        assert.equal(clone.authenticated, false);
+        const payload = Buffer.from(local.sql(`SELECT payload FROM sessions WHERE id = '${cloneId}'`), 'base64').toString('latin1');
+        assert.ok(payload.includes('challenge_id'), 'Cloned session must carry the destination recovery context');
+        const spent = Number(attempts());
+        expect(await send(local, 'post', confirm, { code: local.otp(secret) }, {
+          Cookie: rebound, 'X-CSRF-TOKEN': clone.csrf_token,
+        }), 409, 'enrollment_invalid');
+        assert.equal(Number(attempts()), spent, 'A session-binding rejection must not spend an attempt');
+      } finally {
+        local.sql(`DELETE FROM sessions WHERE id = '${cloneId}'`);
+      }
     }
   }, {
     crossFirst: true, attempts: recovery,
