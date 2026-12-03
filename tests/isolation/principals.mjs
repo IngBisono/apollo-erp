@@ -26,8 +26,11 @@ function denied(result) {
   assert.match(result.stderr, /Permission denied/i);
 }
 
-const work = mkdtempSync('/opt/apollo-principals-');
-const admissionParent = '/var/lib/apollo';
+// Use the same trusted ancestor as admission. A hosted image can grant
+// permissions under /opt to its toolchain installer.
+const fixtureParent = '/var/lib';
+const work = mkdtempSync(join(fixtureParent, 'apollo-principals-'));
+const admissionParent = join(fixtureParent, 'apollo');
 const cleanup = [];
 const tag = `p${process.pid}${Date.now().toString(36)}`;
 
@@ -223,7 +226,7 @@ try {
   }
   console.log('Apollo Linux principals and protected cache fixture verified');
 } finally {
-  assert.equal(dirname(work), '/opt');
+  assert.equal(dirname(work), fixtureParent);
   assert.match(basename(work), /^apollo-principals-[A-Za-z0-9]+$/);
   assert.equal(realpathSync(work), work);
   rmSync(work, { recursive: true });
