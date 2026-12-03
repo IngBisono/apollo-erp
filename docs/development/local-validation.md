@@ -132,6 +132,7 @@ node scripts/verify-observability.mjs timeout-worker
 node --test tests/identity/diagnostic-record.test.mjs
 node scripts/verify-session-auth.mjs integration contracts
 node --test tests/contracts/platform-inventory.test.mjs
+node tests/isolation/api.mjs
 node scripts/verify-lab.mjs unit
 node scripts/verify-lab.mjs quality
 node scripts/verify-lab.mjs integration
@@ -142,6 +143,10 @@ node scripts/verify-observability.mjs dedicated
 ```
 
 Las integraciones necesitan `postgres:16`. CI comprueba su disponibilidad con `scripts/ci/acquire-postgres.mjs` y hace reintentos acotados ante fallos transitorios de descarga. Si la adquisición falla, la integración queda bloqueada.
+
+Antes de publicar cambios en `tests/isolation/`, ejecutar la suite API con
+Docker y un commit local limpio. Consultar los requisitos y el alcance de la
+[regresión de aislamiento](api-isolation.md).
 
 Estos controles incluyen builds, cachés reales, colas, contrato, migración y rollback; no basta arrancar una pantalla. Las ampliaciones M1 de ramas todavía no integradas conservan además sus suites propias de aislamiento, recuperación y backups al integrarse.
 
