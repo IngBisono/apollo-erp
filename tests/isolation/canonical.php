@@ -30,6 +30,13 @@ try {
         throw new RuntimeException;
     }
     $input = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
+    if (($argv[1] ?? '') === 'session-configuration') {
+        echo json_encode([
+            'keyFingerprint' => hash('sha256', app('encrypter')->getKey()),
+            'cookie'         => config('session.cookie'),
+        ], JSON_THROW_ON_ERROR);
+        exit;
+    }
     if (($argv[1] ?? '') === 'code') {
         echo json_encode(app(Google2FA::class)->getCurrentOtp($input['secret']), JSON_THROW_ON_ERROR);
         exit;
@@ -67,6 +74,7 @@ try {
             'enroll'  => [WorkProfile::Finance, false],
             'recover' => [WorkProfile::Reservations, true],
             'reset'   => [WorkProfile::Reservations, false],
+            'queue'   => [WorkProfile::Reservations, false],
             'target'  => [WorkProfile::Reservations, false],
         ] as $name => [$profile, $enrolled]) {
             $user = new User(['name' => "Synthetic isolation {$suffix} {$name}",

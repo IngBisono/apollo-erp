@@ -184,7 +184,7 @@ con un receptor SMTP local sintético. El mismo paso del job Core ejecuta ambos
 comandos.
 
 
-Antes de publicar cambios en `tests/isolation/`, ejecutar la suite API con
+Antes de publicar cambios en `tests/isolation/`, ejecutar la suite de aislamiento con
 Docker y un commit local limpio. Consultar los requisitos y el alcance de la
 [regresión de aislamiento](api-isolation.md).
 
