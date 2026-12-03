@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import test from 'node:test';
 import { activateRestoredOperator, backupOperator, restoreOperator } from '../../../scripts/platform/backup/operator.mjs';
-import { backupFailure, readOwnedFile } from '../../../scripts/platform/backup/files.mjs';
+import { backupFailure, durability, readOwnedFile } from '../../../scripts/platform/backup/files.mjs';
 import { backupFixture, opaqueFailure } from './fixture.mjs';
 
 function context(t) {
@@ -184,4 +184,30 @@ test('restore rejects a foreign runtime root owner before inspecting SQL or open
   assert.equal(f.restores(), 0);
   assert.equal(existsSync(f.options.workDirectory), false);
   assert.deepEqual(readdirSync(join(f.storageRoot, 'app/private')), []);
+});
+
+test('restored files and directories are flushed before the restore receipt is registered', async t => {
+  const f = context(t); await f.seal();
+  const original = durability.fsync; const events = [];
+  durability.fsync = handle => { events.push('fsync'); original(handle); };
+  t.after(() => { durability.fsync = original; });
+  const restore = f.control.restore;
+  f.control.restore = async (...args) => { events.push('receipt'); return restore(...args); };
+  await restoreOperator(f.options);
+  const receipt = events.indexOf('receipt');
+  // Two restored files precede the receipt; POSIX also flushes storage/app, private, public and its parent.
+  assert.ok(receipt >= 2, 'every restored file is flushed first');
+  if (process.platform !== 'win32') assert.equal(receipt, 6);
+  assert.equal(events.slice(receipt).includes('fsync'), false);
+});
+
+test('a failed flush of restored files never registers a receipt and leaves the candidate inactive', async t => {
+  const f = context(t); await f.seal();
+  const original = durability.fsync;
+  durability.fsync = () => { throw new Error('synthetic fsync failure'); };
+  t.after(() => { durability.fsync = original; });
+  await assert.rejects(restoreOperator(f.options), error => opaqueFailure(error) && error.code === 'backup_unavailable');
+  assert.equal(f.restores(), 0);
+  assert.deepEqual(readdirSync(join(f.storageRoot, 'app', 'private')), []);
+  assert.deepEqual(readdirSync(join(f.storageRoot, 'app', 'public')), []);
 });

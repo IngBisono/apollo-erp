@@ -23,6 +23,12 @@ aplica ese SQL y las comprobaciones de vínculo/privilegios dentro de una sola
 transacción, con salida inmediata ante un error. Si falla una comprobación, los
 cambios de esa transacción no se publican.
 
+Antes de registrar el recibo, la restauración vacía a disco (`fsync`) cada archivo
+restaurado, sus directorios y el padre del destino; un fallo de vaciado aborta
+antes de cualquier SQL, retira los archivos copiados y no deja candidato
+activable. En Windows no se puede hacer `fsync` de un directorio: solo se
+vacían los archivos.
+
 La restauración registra un recibo pendiente en la misma transacción SQL y
 devuelve `restored-offline` con `snapshot_id` y un `restore_id` único. Antes
 de confirmar el recibo, verifica el rol y la huella de la clave con la política

@@ -79,6 +79,10 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
         if (bytes !== entry.bytes || hash.digest('hex') !== entry.sha256) backupFailure();
       } finally { source.stream.destroy(); output?.stream.destroy(); }
     }
+    // Flush restored files and their directories before SQL registers the receipt: a
+    // surviving receipt must never outlive missing attachments after power loss.
+    // A failure here precedes any SQL, so the candidate stays unrestored and is cleaned.
+    target.sync();
     sameIdentity(identity, await control.inspect('target')); signal?.throwIfAborted();
     restoreStarted = true;
     // Once SQL starts, wait for the bounded atomic operation; never blindly kill
