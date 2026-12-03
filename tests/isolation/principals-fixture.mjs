@@ -151,7 +151,7 @@ function installation(token, accounts) {
   for (const name of ['scripts/core/runtime.mjs', 'scripts/core/tree-identity.mjs', 'scripts/platform/deployment-descriptor.mjs',
     'scripts/platform/checkpoint-path.mjs', 'scripts/platform/installation-principals.mjs', 'scripts/observability/report.mjs',
     'scripts/platform/lifecycle/observation-report.mjs', 'scripts/platform/lifecycle/release.mjs',
-    'scripts/platform/runtime-launcher.mjs', 'scripts/platform/admission.mjs', 'scripts/platform/systemd-profile.mjs',
+    'scripts/platform/runtime-launcher.mjs', 'scripts/platform/admission.mjs', 'scripts/platform/custody-lock.mjs', 'scripts/platform/systemd-profile.mjs',
     'scripts/platform/systemd-client.mjs']) copy(name);
 
   const apps = join(checkout, 'apps');

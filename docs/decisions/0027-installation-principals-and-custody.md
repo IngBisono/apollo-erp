@@ -187,6 +187,16 @@ privados bajo `custody_root`. El enunciado de que el resultado «contiene las
 rutas finales» exige decidir en el incremento 3 cómo se reescriben, porque
 `LARAVEL_STORAGE_PATH` determina esas rutas.
 
+Bloqueo de custodia. El bloqueo de custodia por instalación es un `flock`
+exclusivo sobre el directorio `custody_root`, adquirido siempre por la misma
+función (`acquireCustodyLock`); un fallo del proceso lo libera. Cerrar y reabrir
+el marcador exigen su asa. La exclusión de escritores lo mantiene desde antes de
+cerrar la admisión hasta después de reabrirla y falla cerrada (`custody_locked`)
+si otro lo tiene. La reconciliación lo toma sin bloquear, relee marcador y diario
+bajo el bloqueo y no retira nada si está tomado. Un `runtime_root` bajo `/home`,
+`/root` o `/run/user` se rechaza (`runtime_root_hidden`) porque `ProtectHome=yes`
+no puede reexponer una ruta anidada.
+
 ### Unidades systemd y verificación de identidad (Linux)
 
 Un aprovisionador de confianza, ejecutado como `root` o mediante `sudo`

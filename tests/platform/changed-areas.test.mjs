@@ -55,7 +55,7 @@ test('dedicated isolation tests and fixtures select only Core', () => {
 
 test('principal and checkpoint path changes run Core and Windows platform verification', () => {
   for (const path of ['scripts/platform/installation-principals.mjs', 'scripts/platform/checkpoint-path.mjs',
-    'tests/platform/principals.test.mjs', 'scripts/platform/admission.mjs', 'scripts/platform/systemd-profile.mjs',
+    'tests/platform/principals.test.mjs', 'scripts/platform/admission.mjs', 'scripts/platform/custody-lock.mjs', 'scripts/platform/systemd-profile.mjs',
     'scripts/platform/systemd-profile-input.mjs', 'scripts/platform/systemd-client.mjs', 'scripts/platform/render-systemd-profile.mjs',
     'tests/platform/systemd-profile.test.mjs']) {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true, windows: true }, path);

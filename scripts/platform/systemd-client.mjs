@@ -4,6 +4,7 @@ import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertAdmissionOpen, closeAdmission, openAdmission } from './admission.mjs';
+import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
   CONSOLE_KEYS, RESULTS_PARENT, SERVICE_KEYS, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties, checkedDescriptor,
@@ -403,14 +404,18 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
   }
 }
 
-// Close admission, certify exclusion, run the operation and reopen only on
-// success. A failed operation keeps the marker for reconciliation.
-export async function runUnderExclusion(d, operation, options = {}) {
-  closeAdmission(d);
-  await certifyStop(d, options);
-  const result = await operation();
-  openAdmission(d);
-  return result;
+// The custody lock is taken before admission is closed and released after it is
+// reopened, so two controllers can never be inside their operations together and
+// one can never reopen admission under the other. Without the lock the call fails
+// closed (or waits up to `lockWaitMs`). A failed operation keeps the marker.
+export async function runUnderExclusion(d, operation, { lockWaitMs = 0, ...options } = {}) {
+  return withCustodyLock(d, async lock => {
+    closeAdmission(d, lock);
+    await certifyStop(d, options);
+    const result = await operation(lock);
+    openAdmission(d, lock);
+    return result;
+  }, { waitMs: lockWaitMs });
 }
 
 // Adoption of a one-account installation requires proof that no old launcher,

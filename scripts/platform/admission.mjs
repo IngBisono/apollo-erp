@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync } from 'node:fs';
+import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
 import { profileFailure, profilePaths } from './systemd-profile.mjs';
 
 // ADR-0027 "Marcador de admision". The marker is a regular `ctl:ctl` 0600 file
@@ -32,8 +32,9 @@ export function admissionClosed(d) {
   return inspect(paths.marker, d.principals.control) !== null;
 }
 
-// Idempotent. The caller holds the custody lock before closing.
-export function closeAdmission(d) {
+// Idempotent. Requires the custody lock handle of this installation.
+export function closeAdmission(d, lock) {
+  assertCustodyLock(lock, d);
   const paths = profilePaths(d);
   const { control } = d.principals;
   directory(paths, control);
@@ -59,7 +60,8 @@ function syncDirectory(path) {
   try { fsyncSync(fd); } finally { closeSync(fd); }
 }
 
-export function openAdmission(d) {
+export function openAdmission(d, lock) {
+  assertCustodyLock(lock, d);
   const paths = profilePaths(d);
   directory(paths, d.principals.control);
   if (!inspect(paths.marker, d.principals.control)) return false;
@@ -68,30 +70,40 @@ export function openAdmission(d) {
   return true;
 }
 
-function restorePendingMarker(d, lockHeld) {
-  if (lockHeld) return closeAdmission(d);
-  // Use the custody directory inode as the lock when reconciliation is called
-  // outside the custody operation. No lock file can become stale after a crash.
-  const fd = openSync(d.custody_root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-  try {
-    const lock = spawnSync('/usr/bin/flock', ['-n', '3'], { stdio: ['ignore', 'ignore', 'ignore', fd],
-      env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' } });
-    if (lock.status !== 0) throw profileFailure('admission_closed');
-    return closeAdmission(d);
-  } finally { closeSync(fd); }
-}
-
-// lockHeld means the caller already holds the custody directory lock.
-export function reconcileAdmission(d, { lockHeld, journalPending }) {
-  if (typeof lockHeld !== 'boolean' || typeof journalPending !== 'boolean') throw profileFailure('unit_invalid');
-  if (journalPending) {
-    if (!admissionClosed(d)) restorePendingMarker(d, lockHeld);
+// Decide under the custody lock. `journalPending` may be a function so that the
+// journal is read after the lock is held, never before.
+function reconcileUnder(d, lock, journalPending, ownedByCaller) {
+  const pending = typeof journalPending === 'function' ? journalPending() : journalPending;
+  if (typeof pending !== 'boolean') throw profileFailure('unit_invalid');
+  const closed = admissionClosed(d);
+  if (pending) {
+    if (!closed) closeAdmission(d, lock);
     throw profileFailure('admission_closed');
   }
-  if (!admissionClosed(d)) return 'open';
-  if (lockHeld) return 'closed';
-  openAdmission(d);
+  if (!closed) return 'open';
+  // The caller's own operation owns a marker it closed under its lock.
+  if (ownedByCaller) return 'closed';
+  openAdmission(d, lock);
   return 'reconciled';
+}
+
+// Run at the start of every operation. With the caller's lock the marker belongs
+// to the caller's operation. Without one, the lock is taken without blocking: if
+// somebody else holds it, their backup or restore owns the marker and nothing is
+// removed. A marker is residual only when the lock is free and no journal is pending.
+export function reconcileAdmission(d, { lock, journalPending }) {
+  if (typeof journalPending !== 'boolean' && typeof journalPending !== 'function') throw profileFailure('unit_invalid');
+  if (lock !== undefined) {
+    assertCustodyLock(lock, d);
+    return reconcileUnder(d, lock, journalPending, true);
+  }
+  let acquired;
+  try { acquired = acquireCustodyLock(d); }
+  catch (error) {
+    if (error?.code === 'custody_locked') return admissionClosed(d) ? 'closed' : 'open';
+    throw error;
+  }
+  try { return reconcileUnder(d, acquired, journalPending, false); } finally { acquired.release(); }
 }
 
 export function assertAdmissionOpen(d) {

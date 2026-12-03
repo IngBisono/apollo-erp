@@ -16,6 +16,8 @@ export const UNIT_KEYS = Object.freeze([...SERVICE_KEYS, ...CONSOLE_KEYS]);
 
 const MESSAGES = Object.freeze({
   unit_invalid: 'Systemd profile input is invalid.',
+  custody_locked: 'The custody lock of the installation is held.',
+  runtime_root_hidden: 'The runtime root is hidden from the units by ProtectHome=yes.',
   unit_identity: 'Systemd unit identity does not match the installation.',
   unit_properties: 'Systemd unit properties do not match the contract.',
   unit_authority: 'Systemd unit authority is not held by root.',
@@ -61,6 +63,13 @@ function absolute(value) {
   return value;
 }
 
+// ProtectHome=yes hides these trees and ReadWritePaths= cannot expose a path
+// nested in them again. Reject such roots and executables before anything is
+// installed instead of weakening the sandbox.
+function visibleToUnits(path) {
+  require(!/^\/(?:home|root|run\/user)(?:\/|$)/.test(path), 'runtime_root_hidden');
+}
+
 // Fields embedded in units or sudoers must stay inside a narrow alphabet, so no
 // value can introduce a directive, a specifier or a command separator.
 export function checkedDescriptor(d) {
@@ -75,6 +84,7 @@ export function checkedDescriptor(d) {
   }
   require(shared === runtime.group && control.uid !== runtime.uid && control.gid !== runtime.gid);
   absolute(d.runtime_root); absolute(d.custody_root);
+  visibleToUnits(d.runtime_root);
   require(!`${d.runtime_root}/`.startsWith(`${d.custody_root}/`) && !`${d.custody_root}/`.startsWith(`${d.runtime_root}/`));
   require(typeof d.trusted_origin === 'string' && /^https?:\/\/[A-Za-z0-9.:[\]-]+$/.test(d.trusted_origin));
   require(/^[A-Za-z0-9_.-]{1,64}$/.test(d.cookie_name) && /^[A-Za-z0-9_.-]{1,64}$/.test(d.database_name) &&
@@ -92,6 +102,7 @@ export function validateHost(host) {
     const argv = host.exec[key];
     require(Array.isArray(argv) && argv.length > 0 && argv.length <= 32);
     absolute(argv[0]);
+    visibleToUnits(argv[0]);
     require(argv.every(argument => typeof argument === 'string' && ARGUMENT.test(argument)));
   }
   require(Array.isArray(host.other_roots) && host.other_roots.every(entry => absolute(entry)));

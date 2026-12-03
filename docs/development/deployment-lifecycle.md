@@ -67,6 +67,16 @@ archivos byte a byte, la lista cerrada de `systemctl show`, las aserciones por
 D-Bus (systemd 255 las muestra como `[unprintable]`), `sudo -n -l` y el canal
 de resultados. `startUnit` falla con `admission_closed` si existe el marcador
 y verifica la identidad y las propiedades de HTTP y worker tras el arranque.
+Un único bloqueo de custodia por instalación (`scripts/platform/custody-lock.mjs`,
+`flock` exclusivo sobre el directorio `custody_root`) gobierna la admisión:
+`closeAdmission` y `openAdmission` exigen su asa, `runUnderExclusion` lo toma
+antes de cerrar y lo suelta tras reabrir (sin él falla con `custody_locked`, o
+espera `lockWaitMs`), y `reconcileAdmission` lo toma sin bloquear y relee el
+diario ya bajo el bloqueo: si otro proceso lo tiene, conserva el marcador. Las
+raíces de runtime (y los ejecutables) bajo `/home`, `/root` o `/run/user` se
+rechazan con `runtime_root_hidden` antes de instalar nada, porque
+`ProtectHome=yes` los oculta. Un `/etc/cron.deny` nuevo se crea `0644` para que
+cron lo lea.
 `runConsole` toma un bloqueo exclusivo sobre el archivo de resultados y falla
 si otra solicitud lo mantiene. Exige un arranque exitoso, un identificador
 de invocación de systemd nuevo en el encabezado y un resultado válido.

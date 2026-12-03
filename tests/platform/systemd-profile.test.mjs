@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { acquireCustodyLock, assertCustodyLock, withCustodyLock } from '../../scripts/platform/custody-lock.mjs';
 import { assertNoLegacyWriters, assertProcVisibility, certifyStop, processesOfUsers, systemdPreflight } from '../../scripts/platform/systemd-client.mjs';
 import {
   CONSOLE_KEYS, SERVICE_KEYS, UNIT_KEYS, assertProperties, checkedDescriptor, expandSyscallGroup, expectedProperties,
@@ -385,3 +389,45 @@ test('the systemd preflight requires PID 1 systemd, a minimum version, cgroup v2
     { readText: path => { if (path === '/proc/1/comm') return 'systemd\n'; throw new Error('no controllers'); } }];
   for (const override of cases) assert.throws(() => systemdPreflight({ ...ok, ...override }), { code: 'systemd_preflight' });
 });
+
+test('runtime roots and executables hidden by ProtectHome are rejected', () => {
+  for (const root of ['/home/apollo/runtime', '/root/runtime', '/run/user/1000/runtime', '/home']) {
+    const d = descriptor();
+    d.runtime_root = root;
+    assert.throws(() => checkedDescriptor(d), { code: 'runtime_root_hidden' }, root);
+  }
+  for (const root of ['/homes/apollo', '/srv/home/runtime', '/rootfs/x', '/run/users/1']) {
+    const d = descriptor();
+    d.runtime_root = root;
+    assert.equal(checkedDescriptor(d), token, root);
+  }
+  for (const executable of ['/home/tool/php', '/root/php', '/run/user/1/php']) {
+    const h = host();
+    h.exec.http[0] = executable;
+    assert.throws(() => validateHost(h), { code: 'runtime_root_hidden' }, executable);
+  }
+});
+
+test('one custody lock per installation is exclusive, non-blocking by default and bound to its handle',
+  { skip: process.platform !== 'linux' }, async t => {
+    const custody = mkdtempSync(join(tmpdir(), 'apollo-custody-lock-'));
+    t.after(() => rmSync(custody, { recursive: true }));
+    const d = { custody_root: custody, principals: { control: { uid: process.getuid() } } };
+    const other = { ...d, custody_root: tmpdir() };
+    const lock = acquireCustodyLock(d);
+    assert.doesNotThrow(() => assertCustodyLock(lock, d));
+    assert.throws(() => assertCustodyLock(lock, other), { code: 'unit_invalid' });
+    assert.throws(() => acquireCustodyLock(d), { code: 'custody_locked' });
+    assert.throws(() => acquireCustodyLock(d, { waitMs: 1000 }), { code: 'custody_locked' });
+    assert.throws(() => assertCustodyLock({ custody }, d), { code: 'unit_invalid' });
+    lock.release();
+    lock.release();
+    assert.throws(() => assertCustodyLock(lock, d), { code: 'unit_invalid' });
+    await withCustodyLock(d, async inner => {
+      assert.throws(() => acquireCustodyLock(d), { code: 'custody_locked' });
+      assertCustodyLock(inner, d);
+    });
+    await assert.rejects(withCustodyLock(d, async () => { throw new Error('operation failed'); }), /operation failed/);
+    acquireCustodyLock(d).release();
+    assert.throws(() => acquireCustodyLock(d, { waitMs: -1 }), { code: 'unit_invalid' });
+  });

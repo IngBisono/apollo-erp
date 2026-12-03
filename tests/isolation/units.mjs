@@ -93,8 +93,10 @@ function restoresMode(path, mode, check) {
   try { check(); } finally { chmodSync(path, original); }
 }
 
-const cronBefore = ['/etc/cron.deny', '/etc/at.deny'].map(path => [path, existsSync(path) ? readFileSync(path, 'utf8') : null]);
+const cronBefore = ['/etc/at.deny'].map(path => [path, existsSync(path) ? readFileSync(path, 'utf8') : null]);
 const accountsCreated = [];
+const cronAside = `/etc/cron.deny.apollo-aside-${tag}`;
+let cronAsideUsed = false;
 function deprovision({ token, control, runtime, descriptor }) {
   for (const key of UNIT_KEYS) systemctl('stop', descriptor.units[key]);
   systemctl('stop', descriptor.units.slice);
@@ -117,8 +119,10 @@ function ctl(inst, body, options = {}) {
   const script = `
     import * as client from ${JSON.stringify(join(inst.checkout, 'scripts/platform/systemd-client.mjs'))};
     import * as admission from ${JSON.stringify(join(inst.checkout, 'scripts/platform/admission.mjs'))};
+    import * as custody from ${JSON.stringify(join(inst.checkout, 'scripts/platform/custody-lock.mjs'))};
     import { readFileSync } from 'node:fs';
     const d = JSON.parse(readFileSync(${JSON.stringify(inst.descriptorPath)}, 'utf8'));
+    const underLock = operation => custody.withCustodyLock(d, operation);
     try { const out = await (async () => { ${body} })(); if (out !== undefined) console.log(JSON.stringify(out)); }
     catch (error) { console.error(error.code ?? error.message); process.exit(7); }`;
   return run(inst.control, [node, '--input-type=module', '-e', script], options);
@@ -133,8 +137,11 @@ function ctlRejects(inst, body, code, description) {
 function ctlAsync(inst, body) {
   const script = `
     import * as client from ${JSON.stringify(join(inst.checkout, 'scripts/platform/systemd-client.mjs'))};
+    import * as admission from ${JSON.stringify(join(inst.checkout, 'scripts/platform/admission.mjs'))};
+    import * as custody from ${JSON.stringify(join(inst.checkout, 'scripts/platform/custody-lock.mjs'))};
     import { readFileSync } from 'node:fs';
     const d = JSON.parse(readFileSync(${JSON.stringify(inst.descriptorPath)}, 'utf8'));
+    const underLock = operation => custody.withCustodyLock(d, operation);
     try { const out = await (async () => { ${body} })(); if (out !== undefined) console.log(JSON.stringify(out)); }
     catch (error) { console.error(error.code ?? error.message); process.exit(7); }`;
   return new Promise(resolve => {
@@ -270,9 +277,40 @@ try {
     withTools({ ...planA.host, exec: { ...planA.host.exec, http: [linkedNode, ...planA.host.exec.http.slice(1)] } });
   });
 
+  // A runtime root that ProtectHome=yes hides is rejected before any root mutation.
+  for (const [label, change] of [['runtime root', d => ({ ...d, runtime_root: `/home/${tag}/runtime` })],
+    ['runtime root under /root', d => ({ ...d, runtime_root: `/root/${tag}/runtime` })]]) {
+    const hiddenPlan = plan(`${tag}hid`, base + 32, []);
+    hiddenPlan.descriptor = change(hiddenPlan.descriptor);
+    const rejectedRoot = provision(hiddenPlan);
+    assert.equal(rejectedRoot.status, 1, label);
+    assert.match(rejectedRoot.stderr, /runtime_root_hidden/, label);
+    assert.equal(sh('/usr/bin/getent', ['passwd', hiddenPlan.control.user]).status, 2, `${label} created accounts`);
+    assert(!existsSync(`/etc/sudoers.d/apollo-${hiddenPlan.token}`) && !existsSync(join(unitDir, hiddenPlan.descriptor.units.http)), `${label} installed units`);
+  }
+  const hiddenExec = plan(`${tag}hex`, base + 32, []);
+  hiddenExec.host.exec.worker = ['/home/tool/bin/worker'];
+  const rejectedExec = provision(hiddenExec);
+  assert.equal(rejectedExec.status, 1);
+  assert.match(rejectedExec.stderr, /runtime_root_hidden/);
+  // With no cron policy file, the new one must stay readable by cron for every account.
+  if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
   for (const p of [planA, planB]) {
     const result = provision(p);
     assert.equal(result.status, 0, result.stderr || result.error?.message);
+  }
+  const deny = statSync('/etc/cron.deny');
+  assert.equal(deny.mode & 0o7777, 0o644, 'A new cron policy file must be readable by cron');
+  assert.equal(deny.uid, 0);
+  const denied = readFileSync('/etc/cron.deny', 'utf8').split('\n');
+  assert(denied.includes(planA.runtime.user) && denied.includes(planB.runtime.user));
+  assert(!denied.includes(planA.control.user));
+  const policyReader = sh('/usr/sbin/runuser', ['-u', 'nobody', '--', '/bin/cat', '/etc/cron.deny']);
+  assert.equal(policyReader.status, 0, 'An unrelated account must be able to read the cron policy');
+  if (existsSync('/usr/bin/crontab')) {
+    const crontab = account => run({ user: account }, ['/usr/bin/crontab', '-l']);
+    assert.doesNotMatch(crontab('nobody').stderr, /not allowed/i, 'An unrelated account must keep crontab');
+    assert.match(crontab(planA.runtime.user).stderr, /not allowed/i, 'The runtime account must be denied crontab');
   }
   const fresh = plan(`${tag}fresh`, base + 16, []);
   const other = plan(`${tag}other`, base + 24, []);
@@ -561,7 +599,7 @@ try {
   success(verifyAll(a));
 
   // ---- Admission marker ------------------------------------------------------------------
-  ctlOk(a, 'return admission.closeAdmission(d);');
+  ctlOk(a, 'return underLock(lock => admission.closeAdmission(d, lock));');
   const closedStart = startAs(a, 'http');
   assert.notEqual(closedStart.status, 0, 'systemd admission allowed a direct start with the marker closed');
   assert.match(closedStart.stderr, /Assertion failed/i);
@@ -574,19 +612,74 @@ try {
   assert.equal(run(a.runtime, ['/usr/bin/touch', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')]).status, 1);
   assert.equal(run(a.runtime, ['/bin/rm', '-f', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')]).status, 1);
   assert(existsSync(join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')));
-  ctlRejects(a, 'return admission.reconcileAdmission(d, { lockHeld: false, journalPending: true });', 'admission_closed', 'pending journal');
+  ctlRejects(a, 'return admission.reconcileAdmission(d, { journalPending: true });', 'admission_closed', 'pending journal');
   assert(existsSync(join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')));
-  assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { lockHeld: true, journalPending: false });'), 'closed');
-  assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { lockHeld: false, journalPending: false });'), 'reconciled');
+  assert.equal(ctlOk(a, 'return underLock(lock => admission.reconcileAdmission(d, { lock, journalPending: false }));'), 'closed');
+  assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { journalPending: false });'), 'reconciled');
   assert(!existsSync(join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')));
   const markerFile = profilePaths(a.descriptor).marker;
-  ctlRejects(a, 'return admission.reconcileAdmission(d, { lockHeld: false, journalPending: true });', 'admission_closed', 'pending journal without its marker');
+  ctlRejects(a, 'return admission.reconcileAdmission(d, { journalPending: true });', 'admission_closed', 'pending journal without its marker');
   assert.equal(statSync(markerFile).mode & 0o777, 0o600);
   assert.equal(statSync(markerFile).uid, a.control.uid);
   assert.notEqual(startAs(a, 'http').status, 0, 'restored marker must block systemd');
-  ctlOk(a, 'return admission.openAdmission(d);');
+  ctlOk(a, 'return underLock(lock => admission.openAdmission(d, lock));');
   ctlOk(a, "client.startUnit(d, 'http');");
   stopAll(a);
+
+  // ---- One custody lock for exclusion and reconciliation ----------------------------------------
+  const markerPath = profilePaths(a.descriptor).marker;
+  const gate = join(a.custody_root, 'gate');
+  const insideFirst = join(a.custody_root, 'inside-first');
+  const secondRan = join(a.custody_root, 'second-ran');
+  const secondWitness = join(a.custody_root, 'second-witness.json');
+  const holdUntil = file => `while (!fs.existsSync(${JSON.stringify(file)})) await new Promise(resolve => setTimeout(resolve, 50));`;
+  const fsImport = "const fs = await import('node:fs');";
+  const first = ctlAsync(a, `${fsImport} return await client.runUnderExclusion(d, async () => {
+      fs.writeFileSync(${JSON.stringify(insideFirst)}, '1'); ${holdUntil(gate)} return 'first'; });`);
+  await waitFor('first exclusion inside its callback', () => existsSync(insideFirst));
+  assert(existsSync(markerPath), 'Admission is closed while the first operation runs');
+  // A second controller without a wait budget fails closed and leaves the marker alone.
+  const refusedSecond = await ctlAsync(a, `${fsImport} return await client.runUnderExclusion(d, async () => {
+      fs.writeFileSync(${JSON.stringify(secondRan)}, '1'); return 'second'; });`);
+  assert.equal(refusedSecond.status, 7, refusedSecond.stderr);
+  assert.equal(refusedSecond.stderr.trim(), 'custody_locked');
+  assert(!existsSync(secondRan), 'The second operation must not run while the first holds the lock');
+  assert(existsSync(markerPath));
+  // A waiting controller enters only after the first has finished and reopened admission.
+  const waiting = ctlAsync(a, `${fsImport} return await client.runUnderExclusion(d, async () => {
+      fs.writeFileSync(${JSON.stringify(secondWitness)}, JSON.stringify({ closed: fs.existsSync(${JSON.stringify(markerPath)}) }));
+      return 'second'; }, { lockWaitMs: 30000 });`);
+  await delay(1500);
+  assert(!existsSync(secondWitness), 'The waiting operation entered while the first still held the lock');
+  assert(existsSync(markerPath), 'Admission must stay closed while the first operation is inside');
+  writeFileSync(gate, '1');
+  assert.equal((await first).status, 0);
+  const waited = await waiting;
+  assert.equal(waited.status, 0, waited.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(secondWitness, 'utf8')), { closed: true },
+    'Admission must be closed again inside the second operation');
+  assert(!existsSync(markerPath), 'The last operation reopens admission');
+  // Reconciliation never removes a marker that another process holds the custody lock for.
+  const hold = join(a.custody_root, 'hold-release');
+  const holding = join(a.custody_root, 'holding');
+  const lockHolder = ctlAsync(a, `${fsImport} return await underLock(async lock => {
+      admission.closeAdmission(d, lock); fs.writeFileSync(${JSON.stringify(holding)}, '1'); ${holdUntil(hold)} return 'held'; });`);
+  await waitFor('lock holder', () => existsSync(holding));
+  assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { journalPending: false });'), 'closed');
+  assert(existsSync(markerPath), 'Reconciliation removed a marker owned by a locked operation');
+  writeFileSync(hold, '1');
+  assert.equal((await lockHolder).status, 0);
+  assert(existsSync(markerPath), 'The marker outlives the holder as a residual');
+  // The journal is read under the lock, after it is acquired.
+  assert.deepEqual(ctlOk(a, `const { spawnSync } = await import('node:child_process');
+    let held; const outcome = admission.reconcileAdmission(d, { journalPending: () => {
+      held = spawnSync('/usr/bin/flock', ['-n', d.custody_root, '/bin/true']).status !== 0; return false; } });
+    return { outcome, held };`), { outcome: 'reconciled', held: true });
+  assert(!existsSync(markerPath));
+  // Without the handle, the marker functions refuse to act.
+  ctlRejects(a, 'return admission.closeAdmission(d, undefined);', 'unit_invalid', 'closeAdmission without the lock');
+  ctlRejects(a, 'return admission.openAdmission(d, {});', 'unit_invalid', 'openAdmission with a forged lock');
+  for (const file of [gate, insideFirst, secondRan, secondWitness, hold, holding]) rmSync(file, { force: true });
   symlinkSync('/nonexistent', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed'));
   lchownSync(join("/var/lib/apollo", a.descriptor.operator_id, "admission-closed"), a.control.uid, a.control.gid);
   try { ctlRejects(a, "client.startUnit(d, 'http');", 'admission_invalid', 'symbolic link marker'); }
@@ -610,9 +703,10 @@ try {
   const originalResult = readFileSync(aboutFile, 'utf8');
   ctlRejects(a, `
     const ops = { ...client.hostOperations, run(file, args, options) {
-      if (file === '/usr/bin/sudo') admission.closeAdmission(d);
+      const toggle = change => { const lock = custody.acquireCustodyLock(d); try { change(lock); } finally { lock.release(); } };
+      if (file === '/usr/bin/sudo') toggle(lock => admission.closeAdmission(d, lock));
       try { return client.hostOperations.run(file, args, options); }
-      finally { if (file === '/usr/bin/sudo') admission.openAdmission(d); }
+      finally { if (file === '/usr/bin/sudo') toggle(lock => admission.openAdmission(d, lock)); }
     } };
     return client.runConsole(d, "about_pre", value => value, ops);
   `, 'result_invalid', 'a rejected systemd assertion must not return a previous result');
@@ -818,6 +912,7 @@ try {
   if (!managerDirectoryExisted && existsSync(managerDirectory) && readdirSync(managerDirectory).length === 0) rmdirSync(managerDirectory);
   for (const p of plans.reverse()) deprovision(p);
   for (const entry of accountsCreated) if (entry.legacy) { sh('/usr/bin/pkill', ['-KILL', '-u', entry.legacy]); sh('/usr/sbin/userdel', [entry.legacy]); }
+  if (cronAsideUsed) renameSync(cronAside, '/etc/cron.deny'); else rmSync('/etc/cron.deny', { force: true });
   for (const [path, text] of cronBefore) {
     if (text === null) rmSync(path, { force: true }); else writeFileSync(path, text);
   }

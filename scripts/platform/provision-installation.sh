@@ -159,7 +159,9 @@ done
 [ "$(getent passwd "$rt" | cut -d: -f7)" = /usr/sbin/nologin ] || die 'runtime shell must be nologin'
 [ ! -e "/var/lib/systemd/linger/$rt" ] || die 'linger is enabled for runtime'
 [ ! -L /etc/cron.deny ] || die 'symbolic link: /etc/cron.deny'
-[ -e /etc/cron.deny ] || { : > /etc/cron.deny; chmod 0640 /etc/cron.deny; }
+# A cron policy file that cron cannot read denies crontab to every account, so a
+# new one is world-readable. An existing one keeps the owner and mode of the host.
+[ -e /etc/cron.deny ] || { : > /etc/cron.deny; chmod 0644 /etc/cron.deny; }
 grep -qxF -- "$rt" /etc/cron.deny || printf '%s\n' "$rt" >> /etc/cron.deny
 [ ! -L /etc/at.allow ] || die 'symbolic link: /etc/at.allow'
 [ ! -L /etc/at.deny ] || die 'symbolic link: /etc/at.deny'
