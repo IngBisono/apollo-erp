@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AdministrationQueriesApi } from "../src/api/administration-api";
@@ -15,7 +15,12 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-function setup(row = supportRow, business = false, extra: (typeof supportRow)[] = []) {
+function setup(
+  row = supportRow,
+  business = false,
+  extra: (typeof supportRow)[] = [],
+  businessDelay = 0,
+) {
   const identity: IdentityApi = {
     identity: vi.fn().mockResolvedValue({
       user_id: 1,
@@ -31,17 +36,20 @@ function setup(row = supportRow, business = false, extra: (typeof supportRow)[] 
   };
   const empty = { data: [], page: 1, has_more: false };
   const queries: AdministrationQueriesApi = {
-    directory: vi.fn().mockResolvedValue({
-      ...empty,
-      data: business
-        ? [
-            {
-              ...concession,
-              user_id: 3,
-              user: { name: "Business", email: "business@example.invalid", active: true },
-            },
-          ]
-        : [],
+    directory: vi.fn().mockImplementation(async () => {
+      if (businessDelay) await new Promise((done) => setTimeout(done, businessDelay));
+      return {
+        ...empty,
+        data: business
+          ? [
+              {
+                ...concession,
+                user_id: 3,
+                user: { name: "Business", email: "business@example.invalid", active: true },
+              },
+            ]
+          : [],
+      };
     }),
     history: vi.fn().mockResolvedValue(empty),
     security: vi.fn().mockResolvedValue(empty),
@@ -175,7 +183,7 @@ it("keeps the support editor and MFA recovery mutually exclusive", async () => {
 });
 it("announces an expired support grant and keeps focus on the refresh control", async () => {
   const now = Date.now();
-  setup({ ...supportRow, ends_at: new Date(now + 60000).toISOString() });
+  setup({ ...supportRow, ends_at: new Date(now + 60000).toISOString() }, false, [], 300);
   await openAdministration();
   const recover = await screen.findByRole("button", {
     name: /^Autorizar recuperación MFA de support@example.invalid/,
@@ -271,4 +279,17 @@ it("announces successive expiries of grants that share account and ticket", asyn
   fireEvent.click(buttons[1]);
   await waitFor(() => expect(live()).toContain(second.id));
   expect(live()).not.toBe(before);
+});
+it("does not let a late business directory load steal focus from the support refresh control", async () => {
+  const now = Date.now();
+  setup({ ...supportRow, ends_at: new Date(now + 60000).toISOString() }, false, [], 300);
+  await openAdministration();
+  const refresh = await screen.findByRole("button", { name: "Actualizar directorio de soporte" });
+  refresh.focus();
+  // Let the delayed business directory finish while focus is elsewhere.
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 500));
+  });
+  await screen.findByRole("heading", { name: /Directorio de membresías · Página 1/ });
+  expect(document.activeElement).toBe(refresh);
 });
