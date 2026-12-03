@@ -18,7 +18,8 @@ if (PHP_SAPI !== 'cli' || ! in_array(array_slice($argv, 1), [['apollo:about'], [
 
 try {
     $app = require __DIR__.'/bootstrap.php';
-    if (! $app->bound(RuntimeBootstrap::class)) {
+    if (! $app->bound(RuntimeBootstrap::class) ||
+        ($argv[1] === 'config:cache' && $app->make(RuntimeBootstrap::class)->protectedCaches)) {
         throw new RuntimeException;
     }
     $app->make(Kernel::class)->bootstrap();

@@ -21,13 +21,16 @@ final class RuntimeBootstrap
     private const FIELDS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'release_sha',
         'core_revision', 'runtime_root', 'database_name', 'trusted_origin', 'cookie_name', 'key_reference'];
 
+    private const PROJECTED_FIELDS = ['schema_version', 'operator_id', 'installation_id', 'environment',
+        'runtime_root', 'database_name', 'trusted_origin', 'cookie_name'];
+
     private const ENV_FIELDS = ['APP_KEY', 'DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SSLMODE', 'APOLLO_LOCAL_SMTP_PORT'];
 
     /** @var array<string, string>|null */
     private ?array $credentials = null;
 
     /** @param array<string, mixed> $descriptor */
-    private function __construct(private readonly array $descriptor) {}
+    private function __construct(private readonly array $descriptor, public readonly bool $protectedCaches) {}
 
     public static function attach(Application $app, string $json): void
     {
@@ -40,13 +43,15 @@ final class RuntimeBootstrap
                 self::fail();
             }
             $keys = array_keys($descriptor);
-            $expected = self::FIELDS;
+            $protectedCaches = PHP_OS_FAMILY === 'Linux' && ! array_key_exists('release_sha', $descriptor);
+            $fields = $protectedCaches ? self::PROJECTED_FIELDS : self::FIELDS;
+            $expected = $fields;
             sort($keys);
             sort($expected);
             if ($keys !== $expected || $descriptor['schema_version'] !== 1) {
                 self::fail();
             }
-            foreach (self::FIELDS as $field) {
+            foreach ($fields as $field) {
                 if ($field !== 'schema_version' && (! is_string($descriptor[$field]) ||
                     strlen($descriptor[$field]) < 1 || strlen($descriptor[$field]) > 4096 ||
                     preg_match('/[\x00-\x1f\x7f]/', $descriptor[$field]))) {
@@ -57,7 +62,7 @@ final class RuntimeBootstrap
                 self::fail();
             }
             ksort($descriptor);
-            $context = new self($descriptor);
+            $context = new self($descriptor, $protectedCaches);
             $context->configurePaths($app);
             $app->instance(self::class, $context);
             // Never let --env or .env.apollo.<environment> select another file.
@@ -86,10 +91,19 @@ final class RuntimeBootstrap
             'storage/framework/cache/data', 'storage/framework/sessions', 'storage/framework/views', 'storage/logs'] as $part) {
             $this->directory($this->file($part));
         }
-        foreach (['config.php', 'packages.php', 'services.php', 'routes-v7.php', 'events.php'] as $name) {
-            $file = $this->file('cache/'.$name);
-            if (file_exists($file) || is_link($file)) {
-                $this->regularFile($file);
+        $cacheRoot = $this->protectedCaches ? 'bootstrap-cache' : 'cache';
+        if ($this->protectedCaches) {
+            ExecutableCache::assertComplete($root);
+        } else {
+            $protected = $this->file('bootstrap-cache');
+            if (PHP_OS_FAMILY === 'Linux' && (file_exists($protected) || is_link($protected))) {
+                self::fail();
+            }
+            foreach (ExecutableCache::FILES as $name) {
+                $file = $this->file($cacheRoot.'/'.$name);
+                if (file_exists($file) || is_link($file)) {
+                    $this->regularFile($file);
+                }
             }
         }
         $this->regularFile($this->file('environment/.env.apollo'));
@@ -99,10 +113,8 @@ final class RuntimeBootstrap
             // Laravel otherwise treats a drive-root cache path as relative.
             $app->addAbsoluteCachePathPrefix(substr($root, 0, 3));
         }
-        foreach (['getCachedConfigPath' => 'config.php', 'getCachedPackagesPath' => 'packages.php',
-            'getCachedServicesPath'     => 'services.php', 'getCachedRoutesPath' => 'routes-v7.php',
-            'getCachedEventsPath'       => 'events.php'] as $method => $name) {
-            if (self::path($app->$method()) !== self::path($this->file('cache/'.$name))) {
+        foreach (ExecutableCache::FILES as $method => $name) {
+            if (self::path($app->$method()) !== self::path($this->file($cacheRoot.'/'.$name))) {
                 self::fail();
             }
         }
@@ -305,9 +317,9 @@ final class RuntimeBootstrap
 
     private static function path(string $path): string
     {
-        $path = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path);
-
-        return PHP_OS_FAMILY === 'Windows' ? mb_strtolower($path, 'UTF-8') : $path;
+        return PHP_OS_FAMILY === 'Windows'
+            ? mb_strtolower(str_replace('/', '\\', $path), 'UTF-8')
+            : $path;
     }
 
     private static function fail(): never

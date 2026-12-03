@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID, createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -40,4 +40,39 @@ export function opaqueFailure(error) {
 export function encryptedFiles(directory) {
   assert.ok(existsSync(directory));
   return readdirSync(directory).map(name => readFileSync(join(directory, name)));
+}
+
+// Reproduce the v1 writer with a historical entry name and valid AAD on both
+// envelopes. The good package and file bytes are identical between variants.
+export function replaceHistoricalEntry(fixture, name) {
+  const { directory, identity, key, contents } = fixture;
+  const magic = Buffer.from('APOLLO-BACKUP-1\n');
+  const manifestPath = join(directory, 'manifest.bin');
+  const filePath = join(directory, '00001.enc');
+  const originalManifest = readFileSync(manifestPath);
+  const originalFile = readFileSync(filePath);
+  const canonicalIdentity = JSON.stringify(Object.fromEntries(Object.entries(identity).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)));
+  const salt = createHash('sha256').update(canonicalIdentity).digest();
+  const derive = purpose => Buffer.from(hkdfSync('sha256', key, salt, `apollo-operator-backup/v1/${purpose}`, 32));
+  const decipher = createDecipheriv('aes-256-gcm', derive('manifest'), originalManifest.subarray(magic.length, magic.length + 12));
+  decipher.setAAD(magic);
+  decipher.setAuthTag(originalManifest.subarray(magic.length + 12, magic.length + 28));
+  const manifest = JSON.parse(Buffer.concat([decipher.update(originalManifest.subarray(magic.length + 28)), decipher.final()]));
+  const file = manifest.files[1];
+  file.path = name;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', derive('file'), iv);
+  cipher.setAAD(Buffer.from(JSON.stringify({ path: file.path, snapshot_id: manifest.snapshot_id })));
+  writeFileSync(filePath, Buffer.concat([cipher.update(contents[1]), cipher.final()]));
+  file.iv = iv.toString('hex');
+  file.tag = cipher.getAuthTag().toString('hex');
+  const manifestIv = randomBytes(12);
+  const manifestCipher = createCipheriv('aes-256-gcm', derive('manifest'), manifestIv);
+  manifestCipher.setAAD(magic);
+  const payload = Buffer.concat([manifestCipher.update(JSON.stringify(manifest)), manifestCipher.final()]);
+  writeFileSync(manifestPath, Buffer.concat([magic, manifestIv, manifestCipher.getAuthTag(), payload]));
+  return () => {
+    writeFileSync(manifestPath, originalManifest);
+    writeFileSync(filePath, originalFile);
+  };
 }

@@ -246,6 +246,14 @@ jobs:
           node scripts/verify-runtime-bootstrap.mjs
           node scripts/verify-database-binding.mjs
           node scripts/verify-owner-policy-registry.mjs
+      - name: Verify Linux installation principals and protected executable caches
+        run: |
+          if ! command -v getfacl || ! command -v setfacl; then
+            sudo apt-get update
+            sudo apt-get install -y acl
+          fi
+          node --test tests/platform/principals.test.mjs
+          sudo "$(command -v node)" tests/isolation/principals.mjs "$(command -v php)"
       - name: Verify local owner policy contract and actual Linux principal and permissions
         run: |
           node scripts/verify-local-owner-policy.mjs unit

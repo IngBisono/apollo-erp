@@ -2,12 +2,20 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertCheckout, assertCoreComposition, php, root } from '../core/runtime.mjs';
-import { loadDeploymentDescriptor } from './deployment-descriptor.mjs';
+import { EXECUTABLE_CACHES, verifyInstallationPrincipals } from './installation-principals.mjs';
 import { parseObservationReport } from './lifecycle/observation-report.mjs';
 
 const SYSTEM_KEYS = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR',
   'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
 const COMMANDS = new Set(['apollo:about', 'config:cache', 'config:clear', 'apollo:observe', 'apollo:observe --evaluate']);
+
+// ADR-0027: only increment 3 may enable the two-account profile, after handle
+// based retirement of legacy writers, checkpoint regeneration in custody and
+// publication of the generated executable caches. Until then this launcher
+// fails closed for any descriptor with principals and a custody root.
+export function twoAccountProfileEnabled() {
+  return false;
+}
 
 function fail(code) {
   const error = new Error(code === 'runtime_invalid'
@@ -20,7 +28,10 @@ function fail(code) {
 
 export function prepareDeployment(absoluteDescriptor, systemEnvironment = process.env) {
   try {
-    const layout = loadDeploymentDescriptor(absoluteDescriptor);
+    const layout = verifyInstallationPrincipals(absoluteDescriptor);
+    // The single-account launcher must never run a two-account operation in the
+    // control process. Increment 3 of ADR-0027 alone may lift this gate.
+    if (layout.descriptor.custody_root && !twoAccountProfileEnabled()) fail('runtime_invalid');
     const environment = {};
     // A host APP_KEY/DB_URL/cache override must never enter another deployment.
     // Copy only ordinary OS/toolchain data properties, not application settings.
@@ -31,7 +42,7 @@ export function prepareDeployment(absoluteDescriptor, systemEnvironment = proces
         Object.hasOwn(environment, name)) fail('runtime_invalid');
       environment[name] = property.value;
     }
-    const d = layout.descriptor;
+    const { principals: _principals, ...d } = layout.descriptor;
     Object.assign(environment, {
       APOLLO_RUNTIME_CONTEXT: JSON.stringify(d),
       APP_NAME: 'Apollo', APP_ENV: d.environment, APP_DEBUG: 'false', APP_URL: d.trusted_origin,
@@ -42,11 +53,7 @@ export function prepareDeployment(absoluteDescriptor, systemEnvironment = proces
       CACHE_STORE: 'database', QUEUE_CONNECTION: 'database', MAIL_MAILER: 'log', LOG_CHANNEL: 'stderr',
       LOG_STDERR_FORMATTER: 'Monolog\\Formatter\\JsonFormatter',
       LARAVEL_STORAGE_PATH: layout.storageRoot,
-      APP_CONFIG_CACHE: join(layout.cacheRoot, 'config.php'),
-      APP_PACKAGES_CACHE: join(layout.cacheRoot, 'packages.php'),
-      APP_SERVICES_CACHE: join(layout.cacheRoot, 'services.php'),
-      APP_ROUTES_CACHE: join(layout.cacheRoot, 'routes-v7.php'),
-      APP_EVENTS_CACHE: join(layout.cacheRoot, 'events.php'),
+      ...Object.fromEntries(Object.entries(EXECUTABLE_CACHES).map(([key, name]) => [key, join(layout.cacheRoot, name)])),
     });
     return Object.freeze({ layout, environment: Object.freeze(environment) });
   } catch { fail('runtime_invalid'); }
@@ -54,14 +61,15 @@ export function prepareDeployment(absoluteDescriptor, systemEnvironment = proces
 
 export function runDeploymentCommand(absoluteDescriptor, command, systemEnvironment = process.env) {
   if (!COMMANDS.has(command)) fail('runtime_invalid');
-  const { layout, environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
   try {
-    assertCheckout();
-    assertCoreComposition();
     if (command === 'config:clear') {
+      const { descriptor, cacheRoot } = verifyInstallationPrincipals(absoluteDescriptor);
+      assertCheckout();
+      assertCoreComposition();
       // Fixed generated-file target only. Do not bootstrap a stale foreign cache
       // merely to clear it. Trusted hierarchy/OS ownership is still required.
-      const file = join(layout.cacheRoot, 'config.php');
+      const file = join(descriptor.custody_root ? join(descriptor.runtime_root, 'bootstrap-cache') : cacheRoot,
+        EXECUTABLE_CACHES.APP_CONFIG_CACHE);
       let info;
       try { info = lstatSync(file); }
       catch (error) { if (error?.code !== 'ENOENT') throw error; }
@@ -71,6 +79,9 @@ export function runDeploymentCommand(absoluteDescriptor, command, systemEnvironm
       }
       return;
     }
+    const { environment } = prepareDeployment(absoluteDescriptor, systemEnvironment);
+    assertCheckout();
+    assertCoreComposition();
     const observe = command === 'apollo:observe' || command === 'apollo:observe --evaluate';
     const child = spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
       join(root, 'apps/apollo/deployment-console.php'), ...command.split(' ')], {
@@ -81,5 +92,8 @@ export function runDeploymentCommand(absoluteDescriptor, command, systemEnvironm
     if (child.error || child.signal || child.stderr !== '') fail('runtime_command_failed');
     if (observe) return parseObservationReport(child.stdout, child.status);
     if (child.status !== 0) fail('runtime_command_failed');
-  } catch { fail('runtime_command_failed'); }
+  } catch (error) {
+    if (error?.name === 'DeploymentRuntimeError' && error.code === 'runtime_invalid') throw error;
+    fail('runtime_command_failed');
+  }
 }

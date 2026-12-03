@@ -35,6 +35,12 @@ El catálogo Storybook (build y suite de navegador de las trece historias) midi�
 
 El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 
+El paso de principales de [ADR-0027](0027-installation-principals-and-custody.md)
+midió unos 3 s en un contenedor Debian con Node 22.23.3 y PHP 8.3.35 para dos
+instalaciones y las pruebas de ACL y caché. La cifra excluye la preparación de
+la imagen y las pruebas unitarias de Node del paso. Medir el paso completo en
+`ubuntu-24.04` y el total de Core frente al timeout de 40 min.
+
 Los jobs históricos de [Core, 15 min 18 s](https://github.com/IngBisono/apollo-erp/actions/runs/39982972841/job/120514779329), [Core, 18 min 46 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132153/job/120518777957) y [frontend, 1 min 59 s](https://github.com/IngBisono/apollo-erp/actions/runs/39983116533/job/120515269266) sirven de referencia. La [base histórica](https://github.com/IngBisono/apollo-erp/actions/runs/39984132295) midió 11 s en Linux y 57 s en Windows. [Legal midió 45 s](https://github.com/IngBisono/apollo-erp/actions/runs/39984132412/job/120518778575).
 
 La salida `owner_policy` activa PHP, Core y las pruebas de política y entrega de recuperación del propietario en Windows cuando cambian sus implementaciones, contratos, adaptadores nativos, scripts o pruebas. También se activa con los cambios compartidos que seleccionan todos los jobs y con el despacho completo. Para los demás cambios que seleccionan Windows, el job ejecuta la suite de plataforma. Core incorpora además la entrega en Linux, la calidad del ejecutor y los flujos con PostgreSQL y HTTP reales. Las reservas de Core y Windows con PHP son provisionales hasta medir estas suites de recuperación en Actions.

@@ -45,8 +45,16 @@ test('operator backup and activation scripts, contracts and fixtures select only
 
 test('dedicated isolation tests and fixtures select only Core', () => {
   for (const path of ['tests/isolation/api.mjs', 'tests/isolation/fixture.mjs', 'tests/isolation/canonical.php',
-    'tests/isolation/postgres.php', 'tests/isolation/queues.mjs']) {
+    'tests/isolation/postgres.php', 'tests/isolation/queues.mjs', 'tests/isolation/principals.mjs', 'tests/isolation/principals-cache.php',
+    'modules/Apollo/Platform/src/Runtime/ExecutableCache.php']) {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});
+
+test('principal and checkpoint path changes run Core and Windows platform verification', () => {
+  for (const path of ['scripts/platform/installation-principals.mjs', 'scripts/platform/checkpoint-path.mjs',
+    'tests/platform/principals.test.mjs']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true, windows: true }, path);
   }
 });
 
