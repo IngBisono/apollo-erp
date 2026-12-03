@@ -1,0 +1,762 @@
+# ADR-0027: Principales por instalación y custodia del respaldo
+
+- Estado: decisión aprobada por el mantenedor el 2026-12-02; implementación pendiente
+- Fecha: 2026-12-02
+- Decisor: mantenedor (Javier)
+- Referencia: issue #10 (brecha B4); complementa ADR-0003 y ADR-0015
+
+## Contexto
+
+ADR-0003 fija una instalación dedicada por operador y ADR-0015 deja abierto el
+destino de hosting. El código actual prueba la topología lógica (raíces
+disjuntas, claves, roles SQL), pero no principales del sistema operativo. El
+análisis de B4 encontró los siguientes problemas.
+
+1. **HTTP y worker heredan el UID del supervisor.** `lifecycle/http.mjs` y
+   `lifecycle/worker.mjs` llaman a `spawn` sin `uid` ni `gid`. No existe frontera
+   entre runtime y control dentro de una instalación. El runtime puede leer el
+   JSON de credenciales del control y cualquier clave de respaldo que se guarde
+   con el mismo UID, y puede sobrescribir `.env.apollo` y el descriptor.
+2. **Los checkpoints con configuración sensible viven en
+   `storage/app/private/checkpoints`** (`lifecycle/deploy.mjs`), legibles y
+   escribibles por el runtime, y además entran en el respaldo.
+3. **La restauración usa modos fijos** `0700`/`0600` (`backup/files.mjs`). Con
+   cuentas separadas, el runtime no podría leer los archivos restaurados.
+
+Además, `regularPath` solo comprueba `lstat` y `realpath`, no propietario,
+modo ni ACL, y el descriptor no declara principales. El criterio de #10 exige
+demostrar con identidades reales: acceso propio a storage, entorno y caché;
+denegación cruzada hacia la instalación vecina; denegación al runtime de las
+credenciales del control y de la clave del respaldo; y que el control respalda
+y restaura.
+
+## Decisión
+
+Por instalación existen **dos principales del sistema operativo**:
+
+- **Control** (`ctl`): ejecuta deploy, backup, restore y verificadores. Es dueño
+  de la configuración y de los secretos.
+- **Runtime** (`rt`): ejecuta HTTP y worker. Lee su configuración, escribe solo
+  en `storage`, la caché de datos y su temporal privado, y carece de acceso a
+  los secretos del control.
+
+En **Linux** son dos cuentas de sistema reales por instalación, lanzadas por
+**unidades systemd fijas** y probadas en CI con `sudo` en el runner Ubuntu. El
+perfil Linux de M1 exige systemd; no existe supervisor privilegiado propio
+(véase Alternativas consideradas). En **Windows** el perfil de desarrollo sigue
+con una sola cuenta, porque Node no permite cambiar de UID en `spawn` en
+Windows. El adaptador nativo y la verificación de DACL por handle son un
+**incremento diferido**, fuera del criterio de cierre de #10, con el límite
+documentado. El hosting y la orquestación de producción quedan fuera de M1
+(ADR-0015); las unidades fijas son el mecanismo del perfil local Linux, no un
+destino de despliegue.
+
+## Alternativas consideradas
+
+| Alternativa | Por qué se descarta o difiere |
+| --- | --- |
+| Una cuenta por instalación, con secretos efímeros fuera del disco | Un runtime comprometido, con el mismo UID, lee `/proc/<pid>/environ` y `mem` del control y captura la clave durante el respaldo, y puede reescribir `.env.apollo`. Solo protegería el secreto en reposo y no cumple la denegación al runtime. |
+| Contenedor o montaje por instalación | Introduce Docker o Podman, imagen, SBOM y supervisión como dependencia de M1, no cubre Windows y exige elegir el destino de producción, lo que reabriría ADR-0015. Los volúmenes seguirían necesitando UID por instalación. |
+| Cuentas separadas reales también en Windows | Requiere credenciales o un servicio para lanzar otra cuenta y pruebas de acceso efectivo con usuarios locales. Amplía M1; queda como evolución futura. |
+| Autorización por polkit en lugar de `sudo` | Aunque expresa reglas por unidad, el runner de CI no garantiza `polkitd` y mantener dos mecanismos duplicaría las pruebas. Un único `sudo` con comandos exactos se prueba de punta a punta en CI y en el host. No se adopta. |
+| Supervisor privilegiado propio (socket local con `SO_PEERCRED`, `clone3` con `CLONE_INTO_CGROUP`, `pidfd`, cgroup v2 delegado, lanzador nativo) | Cubría la misma frontera, pero obliga a mantener C con capacidades de cambio de identidad y señalización sobre el host. Un fallo del protocolo comprometía ambas custodias. Coste estimado: 14–26 días y 2 050–3 800 líneas de C (incluido el adaptador Windows), con sanitizadores, fuzzing y revisión externa. systemd ya entrega por unidad identidad, capacidades, entorno, descriptores y cgroup con un componente que el host incluye y que la comunidad audita. Se rechaza por coste y por superficie propia privilegiada. Lo que se cede es la portabilidad a hosts sin systemd. |
+| Extracción simplificada a un árbol privado, con Node y sin `openat2` | Pierde defensa frente a carreras de un actor que ya pueda modificar el candidato o sus ancestros, incluidos procesos con el UID de control. Ahorra 350–650 líneas de C pero no el riesgo que el contrato cubre. No se adopta: se conserva el recorrido anclado. |
+
+## Contrato
+
+### Descriptor
+
+El descriptor declara, por instalación, un bloque `principals`:
+
+- Linux: `control: {user, uid, group, gid}`, `runtime: {user, uid, group, gid}`
+  y `shared_group`. Cada instalación tiene dos UID y dos GID distintos, todos
+  distintos de cero y de los de cualquier otra instalación. El grupo
+  `shared_group` es el primario de `rt` y el único suplementario de `ctl`.
+  Sus únicos miembros efectivos son `ctl` y `rt`, contando tanto pertenencia
+  primaria como suplementaria. El grupo primario de `ctl` es exclusivo de esa
+  cuenta. Los grupos de instalaciones distintas tienen miembros disjuntos.
+- Windows (perfil de desarrollo; el adaptador es un incremento diferido):
+  `control: {sid}` y `runtime: {sid}`, que pueden coincidir en el perfil de
+  cuenta única y se declaran explícitamente.
+- Linux declara además los nombres de las unidades fijas de la instalación.
+- El verificador reutiliza `assertPhysicalPath` para el layout y coteja nombres,
+  IDs y membresías con usuarios y grupos reales del sistema (NSS) y con las
+  credenciales del proceso de control. Un dato ausente, ambiguo, compartido o
+  distinto del declarado impide operar.
+
+### Propiedad y modos (Linux)
+
+| Ruta | Propietario | Modo | Acceso de `rt` |
+| --- | --- | --- | --- |
+| `runtime_root` | `ctl:rt` | `0750` | recorrer |
+| `environment/` | `ctl:rt` | `0750` | leer |
+| `environment/.env.apollo` | `ctl:rt` | `0640` | leer, no modificar |
+| `storage/`, `cache/` de datos | `ctl:rt` | `2770` (setgid) | leer y escribir |
+| Descendientes de datos compartidos | productor (`ctl` o `rt`), grupo `rt` | directorios `2770`, archivos regulares `0660` | leer y escribir |
+| `bootstrap-cache/`, artefactos verificados de release y sus descendientes | `ctl:rt` | directorios `0750`, archivos `0640` | leer, no modificar |
+| `runtime_root/tmp/` y sus descendientes | `rt:rt` | directorios `0700`, archivos `0600` | leer y escribir |
+| Checkout y dependencias, sin datos privados | `ctl:ctl` | directorios y ejecutables `0755`, demás archivos `0644` | solo lectura |
+| `/var/lib/apollo` (padre) | `root:root` | `0755` | recorrer |
+| `/var/lib/apollo/<u>` y su marcador `admission-closed` | `ctl:ctl` | directorio `0750`, archivo regular `0600` | ninguno |
+| `/var/lib/apollo-results/<u>` y sus archivos de resultado | `root:ctl` | directorio `0750`, archivos `0640` | ninguno (escribe por el descriptor abierto) |
+| directorio de custodia `custody_root` | `ctl:ctl` | `0700` | ninguno |
+| Descendientes de custodia, incluido el temporal del control | `ctl:ctl` | directorios `0700`, archivos `0600` | ninguno |
+
+`rt` en la columna de grupo designa el GID de `shared_group`. Se comprueban
+propietarios, modos y ACL de acceso efectivas y por defecto de raíces,
+descendientes y ancestros aplicables. Se rechazan ACL extendidas o por defecto
+en los árboles dedicados y ancestros que permitan a terceros sustituir un
+componente. Ningún padre de código, configuración, caché ejecutable o custodia
+puede ser escribible por `rt`. `custody_root` está fuera de `runtime_root` y del
+repositorio. Guarda descriptor, credenciales de control, clave de respaldo y
+checkpoints con acceso exclusivo de `ctl` entre cuentas sin privilegios.
+
+HTTP, worker y consolas de runtime usan `umask 0007` para crear datos
+compartidos; los productores solicitan `0770` para directorios (setgid heredado)
+y `0660` para archivos, incluso si su valor por defecto era más restrictivo.
+Para temporales privados solicitan explícitamente `0700` y `0600`.
+Deploy, migración, backup y restore usan `umask 0077`. Las fases
+dedicadas de build de código y de generación de caché ejecutable usan
+`0022` y `0027` respectivamente, sin crear datos de custodia en esas fases.
+Para publicaciones que requieren otro modo, `ctl` lo aplica expresamente
+sobre objetos abiertos antes de publicarlos.
+
+### Cachés ejecutables y consolas (Linux)
+
+Los cinco `APP_*_CACHE` de Laravel (`config.php`, `packages.php`,
+`services.php`, `routes-v7.php` y `events.php`) apuntan exclusivamente a
+`runtime_root/bootstrap-cache/`. `ctl` prepara en privado los manifiestos que
+Laravel necesita para arrancar y publica cada generación verificada. `rt`
+no genera esos manifiestos, ni siquiera cuando falta alguno. La ausencia
+de un artefacto requerido detiene el arranque sin fallback a `cache/`,
+`storage/` o al temporal de `rt`. La misma frontera se aplica a cualquier
+otro PHP generado que consuma `ctl`, incluidas vistas compiladas si las
+hubiera. Los recibos y artefactos de release que usa el control también
+se publican bajo un padre protegido.
+
+| Operación de lifecycle | Identidad y entradas |
+| --- | --- |
+| `apollo:about` antes de migrar y después de rollback, y `apollo:observe` en ambas variantes | `rt` con rol SQL runtime. Pueden arrancar Laravel y alcanzar datos modificables por `rt`. El control consume solo el resultado validado, sin cargar código ni recibir credenciales del hijo. La migración comprueba por su cuenta el vínculo y el rol SQL autorizado. |
+| `migrate.php` | `ctl` con el rol SQL de aprovisionamiento y JSON de custodia. Arranque aislado con autoload, configuración y migraciones de la release verificada; sin bootstrap de los proveedores runtime ni cachés de Laravel. |
+| `config:cache` y generación de manifiestos | `ctl`, con credenciales SQL runtime cuando haga falta. Solo código, configuración y ejecutables protegidos. El bootstrap de construcción usa almacenamiento de trabajo protegido y omite cualquier carga de artefactos de los árboles de datos de `rt`. El resultado contiene las rutas finales y se verifica antes de publicarlo. |
+| Checkpoint, `config:clear` y rollback de descriptor/caché | `ctl`. El checkpoint procede de custodia y de la caché ejecutable protegida. `config:clear` retira únicamente el archivo fijo del árbol protegido, sin arrancar Laravel. Rollback repone artefactos de custodia en ese árbol y delega la comprobación final a `apollo:about` bajo `rt`. |
+
+Cualquier consola adicional que lea artefactos modificables por `rt` se ejecuta
+como `rt`, sin credenciales del control. La identidad y la lista fija de
+comandos se determinan antes de ejecutar PHP.
+
+### Unidades systemd y verificación de identidad (Linux)
+
+Un aprovisionador de confianza, ejecutado como `root` o mediante `sudo`
+(script de shell revisado, sin servicio residente), prepara por instalación las
+cuentas y grupos, el slice, las unidades fijas, el archivo `sudoers`, el
+directorio de admisión y el canal de resultados, y termina. No queda ningún
+componente propio con privilegios atendiendo peticiones. El identificador de
+instalación que forma los nombres de unidad (`<u>`) se restringe a
+`[a-z0-9]+`, sin guiones: systemd interpreta el guion como jerarquía de slices,
+y `apollo-a-b.slice` sería hijo de `apollo-a.slice`. Cada unidad, su directorio
+de drop-ins y sus ancestros pertenecen a `root` y no son escribibles por
+`ctl`, `rt` ni otras cuentas. PHP, cargador y bibliotecas se resuelven por
+ruta absoluta desde ubicaciones administradas por `root`. El código de release
+sigue las reglas de la tabla de propiedad y modos.
+
+Las unidades son `apollo-<u>-http.service`, `apollo-<u>-worker.service` y una
+unidad `oneshot` por cada consola de runtime y variante de la lista fija
+(`apollo-<u>-about-pre`, `-about-rollback` y `-observe-<variante>`). Ninguna
+unidad es plantilla ni recibe argumentos del cliente. Todas pertenecen a
+`Slice=apollo-<u>.slice`, también de `root`.
+
+**Valores estáticos y dinámicos.** `Environment=` contiene solo valores
+estáticos por instalación, generados por `root` en el aprovisionamiento desde el
+descriptor y la lista cerrada de variables: `APOLLO_RUNTIME_CONTEXT` con su
+esquema cerrado, las variables de aplicación y sesión admitidas, rutas de
+caché, `PATH`, `LC_ALL=C` y los tres temporales. Cualquier cambio de esos
+valores exige que `root` regenere las unidades y recargue systemd. `ctl`
+deriva el valor esperado con la misma función y bloquea si difiere. Los
+valores que cambian por release o son secretos llegan por `.env.apollo` y las
+cachés protegidas, nunca por la unidad. Lo generado en cada arranque, como
+`APOLLO_HTTP_INSTANCE`, lo calcula el entrypoint fijo dentro del proceso y no
+figura en `Environment=`.
+
+| Garantía | Directivas fijadas en la unidad |
+| --- | --- |
+| Identidad | `User=` (`rt`), `Group=` (`shared_group`), sin `DynamicUser=`. `SupplementaryGroups=` vacío **no** elimina los grupos de NSS: systemd llama a `initgroups()` con `User=`. La garantía real es la membresía exacta descrita abajo. |
+| Privilegios | `NoNewPrivileges=yes`, `CapabilityBoundingSet=` y `AmbientCapabilities=` vacíos, `UMask=0007`, `RestrictSUIDSGID=yes`, `LockPersonality=yes` |
+| Entorno | `Environment=` según la lista estática. Sin `EnvironmentFile=`, `PassEnvironment=` ni `UnsetEnvironment=`. |
+| Descriptores | `FileDescriptorStoreMax=0`, `NotifyAccess=none`, sin sockets ni activación. El listener HTTP lo abre el propio proceso. |
+| Contención | `KillMode=control-group`, `SendSIGKILL=yes`, `TimeoutStopSec=30s`, `Delegate=no`, `Restart=no`, `StartLimitIntervalSec=0`, `Type=exec` (servicios) o `oneshot` con `TimeoutStartSec=120s` y `RuntimeMaxSec=150s` (consolas) |
+| Admisión | `AssertPathExists=!/var/lib/apollo/<u>/admission-closed`, de modo que el `start` falla de forma visible |
+| Ejecución | `ExecStart=` absoluto sin prefijos `+`, `!` ni `!!`. Sin `ExecStartPre=`, `ExecStartPost=`, `ExecStop=`, `ExecStopPost=` ni `ExecReload=`. |
+| Defensa en profundidad | `ProtectSystem=strict`, `ProtectHome=yes`, `ReadWritePaths=` solo `storage`, caché de datos y temporal, `InaccessiblePaths=` para `custody_root`, `/var/lib/apollo` y raíces de otras instalaciones, `PrivateDevices=yes`, `ProtectProc=invisible`, `ProcSubset=pid`, `ProtectControlGroups=yes`, `SystemCallFilter=@system-service`, `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` (la lista vacía no restringe). No sustituyen la frontera de UID, GID y modos. |
+
+**Membresía de grupos.** Los procesos `rt` y `ctl` se comparan con los grupos
+de NSS reales. Para `rt`, `getent` y el campo `Groups:` de
+`/proc/<MainPID>/status` deben ser exactamente `{gid(shared_group)}`. Para
+`ctl`, los grupos de su proceso deben ser exactamente `{gid(ctl),
+gid(shared_group)}`. Cualquier grupo adicional impide operar, antes de
+arrancar y tras arrancar.
+
+**Lista cerrada de propiedades.** Antes de operar y tras arrancar, `ctl` ejecuta
+`systemctl show --no-pager` sobre cada unidad y el slice, y exige coincidencia
+exacta con la lista fijada por el contrato. Cualquier propiedad ausente,
+adicional o distinta falla cerrado:
+
+- Fuente y dependencias: `FragmentPath` bajo `root`, `SourcePath` y
+  `DropInPaths` vacíos; `Requires`, `Wants`, `Requisite`, `BindsTo`, `PartOf`,
+  `Upholds`, `TriggeredBy` y `Triggers` vacíos o iguales a lo esperado; `Slice`.
+- Identidad y privilegios: `User`, `Group`, `SupplementaryGroups`,
+  `DynamicUser`, `NoNewPrivileges`, `CapabilityBoundingSet`,
+  `AmbientCapabilities`, `UMask`, `RestrictSUIDSGID`, `LockPersonality`.
+- Entorno y descriptores: `Environment` (igual al esperado), `EnvironmentFiles`,
+  `PassEnvironment` y `UnsetEnvironment` vacíos, `FileDescriptorStoreMax=0`,
+  `NotifyAccess=none`, `StandardInput`, `StandardOutput`, `StandardError`.
+- Ejecución: `ExecStart` esperado, y `ExecStartPre`, `ExecStartPost`,
+  `ExecStop`, `ExecStopPost` y `ExecReload` vacíos.
+- Contención: `KillMode`, `SendSIGKILL`, `TimeoutStopSec`, `TimeoutStartSec`,
+  `RuntimeMaxSec`, `Delegate`, `Restart`, `StartLimitIntervalSec`, `Type`.
+- Admisión y sandbox: `AssertPathExists`, `ProtectSystem`, `ProtectHome`,
+  `ReadWritePaths`, `InaccessiblePaths`, `PrivateDevices`, `ProtectProc`,
+  `ProcSubset`, `ProtectControlGroups`, `SystemCallFilter`,
+  `RestrictAddressFamilies`.
+
+`ctl` no puede leer `/proc/<pid>/environ` ni los descriptores de `rt`. En
+producción, el preflight acredita entorno y descriptores solo cotejando
+propiedades, y de `/proc` solo lee los campos legibles (`status`: UID, GID,
+`Groups:`, `NoNewPrivs`, capacidades). Las pruebas de CI inspeccionan
+`environ` y `fd` como `root` para comprobar lo que la lista no puede probar.
+
+**Autorización con `sudo`.** `ctl` inicia y detiene las unidades de su
+instalación mediante `sudo`, con un único mecanismo, sin polkit. El
+aprovisionador instala `/etc/sudoers.d/apollo-<u>` (`root:root`, `0440`,
+validado con `visudo -c`) con `Defaults:<ctl> env_reset`, `use_pty` y una
+lista cerrada de líneas `NOPASSWD` con `/usr/bin/systemctl` absoluto y
+argumentos completos. Cada línea es solo `start <unidad>` o `stop <unidad>`
+con el nombre exacto de una unidad de esa instalación (HTTP, worker y las
+consolas registradas). No hay comodines, ni `status` (su pager podría dar un
+shell como `root`), ni `restart`, `kill`, `edit`, `set-property` ni
+`systemd-run`. Las consultas usan `systemctl show --no-pager` sin `sudo`. Los
+nombres sin guiones evitan colisiones de prefijo entre instalaciones. El
+arranque lo ejecuta PID 1, por lo que el entorno, los grupos suplementarios y
+los descriptores del invocador no llegan a la unidad.
+
+**Canal de resultado de las consolas.** El resultado de una consola no depende
+de que `ctl` lea el diario. Cada unidad `oneshot` usa
+`StandardOutput=truncate:/var/lib/apollo-results/<u>/<unidad>.json`. Systemd
+abre ese archivo como `root` y sigue enlaces simbólicos, así que el
+aprovisionador crea cada archivo `root:<ctl>` `0640` en un directorio
+`root:<ctl>` `0750`, bajo `/var/lib/apollo-results` de `root`. `ctl` lo lee
+pero no puede crear, sustituir ni enlazar entradas. `rt` escribe por el
+descriptor abierto y no accede al directorio. `ctl` valida el contenido contra
+un esquema cerrado y con límite de tamaño, y toma `ExecMainStatus=0` y
+`Result=success` como señal de éxito. Un resultado sin ese estado se descarta.
+
+El límite de confianza es `root`, PID 1 y la entrada de `sudoers`. Un `ctl`
+comprometido puede iniciar y detener solo las unidades exactas de su
+instalación y alterar el código y la configuración que `rt` ejecuta, algo ya
+inherente a que `ctl` sea de confianza sobre `rt`. No puede cambiar de UID ni
+señalizar procesos de otra instalación. Ya no existe un componente propio con
+`CAP_SETUID`, `CAP_SETGID` o `CAP_KILL`.
+
+[systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) ·
+[systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) ·
+[sudoers](https://www.sudo.ws/docs/man/sudoers.man/)
+
+### Contención y parada de escritores (Linux)
+
+Cada unidad de runtime tiene su cgroup v2, creado y poseído por systemd,
+dentro de `apollo-<u>.slice`. El cgroup contiene el proceso principal y todos
+los descendientes, incluso si se desvinculan o abren otra sesión. `rt` no puede
+moverse de cgroup (`Delegate=no`, `ProtectControlGroups=yes`). El UID `rt` solo
+ejecuta código mediante esas unidades: el aprovisionamiento usa un shell
+`nologin`, impide linger, `cron` y `at`, y `sudoers` no concede a `rt` ninguna
+acción. Las operaciones escritoras de `ctl` (deploy, migración, backup y
+restore) se serializan con el bloqueo de custodia de la instalación. No se
+admite otro escritor.
+
+**Marcador de admisión.** `/var/lib/apollo` pertenece a `root` (`0755`) y
+`/var/lib/apollo/<u>` a `ctl:ctl` (`0750`), de modo que `rt` no recorre ni
+escribe en él. `admission-closed` es un archivo regular `ctl:ctl` `0600`, nunca
+un enlace simbólico, y el verificador lo comprueba con `lstat`. Se cierra bajo
+el bloqueo de custodia antes de parar escritores para deploy, backup, restore,
+adopción o rollback, y se reabre al terminar la operación con éxito. Un restore
+offline lo mantiene cerrado hasta que la activación de la PR #154 confirme su
+recibo. Las consolas `apollo:about` y `apollo:observe` bajo `rt` también
+tienen la aserción, por lo que se ejecutan solo con el marcador abierto: el
+rollback lo reabre antes de la comprobación final. Al iniciar cualquier
+operación, `ctl` reconcilia: si el marcador existe sin bloqueo de custodia ni
+diario pendiente, es residual y lo retira. Si hay un diario pendiente, se
+mantiene y el arranque falla con `admission_closed`, no con un error genérico
+de unidad. Con el marcador cerrado, ni un arranque manual ni una política de
+reinicio lanzan un escritor, porque la aserción de la unidad falla el `start`.
+
+**Parada.** `ctl` ejecuta `sudo systemctl stop` sobre cada unidad escritora de
+la instalación. Con `KillMode=control-group`, systemd envía `SIGTERM` a todo el
+cgroup y, tras `TimeoutStopSec=30s`, `SIGKILL`. `ctl` espera como máximo 60
+segundos por unidad y 120 segundos en total. Cuando el proceso principal
+termina antes que sus descendientes, la unidad permanece en `deactivating`
+hasta vaciar el cgroup. El retorno de `systemctl stop` no certifica nada. El
+cgroup es la evidencia primaria: `ctl` exige que el `ControlGroup` de
+`apollo-<u>.slice` no exista o informe `populated 0` en `cgroup.events`, y que
+cada unidad registrada esté `inactive`. Un estado `failed` con el cgroup
+poblado no certifica la parada: tiene el mismo efecto que `deactivating` y se
+reintenta hasta el plazo. Como evidencia secundaria, `ctl` escanea `/proc` en
+busca de procesos con UID real, efectivo, guardado o de sistema de archivos
+igual al de `rt`. Antes, el preflight comprueba que `/proc` carece de `hidepid`
+(`hidepid=1` o `2`) y que `ctl` ve el proceso principal de una unidad de
+prueba, porque de otro modo el escaneo daría un vacío falso. Si no puede
+acreditar el vacío en el plazo, la operación se bloquea con
+`backup_stop_uncertain` y requiere intervención de `root`, pues `ctl` carece
+de permiso para señalizar. Se conserva el marcador y el bloqueo durante backup,
+restore o adopción. Al reiniciar el control, reconcilia marcador, unidades y
+operación offline pendiente antes de admitir otro arranque. Un PID recogido,
+un listener cerrado o el retorno de `systemctl stop` son señales de progreso,
+no certificados de parada.
+
+[cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) ·
+[systemd.kill](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html)
+
+### Entorno y descriptores
+
+Se construye un entorno nuevo por rol y comando a partir de una lista cerrada.
+`PATH` se genera con directorios absolutos de la toolchain verificada y del
+sistema, protegidos frente a `rt`, sin segmentos vacíos, relativos o derivados
+del host. Se invocan los binarios por ruta absoluta, con configuración PHP
+de confianza. En Linux, `LC_ALL` se fija a `C`. En Windows se incluyen solo
+las variables de sistema necesarias (`SystemRoot` y `WINDIR` validados), con
+la misma regla de rutas confiables. `TEMP`, `TMP` y `TMPDIR` apuntan los tres
+al temporal privado del rol y de la instalación, creado antes de arrancar.
+
+`APOLLO_RUNTIME_CONTEXT` se construye con un esquema versionado cerrado.
+Incluye exactamente `schema_version`, `operator_id`, `installation_id`,
+`environment`, `runtime_root`, `database_name`, `trusted_origin` y
+`cookie_name`. Los consumidores PHP validan esa proyección y rechazan campos
+extra. Revisiones de release y core, referencia de clave, principales, rutas
+y credenciales de custodia pertenecen al control. Las demás variables de
+aplicación admitidas se limitan a las siguientes y se derivan de la
+proyección o de constantes del perfil.
+
+- Aplicación y vínculo incluyen `APP_NAME`, `APP_ENV`, `APP_DEBUG`,
+  `APP_URL`, `APOLLO_OPERATOR_ID`, `APOLLO_FRONTEND_ORIGIN`,
+  `APOLLO_IDENTITY_BOOTSTRAP`, `DB_CONNECTION` y `DB_DATABASE`.
+- Para sesión se admiten `SESSION_COOKIE`, `SESSION_DOMAIN`,
+  `SESSION_SECURE_COOKIE`, `SESSION_HTTP_ONLY`, `SESSION_SAME_SITE` y
+  `SESSION_DRIVER`.
+- Los proveedores y rutas se fijan con `CACHE_STORE`, `QUEUE_CONNECTION`,
+  `MAIL_MAILER`, `LOG_CHANNEL`, `LOG_STDERR_FORMATTER`, `LARAVEL_STORAGE_PATH`,
+  `APP_CONFIG_CACHE`, `APP_PACKAGES_CACHE`, `APP_SERVICES_CACHE`,
+  `APP_ROUTES_CACHE` y `APP_EVENTS_CACHE`.
+- HTTP recibe además `APOLLO_HTTP_INSTANCE`, generado para el listener.
+
+Las credenciales de aplicación llegan por el archivo `.env.apollo` protegido.
+La migración recibe un contexto de control propio, limitado al vínculo de
+operador/instalación/base y a la ruta del entorno validado. Los subprocesos SQL
+de respaldo y restauración reciben los parámetros PG construidos por el
+control para esa conexión y su entorno base confiable. Los overrides de PHP,
+cargador dinámico y Node del invocador quedan excluidos.
+
+Systemd establece los descriptores 0, 1 y 2 de cada unidad (`/dev/null` para
+entrada y diario para salida) y no hereda ningún otro, porque el arranque lo
+ejecuta PID 1 y no el proceso que invoca `systemctl`. Las unidades no usan
+almacén de descriptores ni activación por socket. En Windows, cuando se
+retome el incremento diferido, la herencia se restringirá a la lista explícita
+de handles de E/S mediante `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`.
+
+### Recorrido, restauración y publicación
+
+El respaldo y la restauración corren como `ctl`, propietario de
+`runtime_root`. Se confirma la parada de HTTP, worker y demás escritores y
+se bloquean nuevos arranques del candidato durante la operación. Se mantiene
+el rol SQL runtime sin LOGIN y sin sesiones. La clave de respaldo la entrega
+`ctl` desde custodia.
+
+En Linux un adaptador nativo sin privilegios abre las raíces verificadas una
+vez y conserva sus descriptores. Enumera desde directorios abiertos y vuelve a
+resolver cada ruta relativa completa desde la raíz de origen con `openat2`,
+`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_XDEV` y `O_CLOEXEC`.
+Contrasta identidad de los directorios observados, comprueba con `fstat`
+tipo, propietario, grupo y modo y exige un solo enlace en cada archivo
+regular. Los bytes llegan desde el objeto abierto, nunca por reapertura por
+nombre en Node o PHP. Una sustitución, tipo especial, enlace, escape o
+cambio detectado aborta la operación. Se usa apertura no bloqueante antes de
+validar el tipo en el origen.
+
+La extracción empieza en un candidato `0700` con un padre `ctl:ctl` `0700`
+en el mismo sistema de archivos que el destino. Usa `mkdirat` respecto a
+padres abiertos y `openat2` con las mismas restricciones y
+`O_CREAT | O_EXCL` para archivos. Solo el restaurador escribe en ese árbol.
+Aplica `fchown` y después `fchmod` a los objetos abiertos, verifica con
+`fstat` y sincroniza archivos y directorios. Los datos compartidos se
+preparan como `ctl:rt` con directorios `2770` y archivos `0660`, todavía
+inaccesibles a `rt` por el padre privado. El material de trabajo queda
+`0700`/`0600` para `ctl`. Con la transacción SQL confirmada y las
+verificaciones completas, publica por `renameat2(RENAME_NOREPLACE)`
+relativo a los padres abiertos. Solo se admite un destino ausente o el
+esqueleto vacío previsto por el formato, retirado bajo el mismo bloqueo y
+mediante operaciones relativas. Nunca se reemplazan datos existentes.
+Sincroniza ambos padres tras publicar. Publicar los archivos mantiene
+`NOLOGIN` y el runtime detenido.
+
+**Incremento diferido (fuera del criterio de cierre de #10).** En M1 Windows
+conserva el comportamiento actual de cuenta única, sin este adaptador. Los
+requisitos siguientes fijan lo que se exigirá al retomarlo; no se implementan en M1.
+
+En Windows el adaptador abre cada componente con `NtCreateFile`, nombre
+relativo al handle padre y `FILE_OPEN_REPARSE_POINT`. Rechaza reparse points
+y enlaces múltiples en archivos, contrasta IDs de archivo y volumen y conserva
+los handles sin compartir borrado durante el recorrido y la extracción.
+La lista de directorios y el contenido salen de esos mismos handles. La
+preparación usa DACL privada según el perfil y aplica propietario y DACL
+con `SetSecurityInfo` sobre cada handle, con verificación antes de publicar.
+El renombrado usa `SetFileInformationByHandle(FileRenameInfo)` sobre el
+handle del candidato, relativo al handle de destino y sin reemplazo.
+Tras verificar el árbol, el adaptador cierra los handles de descendientes
+que impidan renombrarlo bajo la misma exclusión de escritores. Esta exige
+parar los procesos del SID compartido que participen en la instalación.
+
+La API pública de filesystem de Node y las funciones estándar de PHP carecen de
+la apertura relativa requerida por este contrato. Node invoca el adaptador
+nativo bajo `ctl` y por canales privados intercambia nombres relativos validados
+y streams; el adaptador mantiene los handles hasta finalizar. Si las primitivas
+requeridas no están disponibles se rechaza la operación. No se usa una secuencia
+`realpath`/`lstat` seguida de una apertura por nombre como sustituto.
+
+### Recuperación del commit SQL y la publicación
+
+Se amplía el recibo de `apollo_platform.restore_activations` de la
+[PR #154](https://github.com/IngBisono/apollo-erp/pull/154). Bajo exclusión de
+escritores, `ctl` sincroniza el árbol extraído y su padre privado antes del
+SQL, según las primitivas de cada plataforma. Registra en custodia un diario
+durable, versionado y actualizado atómicamente, vinculado al descriptor de
+destino. Registra `restore_id`, `snapshot_id` del respaldo autenticado, huella
+del manifiesto autenticado, identidad del candidato (dispositivo e inodo en
+Linux, volumen e ID de archivo en Windows), destino esperado y estado
+`prepared`. El diario y los archivos necesarios para revalidar el manifiesto
+se conservan hasta resolver el intento. No se almacenan claves en el diario.
+
+La misma transacción que importa el dump y comprueba el vínculo registra en
+SQL el recibo pendiente con los mismos identificadores y vínculo del candidato
+y manifiesto, más la huella de clave de aplicación de la PR #154. La fila
+confirma el commit y comienza con publicación pendiente y `verified_at` vacío.
+La comprobación de base vacía rige para una importación nueva. El diario
+avanza a `sql_committed` al comprobar el recibo y a `published` solo tras
+publicar, comprobar el árbol final y sincronizar los padres en Linux. Windows
+vacía los archivos y verifica el árbol publicado por handle. Como no acredita
+el vaciado del directorio, vuelve a verificar el inventario íntegro antes de
+activar y, antes de arrancar, comprueba por handle que el árbol publicado
+existe y conserva la identidad certificada. Un resultado
+incierto devuelve `backup_recovery_uncertain` y mantiene cerrados los arranques.
+
+Para reanudar, `ctl` recupera la exclusión, verifica `NOLOGIN` y ausencia de
+sesiones, y coteja el vínculo a la instalación, base, rol y huella de clave con
+el recibo SQL y el diario. Reabre por handles el candidato en el padre privado
+y el destino. Solo admite el candidato identificado en exactamente una
+ubicación y coteja por objeto el inventario íntegro, hashes, propietarios,
+permisos y tipos contra el manifiesto autenticado y el perfil. Con recibo
+coincidente y candidato aún privado, reanuda solo la publicación. Si el mismo
+árbol ya está en destino, completa las comprobaciones y el vaciado aplicable
+sin renombrar de nuevo. Ambos caminos omiten `pg_restore` y conservan el
+`restore_id`. Si hay discrepancia, falta el árbol, la base poblada carece de
+recibo coincidente o no se puede decidir el estado, mantiene el intento aislado.
+La reconstrucción exige un destino vacío y un espacio de archivos nuevos,
+provisionados y autorizados explícitamente, y el respaldo autenticado original.
+Se conserva el intento anterior para diagnóstico sin limpiar ni sobrescribir
+automáticamente la base o el almacenamiento. Si se confirma rollback y el
+destino sigue vacío, se puede preparar un intento nuevo con otro `restore_id`.
+
+Tras comprobar la publicación y retirar el espacio privado de extracción,
+el control marca el recibo SQL como publicado y fija `verified_at` de forma
+idempotente para ese vínculo. Solo entonces devuelve `restored-offline`.
+La activación offline de la PR #154 exige ese recibo y conserva su
+revocación de accesos, cuarentena de cola y `activated_at` transaccionales.
+El arranque sigue bloqueado con recibo pendiente, incluso si alguien concede
+LOGIN antes de tiempo. El diario de custodia cubre también la etapa anterior
+al recibo y una caída entre el vaciado y su certificación SQL. La activación
+sigue siendo la operación separada de la PR #154.
+
+### Checkpoints históricos
+
+`storage/app/private/checkpoints` y todo su subárbol constituyen una ruta
+reservada. Los respaldos nuevos omiten ese nombre antes de enumerar su
+contenido. En cualquier restauración se rechaza el paquete completo si el
+manifiesto autenticado contiene ese prefijo por componentes, incluida una
+variante de mayúsculas y minúsculas. La validación de nombres excluye aliases
+del filesystem y ocurre antes de extracción, importación SQL y publicación.
+Los checkpoints nuevos se generan únicamente en `custody_root`.
+
+Antes de habilitar el perfil, `ctl` comprueba que el almacenamiento de destino
+carece del subárbol reservado. Para una instalación anterior, primero se
+retiran del servicio los lanzadores viejos, sus credenciales de ejecución y
+todos los escritores del perfil anterior, incluidos los que quedaron fuera de
+los cgroups de las unidades. Se bloquean nuevos arranques y LOGIN SQL. Si no se puede
+demostrar la exclusión, se requiere una ventana con reinicio controlado y
+arranque previo deshabilitado, o se aborta la adopción. Bajo esa exclusión se
+provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
+subárbol reservado, o se retira ese subárbol del árbol existente antes de
+habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles
+queda bajo un padre privado inaccesible a `rt`, fuera de raíces activas y de
+respaldo. Si se conserva para diagnóstico, sigue siendo material no confiable
+y nunca se usa para rollback. La revisión por componentes y aliases es la
+misma que para respaldos y se repite antes del primer arranque. Los checkpoints
+se regeneran en custodia desde la release verificada, validando el entorno y
+el vínculo vigentes y reconstruyendo las cachés con entradas protegidas.
+
+### Validación de DACL (Windows)
+
+**Incremento diferido (fuera del criterio de cierre de #10).** Se conserva como
+contrato para cuando se retome; no se implementa ni se ejecuta en M1.
+
+Se conserva el patrón de fixtures de `owner-policy-windows-fixture.ps1`.
+La raíz, cada directorio y archivo privado y los ancestros con capacidad de
+sustitución se inspeccionan por handle, sin seguir reparse points. Se
+obtiene el descriptor con `GetSecurityInfo` y se exige propietario esperado,
+DACL presente y no nula. En objetos privados, el propietario es el SID de
+la instalación y la DACL es protegida en las raíces o deriva exclusivamente
+de la política privada validada. Solo el SID autorizado recibe derechos
+privados. Se aplican las reglas de herencia, máscaras genéricas, ACE aplicables
+al objeto y orden de concesiones y denegaciones. El SID autorizado debe
+obtener recorrido/listado y lectura, además de creación, escritura,
+borrado y renombrado donde su operación lo requiere, y lectura del descriptor
+para validar. Una ACE ambigua o no soportada falla cerrado.
+
+En la cadena de ancestros se exige propietario de confianza (SID autorizado,
+SYSTEM o Administradores locales) y se rechazan derechos aplicables de
+terceros que permitan alterar DACL o propietario, borrar o renombrar
+(`DELETE`, `FILE_DELETE_CHILD` del padre), crear reemplazos o alterar
+atributos para redirigir la resolución. El derecho de recorrido por sí solo
+no acredita protección de los descendientes.
+
+### Plan de pruebas
+
+**Linux (CI, `ubuntu-24.04`, `tests/isolation/`)**: el job crea con `useradd`
+las cuentas reales de dos instalaciones A y B. Cada control positivo debe
+funcionar con sus comandos reales. Cada caso negativo falla el job si se
+acepta el fixture, se observa un efecto prohibido o falta el punto de
+sincronización de la prueba.
+
+1. **Cachés ejecutables.** Ejercitar migración y rollback completos y comprobar
+   el UID de ambos `apollo:about`, de `migrate.php` y de `config:cache`.
+   Como `rt`, intentar modificar, borrar y reemplazar cada caché protegida y
+   sus padres. Colocar en la caché de datos archivos PHP sintéticos con un
+   marcador verificable de ejecución, calibrado en una prueba aislada.
+   Ejercitar las consolas de control,
+   incluido un arranque con caché requerida ausente. Falla si el runtime
+   consigue alterarlas o si el control carga un señuelo, incluso como fallback.
+2. **Credenciales, grupos y parada.** Preparar `rt` con un grupo extra en NSS: el
+   preflight y el inicio deben fallar. Con la membresía correcta, iniciar HTTP
+   y worker con las unidades reales desde un `ctl` que tiene un grupo
+   suplementario de la otra instalación y un descriptor señuelo abierto.
+   Comprobar `getent` y el campo `Groups:` de `/proc/<MainPID>/status` (exactamente
+   `{gid(shared_group)}` para `rt` y `{gid(ctl), gid(shared_group)}` para
+   `ctl`), los tres UID/GID, `NoNewPrivs` y los cinco conjuntos de capacidades.
+   Verificar que no heredan el grupo ni el descriptor y que ese acceso falla.
+   Una unidad con un usuario inexistente no debe arrancar PHP. Pedir parada
+   normal y cancelación tras un arranque parcial. Un `ctl` de otra instalación,
+   incluida una con prefijo común, no puede iniciar ni detener esas unidades.
+   Un worker sintético crea un descendiente que ignora `SIGTERM`, abre un
+   archivo de `storage`, abre otra sesión y sigue escribiendo cuando el
+   proceso principal ya terminó. Una barrera confirma el progreso de esas
+   escrituras con la unidad en `deactivating` y el cgroup poblado. En esa
+   ventana se solicita respaldo por el flujo real y se exige que no alcance
+   `pg_dump` ni lea `storage`. Tras el `SIGKILL`, la unidad debe quedar
+   `inactive`, el slice con `populated 0` y el respaldo funcionar como `ctl`
+   bajo la exclusión. Una variante de prueba con `SendSIGKILL=no` deja la
+   unidad en `failed` con el cgroup poblado: la certificación debe rechazarla,
+   lo mismo que un `/proc` montado con `hidepid`. Se comprueban además el
+   rechazo de reintentos sin `start-limit-hit`, que `admission-closed` hace
+   fallar un arranque manual, la reconciliación de un marcador residual tras
+   un rollback, que se mantiene con un restore pendiente y que `rt` no puede
+   crearlo ni borrarlo ni salir del cgroup.
+3. **Entorno, descriptores y resultados.** Preparar un invocador con valores
+   señuelo en `PATH`, temporales, variables PHP y un campo exclusivo del
+   descriptor, y con un descriptor heredable a un archivo de custodia
+   sintético. Confirmar que el descriptor estaba abierto y heredable en el
+   invocador. Como `root`, inspeccionar `environ` y `fd` de HTTP, worker y
+   consolas: se exige la proyección exacta, temporales propios utilizables y
+   ausencia de rutas, valores y handles señuelo. Falla si el hijo lee el
+   señuelo por descriptor o ejecuta una herramienta desde el `PATH` inyectado.
+   Para las consolas, `ctl` toma el resultado del archivo del canal con
+   `ExecMainStatus=0`. Falla si `ctl` o `rt` pueden sustituir ese archivo o su
+   directorio, si un enlace simbólico plantado hace escribir fuera del canal o
+   si se acepta un resultado sin estado de éxito.
+4. **Recorrido y publicación.** Una barrera de prueba detiene cada recorrido
+   después de observar un directorio intermedio y antes de abrir el hijo.
+   Un actor del fixture sustituye ese directorio por un enlace hacia un
+   señuelo externo en el origen del respaldo y, por separado, en el candidato
+   de restore. El caso exige abortar sin archivar bytes externos ni publicar
+   candidato. Comprueba que contenido, propietario, grupo y modo del señuelo
+   siguen intactos. Un intento de escritura como `rt` durante la extracción
+   y preparación de modos debe fallar hasta el renombrado de publicación.
+5. **Checkpoints.** Colocar un checkpoint sintético en la ruta reservada y
+   datos válidos vecinos. El manifiesto autenticado de un respaldo nuevo
+   conserva los datos vecinos y omite el checkpoint. Un fixture histórico
+   auténtico con checkpoint, incluida una variante de capitalización, se
+   rechaza antes de importar o publicar y queda inaccesible a `rt`. Un fixture
+   histórico equivalente sin checkpoint se restaura correctamente. Preparar
+   una instalación del perfil anterior con un checkpoint señuelo, datos
+   vecinos y un escritor que mantenga un archivo abierto. La adopción se
+   bloquea con ese escritor activo. Tras acreditar la exclusión, probar el
+   retiro en el árbol existente y el caso de árbol nuevo. Verificar desde el
+   primer arranque real como `rt` que los datos vecinos son utilizables y que
+   el checkpoint previo, incluido cualquier material retirado, es inaccesible.
+   Un rollback del nuevo perfil usa únicamente el checkpoint regenerado a
+   partir de la release verificada. Falla si aparece el marcador del señuelo.
+6. **Propiedad y grupos.** HTTP y worker crean archivos y subdirectorios con
+   los modos requeridos. `ctl` los respalda en PostgreSQL real y restaura
+   como `ctl` en el destino offline. Un proceso real con identidad `rt`
+   lee, modifica y crea archivos restaurados sin activar el candidato.
+   En ambos sentidos, `rt` y `ctl` de A/B no pueden leer ni escribir
+   almacenamiento, entorno, cachés privadas o custodia de la otra instalación.
+   Cada `rt` lee su entorno sin poder modificarlo ni acceder al descriptor,
+   credenciales, clave o checkpoints propios, y falla un intento de
+   `ptrace` al control. El verificador rechaza membresías adicionales,
+   modos o dueños erróneos, ACL de acceso o por defecto adicionales y
+   ancestros sustituibles.
+7. **Autoridad de las unidades y `sudo`.** Instalar unidades, drop-ins,
+   `sudoers` y binarios en sus rutas finales e intentar modificarlos,
+   sustituirlos o crear drop-ins, incluidos ancestros, como `ctl` y `rt`. Un
+   señuelo de carga en el entorno o checkout carece de efecto. Comparar
+   `systemctl show` con la lista cerrada y fallar si una propiedad cambia, se
+   añade un `EnvironmentFile`, un `ExecStartPre` o un prefijo `+`. Como `ctl`,
+   intentar `systemd-run`, `restart`, `kill`, `status`, `edit`,
+   `set-property`, comodines y unidades de otra instalación, incluida una con
+   prefijo común (`a` frente a `ab`). Todas se deniegan. El control positivo
+   inicia y detiene las unidades propias con el único mecanismo `sudo` final.
+8. **Recuperación SQL y publicación.** Con PostgreSQL real y datos sintéticos,
+   terminar al restaurador tras confirmar el commit y antes de renombrar.
+   Repetir en Linux tras renombrar y antes de sincronizar ambos padres. En
+   ambos casos inspeccionar el recibo pendiente, impedir la activación y
+   reiniciar el restaurador. El caso positivo exige reanudar con el mismo
+   `restore_id`, con una única importación SQL y el árbol exacto publicado.
+   Verificar que vuelva a devolver `restored-offline` si se pierde la
+   confirmación final. Probar también expediente o recibo ausente o cruzado,
+   candidato sustituido o alterado, y destino ocupado. Cada caso mantiene el
+   candidato offline, conserva ambos lados para diagnóstico y carece de
+   efectos de activación. El caso válido pasa luego el flujo de revocación y
+   cuarentena de la PR #154 y permite arrancar solo tras la activación.
+
+**Windows (diferido, fuera del criterio de #10; se ejecutaría en `windows-2025`)**:
+
+9. **DACL por objeto.** Un árbol completamente válido debe pasar. Con la
+   misma raíz válida, se cambia por separado un descendiente para conceder
+   lectura a `Everyone`, usar DACL ausente o nula, tener propietario ajeno
+   o negar u omitir los derechos necesarios al SID autorizado. Se prueban
+   también herencia ajena, un reparse point y un ancestro que concede
+   `FILE_DELETE_CHILD` a un SID ajeno con DACL válida en el objeto privado.
+   Cada fixture debe fallar en el objeto o ancestro afectado. El adaptador
+   repite los intentos de sustitución en origen y destino con un reparse
+   point. Se exige que el handle impida sustituir el directorio abierto y
+   que un reparse point colocado antes de abrir el componente se rechace.
+   En ambos casos se conservan contenido, propietario y DACL del señuelo.
+   Probar además la pérdida de confirmación tras el renombrado y el rechazo
+   de un árbol publicado ausente o sustituido antes de activar o arrancar.
+
+### Límites documentados
+
+- `root`, el administrador del host, PID 1 y la entrada de `sudoers` son la
+  frontera confiable.
+- El perfil Linux de M1 exige systemd (versión mínima fijada por el
+  preflight) con cgroup v2 unificado. Los hosts sin systemd no se soportan en
+  M1.
+- Windows queda como **incremento diferido**, fuera del criterio de cierre de
+  #10. Mantiene el perfil de desarrollo de cuenta única: control y runtime
+  comparten SID y el runtime tiene el acceso del control a custodia. La
+  validación de DACL por handle y el adaptador nativo no se entregan en M1, de
+  modo que no se acredita aislamiento de archivos en Windows. Las cuentas
+  separadas reales en Windows también quedan fuera de M1.
+- Fuera de este ADR: comando público de respaldo, rotación de claves y
+  unidades de producción. La activación offline pertenece a la PR #154.
+
+## Plan de implementación y coste
+
+La opción aprobada es Linux con dos cuentas lanzadas por unidades systemd
+fijas, recorrido anclado y recuperación SQL/publicación. Solo el adaptador
+Linux es código nativo. Rangos de planificación en líneas propias, sin
+fixtures, artefactos generados ni dependencias.
+
+| Componente | Lenguaje y tamaño | Superficie de seguridad |
+| --- | --- | --- |
+| Aprovisionador, plantillas de unidad y `sudoers` Linux | Shell, unidades y `sudoers`, 200–350 líneas | Cuentas y grupos, propiedad de `root`, directivas de identidad y contención, entradas `sudo` exactas por instalación, slice, canal de resultados y directorio de admisión. Sin servicio residente. |
+| Adaptador Linux | C, 350–650 líneas | `openat2` por syscall, recorrido anclado, tipos y metadatos, streams, publicación sin reemplazo y sincronización. Corre como `ctl`. |
+| Integración de lifecycle, custodia y recibo | JavaScript y PHP/SQL, 500–900 líneas | Cliente de systemd, certificación de parada, preflight, vínculo del descriptor, permisos, exclusión, transición histórica, diario de recuperación y activación offline. |
+
+El total estimado es **1 050–1 900 líneas** antes de pruebas. La revisión de
+las directivas de unidad y del archivo `sudoers`, y las pruebas de
+parada y recuperación, pesan más que el tamaño del código. El adaptador y la
+verificación de DACL de Windows (C, 650–1 150 líneas) quedan diferidos.
+
+Riesgo. El adaptador en C corre con el UID de `ctl`, cuya custodia es el
+activo protegido, y es el único componente nativo. Compila con ASan y UBSan en
+CI, se fuzzea con manifiestos y rutas hostiles y exige revisión de seguridad
+independiente. El equipo no mantiene hoy código C, y la curva de aprendizaje
+está incluida en la estimación. La seguridad de la contención descansa en la
+semántica de systemd, que las pruebas fijan: una lista de propiedades exacta y
+el fixture del descendiente. Una versión que cambie esa semántica debe fallar el
+preflight. La mayor parte del riesgo que tenía el supervisor propio (C
+privilegiado con cambio de UID y señalización) deja de existir.
+
+### Build, distribución y procedencia
+
+- Compilar el adaptador en `ubuntu-24.04` con GCC, headers UAPI de Linux y
+  enlace dinámico con glibc, con advertencias como error y fixtures contra el
+  binario del mismo SHA. Empaquetar el ELF x64 con SHA-256 y versión de
+  release. ARM64 exige su build y pruebas propios antes de soportarse.
+- El código propio se distribuye bajo [ADR-0013](0013-proprietary-commercial-licensing.md).
+  Conforme a [ADR-0004](0004-licensing-and-provenance.md), registrar toolchain,
+  flags y enlace efectivo del adaptador. Incluir en el SBOM el binario, glibc
+  (LGPL, con enlace dinámico y posibilidad de reemplazo) y systemd y `sudo`
+  como requisitos del host, con versión mínima y sin redistribuirlos. Registrar
+  la procedencia y los avisos en `THIRD_PARTY_NOTICES`. Si se redistribuyera
+  glibc, aplican las obligaciones de avisos, licencia y fuente. M1 no
+  distribuye el runtime de Microsoft. El incremento Windows deberá hacerlo
+  según ADR-0004 al retomarse.
+
+[openat2](https://man7.org/linux/man-pages/man2/openat2.2.html) ·
+[Licencia de glibc](https://github.com/bminor/glibc/blob/master/COPYING.LIB)
+
+### CI y despliegue local
+
+- En `core`, reservar **3–6 minutos adicionales** por ejecución aplicable:
+  0,5–1 para compilar el adaptador, 1,5–3 para cuentas, unidades y lifecycle,
+  1–2 para fallos de publicación reutilizando PostgreSQL y sus fixtures. Medir
+  las primeras ejecuciones frente al límite actual de 40 minutos. Son
+  estimaciones, sujetas al criterio de selección por cambios (ADR-0025). El
+  job de Windows no cambia en M1.
+- Linux local requiere `root` o `sudo` para aprovisionar, systemd con
+  cgroup v2 unificado (versión mínima fijada por el preflight) y kernel 5.15 o
+  superior, con `openat2` y renombrado sin reemplazo efectivos. `ctl` ejecuta
+  respaldo y restore con sus permisos ordinarios y opera las unidades con
+  `sudo` de comandos exactos. El preflight también corre en CI y falla si el kernel, el
+  filesystem o systemd incumplen.
+
+[Imagen Ubuntu 24.04 de Actions](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
+
+### Incrementos de PR
+
+| Orden | Entrega y dependencia | Esfuerzo relativo |
+| --- | --- | --- |
+| 1 | Tras integrar las PR vigentes de #10, en particular #154 para los recibos, añadir principales, modos, bootstrap protegido y adopción de checkpoints. Probar la transición con el fixture del perfil anterior. | Medio, 2–4 días de ingeniería. |
+| 2 | Sobre 1, incorporar el aprovisionador, las unidades fijas, `sudoers`, el cierre de admisión y la certificación de parada. Acreditar identidades, privilegios y el descendiente escritor. | Medio, 3–6 días. |
+| 3 | Sobre 2 y #154, incorporar el adaptador Linux y el vínculo SQL/publicación. Probar recorrido, restauración y reanudación con las inyecciones de fallo. | Alto, 4–7 días. |
+| Diferido | Adaptador y DACL Windows, empaquetado y procedencia por plataforma, sobre 3. No bloquea #10. | Alto, 4–8 días, con la mayor incertidumbre de estimación. |
+
+Total para el cierre de #10: **9–17 días de ingeniería**, con pruebas y revisión
+técnica por incremento. El supervisor propio costaba 14–26 días, aunque esa
+cifra incluía Windows. En días la diferencia es moderada (1–2 días menos en el
+incremento 2). El ahorro principal es la superficie privilegiada propia y su
+revisión. La integración final de #10 exige evidencia cruzada en CI del mismo
+SHA.
+
+## Consecuencias
+
+- Se provisionan dos cuentas y un árbol de permisos por instalación en Linux, y
+  el deploy deja de ser un solo proceso con una identidad.
+- Linux exige systemd (cgroup v2) para el perfil de M1 y unidades fijas aprovisionadas por `root`. Windows y su adaptador de DACL quedan como incremento diferido.
+- La implementación afecta las unidades, los consumidores PHP, la preparación de
+  release y caché, el descriptor, respaldo y restauración, los verificadores y
+  `tests/isolation/` con sus jobs de CI.
+- En Linux, un runtime comprometido queda sin acceso a los secretos de control
+  y sin permiso para modificar su configuración o los ejecutables del control.
+- La implementación va en los incrementos anteriores, después de las PR
+  vigentes de #10 que tocan `tests/isolation/` y `scripts/platform/backup/`.
+  Hasta entonces el perfil
+  actual de cuenta única, descrito en `operator-backup-restore.md`, sigue vigente.

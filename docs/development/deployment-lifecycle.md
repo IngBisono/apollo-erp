@@ -5,6 +5,12 @@ por operador. Es válido para preview/staging en loopback; no instala una compa�
 real, no activa hosting, SMTP externo, producción ni los módulos empresariales
 completos de Aureus. Travel Easy sigue siendo la fuente operativa oficial.
 
+El lifecycle actual usa una sola cuenta. La implementación pendiente de
+[ADR-0027](../decisions/0027-installation-principals-and-custody.md) separa los
+principales Linux por instalación, protege las cachés ejecutables, asigna cada
+consola a su identidad y mueve los checkpoints a custodia. En Windows añade
+verificación estructural de DACL por objeto para el perfil de cuenta única.
+
 ## Flujo y controles
 
 1. Validar descriptor, directorios privados, revisión exacta de Aureus y parche.
