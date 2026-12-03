@@ -25,11 +25,13 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `changes` | <1 min | 1 min |
 | `baseline-linux` | <1 min | 1 min |
 | `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
-| `frontend` con E2E | 2–4 min | 4 min |
+| `frontend` con E2E y catálogo Storybook | 3–6 min | 6 min |
 | `core` | 15–19 min históricos | 20 min de referencia, pendiente de medir con las nuevas pruebas |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
+
+El catálogo Storybook (build y suite de navegador de las trece historias) midió unos 80 s en local (≈10 s de build y 72 s de pruebas), por lo que se reservan 2 min adicionales en `frontend`; el `timeout-minutes: 10` del job se mantiene.
 
 El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 

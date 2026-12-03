@@ -14,7 +14,7 @@ const routes = [
   [/^(?:docs\/contracts\/.*\.openapi\.json$|tools\/api-contracts\/(?!package\.json$)|tests\/contracts\/)/, ['frontend', 'core']],
   [/^(?:tools\/api-contracts\/package\.json$|apps\/backoffice\/(?:package\.json$|src\/components\/Input\.tsx$|public\/licenses\/))/, ['frontend', 'core', 'legal']],
   [/^apps\/backoffice\/(?:e2e\/|playwright\.config\.)/, ['frontend', 'core']],
-  [/^(?:apps\/backoffice\/tests\/|scripts\/frontend-sbom\.mjs$)/, ['frontend']],
+  [/^(?:apps\/backoffice\/tests\/|scripts\/(?:frontend-sbom|storybook|verify-design-catalog)\.mjs$)/, ['frontend']],
   [/^apps\/backoffice\//, ['frontend', 'core']],
   [/^(?:docs\/licensing\/|config\/(?:licensing-policy|legal-source-pins)\.json$|scripts\/legal(?:\/|-inventory\.mjs$)|tests\/legal\/)/, ['legal']],
   [/^(?:modules\/Apollo\/Platform\/(?:src\/(?:Owner\/|Contracts\/[^/]*OwnerPolicy[^/]*$)|native\/owner-policy-)|scripts\/verify-local-owner-policy\.mjs$|tests\/core\/local-owner-policy-)/, ['windows', 'core', 'owner_policy']],

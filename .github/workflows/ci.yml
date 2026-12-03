@@ -187,6 +187,10 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/backoffice/package-lock.json') }}
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Build Storybook and verify the design catalog in the browser
+        run: |
+          npm run build:storybook
+          node node_modules/@playwright/test/cli.js test --config .storybook/playwright.config.ts
 
   core:
     needs: changes

@@ -64,6 +64,8 @@ npm --prefix apps/backoffice audit
 node scripts/frontend-sbom.mjs --check
 ```
 
+El job `frontend` también construye Storybook (`npm --prefix apps/backoffice run build:storybook`) y ejecuta su suite de navegador (axe, teclado y responsive de las trece historias) tras `npm run test:e2e`; en local, `verify-design-catalog.mjs quality` y `browser` reproducen ese control.
+
 Para compatibilidad, CI fija `APOLLO_CONTRACT_BASE` al SHA exacto de la base de la PR.
 
 CI prepara APT con `scripts/ci/configure-apt.mjs` y ejecuta `npx playwright install --with-deps chromium` desde `apps/backoffice` con la versión del lock. El helper APT solo se ejecuta en GitHub.
