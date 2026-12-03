@@ -17,6 +17,33 @@ export async function verifyI21Removal(container, volumes, { execute = run, paus
   throw new Error('I21 fixture resources remain after bounded cleanup.');
 }
 
+const ABSENT = /no such (container|object)|is not running|already in progress|removal of container .* is already in progress/i;
+const detail = error => String(error?.stderr || error?.message || error).split('\n').map(line => line.trim()).filter(Boolean).slice(-2).join(' | ').slice(0, 300);
+
+// Stop and remove a fixture container with bounded retries. `--rm` makes the daemon remove it
+// asynchronously, so inspect/stop can legitimately report it gone or mid-removal; that is
+// distinguished from a real failure by proving absence at the end. A real failure keeps its cause.
+export async function removeI21Container(container, { execute = run, pause = () => delay(250), attempts = 5, verify = verifyI21Removal } = {}) {
+  let volumes = []; let cause;
+  try {
+    const labels = JSON.parse(execute('docker', ['inspect', '--format={{json .Config.Labels}}', container], { timeout: 15000 }));
+    assert.equal(labels.app, 'apollo-i21-test');
+    volumes = JSON.parse(execute('docker', ['inspect', '--format={{json .Mounts}}', container], { timeout: 15000 }))
+      .filter(mount => mount.Type === 'volume').map(mount => mount.Name);
+  } catch (error) {
+    if (!ABSENT.test(detail(error))) throw new Error(`I21 container inspect failed: ${detail(error)}`);
+  }
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try { execute('docker', ['stop', '--time', '20', container], { timeout: 60000 }); cause = undefined; break; }
+    catch (error) {
+      cause = error; if (ABSENT.test(detail(error))) { cause = undefined; break; }
+      if (attempt + 1 < attempts) await pause();
+    }
+  }
+  try { await verify(container, volumes, { execute, pause }); }
+  catch (error) { throw new Error(`${error.message}${cause ? ` Last stop error: ${detail(cause)}` : ''}`); }
+}
+
 export async function i21Fixture(owned) {
   const container = `apollo-i21-${randomUUID()}`;
   const adminPassword = randomBytes(32).toString('hex');
@@ -28,18 +55,7 @@ export async function i21Fixture(owned) {
         '--tuples-only', '--no-align'], { input, env: { ...process.env, PGPASSWORD: adminPassword }, timeout: 15000 });
     } catch { throw new Error('Synthetic i21 control failed.'); }
   };
-  const close = async () => {
-    if (started) {
-      const labels = JSON.parse(run('docker', ['inspect', '--format={{json .Config.Labels}}', container]));
-      assert.equal(labels.app, 'apollo-i21-test');
-      const mounts = JSON.parse(run('docker', ['inspect', '--format={{json .Mounts}}', container]));
-      const volumes = mounts.filter(mount => mount.Type === 'volume').map(mount => mount.Name);
-      run('docker', ['stop', container]);
-      // Prove daemon access and absence; stop stdout is not cleanup evidence.
-      await verifyI21Removal(container, volumes);
-      started = false;
-    }
-  };
+  const close = async () => { if (started) { await removeI21Container(container); started = false; } };
   try {
     run('docker', ['run', '--detach', '--rm', '--name', container, '--label', 'app=apollo-i21-test',
       '-e', 'POSTGRES_PASSWORD', '-p', '127.0.0.1::5432', 'postgres:16'], {
