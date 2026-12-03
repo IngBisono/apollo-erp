@@ -67,6 +67,11 @@ final class DatabaseBinding
             ]) {
                 self::fail();
             }
+            // Existing installations have no restore receipt. Once a restore
+            // creates one, a pending receipt fences both HTTP and the worker.
+            if (RestoreActivation::pending($connection)) {
+                self::fail();
+            }
         } catch (Throwable) {
             self::fail();
         }

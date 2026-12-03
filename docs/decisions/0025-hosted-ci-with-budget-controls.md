@@ -25,11 +25,13 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `changes` | <1 min | 1 min |
 | `baseline-linux` | <1 min | 1 min |
 | `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
-| `frontend` con E2E | 2–4 min | 4 min |
+| `frontend` con E2E y catálogo Storybook | 3–6 min | 6 min |
 | `core` | 15–19 min históricos | 20 min de referencia. La suite de aislamiento de API, sesiones y colas midió 5 min 47 s (347,17 s) en Windows con Docker y PostgreSQL 16. Pendiente medir este alcance en Actions. |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
+
+El catálogo Storybook (build y suite de navegador de las trece historias) midió unos 80 s en local (≈10 s de build y 72 s de pruebas), por lo que se reservan 2 min adicionales en `frontend`; el `timeout-minutes: 10` del job se mantiene.
 
 El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 
@@ -37,7 +39,7 @@ Los jobs históricos de [Core, 15 min 18 s](https://github.com/IngBisono/apollo-
 
 La salida `owner_policy` activa PHP, Core y las pruebas de política y entrega de recuperación del propietario en Windows cuando cambian sus implementaciones, contratos, adaptadores nativos, scripts o pruebas. También se activa con los cambios compartidos que seleccionan todos los jobs y con el despacho completo. Para los demás cambios que seleccionan Windows, el job ejecuta la suite de plataforma. Core incorpora además la entrega en Linux, la calidad del ejecutor y los flujos con PostgreSQL y HTTP reales. Las reservas de Core y Windows con PHP son provisionales hasta medir estas suites de recuperación en Actions.
 
-Para 60–80 aperturas o actualizaciones de PR, se reservan 245–319 min/mes si solo cambia documentación y se incluye una ejecución completa de CP3 y cuatro o cinco auditorías semanales. Si las 60–80 ejecuciones activan todos los jobs, la previsión sube a 3 005–4 799 min/mes incluyendo CP3 y las auditorías. El cálculo estima cada ejecución completa en 49–59 minutos equivalentes (29 de los jobs Linux y 20–30 del job Windows con PHP) y cada revisión documental en 3. Excluye otros repositorios, reintentos y desaceleraciones. Revisar consumo real después de las primeras ejecuciones. Mantener el presupuesto de Actions en 0 USD con detención del gasto como tope duro y habilitar avisos al 90 y 100 % de la asignación incluida. [Presupuestos de GitHub](https://docs.github.com/en/billing/how-tos/set-up-budgets).
+Para 60–80 aperturas o actualizaciones de PR, se reservan 245–319 min/mes si solo cambia documentación y se incluye una ejecución completa de CP3 y cuatro o cinco auditorías semanales. Si las 60–80 ejecuciones activan todos los jobs, la previsión sube a 3 125–4 959 min/mes incluyendo CP3 y las auditorías. El cálculo estima cada ejecución completa en 51–61 minutos equivalentes (31 de los jobs Linux y 20–30 del job Windows con PHP) y cada revisión documental en 3. Las cifras incluyen los 2 min del catálogo Storybook en `frontend`. Las 32 variantes nuevas de la matriz de apariencia (soporte temporal) añaden capturas y axe dentro del paso de interfaz de `core`; se estiman en menos de 1 min y se mantienen en la reserva de 20 min de `core` hasta medirlas en Actions. Excluye otros repositorios, reintentos y desaceleraciones. Revisar consumo real después de las primeras ejecuciones. Mantener el presupuesto de Actions en 0 USD con detención del gasto como tope duro y habilitar avisos al 90 y 100 % de la asignación incluida. [Presupuestos de GitHub](https://docs.github.com/en/billing/how-tos/set-up-budgets).
 
 ## Runner Windows
 

@@ -19,6 +19,10 @@ test('frontend runtime and contract inputs also select their Core consumers', ()
   assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts']), { ...none, frontend: true, core: true });
   assert.deepEqual(classifyPaths(['apps/backoffice/playwright.config.ts']), { ...none, frontend: true, core: true });
   assert.deepEqual(classifyPaths(['apps/backoffice/tests/App.test.tsx']), { ...none, frontend: true });
+  // Storybook drivers run in the frontend job only; their sources live under apps/backoffice.
+  for (const path of ['scripts/storybook.mjs', 'scripts/verify-design-catalog.mjs']) assert.deepEqual(classifyPaths([path]), { ...none, frontend: true }, path);
+  assert.deepEqual(classifyPaths(['apps/backoffice/.storybook/tests/catalog.e2e.ts']), { ...none, frontend: true, core: true });
+  assert.deepEqual(classifyPaths(['apps/backoffice/src/components/Button.stories.tsx']), { ...none, frontend: true, core: true });
 });
 
 test('PHP, legal data and Windows-specific paths select the affected suites', () => {
@@ -29,8 +33,11 @@ test('PHP, legal data and Windows-specific paths select the affected suites', ()
   assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts', 'config/licensing-policy.json']), { ...none, frontend: true, core: true, legal: true });
 });
 
-test('operator backup tests, fixtures and verifier select only Core', () => {
+test('operator backup and activation scripts, contracts and fixtures select only Core', () => {
   for (const path of ['tests/platform/backup/archive.test.mjs', 'tests/platform/backup/canonical-data.php',
+    'tests/platform/backup/activation-contracts.test.mjs', 'tests/platform/backup/activation-http.mjs',
+    'scripts/platform/backup/activate.mjs', 'modules/Apollo/Identity/src/Contracts/RestoredAccessRevocation.php',
+    'modules/Apollo/Platform/src/Contracts/RestoredQueueReconciliation.php',
     'scripts/verify-operator-backup.mjs']) {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
   }
@@ -124,4 +131,10 @@ test('the three-dot diff excludes base-only changes and preserves both sides of 
   const head = git('rev-parse', 'HEAD');
   assert.deepEqual(changedPaths(base, head, directory), ['guía.md', 'old space.php']);
   assert.throws(() => changedPaths(base, '--help', directory), /exact commit SHA/);
+});
+
+test('appearance coverage catalog and its unit test select Core', () => {
+  for (const path of ['tests/identity/appearance-coverage.mjs', 'tests/identity/appearance-coverage.test.mjs']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
 });

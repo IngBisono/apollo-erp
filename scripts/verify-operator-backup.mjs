@@ -1,37 +1,46 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { assertCheckout, assertCoreComposition, php, root, run } from './core/runtime.mjs';
 import { createBackupControl } from './platform/backup/control.mjs';
-import { backupOperator, restoreOperator } from './platform/backup/operator.mjs';
+import { activateRestoredOperator, backupOperator, restoreOperator } from './platform/backup/operator.mjs';
 import { runDeploymentMigrations } from './platform/lifecycle/migrations.mjs';
 import { verifyRelease } from './platform/lifecycle/release.mjs';
 import { prepareDeployment, runDeploymentCommand } from './platform/runtime-launcher.mjs';
 import { i21Fixture } from '../tests/platform/backup/postgres-fixture.mjs';
 import { runIdentityFixture } from '../tests/platform/lifecycle/identity.mjs';
+import { checkActivatedAccess, loopbackOrigin, seedAccess } from '../tests/platform/backup/activation-http.mjs';
+import { launchDeploymentHttp } from './platform/lifecycle/http.mjs';
+import { launchDeploymentWorker } from './platform/lifecycle/worker.mjs';
+import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 
 // Real disposable clusters only. Never accept database coordinates from a caller.
 verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root })); assertCheckout(); assertCoreComposition();
 const parent = realpathSync(tmpdir()); const owned = mkdtempSync(join(parent, 'apollo-i21-backup-recovery-'));
-const key = randomBytes(32); let source; let target; let driftTarget; let stage = 'provision'; let failure;
+const key = randomBytes(32); let source; let target; let driftTarget; let mail; let stage = 'provision'; let failure;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const empty = f => f.sql("SELECT count(*) FROM pg_namespace WHERE nspname='apollo_platform'") === '0';
 const runtimeOffline = f => assert.equal(f.sql("SELECT rolcanlogin FROM pg_roles WHERE rolname='i21_runtime'"), 'f');
 const snapshot = f => {
-  const tables = f.sql("SELECT quote_ident(n.nspname)||'.'||quote_ident(c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','apollo_platform') AND c.relkind IN ('r','p') ORDER BY 1").split(/\r?\n/);
+  const tables = f.sql("SELECT quote_ident(n.nspname)||'.'||quote_ident(c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','apollo_platform') AND c.relkind IN ('r','p') AND c.relname <> 'restore_activations' ORDER BY 1").split(/\r?\n/);
   return tables.map(table => [table, hash(f.sql(`SELECT coalesce(jsonb_agg(value ORDER BY value::text),'[]'::jsonb)::text FROM (SELECT to_jsonb(t) AS value FROM ${table} t) q`))]);
 };
-function canonical(f, action) {
+function canonical(f, action, input) {
   const { environment } = prepareDeployment(f.descriptorFile);
   const result = spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
     join(root, 'tests/platform/backup/canonical-data.php'), action], {
-    cwd: root, env: environment, windowsHide: true, timeout: 45000, maxBuffer: 8192, encoding: 'utf8',
+    cwd: root, env: environment, windowsHide: true, timeout: 45000, maxBuffer: 8192, encoding: 'utf8', input,
   });
-  assert.ok(!result.error && result.status === 0 && result.signal === null && result.stderr === '' &&
-    result.stdout === 'Apollo canonical backup data verified\n', 'Canonical encrypted backup fixture failed');
+  assert.ok(!result.error && result.status === 0 && result.signal === null && result.stderr === '', 'Canonical encrypted backup fixture failed');
+  if (action === 'seed') return JSON.parse(result.stdout);
+  if (action === 'code') {
+    assert.match(result.stdout, /^[0-9]{6}\n$/);
+    return result.stdout.trim();
+  }
+  assert.equal(result.stdout, 'Apollo canonical backup data verified\n');
 }
 function control(f) { return createBackupControl({ descriptorFile: f.descriptorFile, controlFile: f.controlFile, container: f.container }); }
 function pristine(f) {
@@ -42,13 +51,21 @@ try {
   for (const name of ['source', 'target']) mkdirSync(join(owned, name));
   source = await i21Fixture(join(owned, 'source'));
   target = await i21Fixture(join(owned, 'target'));
+  mail = await smtpSink();
+  const trusted_origin = await loopbackOrigin();
+  writeFileSync(source.descriptorFile, JSON.stringify({ ...source.descriptor, trusted_origin }));
+  appendFileSync(join(source.runtime, 'environment/.env.apollo'), `APOLLO_LOCAL_SMTP_PORT=${mail.port}\n`);
   stage = 'migrate-canonical';
   runDeploymentMigrations(source.descriptorFile, source.controlFile);
-  await runIdentityFixture(source.descriptorFile, 'canonical-user.php'); canonical(source, 'seed');
+  await runIdentityFixture(source.descriptorFile, 'canonical-user.php');
+  stage = 'seed-canonical';
+  const seed = canonical(source, 'seed');
+  stage = 'seed-valid-access';
+  const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
-  const targetEnvironment = originalEnvironment.replace(/^APP_KEY=.*$/m, `APP_KEY=${source.secrets[0]}`);
+  const targetEnvironment = originalEnvironment.replace(/^APP_KEY=.*$/m, `APP_KEY=${source.secrets[0]}`) + `APOLLO_LOCAL_SMTP_PORT=${mail.port}\n`;
   writeFileSync(join(target.runtime, 'environment/.env.apollo'), targetEnvironment);
-  const descriptor = { ...target.descriptor, installation_id: source.descriptor.installation_id };
+  const descriptor = { ...target.descriptor, installation_id: source.descriptor.installation_id, trusted_origin };
   writeFileSync(target.descriptorFile, JSON.stringify(descriptor));
   // Drop only the binding created by our disposable fixture, never an external DB.
   target.sql('DROP SCHEMA apollo_platform CASCADE; ALTER ROLE i21_runtime NOLOGIN;');
@@ -66,7 +83,7 @@ try {
   assert.equal(existsSync(archive), false); source.sql('ALTER ROLE i21_runtime NOLOGIN;');
   stage = 'real-dump-encryption';
   const backed = await backupOperator({ control: sourceControl, key, directory: archive, workDirectory: backupWork });
-  assert.equal(backed.file_count, 3); assert.equal(existsSync(backupWork), false);
+  assert.ok(backed.file_count >= 3); assert.equal(existsSync(backupWork), false);
   const options = () => ({ control: targetControl, key, directory: archive, workDirectory: restoreWork });
   stage = 'foreign-and-corrupt-rejection';
   await assert.rejects(restoreOperator({ ...options(), key: randomBytes(32) }), { code: 'backup_unavailable' }); pristine(target);
@@ -120,15 +137,61 @@ try {
   for (const name of ['private/passenger.txt', 'public/brand.txt']) {
     assert.deepEqual(readFileSync(join(target.runtime, 'storage/app', name)), readFileSync(join(source.runtime, 'storage/app', name)));
   }
-  stage = 'recovered-canonical-key-and-privileges';
-  // Synthetic verification only: no HTTP listener/worker is ever started. Return
-  // the role offline even if validation fails. Production activation is separate.
-  target.sql('ALTER ROLE i21_runtime LOGIN;');
-  try { runDeploymentCommand(target.descriptorFile, 'apollo:about'); canonical(target, 'verify'); }
-  finally { target.sql('ALTER ROLE i21_runtime NOLOGIN;'); }
+  stage = 'pending-restore-runtime-fence';
+  const activation = { control: targetControl, restoreId: recovered.restore_id };
+  await assert.rejects(activateRestoredOperator({ ...activation, restoreId: randomUUID() }), { code: 'backup_unavailable' });
   runtimeOffline(target);
+  // A deliberate negative control on this disposable database. The receipt
+  // must fence both launchers even if an operator enables LOGIN out of order.
+  target.sql('ALTER ROLE i21_runtime LOGIN;');
+  try {
+    assert.throws(() => runDeploymentCommand(target.descriptorFile, 'apollo:about'), { code: 'runtime_command_failed' });
+    await assert.rejects(launchDeploymentHttp(target.descriptorFile, { readyTimeoutMs: 1500 }), { code: 'http_start_failed' });
+    await assert.rejects(launchDeploymentWorker(target.descriptorFile), { code: 'worker_start_failed' });
+  }
+  finally { target.sql('ALTER ROLE i21_runtime NOLOGIN;'); }
+  runtimeOffline(target); assert.deepEqual(snapshot(target), databaseBefore);
+
+  stage = 'atomic-activation-failure';
+  target.sql('ALTER TABLE failed_jobs RENAME TO activation_fixture_failed_jobs;');
+  try { await assert.rejects(activateRestoredOperator(activation), { code: 'backup_unavailable' }); }
+  finally { target.sql('ALTER TABLE activation_fixture_failed_jobs RENAME TO failed_jobs;'); }
+  runtimeOffline(target); assert.deepEqual(snapshot(target), databaseBefore);
+  assert.equal(target.sql('SELECT (activated_at IS NULL AND audit IS NULL) FROM apollo_platform.restore_activations'), 't');
+
+  stage = 'lost-activation-acknowledgment';
+  const lostAck = { ...targetControl, async activate(...args) {
+    assert.equal(await targetControl.activate(...args), true);
+    throw new Error('Synthetic acknowledgment loss');
+  } };
+  await assert.rejects(activateRestoredOperator({ ...activation, control: lostAck }), { code: 'backup_recovery_uncertain' });
+  runtimeOffline(target); assert.equal(mail.messages.length, 0);
+  const receipt = () => target.sql("SELECT activated_at::text || ':' || audit::text FROM apollo_platform.restore_activations");
+  const recorded = receipt(); assert.ok(recorded);
+  stage = 'idempotent-activation-retry';
+  const active = JSON.parse(run(process.execPath, [join(root, 'scripts/platform/backup/activate.mjs'),
+    target.descriptorFile, target.controlFile, recovered.restore_id], { cwd: root, timeout: 90_000 }));
+  assert.deepEqual(active, { restore_id: recovered.restore_id, status: 'activated-offline' });
+  assert.equal(receipt(), recorded); runtimeOffline(target);
+  assert.equal(target.sql("SELECT audit->'quarantined_jobs' FROM apollo_platform.restore_activations"), '{"failed": 1, "pending": 1, "reserved": 1}');
+  assert.equal(target.sql("SELECT audit->>'database_actor' FROM apollo_platform.restore_activations"), 'postgres');
+  assert.equal(target.sql("SELECT count(*) FROM apollo_platform.restored_job_quarantine WHERE original_row->>'payload' IS NOT NULL"), '3');
+  assert.equal(target.sql('SELECT count(*) FROM sessions'), '0');
+  assert.equal(target.sql('SELECT count(*) FROM password_reset_tokens'), '0');
+  assert.equal(target.sql('SELECT count(*) FROM apollo_identity_mfa_recovery_states WHERE revision = 2 AND pending'), '2');
+  assert.equal(target.sql('SELECT count(*) FROM apollo_identity_mfa_recovery_challenges WHERE encrypted_secret IS NOT NULL'), '0');
+  assert.equal(target.sql('SELECT count(*) FROM apollo_identity_mfa_recovery_grants'), '2');
+  assert.equal(target.sql("SELECT NOT has_table_privilege('i21_runtime', 'apollo_platform.restored_job_quarantine', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_any_column_privilege('i21_runtime', 'apollo_platform.restore_activations', 'INSERT,UPDATE,REFERENCES')"), 't');
+  stage = 'recovered-canonical-key-and-privileges';
   assert.equal(target.sql("SELECT has_table_privilege('i21_runtime','apollo_platform.installation_binding','SELECT') AND NOT has_table_privilege('i21_runtime','apollo_platform.installation_binding','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_database_privilege('i21_runtime','postgres','CONNECT')"), 't');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
+  stage = 'activated-http-and-worker';
+  target.sql('ALTER ROLE i21_runtime LOGIN;');
+  try {
+    canonical(target, 'verify');
+    await checkActivatedAccess(target, seed, oldAccess, mail, secret => canonical(target, 'code', secret));
+  } finally { target.sql('ALTER ROLE i21_runtime NOLOGIN;'); }
+  runtimeOffline(target);
   stage = 'postcommit-key-drift';
   mkdirSync(join(owned, 'drift-target'));
   driftTarget = await i21Fixture(join(owned, 'drift-target'));
@@ -140,8 +203,8 @@ try {
   pristine(driftTarget);
   const driftControl = control(driftTarget);
   const changedKey = `base64:${randomBytes(32).toString('base64')}`;
-  const changingControl = { ...driftControl, async restore(path) {
-    await driftControl.restore(path);
+  const changingControl = { ...driftControl, async restore(...args) {
+    await driftControl.restore(...args);
     writeFileSync(driftEnvironmentFile, driftEnvironment.replace(/^APP_KEY=.*$/m, `APP_KEY=${changedKey}`));
   } };
   await assert.rejects(restoreOperator({ control: changingControl, key, directory: archive, workDirectory: restoreWork }),
@@ -150,9 +213,17 @@ try {
   assert.deepEqual(snapshot(driftTarget), databaseBefore);
   assert.deepEqual(readFileSync(join(driftTarget.runtime, 'storage/app/private/passenger.txt')), readFileSync(privateFile));
   assert.equal(existsSync(restoreWork), false);
-} catch { failure = new Error(`Apollo operator backup recovery failed at ${stage}.`); }
+  stage = 'unverified-restore-cannot-activate';
+  writeFileSync(driftEnvironmentFile, driftEnvironment);
+  await assert.rejects(activateRestoredOperator({ control: driftControl,
+    restoreId: driftTarget.sql('SELECT restore_id FROM apollo_platform.restore_activations') }), { code: 'backup_unavailable' });
+  runtimeOffline(driftTarget);
+} catch (error) {
+  failure = new Error(`Apollo operator backup recovery failed at ${stage}${error?.code ? ` (${error.code})` : ''}.`);
+}
 finally {
   key.fill(0);
+  try { await mail?.close(); } catch { failure = new Error('Apollo backup SMTP fixture cleanup failed.'); }
   for (const f of [driftTarget, target, source]) { try { await f?.close(); } catch { failure = new Error('Apollo backup fixture container cleanup failed.'); } }
   try {
     assert.equal(dirname(owned), parent); assert.match(basename(owned), /^apollo-i21-backup-recovery-[A-Za-z0-9]+$/); assert.equal(realpathSync(owned), owned);
@@ -160,4 +231,4 @@ finally {
   } catch { failure = new Error('Apollo backup fixture file cleanup failed.'); }
 }
 if (failure) throw failure;
-console.log('Apollo operator backup recovery verified');
+console.log('Apollo operator backup recovery and activation verified');

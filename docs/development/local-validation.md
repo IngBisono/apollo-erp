@@ -64,6 +64,8 @@ npm --prefix apps/backoffice audit
 node scripts/frontend-sbom.mjs --check
 ```
 
+El job `frontend` también construye Storybook (`npm --prefix apps/backoffice run build:storybook`) y ejecuta su suite de navegador (axe, teclado y responsive de las trece historias) tras `npm run test:e2e`; en local, `verify-design-catalog.mjs quality` y `browser` reproducen ese control.
+
 Para compatibilidad, CI fija `APOLLO_CONTRACT_BASE` al SHA exacto de la base de la PR.
 
 CI prepara APT con `scripts/ci/configure-apt.mjs` y ejecuta `npx playwright install --with-deps chromium` desde `apps/backoffice` con la versión del lock. El helper APT solo se ejecuta en GitHub.
@@ -144,9 +146,19 @@ node scripts/verify-observability.mjs dedicated
 
 Las integraciones necesitan `postgres:16`. CI comprueba su disponibilidad con `scripts/ci/acquire-postgres.mjs` y hace reintentos acotados ante fallos transitorios de descarga. Si la adquisición falla, la integración queda bloqueada.
 
+Para cambios de respaldo, restauración o activación, ejecutar antes del push
+`node --test tests/platform/backup/*.test.mjs` y
+`node scripts/verify-operator-backup.mjs` con PHP, Docker y la composición Core
+preparados. El verificador exige la revisión confirmada y el árbol rastreado
+limpio. Crea bases desechables y usa los launchers dedicados de HTTP y worker
+con un receptor SMTP local sintético. El mismo paso del job Core ejecuta ambos
+comandos.
+
+
 Antes de publicar cambios en `tests/isolation/`, ejecutar la suite de aislamiento con
 Docker y un commit local limpio. Consultar los requisitos y el alcance de la
 [regresión de aislamiento](api-isolation.md).
+
 
 Estos controles incluyen builds, cachés reales, colas, contrato, migración y rollback; no basta arrancar una pantalla. Las ampliaciones M1 de ramas todavía no integradas conservan además sus suites propias de aislamiento, recuperación y backups al integrarse.
 

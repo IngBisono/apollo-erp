@@ -10,8 +10,10 @@ maquetas ni sustituye las comprobaciones funcionales de Identidad.
 activación/recuperación MFA, elección de perfil, directorio/historial/eventos,
 editores/revisión de accesos, invitaciones y recuperación de contraseña. La
 autorización administrativa de recuperación MFA aporta cinco checkpoints:
-formulario, revisión, recibo, resultado incierto y replay. Con 43 checkpoints,
-dos temas y cuatro anchos (320/768/1024/1440 px), se esperan 344 variantes.
+formulario, revisión, recibo, resultado incierto y replay. La administración de
+soporte temporal aporta cuatro: revisión, revocación, acceso técnico de solo
+lectura y acceso técnico expirado. Con 47 checkpoints, dos temas y cuatro anchos
+(320/768/1024/1440 px), se esperan 376 variantes.
 La matriz incluye espera y rechazo conocido cuando existen en esos recorridos.
 
 La aplicación permanece en modo Sistema. El navegador cambia su preferencia
@@ -48,15 +50,14 @@ node scripts/verify-session-auth.mjs integration ui
 
 El último comando necesita Docker/PostgreSQL, PHP/core y Chromium locales. El
 runner conserva su guard de `.env.testing`, servidor/puertos propios y limpieza.
-La matriz se ejecuta dentro del filtro local de Identidad de ADR-0023.
+La matriz se ejecuta en el job `core` del CI hospedado (ADR-0025) y en el filtro local de Identidad.
 Las capturas y `coverage.json` se guardan por ejecución bajo
 `apps/backoffice/test-results-identity/`, ignorado por Git y separado de las otras
 suites para preservar su evidencia.
 
 ## Límite de aceptación
 
-La evidencia corresponde a las pantallas presentes en el candidato probado.
-Las interfaces de soporte temporal pendientes deberán añadirse a la aceptación
-conjunta cuando estén integradas. Para cerrar #9, #12 o M1 siguen siendo
-necesarios la revisión del candidato final, los filtros locales y el recorrido
-combinado aprobado.
+La evidencia corresponde a las pantallas presentes en el candidato probado,
+incluidas las de soporte temporal. Para cerrar #9, #12 o M1 siguen siendo
+necesarios la revisión del candidato final, los controles del CI hospedado y el
+recorrido combinado aprobado.
