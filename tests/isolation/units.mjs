@@ -295,16 +295,24 @@ try {
   assert.match(rejectedExec.stderr, /runtime_root_hidden/);
   // With no cron policy file, the new one must stay readable by cron for every account.
   if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
-  for (const p of [planA, planB]) {
-    const result = provision(p);
-    assert.equal(result.status, 0, result.stderr || result.error?.message);
-  }
+  const provisioned = result => assert.equal(result.status, 0, result.stderr || result.error?.message);
+  provisioned(provision(planA));
   const deny = statSync('/etc/cron.deny');
   assert.equal(deny.mode & 0o7777, 0o644, 'A new cron policy file must be readable by cron');
   assert.equal(deny.uid, 0);
+  assert.deepEqual(readFileSync('/etc/cron.deny', 'utf8'), `${planA.runtime.user}\n`);
+  // A policy file whose last line has no newline keeps the accounts it lists and still denies the new one.
+  const legacyDenied = `${tag}legacydeny`;
+  writeFileSync('/etc/cron.deny', `${planA.runtime.user}\n${legacyDenied}`);
+  chmodSync('/etc/cron.deny', 0o640);
+  provisioned(provision(planB));
+  assert.equal(statSync('/etc/cron.deny').mode & 0o7777, 0o640, 'An existing cron policy keeps the mode of the host');
   const denied = readFileSync('/etc/cron.deny', 'utf8').split('\n');
-  assert(denied.includes(planA.runtime.user) && denied.includes(planB.runtime.user));
+  assert.deepEqual(denied, [planA.runtime.user, legacyDenied, planB.runtime.user, ''], 'cron.deny lines after a missing final newline');
   assert(!denied.includes(planA.control.user));
+  chmodSync('/etc/cron.deny', 0o644);
+  provisioned(provision(planB));
+  assert.deepEqual(readFileSync('/etc/cron.deny', 'utf8').split('\n'), denied, 'Reprovisioning must not duplicate or alter cron.deny');
   const policyReader = sh('/usr/sbin/runuser', ['-u', 'nobody', '--', '/bin/cat', '/etc/cron.deny']);
   assert.equal(policyReader.status, 0, 'An unrelated account must be able to read the cron policy');
   if (existsSync('/usr/bin/crontab')) {
@@ -676,10 +684,56 @@ try {
       held = spawnSync('/usr/bin/flock', ['-n', d.custody_root, '/bin/true']).status !== 0; return false; } });
     return { outcome, held };`), { outcome: 'reconciled', held: true });
   assert(!existsSync(markerPath));
+  // Reconciliation without the lock: only flock's own conflict means "held elsewhere", and
+  // an absent marker under a lock held elsewhere or a pending journal is never `open`.
+  const hold2 = join(a.custody_root, 'hold-release-2');
+  const holding2 = join(a.custody_root, 'holding-2');
+  const holderWithoutMarker = ctlAsync(a, `${fsImport} return await underLock(async () => {
+      fs.writeFileSync(${JSON.stringify(holding2)}, '1'); ${holdUntil(hold2)} return 'held'; });`);
+  await waitFor('lock holder without marker', () => existsSync(holding2));
+  for (const pending of ['false', '() => false', 'true', '() => true']) {
+    ctlRejects(a, `return admission.reconcileAdmission(d, { journalPending: ${pending} });`, 'admission_closed',
+      `lock held elsewhere, marker absent, journalPending ${pending}`);
+  }
+  assert(!existsSync(markerPath), 'Reconciliation without the lock must not create the marker');
+  writeFileSync(hold2, '1');
+  assert.equal((await holderWithoutMarker).status, 0);
+  // A pending journal never yields open, and an unreadable custody directory never reads as held.
+  ctlRejects(a, 'return admission.reconcileAdmission(d, { journalPending: true });', 'admission_closed', 'pending journal, lock free');
+  assert(existsSync(markerPath), 'A pending journal restores the marker');
+  ctlOk(a, 'return underLock(lock => admission.openAdmission(d, lock));');
+  ctlRejects(a, 'return admission.reconcileAdmission({ ...d, custody_root: d.custody_root + "/absent" }, { journalPending: false });',
+    'custody_unavailable', 'a custody directory that cannot be locked');
+
+  // Marker ownership of runUnderExclusion: pending journal, residual marker and keepClosed.
+  const ran = join(a.custody_root, 'ran');
+  const exclusive = options => `${fsImport} return await client.runUnderExclusion(d, async () => {
+      fs.writeFileSync(${JSON.stringify(ran)}, '1'); return 'ran'; }, ${options});`;
+  const ranOnce = () => { const happened = existsSync(ran); rmSync(ran, { force: true }); return happened; };
+  ctlRejects(a, exclusive('{ journalPending: true }'), 'admission_closed', 'pending journal, marker absent');
+  assert(!ranOnce(), 'The operation ran with a pending journal');
+  assert(existsSync(markerPath), 'A pending journal leaves the marker closed');
+  ctlRejects(a, exclusive('{ journalPending: () => true }'), 'admission_closed', 'pending journal, marker present');
+  assert(!ranOnce() && existsSync(markerPath), 'A pending journal keeps the existing marker');
+  assert.equal(ctlOk(a, exclusive('{}')), 'ran');
+  assert(ranOnce() && existsSync(markerPath), 'A marker found at entry without a journal verdict is not removed');
+  assert.equal(ctlOk(a, exclusive('{ journalPending: false }')), 'ran');
+  assert(ranOnce() && !existsSync(markerPath), 'A marker declared residual is removed at the end');
+  assert.equal(ctlOk(a, exclusive('{ journalPending: false }')), 'ran');
+  assert(ranOnce() && !existsSync(markerPath), 'A marker closed by the call is removed at the end');
+  assert.equal(ctlOk(a, exclusive('{ keepClosed: true }')), 'ran');
+  assert(ranOnce() && existsSync(markerPath), 'keepClosed leaves admission closed');
+  assert.equal(ctlOk(a, exclusive('{ keepClosed: true, journalPending: false }')), 'ran');
+  assert(ranOnce() && existsSync(markerPath), 'keepClosed also keeps a residual marker');
+  ctlRejects(a, exclusive('{ journalPending: "yes" }'), 'unit_invalid', 'journalPending must be a boolean or a function');
+  ctlRejects(a, exclusive('{ keepClosed: 1 }'), 'unit_invalid', 'keepClosed must be a boolean');
+  assert(!ranOnce());
+  ctlOk(a, 'return underLock(lock => admission.openAdmission(d, lock));');
+
   // Without the handle, the marker functions refuse to act.
   ctlRejects(a, 'return admission.closeAdmission(d, undefined);', 'unit_invalid', 'closeAdmission without the lock');
   ctlRejects(a, 'return admission.openAdmission(d, {});', 'unit_invalid', 'openAdmission with a forged lock');
-  for (const file of [gate, insideFirst, secondRan, secondWitness, hold, holding]) rmSync(file, { force: true });
+  for (const file of [gate, insideFirst, secondRan, secondWitness, hold, holding, hold2, holding2, ran]) rmSync(file, { force: true });
   symlinkSync('/nonexistent', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed'));
   lchownSync(join("/var/lib/apollo", a.descriptor.operator_id, "admission-closed"), a.control.uid, a.control.gid);
   try { ctlRejects(a, "client.startUnit(d, 'http');", 'admission_invalid', 'symbolic link marker'); }
@@ -867,13 +921,14 @@ try {
   assert(!existsSync(early), 'The guarded operation ran without a certificate');
   assert(slicePopulated(a), 'The window must still be open after the short budget');
   assert(existsSync(join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')), 'A failed exclusion keeps admission closed');
+  // The marker left by the failed call is residual because the caller states that no journal is pending.
   const exclusion = ctlAsync(a, `
       return await client.runUnderExclusion(d, async () => {
         const fs = await import('node:fs');
         const alive = (() => { try { process.kill(${strayPid}, 0); return true; } catch { return false; } })();
         fs.writeFileSync(${JSON.stringify(witness)}, JSON.stringify({ alive }));
         return 'ran';
-      });`);
+      }, { journalPending: false });`);
   for (let sample = 0; sample < 12; sample += 1) {
     if (slicePopulated(a)) assert(!existsSync(witness), 'The guarded operation ran while the cgroup was populated');
     await delay(500);

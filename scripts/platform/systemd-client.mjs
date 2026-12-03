@@ -3,7 +3,7 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, read
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { assertAdmissionOpen, closeAdmission, openAdmission } from './admission.mjs';
+import { admissionClosed, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission } from './admission.mjs';
 import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
@@ -408,12 +408,26 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // reopened, so two controllers can never be inside their operations together and
 // one can never reopen admission under the other. Without the lock the call fails
 // closed (or waits up to `lockWaitMs`). A failed operation keeps the marker.
-export async function runUnderExclusion(d, operation, { lockWaitMs = 0, ...options } = {}) {
+//
+// Marker ownership. A pending journal (`journalPending`, a boolean or a function
+// read under the lock) rejects with `admission_closed` before anything runs and
+// keeps or restores the marker. Without `journalPending` the caller did not say
+// whether a marker found at entry is residual, so such a marker is left alone. At
+// the end the marker is removed only when this call closed it or when the
+// reconciliation declared it residual, and never with `keepClosed` (an offline
+// restore keeps admission closed until the activation of #154 confirms its receipt).
+export async function runUnderExclusion(d, operation, { lockWaitMs = 0, journalPending, keepClosed = false, ...options } = {}) {
+  if (journalPending !== undefined && typeof journalPending !== 'boolean' && typeof journalPending !== 'function') {
+    throw profileFailure('unit_invalid');
+  }
+  if (typeof keepClosed !== 'boolean') throw profileFailure('unit_invalid');
   return withCustodyLock(d, async lock => {
-    closeAdmission(d, lock);
+    const markerExisted = admissionClosed(d);
+    if (journalPending !== undefined) reconcileAdmission(d, { lock, journalPending });
+    const closedHere = closeAdmission(d, lock);
     await certifyStop(d, options);
     const result = await operation(lock);
-    openAdmission(d, lock);
+    if (!keepClosed && (closedHere || (markerExisted && journalPending !== undefined))) openAdmission(d, lock);
     return result;
   }, { waitMs: lockWaitMs });
 }

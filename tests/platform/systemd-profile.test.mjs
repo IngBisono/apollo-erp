@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { closeAdmission, openAdmission, reconcileAdmission } from '../../scripts/platform/admission.mjs';
 import { acquireCustodyLock, assertCustodyLock, withCustodyLock } from '../../scripts/platform/custody-lock.mjs';
 import { assertNoLegacyWriters, assertProcVisibility, certifyStop, processesOfUsers, systemdPreflight } from '../../scripts/platform/systemd-client.mjs';
 import {
@@ -430,4 +431,51 @@ test('one custody lock per installation is exclusive, non-blocking by default an
     await assert.rejects(withCustodyLock(d, async () => { throw new Error('operation failed'); }), /operation failed/);
     acquireCustodyLock(d).release();
     assert.throws(() => acquireCustodyLock(d, { waitMs: -1 }), { code: 'unit_invalid' });
+  });
+
+function custodyFixture(t) {
+  const custody = mkdtempSync(join(tmpdir(), 'apollo-custody-id-'));
+  t.after(() => { rmSync(custody, { recursive: true, force: true }); rmSync(`${custody}.old`, { recursive: true, force: true }); });
+  const d = { ...descriptor(), custody_root: custody };
+  d.principals.control.uid = process.getuid();
+  return { custody, d };
+}
+
+test('a held custody lock is told apart from a failure to acquire it, and reconciliation never reports open for either',
+  { skip: process.platform !== 'linux' }, t => {
+    const { custody, d } = custodyFixture(t);
+    const missing = { ...d, custody_root: `${custody}/absent` };
+    assert.throws(() => acquireCustodyLock(missing), { code: 'custody_unavailable' });
+    const foreign = structuredClone(d);
+    foreign.principals.control.uid = process.getuid() + 1;
+    assert.throws(() => acquireCustodyLock(foreign), { code: 'custody_unavailable' });
+    assert.throws(() => reconcileAdmission(missing, { journalPending: false }), { code: 'custody_unavailable' });
+    assert.throws(() => reconcileAdmission(missing, { journalPending: true }), { code: 'custody_unavailable' });
+    assert.throws(() => reconcileAdmission(foreign, { journalPending: () => false }), { code: 'custody_unavailable' });
+    const held = acquireCustodyLock(d);
+    try {
+      assert.throws(() => acquireCustodyLock(d), { code: 'custody_locked' });
+      // A known pending journal is closed whoever holds the lock, without reading the marker.
+      assert.throws(() => reconcileAdmission(d, { journalPending: true }), { code: 'admission_closed' });
+    } finally { held.release(); }
+  });
+
+test('the custody lock is bound to the identity of the directory it was taken on',
+  { skip: process.platform !== 'linux' }, t => {
+    const { custody, d } = custodyFixture(t);
+    const lock = acquireCustodyLock(d);
+    assert.doesNotThrow(() => assertCustodyLock(lock, d));
+    renameSync(custody, `${custody}.old`);
+    mkdirSync(custody, { mode: 0o700 });
+    assert.throws(() => assertCustodyLock(lock, d), { code: 'custody_unavailable' });
+    // The marker functions check the identity before touching any path.
+    assert.throws(() => closeAdmission(d, lock), { code: 'custody_unavailable' });
+    assert.throws(() => openAdmission(d, lock), { code: 'custody_unavailable' });
+    lock.release();
+    // A directory replaced by a symbolic link to the original does not restore it either.
+    const second = acquireCustodyLock(d);
+    rmSync(custody, { recursive: true });
+    symlinkSync(`${custody}.old`, custody);
+    assert.throws(() => assertCustodyLock(second, d), { code: 'custody_unavailable' });
+    second.release();
   });
