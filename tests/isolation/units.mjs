@@ -645,4 +645,3 @@ try {
   }
   fx.dispose();
 }
-

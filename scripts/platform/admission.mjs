@@ -82,4 +82,3 @@ export function reconcileAdmission(d, { lockHeld, journalPending }) {
 export function assertAdmissionOpen(d) {
   if (admissionClosed(d)) throw profileFailure('admission_closed');
 }
-
