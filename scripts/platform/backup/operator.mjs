@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { join, relative, sep } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -83,12 +83,16 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
     restoreStarted = true;
     // Once SQL starts, wait for the bounded atomic operation; never blindly kill
     // its parent and assume rollback. An unknown result keeps the candidate offline.
-    await control.restore(join(workDirectory, 'database.dump')); committed = true;
-    await control.verify();
+    const restoreId = randomUUID();
+    const { snapshot_id, files } = workspace.manifest;
+    await control.restore(join(workDirectory, 'database.dump'), restoreId, snapshot_id); committed = true;
     // Re-read the key fingerprint and runtime role under the offline policy.
     // A postcommit mismatch cannot roll SQL back: retain the candidate and fail.
     sameIdentity(identity, await control.inspect('source'));
-    return Object.freeze({ snapshot_id: workspace.manifest.snapshot_id, file_count: workspace.manifest.files.length, status: 'restored-offline' });
+    workspace.discard();
+    workspace = undefined;
+    await control.verify(restoreId);
+    return Object.freeze({ snapshot_id, restore_id: restoreId, file_count: files.length, status: 'restored-offline' });
   } catch (error) {
     const controlUncertain = error?.name === 'OperatorBackupError' && error.code === 'backup_recovery_uncertain';
     uncertain = committed || controlUncertain;
@@ -106,5 +110,26 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
         backupFailure('backup_cleanup_required');
       }
     }
+  }
+}
+
+export async function activateRestoredOperator({ control, restoreId, signal }) {
+  let attempted = false;
+  try {
+    if (typeof restoreId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(restoreId)) backupFailure();
+    signal?.throwIfAborted();
+    const identity = await control.inspect('source');
+    signal?.throwIfAborted();
+    attempted = true;
+    const result = await control.activate(restoreId);
+    if (result === false) {
+      attempted = false;
+      backupFailure();
+    }
+    if (result !== true) backupFailure('backup_recovery_uncertain');
+    sameIdentity(identity, await control.inspect('source'));
+    return Object.freeze({ restore_id: restoreId, status: 'activated-offline' });
+  } catch {
+    backupFailure(attempted ? 'backup_recovery_uncertain' : 'backup_unavailable');
   }
 }
