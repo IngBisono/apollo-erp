@@ -51,11 +51,31 @@ export function AdministrationQueries({
   const triggerPrefix = actionPrefix ?? localPrefix;
   const previousPhase = useRef(phase);
   const focusLoad = useRef(focusResults);
+  const root = useRef<HTMLDivElement>(null);
+  const focusOwner = useRef<Element | null | undefined>(undefined);
   useEffect(() => {
+    if (
+      focusOwner.current === undefined ||
+      (phase === "loading" && previousPhase.current !== "loading")
+    )
+      focusOwner.current = document.activeElement;
     if (phase === "loading" && previousPhase.current !== "loading")
       focusLoad.current = focusResults;
     if (!focusResults) focusLoad.current = false;
-    if (phase === "ready" && focusResults && focusLoad.current) heading.current?.focus();
+    if (phase === "ready" && focusResults && focusLoad.current) {
+      // A late load must not steal focus the user already moved to an unrelated control.
+      const active = document.activeElement;
+      const host = root.current;
+      if (
+        !active ||
+        active === document.body ||
+        active === focusOwner.current ||
+        !host ||
+        host.contains(active) ||
+        active.contains(host)
+      )
+        heading.current?.focus();
+    }
     previousPhase.current = phase;
   }, [phase, focusResults]);
   const security = hasAdministrationQueryAccess(actor, "audit.view", true);
@@ -69,7 +89,7 @@ export function AdministrationQueries({
     security: "Eventos de seguridad",
   };
   return (
-    <div className="administrative-workspace">
+    <div className="administrative-workspace" ref={root}>
       <h4>Consultas administrativas</h4>
       <p className="help">
         Solo lectura. Una concesión habilitada no garantiza acceso: también se verifican vigencia,

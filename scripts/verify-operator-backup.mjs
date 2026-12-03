@@ -147,7 +147,7 @@ try {
   try {
     assert.throws(() => runDeploymentCommand(target.descriptorFile, 'apollo:about'), { code: 'runtime_command_failed' });
     await assert.rejects(launchDeploymentHttp(target.descriptorFile, { readyTimeoutMs: 1500 }), { code: 'http_start_failed' });
-    await assert.rejects(launchDeploymentWorker(target.descriptorFile), { code: 'worker_start_failed' });
+    await assert.rejects(launchDeploymentWorker(target.descriptorFile), { code: 'worker_binding_rejected' });
   }
   finally { target.sql('ALTER ROLE i21_runtime NOLOGIN;'); }
   runtimeOffline(target); assert.deepEqual(snapshot(target), databaseBefore);
@@ -224,7 +224,15 @@ try {
 finally {
   key.fill(0);
   try { await mail?.close(); } catch { failure = new Error('Apollo backup SMTP fixture cleanup failed.'); }
-  for (const f of [driftTarget, target, source]) { try { await f?.close(); } catch { failure = new Error('Apollo backup fixture container cleanup failed.'); } }
+  for (const f of [driftTarget, target, source]) {
+    try { await f?.close(); }
+    catch (error) {
+      // Keep the cause for diagnosis, with every fixture secret redacted.
+      let cause = String(error?.message ?? error).split('\n')[0].slice(0, 300);
+      for (const secret of (f?.secrets ?? [])) if (secret) cause = cause.split(secret).join('[redacted]');
+      failure = new Error(`Apollo backup fixture container cleanup failed: ${cause}`);
+    }
+  }
   try {
     assert.equal(dirname(owned), parent); assert.match(basename(owned), /^apollo-i21-backup-recovery-[A-Za-z0-9]+$/); assert.equal(realpathSync(owned), owned);
     rmSync(owned, { recursive: true, force: false });

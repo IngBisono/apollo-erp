@@ -253,6 +253,10 @@ final class RuntimeBootstrap
             // Optional registration is read only by the separate owner procedure;
             // normal HTTP/queue boot never queries or provisions an owner.
             $app->instance(OwnerPolicyRegistry::class, new DatabaseOwnerPolicyRegistry($pdo, $this->descriptor));
+        } catch (DatabaseBindingRejected $rejected) {
+            // A reachable database that fails the installation binding is
+            // distinguishable from an unreachable one; the message stays generic.
+            throw $rejected;
         } catch (Throwable) {
             self::fail();
         }
