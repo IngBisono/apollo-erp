@@ -72,7 +72,11 @@ Un único bloqueo de custodia por instalación (`scripts/platform/custody-lock.m
 `closeAdmission` y `openAdmission` exigen su asa, `runUnderExclusion` lo toma
 antes de cerrar y lo suelta tras reabrir (sin él falla con `custody_locked`, o
 espera `lockWaitMs`), y `reconcileAdmission` lo toma sin bloquear y relee el
-diario ya bajo el bloqueo: si otro proceso lo tiene, conserva el marcador. Las
+diario ya bajo el bloqueo: si otro proceso lo tiene (`custody_locked`), conserva el
+marcador y, sin él o con un diario pendiente, falla con `admission_closed`; un fallo
+de adquisición distinto es `custody_unavailable`. `runUnderExclusion` acepta
+`journalPending` y `keepClosed` y retira solo el marcador que cerró o que la
+reconciliación declaró residual. Las
 raíces de runtime (y los ejecutables) bajo `/home`, `/root` o `/run/user` se
 rechazan con `runtime_root_hidden` antes de instalar nada, porque
 `ProtectHome=yes` los oculta. Un `/etc/cron.deny` nuevo se crea `0644` para que

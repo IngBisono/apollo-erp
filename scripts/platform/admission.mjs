@@ -1,6 +1,6 @@
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync } from 'node:fs';
 import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
-import { profileFailure, profilePaths } from './systemd-profile.mjs';
+import { isProfileError, profileFailure, profilePaths } from './systemd-profile.mjs';
 
 // ADR-0027 "Marcador de admision". The marker is a regular `ctl:ctl` 0600 file
 // in a `ctl:ctl` 0750 directory below a root-owned parent, never a symlink.
@@ -48,7 +48,7 @@ export function closeAdmission(d, lock) {
     }
     fsyncSync(fd);
   } catch (error) {
-    if (error?.code === 'SystemdProfileError') throw error;
+    if (isProfileError(error)) throw error;
     throw profileFailure('admission_invalid');
   } finally { if (fd !== undefined) closeSync(fd); }
   syncDirectory(paths.admission);
@@ -88,9 +88,14 @@ function reconcileUnder(d, lock, journalPending, ownedByCaller) {
 }
 
 // Run at the start of every operation. With the caller's lock the marker belongs
-// to the caller's operation. Without one, the lock is taken without blocking: if
-// somebody else holds it, their backup or restore owns the marker and nothing is
-// removed. A marker is residual only when the lock is free and no journal is pending.
+// to the caller's operation. Without one, the lock is taken without blocking.
+// Only flock's own conflict report (`custody_locked`) means that somebody else
+// holds it: their backup or restore owns the marker and nothing is removed. Any
+// other failure to acquire it (`custody_unavailable`) is propagated, because
+// then nothing is known about the holder. A marker is residual only when the lock
+// is free and no journal is pending. Every branch that cannot prove an open and
+// consistent state fails closed: a pending journal never yields `open`, and an
+// absent marker under a lock held elsewhere is `admission_closed`, not `open`.
 export function reconcileAdmission(d, { lock, journalPending }) {
   if (typeof journalPending !== 'boolean' && typeof journalPending !== 'function') throw profileFailure('unit_invalid');
   if (lock !== undefined) {
@@ -100,8 +105,11 @@ export function reconcileAdmission(d, { lock, journalPending }) {
   let acquired;
   try { acquired = acquireCustodyLock(d); }
   catch (error) {
-    if (error?.code === 'custody_locked') return admissionClosed(d) ? 'closed' : 'open';
-    throw error;
+    if (error?.code !== 'custody_locked') throw error;
+    // Held elsewhere. A journal already known to be pending is not open, whoever
+    // holds the lock. The marker is not restored without the lock; the holder owns it.
+    if (journalPending === true || !admissionClosed(d)) throw profileFailure('admission_closed');
+    return 'closed';
   }
   try { return reconcileUnder(d, acquired, journalPending, false); } finally { acquired.release(); }
 }

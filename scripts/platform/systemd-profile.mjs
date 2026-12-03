@@ -17,6 +17,7 @@ export const UNIT_KEYS = Object.freeze([...SERVICE_KEYS, ...CONSOLE_KEYS]);
 const MESSAGES = Object.freeze({
   unit_invalid: 'Systemd profile input is invalid.',
   custody_locked: 'The custody lock of the installation is held.',
+  custody_unavailable: 'The custody lock of the installation could not be acquired.',
   runtime_root_hidden: 'The runtime root is hidden from the units by ProtectHome=yes.',
   unit_identity: 'Systemd unit identity does not match the installation.',
   unit_properties: 'Systemd unit properties do not match the contract.',

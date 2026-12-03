@@ -154,6 +154,18 @@ for _group in "$ctl_group" "$rt_group"; do
   esac
 done
 
+# Appends an account to a deny policy file without altering the accounts it
+# already lists. A last line without its newline would otherwise fuse with the new
+# name and deny neither, so the newline is restored first and the line is verified.
+deny_account() {
+  _file=$1
+  _account=$2
+  grep -qxF -- "$_account" "$_file" && return 0
+  if [ -s "$_file" ] && [ -n "$(tail -c 1 "$_file")" ]; then printf '\n' >> "$_file"; fi
+  printf '%s\n' "$_account" >> "$_file"
+  grep -qxF -- "$_account" "$_file" || die "could not deny $_account in $_file"
+}
+
 # `rt` only executes code through the fixed units: no login shell, no linger,
 # cron or at.
 [ "$(getent passwd "$rt" | cut -d: -f7)" = /usr/sbin/nologin ] || die 'runtime shell must be nologin'
@@ -162,16 +174,15 @@ done
 # A cron policy file that cron cannot read denies crontab to every account, so a
 # new one is world-readable. An existing one keeps the owner and mode of the host.
 [ -e /etc/cron.deny ] || { : > /etc/cron.deny; chmod 0644 /etc/cron.deny; }
-grep -qxF -- "$rt" /etc/cron.deny || printf '%s\n' "$rt" >> /etc/cron.deny
+deny_account /etc/cron.deny "$rt"
 [ ! -L /etc/at.allow ] || die 'symbolic link: /etc/at.allow'
 [ ! -L /etc/at.deny ] || die 'symbolic link: /etc/at.deny'
 for _file in /etc/cron.allow /etc/at.allow; do
   if [ -e "$_file" ] && grep -qxF -- "$rt" "$_file"; then die "runtime is allowed in $_file"; fi
 done
 # With neither at policy file, scheduling is already restricted to root.
-if [ -e /etc/at.deny ] && ! grep -qxF -- "$rt" /etc/at.deny; then
-  if [ -s /etc/at.deny ] && [ -n "$(tail -c 1 /etc/at.deny)" ]; then printf '\n' >> /etc/at.deny; fi
-  printf '%s\n' "$rt" >> /etc/at.deny
+if [ -e /etc/at.deny ]; then
+  deny_account /etc/at.deny "$rt"
 fi
 # cron.deny and at.deny do not unschedule jobs that were installed earlier.
 for _spool in /var/spool/cron/crontabs /var/spool/cron /var/spool/cron/tabs; do
