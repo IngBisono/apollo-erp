@@ -27,5 +27,14 @@ test('coverage requires the five administrative MFA checkpoints in both themes a
     ['mfa-administration-uncertain', 'mfa-administration-uncertain'],
     ['mfa-administration-replay-1440', 'mfa-administration-replay'],
   ]);
-  assert.equal(Object.keys(appearanceCases).length * appearanceThemes.length * appearanceWidths.length, 344);
+  assert.equal(Object.keys(appearanceCases).length * appearanceThemes.length * appearanceWidths.length, 376);
+});
+
+test('coverage requires the temporary support administration and technical access checkpoints', () => {
+  assert.deepEqual(Object.entries(appearanceCases).filter(([name]) => name.startsWith('support-')), [
+    ['support-review', 'support-administration-review'],
+    ['support-revoked', 'support-administration-revoked'],
+    ['support-access', 'support-access'],
+    ['support-expired', 'support-expired'],
+  ]);
 });
