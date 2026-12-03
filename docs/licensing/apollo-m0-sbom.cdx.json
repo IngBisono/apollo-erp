@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "21dff710d62308d784fe1eb713227565da0385bfe529d4ccb55af9ece201d3a5"
+        "value": "529fef9274b83301dba8e3fac23df05ae18cb43bb0b1bb881f44665a092fe641"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "882e97b35e785c8e402bd6064cfcd600c861f403dcc21b574fb7d159d0f06d81"
+        "value": "990e48f95fc634deee5835f8c1b1521d019ac29555104047fa6f51033d8eefd5"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -3907,8 +3907,8 @@
     {
       "type": "library",
       "name": "laravel/framework",
-      "version": "v13.40.0",
-      "bom-ref": "composer:laravel/framework@v13.40.0",
+      "version": "v13.43.0",
+      "bom-ref": "composer:laravel/framework@v13.43.0",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3917,7 +3917,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/framework/zipball/1449bf241017087fbd38c118ecaabef3f6797fdc"
+          "url": "https://api.github.com/repos/laravel/framework/zipball/72aa7e151062e218704d8660f407e6070040d8bc"
         },
         {
           "type": "vcs",
