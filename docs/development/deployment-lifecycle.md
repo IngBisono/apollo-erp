@@ -24,9 +24,73 @@ requieren una inspección bajo la identidad autorizada.
 La proyección PHP del perfil Linux exige los cinco artefactos en
 `runtime_root/bootstrap-cache` antes de inicializar Laravel. La caché de datos
 es independiente. El launcher de cuenta única bloquea los descriptores Linux
-con dos principales. La activación del perfil requiere los entrypoints de
-systemd, la generación protegida de cachés y la adopción bajo exclusión de
-escritores.
+con dos principales. La activación del perfil sigue pendiente del incremento 3
+de ADR-0027 (adaptador anclado, retiro por handles, regeneración de checkpoints
+y publicación de cachés); `twoAccountProfileEnabled()` devuelve `false`.
+
+### Unidades systemd, `sudo` y admisión (incremento 2)
+
+`scripts/platform/provision-installation.sh --node NODE --descriptor FILE --host FILE`
+es el aprovisionador de `root`, sin servicio residente. Debe ejecutarse desde
+una copia de este árbol que pertenezca a `root`, sin enlaces simbólicos ni
+escritura para grupo u otros en el árbol o sus ancestros. Valida la copia
+antes de cargar el renderizador con Node. Antes de invocarlo, `root` prepara
+copias de `--descriptor` y `--host` en directorios de su propiedad. El
+renderizador exige archivos regulares de `root` y ancestros de `root`, todos
+sin enlaces simbólicos ni escritura para grupo u otros. Cada archivo se lee
+desde el descriptor abierto y verificado.
+
+El aprovisionador serializa las altas en el host y reserva el token, el
+`installation_id` y los nombres e IDs de usuarios y grupos en
+`/etc/apollo/.identities/<u>.json`, accesible a `root`. Se puede repetir el
+aprovisionamiento de una identidad registrada. Las colisiones y los recursos
+preexistentes sin un registro para ese token se rechazan. Crea o verifica cuentas y
+grupos (membresía exacta, shell `nologin`, sin linger, `cron` ni `at` para
+runtime), `/var/lib/apollo/<u>` (`ctl:ctl` 0750), el canal
+`/var/lib/apollo-results/<u>` (`root:ctl` 0750, archivos 0640), el slice, una
+unidad fija por HTTP, worker y consola, `/etc/sudoers.d/apollo-<u>` (0440,
+validado con `visudo -c`) y `/etc/apollo/<u>/host.json`. El perfil de host
+(`schema_version`, `path`, `exec`, `other_roots`) lo aporta `root`:
+`exec` fija el comando absoluto que `/usr/bin/env -i` arranca con la lista
+cerrada de variables. `other_roots` contiene las raíces
+que cada unidad declara inaccesibles. Los ejecutables y las entradas de
+`path` deben resolver a rutas de `root`, con ancestros protegidos contra
+escritura de grupo u otros. Si hay un crontab o trabajos `at` de runtime,
+el aprovisionador devuelve `runtime_crontab_present` o
+`runtime_at_jobs_present`. `root` debe retirarlos antes de repetir la operación.
+Al añadir una instalación hay que volver a
+aprovisionar las existentes con la nueva raíz. Las unidades, el sudoers y el
+perfil se generan con las funciones de `scripts/platform/systemd-profile.mjs`;
+`ctl` deriva el valor esperado con las mismas y
+`verifyInstallationUnits` (`scripts/platform/systemd-client.mjs`) compara
+archivos byte a byte, la lista cerrada de `systemctl show`, las aserciones por
+D-Bus (systemd 255 las muestra como `[unprintable]`), `sudo -n -l` y el canal
+de resultados. `startUnit` falla con `admission_closed` si existe el marcador
+y verifica la identidad y las propiedades de HTTP y worker tras el arranque.
+Un único bloqueo de custodia por instalación (`scripts/platform/custody-lock.mjs`,
+`flock` exclusivo sobre el directorio `custody_root`) gobierna la admisión:
+`closeAdmission` y `openAdmission` exigen su asa, `runUnderExclusion` lo toma
+antes de cerrar y lo suelta tras reabrir (sin él falla con `custody_locked`, o
+espera `lockWaitMs`), y `reconcileAdmission` lo toma sin bloquear y relee el
+diario ya bajo el bloqueo: si otro proceso lo tiene, conserva el marcador. Las
+raíces de runtime (y los ejecutables) bajo `/home`, `/root` o `/run/user` se
+rechazan con `runtime_root_hidden` antes de instalar nada, porque
+`ProtectHome=yes` los oculta. Un `/etc/cron.deny` nuevo se crea `0644` para que
+cron lo lea.
+`runConsole` toma un bloqueo exclusivo sobre el archivo de resultados y falla
+si otra solicitud lo mantiene. Exige un arranque exitoso, un identificador
+de invocación de systemd nuevo en el encabezado y un resultado válido.
+El arranque comprueba que el escaneo de `/proc` encuentra el PID de runtime
+informado por systemd. `certifyStop` repite ese control si systemd aún informa
+un PID principal antes de detener las unidades. Exige `/proc` sin `hidepid`,
+cgroup del slice vacío, unidades
+detenidas y ningún proceso con el UID de runtime, o devuelve
+`backup_stop_uncertain` si la lectura es incompleta o se agota el plazo.
+Con systemd 255, una unidad que necesitó el
+`SIGKILL` final queda `failed` (`Result=timeout`) con el cgroup vacío, y
+`ctl` no puede reponerla; se acepta solo con el cgroup vacío. Los entrypoints de
+producción de HTTP, worker y consolas no existen todavía: el fixture usa
+entrypoints sintéticos.
 
 ## Flujo y controles
 

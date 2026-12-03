@@ -156,13 +156,59 @@ modo protegido del bootstrap es alcanzable fijando `APOLLO_RUNTIME_CONTEXT` sin
 `release_sha`, pero solo es más estricto: exige las cinco cachés protegidas y
 sus rutas exactas.
 
+Detalles del contrato en el incremento 2. La implementación en un systemd 255
+real (Ubuntu 24.04) obligó a tres precisiones que este ADR no preveía. Se
+registran aquí para su decisión; el código aplica la lectura más cercana al
+texto.
+
+1. `RuntimeMaxSec=150s` se emite en las consolas `oneshot`, pero systemd lo
+   ignora para ese tipo (aviso en el diario). La cota efectiva es
+   `TimeoutStartSec=120s`, que la prueba demuestra.
+2. Tras un `SIGKILL` final, la unidad no queda `inactive` sino `failed`
+   (`Result=timeout`) con el cgroup vacío, y `ctl` no puede reponerla sin una
+   entrada `sudo` adicional. La certificación acepta `failed` solo con el
+   cgroup del slice vacío; con el cgroup poblado se rechaza.
+3. `systemctl show` no imprime `AssertPathExists` (`[unprintable]`) ni la ruta
+   de `StandardOutput=truncate:`. La aserción se lee por D-Bus (`busctl`) y
+   ambas directivas se acreditan además por comparación byte a byte del
+   archivo de unidad, que pertenece a `root`.
+
+Otras decisiones: `systemctl show --all` omite las listas vacías de
+`ExecStartPre`, `ExecStartPost`, `ExecStop`, `ExecStopPost`, `ExecReload` y
+`EnvironmentFiles`, que se tratan como vacías; `SystemCallFilter` se compara
+con la expansión de `systemd-analyze syscall-filter` (el valor mostrado debe estar
+dentro y puede omitir como máximo cuatro nombres que libseccomp no resuelve); se
+añaden `NeedDaemonReload=no` y `ExecStartEx` (prefijos `+`, `!`) a la lista
+cerrada; `<unidad>.json` del canal es el nombre de la unidad sin `.service`;
+el `ExecStart` de cada unidad y las raíces de otras instalaciones llegan por un
+perfil de host de `root`; y el entorno de generación de cachés
+(`roleEnvironment('cache-build', ...)`) usa almacenamiento de trabajo y salida
+privados bajo `custody_root`. El enunciado de que el resultado «contiene las
+rutas finales» exige decidir en el incremento 3 cómo se reescriben, porque
+`LARAVEL_STORAGE_PATH` determina esas rutas.
+
+Bloqueo de custodia. El bloqueo de custodia por instalación es un `flock`
+exclusivo sobre el directorio `custody_root`, adquirido siempre por la misma
+función (`acquireCustodyLock`); un fallo del proceso lo libera. Cerrar y reabrir
+el marcador exigen su asa. La exclusión de escritores lo mantiene desde antes de
+cerrar la admisión hasta después de reabrirla y falla cerrada (`custody_locked`)
+si otro lo tiene. La reconciliación lo toma sin bloquear, relee marcador y diario
+bajo el bloqueo y no retira nada si está tomado. Un `runtime_root` bajo `/home`,
+`/root` o `/run/user` se rechaza (`runtime_root_hidden`) porque `ProtectHome=yes`
+no puede reexponer una ruta anidada.
+
 ### Unidades systemd y verificación de identidad (Linux)
 
 Un aprovisionador de confianza, ejecutado como `root` o mediante `sudo`
 (script de shell revisado, sin servicio residente), prepara por instalación las
 cuentas y grupos, el slice, las unidades fijas, el archivo `sudoers`, el
 directorio de admisión y el canal de resultados, y termina. No queda ningún
-componente propio con privilegios atendiendo peticiones. El identificador de
+componente propio con privilegios atendiendo peticiones.
+Los archivos que genera antes de instalar se preparan en un directorio
+temporal privado bajo `/var/lib`, con el padre y sus ancestros verificados
+como propiedad de `root` y sin escritura de grupo ni de terceros. El
+aprovisionador elige esa ubicación independientemente de `TMPDIR`.
+El identificador de
 instalación que forma los nombres de unidad (`<u>`) se restringe a
 `[a-z0-9]+`, sin guiones: systemd interpreta el guion como jerarquía de slices,
 y `apollo-a-b.slice` sería hijo de `apollo-a.slice`. Cada unidad, su directorio
@@ -177,7 +223,9 @@ unidad `oneshot` por cada consola de runtime y variante de la lista fija
 unidad es plantilla ni recibe argumentos del cliente. Todas pertenecen a
 `Slice=apollo-<u>.slice`, también de `root`.
 
-**Valores estáticos y dinámicos.** `Environment=` contiene solo valores
+**Valores estáticos y dinámicos.** `ExecStart=` usa `/usr/bin/env -i` para
+reconstruir el entorno efectivo, incluido cuando el gestor define
+`DefaultEnvironment=`. Los argumentos contienen los valores
 estáticos por instalación, generados por `root` en el aprovisionamiento desde el
 descriptor y la lista cerrada de variables: `APOLLO_RUNTIME_CONTEXT` con su
 esquema cerrado, las variables de aplicación y sesión admitidas, rutas de
@@ -187,13 +235,13 @@ deriva el valor esperado con la misma función y bloquea si difiere. Los
 valores que cambian por release o son secretos llegan por `.env.apollo` y las
 cachés protegidas, nunca por la unidad. Lo generado en cada arranque, como
 `APOLLO_HTTP_INSTANCE`, lo calcula el entrypoint fijo dentro del proceso y no
-figura en `Environment=`.
+figura en la unidad.
 
 | Garantía | Directivas fijadas en la unidad |
 | --- | --- |
 | Identidad | `User=` (`rt`), `Group=` (`shared_group`), sin `DynamicUser=`. `SupplementaryGroups=` vacío **no** elimina los grupos de NSS: systemd llama a `initgroups()` con `User=`. La garantía real es la membresía exacta descrita abajo. |
 | Privilegios | `NoNewPrivileges=yes`, `CapabilityBoundingSet=` y `AmbientCapabilities=` vacíos, `UMask=0007`, `RestrictSUIDSGID=yes`, `LockPersonality=yes` |
-| Entorno | `Environment=` según la lista estática. Sin `EnvironmentFile=`, `PassEnvironment=` ni `UnsetEnvironment=`. |
+| Entorno | `env -i` con la lista estática. `UnsetEnvironment=` quita las variables del cargador que pueden intervenir antes de que se ejecute `env`. Sin `Environment=`, `EnvironmentFile=` ni `PassEnvironment=`. |
 | Descriptores | `FileDescriptorStoreMax=0`, `NotifyAccess=none`, sin sockets ni activación. El listener HTTP lo abre el propio proceso. |
 | Contención | `KillMode=control-group`, `SendSIGKILL=yes`, `TimeoutStopSec=30s`, `Delegate=no`, `Restart=no`, `StartLimitIntervalSec=0`, `Type=exec` (servicios) o `oneshot` con `TimeoutStartSec=120s` y `RuntimeMaxSec=150s` (consolas) |
 | Admisión | `AssertPathExists=!/var/lib/apollo/<u>/admission-closed`, de modo que el `start` falla de forma visible |
@@ -218,8 +266,9 @@ adicional o distinta falla cerrado:
 - Identidad y privilegios: `User`, `Group`, `SupplementaryGroups`,
   `DynamicUser`, `NoNewPrivileges`, `CapabilityBoundingSet`,
   `AmbientCapabilities`, `UMask`, `RestrictSUIDSGID`, `LockPersonality`.
-- Entorno y descriptores: `Environment` (igual al esperado), `EnvironmentFiles`,
-  `PassEnvironment` y `UnsetEnvironment` vacíos, `FileDescriptorStoreMax=0`,
+- Entorno y descriptores: `Environment`, `EnvironmentFiles` y
+  `PassEnvironment` vacíos, `UnsetEnvironment` con la lista fijada,
+  `FileDescriptorStoreMax=0`,
   `NotifyAccess=none`, `StandardInput`, `StandardOutput`, `StandardError`.
 - Ejecución: `ExecStart` esperado, y `ExecStartPre`, `ExecStartPost`,
   `ExecStop`, `ExecStopPost` y `ExecReload` vacíos.
@@ -240,12 +289,13 @@ propiedades, y de `/proc` solo lee los campos legibles (`status`: UID, GID,
 instalación mediante `sudo`, con un único mecanismo, sin polkit. El
 aprovisionador instala `/etc/sudoers.d/apollo-<u>` (`root:root`, `0440`,
 validado con `visudo -c`) con `Defaults:<ctl> env_reset`, `use_pty` y una
-lista cerrada de líneas `NOPASSWD` con `/usr/bin/systemctl` absoluto y
-argumentos completos. Cada línea es solo `start <unidad>` o `stop <unidad>`
-con el nombre exacto de una unidad de esa instalación (HTTP, worker y las
-consolas registradas). No hay comodines, ni `status` (su pager podría dar un
+lista cerrada de líneas `NOPASSWD` con ejecutables absolutos y argumentos
+completos. `/usr/bin/systemctl` admite `start` para HTTP y worker y `stop`
+para todas las unidades registradas. El arranque de cada consola usa
+`/etc/apollo/<u>/start-console <unidad>`, instalado por `root`, con su nombre
+exacto. No hay comodines, ni `status` (su pager podría dar un
 shell como `root`), ni `restart`, `kill`, `edit`, `set-property` ni
-`systemd-run`. Las consultas usan `systemctl show --no-pager` sin `sudo`. Los
+`systemd-run`. Las consultas del cliente usan `systemctl show --no-pager` sin `sudo`. Los
 nombres sin guiones evitan colisiones de prefijo entre instalaciones. El
 arranque lo ejecuta PID 1, por lo que el entorno, los grupos suplementarios y
 los descriptores del invocador no llegan a la unidad.
@@ -257,16 +307,22 @@ abre ese archivo como `root` y sigue enlaces simbólicos, así que el
 aprovisionador crea cada archivo `root:<ctl>` `0640` en un directorio
 `root:<ctl>` `0750`, bajo `/var/lib/apollo-results` de `root`. `ctl` lo lee
 pero no puede crear, sustituir ni enlazar entradas. `rt` escribe por el
-descriptor abierto y no accede al directorio. `ctl` valida el contenido contra
-un esquema cerrado y con límite de tamaño, y toma `ExecMainStatus=0` y
-`Result=success` como señal de éxito. Un resultado sin ese estado se descarta.
+descriptor abierto y no accede al directorio. El ejecutable autorizado para
+arrancar una consola mantiene un bloqueo exclusivo del archivo al ejecutar
+`start`, verificar `ActiveState=inactive`, `ExecMainStatus=0` y
+`Result=success`, y devolver una copia acotada del resultado. Las
+solicitudes manuales mediante `sudo` usan el mismo ejecutable y bloqueo.
+La consola escribe el identificador de invocación de systemd en la primera
+línea antes del JSON. El cliente exige éxito y un identificador nuevo respecto
+al resultado previo, y valida el contenido contra un esquema cerrado con
+límite de tamaño.
 
 El límite de confianza es `root`, PID 1 y la entrada de `sudoers`. Un `ctl`
 comprometido puede iniciar y detener solo las unidades exactas de su
 instalación y alterar el código y la configuración que `rt` ejecuta, algo ya
 inherente a que `ctl` sea de confianza sobre `rt`. No puede cambiar de UID ni
-señalizar procesos de otra instalación. Ya no existe un componente propio con
-`CAP_SETUID`, `CAP_SETGID` o `CAP_KILL`.
+señalizar procesos de otra instalación. Ningún servicio residente propio
+retiene `CAP_SETUID`, `CAP_SETGID` ni `CAP_KILL`.
 
 [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) ·
 [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) ·
@@ -280,7 +336,9 @@ los descendientes, incluso si se desvinculan o abren otra sesión. `rt` no puede
 moverse de cgroup (`Delegate=no`, `ProtectControlGroups=yes`). El UID `rt` solo
 ejecuta código mediante esas unidades: el aprovisionamiento usa un shell
 `nologin`, impide linger, `cron` y `at`, y `sudoers` no concede a `rt` ninguna
-acción. Las operaciones escritoras de `ctl` (deploy, migración, backup y
+acción. El aprovisionador rechaza una autorización de `rt` en `at.allow`,
+añade `rt` a un `at.deny` existente y conserva la política exclusiva de root
+si faltan ambos archivos. Las operaciones escritoras de `ctl` (deploy, migración, backup y
 restore) se serializan con el bloqueo de custodia de la instalación. No se
 admite otro escritor.
 
@@ -295,8 +353,9 @@ recibo. Las consolas `apollo:about` y `apollo:observe` bajo `rt` también
 tienen la aserción, por lo que se ejecutan solo con el marcador abierto: el
 rollback lo reabre antes de la comprobación final. Al iniciar cualquier
 operación, `ctl` reconcilia: si el marcador existe sin bloqueo de custodia ni
-diario pendiente, es residual y lo retira. Si hay un diario pendiente, se
-mantiene y el arranque falla con `admission_closed`, no con un error genérico
+diario pendiente, es residual y lo retira. Si hay un diario pendiente, conserva
+el marcador o lo restablece bajo el bloqueo del directorio de custodia si
+falta. El arranque falla con `admission_closed`, no con un error genérico
 de unidad. Con el marcador cerrado, ni un arranque manual ni una política de
 reinicio lanzan un escritor, porque la aserción de la unidad falla el `start`.
 
@@ -583,9 +642,11 @@ sincronización de la prueba.
    sintético. Confirmar que el descriptor estaba abierto y heredable en el
    invocador. Como `root`, inspeccionar `environ` y `fd` de HTTP, worker y
    consolas: se exige la proyección exacta, temporales propios utilizables y
-   ausencia de rutas, valores y handles señuelo. Falla si el hijo lee el
+   ausencia de rutas, valores y handles señuelo, incluso los aportados por
+   `DefaultEnvironment=` del gestor. Falla si el hijo lee el
    señuelo por descriptor o ejecuta una herramienta desde el `PATH` inyectado.
-   Para las consolas, `ctl` toma el resultado del archivo del canal con
+   Para las consolas, `ctl` comprueba el arranque exitoso y una nueva
+   ejecución antes de tomar el resultado del archivo del canal con
    `ExecMainStatus=0`. Falla si `ctl` o `rt` pueden sustituir ese archivo o su
    directorio, si un enlace simbólico plantado hace escribir fuera del canal o
    si se acepta un resultado sin estado de éxito.

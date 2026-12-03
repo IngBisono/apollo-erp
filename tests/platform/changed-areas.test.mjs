@@ -46,6 +46,8 @@ test('operator backup and activation scripts, contracts and fixtures select only
 test('dedicated isolation tests and fixtures select only Core', () => {
   for (const path of ['tests/isolation/api.mjs', 'tests/isolation/fixture.mjs', 'tests/isolation/canonical.php',
     'tests/isolation/postgres.php', 'tests/isolation/queues.mjs', 'tests/isolation/principals.mjs', 'tests/isolation/principals-cache.php',
+    'tests/isolation/principals-fixture.mjs', 'tests/isolation/units.mjs', 'tests/isolation/units-worker.mjs',
+    'scripts/platform/provision-installation.sh',
     'modules/Apollo/Platform/src/Runtime/ExecutableCache.php']) {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
   }
@@ -53,7 +55,9 @@ test('dedicated isolation tests and fixtures select only Core', () => {
 
 test('principal and checkpoint path changes run Core and Windows platform verification', () => {
   for (const path of ['scripts/platform/installation-principals.mjs', 'scripts/platform/checkpoint-path.mjs',
-    'tests/platform/principals.test.mjs']) {
+    'tests/platform/principals.test.mjs', 'scripts/platform/admission.mjs', 'scripts/platform/custody-lock.mjs', 'scripts/platform/systemd-profile.mjs',
+    'scripts/platform/systemd-profile-input.mjs', 'scripts/platform/systemd-client.mjs', 'scripts/platform/render-systemd-profile.mjs',
+    'tests/platform/systemd-profile.test.mjs']) {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true, windows: true }, path);
   }
 });

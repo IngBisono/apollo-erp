@@ -19,7 +19,7 @@ const routes = [
   [/^(?:docs\/licensing\/|config\/(?:licensing-policy|legal-source-pins)\.json$|scripts\/legal(?:\/|-inventory\.mjs$)|tests\/legal\/)/, ['legal']],
   [/^(?:modules\/Apollo\/Platform\/(?:src\/(?:Owner\/|Contracts\/[^/]*OwnerPolicy[^/]*$)|native\/owner-policy-)|scripts\/verify-local-owner-policy\.mjs$|tests\/core\/local-owner-policy-)/, ['windows', 'core', 'owner_policy']],
   [/^(?:modules\/Apollo\/(?:Platform\/(?:src\/OwnerDelivery\/|native\/owner-recovery-)|Identity\/src\/Infrastructure\/LocalOwnerMfaRecoveryAuthority\.php$)|apps\/apollo\/owner-recovery\.php$|scripts\/(?:platform\/owner-|verify-owner-)[^/]+\.mjs$|tests\/(?:identity\/owner-(?:recovery|mfa)-|platform\/owner-))/, ['windows', 'core', 'owner_policy']],
-  [/^(?:scripts\/platform\/(?:checkpoint-path|installation-principals)\.mjs|tests\/platform\/principals\.test\.mjs)$/, ['windows', 'core']],
+  [/^(?:scripts\/platform\/(?:checkpoint-path|installation-principals|admission|custody-lock|systemd-profile|systemd-profile-input|systemd-client|render-systemd-profile)\.mjs|tests\/platform\/(?:principals|systemd-profile)\.test\.mjs)$/, ['windows', 'core']],
   [/^tests\/platform\/[^/]+$/, ['windows']],
   [/^tests\/isolation\//, ['core']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],

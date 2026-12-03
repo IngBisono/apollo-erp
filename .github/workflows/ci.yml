@@ -254,6 +254,11 @@ jobs:
           fi
           node --test tests/platform/principals.test.mjs
           sudo "$(command -v node)" tests/isolation/principals.mjs "$(command -v php)"
+      - name: Verify systemd units, exact sudo, admission and stop certification for Linux principals
+        run: |
+          test "$(cat /proc/1/comm)" = systemd
+          node --test tests/platform/systemd-profile.test.mjs
+          sudo "$(command -v node)" tests/isolation/units.mjs
       - name: Verify local owner policy contract and actual Linux principal and permissions
         run: |
           node scripts/verify-local-owner-policy.mjs unit
