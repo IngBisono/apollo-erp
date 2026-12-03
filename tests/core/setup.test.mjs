@@ -16,6 +16,7 @@ const previousPatchHashes = {
   '2fcef9a': '2fe3e90588d2415b1e272b102e97b219f98bd563deaf017284812486fb7dd846',
   f084ad7: '087d2e916c97e69db92bd7fa89f6466d46bffdb2a4afc463acd98cab49ad8fc2',
   '5f4eece': '0cb5f15e493ff39bd17b1007df45bd9b8bd78c105dd872d8bca901dc46591379',
+  c30250f: '0cb5f15e493ff39bd17b1007df45bd9b8bd78c105dd872d8bca901dc46591379',
 };
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
@@ -55,10 +56,11 @@ describe('setup composition', { concurrency: false }, () => {
     trackedAssets = assets.filter(path => pinned.has(path));
     newAssets = assets.filter(path => !pinned.has(path));
     for (const [revision, sha256] of Object.entries(previousPatchHashes)) {
-      // 5f4eece already has the same dependency patch, before adding the assets.
-      const bytes = readFileSync(revision === '5f4eece' ? patch : join(root, `tests/core/fixtures/composition-${revision}.patch`));
+      // 5f4eece and c30250f share one dependency patch; c30250f also had the published assets.
+      const file = revision === '5f4eece' ? 'c30250f' : revision;
+      const bytes = readFileSync(join(root, `tests/core/fixtures/composition-${file}.patch`));
       assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, revision);
-      previous.set(revision, bytes.toString('utf8'));
+      previous.set(revision, bytes.toString('utf8') + (revision === 'c30250f' ? readFileSync(assetPatch, 'utf8') : ''));
     }
     prepareCoreComposition(directory);
     cleanComposition = [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(directory, path)));
@@ -104,10 +106,10 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
-      assert.equal(existsSync(join(directory, repeater)), false);
+      assert.equal(existsSync(join(directory, repeater)), revision === 'c30250f');
       assert.throws(() => assertCoreComposition(directory), /exact approved core composition patch/);
 
       prepareCoreComposition(directory);
@@ -476,7 +478,6 @@ test('pins the corrected Filament family and preserves password reauthentication
 test('preserves the Core dependency pins from ADR-0024 that ADR-0026 did not revise', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const expectedVersions = {
-    'laravel/framework': 'v13.40.0',
     'laravel/prompts': 'v0.3.25',
     'league/csv': '9.28.1',
     'phpoffice/phpspreadsheet': '1.30.7',
@@ -497,6 +498,11 @@ test('pins the minimum Filament transitive updates in ADR-0026', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   assert.equal(packages.find(item => item.name === 'livewire/livewire')?.version, 'v4.4.9');
   assert.equal(packages.find(item => item.name === 'ueberdosis/tiptap-php')?.version, '2.2.1');
+});
+
+test('pins the Laravel version that closes GHSA-cq3g-fj94-c8p3 in ADR-0027', () => {
+  const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  assert.equal(packages.find(item => item.name === 'laravel/framework')?.version, 'v13.43.0');
 });
 
 test('rejects a missing dedicated checkout', () => {

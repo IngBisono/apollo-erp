@@ -2954,9 +2954,9 @@
       "errors": []
     },
     {
-      "id": "composer:laravel/framework@v13.40.0",
+      "id": "composer:laravel/framework@v13.43.0",
       "name": "laravel/framework",
-      "version": "v13.40.0",
+      "version": "v13.43.0",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": true,
@@ -2964,8 +2964,8 @@
         "apps/core/composer.lock#packages/laravel/framework"
       ],
       "sourceUrl": "https://github.com/laravel/framework.git",
-      "sourceReference": "1449bf241017087fbd38c118ecaabef3f6797fdc",
-      "distribution": "https://api.github.com/repos/laravel/framework/zipball/1449bf241017087fbd38c118ecaabef3f6797fdc",
+      "sourceReference": "72aa7e151062e218704d8660f407e6070040d8bc",
+      "distribution": "https://api.github.com/repos/laravel/framework/zipball/72aa7e151062e218704d8660f407e6070040d8bc",
       "selectedLicenses": [
         "MIT"
       ],
