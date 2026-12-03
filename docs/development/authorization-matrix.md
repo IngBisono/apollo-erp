@@ -1,8 +1,9 @@
 # Matriz de autorización administrativa
 
-Incremento de APOLLO-020 (#9), sobre la interfaz MFA de PR #126. No añade roles,
-permisos, rutas públicas ni módulos turísticos. Las protecciones de `main` y los
-checks requeridos siguen intactos; la evidencia local no sustituye CI.
+Incremento de APOLLO-020 (#9) integrado mediante PR #131, sobre la interfaz MFA de
+PR #126 y ampliado con soporte temporal en PR #133. No añade roles, permisos,
+rutas públicas ni módulos turísticos. Las protecciones de `main` y los checks
+requeridos siguen intactos; la evidencia local no sustituye CI.
 
 La suite verifica las cuatro consultas administrativas actuales: directorio,
 historial de membresía, eventos de seguridad y estado de recuperación MFA.
@@ -56,8 +57,31 @@ Los recursos son los PostgreSQL/HTTP/SMTP desechables del runner de sesiones;
 no se usan datos reales, cuentas de negocio ni Travel Easy. No ejecutar dos
 integraciones que compartan `.env.testing` al mismo tiempo.
 
-Este incremento no cierra #9 ni M1: soporte temporal, rescate completo del
-propietario y aceptación de la segregación financiera siguen siendo requisitos.
+Este incremento no cierra #9 ni M1 por sí solo. El soporte temporal (PR #133) y el
+rescate completo del propietario (PR #123/#132) están integrados, y la segregación
+financiera se verifica con capacidades y casos sintéticos (sin módulo financiero,
+que pertenece a M2/M6). Permanece pendiente la aceptación conjunta humana de #9.
 La matriz cubre las rutas actuales, no endpoints financieros todavía inexistentes
 ni el aislamiento OS/backup/restore de APOLLO-021. Las nuevas rutas deberán añadir
 sus propias pruebas y participar en la aceptación final.
+
+## Perfiles y cobertura
+
+`WorkProfile` define seis perfiles: los cinco internos de ADR-0016 (Administrador
+general, Reservaciones, Operaciones, Ventas y Finanzas) y `technical-support`,
+perfil temporal de soporte. Existen 25 capacidades, es decir, 6 × 25 = 150 pares
+verificados contra una matriz esperada independiente. El paquete adicional
+`reservation-payments:v1` solo otorga `reservations.collect_payment` sobre
+Reservaciones.
+
+| Perfil | Dominio y PostgreSQL | API (socket HTTP real) | Navegador |
+| --- | --- | --- | --- |
+| Administrador general | 25 capacidades; negativos de operador ajeno, membresía de otro usuario, sucursal y sin sesión/MFA (`unit.php`, `integration.php`) | Consultas autorizadas y escrituras registradas solo en `operator-a`; digest de `operator-b` intacto | Navegación con todas las áreas |
+| Reservaciones, Operaciones, Ventas, Finanzas | 150 pares y áreas 5 × 5 (200 solo si es administrador o área propia) | 8 operaciones administrativas × membresía propia y de administrador: `403 access_denied` con digest sin cambios | Denegaciones con sesión real, CSRF y digest; un cruce de área por perfil |
+| `technical-support` (temporal) | Mínimo privilegio, sin `finance.refund`; caducidad y revocación | 21 denegaciones adicionales; expiración devuelve 401 | Revocación y caducidad en navegador |
+
+Límites conocidos, sin ampliar M1: el administrador conserva `finance.*` por diseño
+(ADR-0016), por lo que no hay prueba de doble control financiero; el navegador
+prueba un cruce de área por perfil mientras la matriz 5 × 5 completa corre con el
+middleware real en PostgreSQL. La evidencia vive en `tests/identity/` y se ejecuta
+en el área `core` del CI hospedado.

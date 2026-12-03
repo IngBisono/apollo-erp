@@ -2,7 +2,8 @@
 
 Este componente interno prepara el ejecutor de recuperación de ADR-0021.
 No habilita recuperación HTTP, no crea cuentas ni amplía permisos. El flujo
-completo del propietario y la aceptación de M1 siguen pendientes.
+completo del propietario quedó integrado mediante PR #132 (véase
+[avance del propietario](owner-mfa-recovery.md)); la aceptación de M1 sigue pendiente.
 
 ## Límites
 

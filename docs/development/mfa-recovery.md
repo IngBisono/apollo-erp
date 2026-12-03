@@ -2,14 +2,19 @@
 
 Decisión aprobada: [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
 Estos incrementos publican autorización administrativa e inscripción HTTP tras
-entrega personal. La interfaz de inscripción quedó integrada mediante PR #119;
-**no** equivale a recuperación completa con autorización administrativa visual,
-limpieza periódica y rescate local del propietario. Su aceptación sigue pendiente
-de los gates de cada incremento y de la composición final de M1.
+entrega personal.
 
-El dominio y persistencia del rescate local tienen verificación independiente
-con PostgreSQL normal/cacheado y concurrencia real. Aún faltan autoridad OS,
-ejecutor y entrega privada: véase [avance del propietario](owner-mfa-recovery.md).
+**Estado actual (2026-12-02):** el flujo completo está integrado en `main`:
+autorización administrativa HTTP, inscripción posterior (PR #116/#118), interfaz
+de inscripción (PR #119), pantalla para emitir la autorización administrativa
+(PR #126), limpieza periódica acotada de secretos cifrados (PR #129) y rescate
+local exclusivo del propietario (PR #120-#123 y #132; véase
+[avance del propietario](owner-mfa-recovery.md)). La auditoría CP2 lo confirmó con
+pruebas HTTP, de navegador y PostgreSQL ejecutadas en CI. Pendiente: la
+aceptación conjunta humana de #9 y la revisión manual con lector de pantalla. No
+habilitar el flujo con cuentas reales sin esa aceptación. Los apartados siguientes
+conservan el historial de cada incremento; sus frases sobre trabajo «pendiente»
+se refieren a su fecha y están resueltas según este estado.
 
 ## Contrato administrativo
 
@@ -87,7 +92,7 @@ Si se perdió esa confirmación, consultar la sesión o iniciar sesión con el n
 autenticador no vuelve a entregar los códigos. Cancelar mediante logout abandona
 la sesión, pero no libera pending ni devuelve el grant a estado reutilizable.
 Los desafíos caducados requieren renovación personal; no hay fallback por correo.
-La limpieza periódica de sus secretos cifrados se mantiene pendiente.
+La limpieza periódica de sus secretos cifrados quedó integrada después mediante PR #129 (`identity-maintenance.md`).
 
 ## Verificación y límites
 
@@ -120,9 +125,11 @@ secretos. La respuesta perdida se representa alterando el payload después de un
 mutación real, no cortando una conexión TCP. Su existencia no certifica ejecución
 ni accesibilidad completa con lector de pantalla.
 
-La pantalla para emitir la autorización administrativa sigue pendiente; esta
-interfaz solo recibe la autorización ya entregada. También permanecen pendientes
-el rescate local, limpieza periódica, soporte temporal y aceptación global de M1.
+En este incremento la pantalla para emitir la autorización administrativa aún no
+existía (integrada mediante PR #126); esta interfaz solo recibe la autorización
+ya entregada. El rescate local (PR #132), la limpieza periódica (PR #129) y el
+soporte temporal (PR #133) se integraron después; permanece pendiente la
+aceptación conjunta humana de M1.
 
 ### Adaptador administrativo
 
@@ -160,9 +167,10 @@ controles positivos, CSRF/origen, grant consumido/caducado, desafío de sesión 
 cancelación, cambio de contraseña/identidad, límite persistente y rollback de
 auditoría. No comunica con cuentas reales ni con servicios de correo externos.
 
-Siguen dentro del alcance pendiente de M1: aceptación integrada de recuperación
-con sesión y autorización personal, interfaz accesible, limpieza periódica,
-rescate local exclusivo del propietario, soporte temporal y aceptación conjunta.
+En ese incremento seguían pendientes la aceptación integrada de recuperación con
+sesión y autorización personal, la interfaz accesible, la limpieza periódica, el
+rescate local exclusivo del propietario y el soporte temporal (integrados en
+PR #126, #129, #132 y #133). Permanece pendiente la aceptación conjunta humana.
 No habilitar este flujo con cuentas reales hasta su validación completa.
 
 ## Pantalla administrativa local

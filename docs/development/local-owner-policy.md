@@ -79,7 +79,7 @@ marcador y ACL propias. No alteran permisos de AppData, del perfil o de cuentas.
 Su limpieza valida el target exacto y desenlaza junctions/hardlinks sin borrar
 destinos. Linux utiliza temporales propios. La prueba host usa un registro doble
 explícito; binding/permisos PostgreSQL se prueban por separado en la suite del
-registro. La composición con el futuro ejecutor sigue pendiente.
+registro. La composición con el ejecutor quedó integrada mediante PR #132 (`owner-mfa-recovery.md`).
 
 Controles negativos: principal ajeno, digest/scope/registro alterados, cambio de
 registro entre lecturas, ACL/modos abiertos, hardlinks, rutas ambiguas, policy
