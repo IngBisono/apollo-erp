@@ -60,3 +60,15 @@ test('a container that cannot be removed fails with the redacted cause', async (
     verify: (c, v, o) => verifyI21Removal(c, v, { ...o, attempts: 2 }) }),
   /resources remain.*Last stop error: .*cannot stop container/);
 });
+
+test('a volume recorded at startup must be gone even when the container was already removed', async () => {
+  const execute = (_command, args) => {
+    if (args[0] === 'info') return '28.4.0';
+    if (args[0] === 'inspect' || args[0] === 'stop') throw Object.assign(new Error('x'), { stderr: 'Error: No such container: apollo-i21-owned' });
+    if (args[0] === 'ps') return '';
+    return args[4]?.includes('startup-volume') ? 'startup-volume' : '';
+  };
+  await assert.rejects(removeI21Container('apollo-i21-owned', { execute, pause: async () => {}, knownVolumes: ['startup-volume'],
+    verify: (c, v, o) => verifyI21Removal(c, v, { ...o, attempts: 2 }) }), /resources remain/);
+  await removeI21Container('apollo-i21-owned', { execute, pause: async () => {}, knownVolumes: [] });
+});
