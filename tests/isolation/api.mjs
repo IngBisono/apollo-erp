@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
-import { recoveryLink } from '../identity/smtp-sink.mjs';
 import { checkDatabaseBoundary, withInstallationPair } from './fixture.mjs';
+import { checkQueueIsolation, seedFailedQueues } from './queues.mjs';
 
 const prefix = '/api/apollo/v1';
 const absent = { id: 999999, membership: randomUUID(), email: 'absent@example.invalid' };
@@ -120,10 +119,12 @@ const recoveryBody = user => ({
 });
 
 const cases = new Map();
-function route(method, path, own, cross, { crossFirst = false, changesState = method !== 'get', attempts = false } = {}) {
+function route(method, path, own, cross, {
+  crossFirst = false, changesState = method !== 'get', attempts = false, pendingSessions, afterOwn,
+} = {}) {
   const key = `${method} ${prefix}${path}`;
   assert.ok(!cases.has(key), 'Duplicate isolation case');
-  cases.set(key, { own, cross, crossFirst, changesState, attempts });
+  cases.set(key, { own, cross, crossFirst, changesState, attempts, pendingSessions, afterOwn });
 }
 
 route('get', '/session', async local => {
@@ -291,40 +292,46 @@ for (const recovery of [false, true]) {
     // Both negative codes must lie outside every TOTP step the destination may accept
     // (previous, current, next, plus margin for a step boundary crossed mid-test).
     const accepted = new Set(local.window(secret));
-    const foreign = other.window(other[key].secret).find(code => !accepted.has(code));
-    const wrong = ['000000', '000001', '000002'].find(code => !accepted.has(code));
+    const sourceWindow = other.window(other[key].secret);
+    const foreign = sourceWindow.slice(2, 4).find(code => !accepted.has(code));
+    const wrong = ['000000', '000001', '000002'].find(code => !accepted.has(code) && !sourceWindow.includes(code));
     assert.ok(foreign && wrong, 'Negative codes must be outside the destination TOTP window');
     const attempts = () => local.sql('SELECT attempts FROM apollo_identity_mfa_recovery_challenges');
     const before = recovery ? Number(attempts()) : 0;
     await equivalent(code => actor.request('post', confirm, { code }), foreign, wrong, 422, 'invalid_code');
     // Only the attempt budget of the destination challenge may move (recovery).
     if (recovery) assert.equal(Number(attempts()), before + 2);
-  }, { crossFirst: true, attempts: recovery });
+    if (recovery) {
+      const sourceId = sessionId(other, other.recover.actor);
+      const targetId = sessionId(local, actor);
+      assert.ok(targetId !== sourceId, 'Pending recovery sessions must be distinct');
+      const digest = () => [local.digest({ pendingSessions: [targetId] }), other.digest({ strict: true })];
+      const beforeContext = digest();
+      const Cookie = sealed(local, local, sourceId);
+      const guest = expect(await send(local, 'get', '/session', undefined, { Cookie }), 200);
+      assert.equal(guest.authenticated, false);
+      // Bootstrap a valid destination CSRF for the presented session ID so
+      // confirmation reaches recovery and rejects the absent local challenge.
+      expect(await send(local, 'post', confirm, { code: other.otp(other.recover.secret) }, {
+        Cookie, 'X-CSRF-TOKEN': guest.csrf_token,
+      }), 409, 'enrollment_invalid');
+      assert.deepEqual(digest(), beforeContext, 'Foreign context changed a pending challenge or either installation');
+    }
+  }, {
+    crossFirst: true, attempts: recovery,
+    pendingSessions: installation => [sessionId(installation, installation[key].actor)],
+  });
 }
 
 const requestPassword = '/session/password/request';
-route('post', requestPassword, async local => {
-  assert.equal(expect(await local.guest.request('post', requestPassword, { email: local.users.reset.email }), 202).status,
+const enqueuePasswordReset = async (local, user) => {
+  assert.equal(expect(await local.guest.request('post', requestPassword, { email: user.email }), 202).status,
     'reset_link_requested');
-  const worker = await local.startWorker();
-  try {
-    const deadline = Date.now() + 20000;
-    while (Date.now() < deadline) {
-      const mail = local.mail.messages.find(message => message.recipient === local.users.reset.email);
-      if (mail && local.sql('SELECT count(*) FROM jobs') === '0') {
-        local.resetLink = recoveryLink(mail, local.origin);
-        return;
-      }
-      await delay(100);
-    }
-    assert.fail('Own password-reset message was not delivered');
-  } finally {
-    await worker.stop();
-  }
-}, (local, other) => equivalent(
+};
+route('post', requestPassword, local => enqueuePasswordReset(local, local.users.reset), (local, other) => equivalent(
   email => local.guest.request('post', requestPassword, { email }),
   other.users.reset.email, absent.email, 202,
-), { crossFirst: true });
+), { crossFirst: true, afterOwn: (pair, signal) => checkQueueIsolation(pair, enqueuePasswordReset, signal) });
 
 const resetPassword = '/session/password/reset';
 const resetPayload = (link, password) => ({ ...link, password, password_confirmation: password });
@@ -361,8 +368,12 @@ const logout = '/session/logout';
 route('post', logout, async local => {
   assert.equal(expect(await local.resetActor.request('post', logout), 200).authenticated, false);
 }, async (local, other) => {
-  // Positive control (read-only, so the own logout still has its session).
-  expect(await send(local, 'get', '/identity', undefined, { Cookie: ownCookie(local, local.resetActor) }), 200);
+  const Cookie = ownCookie(local, local.resetActor);
+  expect(await send(local, 'get', '/identity', undefined, { Cookie }), 200);
+  assert.ok(local.resetActor.csrf() !== other.resetActor.csrf(), 'Own and foreign CSRF must differ');
+  // The cookie remains valid in the destination. Only the submitted CSRF differs.
+  expect(await send(local, 'post', logout, undefined, { Cookie, 'X-CSRF-TOKEN': other.resetActor.csrf() }),
+    419, 'csrf_mismatch');
   for (const cookie of foreignCookies(local, other, other.resetActor)) {
     await equivalent(
       value => send(local, 'post', logout, undefined, { Cookie: value, 'X-CSRF-TOKEN': other.resetActor.csrf() }),
@@ -386,17 +397,28 @@ await withInstallationPair(async (pair, signal) => {
     assert.notEqual(a.descriptor[key], b.descriptor[key]);
   }
   assert.ok(a.secrets.every(secret => !b.secrets.includes(secret)), 'Installation keys and passwords must be distinct');
-  const digestPair = () => pair.map(installation => installation.digest());
+  const configurations = pair.map(installation => {
+    const configuration = installation.sessionConfiguration();
+    assert.match(configuration.keyFingerprint, /^[a-f0-9]{64}$/);
+    assert.equal(configuration.cookie, installation.descriptor.cookie_name);
+    sessionId(installation, installation.guest);
+    return configuration;
+  });
+  assert.ok(configurations[0].keyFingerprint !== configurations[1].keyFingerprint, 'Active encrypter keys must differ');
+  const digestPair = () => pair.map(installation => installation.digest({ strict: true }));
   const directions = [[a, b], [b, a]];
   for (const [source, destination] of directions) {
     const before = digestPair();
     checkDatabaseBoundary(source, destination);
     assert.deepEqual(digestPair(), before, 'Connection controls must preserve both states');
   }
+  // Exercise the canonical queues before invitation cases add unrelated jobs.
+  const requestRoute = `post ${prefix}${requestPassword}`;
   // Login establishes the sessions needed by the GET /session case.
   const loginRoute = `post ${prefix}/session/login`;
-  const ordered = new Map([[loginRoute, cases.get(loginRoute)], ...cases]);
-  for (const [key, { own, cross, crossFirst, changesState, attempts }] of ordered) {
+  const ordered = new Map([[requestRoute, cases.get(requestRoute)], [loginRoute, cases.get(loginRoute)], ...cases]);
+  await seedFailedQueues(pair, enqueuePasswordReset, signal);
+  for (const [key, { own, cross, crossFirst, changesState, attempts, pendingSessions, afterOwn }] of ordered) {
     signal.throwIfAborted();
     try {
       // Independent scenarios exercise the real rate limiter without sharing
@@ -405,7 +427,12 @@ await withInstallationPair(async (pair, signal) => {
       const verifyCross = async () => {
         for (const [destination, source] of directions) {
           // Only the destination challenge may spend attempts; the source digest keeps every column.
-          const digests = () => pair.map(installation => installation.digest({ attempts: attempts && installation === destination }));
+          const targets = pair.map(pendingSessions ?? (() => []));
+          const digests = () => pair.map((installation, index) => installation.digest({
+            attempts: attempts && installation === destination,
+            pendingSessions: targets[index],
+            strict: installation === source,
+          }));
           const before = digests();
           await cross(destination, source);
           assert.deepEqual(digests(), before, `Crossed ${source.suffix} → ${destination.suffix} changed state`);
@@ -414,11 +441,12 @@ await withInstallationPair(async (pair, signal) => {
       if (crossFirst) await verifyCross();
       for (const [local, other] of directions) {
         const previous = changesState ? local.digest() : undefined;
-        const untouched = other.digest();
+        const untouched = other.digest({ strict: true });
         await own(local);
         if (changesState) assert.notEqual(local.digest(), previous, 'Own mutation must persist a state change');
-        assert.equal(other.digest(), untouched, 'Own control changed the other installation');
+        assert.equal(other.digest({ strict: true }), untouched, 'Own control changed the other installation');
       }
+      await afterOwn?.(pair, signal);
       if (!crossFirst) await verifyCross();
       console.log(`Verified ${key}`);
     } catch (error) {

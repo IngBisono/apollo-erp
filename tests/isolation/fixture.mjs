@@ -10,7 +10,7 @@ import { launchDeploymentHttp } from '../../scripts/platform/lifecycle/http.mjs'
 import { runDeploymentMigrations } from '../../scripts/platform/lifecycle/migrations.mjs';
 import { launchDeploymentWorker } from '../../scripts/platform/lifecycle/worker.mjs';
 import { prepareDeployment } from '../../scripts/platform/runtime-launcher.mjs';
-import { smtpSink } from '../identity/smtp-sink.mjs';
+import { controlledSmtp } from '../observability/smtp-control.mjs';
 import { lifecycleFixture } from '../platform/lifecycle/fixture.mjs';
 
 async function freeOrigin() {
@@ -57,12 +57,12 @@ export async function withInstallationPair(check) {
         role: `isolation_${suffix}_runtime`, cookieName: `apollo_isolation_${suffix}`,
       });
       cleanup.push(fixture.close);
-      const mail = await smtpSink();
+      const mail = await controlledSmtp();
       cleanup.push(() => mail.close());
       appendFileSync(join(fixture.runtime, 'environment/.env.apollo'), `APOLLO_LOCAL_SMTP_PORT=${mail.port}\n`);
       runDeploymentMigrations(fixture.descriptorFile, fixture.controlFile);
       const { environment } = prepareDeployment(fixture.descriptorFile);
-      const runFixture = (relativePath, args = [], input) => {
+      const runFixture = (relativePath, args = [], input = {}) => {
         const result = spawnSync(php, ['-d', 'display_errors=0', '-d', 'log_errors=0', join(root, relativePath), ...args], {
           cwd: root, env: environment, input: JSON.stringify(input), encoding: 'utf8', timeout: 45000,
           maxBuffer: 65536, windowsHide: true,
@@ -82,6 +82,7 @@ export async function withInstallationPair(check) {
         seed: () => runFixture('tests/isolation/canonical.php', ['seed'], { password }),
         otp: secret => runFixture('tests/isolation/canonical.php', ['code'], { secret }),
         window: secret => runFixture('tests/isolation/canonical.php', ['window'], { secret }),
+        sessionConfiguration: () => runFixture('tests/isolation/canonical.php', ['session-configuration']),
         seal: (name, value) => runFixture('tests/isolation/canonical.php', ['seal'], { name, value }),
         unseal: (name, value) => runFixture('tests/isolation/canonical.php', ['unseal'], { name, value }),
         routes: () => runFixture('tests/contracts/route-inventory.php'),
@@ -105,9 +106,11 @@ export async function withInstallationPair(check) {
   }
 }
 
-function stateDigest(fixture, { attempts = false } = {}) {
-  // Allow incidental HTTP rate limits and anonymous session writes. Keep every
-  // column in the application tables and the payload/identity of live sessions.
+function stateDigest(fixture, { attempts = false, pendingSessions = [], strict = false } = {}) {
+  assert.ok(pendingSessions.every(id => /^[A-Za-z0-9]{40}$/.test(id)), 'Expected canonical pending session IDs');
+  const pending = pendingSessions.map(id => `'${id}'`).join(', ') || 'NULL';
+  // Allow incidental rate limits and guest sessions created by a request.
+  // Keep the payload of authenticated sessions and selected pending challenges.
   const state = fixture.sql(`
     SELECT format(
       'SELECT %L, COALESCE(jsonb_agg(row ORDER BY row::text), ''[]''::jsonb)
@@ -117,11 +120,11 @@ function stateDigest(fixture, { attempts = false } = {}) {
       schemaname, tablename)
     FROM pg_tables
     WHERE schemaname IN ('public', 'apollo_platform')
-      AND tablename NOT IN ('cache', 'cache_locks', 'sessions')
+      ${strict ? '' : "AND tablename NOT IN ('cache', 'cache_locks', 'sessions')"}
     ORDER BY schemaname, tablename
     \\gexec
-    SELECT 'authenticated sessions', COALESCE(jsonb_agg(to_jsonb(s) - 'last_activity' ORDER BY id), '[]'::jsonb)
-    FROM sessions s WHERE user_id IS NOT NULL;
+    ${strict ? '' : `SELECT 'protected sessions', COALESCE(jsonb_agg(to_jsonb(s) - 'last_activity' ORDER BY id), '[]'::jsonb)
+    FROM sessions s WHERE user_id IS NOT NULL OR id IN (${pending});`}
   `);
   return createHash('sha256').update(state).digest('hex');
 }

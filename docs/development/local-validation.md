@@ -144,7 +144,7 @@ node scripts/verify-observability.mjs dedicated
 
 Las integraciones necesitan `postgres:16`. CI comprueba su disponibilidad con `scripts/ci/acquire-postgres.mjs` y hace reintentos acotados ante fallos transitorios de descarga. Si la adquisición falla, la integración queda bloqueada.
 
-Antes de publicar cambios en `tests/isolation/`, ejecutar la suite API con
+Antes de publicar cambios en `tests/isolation/`, ejecutar la suite de aislamiento con
 Docker y un commit local limpio. Consultar los requisitos y el alcance de la
 [regresión de aislamiento](api-isolation.md).
 
