@@ -64,7 +64,8 @@ assert_root_tree /etc/sudoers.d
 exec 9</etc
 flock -x 9 || die 'cannot lock provisioning'
 
-work=$(mktemp -d)
+assert_root_tree /var/lib
+work=$(mktemp -d /var/lib/apollo-provision.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 env -i PATH="$PATH" LC_ALL="$LC_ALL" "$node" "$self/render-systemd-profile.mjs" "$descriptor" "$host" "$work" ||
   die 'profile rejected'
@@ -157,14 +158,19 @@ done
 # cron or at.
 [ "$(getent passwd "$rt" | cut -d: -f7)" = /usr/sbin/nologin ] || die 'runtime shell must be nologin'
 [ ! -e "/var/lib/systemd/linger/$rt" ] || die 'linger is enabled for runtime'
-for _file in /etc/cron.deny /etc/at.deny; do
-  [ ! -L "$_file" ] || die "symbolic link: $_file"
-  [ -e "$_file" ] || { : > "$_file"; chmod 0640 "$_file"; }
-  grep -qxF -- "$rt" "$_file" || printf '%s\n' "$rt" >> "$_file"
-done
+[ ! -L /etc/cron.deny ] || die 'symbolic link: /etc/cron.deny'
+[ -e /etc/cron.deny ] || { : > /etc/cron.deny; chmod 0640 /etc/cron.deny; }
+grep -qxF -- "$rt" /etc/cron.deny || printf '%s\n' "$rt" >> /etc/cron.deny
+[ ! -L /etc/at.allow ] || die 'symbolic link: /etc/at.allow'
+[ ! -L /etc/at.deny ] || die 'symbolic link: /etc/at.deny'
 for _file in /etc/cron.allow /etc/at.allow; do
   if [ -e "$_file" ] && grep -qxF -- "$rt" "$_file"; then die "runtime is allowed in $_file"; fi
 done
+# With neither at policy file, scheduling is already restricted to root.
+if [ -e /etc/at.deny ] && ! grep -qxF -- "$rt" /etc/at.deny; then
+  if [ -s /etc/at.deny ] && [ -n "$(tail -c 1 /etc/at.deny)" ]; then printf '\n' >> /etc/at.deny; fi
+  printf '%s\n' "$rt" >> /etc/at.deny
+fi
 # cron.deny and at.deny do not unschedule jobs that were installed earlier.
 for _spool in /var/spool/cron/crontabs /var/spool/cron /var/spool/cron/tabs; do
   if [ -e "$_spool/$rt" ] || [ -L "$_spool/$rt" ]; then
@@ -195,6 +201,7 @@ done
 [ ! -e "/etc/apollo/$token" ] && [ ! -L "/etc/apollo/$token" ] || assert_root_tree "/etc/apollo/$token"
 ensure_dir "/etc/apollo/$token" root root 0755
 install_file "$work/host.json" "/etc/apollo/$token/host.json" 0644
+install_file "$self/start-console.sh" "/etc/apollo/$token/start-console" 0755
 for _unit in "$slice" $units; do
   [ ! -e "/etc/systemd/system/$_unit.d" ] || die "drop-in directory present for $_unit"
   install_file "$work/units/$_unit" "/etc/systemd/system/$_unit" 0644

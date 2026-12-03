@@ -62,6 +62,11 @@ function verifyControlProcess({ control, runtime }) {
     exactMembers(ids('Groups'), [control.gid, runtime.gid]), 'principal_process');
 }
 
+export function verifyInstallationIdentity(principals) {
+  verifyNss(principals);
+  verifyControlProcess(principals);
+}
+
 function auditPaths(control) {
   const aclPaths = new Set();
   function ancestors(path) {
@@ -135,8 +140,7 @@ export function verifyInstallationPrincipals(descriptorFile) {
     return layout;
   }
   const { control, runtime } = d.principals;
-  verifyNss(d.principals);
-  verifyControlProcess(d.principals);
+  verifyInstallationIdentity(d.principals);
 
   const { ancestors, metadata, tree, verifyAcls } = auditPaths(control);
   const runtimeRoot = d.runtime_root;

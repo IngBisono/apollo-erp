@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { root } from '../../scripts/core/runtime.mjs';
 import * as client from '../../scripts/platform/systemd-client.mjs';
-import { UNIT_KEYS, renderSudoers, roleEnvironment } from '../../scripts/platform/systemd-profile.mjs';
+import { CONSOLE_KEYS, UNIT_KEYS, profilePaths, renderSudoers, roleEnvironment } from '../../scripts/platform/systemd-profile.mjs';
 import { createFixture, descriptorFor } from './principals-fixture.mjs';
 
 // ADR-0027 increment 2 on a real systemd (PID 1) with sudo: provisioner, fixed
@@ -42,7 +42,7 @@ function installTree() {
   for (const name of ['scripts/core/runtime.mjs', 'scripts/core/tree-identity.mjs', 'scripts/platform/deployment-descriptor.mjs',
     'scripts/platform/checkpoint-path.mjs', 'scripts/platform/installation-principals.mjs', 'scripts/platform/systemd-profile.mjs',
     'scripts/platform/systemd-profile-input.mjs', 'scripts/platform/render-systemd-profile.mjs',
-    'scripts/platform/provision-installation.sh']) {
+    'scripts/platform/provision-installation.sh', 'scripts/platform/start-console.sh']) {
     copyFileSync(join(root, name), join(trusted, 'provisioner', name));
     chownSync(join(trusted, 'provisioner', name), 0, 0);
     chmodSync(join(trusted, 'provisioner', name), statSync(join(root, name)).mode & 0o777);
@@ -82,8 +82,8 @@ function stage({ token, descriptor, host }) {
   writeFileSync(hfile, JSON.stringify(host));
   return [dfile, hfile];
 }
-function provisionStaged([dfile, hfile]) {
-  return sh(provisioner, ['--node', join(trusted, 'node'), '--descriptor', dfile, '--host', hfile]);
+function provisionStaged([dfile, hfile], options) {
+  return sh(provisioner, ['--node', join(trusted, 'node'), '--descriptor', dfile, '--host', hfile], options);
 }
 const provision = plan => provisionStaged(stage(plan));
 
@@ -171,7 +171,9 @@ async function mutateUnitAsync(descriptor, key, edit, body) {
   }
 }
 const state = (descriptor, key) => client.unitState(descriptor.units[key]);
-const startAs = (inst, key) => sudoAs(inst, '/usr/bin/systemctl', 'start', inst.descriptor.units[key]);
+const startAs = (inst, key) => CONSOLE_KEYS.includes(key)
+  ? sudoAs(inst, profilePaths(inst.descriptor).consoleStart, inst.descriptor.units[key])
+  : sudoAs(inst, '/usr/bin/systemctl', 'start', inst.descriptor.units[key]);
 const stopAll = inst => { for (const key of UNIT_KEYS) systemctl('stop', inst.descriptor.units[key]); };
 const slicePopulated = inst => {
   const cgroup = systemctl('show', '--property=ControlGroup', '--value', inst.descriptor.units.slice).stdout.trim();
@@ -321,6 +323,45 @@ try {
   // Idempotent re-provisioning keeps the profile valid.
   assert.equal(provision(planA).status, 0);
   success(verifyAll(a));
+
+  const tempParent = join(work, 'untrusted-tmp');
+  mkdirSync(tempParent, { mode: 0o700 });
+  chownSync(tempParent, a.runtime.uid, a.runtime.gid);
+  success(run(a.runtime, ['/usr/bin/test', '-w', tempParent]));
+  const renderer = join(dirname(provisioner), 'render-systemd-profile.mjs');
+  const renderSource = readFileSync(renderer, 'utf8');
+  writeFileSync(renderer, `${renderSource}\nconsole.log('stage=' + process.argv[4]);\n`);
+  try {
+    const result = success(provisionStaged(stage(planA), { env: { ...process.env, TMPDIR: tempParent } }));
+    assert.match(result, /^stage=\/var\/lib\/apollo-provision\.[A-Za-z0-9]+$/m, 'provisioner staging inherited TMPDIR');
+    assert.deepEqual(readdirSync(tempParent), []);
+  } finally { writeFileSync(renderer, renderSource); }
+
+  const atAllow = '/etc/at.allow';
+  const atDeny = '/etc/at.deny';
+  const savedPolicies = [atAllow, atDeny].filter(path => existsSync(path));
+  for (const path of savedPolicies) renameSync(path, `${path}.${tag}`);
+  try {
+    success(provision(planA));
+    assert(!existsSync(atDeny), 'provisioning changed the root-only at policy');
+    writeFileSync(atAllow, 'fixture-other-user\n', { mode: 0o640 });
+    success(provision(planA));
+    assert.equal(readFileSync(atAllow, 'utf8'), 'fixture-other-user\n');
+    assert(!existsSync(atDeny));
+    writeFileSync(atAllow, `fixture-other-user\n${a.runtime.user}\n`);
+    const refused = provision(planA);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /runtime is allowed in \/etc\/at\.allow/);
+    rmSync(atAllow);
+    writeFileSync(atDeny, 'fixture-other-user', { mode: 0o640 });
+    for (let run = 0; run < 2; run += 1) {
+      success(provision(planA));
+      assert.equal(readFileSync(atDeny, 'utf8'), `fixture-other-user\n${a.runtime.user}\n`);
+    }
+  } finally {
+    for (const path of [atAllow, atDeny]) rmSync(path, { force: true });
+    for (const path of savedPolicies) renameSync(`${path}.${tag}`, path);
+  }
 
   // Synthetic spool records are inert and also work on runners without cron/at.
   for (const [directory, name, code] of [
@@ -479,6 +520,36 @@ try {
   systemctl('daemon-reload');
   try { const r = verifyAll(a); assert.equal(r.status, 7); assert.equal(r.stderr.trim(), 'unit_properties'); }
   finally { rmSync(dropin, { recursive: true }); systemctl('daemon-reload'); }
+  const consoleCall = 'return client.runConsole(d, "about_pre", value => value);';
+  const aboutFile = profilePaths(a.descriptor).result('about_pre');
+  const sharedDropIns = join(unitDir, 'service.d');
+  const hadSharedDropIns = existsSync(sharedDropIns);
+  const sharedDrift = join(sharedDropIns, `90-apollo-${tag}.conf`);
+  mkdirSync(sharedDropIns, { recursive: true });
+  writeFileSync(sharedDrift, '[Service]\nUMask=0022\n', { flag: 'wx' });
+  try {
+    success(systemctl('daemon-reload'));
+    // A type-wide drop-in is visible in PID 1's properties, including for
+    // inactive units, but is outside the per-installation filename checks.
+    for (const [key, body, output] of [
+      ['http', "client.startUnit(d, 'http', ops);", join(a.storage, 'probe.json')],
+      ['about_pre', 'client.runConsole(d, "about_pre", value => value, ops);', aboutFile],
+    ]) {
+      const before = readFileSync(output);
+      ctlRejects(a, `
+        const ops = { ...client.hostOperations, run(file, args, options) {
+          if (file === '/usr/bin/sudo') throw new Error('sudo reached before verifying loaded unit');
+          return client.hostOperations.run(file, args, options);
+        } };
+        ${body}
+      `, 'unit_properties', `pre-start drift: ${key}`);
+      assert.deepEqual(readFileSync(output), before, `drifted ${key} executed`);
+    }
+  } finally {
+    rmSync(sharedDrift);
+    if (!hadSharedDropIns) rmdirSync(sharedDropIns);
+    success(systemctl('daemon-reload'));
+  }
   const httpFile = unitFile(a.descriptor, 'http');
   const originalHttp = readFileSync(httpFile, 'utf8');
   writeFileSync(httpFile, originalHttp.replace('UMask=0007', 'UMask=0022'));
@@ -508,6 +579,12 @@ try {
   assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { lockHeld: true, journalPending: false });'), 'closed');
   assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { lockHeld: false, journalPending: false });'), 'reconciled');
   assert(!existsSync(join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')));
+  const markerFile = profilePaths(a.descriptor).marker;
+  ctlRejects(a, 'return admission.reconcileAdmission(d, { lockHeld: false, journalPending: true });', 'admission_closed', 'pending journal without its marker');
+  assert.equal(statSync(markerFile).mode & 0o777, 0o600);
+  assert.equal(statSync(markerFile).uid, a.control.uid);
+  assert.notEqual(startAs(a, 'http').status, 0, 'restored marker must block systemd');
+  ctlOk(a, 'return admission.openAdmission(d);');
   ctlOk(a, "client.startUnit(d, 'http');");
   stopAll(a);
   symlinkSync('/nonexistent', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed'));
@@ -518,19 +595,17 @@ try {
   admin('/usr/bin/gpasswd', '-a', a.runtime.user, b.runtime.group);
   try {
     for (const key of ['http', 'worker']) {
-      ctlRejects(a, `client.startUnit(d, '${key}');`, 'unit_identity', `post-start NSS drift: ${key}`);
+      ctlRejects(a, `client.startUnit(d, '${key}');`, 'principal_nss', `pre-start NSS drift: ${key}`);
       assert.equal(state(a.descriptor, key).ActiveState, 'inactive', `failed identity must stop ${key}`);
     }
   } finally { admin('/usr/bin/gpasswd', '-d', a.runtime.user, b.runtime.group); }
   mutateUnit(a.descriptor, 'http', text => text.replace('UMask=0007', 'UMask=0022'), () => {
-    ctlRejects(a, "client.startUnit(d, 'http');", 'unit_properties', 'post-start property drift');
+    ctlRejects(a, "client.startUnit(d, 'http');", 'unit_properties', 'pre-start property drift');
     assert.equal(state(a.descriptor, 'http').ActiveState, 'inactive');
   });
 
   // ---- Console result channel -------------------------------------------------------------
-  const consoleCall = 'return client.runConsole(d, "about_pre", value => value);';
-  assert.deepEqual(ctlOk(a, consoleCall), { unit: 'about-pre', ok: true });
-  const aboutFile = join('/var/lib/apollo-results', a.descriptor.operator_id, `${a.descriptor.units.about_pre.slice(0, -8)}.json`);
+  assert.equal(ctlOk(a, consoleCall).unit, 'about-pre');
   assert.equal(statSync(aboutFile).uid, 0);
   const originalResult = readFileSync(aboutFile, 'utf8');
   ctlRejects(a, `
@@ -551,19 +626,43 @@ try {
   `, 'result_invalid', 'a failed start request must not return a result even with a fresh invocation');
   ctlRejects(a, `
     const ops = { ...client.hostOperations, run(file, args, options) {
-      return file === '/usr/bin/sudo' ? { status: 0 } : client.hostOperations.run(file, args, options);
+      return file === '/usr/bin/sudo' ? { status: 0, stdout: readFileSync(${JSON.stringify(aboutFile)}, 'utf8') }
+        : client.hostOperations.run(file, args, options);
     } };
     return client.runConsole(d, "about_pre", value => value, ops);
   `, 'result_invalid', 'a start without a fresh invocation must not return a previous result');
-  ctlRejects(a, `
-    return client.runConsole(d, "about_pre", () => client.runConsole(d, "about_pre", value => value));
-  `, 'result_invalid', 'a concurrent console request cannot take the result lock');
+  const consoleStart = profilePaths(a.descriptor).consoleStart;
+  const aboutUnit = a.descriptor.units.about_pre;
+  const lockedStart = run(a.control, ['/usr/bin/flock', '-n', aboutFile, '/usr/bin/sudo', '-n', consoleStart, aboutUnit]);
+  assert.equal(lockedStart.status, 1, 'a manual console request must use the result lock');
+  assert.equal(lockedStart.stdout, '');
+  const concurrent = ctlOk(a, `
+    let first;
+    let manual;
+    const ops = { ...client.hostOperations, run(file, args, options) {
+      const started = client.hostOperations.run(file, args, options);
+      if (file !== '/usr/bin/sudo') return started;
+      const raw = client.hostOperations.run(file, ['-n', '/usr/bin/systemctl', 'start', ${JSON.stringify(aboutUnit)}]);
+      if (raw.status !== 1 || !raw.stderr.includes('a password is required')) throw new Error('raw manual start is authorized');
+      const next = client.hostOperations.run(file, args, options);
+      if (started.status !== 0 || next.status !== 0) throw new Error('console start failed');
+      first = JSON.parse(started.stdout.slice(33)).pid;
+      manual = JSON.parse(next.stdout.slice(33)).pid;
+      return started;
+    } };
+    const answer = client.runConsole(d, "about_pre", value => value, ops);
+    return { first, manual, answer: answer.pid };
+  `);
+  assert.notEqual(concurrent.manual, concurrent.first);
+  assert.equal(concurrent.answer, concurrent.first, 'manual invocation replaced the requested console result');
   // A valid document without a successful state is discarded.
   mutateUnit(a.descriptor, 'about_pre', text => text.replace('units-worker.mjs console about-pre', 'units-worker.mjs console-fail about-pre'), () => {
-    ctlRejects(a, consoleCall, 'result_invalid', 'failed console result');
+    const failed = startAs(a, 'about_pre');
+    assert.notEqual(failed.status, 0, 'failed console result');
+    assert.equal(failed.stdout, '', 'a failed console must not return its payload');
     assert(readFileSync(aboutFile, 'utf8').includes('"ok":true'), 'The failed run still wrote a valid document');
   });
-  assert.deepEqual(ctlOk(a, consoleCall), { unit: 'about-pre', ok: true });
+  assert.equal(ctlOk(a, consoleCall).ok, true);
   // systemd follows a root-planted link (calibration); nobody else can plant one.
   const decoyOut = join(a.custody_root, 'decoy-out.txt');
   a.file(decoyOut, 'UNTOUCHED', a.control.uid, a.control.gid, 0o600);
@@ -572,7 +671,7 @@ try {
   assert.equal(readFileSync(decoyOut, 'utf8'), 'UNTOUCHED');
   renameSync(aboutFile, `${aboutFile}.held`);
   symlinkSync(decoyOut, aboutFile);
-  success(startAs(a, 'about_pre'));
+  success(systemctl('start', aboutUnit));
   assert(readFileSync(decoyOut, 'utf8').includes('"ok":true'), 'Calibration: systemd follows a planted link');
   rmSync(aboutFile); renameSync(`${aboutFile}.held`, aboutFile);
   chmodSync(dirname(aboutFile), 0o770);

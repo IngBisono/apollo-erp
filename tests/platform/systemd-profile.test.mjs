@@ -61,7 +61,16 @@ test('sudoers lists exactly start and stop of the own units', () => {
   const commands = lines.slice(2);
   assert.equal(commands.length, 12);
   assert.deepEqual(commands, sudoCommands(d).map(command => `a_ctl ALL=(root) NOPASSWD: ${command}`));
-  for (const command of sudoCommands(d)) assert.match(command, /^\/usr\/bin\/systemctl (start|stop) apollo-abc1-[a-z-]+\.service$/);
+  for (const key of UNIT_KEYS) {
+    const unit = d.units[key];
+    assert(sudoCommands(d).includes(`/usr/bin/systemctl stop ${unit}`));
+    if (CONSOLE_KEYS.includes(key)) {
+      assert(sudoCommands(d).includes(`/etc/apollo/abc1/start-console ${unit}`));
+      assert(!sudoCommands(d).includes(`/usr/bin/systemctl start ${unit}`));
+    } else {
+      assert(sudoCommands(d).includes(`/usr/bin/systemctl start ${unit}`));
+    }
+  }
   assert(!/[*?[\]!]|status|restart|kill|edit|set-property|systemd-run|ALL=\(ALL\)/.test(commands.join('\n')));
 });
 

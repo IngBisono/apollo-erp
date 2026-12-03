@@ -52,7 +52,7 @@ if (mode === 'stray') {
   process.on('SIGTERM', () => process.exit(0));
   setInterval(() => {}, 1 << 30);
 } else if (mode === 'console') {
-  process.stdout.write(`{"unit":"${process.argv[3]}","ok":true}\n`);
+  process.stdout.write(`${JSON.stringify({ unit: process.argv[3], ok: true, pid: process.pid })}\n`);
 } else if (mode === 'console-fail') {
   process.stdout.write(`{"unit":"${process.argv[3]}","ok":true}\n`);
   process.exit(7);

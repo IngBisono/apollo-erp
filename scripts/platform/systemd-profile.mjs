@@ -147,6 +147,7 @@ export function profilePaths(d) {
   return Object.freeze({
     token, admission, marker: posix.join(admission, 'admission-closed'), results,
     host: posix.join(HOST_PARENT, token, 'host.json'), hostDirectory: posix.join(HOST_PARENT, token),
+    consoleStart: posix.join(HOST_PARENT, token, 'start-console'),
     sudoers: posix.join(SUDOERS_DIRECTORY, `apollo-${token}`),
     storage: posix.join(d.runtime_root, 'storage'), cache: posix.join(d.runtime_root, 'cache'),
     tmp: posix.join(d.runtime_root, 'tmp'), bootstrap: posix.join(d.runtime_root, 'bootstrap-cache'),
@@ -262,8 +263,11 @@ export function renderUnits(d, host) {
 export const SYSTEMCTL = '/usr/bin/systemctl';
 
 export function sudoCommands(d) {
-  checkedDescriptor(d);
-  return UNIT_KEYS.flatMap(key => ['start', 'stop'].map(verb => `${SYSTEMCTL} ${verb} ${d.units[key]}`));
+  const { consoleStart } = profilePaths(d);
+  return UNIT_KEYS.flatMap(key => [
+    CONSOLE_KEYS.includes(key) ? `${consoleStart} ${d.units[key]}` : `${SYSTEMCTL} start ${d.units[key]}`,
+    `${SYSTEMCTL} stop ${d.units[key]}`,
+  ]);
 }
 
 export function renderSudoers(d) {

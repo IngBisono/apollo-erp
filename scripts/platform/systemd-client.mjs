@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertAdmissionOpen, closeAdmission, openAdmission } from './admission.mjs';
-import { verifyInstallationPrincipals } from './installation-principals.mjs';
+import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
   CONSOLE_KEYS, RESULTS_PARENT, SERVICE_KEYS, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties, checkedDescriptor,
   expandSyscallGroup, expectedProperties, isProfileError, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
@@ -12,7 +12,7 @@ import {
 } from './systemd-profile.mjs';
 
 // ADR-0027: control-side client. It never signals processes. Starting and
-// stopping goes through the exact `sudo` entries; everything else only reads.
+// stopping goes through the exact `sudo` entries.
 
 const TRUSTED_ENV = Object.freeze({ LC_ALL: 'C', PATH: '/usr/bin:/bin' });
 
@@ -195,6 +195,7 @@ export function verifyAssertions(d, ops = hostOperations, keys = UNIT_KEYS) {
 // `sudo -l` as the control account must list exactly the contract and nothing
 // else, without reading the root-only sudoers file.
 export function verifySudoers(d, ops = hostOperations) {
+  assertRootPath(profilePaths(d).consoleStart, ops, { file: true });
   const listing = ops.run('/usr/bin/sudo', ['-n', '-l']);
   must(ok(listing), 'unit_sudoers');
   // sudo wraps long entries onto continuation lines indented by eight spaces.
@@ -232,36 +233,25 @@ export function verifyResultChannel(d, ops = hostOperations) {
 const MAX_RESULT_BYTES = 64 * 1024;
 const INVOCATION_LINE_BYTES = 33;
 
-// Hold an advisory lock on the root-owned result inode across start and read.
-// All control-side callers use this API, and closing the fd releases the lock
-// even when a caller is interrupted. PID 1 opens the same file for stdout.
+// Sudo returns a snapshot and exit status captured under the console's result
+// lock. A later manual request cannot replace the bytes returned to this call.
 export function runConsole(d, key, parse, ops = hostOperations) {
   must(CONSOLE_KEYS.includes(key) && typeof parse === 'function', 'unit_invalid');
+  verifyStart(d, key, ops);
   verifyResultChannel(d, ops);
+  const paths = profilePaths(d);
+  assertRootPath(paths.consoleStart, ops, { file: true });
   let fd;
   try {
-    fd = openSync(profilePaths(d).result(key), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    const lock = spawnSync('/usr/bin/flock', ['-n', '3'], { env: TRUSTED_ENV, stdio: ['ignore', 'ignore', 'ignore', fd] });
-    must(ok(lock), 'result_invalid');
-    const unit = d.units[key];
-    const before = unitState(unit, ops);
-    must(['inactive', 'failed'].includes(before.ActiveState), 'result_invalid');
+    fd = openSync(paths.result(key), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const previous = Buffer.alloc(INVOCATION_LINE_BYTES);
     readSync(fd, previous, 0, previous.length, 0);
-    assertAdmissionOpen(d);
-    const started = requestStart(unit, ops);
-    const state = unitState(unit, ops);
-    must(ok(started) && state.Result === 'success' && state.ExecMainStatus === '0' && state.ActiveState === 'inactive', 'result_invalid');
-    const info = fstatSync(fd, { bigint: true });
-    must(info.isFile() && info.uid === 0n && info.gid === BigInt(d.principals.control.gid) && info.nlink === 1n &&
-      (info.mode & 0o7777n) === 0o640n && info.size > INVOCATION_LINE_BYTES && info.size <= MAX_RESULT_BYTES, 'result_invalid');
-    const bytes = Buffer.alloc(Number(info.size));
-    must(readSync(fd, bytes, 0, bytes.length, 0) === bytes.length, 'result_invalid');
+    const started = ops.run('/usr/bin/sudo', ['-n', paths.consoleStart, d.units[key]], { timeout: 150_000 });
+    must(ok(started), 'result_invalid');
+    const bytes = Buffer.from(started.stdout ?? '', 'utf8');
+    must(bytes.length > INVOCATION_LINE_BYTES && bytes.length <= MAX_RESULT_BYTES, 'result_invalid');
     const invocation = bytes.subarray(0, INVOCATION_LINE_BYTES);
     must(/^[a-f0-9]{32}\n$/.test(invocation.toString('utf8')) && !invocation.equals(previous), 'result_invalid');
-    const after = unitState(unit, ops);
-    const final = fstatSync(fd, { bigint: true });
-    must(after.ActiveState === 'inactive' && final.mtimeNs === info.mtimeNs && final.ctimeNs === info.ctimeNs, 'result_invalid');
     return parse(JSON.parse(bytes.toString('utf8', INVOCATION_LINE_BYTES)));
   } catch (error) {
     if (error?.code === 'SystemdProfileError') throw error;
@@ -321,14 +311,19 @@ export function verifyRunningUnit(d, key, ops = hostOperations) {
   return Object.freeze({ pid: Number(state.MainPID), ...fields });
 }
 
-function requestStart(unit, ops) {
-  return ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'start', unit], { timeout: 150_000 });
+function verifyStart(d, key, ops) {
+  assertAdmissionOpen(d);
+  verifyInstallationIdentity(d.principals);
+  const host = readHostProfile(d, ops);
+  verifyUnitFiles(d, host, ops);
+  verifyUnitProperties(d, host, ops, ['slice', key]);
+  verifyAssertions(d, ops, [key]);
 }
 
 export function startUnit(d, key, ops = hostOperations) {
   must(SERVICE_KEYS.includes(key), 'unit_invalid');
-  assertAdmissionOpen(d);
-  const result = requestStart(d.units[key], ops);
+  verifyStart(d, key, ops);
+  const result = ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'start', d.units[key]], { timeout: 150_000 });
   must(ok(result), 'unit_identity');
   try { verifyRunningUnit(d, key, ops); }
   catch (error) {

@@ -193,7 +193,12 @@ Un aprovisionador de confianza, ejecutado como `root` o mediante `sudo`
 (script de shell revisado, sin servicio residente), prepara por instalación las
 cuentas y grupos, el slice, las unidades fijas, el archivo `sudoers`, el
 directorio de admisión y el canal de resultados, y termina. No queda ningún
-componente propio con privilegios atendiendo peticiones. El identificador de
+componente propio con privilegios atendiendo peticiones.
+Los archivos que genera antes de instalar se preparan en un directorio
+temporal privado bajo `/var/lib`, con el padre y sus ancestros verificados
+como propiedad de `root` y sin escritura de grupo ni de terceros. El
+aprovisionador elige esa ubicación independientemente de `TMPDIR`.
+El identificador de
 instalación que forma los nombres de unidad (`<u>`) se restringe a
 `[a-z0-9]+`, sin guiones: systemd interpreta el guion como jerarquía de slices,
 y `apollo-a-b.slice` sería hijo de `apollo-a.slice`. Cada unidad, su directorio
@@ -274,12 +279,13 @@ propiedades, y de `/proc` solo lee los campos legibles (`status`: UID, GID,
 instalación mediante `sudo`, con un único mecanismo, sin polkit. El
 aprovisionador instala `/etc/sudoers.d/apollo-<u>` (`root:root`, `0440`,
 validado con `visudo -c`) con `Defaults:<ctl> env_reset`, `use_pty` y una
-lista cerrada de líneas `NOPASSWD` con `/usr/bin/systemctl` absoluto y
-argumentos completos. Cada línea es solo `start <unidad>` o `stop <unidad>`
-con el nombre exacto de una unidad de esa instalación (HTTP, worker y las
-consolas registradas). No hay comodines, ni `status` (su pager podría dar un
+lista cerrada de líneas `NOPASSWD` con ejecutables absolutos y argumentos
+completos. `/usr/bin/systemctl` admite `start` para HTTP y worker y `stop`
+para todas las unidades registradas. El arranque de cada consola usa
+`/etc/apollo/<u>/start-console <unidad>`, instalado por `root`, con su nombre
+exacto. No hay comodines, ni `status` (su pager podría dar un
 shell como `root`), ni `restart`, `kill`, `edit`, `set-property` ni
-`systemd-run`. Las consultas usan `systemctl show --no-pager` sin `sudo`. Los
+`systemd-run`. Las consultas del cliente usan `systemctl show --no-pager` sin `sudo`. Los
 nombres sin guiones evitan colisiones de prefijo entre instalaciones. El
 arranque lo ejecuta PID 1, por lo que el entorno, los grupos suplementarios y
 los descriptores del invocador no llegan a la unidad.
@@ -291,21 +297,22 @@ abre ese archivo como `root` y sigue enlaces simbólicos, así que el
 aprovisionador crea cada archivo `root:<ctl>` `0640` en un directorio
 `root:<ctl>` `0750`, bajo `/var/lib/apollo-results` de `root`. `ctl` lo lee
 pero no puede crear, sustituir ni enlazar entradas. `rt` escribe por el
-descriptor abierto y no accede al directorio. El cliente `runConsole`
-serializa arranque y lectura con un bloqueo exclusivo del archivo. La consola
-escribe el identificador de invocación de systemd en la primera línea antes
-del JSON. El cliente exige que `start` termine correctamente y que el
-identificador sea nuevo respecto al resultado previo. También exige
-`ExecMainStatus=0`, `Result=success` y valida el contenido contra un esquema
-cerrado con límite de tamaño. Las solicitudes de consola del cliente pasan
-por esta operación.
+descriptor abierto y no accede al directorio. El ejecutable autorizado para
+arrancar una consola mantiene un bloqueo exclusivo del archivo al ejecutar
+`start`, verificar `ActiveState=inactive`, `ExecMainStatus=0` y
+`Result=success`, y devolver una copia acotada del resultado. Las
+solicitudes manuales mediante `sudo` usan el mismo ejecutable y bloqueo.
+La consola escribe el identificador de invocación de systemd en la primera
+línea antes del JSON. El cliente exige éxito y un identificador nuevo respecto
+al resultado previo, y valida el contenido contra un esquema cerrado con
+límite de tamaño.
 
 El límite de confianza es `root`, PID 1 y la entrada de `sudoers`. Un `ctl`
 comprometido puede iniciar y detener solo las unidades exactas de su
 instalación y alterar el código y la configuración que `rt` ejecuta, algo ya
 inherente a que `ctl` sea de confianza sobre `rt`. No puede cambiar de UID ni
-señalizar procesos de otra instalación. Ya no existe un componente propio con
-`CAP_SETUID`, `CAP_SETGID` o `CAP_KILL`.
+señalizar procesos de otra instalación. Ningún servicio residente propio
+retiene `CAP_SETUID`, `CAP_SETGID` ni `CAP_KILL`.
 
 [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) ·
 [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) ·
@@ -319,7 +326,9 @@ los descendientes, incluso si se desvinculan o abren otra sesión. `rt` no puede
 moverse de cgroup (`Delegate=no`, `ProtectControlGroups=yes`). El UID `rt` solo
 ejecuta código mediante esas unidades: el aprovisionamiento usa un shell
 `nologin`, impide linger, `cron` y `at`, y `sudoers` no concede a `rt` ninguna
-acción. Las operaciones escritoras de `ctl` (deploy, migración, backup y
+acción. El aprovisionador rechaza una autorización de `rt` en `at.allow`,
+añade `rt` a un `at.deny` existente y conserva la política exclusiva de root
+si faltan ambos archivos. Las operaciones escritoras de `ctl` (deploy, migración, backup y
 restore) se serializan con el bloqueo de custodia de la instalación. No se
 admite otro escritor.
 
@@ -334,8 +343,9 @@ recibo. Las consolas `apollo:about` y `apollo:observe` bajo `rt` también
 tienen la aserción, por lo que se ejecutan solo con el marcador abierto: el
 rollback lo reabre antes de la comprobación final. Al iniciar cualquier
 operación, `ctl` reconcilia: si el marcador existe sin bloqueo de custodia ni
-diario pendiente, es residual y lo retira. Si hay un diario pendiente, se
-mantiene y el arranque falla con `admission_closed`, no con un error genérico
+diario pendiente, es residual y lo retira. Si hay un diario pendiente, conserva
+el marcador o lo restablece bajo el bloqueo del directorio de custodia si
+falta. El arranque falla con `admission_closed`, no con un error genérico
 de unidad. Con el marcador cerrado, ni un arranque manual ni una política de
 reinicio lanzan un escritor, porque la aserción de la unidad falla el `start`.
 

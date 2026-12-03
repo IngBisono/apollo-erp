@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync } from 'node:fs';
 import { profileFailure, profilePaths } from './systemd-profile.mjs';
 
@@ -67,13 +68,27 @@ export function openAdmission(d) {
   return true;
 }
 
-// Run at the start of every operation. A marker without a custody lock and
-// without a pending journal is residual and is removed. A pending journal keeps
-// it and fails with `admission_closed` instead of a generic unit error.
+function restorePendingMarker(d, lockHeld) {
+  if (lockHeld) return closeAdmission(d);
+  // Use the custody directory inode as the lock when reconciliation is called
+  // outside the custody operation. No lock file can become stale after a crash.
+  const fd = openSync(d.custody_root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    const lock = spawnSync('/usr/bin/flock', ['-n', '3'], { stdio: ['ignore', 'ignore', 'ignore', fd],
+      env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' } });
+    if (lock.status !== 0) throw profileFailure('admission_closed');
+    return closeAdmission(d);
+  } finally { closeSync(fd); }
+}
+
+// lockHeld means the caller already holds the custody directory lock.
 export function reconcileAdmission(d, { lockHeld, journalPending }) {
   if (typeof lockHeld !== 'boolean' || typeof journalPending !== 'boolean') throw profileFailure('unit_invalid');
+  if (journalPending) {
+    if (!admissionClosed(d)) restorePendingMarker(d, lockHeld);
+    throw profileFailure('admission_closed');
+  }
   if (!admissionClosed(d)) return 'open';
-  if (journalPending) throw profileFailure('admission_closed');
   if (lockHeld) return 'closed';
   openAdmission(d);
   return 'reconciled';
