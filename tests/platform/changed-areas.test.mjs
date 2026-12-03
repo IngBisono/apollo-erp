@@ -33,8 +33,11 @@ test('PHP, legal data and Windows-specific paths select the affected suites', ()
   assert.deepEqual(classifyPaths(['apps/backoffice/e2e/zones.spec.ts', 'config/licensing-policy.json']), { ...none, frontend: true, core: true, legal: true });
 });
 
-test('operator backup tests, fixtures and verifier select only Core', () => {
+test('operator backup and activation scripts, contracts and fixtures select only Core', () => {
   for (const path of ['tests/platform/backup/archive.test.mjs', 'tests/platform/backup/canonical-data.php',
+    'tests/platform/backup/activation-contracts.test.mjs', 'tests/platform/backup/activation-http.mjs',
+    'scripts/platform/backup/activate.mjs', 'modules/Apollo/Identity/src/Contracts/RestoredAccessRevocation.php',
+    'modules/Apollo/Platform/src/Contracts/RestoredQueueReconciliation.php',
     'scripts/verify-operator-backup.mjs']) {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
   }

@@ -176,7 +176,9 @@ export function readCoreComposition(git, previousCompositions) {
   }
   const actual = hashGitTree(worktree);
   const transition = previousCompositions?.has(actual)
-    ? compositionTransition(worktree, dependencies, path => readFileSync(resolve(directory, path))) + publishedAssetPatch
+    ? compositionTransition(worktree, dependencies, path => readFileSync(resolve(directory, path))) +
+      // A checkout that already has the published assets only needs the dependency changes.
+      ([...assets].every(([path, { oid }]) => worktree.get(path)?.oid === oid) ? '' : publishedAssetPatch)
     : undefined;
   return { clean, actual, approved, transition, fullPatch: dependencyPatch + publishedAssetPatch };
 }

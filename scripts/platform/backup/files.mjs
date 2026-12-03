@@ -146,7 +146,7 @@ export function ownedTree(destination, { emptyStorage = false } = {}) {
       } finally { closeSync(handle); }
     }
     if (process.platform === 'win32') return;
-    for (const path of [...directories].reverse().concat(dirname(destination))) {
+    for (const path of [...knownDirectories].reverse().concat(dirname(destination))) {
       const handle = openSync(path, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0));
       try { durability.fsync(handle); } finally { closeSync(handle); }
     }

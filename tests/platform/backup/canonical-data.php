@@ -2,42 +2,86 @@
 
 declare(strict_types=1);
 
+use Apollo\Identity\Application\MembershipAdministrationStore;
+use Apollo\Identity\Domain\Membership;
+use Apollo\Identity\Domain\WorkProfile;
+use Apollo\Identity\Infrastructure\PasswordRecovery;
+use Apollo\Identity\Infrastructure\PasswordRecoveryMail;
 use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 use Webkul\Security\Models\User;
 
+function requireFixture(bool $condition): void
+{
+    if (! $condition) {
+        throw new RuntimeException;
+    }
+}
+
 try {
-    if (PHP_SAPI !== 'cli' || ! in_array($argv[1] ?? '', ['seed', 'verify'], true)) {
-        throw new RuntimeException;
-    }
+    requireFixture(PHP_SAPI === 'cli' && in_array($argv[1] ?? '', ['seed', 'verify', 'code'], true));
     $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
-    if ($descriptor['operator_id'] !== 'operator-i21' || $descriptor['environment'] !== 'preview' || $descriptor['database_name'] !== 'apollo_i21') {
-        throw new RuntimeException;
-    }
+    requireFixture($descriptor['operator_id'] === 'operator-i21' && $descriptor['environment'] === 'preview' &&
+        $descriptor['database_name'] === 'apollo_i21');
     $app = require dirname(__DIR__, 3).'/apps/apollo/bootstrap.php';
     $app->make(Kernel::class)->bootstrap();
-    $user = User::where('email', 'lifecycle-admin@example.invalid')->firstOrFail();
     $secret = 'JBSWY3DPEHPK3PXP';
+    if ($argv[1] === 'code') {
+        $input = trim(stream_get_contents(STDIN));
+        requireFixture((bool) preg_match('/\A[A-Z2-7]{16}\z/', $input));
+        echo (new Google2FA)->getCurrentOtp($input)."\n";
+        exit(0);
+    }
+
+    $admin = User::where('email', 'lifecycle-admin@example.invalid')->firstOrFail();
+    $invitee = User::where('email', 'lifecycle-invitee@example.invalid')->firstOrFail();
     if ($argv[1] === 'seed') {
-        DB::transaction(function () use ($user, $secret): void {
-            $user->forceFill(['app_authentication_secret' => $secret])->save();
-            DB::table('jobs')->insert(['queue' => 'synthetic-backup-quarantine',
-                'payload'                      => Crypt::encryptString('synthetic-queued-payload'), 'attempts' => 0,
-                'reserved_at'                  => null, 'available_at' => 2000000000, 'created_at' => 1800000000]);
-            DB::table('sessions')->insert(['id' => 'synthetic-backup-session', 'user_id' => $user->id,
-                'ip_address'                    => '127.0.0.1', 'user_agent' => 'Synthetic backup fixture',
-                'payload'                       => base64_encode('synthetic-session-payload'), 'last_activity' => 1800000000]);
+        $result = DB::transaction(function () use ($admin, $invitee, $secret): array {
+            Auth::login($admin);
+            $admin->forceFill(['app_authentication_secret' => $secret,
+                'app_authentication_recovery_codes'        => ['synthetic-backup-code'], 'remember_token' => Str::random(60)])->save();
+            $operator = (string) config('apollo.operator_id');
+            $adminMembership = (string) Str::uuid();
+            app(MembershipAdministrationStore::class)->save(new Membership($adminMembership, (int) $admin->id,
+                $operator, WorkProfile::Administrator, 1, true, new DateTimeImmutable('-1 minute')));
+            $targets = [];
+            foreach (['challenge', 'grant'] as $kind) {
+                $email = 'restore-'.$kind.'@example.invalid';
+                $user = User::create(['name' => 'Synthetic restore user', 'email' => $email, 'password' => 'synthetic-not-loginable']);
+                $targets[$kind] = ['id' => $user->id, 'email' => $email];
+                app(MembershipAdministrationStore::class)->save(new Membership((string) Str::uuid(), (int) $user->id,
+                    $operator, WorkProfile::Reservations, 1, true, new DateTimeImmutable('-1 minute')));
+            }
+            app(MembershipAdministrationStore::class)->save(new Membership((string) Str::uuid(), (int) $invitee->id,
+                $operator, WorkProfile::Reservations, 1, true, new DateTimeImmutable('-1 minute')));
+
+            $token = Password::broker()->createToken($invitee);
+            $recovery = app(PasswordRecovery::class);
+            requireFixture($recovery->validToken($invitee, $token));
+            for ($index = 0; $index < 3; $index++) {
+                // Security notices would still send after token revocation.
+                $admin->notify(new PasswordRecoveryMail(null, $recovery->origin()));
+            }
+            $queued = DB::table('jobs')->orderBy('id')->get();
+            requireFixture($queued->count() === 3);
+            DB::table('jobs')->where('id', $queued[1]->id)->update(['reserved_at' => time() - 3600, 'attempts' => 1]);
+            DB::table('failed_jobs')->insert(['uuid' => (string) Str::uuid(), 'queue' => $queued[2]->queue,
+                'connection'                         => 'database', 'payload' => $queued[2]->payload, 'exception' => 'Synthetic delivery failure']);
+            DB::table('jobs')->where('id', $queued[2]->id)->delete();
+
+            return ['adminMembership' => $adminMembership, 'targets' => $targets, 'token' => $token];
         });
+        echo json_encode($result, JSON_THROW_ON_ERROR)."\n";
+    } else {
+        requireFixture($admin->app_authentication_secret === $secret && $admin->partner()->exists() &&
+            $invitee->partner()->exists() && $admin->remember_token === null &&
+            $admin->app_authentication_recovery_codes === null);
+        echo "Apollo canonical backup data verified\n";
     }
-    $user->refresh();
-    if ($user->app_authentication_secret !== $secret || ! $user->partner()->exists() ||
-        Crypt::decryptString(DB::table('jobs')->where('queue', 'synthetic-backup-quarantine')->soleValue('payload')) !== 'synthetic-queued-payload' ||
-        DB::table('sessions')->where('id', 'synthetic-backup-session')->count() !== 1 ||
-        DB::table('users')->where('email', 'lifecycle-invitee@example.invalid')->count() !== 1) {
-        throw new RuntimeException;
-    }
-    echo "Apollo canonical backup data verified\n";
 } catch (Throwable) {
     fwrite(STDERR, "Apollo canonical backup data unavailable.\n");
     exit(1);

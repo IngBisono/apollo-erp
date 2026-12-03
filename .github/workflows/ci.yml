@@ -261,7 +261,7 @@ jobs:
           node scripts/verify-owner-recovery-executor.mjs runtime
       - name: Test isolated PostgreSQL integration
         run: node scripts/verify-core.mjs integration
-      - name: Verify encrypted operator backup and offline restore
+      - name: Verify encrypted operator backup, offline restore and activation
         run: |
           node --test tests/platform/backup/*.test.mjs
           node scripts/verify-operator-backup.mjs

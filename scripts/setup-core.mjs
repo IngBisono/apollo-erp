@@ -10,6 +10,7 @@ const previousCompositions = new Map([
   ['f80f0fc8bc845e45d545bd945f3a70b154e8db3b', '2fcef9a'],
   ['759de7c8b449e37a0941745a7c011e8bbdfc3724', 'f084ad7'],
   ['da53720587a0d97d44bbdd4e65b67fdc236d3496', '5f4eece'],
+  ['b80d3e43e896dfa2c906fb0c6b5c45693beb7aac', 'c30250f'],
 ]);
 
 export function prepareCoreComposition(directory = core) {
