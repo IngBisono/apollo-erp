@@ -2,9 +2,10 @@
 
 Incremento interno de [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md)
 para evitar que un usuario del servicio se declare propietario mediante su propio
-archivo. **No habilita todavía el rescate local**: faltan comprobar identidad OS,
-ACL/policy, ejecutor separado y entrega privada. No se han registrado propietarios
-ni modificado permisos de instalaciones reales.
+archivo. **No habilita por sí solo el rescate local**: la identidad OS, ACL/policy
+(PR #122/#123), el ejecutor separado y la entrega privada (PR #132) se integraron
+en incrementos posteriores; véase [rescate del propietario](owner-mfa-recovery.md).
+No se han registrado propietarios ni modificado permisos de instalaciones reales.
 
 ## Frontera de confianza
 
@@ -34,8 +35,8 @@ devolver SQL, credenciales o metadata parcial. El ERP puede seguir arrancando.
 de control-plane, **no** una migración de aplicación. Requiere `psql --no-psqlrc`,
 `ON_ERROR_STOP=1` y transacción única, sobre un binding dedicado ya existente.
 Solo puede provisionar la identidad confiable que posee su esquema y tabla,
-distinta del runtime. Su ejecución real queda pendiente de la provisión completa
-de la policy/autoridad OS; las pruebas utilizan exclusivamente clústeres propios.
+distinta del runtime. Su ejecución real en una instalación queda sujeta a la aceptación
+conjunta de #9 y a la provisión de la policy/autoridad OS; las pruebas utilizan exclusivamente clústeres propios.
 
 Variables requeridas:
 

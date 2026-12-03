@@ -1,6 +1,14 @@
-# Identidad: trabajo restante de M1
+# Identidad: avance e historial de M1
 
-M1 continúa en desarrollo. Las consultas administrativas y el acceso por contexto ya están integrados; este documento no certifica el cierre de APOLLO-020.
+Este documento conserva el historial de los incrementos de Identidad (APOLLO-020, #9) y separa el estado actual de ese historial. Los apartados posteriores a «Estado actual» describen el límite de cada incremento en su fecha; cuando contradicen el estado actual, prevalece este.
+
+## Estado actual (2026-12-02)
+
+En `main` están integrados todos los incrementos funcionales de Identidad: sesión, MFA, recuperación de contraseña, administración y consultas, interfaz de contexto, recuperación MFA personal completa (inscripción #116/#118/#119, pantalla de autorización administrativa #126), rescate local del propietario (dominio #120, registro #121, auxiliar Windows #122, autoridad OS #123, ejecutor y entrega privada #132), mantenimiento periódico acotado de desafíos MFA (#129), matriz de autorización con negativos API/navegador (#131) y soporte técnico temporal (#133). La auditoría CP2 del 2026-12-02 no halló brechas funcionales ni de pruebas; el CI hospedado cubre estos flujos (`core`, `frontend`, `baseline-windows` cuando cambia `owner_policy`, `ci-required`).
+
+Límites que se conservan: no hay entrypoint de producción ni cuentas reales; la composición completa del rescate con PostgreSQL se ejecuta en Linux (Windows tiene prueba local del flujo completo y en CI solo `unit/host/delivery`); AA automatizada no sustituye la revisión manual con lector de pantalla ni la aceptación visual de apariencia.
+
+Pendiente de APOLLO-020: la aceptación conjunta humana de #9 (checklist de cierre, aceptación visual y comprobaciones manuales de la auditoría). Ninguna PR parcial cierra #9.
 
 ## Cliente de cambios administrativos
 
@@ -15,9 +23,9 @@ M1 continúa en desarrollo. Las consultas administrativas y el acceso por contex
 
 Pruebas: `npm test` y `npm run verify` desde `apps/backoffice`. Las nuevas pruebas del adaptador ejercitan solicitudes reales `Request` del cliente generado y controles negativos; no sustituyen la prueba HTTP/PostgreSQL ni la validación de una pantalla.
 
-## Todavía pendiente
+## Historial: pendientes al inicio de la recuperación MFA
 
-La pantalla de recuperación de contraseña está integrada mediante PR #103; véase
+Los pendientes siguientes eran los vigentes en su fecha; véase «Estado actual» para su resolución. La pantalla de recuperación de contraseña está integrada mediante PR #103; véase
 `password-recovery.md`. La recuperación tras perder todos los factores está
 aprobada en [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
 Sus casos nativos y la autorización administrativa HTTP están integrados; PR #116
@@ -33,12 +41,14 @@ PR #120, con PostgreSQL normal/cacheado, multiproceso y cuatro controles CI; vé
 quedó integrado mediante PR #121, con PDO/permisos y regresiones; no certifica OS.
 La [autoridad OS de lectura](local-owner-policy.md) tiene pruebas locales de
 contrato y host Windows, con revisión independiente; la aceptación Linux se
-verifica en CI. El auxiliar Windows está propuesto en PR #122. No se certifica
-el rescate completo: ejecutor y entrega privada siguen sin implementar/habilitar.
-Continúan pendientes la interfaz administrativa de autorización, rescate local del propietario,
-limpieza periódica, soporte técnico temporal, pruebas negativas completas API/UI
-y segregación financiera. La aceptación conjunta permanece en el ledger original
-de M1; los incrementos históricos siguientes no sustituyen esos criterios.
+verifica en CI. El auxiliar Windows se integró mediante PR #122 y la autoridad
+mediante PR #123. En ese momento el ejecutor y la entrega privada no existían
+(integrados después mediante PR #132). Entonces seguían pendientes la interfaz
+administrativa de autorización (PR #126), el rescate local (PR #132), la limpieza
+periódica (PR #129), el soporte técnico temporal (PR #133) y las pruebas negativas
+completas API/UI y de segregación financiera (PR #131 y #133). La aceptación
+conjunta permanece en el ledger original de M1; los incrementos históricos
+siguientes no sustituyen esos criterios.
 
 El primer incremento de ADR-0021 define únicamente contratos de dominio:
 `MfaRecoveryAuthorization` valida constancia, revisión y autoridad del perfil;
@@ -111,14 +121,14 @@ replay, roles, sesión vencida/no-MFA/cambiada, operador, identidad compartida a
 e inactiva y revisión límite. Simulan una prueba MFA ya completada del aprobador;
 no sustituyen una autorización con login/TOTP y cookies reales. No hay endpoint,
 pantalla, consumo/challenge personal, nueva inscripción ni rescate del propietario
-en este incremento. C20B y M1 siguen pendientes de esos flujos e integración completa.
+en este incremento (histórico: esos flujos se integraron en PR #116, #118, #119, #126 y #132).
 
 ## Inicio persistente de recuperación MFA
 
 El incremento HTTP posterior publica la consulta mínima y autorización personal
 administrativa descritas en [mfa-recovery.md](mfa-recovery.md). Usa la sesión real
 del aprobador con MFA, contratos v1 y el mismo caso transaccional. La inscripción
-HTTP/UI y el rescate local siguen pendientes: la autorización no los sustituye.
+HTTP/UI y el rescate local estaban pendientes en ese incremento (integrados en PR #118, #119 y #132): la autorización no los sustituye.
 
 `MfaRecoveryChallengeStart` valida contraseña canónica más autorización personal
 vigente, bajo el mismo orden de locks. Captura el instante después de validar la
@@ -135,7 +145,7 @@ el adapter confiable, nunca un campo enviado por el cliente.
 
 `pruneChallenges` retira solo el cifrado vencido o completado; conserva metadata,
 constancia, cuenta y bloqueo pendiente. Existe la operación de limpieza, pero su
-ejecución periódica todavía no está conectada. Abandonar o vencer el desafío no
+ejecución periódica no estaba conectada en ese incremento (integrada mediante PR #129). Abandonar o vencer el desafío no
 restaura el grant: requiere otra autorización personal.
 
 La suite `node scripts/verify-identity.mjs integration` usa PostgreSQL normal y
@@ -143,8 +153,9 @@ cacheado, negativos, rollback real, migración reversible y dos procesos con
 espera de lock observada. `node tests/identity/mfa-recovery-challenge-runtime.mjs`
 comprueba el migrador y permisos efectivos del rol dedicado sin conceder DDL;
 es un probe sintético, no certificación de release. El contexto de sesión aquí
-es simulado. Falta integrar confirmación TOTP, HTTP/UI, autorización con MFA real,
-limpieza periódica y rescate del propietario. C20B y M1 siguen abiertos.
+es simulado. En ese incremento faltaban confirmación TOTP, HTTP/UI, autorización
+con MFA real, limpieza periódica y rescate del propietario; todos están integrados
+(PR #114, #116, #118, #119, #126, #129 y #132).
 
 ## Confirmación nativa de recuperación MFA
 
@@ -172,8 +183,10 @@ permisos de tabla sin DDL. Los contextos de sesión siguen simulados.
 El rollback probado usa cache database. Con Redis, el marcador anti-reuso de
 Filament puede sobrevivir al rollback de PostgreSQL y exigir el siguiente TOTP;
 esa composición aún necesita verificación. No se certifica rollback de Redis.
-Siguen pendientes HTTP/cookies/UI, autorización MFA real del aprobador, rescate
-local, limpieza periódica, soporte temporal y aceptación conjunta de M1.
+En ese incremento estaban pendientes HTTP/cookies/UI, autorización MFA real del
+aprobador, rescate local, limpieza periódica y soporte temporal (integrados en
+PR #116, #118, #119, #126, #129, #132 y #133). Permanece pendiente la aceptación
+conjunta humana de M1.
 
 ## Formularios administrativos
 

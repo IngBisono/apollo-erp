@@ -38,8 +38,9 @@ de contexto/navegación usa un solo perfil vigente, revalida cada área y retira
 el contexto ante rechazo; controles y límites en `docs/development/session-access-ui.md`.
 Las interfaces administrativas, de enrolamiento MFA y de recuperación de contraseña
 se integraron después mediante PR #98/#101/#103. Su integración no cierra la aceptación
-integral de Identidad; siguen pendientes soporte temporal, recuperación completa y
-segregación financiera, además de las otras cinco áreas de M1.
+integral de Identidad. Soporte temporal, recuperación completa y segregación
+financiera se integraron después (PR #123, #126, #129, #131, #132 y #133); la
+aceptación conjunta humana de Identidad y las otras cinco áreas de M1 siguen pendientes.
 PR #87 integra los adaptadores externos de diagnósticos seguros de
 APOLLO-025 (`docs/development/safe-producer-diagnostics.md`); #105/#115/#117
 añadieron observabilidad, supervisión e incidente/recuperación. Falta aceptar la
@@ -565,7 +566,7 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. 
 - El acceso visual a todas las áreas no concede escritura directa sobre tablas ni permite saltar los casos de uso, motivos, historial o reglas de estado.
 - Los perfiles y paquetes son versionados. Cambiarlos registra actor, fecha, motivo, versión anterior/nueva y membresías afectadas.
 - ADR-0016 fija la decisión inicial; APOLLO-020 la convierte en una matriz ejecutable de capacidades, alcances y pruebas negativas antes de implementar funciones sensibles.
-- ADR-0021 aprueba la recuperación tras perder autenticador y todos los códigos: verificación personal externa y constancia del Administrador general, revocación de sesiones y nueva inscripción MFA obligatoria, sin cambiar permisos. Si el único administrador perdió acceso, corresponde un procedimiento local exclusivo del propietario, auditable y sin recuperación automática por correo. La implementación y sus pruebas siguen pendientes de APOLLO-020.
+- ADR-0021 aprueba la recuperación tras perder autenticador y todos los códigos: verificación personal externa y constancia del Administrador general, revocación de sesiones y nueva inscripción MFA obligatoria, sin cambiar permisos. Si el único administrador perdió acceso, corresponde un procedimiento local exclusivo del propietario, auditable y sin recuperación automática por correo. La recuperación personal y el rescate local del propietario están integrados (PR #116-#123, #126 y #132) y la auditoría CP2 no halló brechas funcionales; solo permanece pendiente la aceptación conjunta humana de APOLLO-020.
 
 ### Controles transversales
 
