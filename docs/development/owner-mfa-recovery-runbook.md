@@ -1,8 +1,8 @@
 # Rescate local del único administrador
 
 Procedimiento de [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
-El código sigue en revisión en PR #132; este documento no autoriza operar sobre
-cuentas reales durante su desarrollo ni sustituye la aceptación de M1.
+El código está integrado mediante PR #132; este documento no autoriza operar sobre
+cuentas reales antes de la aceptación conjunta de #9 ni sustituye la aceptación de M1.
 
 ## Autoridad y preparación
 

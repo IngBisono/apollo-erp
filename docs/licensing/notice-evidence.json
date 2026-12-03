@@ -1135,8 +1135,8 @@
       ]
     },
     {
-      "id": "composer:laravel/framework@v13.40.0",
-      "distribution": "https://api.github.com/repos/laravel/framework/zipball/1449bf241017087fbd38c118ecaabef3f6797fdc",
+      "id": "composer:laravel/framework@v13.43.0",
+      "distribution": "https://api.github.com/repos/laravel/framework/zipball/72aa7e151062e218704d8660f407e6070040d8bc",
       "declaredLicense": "(MIT)",
       "notices": [
         {
