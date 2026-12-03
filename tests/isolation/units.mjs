@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, chownSync, lchownSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync,
   renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -35,7 +36,7 @@ async function waitFor(description, predicate, ms = 10_000) {
 // ---- Provisioner tree owned by root -------------------------------------------------
 function installTree() {
   mkdirSync(trusted, { mode: 0o755 });
-  for (const path of ['provisioner', 'provisioner/scripts', 'provisioner/scripts/core', 'provisioner/scripts/platform', 'worker', 'stage']) {
+  for (const path of ['provisioner', 'provisioner/scripts', 'provisioner/scripts/core', 'provisioner/scripts/platform', 'worker', 'stage', 'stage/inputs']) {
     mkdirSync(join(trusted, path), { mode: 0o755 });
   }
   for (const name of ['scripts/core/runtime.mjs', 'scripts/core/tree-identity.mjs', 'scripts/platform/deployment-descriptor.mjs',
@@ -74,13 +75,17 @@ function plan(token, base, otherRoots) {
   return { token, control, runtime, descriptor, host };
 }
 
-function provision({ token, descriptor, host }) {
-  const dfile = join(trusted, 'stage', `${token}-descriptor.json`);
-  const hfile = join(trusted, 'stage', `${token}-host.json`);
+function stage({ token, descriptor, host }) {
+  const dfile = join(trusted, 'stage/inputs', `${token}-descriptor.json`);
+  const hfile = join(trusted, 'stage/inputs', `${token}-host.json`);
   writeFileSync(dfile, JSON.stringify(descriptor));
   writeFileSync(hfile, JSON.stringify(host));
+  return [dfile, hfile];
+}
+function provisionStaged([dfile, hfile]) {
   return sh(provisioner, ['--node', join(trusted, 'node'), '--descriptor', dfile, '--host', hfile]);
 }
+const provision = plan => provisionStaged(stage(plan));
 
 function restoresMode(path, mode, check) {
   const original = statSync(path).mode & 0o777;
@@ -99,6 +104,7 @@ function deprovision({ token, control, runtime, descriptor }) {
     rmSync(join(unitDir, `${name}.d`), { recursive: true, force: true });
   }
   rmSync(`/etc/sudoers.d/apollo-${token}`, { force: true });
+  rmSync(`/etc/apollo/.identities/${token}.json`, { force: true });
   rmSync(`/etc/apollo/${token}`, { recursive: true, force: true });
   rmSync(`/var/lib/apollo-results/${token}`, { recursive: true, force: true });
   rmSync(`/var/lib/apollo/${token}`, { recursive: true, force: true });
@@ -173,15 +179,15 @@ const slicePopulated = inst => {
   try { return /populated 1/.test(readFileSync(`/sys/fs/cgroup${cgroup}/cgroup.events`, 'utf8')); } catch { return false; }
 };
 
-const SYSTEMD_INJECTED = new Set(['LANG', 'USER', 'LOGNAME', 'HOME', 'INVOCATION_ID', 'JOURNAL_STREAM',
-  'SYSTEMD_EXEC_PID', 'MEMORY_PRESSURE_WATCH', 'MEMORY_PRESSURE_WRITE']);
-
 let a; let b;
 const plans = [];
+const managerDirectory = '/etc/systemd/system.conf.d';
+const managerDropIn = join(managerDirectory, `90-apollo-${tag}.conf`);
+const managerDirectoryExisted = existsSync(managerDirectory);
 try {
   chmodSync(work, 0o755);
   installTree();
-  const base = freeIds(16);
+  const base = freeIds(32);
   const planA = plan(`${tag}a`, base, []);
   const planB = plan(`${tag}ab`, base + 8, []);
   plans.push(planA, planB);
@@ -222,6 +228,30 @@ try {
     try { beforeNode(); } finally { rmSync(file); renameSync(`${file}.held`, file); }
   }
 
+  const inputs = stage(planA);
+  const rejectInput = () => {
+    const result = provisionStaged(inputs);
+    assert.equal(result.status, 1, 'provisioning accepted an input outside root custody');
+    assert.match(result.stderr, /unit_authority/);
+    assert.equal(sh('/usr/bin/getent', ['passwd', planA.runtime.user]).status, 2);
+  };
+  for (const file of inputs) {
+    restoresMode(file, 0o620, rejectInput);
+    chownSync(file, planA.control.uid, 0);
+    try { rejectInput(); } finally { chownSync(file, 0, 0); }
+    renameSync(file, `${file}.held`);
+    symlinkSync(`${file}.held`, file);
+    try { rejectInput(); } finally { rmSync(file); renameSync(`${file}.held`, file); }
+  }
+  restoresMode(dirname(inputs[0]), 0o720, rejectInput);
+  const stageDirectory = dirname(dirname(inputs[0]));
+  restoresMode(stageDirectory, 0o757, rejectInput);
+  chownSync(stageDirectory, planA.runtime.uid, 0);
+  try { rejectInput(); } finally { chownSync(stageDirectory, 0, 0); }
+  renameSync(stageDirectory, `${stageDirectory}.held`);
+  symlinkSync(`${stageDirectory}.held`, stageDirectory);
+  try { rejectInput(); } finally { rmSync(stageDirectory); renameSync(`${stageDirectory}.held`, stageDirectory); }
+
   const untrustedTools = join(trusted, 'tools');
   mkdirSync(untrustedTools, { mode: 0o755 });
   const linkedTools = join(trusted, 'linked-tools');
@@ -241,6 +271,30 @@ try {
   for (const p of [planA, planB]) {
     const result = provision(p);
     assert.equal(result.status, 0, result.stderr || result.error?.message);
+  }
+  const fresh = plan(`${tag}fresh`, base + 16, []);
+  const other = plan(`${tag}other`, base + 24, []);
+  plans.push(fresh, other);
+  const firstHost = `/etc/apollo/${planA.token}/host.json`;
+  const firstSudoers = `/etc/sudoers.d/apollo-${planA.token}`;
+  const firstIdentity = `/etc/apollo/.identities/${planA.token}.json`;
+  const registeredFiles = [firstHost, firstSudoers, firstIdentity, unitFile(planA.descriptor, 'http')];
+  const originals = registeredFiles.map(file => readFileSync(file, 'utf8'));
+  assert.equal(statSync(firstIdentity).uid, 0);
+  assert.equal(statSync(firstIdentity).mode & 0o777, 0o600);
+  for (const candidate of [
+    { ...planA, descriptor: { ...planA.descriptor, installation_id: randomUUID() } },
+    { ...planA, descriptor: { ...planA.descriptor, principals: fresh.descriptor.principals } },
+    { ...fresh, descriptor: { ...fresh.descriptor, principals: planA.descriptor.principals } },
+    { ...fresh, descriptor: { ...fresh.descriptor, principals: { ...fresh.descriptor.principals, control: planB.control } } },
+    { ...other, descriptor: { ...other.descriptor, installation_id: planA.descriptor.installation_id } },
+  ]) {
+    const result = provision(candidate);
+    assert.equal(result.status, 1, 'provisioning accepted an installation identity collision');
+    assert.match(result.stderr, /installation_collision/);
+    assert.deepEqual(registeredFiles.map(file => readFileSync(file, 'utf8')), originals);
+    assert(!existsSync(`/etc/apollo/${fresh.token}`) && !existsSync(`/etc/apollo/${other.token}`));
+    assert.equal(sh('/usr/bin/getent', ['passwd', fresh.control.user]).status, 2);
   }
   a = fx.installation(planA.token, { control: planA.control, runtime: planA.runtime, descriptor: planA.descriptor });
   b = fx.installation(planB.token, { control: planB.control, runtime: planB.runtime, descriptor: planB.descriptor });
@@ -299,6 +353,10 @@ try {
   } finally { writeFileSync(liveHost, originalHost); }
 
   // ---- Identity, environment and sandbox of real units ------------------------------
+  mkdirSync(managerDirectory, { recursive: true });
+  writeFileSync(managerDropIn, '[Manager]\nDefaultEnvironment=APOLLO_MANAGER_CANARY=manager-only PHPRC=/nonexistent-apollo-php\n', { flag: 'wx' });
+  success(systemctl('daemon-reload'));
+  assert.match(success(systemctl('show-environment')), /APOLLO_MANAGER_CANARY=manager-only/);
   const decoyFile = join(a.custody_root, 'decoy.txt');
   a.file(decoyFile, 'SYNTHETIC-DECOY', a.control.uid, a.control.gid, 0o600);
   admin('/usr/bin/gpasswd', '-a', a.control.user, b.runtime.group);
@@ -332,12 +390,13 @@ try {
   const running = client.verifyRunningUnit(a.descriptor, 'http');
   const environ = readFileSync(`/proc/${running.pid}/environ`, 'utf8').split('\0').filter(Boolean);
   const expectedEnv = roleEnvironment('runtime', a.descriptor, planA.host).map(([k, v]) => `${k}=${v}`);
-  for (const entry of expectedEnv) assert(environ.includes(entry), `Missing ${entry}`);
-  for (const entry of environ.filter(item => !expectedEnv.includes(item))) assert(SYSTEMD_INJECTED.has(entry.split('=')[0]), `Unexpected ${entry}`);
-  assert(!environ.some(entry => /decoy|DECOY/.test(entry)));
+  assert(!Object.hasOwn(report.environment, 'APOLLO_MANAGER_CANARY'), 'manager DefaultEnvironment reached the application');
+  assert.deepEqual(environ.sort(), expectedEnv.sort());
   const targets = readdirSync(`/proc/${running.pid}/fd`).map(fd => { try { return readlinkSync(`/proc/${running.pid}/fd/${fd}`); } catch { return ''; } });
   assert(!targets.includes(decoyFile), 'The unit inherited the decoy descriptor');
   stopAll(a);
+  rmSync(managerDropIn);
+  success(systemctl('daemon-reload'));
 
   // ---- sudoers: exact commands only ---------------------------------------------------
   const rejects = [['/usr/bin/systemd-run', '/bin/true'], ['/usr/bin/systemctl', 'restart', a.descriptor.units.http],
@@ -469,19 +528,42 @@ try {
   });
 
   // ---- Console result channel -------------------------------------------------------------
-  const parse = value => { assert.deepEqual(Object.keys(value).sort(), ['ok', 'unit']); return value; };
-  success(startAs(a, 'about_pre'));
-  assert.deepEqual(ctlOk(a, 'return client.readConsoleResult(d, "about_pre", value => value);'), { unit: 'about-pre', ok: true });
+  const consoleCall = 'return client.runConsole(d, "about_pre", value => value);';
+  assert.deepEqual(ctlOk(a, consoleCall), { unit: 'about-pre', ok: true });
   const aboutFile = join('/var/lib/apollo-results', a.descriptor.operator_id, `${a.descriptor.units.about_pre.slice(0, -8)}.json`);
   assert.equal(statSync(aboutFile).uid, 0);
+  const originalResult = readFileSync(aboutFile, 'utf8');
+  ctlRejects(a, `
+    const ops = { ...client.hostOperations, run(file, args, options) {
+      if (file === '/usr/bin/sudo') admission.closeAdmission(d);
+      try { return client.hostOperations.run(file, args, options); }
+      finally { if (file === '/usr/bin/sudo') admission.openAdmission(d); }
+    } };
+    return client.runConsole(d, "about_pre", value => value, ops);
+  `, 'result_invalid', 'a rejected systemd assertion must not return a previous result');
+  assert.equal(readFileSync(aboutFile, 'utf8'), originalResult);
+  ctlRejects(a, `
+    const ops = { ...client.hostOperations, run(file, args, options) {
+      const result = client.hostOperations.run(file, args, options);
+      return file === '/usr/bin/sudo' ? { ...result, status: 1 } : result;
+    } };
+    return client.runConsole(d, "about_pre", value => value, ops);
+  `, 'result_invalid', 'a failed start request must not return a result even with a fresh invocation');
+  ctlRejects(a, `
+    const ops = { ...client.hostOperations, run(file, args, options) {
+      return file === '/usr/bin/sudo' ? { status: 0 } : client.hostOperations.run(file, args, options);
+    } };
+    return client.runConsole(d, "about_pre", value => value, ops);
+  `, 'result_invalid', 'a start without a fresh invocation must not return a previous result');
+  ctlRejects(a, `
+    return client.runConsole(d, "about_pre", () => client.runConsole(d, "about_pre", value => value));
+  `, 'result_invalid', 'a concurrent console request cannot take the result lock');
   // A valid document without a successful state is discarded.
   mutateUnit(a.descriptor, 'about_pre', text => text.replace('units-worker.mjs console about-pre', 'units-worker.mjs console-fail about-pre'), () => {
-    assert.notEqual(startAs(a, 'about_pre').status, 0);
+    ctlRejects(a, consoleCall, 'result_invalid', 'failed console result');
     assert(readFileSync(aboutFile, 'utf8').includes('"ok":true'), 'The failed run still wrote a valid document');
-    ctlRejects(a, 'return client.readConsoleResult(d, "about_pre", value => value);', 'result_invalid', 'failed console result');
   });
-  success(startAs(a, 'about_pre'));
-  assert.deepEqual(ctlOk(a, 'return client.readConsoleResult(d, "about_pre", value => value);'), { unit: 'about-pre', ok: true });
+  assert.deepEqual(ctlOk(a, consoleCall), { unit: 'about-pre', ok: true });
   // systemd follows a root-planted link (calibration); nobody else can plant one.
   const decoyOut = join(a.custody_root, 'decoy-out.txt');
   a.file(decoyOut, 'UNTOUCHED', a.control.uid, a.control.gid, 0o600);
@@ -633,6 +715,8 @@ try {
   systemctl('reset-failed', b.descriptor.units.worker);
   console.log('Apollo systemd units, sudoers, admission and stop certification verified');
 } finally {
+  rmSync(managerDropIn, { force: true });
+  if (!managerDirectoryExisted && existsSync(managerDirectory) && readdirSync(managerDirectory).length === 0) rmdirSync(managerDirectory);
   for (const p of plans.reverse()) deprovision(p);
   for (const entry of accountsCreated) if (entry.legacy) { sh('/usr/bin/pkill', ['-KILL', '-u', entry.legacy]); sh('/usr/sbin/userdel', [entry.legacy]); }
   for (const [path, text] of cronBefore) {
@@ -640,7 +724,7 @@ try {
   }
   systemctl('daemon-reload');
   rmSync(trusted, { recursive: true, force: true });
-    for (const path of ['/var/lib/apollo-results', '/var/lib/apollo', '/etc/apollo']) {
+  for (const path of ['/var/lib/apollo-results', '/var/lib/apollo', '/etc/apollo/.identities', '/etc/apollo']) {
     try { if (readdirSync(path).length === 0) rmSync(path, { recursive: true }); } catch { /* shared or absent */ }
   }
   fx.dispose();

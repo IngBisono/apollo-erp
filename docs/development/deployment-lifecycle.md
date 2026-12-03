@@ -34,14 +34,25 @@ y publicación de cachés); `twoAccountProfileEnabled()` devuelve `false`.
 es el aprovisionador de `root`, sin servicio residente. Debe ejecutarse desde
 una copia de este árbol que pertenezca a `root`, sin enlaces simbólicos ni
 escritura para grupo u otros en el árbol o sus ancestros. Valida la copia
-antes de cargar el renderizador con Node. Crea o verifica cuentas y
+antes de cargar el renderizador con Node. Antes de invocarlo, `root` prepara
+copias de `--descriptor` y `--host` en directorios de su propiedad. El
+renderizador exige archivos regulares de `root` y ancestros de `root`, todos
+sin enlaces simbólicos ni escritura para grupo u otros. Cada archivo se lee
+desde el descriptor abierto y verificado.
+
+El aprovisionador serializa las altas en el host y reserva el token, el
+`installation_id` y los nombres e IDs de usuarios y grupos en
+`/etc/apollo/.identities/<u>.json`, accesible a `root`. Se puede repetir el
+aprovisionamiento de una identidad registrada. Las colisiones y los recursos
+preexistentes sin un registro para ese token se rechazan. Crea o verifica cuentas y
 grupos (membresía exacta, shell `nologin`, sin linger, `cron` ni `at` para
 runtime), `/var/lib/apollo/<u>` (`ctl:ctl` 0750), el canal
 `/var/lib/apollo-results/<u>` (`root:ctl` 0750, archivos 0640), el slice, una
 unidad fija por HTTP, worker y consola, `/etc/sudoers.d/apollo-<u>` (0440,
 validado con `visudo -c`) y `/etc/apollo/<u>/host.json`. El perfil de host
 (`schema_version`, `path`, `exec`, `other_roots`) lo aporta `root`:
-`exec` fija el `ExecStart` absoluto de cada unidad y `other_roots` las raíces
+`exec` fija el comando absoluto que `/usr/bin/env -i` arranca con la lista
+cerrada de variables. `other_roots` contiene las raíces
 que cada unidad declara inaccesibles. Los ejecutables y las entradas de
 `path` deben resolver a rutas de `root`, con ancestros protegidos contra
 escritura de grupo u otros. Si hay un crontab o trabajos `at` de runtime,
@@ -56,6 +67,9 @@ archivos byte a byte, la lista cerrada de `systemctl show`, las aserciones por
 D-Bus (systemd 255 las muestra como `[unprintable]`), `sudo -n -l` y el canal
 de resultados. `startUnit` falla con `admission_closed` si existe el marcador
 y verifica la identidad y las propiedades de HTTP y worker tras el arranque.
+`runConsole` toma un bloqueo exclusivo sobre el archivo de resultados y falla
+si otra solicitud lo mantiene. Exige un arranque exitoso, un identificador
+de invocación de systemd nuevo en el encabezado y un resultado válido.
 El arranque comprueba que el escaneo de `/proc` encuentra el PID de runtime
 informado por systemd. `certifyStop` repite ese control si systemd aún informa
 un PID principal antes de detener las unidades. Exige `/proc` sin `hidepid`,

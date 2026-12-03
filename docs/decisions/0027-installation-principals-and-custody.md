@@ -208,7 +208,9 @@ unidad `oneshot` por cada consola de runtime y variante de la lista fija
 unidad es plantilla ni recibe argumentos del cliente. Todas pertenecen a
 `Slice=apollo-<u>.slice`, también de `root`.
 
-**Valores estáticos y dinámicos.** `Environment=` contiene solo valores
+**Valores estáticos y dinámicos.** `ExecStart=` usa `/usr/bin/env -i` para
+reconstruir el entorno efectivo, incluido cuando el gestor define
+`DefaultEnvironment=`. Los argumentos contienen los valores
 estáticos por instalación, generados por `root` en el aprovisionamiento desde el
 descriptor y la lista cerrada de variables: `APOLLO_RUNTIME_CONTEXT` con su
 esquema cerrado, las variables de aplicación y sesión admitidas, rutas de
@@ -218,13 +220,13 @@ deriva el valor esperado con la misma función y bloquea si difiere. Los
 valores que cambian por release o son secretos llegan por `.env.apollo` y las
 cachés protegidas, nunca por la unidad. Lo generado en cada arranque, como
 `APOLLO_HTTP_INSTANCE`, lo calcula el entrypoint fijo dentro del proceso y no
-figura en `Environment=`.
+figura en la unidad.
 
 | Garantía | Directivas fijadas en la unidad |
 | --- | --- |
 | Identidad | `User=` (`rt`), `Group=` (`shared_group`), sin `DynamicUser=`. `SupplementaryGroups=` vacío **no** elimina los grupos de NSS: systemd llama a `initgroups()` con `User=`. La garantía real es la membresía exacta descrita abajo. |
 | Privilegios | `NoNewPrivileges=yes`, `CapabilityBoundingSet=` y `AmbientCapabilities=` vacíos, `UMask=0007`, `RestrictSUIDSGID=yes`, `LockPersonality=yes` |
-| Entorno | `Environment=` según la lista estática. Sin `EnvironmentFile=`, `PassEnvironment=` ni `UnsetEnvironment=`. |
+| Entorno | `env -i` con la lista estática. `UnsetEnvironment=` quita las variables del cargador que pueden intervenir antes de que se ejecute `env`. Sin `Environment=`, `EnvironmentFile=` ni `PassEnvironment=`. |
 | Descriptores | `FileDescriptorStoreMax=0`, `NotifyAccess=none`, sin sockets ni activación. El listener HTTP lo abre el propio proceso. |
 | Contención | `KillMode=control-group`, `SendSIGKILL=yes`, `TimeoutStopSec=30s`, `Delegate=no`, `Restart=no`, `StartLimitIntervalSec=0`, `Type=exec` (servicios) o `oneshot` con `TimeoutStartSec=120s` y `RuntimeMaxSec=150s` (consolas) |
 | Admisión | `AssertPathExists=!/var/lib/apollo/<u>/admission-closed`, de modo que el `start` falla de forma visible |
@@ -249,8 +251,9 @@ adicional o distinta falla cerrado:
 - Identidad y privilegios: `User`, `Group`, `SupplementaryGroups`,
   `DynamicUser`, `NoNewPrivileges`, `CapabilityBoundingSet`,
   `AmbientCapabilities`, `UMask`, `RestrictSUIDSGID`, `LockPersonality`.
-- Entorno y descriptores: `Environment` (igual al esperado), `EnvironmentFiles`,
-  `PassEnvironment` y `UnsetEnvironment` vacíos, `FileDescriptorStoreMax=0`,
+- Entorno y descriptores: `Environment`, `EnvironmentFiles` y
+  `PassEnvironment` vacíos, `UnsetEnvironment` con la lista fijada,
+  `FileDescriptorStoreMax=0`,
   `NotifyAccess=none`, `StandardInput`, `StandardOutput`, `StandardError`.
 - Ejecución: `ExecStart` esperado, y `ExecStartPre`, `ExecStartPost`,
   `ExecStop`, `ExecStopPost` y `ExecReload` vacíos.
@@ -288,9 +291,14 @@ abre ese archivo como `root` y sigue enlaces simbólicos, así que el
 aprovisionador crea cada archivo `root:<ctl>` `0640` en un directorio
 `root:<ctl>` `0750`, bajo `/var/lib/apollo-results` de `root`. `ctl` lo lee
 pero no puede crear, sustituir ni enlazar entradas. `rt` escribe por el
-descriptor abierto y no accede al directorio. `ctl` valida el contenido contra
-un esquema cerrado y con límite de tamaño, y toma `ExecMainStatus=0` y
-`Result=success` como señal de éxito. Un resultado sin ese estado se descarta.
+descriptor abierto y no accede al directorio. El cliente `runConsole`
+serializa arranque y lectura con un bloqueo exclusivo del archivo. La consola
+escribe el identificador de invocación de systemd en la primera línea antes
+del JSON. El cliente exige que `start` termine correctamente y que el
+identificador sea nuevo respecto al resultado previo. También exige
+`ExecMainStatus=0`, `Result=success` y valida el contenido contra un esquema
+cerrado con límite de tamaño. Las solicitudes de consola del cliente pasan
+por esta operación.
 
 El límite de confianza es `root`, PID 1 y la entrada de `sudoers`. Un `ctl`
 comprometido puede iniciar y detener solo las unidades exactas de su
@@ -614,9 +622,11 @@ sincronización de la prueba.
    sintético. Confirmar que el descriptor estaba abierto y heredable en el
    invocador. Como `root`, inspeccionar `environ` y `fd` de HTTP, worker y
    consolas: se exige la proyección exacta, temporales propios utilizables y
-   ausencia de rutas, valores y handles señuelo. Falla si el hijo lee el
+   ausencia de rutas, valores y handles señuelo, incluso los aportados por
+   `DefaultEnvironment=` del gestor. Falla si el hijo lee el
    señuelo por descriptor o ejecuta una herramienta desde el `PATH` inyectado.
-   Para las consolas, `ctl` toma el resultado del archivo del canal con
+   Para las consolas, `ctl` comprueba el arranque exitoso y una nueva
+   ejecución antes de tomar el resultado del archivo del canal con
    `ExecMainStatus=0`. Falla si `ctl` o `rt` pueden sustituir ese archivo o su
    directorio, si un enlace simbólico plantado hace escribir fuera del canal o
    si se acepta un resultado sin estado de éxito.

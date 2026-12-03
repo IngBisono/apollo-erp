@@ -36,8 +36,8 @@ test('every unit pins the directives of ADR-0027 and none of the forbidden ones'
       `AssertPathExists=!/var/lib/apollo/${token}/admission-closed`]) assert(has(line), `${key} lacks ${line}`);
     assert(has('ReadWritePaths=/srv/apollo/a/runtime/storage /srv/apollo/a/runtime/cache /srv/apollo/a/runtime/tmp'));
     assert(has('InaccessiblePaths=/srv/apollo/a/custody /srv/apollo/b/runtime /var/lib/apollo'));
-    assert(lines.some(line => line.startsWith('ExecStart=/usr/bin/php ')));
-    for (const forbidden of ['DynamicUser', 'EnvironmentFile', 'PassEnvironment', 'UnsetEnvironment', 'ExecStartPre', 'ExecStartPost',
+    assert(lines.some(line => line.startsWith('ExecStart=/usr/bin/env -i -- ') && line.includes(' /usr/bin/php ')));
+    for (const forbidden of ['DynamicUser', 'EnvironmentFile', 'PassEnvironment', 'Environment=', 'ExecStartPre', 'ExecStartPost',
       'ExecStop=', 'ExecStopPost', 'ExecReload', 'Sockets', 'ListenStream', 'Restart=on', 'ExecStart=+', 'ExecStart=!', 'ExecStart=-', 'ExecStart=@']) {
       assert(!lines.some(line => line.startsWith(forbidden)), `${key} contains ${forbidden}`);
     }
@@ -136,11 +136,15 @@ test('systemd text parsers handle quoting, timespans, exec records and syscall g
 function shown(d, key, overrides = {}, { drop = [] } = {}) {
   const wanted = expectedProperties(d, host(), key, { manager: { timeoutStartUSec: 90e6 }, syscalls: ['brk', 'close', 'read'] });
   const text = {
-    Environment: roleEnvironment('runtime', d, host()).map(([k, v]) => `"${k}=${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(' '),
+    Environment: '',
     ExecStart: '', ExecStartEx: '', TimeoutStopUSec: '30s', TimeoutStartUSec: '1min 30s', RuntimeMaxUSec: 'infinity', StartLimitIntervalUSec: '0',
     SystemCallFilter: 'brk close read',
   };
-  const argv = host().exec[key] ?? ['/x'];
+  const argv = ['/usr/bin/env', '-i', '--', ...roleEnvironment('runtime', d, host()).map(([k, v]) => `${k}=${v}`)];
+  if (CONSOLE_KEYS.includes(key)) {
+    argv.push('/bin/sh', '-c', 'printf "%s\\n" "$$1" || exit 1; shift; exec "$$@"', 'apollo-console', '${INVOCATION_ID}');
+  }
+  argv.push(...(host().exec[key] ?? ['/x']));
   text.ExecStart = `{ path=${argv[0]} ; argv[]=${argv.join(' ')} ; ignore_errors=no ; start_time=[n/a] }`;
   text.ExecStartEx = `{ path=${argv[0]} ; argv[]=${argv.join(' ')} ; flags= ; start_time=[n/a] }`;
   if (CONSOLE_KEYS.includes(key)) { text.TimeoutStartUSec = '2min'; text.RuntimeMaxUSec = '2min 30s'; }

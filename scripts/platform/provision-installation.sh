@@ -59,7 +59,10 @@ node=$(readlink -f -- "$node")
 assert_root_tree "$node"
 assert_root_tree /etc/systemd/system
 assert_root_tree /etc/sudoers.d
-[ -f "$descriptor" ] && [ -f "$host" ] || die 'descriptor or host profile missing'
+
+# Lock a stable root-owned directory without creating state on rejected inputs.
+exec 9</etc
+flock -x 9 || die 'cannot lock provisioning'
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
@@ -73,6 +76,40 @@ token=$(plan token); ctl=$(plan ctl_user); ctl_uid=$(plan ctl_uid); ctl_group=$(
 rt=$(plan rt_user); rt_uid=$(plan rt_uid); rt_group=$(plan rt_group); rt_gid=$(plan rt_gid); shared=$(plan shared_group)
 consoles=$(plan consoles); units=$(plan units); slice=$(plan slice)
 case "$token" in ''|*[!a-z0-9]*) die 'invalid installation token' ;; esac
+
+# --- Root-owned state ------------------------------------------------------------
+ensure_dir() { # path owner group mode
+  [ ! -L "$1" ] || die "symbolic link: $1"
+  [ -d "$1" ] || mkdir -- "$1"
+  chown "$2:$3" -- "$1"
+  chmod "$4" -- "$1"
+}
+install_file() { # source target mode
+  _target=$2
+  [ ! -L "$_target" ] || die "symbolic link: $_target"
+  _staged="$_target.new"
+  rm -f -- "$_staged"
+  install -o root -g root -m "$3" -- "$1" "$_staged"
+  mv -f -- "$_staged" "$_target"
+}
+if [ "$(plan already_bound)" = 0 ]; then
+  # An existing account or artifact without a binding is not ours to adopt.
+  for _path in "/etc/apollo/$token" "/etc/sudoers.d/apollo-$token" "/var/lib/apollo/$token" "/var/lib/apollo-results/$token" \
+    "/etc/systemd/system/$slice" /etc/systemd/system/"apollo-$token-"*; do
+    [ ! -e "$_path" ] && [ ! -L "$_path" ] || die 'installation_collision'
+  done
+  for _key in "$ctl" "$ctl_uid" "$rt" "$rt_uid"; do
+    if getent passwd "$_key" >/dev/null; then die 'installation_collision'; else [ "$?" -eq 2 ] || die 'passwd lookup failed'; fi
+  done
+  for _key in "$ctl_group" "$ctl_gid" "$rt_group" "$rt_gid"; do
+    if getent group "$_key" >/dev/null; then die 'installation_collision'; else [ "$?" -eq 2 ] || die 'group lookup failed'; fi
+  done
+  [ ! -e /etc/apollo ] && [ ! -L /etc/apollo ] || assert_root_tree /etc/apollo
+  ensure_dir /etc/apollo root root 0755
+  ensure_dir /etc/apollo/.identities root root 0700
+  # Reserve the identity before creating accounts so the same plan can retry.
+  install_file "$work/identity.json" "/etc/apollo/.identities/$token.json" 0600
+fi
 
 # --- Accounts and groups ---------------------------------------------------------
 ensure_group() { # name gid
@@ -142,12 +179,6 @@ for _spool in /var/spool/cron/atjobs /var/spool/at /var/spool/atjobs; do
 done
 
 # --- Directories and result channel ------------------------------------------------
-ensure_dir() { # path owner group mode
-  [ ! -L "$1" ] || die "symbolic link: $1"
-  [ -d "$1" ] || mkdir -- "$1"
-  chown "$2:$3" -- "$1"
-  chmod "$4" -- "$1"
-}
 ensure_dir /var/lib/apollo root root 0755
 ensure_dir "/var/lib/apollo/$token" "$ctl" "$ctl_group" 0750
 ensure_dir /var/lib/apollo-results root root 0755
@@ -159,18 +190,10 @@ for _console in $consoles; do
   chown "root:$ctl_group" -- "$_file"
   chmod 0640 -- "$_file"
 done
-ensure_dir /etc/apollo root root 0755
-ensure_dir "/etc/apollo/$token" root root 0755
 
 # --- Host profile, units and sudoers ------------------------------------------------
-install_file() { # source target mode
-  _target=$2
-  [ ! -L "$_target" ] || die "symbolic link: $_target"
-  _staged="$_target.new"
-  rm -f -- "$_staged"
-  install -o root -g root -m "$3" -- "$1" "$_staged"
-  mv -f -- "$_staged" "$_target"
-}
+[ ! -e "/etc/apollo/$token" ] && [ ! -L "/etc/apollo/$token" ] || assert_root_tree "/etc/apollo/$token"
+ensure_dir "/etc/apollo/$token" root root 0755
 install_file "$work/host.json" "/etc/apollo/$token/host.json" 0644
 for _unit in "$slice" $units; do
   [ ! -e "/etc/systemd/system/$_unit.d" ] || die "drop-in directory present for $_unit"

@@ -26,6 +26,7 @@ const MESSAGES = Object.freeze({
   backup_stop_uncertain: 'Writer exclusion could not be certified.',
   adoption_writers_active: 'Legacy writers are still active.',
   result_invalid: 'Console result channel is invalid.',
+  installation_collision: 'Installation identity is already in use.',
 });
 const safeErrors = new WeakSet();
 
@@ -46,6 +47,11 @@ function require(condition, code = 'unit_invalid') {
 const NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
 const ABSOLUTE = /^\/(?:[A-Za-z0-9._@+-]+\/)*[A-Za-z0-9._@+-]+$/;
 const ARGUMENT = /^[A-Za-z0-9._\/:=@+,-]+$/;
+const ENV = '/usr/bin/env';
+const SHELL = '/bin/sh';
+const CONSOLE_SCRIPT = 'printf "%s\\n" "$1" || exit 1; shift; exec "$@"';
+// Filter loader hooks before the dynamically linked env launcher can run.
+const LOADER_ENVIRONMENT = 'GLIBC_TUNABLES LD_AUDIT LD_LIBRARY_PATH LD_PRELOAD LD_PROFILE LD_PROFILE_OUTPUT';
 const SUFFIX = Object.freeze({ http: 'http.service', worker: 'worker.service', about_pre: 'about-pre.service',
   about_rollback: 'about-rollback.service', observe: 'observe-report.service', observe_evaluate: 'observe-evaluate.service' });
 
@@ -97,9 +103,9 @@ export function validateHost(host) {
 // link and both chains before following it, including the target's ancestors.
 export function verifyHostPaths(host, { lstat = lstatSync, readlink = readlinkSync } = {}) {
   const paths = new Map(host.path.map(path => [path, false]));
-  for (const argv of Object.values(host.exec)) {
-    require(!paths.has(argv[0]) || paths.get(argv[0]), 'unit_authority');
-    paths.set(argv[0], true);
+  for (const executable of [ENV, SHELL, ...Object.values(host.exec).map(argv => argv[0])]) {
+    require(!paths.has(executable) || paths.get(executable), 'unit_authority');
+    paths.set(executable, true);
   }
   try {
     for (const [path, executable] of paths) {
@@ -175,7 +181,7 @@ function applicationEnvironment(d, host, { storage, caches, temp }) {
 }
 
 // ADR-0027 "Entorno y descriptores": a new environment per role from a closed
-// list. `runtime` is the static `Environment=` of every runtime unit.
+// list. `runtime` is reconstructed by the fixed env launcher.
 // `cache-build` is the control generation of the executable caches. It reads
 // only protected code and writes only private work storage under custody, so
 // nothing from the data trees of `rt` is ever loaded.
@@ -191,8 +197,18 @@ export function roleEnvironment(role, d, host) {
     caches: posix.join(work, 'bootstrap-cache'), temp: posix.join(d.custody_root, 'tmp') });
 }
 
-function unitEnvironmentLine([key, value]) {
-  return `"${key}=${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+function runtimeCommand(d, host, key) {
+  const environment = roleEnvironment('runtime', d, host).map(([name, value]) => `${name}=${value}`);
+  const launcher = [ENV, '-i', '--'];
+  const quote = value => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  // systemd expands its invocation ID as a single argument. Escape the shell
+  // script's own expansions for systemd, then run it with the clean environment.
+  const console = CONSOLE_KEYS.includes(key);
+  const prefix = console ? [SHELL, '-c', CONSOLE_SCRIPT.replace(/\$/g, () => '$$'), 'apollo-console', '${INVOCATION_ID}'] : [];
+  const renderedPrefix = console ? [prefix[0], prefix[1], quote(prefix[2].replaceAll('%', '%%')), ...prefix.slice(3)] : [];
+  const argv = [...launcher, ...environment, ...prefix, ...host.exec[key]];
+  const directive = [...launcher, ...environment.map(quote), ...renderedPrefix, ...host.exec[key]].join(' ');
+  return { argv, directive };
 }
 
 function serviceDirectives(d, host, key) {
@@ -206,7 +222,7 @@ function serviceDirectives(d, host, key) {
     `User=${runtime.user}`, `Group=${d.principals.shared_group}`, 'SupplementaryGroups=',
     'NoNewPrivileges=yes', 'CapabilityBoundingSet=', 'AmbientCapabilities=', 'UMask=0007',
     'RestrictSUIDSGID=yes', 'LockPersonality=yes',
-    `Environment=${roleEnvironment('runtime', d, host).map(unitEnvironmentLine).join(' ')}`,
+    `UnsetEnvironment=${LOADER_ENVIRONMENT}`,
     'FileDescriptorStoreMax=0', 'NotifyAccess=none',
     'StandardInput=null',
     `StandardOutput=${console ? `truncate:${paths.result(key)}` : 'journal'}`, 'StandardError=journal',
@@ -217,7 +233,7 @@ function serviceDirectives(d, host, key) {
     `InaccessiblePaths=${inaccessible.join(' ')}`,
     'PrivateDevices=yes', 'ProtectProc=invisible', 'ProcSubset=pid', 'ProtectControlGroups=yes',
     'SystemCallFilter=@system-service', 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6',
-    `ExecStart=${host.exec[key].join(' ')}`,
+    `ExecStart=${runtimeCommand(d, host, key).directive}`,
   ];
   return lines;
 }
@@ -340,18 +356,19 @@ export function expectedProperties(d, host, key, { manager, syscalls }) {
   }
   const console = CONSOLE_KEYS.includes(key);
   const inaccessible = [...new Set([d.custody_root, ADMISSION_PARENT, ...host.other_roots])];
+  const { argv } = runtimeCommand(d, host, key);
+  const exec = { exec: `${argv[0]}|${argv.join(' ')}|` };
   return {
     ...common, Requires: `${d.units.slice} sysinit.target`, Slice: d.units.slice,
     User: d.principals.runtime.user, Group: d.principals.shared_group, SupplementaryGroups: '', DynamicUser: 'no',
     NoNewPrivileges: 'yes', CapabilityBoundingSet: '', AmbientCapabilities: '', UMask: '0007',
     RestrictSUIDSGID: 'yes', LockPersonality: 'yes',
-    Environment: { environment: roleEnvironment('runtime', d, host).map(([name, value]) => `${name}=${value}`) },
-    EnvironmentFiles: '', PassEnvironment: '', UnsetEnvironment: '',
+    Environment: '', EnvironmentFiles: '', PassEnvironment: '', UnsetEnvironment: { set: LOADER_ENVIRONMENT },
     FileDescriptorStoreMax: '0', NotifyAccess: 'none', StandardInput: 'null',
     StandardOutput: console ? 'truncate' : 'journal', StandardError: 'journal',
-    ExecStart: { exec: `${host.exec[key][0]}|${host.exec[key].join(' ')}|` },
+    ExecStart: exec,
     // ExecStartEx exposes the prefix flags (+, !, !!, -, @) that ExecStart hides.
-    ExecStartEx: { exec: `${host.exec[key][0]}|${host.exec[key].join(' ')}|` },
+    ExecStartEx: exec,
     ExecStartPre: '', ExecStartPost: '', ExecStop: '', ExecStopPost: '', ExecReload: '',
     KillMode: 'control-group', SendSIGKILL: 'yes', TimeoutStopUSec: { usec: 3e7 },
     TimeoutStartUSec: { usec: console ? 1.2e8 : manager.timeoutStartUSec },

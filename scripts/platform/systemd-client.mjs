@@ -230,23 +230,39 @@ export function verifyResultChannel(d, ops = hostOperations) {
 }
 
 const MAX_RESULT_BYTES = 64 * 1024;
+const INVOCATION_LINE_BYTES = 33;
 
-// The result of a console never depends on the journal. It is taken from the
-// root-owned channel file only when systemd reports a successful run, and it is
-// validated by the caller against a closed schema.
-export function readConsoleResult(d, key, parse, ops = hostOperations) {
+// Hold an advisory lock on the root-owned result inode across start and read.
+// All control-side callers use this API, and closing the fd releases the lock
+// even when a caller is interrupted. PID 1 opens the same file for stdout.
+export function runConsole(d, key, parse, ops = hostOperations) {
   must(CONSOLE_KEYS.includes(key) && typeof parse === 'function', 'unit_invalid');
   verifyResultChannel(d, ops);
-  const state = unitState(d.units[key], ops);
-  must(state.Result === 'success' && state.ExecMainStatus === '0' && state.ActiveState === 'inactive', 'result_invalid');
   let fd;
   try {
     fd = openSync(profilePaths(d).result(key), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    const info = fstatSync(fd);
-    must(info.isFile() && info.uid === 0 && info.size > 0 && info.size <= MAX_RESULT_BYTES, 'result_invalid');
-    const bytes = Buffer.alloc(info.size);
-    must(readSync(fd, bytes, 0, info.size, 0) === info.size, 'result_invalid');
-    return parse(JSON.parse(bytes.toString('utf8')));
+    const lock = spawnSync('/usr/bin/flock', ['-n', '3'], { env: TRUSTED_ENV, stdio: ['ignore', 'ignore', 'ignore', fd] });
+    must(ok(lock), 'result_invalid');
+    const unit = d.units[key];
+    const before = unitState(unit, ops);
+    must(['inactive', 'failed'].includes(before.ActiveState), 'result_invalid');
+    const previous = Buffer.alloc(INVOCATION_LINE_BYTES);
+    readSync(fd, previous, 0, previous.length, 0);
+    assertAdmissionOpen(d);
+    const started = requestStart(unit, ops);
+    const state = unitState(unit, ops);
+    must(ok(started) && state.Result === 'success' && state.ExecMainStatus === '0' && state.ActiveState === 'inactive', 'result_invalid');
+    const info = fstatSync(fd, { bigint: true });
+    must(info.isFile() && info.uid === 0n && info.gid === BigInt(d.principals.control.gid) && info.nlink === 1n &&
+      (info.mode & 0o7777n) === 0o640n && info.size > INVOCATION_LINE_BYTES && info.size <= MAX_RESULT_BYTES, 'result_invalid');
+    const bytes = Buffer.alloc(Number(info.size));
+    must(readSync(fd, bytes, 0, bytes.length, 0) === bytes.length, 'result_invalid');
+    const invocation = bytes.subarray(0, INVOCATION_LINE_BYTES);
+    must(/^[a-f0-9]{32}\n$/.test(invocation.toString('utf8')) && !invocation.equals(previous), 'result_invalid');
+    const after = unitState(unit, ops);
+    const final = fstatSync(fd, { bigint: true });
+    must(after.ActiveState === 'inactive' && final.mtimeNs === info.mtimeNs && final.ctimeNs === info.ctimeNs, 'result_invalid');
+    return parse(JSON.parse(bytes.toString('utf8', INVOCATION_LINE_BYTES)));
   } catch (error) {
     if (error?.code === 'SystemdProfileError') throw error;
     throw profileFailure('result_invalid');
@@ -305,18 +321,20 @@ export function verifyRunningUnit(d, key, ops = hostOperations) {
   return Object.freeze({ pid: Number(state.MainPID), ...fields });
 }
 
+function requestStart(unit, ops) {
+  return ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'start', unit], { timeout: 150_000 });
+}
+
 export function startUnit(d, key, ops = hostOperations) {
-  must(UNIT_KEYS.includes(key), 'unit_invalid');
+  must(SERVICE_KEYS.includes(key), 'unit_invalid');
   assertAdmissionOpen(d);
-  const result = ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'start', d.units[key]], { timeout: 150_000 });
+  const result = requestStart(d.units[key], ops);
   must(ok(result), 'unit_identity');
-  if (SERVICE_KEYS.includes(key)) {
-    try { verifyRunningUnit(d, key, ops); }
-    catch (error) {
-      ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'stop', d.units[key]], { timeout: 60_000 });
-      if (isProfileError(error)) throw error;
-      throw profileFailure('unit_identity');
-    }
+  try { verifyRunningUnit(d, key, ops); }
+  catch (error) {
+    ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'stop', d.units[key]], { timeout: 60_000 });
+    if (isProfileError(error)) throw error;
+    throw profileFailure('unit_identity');
   }
 }
 
