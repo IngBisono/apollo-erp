@@ -134,16 +134,39 @@ comandos se determinan antes de ejecutar PHP.
 
 ### Lanzamiento y verificación de identidad (Linux)
 
-El runner de CI inicia un supervisor nativo efímero como `root`, con entorno
-limpio desde el primer arranque del binario. Su única
-función privilegiada es iniciar y detener los hijos autorizados según un
-registro de arranque protegido y provisionado por el runner. Cada petición se
-limita a la instalación del `ctl` autenticado por credenciales del par
-(`SO_PEERCRED` en un socket Unix local) y a la operación, entrypoint y argumentos
-validados del perfil. El registro fija los UID/GID, rutas absolutas de PHP y
-entrypoints, directorio de trabajo y parámetros admitidos. El supervisor carece de
-shell, ejecución arbitraria, aceptación de PID externo y acceso a secretos
-de custodia en su protocolo. Deploy, backup y restore se ejecutan como `ctl`.
+Un aprovisionador de confianza, ejecutado como `root` o mediante `sudo`,
+prepara las cuentas, el registro de arranque, el socket y el subárbol cgroup
+v2 de cada instalación. Termina sin atender peticiones. Binario del
+supervisor, cargador, bibliotecas, configuración de carga y registro se
+resuelven desde rutas y ancestros administrados por `root`, fuera del checkout
+y de los árboles escribibles por `ctl` o `rt`. El primer `exec` usa entorno
+limpio y rutas absolutas. El supervisor carga el registro antes de aceptar
+conexiones y usa descriptores del subárbol provisionado.
+
+Antes de aceptar peticiones, cada supervisor efímero adopta un UID/GID de
+servicio no cero y exclusivo de su instalación, sin grupos suplementarios y
+con `no_new_privs`. Los conjuntos efectivo, permitido y límite conservan
+solo `CAP_SETUID` y `CAP_SETGID` para cambiar la identidad del hijo,
+`CAP_SETPCAP` para vaciar el conjunto límite del hijo en su transición y
+`CAP_KILL` para señalizar los hijos propios por `pidfd`. Los conjuntos
+inheritable y ambiental quedan vacíos. La administración de cgroups se
+limita por permisos del kernel al subárbol delegado, sin `CAP_SYS_ADMIN`.
+Se comprueban los IDs y conjuntos antes de abrir la atención del socket,
+incluida la ausencia de `CAP_DAC_OVERRIDE`, `CAP_DAC_READ_SEARCH` y
+`CAP_SYS_PTRACE`. Un fallo impide operar.
+
+Cada petición se limita a la instalación del `ctl` autenticado mediante
+`SO_PEERCRED` en el socket Unix local. El registro fija los UID/GID, rutas
+absolutas de PHP y entrypoints, directorio de trabajo y argumentos admitidos.
+El protocolo solo permite iniciar y detener operaciones registradas y adquirir
+o liberar la exclusión de escritores. No acepta shell, rutas de custodia,
+PID ni cgroups aportados por el cliente. Deploy, backup y restore se ejecutan
+como `ctl`. Las capacidades de cambio de identidad y señalización siguen
+siendo amplias en el espacio de usuarios del host. Un compromiso del
+supervisor podría suplantar a `ctl` o señalizar otros procesos, incluso de otra
+instalación. La reducción protege frente a accesos directos por el UID del
+servicio y limita las operaciones del protocolo. El supervisor sigue siendo
+un componente de confianza con impacto sobre ambas custodias.
 
 En el hijo, antes de `execve`, el lanzador nativo activa `no_new_privs`, limpia
 capacidades ambientales y vacía el conjunto límite mientras conserva los
@@ -152,10 +175,35 @@ permisos de transición. Ejecuta `setgroups(0)`,
 permitido e inheritable. Comprueba el éxito de cada llamada, `getgroups` vacío,
 los tres UID y GID (real, efectivo y guardado) iguales a los IDs autorizados,
 `no_new_privs=1` y los cinco conjuntos de capacidades vacíos. Un fallo impide
-`execve`. El supervisor conserva el `pidfd` de cada hijo propio y solicita
-`SIGTERM` por ese descriptor en parada, cancelación, pérdida del canal de
-control o fallo parcial. Tras un plazo acotado aplica `SIGKILL` si hace falta
-y recoge el estado de salida. La parada se confirma tras recoger al hijo.
+`execve`.
+
+### Contención y parada de escritores (Linux)
+
+Cada instalación tiene un subárbol cgroup v2 delegado al supervisor y un
+cgroup de dominio por operación con acceso escritor como `rt`, incluidos HTTP,
+worker y consolas. El hijo nace dentro del cgroup con
+`clone3(CLONE_INTO_CGROUP | CLONE_PIDFD)` antes de ejecutar código de la
+operación. El UID `rt` se reserva a estos lanzamientos: el aprovisionamiento
+impide login, tareas externas y delegación de cgroups a `ctl` o `rt`. Los
+descendientes heredan el cgroup incluso si se desvinculan del padre. Las
+operaciones escritoras de `ctl` se serializan con la misma exclusión por
+instalación. No se admite otro escritor fuera de esas reglas.
+
+En parada, cancelación, pérdida del canal de control o fallo parcial, el
+supervisor cierra primero la admisión de escritores de la instalación.
+Solicita `SIGTERM` por los `pidfd` propios y recoge los estados de salida.
+Tras un plazo acotado, si aún quedan procesos, escribe `1` en `cgroup.kill`
+de cada operación activa. Solo certifica la parada cuando ha recogido sus
+hijos directos y `cgroup.events` informa `populated 0` para el subárbol de
+escritores completo. Conserva cerrada la admisión bajo la misma exclusión
+durante backup, restore o adopción. Si no puede acreditar el vacío o pierde
+la autoridad del supervisor, se bloquea la operación. Al reiniciar se
+reconcilian los cgroups registrados y la operación offline pendiente antes de
+admitir otro lanzamiento. Un PID recogido o un listener cerrado son señales
+de progreso, no certificados de parada.
+
+[cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) ·
+[clone3 y CLONE_INTO_CGROUP](https://man7.org/linux/man-pages/man2/clone3.2.html)
 
 ### Entorno y descriptores
 
@@ -235,9 +283,8 @@ verificaciones completas, publica por `renameat2(RENAME_NOREPLACE)`
 relativo a los padres abiertos. Solo se admite un destino ausente o el
 esqueleto vacío previsto por el formato, retirado bajo el mismo bloqueo y
 mediante operaciones relativas. Nunca se reemplazan datos existentes.
-Sincroniza los padres tras publicar y conserva el candidato fuera de
-servicio en caso de resultado incierto. Publicar los archivos no habilita
-LOGIN ni inicia runtime.
+Sincroniza ambos padres tras publicar. Publicar los archivos mantiene
+`NOLOGIN` y el runtime detenido.
 
 En Windows el adaptador abre cada componente con `NtCreateFile`, nombre
 relativo al handle padre y `FILE_OPEN_REPARSE_POINT`. Rechaza reparse points
@@ -259,6 +306,59 @@ y streams; el adaptador mantiene los handles hasta finalizar. Si las primitivas
 requeridas no están disponibles se rechaza la operación. No se usa una secuencia
 `realpath`/`lstat` seguida de una apertura por nombre como sustituto.
 
+### Recuperación del commit SQL y la publicación
+
+Se amplía el recibo de `apollo_platform.restore_activations` de la
+[PR #154](https://github.com/IngBisono/apollo-erp/pull/154). Bajo exclusión de
+escritores, `ctl` sincroniza el árbol extraído y su padre privado antes del
+SQL, según las primitivas de cada plataforma. Registra en custodia un diario
+durable, versionado y actualizado atómicamente, vinculado al descriptor de
+destino. Registra `restore_id`, `snapshot_id` del respaldo autenticado, huella
+del manifiesto autenticado, identidad del candidato (dispositivo e inodo en
+Linux, volumen e ID de archivo en Windows), destino esperado y estado
+`prepared`. El diario y los archivos necesarios para revalidar el manifiesto
+se conservan hasta resolver el intento. No se almacenan claves en el diario.
+
+La misma transacción que importa el dump y comprueba el vínculo registra en
+SQL el recibo pendiente con los mismos identificadores y vínculo del candidato
+y manifiesto, más la huella de clave de aplicación de la PR #154. La fila
+confirma el commit y comienza con publicación pendiente y `verified_at` vacío.
+La comprobación de base vacía rige para una importación nueva. El diario
+avanza a `sql_committed` al comprobar el recibo y a `published` solo tras
+publicar, comprobar el árbol final y sincronizar los padres en Linux. Windows
+vacía los archivos y verifica el árbol publicado por handle. Como no acredita
+el vaciado del directorio, vuelve a verificar el inventario íntegro antes de
+activar y, antes de arrancar, comprueba por handle que el árbol publicado
+existe y conserva la identidad certificada. Un resultado
+incierto devuelve `backup_recovery_uncertain` y mantiene cerrados los arranques.
+
+Para reanudar, `ctl` recupera la exclusión, verifica `NOLOGIN` y ausencia de
+sesiones, y coteja el vínculo a la instalación, base, rol y huella de clave con
+el recibo SQL y el diario. Reabre por handles el candidato en el padre privado
+y el destino. Solo admite el candidato identificado en exactamente una
+ubicación y coteja por objeto el inventario íntegro, hashes, propietarios,
+permisos y tipos contra el manifiesto autenticado y el perfil. Con recibo
+coincidente y candidato aún privado, reanuda solo la publicación. Si el mismo
+árbol ya está en destino, completa las comprobaciones y el vaciado aplicable
+sin renombrar de nuevo. Ambos caminos omiten `pg_restore` y conservan el
+`restore_id`. Si hay discrepancia, falta el árbol, la base poblada carece de
+recibo coincidente o no se puede decidir el estado, mantiene el intento aislado.
+La reconstrucción exige un destino vacío y un espacio de archivos nuevos,
+provisionados y autorizados explícitamente, y el respaldo autenticado original.
+Se conserva el intento anterior para diagnóstico sin limpiar ni sobrescribir
+automáticamente la base o el almacenamiento. Si se confirma rollback y el
+destino sigue vacío, se puede preparar un intento nuevo con otro `restore_id`.
+
+Tras comprobar la publicación y retirar el espacio privado de extracción,
+el control marca el recibo SQL como publicado y fija `verified_at` de forma
+idempotente para ese vínculo. Solo entonces devuelve `restored-offline`.
+La activación offline de la PR #154 exige ese recibo y conserva su
+revocación de accesos, cuarentena de cola y `activated_at` transaccionales.
+El arranque sigue bloqueado con recibo pendiente, incluso si alguien concede
+LOGIN antes de tiempo. El diario de custodia cubre también la etapa anterior
+al recibo y una caída entre el vaciado y su certificación SQL. La activación
+sigue siendo la operación separada de la PR #154.
+
 ### Checkpoints históricos
 
 `storage/app/private/checkpoints` y todo su subárbol constituyen una ruta
@@ -268,6 +368,23 @@ manifiesto autenticado contiene ese prefijo por componentes, incluida una
 variante de mayúsculas y minúsculas. La validación de nombres excluye aliases
 del filesystem y ocurre antes de extracción, importación SQL y publicación.
 Los checkpoints nuevos se generan únicamente en `custody_root`.
+
+Antes de habilitar el perfil, `ctl` comprueba que el almacenamiento de destino
+carece del subárbol reservado. Para una instalación anterior, primero se
+retiran del servicio los lanzadores viejos, sus credenciales de ejecución y
+todos los escritores del perfil anterior, incluidos los que quedaron fuera de
+los cgroups nuevos. Se bloquean nuevos arranques y LOGIN SQL. Si no se puede
+demostrar la exclusión, se requiere una ventana con reinicio controlado y
+arranque previo deshabilitado, o se aborta la adopción. Bajo esa exclusión se
+provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
+subárbol reservado, o se retira ese subárbol del árbol existente antes de
+habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles
+queda bajo un padre privado inaccesible a `rt`, fuera de raíces activas y de
+respaldo. Si se conserva para diagnóstico, sigue siendo material no confiable
+y nunca se usa para rollback. La revisión por componentes y aliases es la
+misma que para respaldos y se repite antes del primer arranque. Los checkpoints
+se regeneran en custodia desde la release verificada, validando el entorno y
+el vínculo vigentes y reconstruyendo las cachés con entradas protegidas.
 
 ### Validación de DACL (Windows)
 
@@ -290,26 +407,6 @@ terceros que permitan alterar DACL o propietario, borrar o renombrar
 (`DELETE`, `FILE_DELETE_CHILD` del padre), crear reemplazos o alterar
 atributos para redirigir la resolución. El derecho de recorrido por sí solo
 no acredita protección de los descendientes.
-
-### Procedencia de las herramientas
-
-Se eligen componentes nativos pequeños de Apollo en C, con licencia
-propietaria de [ADR-0013](0013-proprietary-commercial-licensing.md). El
-supervisor Linux es separado del adaptador de archivos sin privilegios.
-Se compilan con las toolchains de sistema del runner (GCC/glibc en Linux,
-MSVC/Windows SDK en Windows) contra las API del sistema. La elección no
-incorpora código de terceros ni añade paquetes de aplicación. La PR de
-implementación registrará versión y procedencia de la toolchain y cualquier
-biblioteca redistribuida según ADR-0004. Referencias de API.
-
-[openat2](https://man7.org/linux/man-pages/man2/openat2.2.html),
-[filesystem de Node 22](https://nodejs.org/docs/latest-v22.x/api/fs.html),
-[filesystem de PHP](https://www.php.net/manual/en/ref.filesystem.php),
-[capacidades de Linux](https://man7.org/linux/man-pages/man7/capabilities.7.html),
-[NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcreatefile),
-[FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info),
-[GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo)
-y [derechos de archivo](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants).
 
 ### Plan de pruebas
 
@@ -335,7 +432,15 @@ sincronización de la prueba.
    Pedir parada normal y cancelación tras un arranque parcial. Verificar
    recolección de hijos, cierre del listener y ausencia de procesamiento del
    worker. Un tercero o un `ctl` de otra instalación no puede iniciar ni
-   detener esos hijos.
+   detener esos hijos. Un worker sintético crea un descendiente que abre un
+   archivo de `storage`, se desvincula de la sesión y sigue escribiendo tras
+   recoger al padre. Una barrera del fixture confirma el progreso de esas
+   escrituras y `populated 1` con el padre ya recogido. En esa ventana se
+   solicita respaldo por el flujo real y se exige que no alcance `pg_dump`
+   ni lea `storage`. Al permitir la escalada, debe terminar el descendiente,
+   quedar `populated 0` en todo el subárbol escritor y funcionar el respaldo
+   como `ctl` bajo la exclusión. Se comprueba además que arranques
+   concurrentes y un intento de salir del cgroup como `rt` se rechazan.
 3. **Entorno y descriptores.** Lanzar HTTP y worker desde un entorno con
    valores señuelo en `PATH`, temporales, variables PHP y un campo exclusivo
    del descriptor, y con un descriptor heredable a un archivo de custodia
@@ -357,7 +462,15 @@ sincronización de la prueba.
    conserva los datos vecinos y omite el checkpoint. Un fixture histórico
    auténtico con checkpoint, incluida una variante de capitalización, se
    rechaza antes de importar o publicar y queda inaccesible a `rt`. Un fixture
-   histórico equivalente sin checkpoint se restaura correctamente.
+   histórico equivalente sin checkpoint se restaura correctamente. Preparar
+   una instalación del perfil anterior con un checkpoint señuelo, datos
+   vecinos y un escritor que mantenga un archivo abierto. La adopción se
+   bloquea con ese escritor activo. Tras acreditar la exclusión, probar el
+   retiro en el árbol existente y el caso de árbol nuevo. Verificar desde el
+   primer arranque real como `rt` que los datos vecinos son utilizables y que
+   el checkpoint previo, incluido cualquier material retirado, es inaccesible.
+   Un rollback del nuevo perfil usa únicamente el checkpoint regenerado a
+   partir de la release verificada. Falla si aparece el marcador del señuelo.
 6. **Propiedad y grupos.** HTTP y worker crean archivos y subdirectorios con
    los modos requeridos. `ctl` los respalda en PostgreSQL real y restaura
    como `ctl` en el destino offline. Un proceso real con identidad `rt`
@@ -369,10 +482,32 @@ sincronización de la prueba.
    `ptrace` al control. El verificador rechaza membresías adicionales,
    modos o dueños erróneos, ACL de acceso o por defecto adicionales y
    ancestros sustituibles.
+7. **Autoridad del supervisor.** Instalar el binario y registro en sus rutas
+   finales e intentar modificarlos o sustituirlos, incluidas dependencias y
+   ancestros, como `ctl` y `rt`. Un señuelo de carga en el entorno o checkout
+   carece de efecto. Después de provisionar y antes de admitir peticiones,
+   inspeccionar `/proc` para comprobar los tres UID/GID, grupos, `NoNewPrivs`
+   y máscaras de capacidades exactas del padre real. Con esas credenciales y
+   sin cambiarlas, una sonda del supervisor comprueba que se deniega leer
+   ambas custodias y escribir fuera del subárbol cgroup delegado. Un fallo
+   inducido al reducir privilegios debe impedir que atienda el socket. El
+   control positivo arranca y detiene el runtime con las capacidades finales.
+8. **Recuperación SQL y publicación.** Con PostgreSQL real y datos sintéticos,
+   terminar al restaurador tras confirmar el commit y antes de renombrar.
+   Repetir en Linux tras renombrar y antes de sincronizar ambos padres. En
+   ambos casos inspeccionar el recibo pendiente, impedir la activación y
+   reiniciar el restaurador. El caso positivo exige reanudar con el mismo
+   `restore_id`, con una única importación SQL y el árbol exacto publicado.
+   Verificar que vuelva a devolver `restored-offline` si se pierde la
+   confirmación final. Probar también expediente o recibo ausente o cruzado,
+   candidato sustituido o alterado, y destino ocupado. Cada caso mantiene el
+   candidato offline, conserva ambos lados para diagnóstico y carece de
+   efectos de activación. El caso válido pasa luego el flujo de revocación y
+   cuarentena de la PR #154 y permite arrancar solo tras la activación.
 
 **Windows (CI, `windows-2025`)**:
 
-7. **DACL por objeto.** Un árbol completamente válido debe pasar. Con la
+9. **DACL por objeto.** Un árbol completamente válido debe pasar. Con la
    misma raíz válida, se cambia por separado un descendiente para conceder
    lectura a `Everyone`, usar DACL ausente o nula, tener propietario ajeno
    o negar u omitir los derechos necesarios al SID autorizado. Se prueban
@@ -383,6 +518,8 @@ sincronización de la prueba.
    point. Se exige que el handle impida sustituir el directorio abierto y
    que un reparse point colocado antes de abrir el componente se rechace.
    En ambos casos se conservan contenido, propietario y DACL del señuelo.
+   Probar además la pérdida de confirmación tras el renombrado y el rechazo
+   de un árbol publicado ausente o sustituido antes de activar o arrancar.
 
 ### Límites documentados
 
@@ -392,8 +529,132 @@ sincronización de la prueba.
   los objetos y ancestros inspeccionados frente a cuentas no privilegiadas,
   sin acreditar acceso efectivo mediante sesiones con otras cuentas.
   Las cuentas separadas reales en Windows quedan fuera de M1.
-- Fuera de M1: comando público de respaldo, rotación de claves, unidades de
-  servicio de producción y activación tras restaurar.
+- Fuera de este ADR: comando público de respaldo, rotación de claves y
+  unidades de producción. La activación offline pertenece a la PR #154.
+
+## Plan de implementación y coste
+
+La opción aprobada requiere binarios nativos. Rangos de planificación en
+líneas de código propias, sin fixtures, artefactos generados ni dependencias.
+
+| Componente | Lenguaje y tamaño | Superficie de seguridad |
+| --- | --- | --- |
+| Lanzador Linux | C, 150–300 líneas | Transición de UID/GID, grupos, capacidades, entorno, cierre de descriptores y ejecución. Se enlaza en el supervisor. |
+| Supervisor y aprovisionamiento Linux | C y script de provisionamiento, 450–850 líneas | Socket local, identidad del par, privilegios residuales, registro, exclusión, `pidfd`, cgroup v2 y recuperación tras perder el canal. |
+| Adaptador Linux | C, 350–650 líneas | `openat2` por syscall, recorrido anclado, tipos y metadatos, streams, publicación sin reemplazo y sincronización. Corre como `ctl`. |
+| Adaptador, DACL y lanzamiento Windows | C, 650–1 150 líneas | Handles relativos, reparse points, IDs, interpretación de ACE, permisos de sustitución, lista de handles heredados y publicación. Corre con el SID del perfil. |
+| Integración de lifecycle, custodia y recibo | JavaScript y PHP/SQL, 450–850 líneas | Vínculo del descriptor, permisos, exclusión, transición histórica, recuperación de commit/publicación y activación offline. |
+
+El total estimado para el contrato completo es **2 050–3 800 líneas** antes
+de pruebas. La revisión del protocolo privilegiado, la semántica de DACL y
+las pruebas de recuperación pesan más que el tamaño de los binarios.
+
+Riesgo de los componentes nativos. El lanzador y el supervisor son C con
+privilegios de transición de identidad. Un defecto de memoria o de protocolo en
+ellos anula las garantías que el resto del contrato construye. Los adaptadores
+corren con el UID de `ctl`, cuya custodia es el activo protegido. El equipo no
+mantiene hoy código C ni toolchain nativa, de modo que la estimación incluye la
+curva de aprendizaje y la revisión externa de seguridad, pero no la absorbe
+del todo. Los rangos de líneas son los más fiables en Linux. El intérprete de
+DACL de Windows es la estimación más incierta, porque evaluar el acceso
+efectivo (herencia, denegaciones, máscaras genéricas) replica lógica del
+sistema, y su cota superior puede quedarse corta. Cada PR de implementación
+compila con sanitizadores (ASan y UBSan) en CI, aplica fuzzing al protocolo
+del supervisor y exige revisión de seguridad independiente antes de fusionar.
+El incremento 4 no es necesario para el criterio de #10, que se acredita en
+Linux, y puede diferirse sin bloquearlo.
+
+### Build, distribución y procedencia
+
+- Compilar en `ubuntu-24.04` con GCC, headers UAPI de Linux y enlace dinámico
+  con glibc. En `windows-2025`, compilar con MSVC y Windows SDK, con CRT
+  dinámico. Fijar versiones, flags y ABI mínima soportada en cada PR de
+  implementación. Ejecutar fixtures contra el binario compilado del mismo
+  SHA, con advertencias de compilador tratadas como error. Empaquetar ELF
+  Linux y EXE Windows por arquitectura soportada, con SHA-256 y versión de
+  release. La primera matriz acredita x64. ARM64 exige su build y pruebas
+  propios antes de distribuirse como soportado. Instalar el supervisor y su
+  registro en rutas administradas según el contrato.
+- El código propio se distribuye bajo [ADR-0013](0013-proprietary-commercial-licensing.md).
+  Conforme a [ADR-0004](0004-licensing-and-provenance.md), registrar por
+  artefacto toolchain, SDK, fuentes o fragmentos reutilizados, flags y enlace
+  efectivo. Incluir en el SBOM binarios, dependencias por plataforma,
+  versiones/ABI y relación de enlace; distinguir librerías del host y las
+  redistribuidas. Registrar procedencia y avisos aplicables en
+  `THIRD_PARTY_NOTICES`, incluso si las dependencias llegan fuera de npm o
+  Composer. Verificar la licencia LGPL por biblioteca/archivo de glibc y la
+  posibilidad de reemplazo por enlace dinámico. Si se redistribuye glibc, se
+  aplican las obligaciones de avisos, licencia y fuente correspondiente. Si
+  se distribuye el CRT de Microsoft, usar solo el redistribuible autorizado
+  para la versión y arquitectura, inventariar los archivos y revisar sus
+  términos antes de publicar. El plan parte de runtimes instalados por el
+  sistema o el administrador.
+
+[openat2](https://man7.org/linux/man-pages/man2/openat2.2.html) ·
+[Capacidades Linux](https://man7.org/linux/man-pages/man7/capabilities.7.html) ·
+[NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcreatefile) ·
+[FILE_RENAME_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_rename_info) ·
+[GetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo) ·
+[Licencia de glibc](https://github.com/bminor/glibc/blob/master/COPYING.LIB) ·
+[Redistribución de Visual Studio](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
+
+### CI y despliegue local
+
+- En `core`, reservar **4–8 minutos adicionales** por ejecución aplicable:
+  1–2 para compilación y aprovisionamiento, 2–4 para cuentas y lifecycle,
+  1–2 para fallos de publicación reutilizando PostgreSQL y sus fixtures.
+  Medir las primeras ejecuciones de Actions frente al límite actual de 40
+  minutos. En el job Windows, estimar **2–4 minutos adicionales** para build
+  y fixtures de handles/DACL. Son estimaciones, sujetas al coste real de CI
+  y a su criterio de selección por cambios (ADR-0025).
+- Linux local requiere `root` o `sudo` para aprovisionar cuentas/grupos,
+  registrar binarios y delegar cgroup v2. `ctl` ejecuta respaldo y restore
+  con sus permisos ordinarios. Tomar Linux 5.14 como mínimo para las
+  primitivas listadas, incluido `cgroup.kill`, y probar su disponibilidad
+  efectiva junto a `clone3`, `pidfd`, `openat2`, `close_range`, renombrado sin
+  reemplazo y sincronización de directorios. Un kernel más nuevo puede tener
+  syscalls bloqueadas o un cgroup sin delegación. Exigir el preflight también
+  en CI y fallar si el kernel o el filesystem incumplen. Windows local
+  necesita el NTFS y runtime compatibles, con el límite de SID compartido.
+
+[Imagen Ubuntu 24.04 de Actions](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
+
+### Incrementos de PR
+
+| Orden | Entrega y dependencia | Esfuerzo relativo |
+| --- | --- | --- |
+| 1 | Tras integrar las PR vigentes de #10, en particular #154 para los recibos, añadir principales, modos, bootstrap protegido y adopción de checkpoints. Probar la transición con el fixture del perfil anterior. | Medio, 2–4 días de ingeniería. |
+| 2 | Sobre 1, incorporar el lanzador, supervisor y exclusión Linux. Acreditar identidades reales, privilegios del padre y parada del descendiente antes de backup. | Alto, 4–7 días. |
+| 3 | Sobre 2 y #154, incorporar el adaptador Linux y el vínculo SQL/publicación. Probar recorrido, restauración y reanudación con las inyecciones de fallo. | Alto, 4–7 días. |
+| 4 | Sobre el contrato y pruebas de 3, incorporar adaptador y DACL Windows, empaquetado final, procedencia, SBOM y avisos por plataforma. | Alto, 4–8 días. |
+
+Total orientativo: **14–26 días de ingeniería** para un perfil completo,
+incluidas las pruebas y revisión técnica dentro de cada incremento. La
+integración final de #10 exige evidencia cruzada en CI del mismo SHA.
+
+### Alternativas de alcance reducido
+
+El criterio #10 se acredita en Linux con dos instalaciones y cuentas reales
+`ctl` y `rt` por instalación. En las dos variantes deben pasar la denegación
+cruzada de lectura/escritura, la denegación de custodia a `rt` y el respaldo y
+restore ejecutados por `ctl`. Windows conserva el alcance de desarrollo de
+SID compartido.
+
+| Variante | Cómo cumple el criterio | Garantía que se cede |
+| --- | --- | --- |
+| Dos cuentas y gestor de servicios Linux | El administrador instala unidades fijas protegidas con `User=`/`Group=`, `KillMode=control-group` y los controles efectivos de credenciales, capacidades, entorno y descriptores. Solo se permiten acciones sobre unidades registradas para esa instalación. CI provisiona y opera esas mismas unidades con `sudo` bajo el fixture, comprueba `populated 0` antes de backup y ejecuta las operaciones de datos como `ctl`. | Se cede la portabilidad a hosts sin ese gestor. La contención y los privilegios dependen de la configuración del host y su autorización de operaciones. Se elimina el supervisor privilegiado propio y su protocolo. |
+| Extracción simplificada, con candidato privado | Mantener aperturas ancladas para la captura. Extraer con Node a un árbol privado nuevo, con ancestros protegidos y sin otro escritor. Validar manifiesto, componentes, aliases, tipos y creación exclusiva. Mantener la publicación sin reemplazo, la exclusión y el vínculo SQL/archivos. | La extracción pierde defensa frente a carreras provocadas por un actor que ya pueda modificar el candidato o sus ancestros, incluidos procesos con el mismo UID de control si el host los admite fuera de la disciplina de exclusión. El beneficio depende de sostener el árbol privado de extremo a extremo. |
+
+Se recomienda la primera variante si el mantenedor acepta exigir `systemd`
+para el perfil Linux de M1. Mantiene la contención del árbol y las pruebas
+de #10, y evita mantener un servidor propio con capacidad de cambiar UID y
+señalizar en el host. `sudo` en CI provisionaría y operaría unidades fijas,
+con el mismo mecanismo de parada que en el host. Se recomienda conservar
+el recorrido anclado y la recuperación SQL/publicación del contrato. Adoptar
+esta variante requiere actualizar la decisión antes de implementar. El
+gestor exigido para el perfil local no selecciona el hosting de ADR-0015.
+
+[systemd y parada de procesos](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html)
 
 ## Consecuencias
 
@@ -404,6 +665,7 @@ sincronización de la prueba.
   `tests/isolation/` con sus jobs de CI.
 - En Linux, un runtime comprometido queda sin acceso a los secretos de control
   y sin permiso para modificar su configuración o los ejecutables del control.
-- La implementación va en una PR posterior a las PR vigentes de #10 que tocan
-  `tests/isolation/` y `scripts/platform/backup/`. Hasta entonces el perfil
+- La implementación va en los incrementos anteriores, después de las PR
+  vigentes de #10 que tocan `tests/isolation/` y `scripts/platform/backup/`.
+  Hasta entonces el perfil
   actual de cuenta única, descrito en `operator-backup-restore.md`, sigue vigente.
