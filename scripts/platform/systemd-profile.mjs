@@ -1,9 +1,8 @@
+import { lstatSync, readlinkSync } from 'node:fs';
 import { posix } from 'node:path';
 import { EXECUTABLE_CACHES } from './installation-principals.mjs';
 
-// ADR-0027, "Unidades systemd y verificacion de identidad (Linux)". Everything
-// here is pure: the root provisioner renders with these functions and the
-// control account derives the expected state with the very same functions.
+// ADR-0027: the renderer and control account share the same profile contract.
 
 export const SYSTEMD_MINIMUM_VERSION = 255;
 export const ADMISSION_PARENT = '/var/lib/apollo';
@@ -92,6 +91,47 @@ export function validateHost(host) {
   require(Array.isArray(host.other_roots) && host.other_roots.every(entry => absolute(entry)));
   require(host.other_roots.join('\n') === [...new Set(host.other_roots)].sort().join('\n'));
   return host;
+}
+
+// A trusted distribution may use links such as /bin -> usr/bin. Check each
+// link and both chains before following it, including the target's ancestors.
+export function verifyHostPaths(host, { lstat = lstatSync, readlink = readlinkSync } = {}) {
+  const paths = new Map(host.path.map(path => [path, false]));
+  for (const argv of Object.values(host.exec)) {
+    require(!paths.has(argv[0]) || paths.get(argv[0]), 'unit_authority');
+    paths.set(argv[0], true);
+  }
+  try {
+    for (const [path, executable] of paths) {
+      const root = lstat('/');
+      require(root.isDirectory() && root.uid === 0 && !(root.mode & 0o022), 'unit_authority');
+      const pending = path.slice(1).split('/');
+      let parent = '/';
+      let links = 0;
+      while (pending.length) {
+        const name = pending.shift();
+        if (name === '' || name === '.') continue;
+        if (name === '..') { parent = posix.dirname(parent); continue; }
+        const current = posix.join(parent, name);
+        const info = lstat(current);
+        require(info.uid === 0, 'unit_authority');
+        if (info.isSymbolicLink()) {
+          require(++links <= 40, 'unit_authority');
+          const target = readlink(current);
+          if (target.startsWith('/')) parent = '/';
+          pending.unshift(...target.split('/'));
+        } else {
+          require(!(info.mode & 0o022), 'unit_authority');
+          if (pending.length || !executable) require(info.isDirectory(), 'unit_authority');
+          parent = current;
+        }
+      }
+      const resolved = lstat(parent);
+      if (executable) require(resolved.isFile() && (resolved.mode & 0o111) !== 0, 'unit_authority');
+    }
+  } catch {
+    throw profileFailure('unit_authority');
+  }
 }
 
 export function profilePaths(d) {

@@ -6,9 +6,8 @@
 #
 # usage: provision-installation.sh --node NODE --descriptor FILE --host FILE
 #
-# It must be run from a root-managed copy of this tree. The renderer it starts
-# as root is refused unless every ancestor is root-owned and not writable by
-# group or others.
+# It must be run from a root-managed copy of this tree. The renderer and its
+# local dependencies are checked before Node is invoked as root.
 set -eu
 umask 077
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -46,8 +45,15 @@ assert_root_tree() {
   done
 }
 
-self=$(cd "$(dirname -- "$0")" && pwd -P)
-assert_root_tree "$self"
+case "$0" in /*) script=$0 ;; *) script="$(pwd -P)/$0" ;; esac
+assert_root_tree "$script"
+self=$(cd "$(dirname -- "$script")" && pwd -P)
+tree=$(dirname -- "$(dirname -- "$self")")
+# GNU find defaults to lstat (-P). Check the entire copy, including the
+# renderer's transitive imports and any Node package metadata.
+unsafe=$(find -P "$tree" \( ! -uid 0 -o -perm /022 -o ! \( -type d -o -type f \) \) -printf x -quit) ||
+  die 'provisioner_tree_unreadable'
+[ -z "$unsafe" ] || die 'provisioner_tree_untrusted: require root ownership, no group/other write and no symlinks'
 node=$(readlink -f -- "$node")
 [ -x "$node" ] || die 'node is not executable'
 assert_root_tree "$node"
@@ -57,7 +63,8 @@ assert_root_tree /etc/sudoers.d
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
-"$node" "$self/render-systemd-profile.mjs" "$descriptor" "$host" "$work" || die 'profile rejected'
+env -i PATH="$PATH" LC_ALL="$LC_ALL" "$node" "$self/render-systemd-profile.mjs" "$descriptor" "$host" "$work" ||
+  die 'profile rejected'
 
 # plan.tsv holds only values validated by the renderer (names, numeric ids and
 # a token in [a-z0-9]+), so they are safe as shell words.
@@ -120,6 +127,18 @@ for _file in /etc/cron.deny /etc/at.deny; do
 done
 for _file in /etc/cron.allow /etc/at.allow; do
   if [ -e "$_file" ] && grep -qxF -- "$rt" "$_file"; then die "runtime is allowed in $_file"; fi
+done
+# cron.deny and at.deny do not unschedule jobs that were installed earlier.
+for _spool in /var/spool/cron/crontabs /var/spool/cron /var/spool/cron/tabs; do
+  if [ -e "$_spool/$rt" ] || [ -L "$_spool/$rt" ]; then
+    die "runtime_crontab_present: remove the crontab for $rt"
+  fi
+done
+for _spool in /var/spool/cron/atjobs /var/spool/at /var/spool/atjobs; do
+  [ -d "$_spool" ] || continue
+  _job=$(find -H "$_spool" -mindepth 1 -maxdepth 1 -uid "$rt_uid" -printf x -quit) ||
+    die 'runtime_at_queue_unreadable'
+  [ -z "$_job" ] || die "runtime_at_jobs_present: remove the queued at jobs for $rt"
 done
 
 # --- Directories and result channel ------------------------------------------------

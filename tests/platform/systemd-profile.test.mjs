@@ -287,6 +287,81 @@ test('legacy writers outside the units block adoption', () => {
   assert.throws(() => assertNoLegacyWriters(d, [500], { ops: runtimeProcess, excluding: [] }), { code: 'adoption_writers_active' });
 });
 
+test('an incomplete UID scan blocks stop and adoption, except for vanished processes', async () => {
+  const d = descriptor();
+  const base = { mountinfo: PROC, units: () => state('inactive'), slice: () => state('inactive'), events: () => '' };
+  for (const status of ['Name: fixture', 'Uid: 0 0 abc 0', 'Uid: 0 0 0 0\nUid: 0 0 0 0',
+    'Uid: 0 0 0 4294967295', 'EACCES', 'EPERM', 'EIO']) {
+    const ops = scriptedHost(d, base);
+    const read = ops.readText;
+    ops.readText = path => {
+      if (path !== '/proc/2/status') return read(path);
+      if (/^E/.test(status)) throw Object.assign(new Error('unreadable'), { code: status });
+      return status;
+    };
+    await assert.rejects(certifyStop(d, { ops }), { code: 'backup_stop_uncertain' }, status);
+    assert.throws(() => assertNoLegacyWriters(d, [], { ops }), { code: 'backup_stop_uncertain' }, status);
+  }
+  for (const code of ['ENOENT', 'ESRCH']) {
+    const ops = scriptedHost(d, base);
+    const read = ops.readText;
+    ops.readText = path => {
+      if (path === '/proc/2/status') throw Object.assign(new Error('vanished'), { code });
+      return read(path);
+    };
+    assert.deepEqual(await certifyStop(d, { ops }), { certified: true }, code);
+  }
+});
+
+test('stop checks that the scan sees the systemd runtime PID before it stops the unit', async () => {
+  const d = descriptor();
+  const base = { mountinfo: PROC, units: unit => unit === d.units.http ? { ...state('active'), MainPID: '42' } : state('inactive'),
+    slice: () => state('inactive'), events: () => '', processes: [{ pid: 42, uid: '1002 1002 1002 1002' }] };
+  const witness = { uid: 1002, pids: [42] };
+  assert.doesNotThrow(() => assertProcVisibility(scriptedHost(d, base), witness));
+  const hidden = scriptedHost(d, { ...base, processes: [{ pid: 43, uid: '1002 1002 1002 1002' }] });
+  assert.throws(() => assertProcVisibility(hidden, witness), { code: 'backup_stop_uncertain' });
+  await assert.rejects(certifyStop(d, { ops: hidden }), { code: 'backup_stop_uncertain' });
+  assert(!hidden.calls.some(call => call.includes('stop')));
+});
+
+test('stop caps each query and wait by remaining time, rejecting late empty evidence', async () => {
+  const d = descriptor();
+  const base = { mountinfo: PROC, units: () => state('inactive'), slice: () => state('inactive'), events: () => '' };
+  const late = scriptedHost(d, base);
+  const run = late.run;
+  const budgets = [];
+  let spent = 0;
+  late.now = () => spent;
+  late.run = (file, args, options) => {
+    const budget = 100 - spent;
+    budgets.push([options.timeout, budget]);
+    spent += args[0] === 'show' && args.at(-1) === d.units.slice ? budget : 3;
+    return run(file, args);
+  };
+  await assert.rejects(certifyStop(d, { ops: late, unitMs: 100, totalMs: 100 }), { code: 'backup_stop_uncertain' });
+  for (const [supplied, remaining] of budgets) assert.equal(supplied, remaining, 'each query must get the remaining deadline');
+  assert.equal(spent, 100, 'late reply must reach the deadline');
+  assert.equal(late.calls.at(-1).at(-1), d.units.slice, 'no queries after the late reply');
+
+  const waiting = scriptedHost(d, { ...base, units: () => state('deactivating') });
+  const waits = [];
+  const sleep = waiting.sleep;
+  waiting.sleep = ms => { waits.push(ms); return sleep(ms); };
+  await assert.rejects(certifyStop(d, { ops: waiting, unitMs: 100, totalMs: 100, pollMs: 60 }), { code: 'backup_stop_uncertain' });
+  assert.deepEqual(waits, [60, 40]);
+
+  const scan = scriptedHost(d, base);
+  const read = scan.readText;
+  let expired = false;
+  scan.now = () => expired ? 100 : 0;
+  scan.readText = path => {
+    if (path === '/proc/2/status') expired = true;
+    return read(path);
+  };
+  await assert.rejects(certifyStop(d, { ops: scan, unitMs: 100, totalMs: 100 }), { code: 'backup_stop_uncertain' });
+});
+
 test('the systemd preflight requires PID 1 systemd, a minimum version, cgroup v2 and a recent kernel', () => {
   const ok = { readText: path => (path === '/proc/1/comm' ? 'systemd\n' : ''), kernel: () => '6.8.0-1',
     run: (file, args) => (file === '/usr/bin/stat' ? { status: 0, stdout: 'cgroup2fs\n', stderr: '' } : { status: 0, stdout: 'systemd 255 (255.4)\n', stderr: '' }) };

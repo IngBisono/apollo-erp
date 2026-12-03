@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, lchownSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync,
-  renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, lchownSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync,
+  renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { root } from '../../scripts/core/runtime.mjs';
@@ -16,7 +16,7 @@ assert.equal(process.geteuid(), 0, 'Run as root (sudo on the CI runner)');
 const node = realpathSync(process.execPath);
 const fx = createFixture({ php: '', node, prefix: 'apollo-units-' });
 const { admin, success, denied, work, tag } = fx;
-const trusted = `/usr/local/lib/apollo-units-${tag}`;
+const trusted = `/var/lib/apollo-units-tools-${tag}`;
 const unitDir = '/etc/systemd/system';
 const sh = (file, args, options = {}) => spawnSync(file, args, { encoding: 'utf8', timeout: 90_000, ...options });
 const systemctl = (...args) => sh('/usr/bin/systemctl', args);
@@ -43,9 +43,11 @@ function installTree() {
     'scripts/platform/systemd-profile-input.mjs', 'scripts/platform/render-systemd-profile.mjs',
     'scripts/platform/provision-installation.sh']) {
     copyFileSync(join(root, name), join(trusted, 'provisioner', name));
-    chmodSync(join(trusted, 'provisioner', name), name.endsWith('.sh') ? 0o755 : 0o644);
+    chownSync(join(trusted, 'provisioner', name), 0, 0);
+    chmodSync(join(trusted, 'provisioner', name), statSync(join(root, name)).mode & 0o777);
   }
   copyFileSync(node, join(trusted, 'node'));
+  chownSync(join(trusted, 'node'), 0, 0);
   chmodSync(join(trusted, 'node'), 0o755);
   copyFileSync(join(root, 'tests/isolation/units-worker.mjs'), join(trusted, 'worker/units-worker.mjs'));
   chmodSync(join(trusted, 'worker/units-worker.mjs'), 0o644);
@@ -77,7 +79,13 @@ function provision({ token, descriptor, host }) {
   const hfile = join(trusted, 'stage', `${token}-host.json`);
   writeFileSync(dfile, JSON.stringify(descriptor));
   writeFileSync(hfile, JSON.stringify(host));
-  return sh('/bin/sh', [provisioner, '--node', join(trusted, 'node'), '--descriptor', dfile, '--host', hfile]);
+  return sh(provisioner, ['--node', join(trusted, 'node'), '--descriptor', dfile, '--host', hfile]);
+}
+
+function restoresMode(path, mode, check) {
+  const original = statSync(path).mode & 0o777;
+  chmodSync(path, mode);
+  try { check(); } finally { chmodSync(path, original); }
 }
 
 const cronBefore = ['/etc/cron.deny', '/etc/at.deny'].map(path => [path, existsSync(path) ? readFileSync(path, 'utf8') : null]);
@@ -176,6 +184,7 @@ try {
   const base = freeIds(16);
   const planA = plan(`${tag}a`, base, []);
   const planB = plan(`${tag}ab`, base + 8, []);
+  plans.push(planA, planB);
   planA.host.other_roots = [planB.descriptor.runtime_root];
   planB.host.other_roots = [planA.descriptor.runtime_root];
   planA.host.exec.http[4] = planB.descriptor.runtime_root;
@@ -192,15 +201,46 @@ try {
   // A descriptor with a dash in the installation token cannot reach any root mutation.
   const dashed = plan(`${tag}x-y`, base + 16, []);
   const bad = provision({ ...dashed, descriptor: { ...dashed.descriptor, units: { ...dashed.descriptor.units, slice: `apollo-${tag}x-y.slice` } } });
+  assert.ifError(bad.error);
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /profile rejected/);
   assert(!sh('/usr/bin/getent', ['passwd', `${tag}x-yctl`]).stdout, 'Rejected descriptor created accounts');
 
+  const beforeNode = () => {
+    const result = provision(planA);
+    assert.equal(result.status, 1, result.stderr || result.error?.message || 'Untrusted provisioner tree');
+    assert.match(result.stderr, /provisioner_tree_untrusted/);
+    assert.equal(sh('/usr/bin/getent', ['passwd', planA.runtime.user]).status, 2);
+  };
+  for (const relative of ['platform/render-systemd-profile.mjs', 'core/tree-identity.mjs']) {
+    const file = join(trusted, 'provisioner/scripts', relative);
+    restoresMode(file, 0o666, beforeNode);
+    chownSync(file, planA.runtime.uid, 0);
+    try { beforeNode(); } finally { chownSync(file, 0, 0); }
+    renameSync(file, `${file}.held`);
+    symlinkSync(`${file}.held`, file);
+    try { beforeNode(); } finally { rmSync(file); renameSync(`${file}.held`, file); }
+  }
+
+  const untrustedTools = join(trusted, 'tools');
+  mkdirSync(untrustedTools, { mode: 0o755 });
+  const linkedTools = join(trusted, 'linked-tools');
+  symlinkSync(untrustedTools, linkedTools);
+  const linkedNode = join(linkedTools, 'node');
+  symlinkSync(join(trusted, 'node'), join(untrustedTools, 'node'));
+  const withTools = host => {
+    const result = provision({ ...planA, host });
+    assert.equal(result.status, 1, result.stderr || 'Untrusted runtime tools');
+    assert.match(result.stderr, /unit_authority/);
+  };
+  restoresMode(untrustedTools, 0o775, () => {
+    withTools({ ...planA.host, path: [linkedTools, ...planA.host.path] });
+    withTools({ ...planA.host, exec: { ...planA.host.exec, http: [linkedNode, ...planA.host.exec.http.slice(1)] } });
+  });
+
   for (const p of [planA, planB]) {
-    accountsCreated.push(p);
     const result = provision(p);
-    assert.equal(result.status, 0, result.stderr);
-    plans.push(p);
+    assert.equal(result.status, 0, result.stderr || result.error?.message);
   }
   a = fx.installation(planA.token, { control: planA.control, runtime: planA.runtime, descriptor: planA.descriptor });
   b = fx.installation(planB.token, { control: planB.control, runtime: planB.runtime, descriptor: planB.descriptor });
@@ -227,6 +267,36 @@ try {
   // Idempotent re-provisioning keeps the profile valid.
   assert.equal(provision(planA).status, 0);
   success(verifyAll(a));
+
+  // Synthetic spool records are inert and also work on runners without cron/at.
+  for (const [directory, name, code] of [
+    ['/var/spool/cron/crontabs', a.runtime.user, 'runtime_crontab_present'],
+    ['/var/spool/cron/atjobs', `.apollo-${tag}`, 'runtime_at_jobs_present'],
+  ]) {
+    const missing = [directory, dirname(directory)].filter(path => !existsSync(path));
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const file = join(directory, name);
+    writeFileSync(file, '# fixture only\n', { flag: 'wx', mode: 0o600 });
+    chownSync(file, a.runtime.uid, a.runtime.gid);
+    try {
+      const rejected = provision(planA);
+      assert.equal(rejected.status, 1, rejected.stderr || code);
+      assert.match(rejected.stderr, new RegExp(code));
+      assert.equal(readFileSync(file, 'utf8'), '# fixture only\n', 'The scheduled job must be kept for cleanup by root');
+    } finally {
+      rmSync(file);
+      for (const path of missing) rmdirSync(path);
+    }
+  }
+  assert.equal(provision(planA).status, 0);
+
+  // A root-owned profile may still resolve through an unsafe runtime toolchain.
+  const liveHost = `/etc/apollo/${planA.token}/host.json`;
+  const originalHost = readFileSync(liveHost, 'utf8');
+  writeFileSync(liveHost, `${JSON.stringify({ ...planA.host, path: [linkedTools, ...planA.host.path] }, null, 2)}\n`);
+  try {
+    restoresMode(untrustedTools, 0o775, () => ctlRejects(a, 'return client.readHostProfile(d);', 'unit_authority', 'live PATH target'));
+  } finally { writeFileSync(liveHost, originalHost); }
 
   // ---- Identity, environment and sandbox of real units ------------------------------
   const decoyFile = join(a.custody_root, 'decoy.txt');
@@ -343,21 +413,13 @@ try {
       assert.equal(r.stderr.trim(), 'unit_properties');
     });
   }
-  // Drop-in directory, missing assertion, edit without reload and file modes.
+  // Drop-in directory, edit without reload and file modes.
   const dropin = `${unitFile(a.descriptor, 'worker')}.d`;
   mkdirSync(dropin);
   writeFileSync(join(dropin, '10.conf'), '[Service]\nNice=5\n');
   systemctl('daemon-reload');
   try { const r = verifyAll(a); assert.equal(r.status, 7); assert.equal(r.stderr.trim(), 'unit_properties'); }
   finally { rmSync(dropin, { recursive: true }); systemctl('daemon-reload'); }
-  mutateUnit(a.descriptor, 'http', text => text.replace(/AssertPathExists=.*\n/, ''), () => {
-    const r = run(a.control, [node, '--input-type=module', '-e', `
-      import * as c from ${JSON.stringify(join(a.checkout, 'scripts/platform/systemd-client.mjs'))};
-      import { readFileSync } from 'node:fs';
-      const d = JSON.parse(readFileSync(${JSON.stringify(a.descriptorPath)}, 'utf8'));
-      try { c.verifyAssertions(d); } catch (error) { console.error(error.code ?? error.message); process.exit(7); }`]);
-    assert.equal(r.status, 7); assert.equal(r.stderr.trim(), 'unit_properties');
-  });
   const httpFile = unitFile(a.descriptor, 'http');
   const originalHttp = readFileSync(httpFile, 'utf8');
   writeFileSync(httpFile, originalHttp.replace('UMask=0007', 'UMask=0022'));
@@ -371,9 +433,13 @@ try {
   // ---- Admission marker ------------------------------------------------------------------
   ctlOk(a, 'return admission.closeAdmission(d);');
   const closedStart = startAs(a, 'http');
-  assert.notEqual(closedStart.status, 0);
+  assert.notEqual(closedStart.status, 0, 'systemd admission allowed a direct start with the marker closed');
   assert.match(closedStart.stderr, /Assertion failed/i);
   assert.equal(state(a.descriptor, 'http').ActiveState, 'inactive');
+  // Keep the D-Bus drift check separate from the direct systemd admission test.
+  mutateUnit(a.descriptor, 'http', text => text.replace(/AssertPathExists=.*\n/, ''), () => {
+    ctlRejects(a, 'client.verifyAssertions(d);', 'unit_properties', 'missing assertion drift');
+  });
   ctlRejects(a, "client.startUnit(d, 'http');", 'admission_closed', 'startUnit with a closed marker');
   assert.equal(run(a.runtime, ['/usr/bin/touch', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')]).status, 1);
   assert.equal(run(a.runtime, ['/bin/rm', '-f', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')]).status, 1);
@@ -383,12 +449,24 @@ try {
   assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { lockHeld: true, journalPending: false });'), 'closed');
   assert.equal(ctlOk(a, 'return admission.reconcileAdmission(d, { lockHeld: false, journalPending: false });'), 'reconciled');
   assert(!existsSync(join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')));
-  success(startAs(a, 'http'));
+  ctlOk(a, "client.startUnit(d, 'http');");
   stopAll(a);
   symlinkSync('/nonexistent', join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed'));
   lchownSync(join("/var/lib/apollo", a.descriptor.operator_id, "admission-closed"), a.control.uid, a.control.gid);
   try { ctlRejects(a, "client.startUnit(d, 'http');", 'admission_invalid', 'symbolic link marker'); }
   finally { rmSync(join('/var/lib/apollo', a.descriptor.operator_id, 'admission-closed')); }
+
+  admin('/usr/bin/gpasswd', '-a', a.runtime.user, b.runtime.group);
+  try {
+    for (const key of ['http', 'worker']) {
+      ctlRejects(a, `client.startUnit(d, '${key}');`, 'unit_identity', `post-start NSS drift: ${key}`);
+      assert.equal(state(a.descriptor, key).ActiveState, 'inactive', `failed identity must stop ${key}`);
+    }
+  } finally { admin('/usr/bin/gpasswd', '-d', a.runtime.user, b.runtime.group); }
+  mutateUnit(a.descriptor, 'http', text => text.replace('UMask=0007', 'UMask=0022'), () => {
+    ctlRejects(a, "client.startUnit(d, 'http');", 'unit_properties', 'post-start property drift');
+    assert.equal(state(a.descriptor, 'http').ActiveState, 'inactive');
+  });
 
   // ---- Console result channel -------------------------------------------------------------
   const parse = value => { assert.deepEqual(Object.keys(value).sort(), ['ok', 'unit']); return value; };
@@ -489,7 +567,7 @@ try {
 
   // ---- Descendant that ignores SIGTERM: certification waits for the cgroup ---------------------
   for (const name of ['stray.log', 'stray.pid', 'ready']) rmSync(join(a.storage, name), { force: true });
-  success(startAs(a, 'worker'));
+  ctlOk(a, "client.startUnit(d, 'worker');");
   await waitFor('stray ready', () => existsSync(join(a.storage, 'ready')));
   const strayPid = Number(readFileSync(join(a.storage, 'stray.pid'), 'utf8'));
   const lines = () => readFileSync(join(a.storage, 'stray.log'), 'utf8').split('\n').length;

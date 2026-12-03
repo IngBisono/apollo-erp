@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadJson } from './systemd-profile-input.mjs';
-import { CONSOLE_KEYS, UNIT_KEYS, profilePaths, renderHost, renderSudoers, renderUnits } from './systemd-profile.mjs';
+import { CONSOLE_KEYS, UNIT_KEYS, profilePaths, renderHost, renderSudoers, renderUnits, verifyHostPaths } from './systemd-profile.mjs';
 
 // Run by scripts/platform/provision-installation.sh, as root, from a root-managed
 // copy of this tree. It validates the descriptor, renders the fixed units, the
@@ -14,6 +14,7 @@ if (process.platform !== 'linux' || process.argv.length !== 5 || !output?.starts
 }
 try {
   const { descriptor: d, host } = loadJson(descriptorFile, hostFile);
+  verifyHostPaths(host);
   const paths = profilePaths(d);
   mkdirSync(join(output, 'units'), { recursive: true, mode: 0o700 });
   for (const [name, text] of Object.entries(renderUnits(d, host))) writeFileSync(join(output, 'units', name), text, { mode: 0o600 });

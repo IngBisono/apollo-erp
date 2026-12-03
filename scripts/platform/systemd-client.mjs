@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'node:fs';
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertAdmissionOpen, closeAdmission, openAdmission } from './admission.mjs';
 import { verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
-  CONSOLE_KEYS, RESULTS_PARENT, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties, checkedDescriptor,
-  expandSyscallGroup, expectedProperties, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
-  renderSlice, renderUnit, sudoCommands, validateHost,
+  CONSOLE_KEYS, RESULTS_PARENT, SERVICE_KEYS, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties, checkedDescriptor,
+  expandSyscallGroup, expectedProperties, isProfileError, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
+  renderSlice, renderUnit, sudoCommands, validateHost, verifyHostPaths,
 } from './systemd-profile.mjs';
 
 // ADR-0027: control-side client. It never signals processes. Starting and
@@ -18,14 +18,15 @@ const TRUSTED_ENV = Object.freeze({ LC_ALL: 'C', PATH: '/usr/bin:/bin' });
 
 export const hostOperations = Object.freeze({
   run(file, args, { timeout = 15_000 } = {}) {
-    const result = spawnSync(file, args, { encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024,
+    const result = spawnSync(file, args, { encoding: 'utf8', timeout, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024,
       env: TRUSTED_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
     return { status: result.status, signal: result.signal, stdout: result.stdout ?? '', stderr: result.stderr ?? '', error: result.error };
   },
   readText: path => readFileSync(path, 'utf8'),
   lstat: path => lstatSync(path),
+  readlink: path => readlinkSync(path),
   readdir: path => readdirSync(path),
-  now: () => Date.now(),
+  now: () => performance.now(),
   sleep: ms => delay(ms),
   kernel: () => release(),
 });
@@ -67,7 +68,7 @@ export function systemdPreflight(ops = hostOperations) {
 
 // `hidepid` would make the process scan report an empty list for processes of
 // other accounts, so it is rejected before the scan is trusted.
-export function assertProcVisibility(ops = hostOperations) {
+export function assertProcVisibility(ops = hostOperations, witness) {
   const fail = () => { throw profileFailure('backup_stop_uncertain'); };
   try {
     for (const line of ops.readText('/proc/self/mountinfo').split('\n')) {
@@ -77,22 +78,39 @@ export function assertProcVisibility(ops = hostOperations) {
       const options = `${left.split(' ')[5] ?? ''},${filesystem[2] ?? ''}`.split(',');
       if (options.some(option => /^hidepid=(?!0$|off$)/.test(option))) fail();
     }
-    if (!/^Uid:/m.test(ops.readText('/proc/1/status'))) fail();
-  } catch (error) {
-    if (error?.code === 'SystemdProfileError') throw error;
+    processUids(ops.readText('/proc/1/status'));
+    if (witness) {
+      const found = processesOfUsers([witness.uid], ops);
+      if (!witness.pids.every(pid => found.includes(pid))) fail();
+    }
+  } catch {
     fail();
   }
+}
+
+function processUids(status) {
+  const lines = [...status.matchAll(/^Uid:[^\n]*$/gm)];
+  const line = lines.length === 1 && /^Uid:[ \t]+(\d+)[ \t]+(\d+)[ \t]+(\d+)[ \t]+(\d+)[ \t]*$/.exec(lines[0][0]);
+  must(line, 'backup_stop_uncertain');
+  const ids = line.slice(1).map(Number);
+  must(ids.every(id => id < 2 ** 32 - 1), 'backup_stop_uncertain');
+  return ids;
 }
 
 export function processesOfUsers(uids, ops = hostOperations) {
   const wanted = new Set(uids);
   const found = [];
-  for (const entry of ops.readdir('/proc')) {
+  let entries;
+  try { entries = ops.readdir('/proc'); } catch { throw profileFailure('backup_stop_uncertain'); }
+  for (const entry of entries) {
     if (!/^[1-9][0-9]*$/.test(entry)) continue;
     let status;
-    try { status = ops.readText(`/proc/${entry}/status`); } catch { continue; }
-    const ids = /^Uid:[ \t]*(.*)$/m.exec(status)?.[1].trim().split(/\s+/).map(Number) ?? [];
-    if (ids.length === 4 && ids.some(id => wanted.has(id))) found.push(Number(entry));
+    try { status = ops.readText(`/proc/${entry}/status`); }
+    catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ESRCH') continue;
+      throw profileFailure('backup_stop_uncertain');
+    }
+    if (processUids(status).some(id => wanted.has(id))) found.push(Number(entry));
   }
   return found;
 }
@@ -105,6 +123,7 @@ export function readHostProfile(d, ops = hostOperations) {
   try { host = JSON.parse(ops.readText(paths.host)); } catch { throw profileFailure('unit_authority'); }
   validateHost(host);
   must(ops.readText(paths.host) === renderHost(host), 'unit_authority');
+  verifyHostPaths(host, ops);
   return host;
 }
 
@@ -144,9 +163,9 @@ export function verifyUnitFiles(d, host, ops = hostOperations) {
   }
 }
 
-export function verifyUnitProperties(d, host, ops = hostOperations) {
+export function verifyUnitProperties(d, host, ops = hostOperations, keys = ['slice', ...UNIT_KEYS]) {
   const facts = managerFacts(ops);
-  for (const key of ['slice', ...UNIT_KEYS]) {
+  for (const key of keys) {
     const unit = key === 'slice' ? d.units.slice : d.units[key];
     const wanted = expectedProperties(d, host, key, { manager: facts, syscalls: facts.syscalls });
     const shown = ops.run(SYSTEMCTL, ['show', '--no-pager', '--all', `--property=${Object.keys(wanted).join(',')}`, unit]);
@@ -157,9 +176,9 @@ export function verifyUnitProperties(d, host, ops = hostOperations) {
 
 // `systemctl show` prints conditions and assertions as [unprintable] in systemd
 // 255, so the admission assertion is read from the D-Bus property.
-export function verifyAssertions(d, ops = hostOperations) {
+export function verifyAssertions(d, ops = hostOperations, keys = UNIT_KEYS) {
   const paths = profilePaths(d);
-  for (const key of UNIT_KEYS) {
+  for (const key of keys) {
     const result = ops.run('/usr/bin/busctl', ['--system', '--json=short', 'get-property', 'org.freedesktop.systemd1',
       objectPath(d.units[key]), 'org.freedesktop.systemd1.Unit', 'Asserts']);
     must(ok(result), 'unit_properties');
@@ -279,6 +298,10 @@ export function verifyRunningUnit(d, key, ops = hostOperations) {
     fields.capabilities.every(set => /^0+$/.test(set)), 'unit_identity');
   const groups = ops.run('/usr/bin/id', ['-G', '--', runtime.user]);
   must(ok(groups) && groups.stdout.trim() === String(runtime.gid), 'unit_identity');
+  const host = readHostProfile(d, ops);
+  verifyUnitProperties(d, host, ops, [key]);
+  verifyAssertions(d, ops, [key]);
+  assertProcVisibility(ops, { uid: runtime.uid, pids: [Number(state.MainPID)] });
   return Object.freeze({ pid: Number(state.MainPID), ...fields });
 }
 
@@ -287,6 +310,14 @@ export function startUnit(d, key, ops = hostOperations) {
   assertAdmissionOpen(d);
   const result = ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'start', d.units[key]], { timeout: 150_000 });
   must(ok(result), 'unit_identity');
+  if (SERVICE_KEYS.includes(key)) {
+    try { verifyRunningUnit(d, key, ops); }
+    catch (error) {
+      ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'stop', d.units[key]], { timeout: 60_000 });
+      if (isProfileError(error)) throw error;
+      throw profileFailure('unit_identity');
+    }
+  }
 }
 
 function cgroupPopulated(state, ops) {
@@ -304,30 +335,58 @@ function cgroupPopulated(state, ops) {
 // empty, and the control account cannot reset it. The cgroup is the primary
 // evidence, so `failed` is accepted only together with a depopulated slice.
 const STOPPED_STATES = new Set(['inactive', 'failed']);
+const UNIT_STOP_MS = 60_000;
+const TOTAL_STOP_MS = 120_000;
 
 // The return of `systemctl stop` certifies nothing. The cgroup of the slice is
 // the primary evidence, every registered unit must have stopped, and no process
 // may still run with the UID of `rt`.
-export async function certifyStop(d, { ops = hostOperations, unitMs = 60_000, totalMs = 120_000, pollMs = 100 } = {}) {
-  const paths = profilePaths(d);
+export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_MS, totalMs = TOTAL_STOP_MS, pollMs = 100 } = {}) {
+  checkedDescriptor(d);
   const uncertain = () => { throw profileFailure('backup_stop_uncertain'); };
-  assertProcVisibility(ops);
-  const started = ops.now();
-  const total = started + totalMs;
-  for (const key of UNIT_KEYS) {
-    const remaining = total - ops.now();
-    if (remaining <= 0) uncertain();
-    ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'stop', d.units[key]], { timeout: Math.min(unitMs, remaining) });
-  }
-  const uniform = Math.min(unitMs, total - ops.now());
-  const deadline = ops.now() + Math.max(uniform, 0);
-  for (;;) {
-    const slice = unitState(d.units.slice, ops);
-    const states = UNIT_KEYS.map(key => unitState(d.units[key], ops));
-    if (!cgroupPopulated(slice, ops) && states.every(state => STOPPED_STATES.has(state.ActiveState)) &&
-      processesOfUsers([d.principals.runtime.uid], ops).length === 0) return Object.freeze({ certified: true });
-    if (ops.now() >= deadline || ops.now() >= total) uncertain();
-    await ops.sleep(pollMs);
+  if (![unitMs, totalMs, pollMs].every(ms => Number.isSafeInteger(ms) && ms > 0)) uncertain();
+  const unitBudget = Math.min(unitMs, UNIT_STOP_MS);
+  const total = ops.now() + Math.min(totalMs, TOTAL_STOP_MS);
+  let deadline = total;
+  const remaining = () => {
+    const ms = Math.floor(deadline - ops.now());
+    if (ms < 1) uncertain();
+    return ms;
+  };
+  const checkedRead = read => (...args) => {
+    remaining();
+    const value = read(...args);
+    remaining();
+    return value;
+  };
+  const bounded = { ...ops, readText: checkedRead(ops.readText), readdir: checkedRead(ops.readdir),
+    run(file, args) {
+      const result = ops.run(file, args, { timeout: Math.min(unitBudget, remaining()) });
+      remaining();
+      return result;
+    } };
+
+  try {
+    assertProcVisibility(bounded);
+    const uid = d.principals.runtime.uid;
+    const pids = UNIT_KEYS.map(key => unitState(d.units[key], bounded).MainPID)
+      .filter(pid => /^[1-9][0-9]*$/.test(pid)).map(Number);
+    if (pids.length) assertProcVisibility(bounded, { uid, pids });
+    for (const key of UNIT_KEYS) bounded.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'stop', d.units[key]]);
+
+    deadline = Math.min(total, ops.now() + unitBudget);
+    for (;;) {
+      const slice = unitState(d.units.slice, bounded);
+      const states = UNIT_KEYS.map(key => unitState(d.units[key], bounded));
+      if (!cgroupPopulated(slice, bounded) && states.every(state => STOPPED_STATES.has(state.ActiveState)) &&
+        processesOfUsers([uid], bounded).length === 0) {
+        remaining();
+        return Object.freeze({ certified: true });
+      }
+      await ops.sleep(Math.min(pollMs, remaining()));
+    }
+  } catch {
+    uncertain();
   }
 }
 
