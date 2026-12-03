@@ -568,7 +568,7 @@ try {
   // ---- Descendant that ignores SIGTERM: certification waits for the cgroup ---------------------
   for (const name of ['stray.log', 'stray.pid', 'ready']) rmSync(join(a.storage, name), { force: true });
   ctlOk(a, "client.startUnit(d, 'worker');");
-  await waitFor('stray ready', () => existsSync(join(a.storage, 'ready')));
+  await waitFor('stray writing', () => existsSync(join(a.storage, 'ready')) && existsSync(join(a.storage, 'stray.log')));
   const strayPid = Number(readFileSync(join(a.storage, 'stray.pid'), 'utf8'));
   const lines = () => readFileSync(join(a.storage, 'stray.log'), 'utf8').split('\n').length;
   assert(slicePopulated(a));
@@ -620,7 +620,7 @@ try {
   for (const name of ['stray.log', 'stray.pid', 'ready']) rmSync(join(b.storage, name), { force: true });
   await mutateUnitAsync(b.descriptor, 'worker', text => text.replace('SendSIGKILL=yes', 'SendSIGKILL=no'), async () => {
     success(startAs(b, 'worker'));
-    await waitFor('stray ready', () => existsSync(join(b.storage, 'ready')));
+    await waitFor('stray writing', () => existsSync(join(b.storage, 'ready')) && existsSync(join(b.storage, 'stray.log')));
     const pid = Number(readFileSync(join(b.storage, 'stray.pid'), 'utf8'));
     systemctl('stop', '--no-block', b.descriptor.units.worker);
     await waitFor('failed with a populated cgroup', () => state(b.descriptor, 'worker').ActiveState === 'failed', 45_000);
