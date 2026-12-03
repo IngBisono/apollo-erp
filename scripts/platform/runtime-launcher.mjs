@@ -9,6 +9,14 @@ const SYSTEM_KEYS = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WI
   'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
 const COMMANDS = new Set(['apollo:about', 'config:cache', 'config:clear', 'apollo:observe', 'apollo:observe --evaluate']);
 
+// ADR-0027: only increment 3 may enable the two-account profile, after handle
+// based retirement of legacy writers, checkpoint regeneration in custody and
+// publication of the generated executable caches. Until then this launcher
+// fails closed for any descriptor with principals and a custody root.
+export function twoAccountProfileEnabled() {
+  return false;
+}
+
 function fail(code) {
   const error = new Error(code === 'runtime_invalid'
     ? 'Deployment runtime is invalid.' : 'Deployment command failed.');
@@ -21,9 +29,9 @@ function fail(code) {
 export function prepareDeployment(absoluteDescriptor, systemEnvironment = process.env) {
   try {
     const layout = verifyInstallationPrincipals(absoluteDescriptor);
-    // Increment 2 supplies the authorized unit entrypoints. The single-account
-    // launcher must never run a two-account operation in the control process.
-    if (layout.descriptor.custody_root) fail('runtime_invalid');
+    // The single-account launcher must never run a two-account operation in the
+    // control process. Increment 3 of ADR-0027 alone may lift this gate.
+    if (layout.descriptor.custody_root && !twoAccountProfileEnabled()) fail('runtime_invalid');
     const environment = {};
     // A host APP_KEY/DB_URL/cache override must never enter another deployment.
     // Copy only ordinary OS/toolchain data properties, not application settings.

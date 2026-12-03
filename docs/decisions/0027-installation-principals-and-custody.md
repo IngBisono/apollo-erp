@@ -145,6 +145,17 @@ Cualquier consola adicional que lea artefactos modificables por `rt` se ejecuta
 como `rt`, sin credenciales del control. La identidad y la lista fija de
 comandos se determinan antes de ejecutar PHP.
 
+Detalles del contrato en el incremento 1. El lanzador de cuenta única rechaza
+con `runtime_invalid` todo descriptor con `principals` y `custody_root`
+mediante la puerta explícita `twoAccountProfileEnabled()`, que devuelve
+`false`. Solo el incremento 3 puede habilitarla, tras el retiro por handles, la
+regeneración de checkpoints en custodia y la publicación de las cachés. En dos
+cuentas, `config:clear` lo ejecuta `ctl` sobre el destino fijo del árbol
+protegido y falla cerrado ante cualquier otro tipo de archivo o enlace. El
+modo protegido del bootstrap es alcanzable fijando `APOLLO_RUNTIME_CONTEXT` sin
+`release_sha`, pero solo es más estricto: exige las cinco cachés protegidas y
+sus rutas exactas.
+
 ### Unidades systemd y verificación de identidad (Linux)
 
 Un aprovisionador de confianza, ejecutado como `root` o mediante `sudo`

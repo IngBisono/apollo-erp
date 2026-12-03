@@ -114,7 +114,9 @@ function installation(token) {
     mode(target, control.uid, control.gid, 0o644);
   }
   for (const name of ['scripts/core/runtime.mjs', 'scripts/core/tree-identity.mjs', 'scripts/platform/deployment-descriptor.mjs',
-    'scripts/platform/checkpoint-path.mjs', 'scripts/platform/installation-principals.mjs']) copy(name);
+    'scripts/platform/checkpoint-path.mjs', 'scripts/platform/installation-principals.mjs', 'scripts/observability/report.mjs',
+    'scripts/platform/lifecycle/observation-report.mjs', 'scripts/platform/lifecycle/release.mjs',
+    'scripts/platform/runtime-launcher.mjs']) copy(name);
 
   const apps = join(checkout, 'apps');
   const core = join(apps, 'core');
@@ -150,6 +152,12 @@ function installation(token) {
     try { verifyInstallationPrincipals(process.argv[1]); }
     catch (error) { console.error(error.code ?? error.message); process.exit(7); }
   `, descriptorPath);
+  const launcher = join(checkout, 'scripts/platform/runtime-launcher.mjs');
+  const launch = (call) => as(control, node, '--input-type=module', '-e', `
+    import { prepareDeployment, runDeploymentCommand } from ${JSON.stringify(launcher)};
+    try { ${call}; }
+    catch (error) { console.error(error.code ?? error.message); process.exit(7); }
+  `, descriptorPath);
   const projection = Object.fromEntries(['schema_version', 'operator_id', 'installation_id', 'environment',
     'runtime_root', 'database_name', 'trusted_origin', 'cookie_name'].map(key => [key, descriptor[key]]));
   const cacheEnvironment = Object.fromEntries(Object.entries(EXECUTABLE_CACHES)
@@ -159,7 +167,7 @@ function installation(token) {
       .map(([key, value]) => key + '=' + value),
     php, join(root, 'tests/isolation/principals-cache.php'), operation, runtime_root);
   return { control, runtime, descriptor, descriptorPath, home, environment, custody_root, directory, file,
-    storage, neighbor, caches, runtime_root, admission, data, verify, cacheProbe, coreFile, gitObject };
+    storage, neighbor, caches, runtime_root, admission, data, verify, launch, cacheProbe, coreFile, gitObject, checkout };
 }
 
 function rejectMutation(install, code, mutate, restore) {
@@ -226,6 +234,28 @@ try {
   rejectMutation(a, 'principal_metadata', () => chownSync(a.gitObject, a.runtime.uid, a.control.gid),
     () => chownSync(a.gitObject, a.control.uid, a.control.gid));
   rejectMutation(a, 'principal_metadata', () => chmodSync(a.coreFile, 0o444), () => chmodSync(a.coreFile, 0o644));
+  // The read-only Git exception must not spread to other trees or lookalike names.
+  for (const [parent, name] of [['vendor/pkg', '.git'], ['storage', '.git'], ['', '.gitx']]) {
+    const base = join(a.checkout, parent);
+    const created = [];
+    const make = path => { a.directory(path, a.control.uid, a.control.gid, 0o755); created.push(path); };
+    rejectMutation(a, 'principal_metadata', () => {
+      for (const part of parent.split('/').filter(Boolean).reduce((all, p) => [...all, join(all.at(-1) ?? a.checkout, p)], [])) {
+        try { make(part); } catch (error) { if (error?.code !== 'EEXIST') throw error; }
+      }
+      make(join(base, name));
+      a.file(join(base, name, 'object'), 'SYNTHETIC', a.control.uid, a.control.gid, 0o444);
+    }, () => {
+      rmSync(join(a.checkout, parent.split('/')[0] || name), { recursive: true, force: true });
+    });
+  }
+  // The two-account profile stays closed even when its principals verify.
+  for (const call of ["prepareDeployment(process.argv[1])", "runDeploymentCommand(process.argv[1], 'apollo:about')"]) {
+    success(a.verify());
+    const result = a.launch(call);
+    assert.equal(result.status, 7, call + ': ' + result.stderr);
+    assert.equal(result.stderr.trim(), 'runtime_invalid');
+  }
   rejectMutation(a, 'principal_metadata', () => chownSync(a.caches[0], a.runtime.uid, a.runtime.gid),
     () => chownSync(a.caches[0], a.control.uid, a.runtime.gid));
   rejectMutation(a, 'principal_acl', () => admin('/usr/bin/setfacl', '-n', '-m', `u:${b.runtime.uid}:r-x`, a.runtime_root),
@@ -243,8 +273,10 @@ try {
   assert.equal(success(a.cacheProbe(a.runtime, 'calibrate')), 'DECOY');
   for (const principal of [a.control, a.runtime]) {
     assert.deepEqual(JSON.parse(success(a.cacheProbe(principal))), a.caches);
-    rejectsCacheProbe(a.cacheProbe(principal, 'verify', { APP_CONFIG_CACHE: join(a.data, 'config.php') }),
-      'Bootstrap accepted the data cache');
+    for (const [key, name] of Object.entries(EXECUTABLE_CACHES)) {
+      rejectsCacheProbe(a.cacheProbe(principal, 'verify', { [key]: join(a.data, name) }),
+        'Bootstrap accepted the data cache for ' + key);
+    }
     rejectsCacheProbe(a.cacheProbe(principal, 'verify', { APP_CONFIG_CACHE: dirname(a.caches[0]) + '\\config.php' }),
       'Bootstrap accepted a literal backslash in place of a Linux separator');
   }

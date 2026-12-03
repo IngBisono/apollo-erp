@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { pin } from '../../scripts/core/runtime.mjs';
 import { loadDeploymentDescriptor, validateDeploymentDescriptor } from '../../scripts/platform/deployment-descriptor.mjs';
 import { assertNoLegacyCheckpoints, verifyInstallationPrincipals } from '../../scripts/platform/installation-principals.mjs';
-import { prepareDeployment } from '../../scripts/platform/runtime-launcher.mjs';
+import { prepareDeployment, twoAccountProfileEnabled } from '../../scripts/platform/runtime-launcher.mjs';
 
 function fixture(t) {
   const parent = realpathSync(tmpdir());
@@ -32,6 +32,7 @@ function fixture(t) {
 test('the legacy fixture remains single-account and the reservation is checked before enabling two accounts', t => {
   const { descriptor, file, runtime } = fixture(t);
   assert.deepEqual(verifyInstallationPrincipals(file).descriptor, descriptor);
+  assert.equal(twoAccountProfileEnabled(), false);
   const { environment } = prepareDeployment(file, {});
   assert.equal(environment.APP_CONFIG_CACHE, join(runtime, 'cache', 'config.php'));
   const storage = join(runtime, 'storage');
