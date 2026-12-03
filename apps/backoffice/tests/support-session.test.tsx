@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AdministrationQueriesApi } from "../src/api/administration-api";
@@ -15,7 +15,19 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-function setup(row = supportRow, business = false, extra: (typeof supportRow)[] = []) {
+function deferred() {
+  let release!: () => void;
+  const promise = new Promise<void>((done) => {
+    release = done;
+  });
+  return { promise, release };
+}
+function setup(
+  row = supportRow,
+  business = false,
+  extra: (typeof supportRow)[] = [],
+  gate?: Promise<void>,
+) {
   const identity: IdentityApi = {
     identity: vi.fn().mockResolvedValue({
       user_id: 1,
@@ -31,17 +43,20 @@ function setup(row = supportRow, business = false, extra: (typeof supportRow)[] 
   };
   const empty = { data: [], page: 1, has_more: false };
   const queries: AdministrationQueriesApi = {
-    directory: vi.fn().mockResolvedValue({
-      ...empty,
-      data: business
-        ? [
-            {
-              ...concession,
-              user_id: 3,
-              user: { name: "Business", email: "business@example.invalid", active: true },
-            },
-          ]
-        : [],
+    directory: vi.fn().mockImplementation(async () => {
+      await gate;
+      return {
+        ...empty,
+        data: business
+          ? [
+              {
+                ...concession,
+                user_id: 3,
+                user: { name: "Business", email: "business@example.invalid", active: true },
+              },
+            ]
+          : [],
+      };
     }),
     history: vi.fn().mockResolvedValue(empty),
     security: vi.fn().mockResolvedValue(empty),
@@ -73,7 +88,7 @@ function setup(row = supportRow, business = false, extra: (typeof supportRow)[] 
       supportApi={support}
     />,
   );
-  return { support, mfa, session };
+  return { support, mfa, session, queries };
 }
 async function openAdministration() {
   await userEvent.selectOptions(
@@ -175,16 +190,27 @@ it("keeps the support editor and MFA recovery mutually exclusive", async () => {
 });
 it("announces an expired support grant and keeps focus on the refresh control", async () => {
   const now = Date.now();
-  setup({ ...supportRow, ends_at: new Date(now + 60000).toISOString() });
+  const gate = deferred();
+  const { queries } = setup(
+    { ...supportRow, ends_at: new Date(now + 60000).toISOString() },
+    false,
+    [],
+    gate.promise,
+  );
   await openAdministration();
   const recover = await screen.findByRole("button", {
     name: /^Autorizar recuperación MFA de support@example.invalid/,
   });
+  // The business directory request is still pending while focus moves.
+  expect(queries.directory).toHaveBeenCalledTimes(1);
   recover.focus();
   vi.spyOn(Date, "now").mockReturnValue(now + 120000);
   fireEvent.click(recover);
   const refresh = screen.getByRole("button", { name: "Actualizar directorio de soporte" });
-  await waitFor(() => expect(document.activeElement).toBe(refresh));
+  expect(document.activeElement).toBe(refresh);
+  await act(async () => gate.release());
+  await screen.findByRole("heading", { name: /Directorio de membresías · Página 1/ });
+  expect(document.activeElement).toBe(refresh);
   expect(screen.getByText(/La concesión de soporte SUPPORT-42 .* ya no está vigente/)).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Autorizar recuperación MFA" })).toBeNull();
 });
@@ -271,4 +297,17 @@ it("announces successive expiries of grants that share account and ticket", asyn
   fireEvent.click(buttons[1]);
   await waitFor(() => expect(live()).toContain(second.id));
   expect(live()).not.toBe(before);
+});
+it("does not let a late business directory load steal focus from the support refresh control", async () => {
+  const gate = deferred();
+  const { queries } = setup(supportRow, false, [], gate.promise);
+  await openAdministration();
+  const refresh = await screen.findByRole("button", { name: "Actualizar directorio de soporte" });
+  // Focus moves while the business directory request is pending, then it resolves.
+  expect(queries.directory).toHaveBeenCalledTimes(1);
+  refresh.focus();
+  expect(document.activeElement).toBe(refresh);
+  await act(async () => gate.release());
+  await waitFor(() => expect(screen.queryByText("Cargando consulta administrativa…")).toBeNull());
+  expect(document.activeElement).toBe(refresh);
 });
