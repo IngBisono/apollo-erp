@@ -5,6 +5,11 @@ por operador. Es válido para preview/staging en loopback; no instala una compa�
 real, no activa hosting, SMTP externo, producción ni los módulos empresariales
 completos de Aureus. Travel Easy sigue siendo la fuente operativa oficial.
 
+Decisión aprobada, implementación pendiente: [ADR-0027](../decisions/0027-installation-principals-and-custody.md)
+separa en Linux los principales de control y runtime por instalación y mueve los
+checkpoints sensibles a un directorio de custodia. El lifecycle actual sigue
+usando una sola cuenta.
+
 ## Flujo y controles
 
 1. Validar descriptor, directorios privados, revisión exacta de Aureus y parche.

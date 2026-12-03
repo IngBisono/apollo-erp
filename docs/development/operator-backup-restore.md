@@ -56,7 +56,10 @@ control y runtime, con roles de PostgreSQL separados. En POSIX, ejecutar la
 restauración con la cuenta propietaria de `runtime_root`. Un UID efectivo
 distinto se rechaza antes de extraer archivos o inspeccionar la base. Los
 archivos y directorios nuevos conservan modos privados `0600` y `0700`,
-respectivamente. El soporte de cuentas de sistema separadas queda pendiente.
+respectivamente. El soporte de cuentas de sistema separadas queda pendiente: [ADR-0027](../decisions/0027-installation-principals-and-custody.md)
+es una decisión aprobada, con implementación pendiente. Define dos cuentas por
+instalación en Linux y verificación de DACL por SID, con el límite de cuenta
+única, en Windows.
 
 El operador debe detener HTTP, workers y otros escritores para mantener una
 copia coherente entre base y archivos. El control plane conserva el rol runtime
