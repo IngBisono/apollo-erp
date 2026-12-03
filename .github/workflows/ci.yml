@@ -299,6 +299,8 @@ jobs:
           node scripts/verify-session-auth.mjs integration contracts
       - name: Match platform contract to actual Laravel routes
         run: node --test tests/contracts/platform-inventory.test.mjs
+      - name: Verify API isolation across two dedicated installations
+        run: node tests/isolation/api.mjs
       - name: Verify laboratory architecture and PHP quality
         run: |
           node scripts/verify-lab.mjs unit
