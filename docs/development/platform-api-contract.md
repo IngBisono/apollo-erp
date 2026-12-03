@@ -6,8 +6,9 @@ describe las **27 operaciones** reales de sesión (10), soporte temporal (6) e
 identidad (11); la auditoría CP2 del 2026-12-02 las reconcilió con las 27 rutas de
 Laravel (`api/apollo/v1/session`: 10 y `api/apollo/v1/identity`: 17), sin
 diferencias en ningún sentido. No cubre módulos de negocio todavía inexistentes.
-Este avance no cierra M1: la compatibilidad del candidato final y el CI verde de
-`ci-required` se confirman en CP3.
+Los criterios de #11 se aceptaron en CP2 con CI verde sobre el árbol de `main`
+(run 46970928517); pendiente solo la revisión manual de `/api-docs/index.html` con
+lector de pantalla. CP3 únicamente revalida el candidato combinado; este avance no cierra M1.
 
 ## Generación y cliente
 
