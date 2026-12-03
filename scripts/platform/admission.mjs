@@ -1,6 +1,6 @@
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync } from 'node:fs';
 import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
-import { profileFailure, profilePaths } from './systemd-profile.mjs';
+import { isProfileError, profileFailure, profilePaths } from './systemd-profile.mjs';
 
 // ADR-0027 "Marcador de admision". The marker is a regular `ctl:ctl` 0600 file
 // in a `ctl:ctl` 0750 directory below a root-owned parent, never a symlink.
@@ -48,7 +48,7 @@ export function closeAdmission(d, lock) {
     }
     fsyncSync(fd);
   } catch (error) {
-    if (error?.code === 'SystemdProfileError') throw error;
+    if (isProfileError(error)) throw error;
     throw profileFailure('admission_invalid');
   } finally { if (fd !== undefined) closeSync(fd); }
   syncDirectory(paths.admission);

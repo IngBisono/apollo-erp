@@ -9,7 +9,7 @@ import { assertNoLegacyWriters, assertProcVisibility, certifyStop, processesOfUs
 import {
   CONSOLE_KEYS, SERVICE_KEYS, UNIT_KEYS, assertProperties, checkedDescriptor, expandSyscallGroup, expectedProperties,
   parseExec, parseShow, parseTimespan, parseWords, profilePaths, renderSlice, renderSudoers, renderUnit, renderUnits,
-  roleEnvironment, runtimeProjection, sudoCommands, validateHost,
+  profileFailure, roleEnvironment, runtimeProjection, sudoCommands, validateHost,
 } from '../../scripts/platform/systemd-profile.mjs';
 
 const token = 'abc1';
@@ -389,6 +389,11 @@ test('the systemd preflight requires PID 1 systemd, a minimum version, cgroup v2
     { run: file => (file === '/usr/bin/stat' ? { status: 0, stdout: 'cgroup2fs\n' } : { status: 0, stdout: 'systemd 254 (254.5)\n' }) },
     { readText: path => { if (path === '/proc/1/comm') return 'systemd\n'; throw new Error('no controllers'); } }];
   for (const override of cases) assert.throws(() => systemdPreflight({ ...ok, ...override }), { code: 'systemd_preflight' });
+});
+
+test('the preflight recognizes its own profile errors by type instead of rewriting them', () => {
+  const own = { readText: () => { throw profileFailure('unit_invalid'); }, kernel: () => '6.8.0', run: () => ({ status: 0, stdout: '' }) };
+  assert.throws(() => systemdPreflight(own), { code: 'unit_invalid' });
 });
 
 test('runtime roots and executables hidden by ProtectHome are rejected', () => {

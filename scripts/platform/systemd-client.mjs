@@ -62,7 +62,7 @@ export function systemdPreflight(ops = hostOperations) {
     const [major, minor] = ops.kernel().split('.').map(Number);
     if (!(major > 5 || (major === 5 && minor >= 15))) fail();
   } catch (error) {
-    if (error?.code === 'SystemdProfileError') throw error;
+    if (isProfileError(error)) throw error;
     fail();
   }
 }
@@ -255,7 +255,7 @@ export function runConsole(d, key, parse, ops = hostOperations) {
     must(/^[a-f0-9]{32}\n$/.test(invocation.toString('utf8')) && !invocation.equals(previous), 'result_invalid');
     return parse(JSON.parse(bytes.toString('utf8', INVOCATION_LINE_BYTES)));
   } catch (error) {
-    if (error?.code === 'SystemdProfileError') throw error;
+    if (isProfileError(error)) throw error;
     throw profileFailure('result_invalid');
   } finally { if (fd !== undefined) closeSync(fd); }
 }

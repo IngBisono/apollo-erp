@@ -753,6 +753,10 @@ try {
 
   // ---- Console result channel -------------------------------------------------------------
   assert.equal(ctlOk(a, consoleCall).unit, 'about-pre');
+  // A profile error raised by the parser is recognized by type and not rewritten to result_invalid.
+  ctlRejects(a, `const profile = await import(${JSON.stringify(join(a.checkout, 'scripts/platform/systemd-profile.mjs'))});
+    return client.runConsole(d, "about_pre", () => { throw profile.profileFailure('unit_invalid'); });`, 'unit_invalid',
+    'runConsole must keep a profile error of its parser');
   assert.equal(statSync(aboutFile).uid, 0);
   const originalResult = readFileSync(aboutFile, 'utf8');
   ctlRejects(a, `
