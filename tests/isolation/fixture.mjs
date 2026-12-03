@@ -81,6 +81,8 @@ export async function withInstallationPair(check) {
         ...fixture, suffix, origin, mail, password,
         seed: () => runFixture('tests/isolation/canonical.php', ['seed'], { password }),
         otp: secret => runFixture('tests/isolation/canonical.php', ['code'], { secret }),
+        seal: (name, value) => runFixture('tests/isolation/canonical.php', ['seal'], { name, value }),
+        unseal: (name, value) => runFixture('tests/isolation/canonical.php', ['unseal'], { name, value }),
         routes: () => runFixture('tests/contracts/route-inventory.php'),
         startHttp: () => ownService(launchDeploymentHttp),
         startWorker: () => ownService(launchDeploymentWorker),

@@ -7,6 +7,7 @@ use Apollo\Identity\Domain\Membership;
 use Apollo\Identity\Domain\WorkProfile;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,6 +32,20 @@ try {
     $input = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
     if (($argv[1] ?? '') === 'code') {
         echo json_encode(app(Google2FA::class)->getCurrentOtp($input['secret']), JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if (in_array($argv[1] ?? '', ['seal', 'unseal'], true)) {
+        // Session cookies are encrypted with this installation's key and bound to their name.
+        $encrypter = app('encrypter');
+        if ($argv[1] === 'seal') {
+            echo json_encode($encrypter->encryptString(CookieValuePrefix::create($input['name'], $encrypter->getKey()).$input['value']), JSON_THROW_ON_ERROR);
+            exit;
+        }
+        $plain = $encrypter->decryptString($input['value']);
+        if (! CookieValuePrefix::validate($input['name'], $plain, $encrypter->getAllKeys())) {
+            throw new RuntimeException;
+        }
+        echo json_encode(CookieValuePrefix::remove($plain), JSON_THROW_ON_ERROR);
         exit;
     }
     if (($argv[1] ?? '') !== 'seed') {

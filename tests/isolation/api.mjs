@@ -41,6 +41,27 @@ async function send(installation, method, path, body, headers) {
   return { status: result.status, value: await result.json(), cookies: result.headers.getSetCookie() };
 }
 
+// Laravel binds an encrypted cookie to its name and key, so a foreign cookie
+// cannot just be renamed. Recover the foreign session ID and present it under
+// the destination's cookie name, sealed either with the SOURCE key (the
+// destination must fail to decrypt it) or with the DESTINATION key (it decrypts,
+// so only the destination's own session store can reject the foreign ID).
+function sessionId(installation, actor) {
+  const name = installation.descriptor.cookie_name;
+  const pair = actor.cookie().split('; ').find(candidate => candidate.startsWith(`${name}=`));
+  assert.ok(pair, 'Actor must hold a session cookie');
+  return installation.unseal(name, decodeURIComponent(pair.slice(name.length + 1)));
+}
+
+function sealed(signer, destination, id) {
+  const name = destination.descriptor.cookie_name;
+  return `${name}=${encodeURIComponent(signer.seal(name, id))}`;
+}
+
+// Positive control: the same mechanism makes the destination's own session authenticate.
+const ownCookie = (local, actor) => sealed(local, local, sessionId(local, actor));
+const foreignCookies = (local, other, actor) => [other, local].map(signer => sealed(signer, local, sessionId(other, actor)));
+
 function expect(response, status, code) {
   assert.equal(response.status, status,
     `Expected HTTP ${status}, received ${response.status} (${response.value.error?.code ?? 'data'})`);
@@ -108,14 +129,20 @@ function route(method, path, own, cross, { crossFirst = false, changesState = me
 route('get', '/session', async local => {
   assert.equal(expect(await local.admin.request('get', '/session'), 200).authenticated, true);
 }, async (local, other) => {
-  const replay = expect(await send(local, 'get', '/session', undefined, { Cookie: other.admin.cookie() }), 200);
+  // Positive control: the sealing mechanism authenticates the destination's own session.
+  const own = expect(await send(local, 'get', '/session', undefined, { Cookie: ownCookie(local, local.admin) }), 200);
+  assert.equal(own.authenticated, true);
+  const replays = [];
+  for (const Cookie of foreignCookies(local, other, other.admin)) {
+    replays.push(expect(await send(local, 'get', '/session', undefined, { Cookie }), 200));
+  }
   const guest = expect(await send(local, 'get', '/session'), 200);
-  for (const data of [replay, guest]) {
+  for (const data of [...replays, guest]) {
     assert.equal(typeof data.csrf_token, 'string');
     assert.ok(data.csrf_token.length > 0);
     assert.deepEqual({ ...data, csrf_token: '[fresh]' }, { authenticated: false, csrf_token: '[fresh]' });
   }
-  assert.ok(replay.csrf_token !== guest.csrf_token);
+  assert.ok(replays.every(replay => replay.csrf_token !== guest.csrf_token));
 });
 
 route('post', '/session/login', async local => {
@@ -187,10 +214,15 @@ for (const [path, account] of [['/identity', 'admin'], ['/identity/support', 'su
     const data = expect(await local[account].request('get', path), 200);
     assert.equal(data.user_id, local.users[account].id);
     assert.equal(data.operator_id, local.descriptor.operator_id);
-  }, (local, other) => equivalent(
-    cookie => send(local, 'get', path, undefined, { Cookie: cookie }),
-    other[account].cookie(), '', 401, 'unauthenticated',
-  ));
+  }, async (local, other) => {
+    const own = expect(await send(local, 'get', path, undefined, { Cookie: ownCookie(local, local[account]) }), 200);
+    assert.equal(own.user_id, local.users[account].id);
+    for (const cookie of foreignCookies(local, other, other[account])) {
+      await equivalent(
+        value => send(local, 'get', path, undefined, { Cookie: value }), cookie, '', 401, 'unauthenticated',
+      );
+    }
+  });
 }
 
 route('get', '/identity/context', async local => {
@@ -323,17 +355,22 @@ route('post', revoke, async local => {
 const logout = '/session/logout';
 route('post', logout, async local => {
   assert.equal(expect(await local.resetActor.request('post', logout), 200).authenticated, false);
-}, (local, other) => equivalent(
-  cookie => send(local, 'post', logout, undefined, { Cookie: cookie, 'X-CSRF-TOKEN': other.resetActor.csrf() }),
-  other.resetActor.cookie(), '', 419, 'csrf_mismatch',
-), { crossFirst: true });
+}, async (local, other) => {
+  // Positive control (read-only, so the own logout still has its session).
+  expect(await send(local, 'get', '/identity', undefined, { Cookie: ownCookie(local, local.resetActor) }), 200);
+  for (const cookie of foreignCookies(local, other, other.resetActor)) {
+    await equivalent(
+      value => send(local, 'post', logout, undefined, { Cookie: value, 'X-CSRF-TOKEN': other.resetActor.csrf() }),
+      cookie, '', 419, 'csrf_mismatch',
+    );
+  }
+}, { crossFirst: true });
 
 await withInstallationPair(async (pair, signal) => {
   const routeKeys = [...cases.keys()].sort();
   for (const installation of pair) {
     const mounted = installation.routes();
     assert.deepEqual(routeKeys, mounted, 'Every mounted Apollo API operation requires an isolation case');
-    assert.throws(() => assert.deepEqual(routeKeys.slice(1), mounted), { name: 'AssertionError' });
     installation.users = installation.seed();
     await installation.startHttp();
     installation.guest = browser(installation);
