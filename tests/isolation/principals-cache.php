@@ -2,24 +2,31 @@
 
 declare(strict_types=1);
 
-use Apollo\Platform\Runtime\ExecutableCache;
+use Apollo\Platform\Runtime\RuntimeBootstrap;
 
-require dirname(__DIR__, 2).'/modules/Apollo/Platform/src/Runtime/ExecutableCache.php';
+if ($argv[1] === 'calibrate') {
+    // Prove the runtime account can read and execute the synthetic decoy.
+    require $argv[2].'/cache/config.php';
+    exit;
+}
 
-// Only synthetic cache files in the disposable fixture are evaluated.
 try {
-    if ($argv[1] === 'calibrate') {
-        require $argv[2].'/cache/config.php';
-    } else {
-        ExecutableCache::assertComplete($argv[2]);
-        foreach (ExecutableCache::FILES as $name) {
-            require $argv[2].'/bootstrap-cache/'.$name;
-        }
+    $app = require dirname(__DIR__, 2).'/apps/apollo/bootstrap.php';
+    if (! $app->bound(RuntimeBootstrap::class) || ! $app->make(RuntimeBootstrap::class)->protectedCaches) {
+        throw new LogicException('Projected runtime was not attached.');
     }
 } catch (RuntimeException $error) {
-    if ($error->getMessage() !== 'Deployment executable cache unavailable.') {
+    if ($error->getMessage() !== 'Deployment bootstrap unavailable.') {
         throw $error;
     }
     fwrite(STDERR, "Protected executable cache rejected.\n");
     exit(7);
 }
+
+echo json_encode([
+    $app->getCachedConfigPath(),
+    $app->getCachedPackagesPath(),
+    $app->getCachedServicesPath(),
+    $app->getCachedRoutesPath(),
+    $app->getCachedEventsPath(),
+], JSON_THROW_ON_ERROR), PHP_EOL;

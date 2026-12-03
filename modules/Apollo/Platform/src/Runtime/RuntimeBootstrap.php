@@ -313,9 +313,9 @@ final class RuntimeBootstrap
 
     private static function path(string $path): string
     {
-        $path = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path);
-
-        return PHP_OS_FAMILY === 'Windows' ? mb_strtolower($path, 'UTF-8') : $path;
+        return PHP_OS_FAMILY === 'Windows'
+            ? mb_strtolower(str_replace('/', '\\', $path), 'UTF-8')
+            : $path;
     }
 
     private static function fail(): never

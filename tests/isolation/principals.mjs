@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, chownSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { root, pin } from '../../scripts/core/runtime.mjs';
 import { EXECUTABLE_CACHES } from '../../scripts/platform/installation-principals.mjs';
@@ -82,7 +82,8 @@ function installation(token) {
   for (const path of [runtime_root, join(runtime_root, 'environment'), join(runtime_root, 'bootstrap-cache'), join(runtime_root, 'releases')]) {
     directory(path, control.uid, runtime.gid, 0o750);
   }
-  for (const path of [storage, join(storage, 'app'), join(storage, 'app/private'), data]) {
+  for (const path of [storage, ...['app', 'app/private', 'app/public', 'framework', 'framework/cache',
+    'framework/cache/data', 'framework/sessions', 'framework/views', 'logs'].map(name => join(storage, name)), data]) {
     directory(path, control.uid, runtime.gid, 0o2770);
   }
   directory(join(runtime_root, 'tmp'), runtime.uid, runtime.gid, 0o700);
@@ -95,7 +96,7 @@ function installation(token) {
   const neighbor = join(storage, 'app/private/neighbor.txt');
   file(neighbor, 'SYNTHETIC-DATA', control.uid, runtime.gid, 0o660);
   const caches = Object.values(EXECUTABLE_CACHES).map(name => join(runtime_root, 'bootstrap-cache', name));
-  for (const target of caches) file(target, '<?php echo "trusted\\n";', control.uid, runtime.gid, 0o640);
+  for (const target of caches) file(target, '<?php return [];', control.uid, runtime.gid, 0o640);
 
   const admission = join(admissionParent, token);
   directory(admission, control.uid, control.gid, 0o750);
@@ -113,8 +114,22 @@ function installation(token) {
     mode(target, control.uid, control.gid, 0o644);
   }
   for (const name of ['scripts/core/runtime.mjs', 'scripts/core/tree-identity.mjs', 'scripts/platform/deployment-descriptor.mjs',
-    'scripts/platform/checkpoint-path.mjs', 'scripts/platform/installation-principals.mjs', 'tests/isolation/principals-cache.php',
-    'modules/Apollo/Platform/src/Runtime/ExecutableCache.php']) copy(name);
+    'scripts/platform/checkpoint-path.mjs', 'scripts/platform/installation-principals.mjs']) copy(name);
+
+  const apps = join(checkout, 'apps');
+  const core = join(apps, 'core');
+  directory(apps, control.uid, control.gid, 0o755);
+  directory(core, control.uid, control.gid, 0o755);
+  const git = (...args) => success(as(control, '/bin/sh', '-ec', 'umask 0022; exec /usr/bin/git "$@"',
+    'fixture', '-C', core, ...args));
+  git('init', '--quiet', '--template=');
+  const coreFile = join(core, 'fixture.php');
+  file(coreFile, '<?php return [];', control.uid, control.gid, 0o644);
+  git('add', 'fixture.php');
+  git('-c', 'user.name=Apollo fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'Fixture');
+  const blob = git('rev-parse', 'HEAD:fixture.php');
+  const gitObject = join(core, '.git/objects', blob.slice(0, 2), blob.slice(2));
+  assert.equal(lstatSync(gitObject).mode & 0o7777, 0o444);
 
   const descriptor = {
     schema_version: 1, operator_id: token, installation_id: randomUUID(), environment: 'local',
@@ -135,10 +150,16 @@ function installation(token) {
     try { verifyInstallationPrincipals(process.argv[1]); }
     catch (error) { console.error(error.code ?? error.message); process.exit(7); }
   `, descriptorPath);
-  const cacheProbe = (principal, operation = 'verify') => as(principal, php,
-    join(checkout, 'tests/isolation/principals-cache.php'), operation, runtime_root);
+  const projection = Object.fromEntries(['schema_version', 'operator_id', 'installation_id', 'environment',
+    'runtime_root', 'database_name', 'trusted_origin', 'cookie_name'].map(key => [key, descriptor[key]]));
+  const cacheEnvironment = Object.fromEntries(Object.entries(EXECUTABLE_CACHES)
+    .map(([key, name]) => [key, join(runtime_root, 'bootstrap-cache', name)]));
+  const cacheProbe = (principal, operation = 'verify', overrides = {}) => as(principal, '/usr/bin/env',
+    ...Object.entries({ APOLLO_RUNTIME_CONTEXT: JSON.stringify(projection), ...cacheEnvironment, ...overrides })
+      .map(([key, value]) => key + '=' + value),
+    php, join(root, 'tests/isolation/principals-cache.php'), operation, runtime_root);
   return { control, runtime, descriptor, descriptorPath, home, environment, custody_root, directory, file,
-    storage, neighbor, caches, runtime_root, admission, data, verify, cacheProbe };
+    storage, neighbor, caches, runtime_root, admission, data, verify, cacheProbe, coreFile, gitObject };
 }
 
 function rejectMutation(install, code, mutate, restore) {
@@ -150,6 +171,13 @@ function rejectMutation(install, code, mutate, restore) {
     assert.equal(result.stderr.trim(), code);
   } finally { restore(); }
   success(install.verify());
+}
+
+function rejectsCacheProbe(result, description) {
+  assert.ifError(result.error);
+  assert.equal(result.status, 7, description);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr.trim(), 'Protected executable cache rejected.');
 }
 
 try {
@@ -194,6 +222,10 @@ try {
   rejectMutation(a, 'principal_nss', () => admin('/usr/bin/gpasswd', '-a', a.runtime.user, b.control.group),
     () => admin('/usr/bin/gpasswd', '-d', a.runtime.user, b.control.group));
   rejectMutation(a, 'principal_metadata', () => chmodSync(a.environment, 0o644), () => chmodSync(a.environment, 0o640));
+  rejectMutation(a, 'principal_metadata', () => chmodSync(a.gitObject, 0o664), () => chmodSync(a.gitObject, 0o444));
+  rejectMutation(a, 'principal_metadata', () => chownSync(a.gitObject, a.runtime.uid, a.control.gid),
+    () => chownSync(a.gitObject, a.control.uid, a.control.gid));
+  rejectMutation(a, 'principal_metadata', () => chmodSync(a.coreFile, 0o444), () => chmodSync(a.coreFile, 0o644));
   rejectMutation(a, 'principal_metadata', () => chownSync(a.caches[0], a.runtime.uid, a.runtime.gid),
     () => chownSync(a.caches[0], a.control.uid, a.runtime.gid));
   rejectMutation(a, 'principal_acl', () => admin('/usr/bin/setfacl', '-n', '-m', `u:${b.runtime.uid}:r-x`, a.runtime_root),
@@ -209,20 +241,22 @@ try {
 
   success(as(a.runtime, '/bin/sh', '-ec', 'umask 0007; printf "%s" "$2" > "$1/config.php"', 'fixture', a.data, '<?php echo "DECOY";'));
   assert.equal(success(a.cacheProbe(a.runtime, 'calibrate')), 'DECOY');
-  const trusted = Object.values(EXECUTABLE_CACHES).map(() => 'trusted').join('\n');
-  for (const principal of [a.control, a.runtime]) assert.equal(success(a.cacheProbe(principal)), trusted);
+  for (const principal of [a.control, a.runtime]) {
+    assert.deepEqual(JSON.parse(success(a.cacheProbe(principal))), a.caches);
+    rejectsCacheProbe(a.cacheProbe(principal, 'verify', { APP_CONFIG_CACHE: join(a.data, 'config.php') }),
+      'Bootstrap accepted the data cache');
+    rejectsCacheProbe(a.cacheProbe(principal, 'verify', { APP_CONFIG_CACHE: dirname(a.caches[0]) + '\\config.php' }),
+      'Bootstrap accepted a literal backslash in place of a Linux separator');
+  }
   for (const file of a.caches) {
-    const bytes = readFileSync(file);
+    const held = file + '.held';
+    renameSync(file, held);
     try {
-      rmSync(file);
       for (const principal of [a.control, a.runtime]) {
-        const result = a.cacheProbe(principal);
-        assert.equal(result.status, 7, result.stderr);
-        assert.equal(result.stdout, '');
-        assert.equal(result.stderr.trim(), 'Protected executable cache rejected.');
+        rejectsCacheProbe(a.cacheProbe(principal), 'Bootstrap accepted a missing ' + basename(file));
       }
-    } finally { a.file(file, bytes, a.control.uid, a.runtime.gid, 0o640); }
-    assert.equal(success(a.cacheProbe(a.control)), trusted);
+    } finally { renameSync(held, file); }
+    assert.deepEqual(JSON.parse(success(a.cacheProbe(a.control))), a.caches);
   }
   console.log('Apollo Linux principals and protected cache fixture verified');
 } finally {

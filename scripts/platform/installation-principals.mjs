@@ -73,19 +73,21 @@ function auditPaths(control) {
       if (parent === dirname(parent)) break;
     }
   }
-  function metadata(path, { users, group, directory, file, executable }, kind) {
+  function metadata(path, { users, group, directory, file, executable, readOnlyFile }, kind) {
     const info = lstatSync(path);
     const dir = info.isDirectory();
+    const actualMode = info.mode & 0o7777;
     const mode = dir ? directory : executable && (info.mode & 0o111) ? executable : file;
     requirePolicy((kind === undefined || (kind === 'directory') === dir) &&
       (dir || (info.isFile() && info.nlink === 1)) && users.includes(info.uid) &&
-      info.gid === group && (info.mode & 0o7777) === mode, 'principal_metadata');
+      info.gid === group && (actualMode === mode || (!dir && actualMode === readOnlyFile)), 'principal_metadata');
     aclPaths.add(path);
     return dir;
   }
-  function tree(path, policy) {
+  function tree(path, policy, overrides) {
+    policy = overrides?.get(path) ?? policy;
     if (!metadata(path, policy)) return;
-    for (const entry of readdirSync(path)) tree(join(path, entry), policy);
+    for (const entry of readdirSync(path)) tree(join(path, entry), policy, overrides);
   }
   function verifyAcls() {
     let batch = [];
@@ -164,7 +166,13 @@ export function verifyInstallationPrincipals(descriptorFile) {
   metadata(join(runtimeRoot, 'tmp'), { users: [runtime.uid], group: runtime.gid, directory: 0o700 }, 'directory');
   metadata(d.custody_root, privatePolicy, 'directory');
   tree(d.custody_root, privatePolicy);
-  tree(checkoutRoot, { users: [control.uid], group: control.gid, directory: 0o755, file: 0o644, executable: 0o755 });
+  const checkoutPolicy = { users: [control.uid], group: control.gid, directory: 0o755, file: 0o644, executable: 0o755 };
+  // Git writes immutable objects and pack files with mode 0444.
+  const gitPolicy = { ...checkoutPolicy, readOnlyFile: 0o444 };
+  tree(checkoutRoot, checkoutPolicy, new Map([
+    [join(checkoutRoot, '.git'), gitPolicy],
+    [join(checkoutRoot, 'apps/core/.git'), gitPolicy],
+  ]));
   metadata(admissionParent, { users: [0], group: 0, directory: 0o755 }, 'directory');
   metadata(admission, { ...privatePolicy, directory: 0o750 }, 'directory');
   const markers = readdirSync(admission);

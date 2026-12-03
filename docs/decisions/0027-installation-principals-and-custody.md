@@ -734,9 +734,9 @@ privilegiado con cambio de UID y señalización) deja de existir.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |
-| 1 | Tras integrar las PR vigentes de #10, en particular #154 para los recibos, añadir principales, modos, bootstrap protegido y adopción de checkpoints. Probar la transición con el fixture del perfil anterior. | Medio, 2–4 días de ingeniería. |
-| 2 | Sobre 1, incorporar el aprovisionador, las unidades fijas, `sudoers`, el cierre de admisión y la certificación de parada. Acreditar identidades, privilegios y el descendiente escritor. | Medio, 3–6 días. |
-| 3 | Sobre 2 y #154, incorporar el adaptador Linux y el vínculo SQL/publicación. Probar recorrido, restauración y reanudación con las inyecciones de fallo. | Alto, 4–7 días. |
+| 1 (aceptado parcialmente) | Tras integrar las PR vigentes de #10, en particular #154 para los recibos, añadir principales, modos, validación de cachés protegidas en el bootstrap y reserva del subárbol histórico en respaldo y restauración. El perfil de dos cuentas permanece bloqueado y se conserva el comportamiento del perfil de una cuenta. | Medio, 2–4 días de ingeniería. |
+| 2 | Sobre 1, incorporar el aprovisionador, las unidades fijas, `sudoers`, el cierre de admisión y la certificación de parada. Acreditar identidades, privilegios, el descendiente escritor y la exclusión de escritores legados requerida para adoptar instalaciones con checkpoints existentes. Incorporar el entorno protegido de generación de cachés. | Medio, 3–6 días. |
+| 3 | Sobre 2 y #154, incorporar el adaptador Linux y el vínculo SQL/publicación. Completar ambos caminos de adopción, incluido el retiro por handles y la regeneración del checkpoint en custodia. Verificar y publicar las cachés generadas en el entorno protegido. Probar la transición con el fixture del perfil anterior, el recorrido, la restauración y la reanudación con inyecciones de fallo antes de habilitar el perfil de dos cuentas. | Alto, 4–7 días. |
 | Diferido | Adaptador y DACL Windows, empaquetado y procedencia por plataforma, sobre 3. No bloquea #10. | Alto, 4–8 días, con la mayor incertidumbre de estimación. |
 
 Total para el cierre de #10: **9–17 días de ingeniería**, con pruebas y revisión
