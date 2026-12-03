@@ -84,7 +84,7 @@ export async function withInstallationPair(check) {
         routes: () => runFixture('tests/contracts/route-inventory.php'),
         startHttp: () => ownService(launchDeploymentHttp),
         startWorker: () => ownService(launchDeploymentWorker),
-        digest: () => stateDigest(fixture),
+        digest: options => stateDigest(fixture, options),
       });
     }
     await check(pair, interrupt.signal);
@@ -102,14 +102,16 @@ export async function withInstallationPair(check) {
   }
 }
 
-function stateDigest(fixture) {
+function stateDigest(fixture, { attempts = false } = {}) {
   // Allow incidental HTTP rate limits and anonymous session writes. Keep every
   // column in the application tables and the payload/identity of live sessions.
   const state = fixture.sql(`
     SELECT format(
       'SELECT %L, COALESCE(jsonb_agg(row ORDER BY row::text), ''[]''::jsonb)
-       FROM (SELECT to_jsonb(t) AS row FROM %I.%I t) snapshot',
-      schemaname || '.' || tablename, schemaname, tablename)
+       FROM (SELECT to_jsonb(t) - %L AS row FROM %I.%I t) snapshot',
+      schemaname || '.' || tablename,
+      CASE WHEN tablename = 'apollo_identity_mfa_recovery_challenges' THEN '${attempts ? 'attempts' : ''}' ELSE '' END,
+      schemaname, tablename)
     FROM pg_tables
     WHERE schemaname IN ('public', 'apollo_platform')
       AND tablename NOT IN ('cache', 'cache_locks', 'sessions')

@@ -99,10 +99,10 @@ const recoveryBody = user => ({
 });
 
 const cases = new Map();
-function route(method, path, own, cross, { crossFirst = false, changesState = method !== 'get' } = {}) {
+function route(method, path, own, cross, { crossFirst = false, changesState = method !== 'get', attempts = false } = {}) {
   const key = `${method} ${prefix}${path}`;
   assert.ok(!cases.has(key), 'Duplicate isolation case');
-  cases.set(key, { own, cross, crossFirst, changesState });
+  cases.set(key, { own, cross, crossFirst, changesState, attempts });
 }
 
 route('get', '/session', async local => {
@@ -235,19 +235,34 @@ for (const recovery of [false, true]) {
     assert.equal(data.authenticated, false);
     assert.ok(/^[A-Z2-7]{16}$/.test(data.secret));
     local[key] = { actor, secret: data.secret };
-  }, (local, other) => equivalent(
-    account => local.guest.request('post', start, payload(other, account)),
-    other.users[key], absent, 422, 'invalid_credentials',
-  ), { crossFirst: true, changesState: recovery });
+  }, recovery
+    // Valid destination credentials, so only the authorization grant can reject.
+    // The destination's own grant stays unconsumed: the own control that runs
+    // after this cross check starts its challenge with it.
+    ? (local, other) => equivalent(
+      authorization_token => local.guest.request('post', start, { ...credentials(local, local.users[key]), authorization_token }),
+      other.authorization, wrongToken, 422, 'invalid_credentials')
+    : (local, other) => equivalent(
+      account => local.guest.request('post', start, payload(other, account)),
+      other.users[key], absent, 422, 'invalid_credentials'),
+  { crossFirst: true, changesState: recovery });
   route('post', confirm, async local => {
     const { actor, secret } = local[key];
     const data = expect(await actor.request('post', confirm, { code: local.otp(secret) }), 200);
     assert.equal(data.authenticated, true);
     assert.equal(data.recovery_codes.length, 8);
-  }, (local, other) => equivalent(
-    code => local.guest.request('post', confirm, { code }),
-    other.otp(other[key].secret), '000000', 409, 'enrollment_invalid',
-  ), { crossFirst: true });
+  }, async (local, other) => {
+    // The destination has a pending challenge (started by the previous case's
+    // own control); the foreign code must be rejected as an invalid code, not as
+    // a missing challenge, and must match a known-wrong code's response.
+    const { actor, secret } = local[key];
+    const wrong = local.otp(secret) === '000000' ? '000001' : '000000';
+    const attempts = () => local.sql('SELECT attempts FROM apollo_identity_mfa_recovery_challenges');
+    const before = recovery ? Number(attempts()) : 0;
+    await equivalent(code => actor.request('post', confirm, { code }), other.otp(other[key].secret), wrong, 422, 'invalid_code');
+    // Only the attempt budget of the destination challenge may move (recovery).
+    if (recovery) assert.equal(Number(attempts()), before + 2);
+  }, { crossFirst: true, attempts: recovery });
 }
 
 const requestPassword = '/session/password/request';
@@ -281,8 +296,11 @@ route('post', resetPassword, async local => {
   const data = expect(await local.guest.request('post', resetPassword, resetPayload(local.resetLink, local.resetPassword)), 200);
   assert.equal(data.status, 'password_reset');
 }, (local, other) => equivalent(
-  link => local.guest.request('post', resetPassword, resetPayload(link, other.password)),
-  other.resetLink, { email: absent.email, token: wrongToken }, 422, 'reset_invalid',
+  // An existing destination account, so only the token can reject. The own
+  // control that runs after this cross check redeems the destination's own
+  // token, proving the foreign attempt neither consumed nor invalidated it.
+  token => local.guest.request('post', resetPassword, resetPayload({ email: local.users.reset.email, token }, other.password)),
+  other.resetLink.token, wrongToken, 422, 'reset_invalid',
 ), { crossFirst: true });
 
 const eventsPath = '/identity/security-events';
@@ -336,7 +354,7 @@ await withInstallationPair(async (pair, signal) => {
   // Login establishes the sessions needed by the GET /session case.
   const loginRoute = `post ${prefix}/session/login`;
   const ordered = new Map([[loginRoute, cases.get(loginRoute)], ...cases]);
-  for (const [key, { own, cross, crossFirst, changesState }] of ordered) {
+  for (const [key, { own, cross, crossFirst, changesState, attempts }] of ordered) {
     signal.throwIfAborted();
     try {
       // Independent scenarios exercise the real rate limiter without sharing
@@ -344,9 +362,10 @@ await withInstallationPair(async (pair, signal) => {
       for (const installation of pair) installation.sql('DELETE FROM cache');
       const verifyCross = async () => {
         for (const [destination, source] of directions) {
-          const before = digestPair();
+          const digests = () => pair.map(installation => installation.digest({ attempts }));
+          const before = digests();
           await cross(destination, source);
-          assert.deepEqual(digestPair(), before, `Crossed ${source.suffix} → ${destination.suffix} changed state`);
+          assert.deepEqual(digests(), before, `Crossed ${source.suffix} → ${destination.suffix} changed state`);
         }
       };
       if (crossFirst) await verifyCross();
