@@ -6,6 +6,7 @@ const MAX_DESCRIPTOR_BYTES = 16 * 1024;
 const FIELDS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'release_sha',
   'core_revision', 'runtime_root', 'database_name', 'trusted_origin', 'cookie_name', 'key_reference'];
 const LAYOUT_FIELDS = ['descriptor', 'descriptorFile', 'environmentFile', 'storageRoot', 'cacheRoot'];
+const LINUX_FIELDS = ['principals', 'custody_root', 'units'];
 const ERRORS = Object.freeze({
   descriptor_invalid: 'Deployment descriptor is invalid.',
   descriptor_unreadable: 'Deployment descriptor cannot be read safely.',
@@ -102,9 +103,59 @@ function canonicalOrigin(value) {
       ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)));
 }
 
+function linuxPrincipal(value) {
+  const code = 'descriptor_invalid';
+  const principal = exactObject(value, ['user', 'uid', 'group', 'gid'], code);
+  const name = value => typeof value === 'string' && /^[a-z_][a-z0-9_-]{0,31}$/.test(value);
+  const id = value => Number.isInteger(value) && value > 0 && value < 0xffffffff;
+  if (!name(principal.user) || !name(principal.group) || !id(principal.uid) || !id(principal.gid)) fail(code);
+  return Object.freeze(principal);
+}
+
+function windowsPrincipal(value) {
+  const code = 'descriptor_invalid';
+  const { sid } = exactObject(value, ['sid'], code);
+  if (typeof sid !== 'string' || !/^S-1-(?:0|[1-9][0-9]{0,14})(?:-(?:0|[1-9][0-9]{0,9})){1,15}$/.test(sid)) fail(code);
+  const [authority, ...subauthorities] = sid.split('-').slice(2).map(Number);
+  if (authority >= 2 ** 48 || subauthorities.some(part => part >= 2 ** 32)) fail(code);
+  return Object.freeze({ sid });
+}
+
+function validatePrincipals(input) {
+  const code = 'descriptor_invalid';
+  if (process.platform === 'win32') {
+    const principals = exactObject(input.principals, ['control', 'runtime'], code);
+    const control = windowsPrincipal(principals.control);
+    const runtime = windowsPrincipal(principals.runtime);
+    if (control.sid !== runtime.sid) fail(code);
+    return { principals: Object.freeze({ control, runtime }) };
+  }
+  if (process.platform !== 'linux') fail(code);
+  const principals = exactObject(input.principals, ['control', 'runtime', 'shared_group'], code);
+  const control = linuxPrincipal(principals.control);
+  const runtime = linuxPrincipal(principals.runtime);
+  if (control.user === runtime.user || control.uid === runtime.uid || control.group === runtime.group ||
+    control.gid === runtime.gid || principals.shared_group !== runtime.group) fail(code);
+
+  const custodyRoot = runtimeRoot(input.custody_root, code);
+  if (overlap(input.runtime_root, custodyRoot)) fail(code);
+  const units = exactObject(input.units, ['http', 'worker', 'about_pre', 'about_rollback', 'observe', 'observe_evaluate', 'slice'], code);
+  const token = typeof units.http === 'string' && /^apollo-([a-z0-9]+)-http\.service$/.exec(units.http)?.[1];
+  if (!token) fail(code);
+  const suffixes = { http: 'http.service', worker: 'worker.service', about_pre: 'about-pre.service',
+    about_rollback: 'about-rollback.service', observe: 'observe-report.service',
+    observe_evaluate: 'observe-evaluate.service' };
+  if (units.slice !== `apollo-${token}.slice` ||
+    Object.entries(suffixes).some(([key, suffix]) => units[key] !== `apollo-${token}-${suffix}`)) fail(code);
+  return { principals: Object.freeze({ control, runtime, shared_group: principals.shared_group }),
+    custody_root: custodyRoot, units: Object.freeze(units) };
+}
+
 export function validateDeploymentDescriptor(input) {
   return safely('descriptor_invalid', () => {
-    input = exactObject(input, FIELDS, 'descriptor_invalid');
+    const hasPrincipals = input != null && Object.hasOwn(input, 'principals');
+    const additions = !hasPrincipals ? [] : process.platform === 'win32' ? ['principals'] : LINUX_FIELDS;
+    input = exactObject(input, [...FIELDS, ...additions], 'descriptor_invalid');
     if (FIELDS.filter(field => field !== 'schema_version').some(field =>
       typeof input[field] !== 'string' || /[\x00-\x1f\x7f]/.test(input[field]))) fail('descriptor_invalid');
     if (input.schema_version !== 1 || typeof input.operator_id !== 'string' ||
@@ -118,7 +169,8 @@ export function validateDeploymentDescriptor(input) {
       typeof input.key_reference !== 'string' || !/^keyref:[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$/.test(input.key_reference) ||
       input.key_reference.slice(7).split('/').some(part => part === '' || part === '.' || part === '..')) fail('descriptor_invalid');
     runtimeRoot(input.runtime_root, 'descriptor_invalid');
-    return Object.freeze(Object.fromEntries(FIELDS.map(field => [field, input[field]])));
+    return Object.freeze({ ...Object.fromEntries(FIELDS.map(field => [field, input[field]])),
+      ...(hasPrincipals ? validatePrincipals(input) : {}) });
   });
 }
 
@@ -154,7 +206,7 @@ function expectedLayout(descriptor, descriptorFile) {
 function verifyLayout(layout) {
   layout = exactObject(layout, LAYOUT_FIELDS, 'layout_invalid');
   const descriptor = validateDeploymentDescriptor(layout.descriptor);
-  const expected = expectedLayout(descriptor, join(descriptor.runtime_root, 'deployment.json'));
+  const expected = expectedLayout(descriptor, join(descriptor.custody_root ?? descriptor.runtime_root, 'deployment.json'));
   for (const field of LAYOUT_FIELDS.filter(field => field !== 'descriptor')) {
     if (typeof layout[field] !== 'string' || !samePath(layout[field], expected[field])) fail('layout_invalid');
   }
@@ -163,7 +215,7 @@ function verifyLayout(layout) {
   regularPath(layout.environmentFile, 'file');
   regularPath(layout.storageRoot, 'directory');
   regularPath(layout.cacheRoot, 'directory');
-  return descriptor.runtime_root;
+  return descriptor;
 }
 
 function readDescriptor(file) {
@@ -186,7 +238,7 @@ function readDescriptor(file) {
   });
 }
 
-function readDescriptorAtRuntimePath(absoluteFile) {
+function readDescriptorAtInstallationPath(absoluteFile) {
   return safely('layout_invalid', () => {
     absolutePath(absoluteFile, 'layout_invalid');
     runtimeRoot(dirname(absoluteFile), 'layout_invalid');
@@ -199,15 +251,16 @@ function readDescriptorAtRuntimePath(absoluteFile) {
 export function readDeploymentReleaseSha(absoluteFile) {
   // Full descriptor validation resolves runtime_root on disk. Read only the
   // release SHA here so runtime layout failures cannot mask a mismatch.
-  const sha = readDescriptorAtRuntimePath(absoluteFile)?.release_sha;
+  const raw = readDescriptorAtInstallationPath(absoluteFile);
+  const sha = raw?.release_sha;
   if (typeof sha !== 'string' || sha.length !== 40 || !/^[a-f0-9]{40}$/.test(sha)) fail('descriptor_invalid');
   return sha;
 }
 
 export function loadDeploymentDescriptor(absoluteFile) {
   return safely('layout_invalid', () => {
-    const descriptor = validateDeploymentDescriptor(readDescriptorAtRuntimePath(absoluteFile));
-    if (!samePath(descriptor.runtime_root, dirname(absoluteFile))) fail('layout_invalid');
+    const descriptor = validateDeploymentDescriptor(readDescriptorAtInstallationPath(absoluteFile));
+    if (!samePath(descriptor.custody_root ?? descriptor.runtime_root, dirname(absoluteFile))) fail('layout_invalid');
     const layout = expectedLayout(descriptor, absoluteFile);
     verifyLayout(layout);
     return Object.freeze(layout);
@@ -216,8 +269,14 @@ export function loadDeploymentDescriptor(absoluteFile) {
 
 export function assertDisjointRuntimeLayouts(firstLayout, secondLayout) {
   return safely('layout_invalid', () => {
-    const first = verifyLayout(firstLayout);
-    const second = verifyLayout(secondLayout);
-    if (overlap(first, second)) fail('layout_overlap');
+    const a = verifyLayout(firstLayout);
+    const b = verifyLayout(secondLayout);
+    const roots = descriptor => [descriptor.runtime_root, descriptor.custody_root].filter(Boolean);
+    if (roots(a).some(left => roots(b).some(right => overlap(left, right)))) fail('layout_overlap');
+    if (a.custody_root && b.custody_root) {
+      if (a.units.slice === b.units.slice ||
+        ['uid', 'gid'].some(id => [a.principals.control[id], a.principals.runtime[id]]
+          .some(value => [b.principals.control[id], b.principals.runtime[id]].includes(value)))) fail('layout_overlap');
+    }
   });
 }

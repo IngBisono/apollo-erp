@@ -5,6 +5,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { root } from '../../core/runtime.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
+import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { openBackupWorkspace, sealBackup } from './archive.mjs';
 import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
 
@@ -17,9 +18,10 @@ function storageFiles(control) {
     assertPhysicalPath(directory, 'directory');
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
+      const name = `storage/app/${relative(app, path).split(sep).join('/')}`;
+      if (isLegacyCheckpointPath(name)) continue;
       if (entry.isDirectory()) visit(path);
       else if (entry.isFile()) {
-        const name = `storage/app/${relative(app, path).split(sep).join('/')}`;
         backupRelativePath(name); result.push({ path: name, source: path, before: physicalFile(path) });
         if (result.length > 9999) backupFailure();
       } else backupFailure();

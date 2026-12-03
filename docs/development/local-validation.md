@@ -100,6 +100,7 @@ node scripts/verify-core.mjs quality
 node scripts/verify-core.mjs audit
 node scripts/verify-symfony-security.mjs
 node scripts/verify-runtime-bootstrap.mjs
+node --test tests/platform/principals.test.mjs
 node scripts/verify-database-binding.mjs
 node scripts/verify-owner-policy-registry.mjs
 node scripts/verify-local-owner-policy.mjs unit
@@ -145,6 +146,19 @@ node scripts/verify-observability.mjs dedicated
 ```
 
 Las integraciones necesitan `postgres:16`. CI comprueba su disponibilidad con `scripts/ci/acquire-postgres.mjs` y hace reintentos acotados ante fallos transitorios de descarga. Si la adquisición falla, la integración queda bloqueada.
+
+El fixture de principales de Core requiere Linux desechable, `getfacl` y
+`setfacl` del paquete `acl`, y los binarios aprobados:
+
+```bash
+sudo "$(command -v node)" tests/isolation/principals.mjs "$(command -v php)"
+```
+
+Crea cuentas y grupos temporales para dos instalaciones, verifica accesos
+efectivos, muta y restablece NSS, modos, propietario y ACL y prueba en PHP
+la ausencia de cada caché protegida. Puede reproducirse en Docker Linux.
+Las unitarias de plataforma también ejercitan el descriptor de cuenta única
+en Windows.
 
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y

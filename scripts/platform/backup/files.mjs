@@ -1,6 +1,7 @@
 import { constants, createReadStream, createWriteStream, fstatSync, lstatSync, mkdirSync, openSync, closeSync, fsyncSync, readSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, isAbsolute, sep } from 'node:path';
 import { assertCanonicalPath, assertPhysicalPath } from '../deployment-descriptor.mjs';
+import { isLegacyCheckpointPath, isShortPathAlias } from '../checkpoint-path.mjs';
 
 // Indirection so tests can observe and fail durability flushes.
 export const durability = { fsync: fsyncSync };
@@ -14,7 +15,9 @@ export function backupFailure(code = 'backup_unavailable', { cleanupRequired = f
 
 export function backupRelativePath(value) {
   if (typeof value !== 'string' || value.length > 1024 || value.includes('\\') || /[\x00-\x1f\x7f]/.test(value) || value.includes('\u{10ffff}')) backupFailure();
+  if (isLegacyCheckpointPath(value)) backupFailure();
   const parts = value.split('/');
+  if (parts.some(isShortPathAlias)) backupFailure();
   if (value !== 'database.dump' && !(parts[0] === 'storage' && parts[1] === 'app' && parts.length >= 4)) backupFailure();
   if (parts.some(part => !part || ['.', '..'].includes(part) || /[<>:"|?*]/.test(part) || /[. ]$/.test(part) || /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part))) backupFailure();
   return value;

@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import test from 'node:test';
 import { activateRestoredOperator, backupOperator, restoreOperator } from '../../../scripts/platform/backup/operator.mjs';
+import { verifyBackup } from '../../../scripts/platform/backup/archive.mjs';
 import { backupFailure, durability, readOwnedFile } from '../../../scripts/platform/backup/files.mjs';
-import { backupFixture, opaqueFailure } from './fixture.mjs';
+import { backupFixture, opaqueFailure, replaceHistoricalEntry } from './fixture.mjs';
 
 function context(t) {
   const f = backupFixture(t); const runtime = join(f.owned, 'runtime');
@@ -37,6 +38,40 @@ test('offline orchestration copies authenticated files, cleans private scratch a
   assert.deepEqual(readFileSync(join(f.storageRoot, 'app/private/passenger-document.txt')), f.contents[1]);
   assert.equal(readFileSync(join(f.storageRoot, 'app/public/empty.txt')).length, 0);
   console.log('Apollo offline backup orchestration verified');
+});
+
+test('backup skips the reserved checkpoint subtree and keeps neighboring files', async t => {
+  const f = context(t);
+  const privateRoot = join(f.storageRoot, 'app/private');
+  const historical = join(privateRoot, 'CheckPoints');
+  mkdirSync(historical);
+  writeFileSync(join(historical, 'historical.json'), 'synthetic checkpoint');
+  writeFileSync(join(privateRoot, 'checkpoints-report.txt'), 'synthetic neighboring data');
+  await backupOperator(f.options);
+  const manifest = await verifyBackup(f);
+  assert.deepEqual(manifest.files.map(entry => entry.path),
+    ['database.dump', 'storage/app/private/checkpoints-report.txt']);
+});
+
+test('authenticated historical checkpoints block extraction and SQL; an equivalent neighbor restores', async t => {
+  const f = context(t); await f.seal();
+  for (const path of ['storage/app/private/checkpoints/old.json', 'storage/app/private/CHECKPOINTS/old.json',
+    'storage/app/private/CHECKP~1/old.json']) {
+    const reset = replaceHistoricalEntry(f, path);
+    try {
+      await assert.rejects(restoreOperator(f.options), opaqueFailure);
+      assert.equal(f.restores(), 0);
+      assert.equal(existsSync(f.options.workDirectory), false);
+      assert.deepEqual(readdirSync(join(f.storageRoot, 'app/private')), []);
+    } finally { reset(); }
+  }
+  const reset = replaceHistoricalEntry(f, 'storage/app/private/checkpoints-report.txt');
+  try {
+    const result = await restoreOperator(f.options);
+    assert.equal(result.status, 'restored-offline');
+    assert.equal(f.restores(), 1);
+    assert.deepEqual(readFileSync(join(f.storageRoot, 'app/private/checkpoints-report.txt')), f.contents[1]);
+  } finally { reset(); }
 });
 
 test('activation requires a receipt identifier, explicit commit acknowledgment and unchanged offline identity', async t => {

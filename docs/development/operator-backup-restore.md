@@ -103,12 +103,19 @@ control y runtime, con roles de PostgreSQL separados. En POSIX, ejecutar la
 restauración con la cuenta propietaria de `runtime_root`. Un UID efectivo
 distinto se rechaza antes de extraer archivos o inspeccionar la base. Los
 archivos y directorios nuevos conservan modos privados `0600` y `0700`,
-respectivamente. [ADR-0027](../decisions/0027-installation-principals-and-custody.md)
-define el perfil pendiente de implementación: dos cuentas por instalación en
-Linux, recorrido de origen y extracción anclados a objetos abiertos, preparación
-privada antes de publicar, exclusión de checkpoints en respaldos nuevos y
-rechazo de paquetes históricos que los contengan. En Windows exige
-verificación estructural de DACL por objeto y conserva el límite de cuenta única.
+respectivamente. Los respaldos nuevos omiten `storage/app/private/checkpoints`
+antes de recorrer ese subárbol. Una restauración rechaza los paquetes
+históricos cuyo manifiesto autenticado incluye ese prefijo por componentes,
+incluidas variantes de mayúsculas y minúsculas, antes de extraer o importar.
+La validación de nombres también rechaza alias de nombres cortos.
+
+[ADR-0027](../decisions/0027-installation-principals-and-custody.md) exige
+regenerar los checkpoints en custodia desde una release verificada al adoptar
+el perfil Linux de dos cuentas. La adopción y el retiro en un árbol existente
+requieren acreditar exclusión de escritores y operar por handles. El recorrido
+de origen, la extracción y la publicación del candidato Linux también requieren
+el adaptador anclado. Windows conserva el perfil de cuenta única, con la
+verificación estructural de DACL por objeto diferida.
 
 El operador debe detener HTTP, workers y otros escritores para mantener una
 copia coherente entre base y archivos. El control plane conserva el rol runtime

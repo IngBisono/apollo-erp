@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
 import { backupFailure } from './files.mjs';
 
@@ -6,6 +7,6 @@ import { backupFailure } from './files.mjs';
 export function assertBackupContext(layout) {
   try {
     const current = loadDeploymentDescriptor(layout.descriptorFile);
-    if (Object.keys(layout.descriptor).some(key => current.descriptor[key] !== layout.descriptor[key])) backupFailure();
+    if (!isDeepStrictEqual(current.descriptor, layout.descriptor)) backupFailure();
   } catch { backupFailure(); }
 }

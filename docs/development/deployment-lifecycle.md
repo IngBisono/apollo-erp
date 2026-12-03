@@ -5,11 +5,28 @@ por operador. Es válido para preview/staging en loopback; no instala una compa�
 real, no activa hosting, SMTP externo, producción ni los módulos empresariales
 completos de Aureus. Travel Easy sigue siendo la fuente operativa oficial.
 
-El lifecycle actual usa una sola cuenta. La implementación pendiente de
-[ADR-0027](../decisions/0027-installation-principals-and-custody.md) separa los
-principales Linux por instalación, protege las cachés ejecutables, asigna cada
-consola a su identidad y mueve los checkpoints a custodia. En Windows añade
-verificación estructural de DACL por objeto para el perfil de cuenta única.
+El lifecycle disponible usa una sola cuenta cuando el descriptor no declara
+`principals`. Windows también acepta `principals.control.sid` y
+`principals.runtime.sid` explícitos e iguales. En ese perfil, control y runtime
+comparten acceso a custodia. La verificación de DACL por objeto queda diferida.
+
+Para el perfil Linux de [ADR-0027](../decisions/0027-installation-principals-and-custody.md),
+`deployment.json` reside en `custody_root`. El bloque `principals` declara
+`control` y `runtime` con `user`, `uid`, `group` y `gid`, más
+`shared_group` con el nombre del grupo primario de runtime. El bloque `units`
+declara `http`, `worker`, `about_pre`, `about_rollback`, `observe`,
+`observe_evaluate` y `slice`, con un identificador alfanumérico común.
+El verificador coteja NSS y las credenciales de control, exige propietarios y
+modos de los árboles y revisa ACL de acceso y por defecto. Para el temporal
+privado de runtime, el control comprueba la raíz `tmp`; sus descendientes
+requieren una inspección bajo la identidad autorizada.
+
+La proyección PHP del perfil Linux exige los cinco artefactos en
+`runtime_root/bootstrap-cache` antes de inicializar Laravel. La caché de datos
+es independiente. El launcher de cuenta única bloquea los descriptores Linux
+con dos principales. La activación del perfil requiere los entrypoints de
+systemd, la generación protegida de cachés y la adopción bajo exclusión de
+escritores.
 
 ## Flujo y controles
 
