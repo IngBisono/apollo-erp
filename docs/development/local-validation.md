@@ -143,6 +143,14 @@ node scripts/verify-observability.mjs dedicated
 
 Las integraciones necesitan `postgres:16`. CI comprueba su disponibilidad con `scripts/ci/acquire-postgres.mjs` y hace reintentos acotados ante fallos transitorios de descarga. Si la adquisición falla, la integración queda bloqueada.
 
+Para cambios de respaldo, restauración o activación, ejecutar antes del push
+`node --test tests/platform/backup/*.test.mjs` y
+`node scripts/verify-operator-backup.mjs` con PHP, Docker y la composición Core
+preparados. El verificador exige la revisión confirmada y el árbol rastreado
+limpio. Crea bases desechables y usa los launchers dedicados de HTTP y worker
+con un receptor SMTP local sintético. El mismo paso del job Core ejecuta ambos
+comandos.
+
 Estos controles incluyen builds, cachés reales, colas, contrato, migración y rollback; no basta arrancar una pantalla. Las ampliaciones M1 de ramas todavía no integradas conservan además sus suites propias de aislamiento, recuperación y backups al integrarse.
 
 ## Dependencias, procedencia y licencias
