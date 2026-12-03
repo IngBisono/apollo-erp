@@ -112,7 +112,11 @@ La validación de nombres también rechaza alias de nombres cortos.
 [ADR-0027](../decisions/0027-installation-principals-and-custody.md) exige
 regenerar los checkpoints en custodia desde una release verificada al adoptar
 el perfil Linux de dos cuentas. La adopción y el retiro en un árbol existente
-requieren acreditar exclusión de escritores y operar por handles. El recorrido
+requieren acreditar exclusión de escritores y operar por handles. La exclusión
+(`admission-closed`, `certifyStop`, `assertNoLegacyWriters` y
+`runUnderExclusion` de `scripts/platform/systemd-client.mjs`) ya existe y
+está probada con systemd real en CI, pero todavía no está cableada al flujo de
+respaldo y restauración, porque el perfil de dos cuentas sigue bloqueado. El recorrido
 de origen, la extracción y la publicación del candidato Linux también requieren
 el adaptador anclado. Windows conserva el perfil de cuenta única, con la
 verificación estructural de DACL por objeto diferida.

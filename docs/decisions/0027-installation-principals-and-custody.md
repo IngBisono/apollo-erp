@@ -156,6 +156,37 @@ modo protegido del bootstrap es alcanzable fijando `APOLLO_RUNTIME_CONTEXT` sin
 `release_sha`, pero solo es más estricto: exige las cinco cachés protegidas y
 sus rutas exactas.
 
+Detalles del contrato en el incremento 2. La implementación en un systemd 255
+real (Ubuntu 24.04) obligó a tres precisiones que este ADR no preveía. Se
+registran aquí para su decisión; el código aplica la lectura más cercana al
+texto.
+
+1. `RuntimeMaxSec=150s` se emite en las consolas `oneshot`, pero systemd lo
+   ignora para ese tipo (aviso en el diario). La cota efectiva es
+   `TimeoutStartSec=120s`, que la prueba demuestra.
+2. Tras un `SIGKILL` final, la unidad no queda `inactive` sino `failed`
+   (`Result=timeout`) con el cgroup vacío, y `ctl` no puede reponerla sin una
+   entrada `sudo` adicional. La certificación acepta `failed` solo con el
+   cgroup del slice vacío; con el cgroup poblado se rechaza.
+3. `systemctl show` no imprime `AssertPathExists` (`[unprintable]`) ni la ruta
+   de `StandardOutput=truncate:`. La aserción se lee por D-Bus (`busctl`) y
+   ambas directivas se acreditan además por comparación byte a byte del
+   archivo de unidad, que pertenece a `root`.
+
+Otras decisiones: `systemctl show --all` omite las listas vacías de
+`ExecStartPre`, `ExecStartPost`, `ExecStop`, `ExecStopPost`, `ExecReload` y
+`EnvironmentFiles`, que se tratan como vacías; `SystemCallFilter` se compara
+con la expansión de `systemd-analyze syscall-filter` (el valor mostrado debe estar
+dentro y puede omitir como máximo cuatro nombres que libseccomp no resuelve); se
+añaden `NeedDaemonReload=no` y `ExecStartEx` (prefijos `+`, `!`) a la lista
+cerrada; `<unidad>.json` del canal es el nombre de la unidad sin `.service`;
+el `ExecStart` de cada unidad y las raíces de otras instalaciones llegan por un
+perfil de host de `root`; y el entorno de generación de cachés
+(`roleEnvironment('cache-build', ...)`) usa almacenamiento de trabajo y salida
+privados bajo `custody_root`. El enunciado de que el resultado «contiene las
+rutas finales» exige decidir en el incremento 3 cómo se reescriben, porque
+`LARAVEL_STORAGE_PATH` determina esas rutas.
+
 ### Unidades systemd y verificación de identidad (Linux)
 
 Un aprovisionador de confianza, ejecutado como `root` o mediante `sudo`

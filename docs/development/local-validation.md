@@ -160,6 +160,21 @@ la ausencia de cada caché protegida. Puede reproducirse en Docker Linux.
 Las unitarias de plataforma también ejercitan el descriptor de cuenta única
 en Windows.
 
+Para unidades systemd, `sudoers`, admisión y certificación de parada:
+
+```bash
+node --test tests/platform/systemd-profile.test.mjs
+sudo "$(command -v node)" tests/isolation/units.mjs
+```
+
+La primera es pura y corre también en Windows (generación de unidades y
+`sudoers` contra el contrato, entorno cerrado, lista de propiedades y
+certificación con un host simulado). La segunda exige Linux desechable con
+systemd como PID 1 (cgroup v2), `sudo`, `acl` y `busctl`; el runner
+`ubuntu-24.04` lo cumple. En local se reproduce en un contenedor Ubuntu 24.04
+`--privileged --cgroupns=host` con `/sbin/init` como PID 1. Dura unos 2 min por
+las dos esperas de `TimeoutStopSec=30s`.
+
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y
 `node scripts/verify-operator-backup.mjs` con PHP, Docker y la composición Core

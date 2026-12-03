@@ -24,9 +24,38 @@ requieren una inspección bajo la identidad autorizada.
 La proyección PHP del perfil Linux exige los cinco artefactos en
 `runtime_root/bootstrap-cache` antes de inicializar Laravel. La caché de datos
 es independiente. El launcher de cuenta única bloquea los descriptores Linux
-con dos principales. La activación del perfil requiere los entrypoints de
-systemd, la generación protegida de cachés y la adopción bajo exclusión de
-escritores.
+con dos principales. La activación del perfil sigue pendiente del incremento 3
+de ADR-0027 (adaptador anclado, retiro por handles, regeneración de checkpoints
+y publicación de cachés); `twoAccountProfileEnabled()` devuelve `false`.
+
+### Unidades systemd, `sudo` y admisión (incremento 2)
+
+`scripts/platform/provision-installation.sh --node NODE --descriptor FILE --host FILE`
+es el aprovisionador de `root`, sin servicio residente. Debe ejecutarse desde
+una copia de este árbol cuyos ancestros sean de `root` y no escribibles por
+grupo u otros; si no, se niega antes de tocar nada. Crea o verifica cuentas y
+grupos (membresía exacta, shell `nologin`, sin linger, `cron` ni `at` para
+runtime), `/var/lib/apollo/<u>` (`ctl:ctl` 0750), el canal
+`/var/lib/apollo-results/<u>` (`root:ctl` 0750, archivos 0640), el slice, una
+unidad fija por HTTP, worker y consola, `/etc/sudoers.d/apollo-<u>` (0440,
+validado con `visudo -c`) y `/etc/apollo/<u>/host.json`. El perfil de host
+(`schema_version`, `path`, `exec`, `other_roots`) lo aporta `root`:
+`exec` fija el `ExecStart` absoluto de cada unidad y `other_roots` las raíces
+que cada unidad declara inaccesibles. Al añadir una instalación hay que volver a
+aprovisionar las existentes con la nueva raíz. Las unidades, el sudoers y el
+perfil se generan con las funciones de `scripts/platform/systemd-profile.mjs`;
+`ctl` deriva el valor esperado con las mismas y
+`verifyInstallationUnits` (`scripts/platform/systemd-client.mjs`) compara
+archivos byte a byte, la lista cerrada de `systemctl show`, las aserciones por
+D-Bus (systemd 255 las muestra como `[unprintable]`), `sudo -n -l` y el canal
+de resultados. `startUnit` falla con `admission_closed` si existe el marcador;
+`certifyStop` exige `/proc` sin `hidepid`, cgroup del slice vacío, unidades
+detenidas y ningún proceso con el UID de runtime, o devuelve
+`backup_stop_uncertain`. Con systemd 255, una unidad que necesitó el
+`SIGKILL` final queda `failed` (`Result=timeout`) con el cgroup vacío, y
+`ctl` no puede reponerla; se acepta solo con el cgroup vacío. Los entrypoints de
+producción de HTTP, worker y consolas no existen todavía: el fixture usa
+entrypoints sintéticos.
 
 ## Flujo y controles
 

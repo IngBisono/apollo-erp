@@ -1,0 +1,351 @@
+import { spawnSync } from 'node:child_process';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs';
+import { release } from 'node:os';
+import { dirname, posix } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { assertAdmissionOpen, closeAdmission, openAdmission } from './admission.mjs';
+import { verifyInstallationPrincipals } from './installation-principals.mjs';
+import {
+  CONSOLE_KEYS, RESULTS_PARENT, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties, checkedDescriptor,
+  expandSyscallGroup, expectedProperties, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
+  renderSlice, renderUnit, sudoCommands, validateHost,
+} from './systemd-profile.mjs';
+
+// ADR-0027: control-side client. It never signals processes. Starting and
+// stopping goes through the exact `sudo` entries; everything else only reads.
+
+const TRUSTED_ENV = Object.freeze({ LC_ALL: 'C', PATH: '/usr/bin:/bin' });
+
+export const hostOperations = Object.freeze({
+  run(file, args, { timeout = 15_000 } = {}) {
+    const result = spawnSync(file, args, { encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024,
+      env: TRUSTED_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+    return { status: result.status, signal: result.signal, stdout: result.stdout ?? '', stderr: result.stderr ?? '', error: result.error };
+  },
+  readText: path => readFileSync(path, 'utf8'),
+  lstat: path => lstatSync(path),
+  readdir: path => readdirSync(path),
+  now: () => Date.now(),
+  sleep: ms => delay(ms),
+  kernel: () => release(),
+});
+
+const must = (condition, code) => { if (!condition) throw profileFailure(code); };
+const ok = result => result.error === undefined && result.status === 0;
+
+function stats(ops, path) {
+  try { return ops.lstat(path); } catch (error) { if (error?.code === 'ENOENT') return null; throw error; }
+}
+
+// Anything that decides what runs as root or as `rt` must be root-owned and not
+// writable by group or others, together with every ancestor.
+export function assertRootPath(path, ops = hostOperations, { file = false } = {}) {
+  for (let current = path; ; current = dirname(current)) {
+    const info = stats(ops, current);
+    must(info && info.uid === 0 && !(info.mode & 0o022) && !info.isSymbolicLink() &&
+      (current === path && file ? info.isFile() : info.isDirectory()), 'unit_authority');
+    if (current === dirname(current)) break;
+  }
+}
+
+export function systemdPreflight(ops = hostOperations) {
+  const fail = () => { throw profileFailure('systemd_preflight'); };
+  try {
+    if (ops.readText('/proc/1/comm').trim() !== 'systemd') fail();
+    const version = ops.run(SYSTEMCTL, ['--version']);
+    if (!ok(version) || Number(/^systemd (\d+)/.exec(version.stdout)?.[1]) < SYSTEMD_MINIMUM_VERSION) fail();
+    const filesystem = ops.run('/usr/bin/stat', ['-f', '-c', '%T', '/sys/fs/cgroup']);
+    if (!ok(filesystem) || filesystem.stdout.trim() !== 'cgroup2fs') fail();
+    ops.readText('/sys/fs/cgroup/cgroup.controllers');
+    const [major, minor] = ops.kernel().split('.').map(Number);
+    if (!(major > 5 || (major === 5 && minor >= 15))) fail();
+  } catch (error) {
+    if (error?.code === 'SystemdProfileError') throw error;
+    fail();
+  }
+}
+
+// `hidepid` would make the process scan report an empty list for processes of
+// other accounts, so it is rejected before the scan is trusted.
+export function assertProcVisibility(ops = hostOperations) {
+  const fail = () => { throw profileFailure('backup_stop_uncertain'); };
+  try {
+    for (const line of ops.readText('/proc/self/mountinfo').split('\n')) {
+      const [left, right] = line.split(' - ');
+      const filesystem = right?.split(' ');
+      if (filesystem?.[0] !== 'proc') continue;
+      const options = `${left.split(' ')[5] ?? ''},${filesystem[2] ?? ''}`.split(',');
+      if (options.some(option => /^hidepid=(?!0$|off$)/.test(option))) fail();
+    }
+    if (!/^Uid:/m.test(ops.readText('/proc/1/status'))) fail();
+  } catch (error) {
+    if (error?.code === 'SystemdProfileError') throw error;
+    fail();
+  }
+}
+
+export function processesOfUsers(uids, ops = hostOperations) {
+  const wanted = new Set(uids);
+  const found = [];
+  for (const entry of ops.readdir('/proc')) {
+    if (!/^[1-9][0-9]*$/.test(entry)) continue;
+    let status;
+    try { status = ops.readText(`/proc/${entry}/status`); } catch { continue; }
+    const ids = /^Uid:[ \t]*(.*)$/m.exec(status)?.[1].trim().split(/\s+/).map(Number) ?? [];
+    if (ids.length === 4 && ids.some(id => wanted.has(id))) found.push(Number(entry));
+  }
+  return found;
+}
+
+export function readHostProfile(d, ops = hostOperations) {
+  const paths = profilePaths(d);
+  assertRootPath(paths.hostDirectory, ops);
+  assertRootPath(paths.host, ops, { file: true });
+  let host;
+  try { host = JSON.parse(ops.readText(paths.host)); } catch { throw profileFailure('unit_authority'); }
+  validateHost(host);
+  must(ops.readText(paths.host) === renderHost(host), 'unit_authority');
+  return host;
+}
+
+function objectPath(unit) {
+  return `/org/freedesktop/systemd1/unit/${[...unit].map(char => (/[A-Za-z0-9]/.test(char) ? char
+    : `_${char.charCodeAt(0).toString(16).padStart(2, '0')}`)).join('')}`;
+}
+
+function managerFacts(ops) {
+  const show = ops.run(SYSTEMCTL, ['show', '--no-pager', '--property=DefaultTimeoutStartUSec', '--property=Version']);
+  must(ok(show), 'unit_properties');
+  const facts = parseShow(show.stdout);
+  const listing = ops.run('/usr/bin/systemd-analyze', ['--no-pager', 'syscall-filter']);
+  must(ok(listing), 'unit_properties');
+  return { timeoutStartUSec: parseTimespan(facts.get('DefaultTimeoutStartUSec') ?? ''),
+    syscalls: expandSyscallGroup(listing.stdout, '@system-service') };
+}
+
+// The unit files are the authority. They are compared byte for byte with the
+// rendering of the contract, together with their directory and absent drop-ins.
+export function verifyUnitFiles(d, host, ops = hostOperations) {
+  const paths = profilePaths(d);
+  assertRootPath(UNIT_DIRECTORY, ops);
+  const expected = { [d.units.slice]: renderSlice(d), ...Object.fromEntries(UNIT_KEYS.map(key => [d.units[key], renderUnit(d, host, key)])) };
+  const own = ops.readdir(UNIT_DIRECTORY).filter(name => name.startsWith(`apollo-${paths.token}-`) || name.startsWith(`apollo-${paths.token}.`));
+  must(own.length === Object.keys(expected).length && own.every(name => Object.hasOwn(expected, name)), 'unit_properties');
+  for (const [name, text] of Object.entries(expected)) {
+    const file = posix.join(UNIT_DIRECTORY, name);
+    const info = stats(ops, file);
+    must(info?.isFile() && info.uid === 0 && info.nlink === 1 && !(info.mode & 0o022), 'unit_authority');
+    must(ops.readText(file) === text, 'unit_properties');
+  }
+  for (const directory of ['/etc/systemd/system.control', '/run/systemd/system.control', '/run/systemd/system', '/usr/lib/systemd/system']) {
+    let names = [];
+    try { names = ops.readdir(directory); } catch (error) { if (error?.code !== 'ENOENT') throw error; }
+    must(!names.some(name => name.startsWith(`apollo-${paths.token}-`) || name.startsWith(`apollo-${paths.token}.`)), 'unit_properties');
+  }
+}
+
+export function verifyUnitProperties(d, host, ops = hostOperations) {
+  const facts = managerFacts(ops);
+  for (const key of ['slice', ...UNIT_KEYS]) {
+    const unit = key === 'slice' ? d.units.slice : d.units[key];
+    const wanted = expectedProperties(d, host, key, { manager: facts, syscalls: facts.syscalls });
+    const shown = ops.run(SYSTEMCTL, ['show', '--no-pager', '--all', `--property=${Object.keys(wanted).join(',')}`, unit]);
+    must(ok(shown), 'unit_properties');
+    assertProperties(parseShow(shown.stdout), wanted);
+  }
+}
+
+// `systemctl show` prints conditions and assertions as [unprintable] in systemd
+// 255, so the admission assertion is read from the D-Bus property.
+export function verifyAssertions(d, ops = hostOperations) {
+  const paths = profilePaths(d);
+  for (const key of UNIT_KEYS) {
+    const result = ops.run('/usr/bin/busctl', ['--system', '--json=short', 'get-property', 'org.freedesktop.systemd1',
+      objectPath(d.units[key]), 'org.freedesktop.systemd1.Unit', 'Asserts']);
+    must(ok(result), 'unit_properties');
+    let value;
+    try { value = JSON.parse(result.stdout); } catch { throw profileFailure('unit_properties'); }
+    must(value?.type === 'a(sbbsi)' && JSON.stringify(value.data.map(entry => entry.slice(0, 4))) ===
+      JSON.stringify([['AssertPathExists', false, true, paths.marker]]), 'unit_properties');
+    const conditions = ops.run('/usr/bin/busctl', ['--system', '--json=short', 'get-property', 'org.freedesktop.systemd1',
+      objectPath(d.units[key]), 'org.freedesktop.systemd1.Unit', 'Conditions']);
+    must(ok(conditions) && JSON.parse(conditions.stdout).data.length === 0, 'unit_properties');
+  }
+}
+
+// `sudo -l` as the control account must list exactly the contract and nothing
+// else, without reading the root-only sudoers file.
+export function verifySudoers(d, ops = hostOperations) {
+  const listing = ops.run('/usr/bin/sudo', ['-n', '-l']);
+  must(ok(listing), 'unit_sudoers');
+  // sudo wraps long entries onto continuation lines indented by eight spaces.
+  const lines = [];
+  for (const line of listing.stdout.split('\n')) {
+    if (/^ {8}\S/.test(line) && lines.length) lines[lines.length - 1] += ` ${line.trim()}`;
+    else lines.push(line);
+  }
+  const defaults = lines.filter(line => /^ {4}\S/.test(line) && !line.includes('(')).join(', ').split(/,\s*/);
+  const entries = lines.filter(line => /^ {4}\(/.test(line));
+  const commands = entries.map(line => /^ {4}\(root\) NOPASSWD: (\S.*)$/.exec(line)?.[1]);
+  must(commands.length === entries.length && commands.join('\n') === sudoCommands(d).join('\n'), 'unit_sudoers');
+  must(defaults.includes('env_reset') && defaults.includes('use_pty') &&
+    !defaults.includes('!env_reset') && !defaults.includes('!use_pty'), 'unit_sudoers');
+}
+
+// The result channel is root-owned: `ctl` can read it but cannot create,
+// replace or link entries, and `rt` cannot reach the directory at all.
+export function verifyResultChannel(d, ops = hostOperations) {
+  const paths = profilePaths(d);
+  const { control } = d.principals;
+  assertRootPath(RESULTS_PARENT, ops);
+  const directory = stats(ops, paths.results);
+  must(directory?.isDirectory() && directory.uid === 0 && directory.gid === control.gid &&
+    (directory.mode & 0o7777) === 0o750, 'result_invalid');
+  const expected = CONSOLE_KEYS.map(key => `${d.units[key].slice(0, -'.service'.length)}.json`).sort();
+  must(ops.readdir(paths.results).sort().join('\n') === expected.join('\n'), 'result_invalid');
+  for (const name of expected) {
+    const info = stats(ops, posix.join(paths.results, name));
+    must(info?.isFile() && info.nlink === 1 && info.uid === 0 && info.gid === control.gid &&
+      (info.mode & 0o7777) === 0o640, 'result_invalid');
+  }
+}
+
+const MAX_RESULT_BYTES = 64 * 1024;
+
+// The result of a console never depends on the journal. It is taken from the
+// root-owned channel file only when systemd reports a successful run, and it is
+// validated by the caller against a closed schema.
+export function readConsoleResult(d, key, parse, ops = hostOperations) {
+  must(CONSOLE_KEYS.includes(key) && typeof parse === 'function', 'unit_invalid');
+  verifyResultChannel(d, ops);
+  const state = unitState(d.units[key], ops);
+  must(state.Result === 'success' && state.ExecMainStatus === '0' && state.ActiveState === 'inactive', 'result_invalid');
+  let fd;
+  try {
+    fd = openSync(profilePaths(d).result(key), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const info = fstatSync(fd);
+    must(info.isFile() && info.uid === 0 && info.size > 0 && info.size <= MAX_RESULT_BYTES, 'result_invalid');
+    const bytes = Buffer.alloc(info.size);
+    must(readSync(fd, bytes, 0, info.size, 0) === info.size, 'result_invalid');
+    return parse(JSON.parse(bytes.toString('utf8')));
+  } catch (error) {
+    if (error?.code === 'SystemdProfileError') throw error;
+    throw profileFailure('result_invalid');
+  } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+export function verifyInstallationUnits(descriptorFile, ops = hostOperations) {
+  const layout = verifyInstallationPrincipals(descriptorFile);
+  const d = layout.descriptor;
+  must(d.units !== undefined, 'unit_invalid');
+  checkedDescriptor(d);
+  systemdPreflight(ops);
+  const host = readHostProfile(d, ops);
+  verifyUnitFiles(d, host, ops);
+  verifyUnitProperties(d, host, ops);
+  verifyAssertions(d, ops);
+  verifySudoers(d, ops);
+  verifyResultChannel(d, ops);
+  const paths = profilePaths(d);
+  must(stats(ops, SUDOERS_DIRECTORY)?.isDirectory(), 'unit_sudoers');
+  return Object.freeze({ layout, host, paths });
+}
+
+export function unitState(unit, ops = hostOperations) {
+  const result = ops.run(SYSTEMCTL, ['show', '--no-pager', '--all', '--property=ActiveState,SubState,MainPID,Result,ExecMainStatus,ControlGroup', unit]);
+  must(ok(result), 'unit_properties');
+  const state = parseShow(result.stdout);
+  return Object.freeze(Object.fromEntries(['ActiveState', 'SubState', 'MainPID', 'Result', 'ExecMainStatus', 'ControlGroup']
+    .map(name => [name, state.get(name) ?? ''])));
+}
+
+function statusFields(text) {
+  const read = name => (new RegExp(`^${name}:[ \\t]*(.*)$`, 'm').exec(text)?.[1] ?? '').trim();
+  return { uid: read('Uid').split(/\s+/).map(Number), gid: read('Gid').split(/\s+/).map(Number),
+    groups: read('Groups').split(/\s+/).filter(Boolean).map(Number), noNewPrivs: read('NoNewPrivs'),
+    capabilities: ['CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb'].map(read) };
+}
+
+// After start: the main process of a runtime unit must hold exactly the
+// declared identity, with the shared group as its only group and no capability.
+export function verifyRunningUnit(d, key, ops = hostOperations) {
+  const { runtime } = d.principals;
+  const state = unitState(d.units[key], ops);
+  must(state.ActiveState === 'active' && /^[1-9][0-9]*$/.test(state.MainPID), 'unit_identity');
+  const fields = statusFields(ops.readText(`/proc/${state.MainPID}/status`));
+  must(fields.uid.length === 4 && fields.uid.every(uid => uid === runtime.uid) &&
+    fields.gid.length === 4 && fields.gid.every(gid => gid === runtime.gid) &&
+    fields.groups.length === 1 && fields.groups[0] === runtime.gid && fields.noNewPrivs === '1' &&
+    fields.capabilities.every(set => /^0+$/.test(set)), 'unit_identity');
+  const groups = ops.run('/usr/bin/id', ['-G', '--', runtime.user]);
+  must(ok(groups) && groups.stdout.trim() === String(runtime.gid), 'unit_identity');
+  return Object.freeze({ pid: Number(state.MainPID), ...fields });
+}
+
+export function startUnit(d, key, ops = hostOperations) {
+  must(UNIT_KEYS.includes(key), 'unit_invalid');
+  assertAdmissionOpen(d);
+  const result = ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'start', d.units[key]], { timeout: 150_000 });
+  must(ok(result), 'unit_identity');
+}
+
+function cgroupPopulated(state, ops) {
+  if (state.ControlGroup === '') return false;
+  let text;
+  try { text = ops.readText(`/sys/fs/cgroup${state.ControlGroup}/cgroup.events`); }
+  catch (error) { if (error?.code === 'ENOENT') return false; throw error; }
+  const populated = /^populated (0|1)$/m.exec(text)?.[1];
+  must(populated !== undefined, 'backup_stop_uncertain');
+  return populated === '1';
+}
+
+// ADR-0027 asks for `inactive` units after the stop. systemd 255 leaves a unit
+// that needed the final SIGKILL in `failed` (Result=timeout) with its cgroup
+// empty, and the control account cannot reset it. The cgroup is the primary
+// evidence, so `failed` is accepted only together with a depopulated slice.
+const STOPPED_STATES = new Set(['inactive', 'failed']);
+
+// The return of `systemctl stop` certifies nothing. The cgroup of the slice is
+// the primary evidence, every registered unit must have stopped, and no process
+// may still run with the UID of `rt`.
+export async function certifyStop(d, { ops = hostOperations, unitMs = 60_000, totalMs = 120_000, pollMs = 100 } = {}) {
+  const paths = profilePaths(d);
+  const uncertain = () => { throw profileFailure('backup_stop_uncertain'); };
+  assertProcVisibility(ops);
+  const started = ops.now();
+  const total = started + totalMs;
+  for (const key of UNIT_KEYS) {
+    const remaining = total - ops.now();
+    if (remaining <= 0) uncertain();
+    ops.run('/usr/bin/sudo', ['-n', SYSTEMCTL, 'stop', d.units[key]], { timeout: Math.min(unitMs, remaining) });
+  }
+  const uniform = Math.min(unitMs, total - ops.now());
+  const deadline = ops.now() + Math.max(uniform, 0);
+  for (;;) {
+    const slice = unitState(d.units.slice, ops);
+    const states = UNIT_KEYS.map(key => unitState(d.units[key], ops));
+    if (!cgroupPopulated(slice, ops) && states.every(state => STOPPED_STATES.has(state.ActiveState)) &&
+      processesOfUsers([d.principals.runtime.uid], ops).length === 0) return Object.freeze({ certified: true });
+    if (ops.now() >= deadline || ops.now() >= total) uncertain();
+    await ops.sleep(pollMs);
+  }
+}
+
+// Close admission, certify exclusion, run the operation and reopen only on
+// success. A failed operation keeps the marker for reconciliation.
+export async function runUnderExclusion(d, operation, options = {}) {
+  closeAdmission(d);
+  await certifyStop(d, options);
+  const result = await operation();
+  openAdmission(d);
+  return result;
+}
+
+// Adoption of a one-account installation requires proof that no old launcher,
+// credential holder or writer survived outside the new units.
+export function assertNoLegacyWriters(d, legacyUids, { ops = hostOperations, excluding = [process.pid] } = {}) {
+  assertProcVisibility(ops);
+  const uids = [...new Set([...legacyUids, d.principals.runtime.uid])];
+  const present = processesOfUsers(uids, ops).filter(pid => !excluding.includes(pid));
+  if (present.length) throw profileFailure('adoption_writers_active');
+}
