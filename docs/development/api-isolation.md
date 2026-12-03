@@ -69,6 +69,18 @@ apunta a la base ajena con las credenciales válidas de esa base. El
 arranque debe fallar y ambos estados y buzones deben quedar intactos. La
 prueba restaura los archivos del fixture antes de arrancar el worker local.
 
+Antes del arranque, la prueba comprueba que el rol de la base ajena es
+alcanzable con la configuración reescrita. El rechazo debe ser
+`worker_binding_rejected` (código de salida 3 del worker, con mensaje
+saneado), distinto del genérico `worker_start_failed`.
+
+Límite conocido: `DatabaseBinding::assert` agrupa dentro de un único
+rechazo todos los fallos posteriores a la conexión (discrepancia de
+operador o de instalación, privilegios del rol, receta de restauración
+pendiente e incluso una consulta que falle). Por eso `worker_binding_rejected`
+indica que la base fue alcanzable y no superó la vinculación, no cuál de
+esas comprobaciones fue la causa. La granularidad no se cambia en APOLLO-021.
+
 El job Core ejecuta la suite en Linux con PostgreSQL de Docker. Puede
 ejecutarse desde Windows con PHP nativo y Docker en modo de contenedores
 Linux. La custodia de claves y el aislamiento de archivos por usuarios del
