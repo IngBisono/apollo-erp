@@ -2,22 +2,44 @@
 
 declare(strict_types=1);
 
+use Apollo\Identity\Application\RevokeRestoredAccess;
+use Apollo\Identity\Infrastructure\PostgresRestoredAccessStore;
 use Apollo\Platform\Runtime\BackupProcess;
+use Apollo\Platform\Runtime\PostgresRestoredQueue;
+use Apollo\Platform\Runtime\RestoreActivation;
 use Dotenv\Dotenv;
 
 // Private, short-lived control plane only. HTTP/workers never receive this role.
+$operation = null;
+$committing = false;
 try {
-    if (PHP_SAPI !== 'cli' || ! in_array(count($argv), [3, 4], true) || getenv('APOLLO_RUNTIME_CONTEXT') === false) {
+    if (PHP_SAPI !== 'cli' || getenv('APOLLO_RUNTIME_CONTEXT') === false) {
         throw new RuntimeException;
     }
-    $operation = $argv[1];
-    if (! in_array($operation, ['inspect-source', 'inspect-target', 'dump', 'restore', 'verify-target'], true) ||
-        (($operation === 'restore') !== (count($argv) === 4))) {
+    $operation = $argv[1] ?? '';
+    $expected = match ($operation) {
+        'inspect-source', 'inspect-target', 'dump' => 3,
+        'verify-target', 'activate'                => 4,
+        'restore'                                  => 6,
+        default                                    => 0,
+    };
+    if (count($argv) !== $expected) {
+        throw new RuntimeException;
+    }
+    $restoreId = match ($operation) {
+        'restore'                   => $argv[4],
+        'verify-target', 'activate' => $argv[3],
+        default                     => '',
+    };
+    $uuid = '/\A[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\z/';
+    if (($expected > 3 && ! preg_match($uuid, $restoreId)) ||
+        ($operation === 'restore' && ! preg_match($uuid, $argv[5]))) {
         throw new RuntimeException;
     }
     $root = dirname(__DIR__, 5);
-    require $root.'/apps/core/vendor/autoload.php';
-    require __DIR__.'/BackupProcess.php';
+    $loader = require $root.'/apps/core/vendor/autoload.php';
+    $loader->addPsr4('Apollo\\Platform\\', $root.'/modules/Apollo/Platform/src');
+    $loader->addPsr4('Apollo\\Identity\\', $root.'/modules/Apollo/Identity/src');
     $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
     $file = $argv[2];
     $info = lstat($file);
@@ -96,9 +118,30 @@ try {
         }
     };
     $check($connection);
+    $keyFingerprint = hash('sha256', $appKey);
     if (in_array($operation, ['inspect-source', 'inspect-target'], true)) {
-        echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => hash('sha256', $appKey)], JSON_THROW_ON_ERROR);
-    } elseif ($operation !== 'verify-target') {
+        echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint], JSON_THROW_ON_ERROR);
+    } elseif ($operation === 'verify-target' || $operation === 'activate') {
+        if ($operation === 'verify-target') {
+            RestoreActivation::verify($connection, $restoreId, $keyFingerprint);
+        } else {
+            $identity = new RevokeRestoredAccess(new PostgresRestoredAccessStore($connection));
+            $activation = new RestoreActivation($connection, $identity, new PostgresRestoredQueue($connection));
+            $activation->prepare($restoreId, $keyFingerprint);
+            $quarantine = $connection->prepare("SELECT (NOT has_table_privilege(?, 'apollo_platform.restored_job_quarantine', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                AND NOT has_any_column_privilege(?, 'apollo_platform.restored_job_quarantine', 'SELECT,INSERT,UPDATE,REFERENCES'))::int");
+            $quarantine->execute([$role, $role]);
+            if ($quarantine->fetchColumn() !== 1) {
+                throw new RuntimeException;
+            }
+        }
+        $committing = true;
+        if (! $connection->commit()) {
+            throw new RuntimeException;
+        }
+        echo "Apollo offline backup control completed.\n";
+        exit(0);
+    } else {
         $restore = $operation === 'restore';
         $command = [$restore ? 'pg_restore' : 'pg_dump', '--no-password'];
         if ($restore) {
@@ -112,6 +155,9 @@ try {
             // in one transaction. A failed identity/privilege check cannot commit.
             array_push($command, '--no-owner', '--file=-');
         } else {
+            if (RestoreActivation::pending($connection)) {
+                throw new RuntimeException;
+            }
             array_push($command, '--format=custom', '--lock-wait-timeout=5s', '--dbname='.$descriptor['database_name']);
         }
         $environment = getenv();
@@ -183,7 +229,8 @@ try {
                     ' THEN RAISE EXCEPTION \'Recovery postconditions failed.\'; END IF; END $apollo_backup$;';
                 // One input stream contains pg_restore output followed by the trusted
                 // postcondition. No paths or credentials need enter the container.
-                $postconditions = "\n".$assertion."\n";
+                $registration = RestoreActivation::registrationSql($connection, $restoreId, $argv[5], $keyFingerprint, $role);
+                $postconditions = "\n".$assertion."\n".$registration."\n";
                 if (file_put_contents($sqlFile, $postconditions, FILE_APPEND) !== strlen($postconditions)) {
                     throw new RuntimeException;
                 }
@@ -209,10 +256,21 @@ try {
         }
     }
     $connection->rollBack();
-    if (in_array($operation, ['restore', 'verify-target'], true)) {
+    if ($operation === 'restore') {
         echo "Apollo offline backup control completed.\n";
     }
 } catch (Throwable) {
+    if ($operation === 'activate' && ! $committing) {
+        try {
+            if (isset($connection) && $connection->inTransaction() && ! $connection->rollBack()) {
+                throw new RuntimeException;
+            }
+            echo "Apollo offline activation rejected.\n";
+            exit(0);
+        } catch (Throwable) {
+            // Loss of the transaction outcome is handled as uncertainty by the caller.
+        }
+    }
     fwrite(STDERR, "Apollo offline backup control unavailable.\n");
     exit(1);
 }

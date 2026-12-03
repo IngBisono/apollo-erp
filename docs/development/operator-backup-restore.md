@@ -23,13 +23,18 @@ aplica ese SQL y las comprobaciones de vínculo/privilegios dentro de una sola
 transacción, con salida inmediata ante un error. Si falla una comprobación, los
 cambios de esa transacción no se publican.
 
-Las funciones de control devuelven `restored-offline`; nunca habilitan LOGIN ni
-inician HTTP o workers. Antes de emitir ese resultado, vuelven a inspeccionar
-la identidad con la política offline y comparan rol y huella de clave con los
-valores usados para autenticar el respaldo. Un cambio o fallo de inspección
-posterior al commit conserva el candidato y devuelve `backup_recovery_uncertain`.
-Esta comprobación no constituye una autorización de activación ni sustituye la
-revocación y conciliación de los módulos propietarios.
+Antes de registrar el recibo, la restauración vacía a disco (`fsync`) cada archivo
+restaurado, sus directorios y el padre del destino; un fallo de vaciado aborta
+antes de cualquier SQL, retira los archivos copiados y no deja candidato
+activable. En Windows no se puede hacer `fsync` de un directorio: solo se
+vacían los archivos.
+
+La restauración registra un recibo pendiente en la misma transacción SQL y
+devuelve `restored-offline` con `snapshot_id` y un `restore_id` único. Antes
+de confirmar el recibo, verifica el rol y la huella de la clave con la política
+offline y retira el espacio de trabajo privado. El arranque dedicado comprueba
+el recibo en PostgreSQL y bloquea HTTP y workers mientras quede pendiente,
+incluso si se habilita LOGIN fuera de secuencia.
 
 Cada operación del control relee el descriptor mediante el validador de layout
 y exige los mismos valores que al crear el control. Un cambio de instalación,
@@ -38,12 +43,54 @@ el formato JSON no altera su identidad. La comprobación no es atómica frente a
 un proceso con permiso de reemplazar archivos: la jerarquía debe permanecer
 protegida por el control plane. No certifica ACL ni autentica una release nueva.
 
-Restaurar una copia también recupera sesiones, tokens,
-recuperaciones MFA y trabajos antiguos: antes de activar una recuperación real
-se requiere conciliación por los módulos propietarios y revocación de accesos
-obsoletos. Ese procedimiento de activación sigue pendiente. Una restauración
-con resultado SQL desconocido conserva los archivos candidatos fuera de servicio
-y devuelve `backup_recovery_uncertain`; no asume que hubo rollback.
+## Activación offline
+
+1. Mantener el rol runtime en `NOLOGIN`, sin conexiones a la base y con HTTP
+   y workers detenidos. Usar el descriptor y el archivo privado del propietario
+   de la base, igual que durante la restauración. Usar el `restore_id` devuelto
+   por la restauración verificada de este candidato.
+2. Ejecutar desde la release compatible y limpia:
+
+   ```powershell
+   node scripts/platform/backup/activate.mjs <descriptor-absoluto> <control-absoluto> <restore_id>
+   ```
+
+3. Tras recibir `activated-offline` para ese identificador, el operador puede
+   habilitar LOGIN con su autoridad de PostgreSQL y seguir el [lifecycle de
+   despliegue](deployment-lifecycle.md) para HTTP y workers. La activación
+   mantiene el rol en `NOLOGIN` y los procesos detenidos.
+
+Identity elimina todas las sesiones, incluso preautenticadas, los tokens de
+restablecimiento de contraseña, los tokens de recordatorio y los códigos de
+respaldo MFA. Avanza la revisión de cada recuperación MFA pendiente y borra
+el secreto provisional de los desafíos. Preserva el historial de
+autorizaciones, las contraseñas, las membresías, los factores TOTP inscritos y
+la restricción de las cuentas pendientes. Esas cuentas requieren una nueva
+autorización de recuperación mediante el procedimiento de Identity.
+
+Platform mueve todos los trabajos pendientes, reservados y fallidos a
+`apollo_platform.restored_job_quarantine`. Los conserva con su estado de
+origen y su fila original para revisión por el propietario de la base. La
+cola activa y el mecanismo de reintento quedan vacíos. Los lotes se conservan
+como metadatos. Para reconciliar un trabajo, el operador comprueba el estado
+del efecto externo y obtiene autorización para reemitirlo por el flujo de
+negocio vigente. La cuarentena queda fuera de los permisos del runtime y sus
+datos se custodian como los del respaldo.
+
+La revocación, la cuarentena y el recibo de auditoría se confirman en una
+transacción. `apollo_platform.restore_activations` registra los identificadores,
+las fechas, el principal de control de PostgreSQL y los recuentos. Reintentar
+el mismo `restore_id` offline conserva el primer resultado y sus recuentos.
+Mientras haya un recibo pendiente, la herramienta rechaza nuevos respaldos de
+ese candidato.
+
+Ante `backup_unavailable` o `backup_recovery_uncertain`, mantener
+`NOLOGIN` y los procesos detenidos. Si la activación perdió la confirmación,
+reintentar offline con el mismo `restore_id` y exigir `activated-offline`
+antes de continuar. Una restauración con resultado SQL desconocido conserva
+los archivos candidatos fuera de servicio y devuelve
+`backup_recovery_uncertain`. Un recibo de restauración sin verificación
+rechaza la activación.
 Si además queda pendiente la limpieza del espacio privado de trabajo, el error
 conserva ese código y añade `cleanupRequired: true`, sin exponer rutas ni datos.
 Mantener el candidato fuera de servicio y revisar el espacio de trabajo privado
@@ -67,17 +114,21 @@ El operador debe detener HTTP, workers y otros escritores para mantener una
 copia coherente entre base y archivos. El control plane conserva el rol runtime
 sin LOGIN y exige que no existan conexiones runtime durante la copia/restauración.
 La herramienta no mata sesiones ni detiene servicios ajenos automáticamente.
-La API privada recibe una clave de respaldo desde el control plane; todavía no
-incluye un comando público ni un cargador de claves del propietario. El manifiesto
+La API privada de copia y restauración recibe una clave de respaldo desde el
+control plane. El comando de activación recibe el recibo y prescinde de esa clave.
+Las restauraciones efectuadas por releases anteriores carecen de este recibo.
+El manifiesto
 admite hasta 4 MiB y 10 000 archivos en total. Los roles, configuración y claves
 se provisionan aparte; no se recuperan roles globales desde el dump.
 La rotación de claves, migración a otro nombre de base, promoción entre versiones
 incompatibles y recuperación productiva necesitan su procedimiento aprobado.
 
-La aceptación requiere PostgreSQL real y datos sintéticos canónicos, recuperación
-en un destino nuevo, controles negativos de operador/clave/integridad, permisos
-limitados y retirada de recursos. Las pruebas unitarias del paquete por sí solas
-no prueban recuperación de la instalación ni el aislamiento de OS.
+El verificador usa PostgreSQL real, datos sintéticos canónicos y el lifecycle
+dedicado. Prueba un destino nuevo, rechazos de operador, clave e integridad,
+permisos limitados, revocación de sesiones, tokens y desafíos usados vía HTTP,
+entrega de correo nuevo por el worker, cuarentena de los trabajos anteriores,
+rollback de la activación, pérdida de confirmación, reintento y retirada de
+recursos.
 En Windows, los modos de archivo de Node no demuestran separación mediante ACL:
 la comprobación de cuentas, permisos de OS y montajes sigue pendiente para la
 aceptación completa de aislamiento.
