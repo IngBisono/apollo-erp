@@ -187,6 +187,10 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/backoffice/package-lock.json') }}
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Build Storybook and verify the design catalog in the browser
+        run: |
+          npm run build:storybook
+          node node_modules/@playwright/test/cli.js test --config .storybook/playwright.config.ts
 
   core:
     needs: changes
@@ -266,7 +270,7 @@ jobs:
       - name: Verify Apollo identity matrix, quality and PostgreSQL authorization
         run: |
           node scripts/verify-identity.mjs unit
-          node --test tests/identity/administrative-attempts.test.mjs
+          node --test tests/identity/administrative-attempts.test.mjs tests/identity/appearance-coverage.test.mjs
           node scripts/verify-identity.mjs quality
           node scripts/verify-identity.mjs integration
           node tests/identity/mfa-recovery-challenge-runtime.mjs

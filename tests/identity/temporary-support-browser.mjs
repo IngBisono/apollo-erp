@@ -78,14 +78,8 @@ export async function checkSupportBrowser({ page, context, origin, users, fixtur
     headers: { Accept: 'application/json', 'X-Apollo-Membership': users['support-enrolled'].membership },
   });
   assert.equal(privileged.status(), 403, 'Read-only UI must agree with server denial');
-  for (const colorScheme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme });
-    for (const width of [320, 768, 1024, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await audit();
-      await screenshot(`support-access-${colorScheme}-${width}`, true, [page.locator('dd')]);
-    }
-  }
+  await audit();
+  await screenshot('support-access', true, [page.locator('dd')]);
   const refresh = page.getByRole('button', { name: 'Actualizar acceso técnico' });
   await refresh.focus(); await expect(refresh).toBeFocused();
   fixture('support-expire', users['support-enrolled'].id);
