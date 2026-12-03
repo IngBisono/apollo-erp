@@ -192,8 +192,26 @@ exclusivo sobre el directorio `custody_root`, adquirido siempre por la misma
 función (`acquireCustodyLock`); un fallo del proceso lo libera. Cerrar y reabrir
 el marcador exigen su asa. La exclusión de escritores lo mantiene desde antes de
 cerrar la admisión hasta después de reabrirla y falla cerrada (`custody_locked`)
-si otro lo tiene. La reconciliación lo toma sin bloquear, relee marcador y diario
-bajo el bloqueo y no retira nada si está tomado. Un `runtime_root` bajo `/home`,
+si otro lo tiene. `custody_locked` es solo el conflicto que informa `flock`
+(estado 100 con `-E`); cualquier otro fallo de adquisición (directorio ausente,
+propietario ajeno, falta de `flock`, plazo del auxiliar) es `custody_unavailable` y
+nunca se interpreta como «otro lo tiene». El bloqueo queda atado a la identidad
+(`dev`/`ino`) del directorio sobre el que se tomó: `assertCustodyLock`, que
+precede a cerrar y reabrir el marcador, compara el descriptor con `lstat(custody_root)`
+y un directorio sustituido bajo la misma ruta falla con `custody_unavailable`.
+La reconciliación lo toma sin bloquear, relee marcador y diario
+bajo el bloqueo y no retira nada si está tomado. Con el bloqueo en manos de otro,
+un diario ya pendiente o un marcador ausente fallan cerrados (`admission_closed`) y
+nunca devuelven `open`; con el marcador presente informa `closed`.
+`runUnderExclusion` acepta `journalPending` (booleano o función leída bajo el
+bloqueo): con diario pendiente rechaza con `admission_closed` antes de ejecutar y
+conserva o restablece el marcador. Al terminar retira solo un marcador que cerró
+esa llamada o que la reconciliación declaró residual (`journalPending` indicado
+y falso); sin `journalPending` un marcador previo se deja intacto, y con
+`keepClosed` la admisión permanece cerrada (restore offline, hasta la activación
+de #154). El aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
+función común que restablece el salto de línea final y reverifica con
+`grep -qxF`, sin alterar a los usuarios ya listados. Un `runtime_root` bajo `/home`,
 `/root` o `/run/user` se rechaza (`runtime_root_hidden`) porque `ProtectHome=yes`
 no puede reexponer una ruta anidada.
 
@@ -803,6 +821,12 @@ privilegiado con cambio de UID y señalización) deja de existir.
 [Imagen Ubuntu 24.04 de Actions](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
 
 ### Incrementos de PR
+
+Seguimientos de la quinta revisión de #163 (N1 a N4: salto de línea en `cron.deny`, fallo de
+adquisición frente a bloqueo retenido, propiedad del marcador en `runUnderExclusion` e
+identidad del directorio de custodia): corregidos y verificados en la PR
+`codex/APOLLO-021-custody-followups`; el gate `twoAccountProfileEnabled()` sigue en `false`
+hasta el incremento 3.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |
