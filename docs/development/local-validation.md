@@ -134,6 +134,7 @@ node scripts/verify-observability.mjs timeout-worker
 node --test tests/identity/diagnostic-record.test.mjs
 node scripts/verify-session-auth.mjs integration contracts
 node --test tests/contracts/platform-inventory.test.mjs
+node tests/isolation/api.mjs
 node scripts/verify-lab.mjs unit
 node scripts/verify-lab.mjs quality
 node scripts/verify-lab.mjs integration
@@ -152,6 +153,12 @@ preparados. El verificador exige la revisión confirmada y el árbol rastreado
 limpio. Crea bases desechables y usa los launchers dedicados de HTTP y worker
 con un receptor SMTP local sintético. El mismo paso del job Core ejecuta ambos
 comandos.
+
+
+Antes de publicar cambios en `tests/isolation/`, ejecutar la suite API con
+Docker y un commit local limpio. Consultar los requisitos y el alcance de la
+[regresión de aislamiento](api-isolation.md).
+
 
 Estos controles incluyen builds, cachés reales, colas, contrato, migración y rollback; no basta arrancar una pantalla. Las ampliaciones M1 de ramas todavía no integradas conservan además sus suites propias de aislamiento, recuperación y backups al integrarse.
 

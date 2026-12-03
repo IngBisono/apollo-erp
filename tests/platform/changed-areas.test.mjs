@@ -43,6 +43,13 @@ test('operator backup and activation scripts, contracts and fixtures select only
   }
 });
 
+test('dedicated isolation tests and fixtures select only Core', () => {
+  for (const path of ['tests/isolation/api.mjs', 'tests/isolation/fixture.mjs', 'tests/isolation/canonical.php',
+    'tests/isolation/postgres.php']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});
+
 test('owner-policy inputs select the full Windows policy checks and Core', () => {
   for (const path of ['modules/Apollo/Platform/src/Owner/WindowsOwnerPolicyReader.php',
     'modules/Apollo/Platform/src/Contracts/LocalOwnerPolicyAuthority.php',

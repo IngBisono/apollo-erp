@@ -1,0 +1,430 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { recoveryLink } from '../identity/smtp-sink.mjs';
+import { checkDatabaseBoundary, withInstallationPair } from './fixture.mjs';
+
+const prefix = '/api/apollo/v1';
+const absent = { id: 999999, membership: randomUUID(), email: 'absent@example.invalid' };
+const wrongToken = randomBytes(32).toString('hex');
+const secondPassword = () => `Updated-${randomBytes(20).toString('hex')}!`;
+
+function browser(installation) {
+  const cookies = new Map();
+  let csrf;
+  return {
+    cookie: () => [...cookies.values()].join('; '),
+    csrf: () => csrf,
+    async request(method, path, body, headers = {}) {
+      const response = await send(installation, method, path, body, {
+        Cookie: this.cookie(), ...(csrf ? { 'X-CSRF-TOKEN': csrf } : {}), ...headers,
+      });
+      for (const value of response.cookies) {
+        const pair = value.split(';')[0];
+        cookies.set(pair.split('=')[0], pair);
+      }
+      csrf = response.value.data?.csrf_token ?? csrf;
+      return response;
+    },
+  };
+}
+
+async function send(installation, method, path, body, headers) {
+  const result = await fetch(installation.origin + prefix + path, {
+    method: method.toUpperCase(), redirect: 'error', signal: AbortSignal.timeout(15000),
+    headers: { Origin: installation.origin, Accept: 'application/json', 'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest', ...headers },
+    body: JSON.stringify(body),
+  });
+  assert.equal(result.headers.get('cache-control'), 'no-store, private');
+  assert.match(result.headers.get('content-type') ?? '', /^application\/json/);
+  return { status: result.status, value: await result.json(), cookies: result.headers.getSetCookie() };
+}
+
+// Laravel binds an encrypted cookie to its name and key, so a foreign cookie
+// cannot just be renamed. Recover the foreign session ID and present it under
+// the destination's cookie name, sealed either with the SOURCE key (the
+// destination must fail to decrypt it) or with the DESTINATION key (it decrypts,
+// so only the destination's own session store can reject the foreign ID).
+function sessionId(installation, actor) {
+  const name = installation.descriptor.cookie_name;
+  const pair = actor.cookie().split('; ').find(candidate => candidate.startsWith(`${name}=`));
+  assert.ok(pair, 'Actor must hold a session cookie');
+  return installation.unseal(name, decodeURIComponent(pair.slice(name.length + 1)));
+}
+
+function sealed(signer, destination, id) {
+  const name = destination.descriptor.cookie_name;
+  return `${name}=${encodeURIComponent(signer.seal(name, id))}`;
+}
+
+// Positive control: the same mechanism makes the destination's own session authenticate.
+const ownCookie = (local, actor) => sealed(local, local, sessionId(local, actor));
+const foreignCookies = (local, other, actor) => [other, local].map(signer => sealed(signer, local, sessionId(other, actor)));
+
+function expect(response, status, code) {
+  assert.equal(response.status, status,
+    `Expected HTTP ${status}, received ${response.status} (${response.value.error?.code ?? 'data'})`);
+  if (code) assert.equal(response.value.error?.code, code);
+  return response.value.data;
+}
+
+function membership(id) { return { 'X-Apollo-Membership': id }; }
+const timestamp = delta => new Date(Date.now() + delta).toISOString().replace(/\.\d{3}Z$/, '+00:00');
+const credentials = (installation, account) => ({ email: account.email, password: installation.password });
+
+async function login(installation, account, password = installation.password) {
+  const actor = browser(installation);
+  assert.equal(expect(await actor.request('get', '/session'), 200).authenticated, false);
+  assert.equal(expect(await actor.request('post', '/session/login', {
+    email: account.email, password, ...(account.recovery ? { recovery_code: account.recovery } : {}),
+  }), 200).authenticated, true);
+  return actor;
+}
+
+async function equivalent(run, foreign, missing, status, code) {
+  const other = await run(foreign);
+  const unknown = await run(missing);
+  expect(other, status, code);
+  expect(unknown, status, code);
+  assert.ok(JSON.stringify(other.value) === JSON.stringify(unknown.value), 'Foreign and missing response bodies differ');
+}
+
+function admin(installation, method, path, body, actorId = installation.users.admin.membership) {
+  return installation.admin.request(method, path, body, membership(actorId));
+}
+
+function foreignActor(method, path, body) {
+  return (local, other) => equivalent(
+    id => admin(local, method, path, body?.(local), id),
+    other.users.admin.membership, absent.membership, 403, 'access_denied',
+  );
+}
+
+function foreignTarget(method, url, payload, account = 'recover') {
+  return (local, other) => equivalent(
+    target => admin(local, method, url(target), payload?.(target)),
+    other.users[account], absent, 403, 'access_denied',
+  );
+}
+
+const grantBody = (user, technical, revision = 0) => ({
+  user_id: user.id, operation_id: randomUUID(), profile: technical ? 'technical-support' : 'reservations',
+  package_version: 1, active: revision === 0, expected_revision: revision,
+  starts_at: timestamp(-60000), ends_at: timestamp(3600000), reason: 'Synthetic isolation grant',
+  ...(technical ? { support_ticket: 'ISOLATION-API' } : { additional_package: 'reservation-payments:v1' }),
+});
+const recoveryBody = user => ({
+  operation_id: randomUUID(), user_id: user.id, expected_revision: 0,
+  reason: 'Synthetic identity verification', evidence_reference: 'ISOLATION-API',
+});
+
+const cases = new Map();
+function route(method, path, own, cross, { crossFirst = false, changesState = method !== 'get', attempts = false } = {}) {
+  const key = `${method} ${prefix}${path}`;
+  assert.ok(!cases.has(key), 'Duplicate isolation case');
+  cases.set(key, { own, cross, crossFirst, changesState, attempts });
+}
+
+route('get', '/session', async local => {
+  assert.equal(expect(await local.admin.request('get', '/session'), 200).authenticated, true);
+}, async (local, other) => {
+  // Positive control: the sealing mechanism authenticates the destination's own session.
+  const own = expect(await send(local, 'get', '/session', undefined, { Cookie: ownCookie(local, local.admin) }), 200);
+  assert.equal(own.authenticated, true);
+  const replays = [];
+  for (const Cookie of foreignCookies(local, other, other.admin)) {
+    replays.push(expect(await send(local, 'get', '/session', undefined, { Cookie }), 200));
+  }
+  const guest = expect(await send(local, 'get', '/session'), 200);
+  for (const data of [...replays, guest]) {
+    assert.equal(typeof data.csrf_token, 'string');
+    assert.ok(data.csrf_token.length > 0);
+    assert.deepEqual({ ...data, csrf_token: '[fresh]' }, { authenticated: false, csrf_token: '[fresh]' });
+  }
+  assert.ok(replays.every(replay => replay.csrf_token !== guest.csrf_token));
+});
+
+route('post', '/session/login', async local => {
+  local.admin = await login(local, local.users.admin);
+}, (local, other) => equivalent(
+  input => local.guest.request('post', '/session/login', input),
+  { ...credentials(other, other.users.admin), recovery_code: other.users.admin.recovery },
+  { ...credentials(other, absent), recovery_code: other.users.admin.recovery }, 422, 'invalid_credentials',
+), { crossFirst: true });
+
+for (const technical of [false, true]) {
+  const group = technical ? '/identity/support' : '/identity';
+  const collection = `${group}/memberships`;
+  const slot = technical ? 'supportGrant' : 'serviceGrant';
+  const item = user => `${collection}/${user.membership}`;
+  const history = user => `${item(user)}/history`;
+  route('post', collection, async local => {
+    const payload = grantBody(local.users.target, technical);
+    const data = expect(await admin(local, 'post', collection, payload), 200);
+    assert.equal(data.id, payload.operation_id);
+    assert.equal(data.user_id, local.users.target.id);
+    local[slot] = { membership: data.id, id: data.user_id };
+  }, foreignTarget('post', () => collection, user => grantBody(user, technical), 'target'));
+  route('patch', `${collection}/{membership}`, async local => {
+    const data = expect(await admin(local, 'patch', item(local[slot]), grantBody(local[slot], technical, 1)), 200);
+    assert.equal(data.id, local[slot].membership);
+    assert.equal(data.revision, 2);
+    assert.equal(data.active, false);
+  }, async (local, other) => {
+    await equivalent(
+      target => admin(local, 'patch', item(target), grantBody(target, technical, 1)),
+      other[slot], absent, 403, 'access_denied',
+    );
+    await equivalent(
+      target => admin(local, 'patch', item(target), grantBody(local.users.target, technical, 1)),
+      other[slot], absent, 409, 'membership_conflict',
+    );
+  });
+  route('get', collection, async local => {
+    const rows = expect(await admin(local, 'get', collection), 200);
+    assert.ok(rows.some(row => row.id === local[slot].membership));
+    assert.ok(rows.every(row => row.operator_id === local.descriptor.operator_id));
+  }, foreignActor('get', collection));
+  route('get', `${collection}/{membership}/history`, async local => {
+    const data = expect(await admin(local, 'get', history(local[slot])), 200);
+    assert.deepEqual(data.map(row => row.after.revision), [2, 1]);
+    assert.ok(data.every(row => row.after.operator_id === local.descriptor.operator_id));
+  }, (local, other) => equivalent(
+    target => admin(local, 'get', history(target)), other[slot], absent, 403, 'access_denied',
+  ));
+  const invite = () => ({
+    operation_id: randomUUID(), name: 'Synthetic isolation invitation',
+    email: `${randomUUID()}@example.invalid`, profile: technical ? 'technical-support' : 'reservations',
+    reason: 'Synthetic isolation invitation',
+    ...(technical ? { ends_at: timestamp(3600000), support_ticket: 'ISOLATION-INVITE' } : {}),
+  });
+  const invitePath = `${group}/users/invite`;
+  route('post', invitePath, async local => {
+    const payload = invite();
+    const data = expect(await admin(local, 'post', invitePath, payload), 200);
+    assert.equal(data.id, payload.operation_id);
+    assert.ok(data.user_id > 0);
+  }, foreignActor('post', invitePath, invite));
+}
+
+for (const [path, account] of [['/identity', 'admin'], ['/identity/support', 'support']]) {
+  route('get', path, async local => {
+    if (account === 'support') local.support = await login(local, local.users.support);
+    const data = expect(await local[account].request('get', path), 200);
+    assert.equal(data.user_id, local.users[account].id);
+    assert.equal(data.operator_id, local.descriptor.operator_id);
+  }, async (local, other) => {
+    const own = expect(await send(local, 'get', path, undefined, { Cookie: ownCookie(local, local[account]) }), 200);
+    assert.equal(own.user_id, local.users[account].id);
+    for (const cookie of foreignCookies(local, other, other[account])) {
+      await equivalent(
+        value => send(local, 'get', path, undefined, { Cookie: value }), cookie, '', 401, 'unauthenticated',
+      );
+    }
+  });
+}
+
+route('get', '/identity/context', async local => {
+  const data = expect(await admin(local, 'get', '/identity/context'), 200);
+  assert.equal(data.id, local.users.admin.membership);
+  assert.equal(data.scope.operator_id, local.descriptor.operator_id);
+}, foreignActor('get', '/identity/context'));
+
+const adminArea = '/identity/areas/administration';
+route('get', '/identity/areas/{area}', async local => {
+  const data = expect(await admin(local, 'get', adminArea), 200);
+  assert.equal(data.membership_id, local.users.admin.membership);
+  assert.equal(data.scope.operator_id, local.descriptor.operator_id);
+}, foreignActor('get', adminArea));
+
+const recoveryStatus = user => `/identity/users/${user.id}/mfa-recovery`;
+route('get', '/identity/users/{user}/mfa-recovery', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', recoveryStatus(local.users.recover)), 200),
+    { user_id: local.users.recover.id, pending: false, revision: 0 });
+}, foreignTarget('get', recoveryStatus));
+
+const authorizationPath = '/identity/mfa-recovery/authorizations';
+route('post', authorizationPath, async local => {
+  const data = expect(await admin(local, 'post', authorizationPath, recoveryBody(local.users.recover)), 200);
+  assert.equal(data.user_id, local.users.recover.id);
+  assert.equal(data.revision, 1);
+  assert.ok(/^[a-f0-9]{64}$/.test(data.authorization_token));
+  local.authorization = data.authorization_token;
+}, foreignTarget('post', () => authorizationPath, recoveryBody));
+
+for (const recovery of [false, true]) {
+  const key = recovery ? 'recover' : 'enroll';
+  const start = recovery ? '/session/mfa/recovery/start' : '/session/mfa/enroll';
+  const confirm = recovery ? '/session/mfa/recovery/confirm' : '/session/mfa/confirm';
+  const payload = (installation, account) => ({
+    ...credentials(installation, account), ...(recovery ? { authorization_token: installation.authorization } : {}),
+  });
+  route('post', start, async local => {
+    const actor = browser(local);
+    expect(await actor.request('get', '/session'), 200);
+    const data = expect(await actor.request('post', start, payload(local, local.users[key])), 200);
+    assert.equal(data.authenticated, false);
+    assert.ok(/^[A-Z2-7]{16}$/.test(data.secret));
+    local[key] = { actor, secret: data.secret };
+  }, recovery
+    // Valid destination credentials, so only the authorization grant can reject.
+    // The destination's own grant stays unconsumed: the own control that runs
+    // after this cross check starts its challenge with it.
+    ? (local, other) => equivalent(
+      authorization_token => local.guest.request('post', start, { ...credentials(local, local.users[key]), authorization_token }),
+      other.authorization, wrongToken, 422, 'invalid_credentials')
+    : (local, other) => equivalent(
+      account => local.guest.request('post', start, payload(other, account)),
+      other.users[key], absent, 422, 'invalid_credentials'),
+  { crossFirst: true, changesState: recovery });
+  route('post', confirm, async local => {
+    const { actor, secret } = local[key];
+    const data = expect(await actor.request('post', confirm, { code: local.otp(secret) }), 200);
+    assert.equal(data.authenticated, true);
+    assert.equal(data.recovery_codes.length, 8);
+  }, async (local, other) => {
+    // The destination has a pending challenge (started by the previous case's
+    // own control); the foreign code must be rejected as an invalid code, not as
+    // a missing challenge, and must match a known-wrong code's response.
+    const { actor, secret } = local[key];
+    // Both negative codes must lie outside every TOTP step the destination may accept
+    // (previous, current, next, plus margin for a step boundary crossed mid-test).
+    const accepted = new Set(local.window(secret));
+    const foreign = other.window(other[key].secret).find(code => !accepted.has(code));
+    const wrong = ['000000', '000001', '000002'].find(code => !accepted.has(code));
+    assert.ok(foreign && wrong, 'Negative codes must be outside the destination TOTP window');
+    const attempts = () => local.sql('SELECT attempts FROM apollo_identity_mfa_recovery_challenges');
+    const before = recovery ? Number(attempts()) : 0;
+    await equivalent(code => actor.request('post', confirm, { code }), foreign, wrong, 422, 'invalid_code');
+    // Only the attempt budget of the destination challenge may move (recovery).
+    if (recovery) assert.equal(Number(attempts()), before + 2);
+  }, { crossFirst: true, attempts: recovery });
+}
+
+const requestPassword = '/session/password/request';
+route('post', requestPassword, async local => {
+  assert.equal(expect(await local.guest.request('post', requestPassword, { email: local.users.reset.email }), 202).status,
+    'reset_link_requested');
+  const worker = await local.startWorker();
+  try {
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      const mail = local.mail.messages.find(message => message.recipient === local.users.reset.email);
+      if (mail && local.sql('SELECT count(*) FROM jobs') === '0') {
+        local.resetLink = recoveryLink(mail, local.origin);
+        return;
+      }
+      await delay(100);
+    }
+    assert.fail('Own password-reset message was not delivered');
+  } finally {
+    await worker.stop();
+  }
+}, (local, other) => equivalent(
+  email => local.guest.request('post', requestPassword, { email }),
+  other.users.reset.email, absent.email, 202,
+), { crossFirst: true });
+
+const resetPassword = '/session/password/reset';
+const resetPayload = (link, password) => ({ ...link, password, password_confirmation: password });
+route('post', resetPassword, async local => {
+  local.resetPassword = secondPassword();
+  const data = expect(await local.guest.request('post', resetPassword, resetPayload(local.resetLink, local.resetPassword)), 200);
+  assert.equal(data.status, 'password_reset');
+}, (local, other) => equivalent(
+  // An existing destination account, so only the token can reject. The own
+  // control that runs after this cross check redeems the destination's own
+  // token, proving the foreign attempt neither consumed nor invalidated it.
+  token => local.guest.request('post', resetPassword, resetPayload({ email: local.users.reset.email, token }, other.password)),
+  other.resetLink.token, wrongToken, 422, 'reset_invalid',
+), { crossFirst: true });
+
+const eventsPath = '/identity/security-events';
+route('get', eventsPath, async local => {
+  const data = expect(await admin(local, 'get', eventsPath), 200);
+  assert.ok(data.some(event => event.user_id === local.users.reset.id && event.event === 'password_reset'));
+}, foreignActor('get', eventsPath));
+
+const revoke = '/session/revoke-others';
+route('post', revoke, async local => {
+  local.resetActor = await login(local, local.users.reset, local.resetPassword);
+  const previous = await login(local, local.users.reset, local.resetPassword);
+  assert.equal(expect(await local.resetActor.request('post', revoke, { password: local.resetPassword }), 200).authenticated, true);
+  expect(await previous.request('get', '/identity'), 401, 'unauthenticated');
+}, (local, other) => equivalent(
+  password => local.resetActor.request('post', revoke, { password }),
+  other.resetPassword, 'Synthetic incorrect password', 422, 'validation_failed',
+));
+
+const logout = '/session/logout';
+route('post', logout, async local => {
+  assert.equal(expect(await local.resetActor.request('post', logout), 200).authenticated, false);
+}, async (local, other) => {
+  // Positive control (read-only, so the own logout still has its session).
+  expect(await send(local, 'get', '/identity', undefined, { Cookie: ownCookie(local, local.resetActor) }), 200);
+  for (const cookie of foreignCookies(local, other, other.resetActor)) {
+    await equivalent(
+      value => send(local, 'post', logout, undefined, { Cookie: value, 'X-CSRF-TOKEN': other.resetActor.csrf() }),
+      cookie, '', 419, 'csrf_mismatch',
+    );
+  }
+}, { crossFirst: true });
+
+await withInstallationPair(async (pair, signal) => {
+  const routeKeys = [...cases.keys()].sort();
+  for (const installation of pair) {
+    const mounted = installation.routes();
+    assert.deepEqual(routeKeys, mounted, 'Every mounted Apollo API operation requires an isolation case');
+    installation.users = installation.seed();
+    await installation.startHttp();
+    installation.guest = browser(installation);
+    expect(await installation.guest.request('get', '/session'), 200);
+  }
+  const [a, b] = pair;
+  for (const key of ['operator_id', 'installation_id', 'runtime_root', 'database_name', 'cookie_name', 'key_reference', 'trusted_origin']) {
+    assert.notEqual(a.descriptor[key], b.descriptor[key]);
+  }
+  assert.ok(a.secrets.every(secret => !b.secrets.includes(secret)), 'Installation keys and passwords must be distinct');
+  const digestPair = () => pair.map(installation => installation.digest());
+  const directions = [[a, b], [b, a]];
+  for (const [source, destination] of directions) {
+    const before = digestPair();
+    checkDatabaseBoundary(source, destination);
+    assert.deepEqual(digestPair(), before, 'Connection controls must preserve both states');
+  }
+  // Login establishes the sessions needed by the GET /session case.
+  const loginRoute = `post ${prefix}/session/login`;
+  const ordered = new Map([[loginRoute, cases.get(loginRoute)], ...cases]);
+  for (const [key, { own, cross, crossFirst, changesState, attempts }] of ordered) {
+    signal.throwIfAborted();
+    try {
+      // Independent scenarios exercise the real rate limiter without sharing
+      // their per-IP budget across the entire suite.
+      for (const installation of pair) installation.sql('DELETE FROM cache');
+      const verifyCross = async () => {
+        for (const [destination, source] of directions) {
+          // Only the destination challenge may spend attempts; the source digest keeps every column.
+          const digests = () => pair.map(installation => installation.digest({ attempts: attempts && installation === destination }));
+          const before = digests();
+          await cross(destination, source);
+          assert.deepEqual(digests(), before, `Crossed ${source.suffix} → ${destination.suffix} changed state`);
+        }
+      };
+      if (crossFirst) await verifyCross();
+      for (const [local, other] of directions) {
+        const previous = changesState ? local.digest() : undefined;
+        const untouched = other.digest();
+        await own(local);
+        if (changesState) assert.notEqual(local.digest(), previous, 'Own mutation must persist a state change');
+        assert.equal(other.digest(), untouched, 'Own control changed the other installation');
+      }
+      if (!crossFirst) await verifyCross();
+      console.log(`Verified ${key}`);
+    } catch (error) {
+      throw new Error(`Isolation case failed: ${key}`, { cause: error });
+    }
+  }
+  console.log(`Verified ${cases.size} mounted operations in both directions and the PostgreSQL boundary`);
+});
+console.log('Dedicated API isolation verified');
