@@ -67,7 +67,7 @@ export async function withInstallationPair(check) {
           cwd: root, env: environment, input: JSON.stringify(input), encoding: 'utf8', timeout: 45000,
           maxBuffer: 65536, windowsHide: true,
         });
-        const location = /^Isolation fixture failed at ([\w.-]+:\d+)\./.exec(result.stderr ?? '')?.[1];
+        const location = /^Isolation fixture failed at ([\w.-]+:\d+)\r?\n$/.exec(result.stderr ?? '')?.[1];
         assert.ok(result.status === 0 && result.stderr === '', `PHP fixture ${relativePath} failed (${location ?? result.status})`);
         return JSON.parse(result.stdout);
       };
@@ -81,6 +81,7 @@ export async function withInstallationPair(check) {
         ...fixture, suffix, origin, mail, password,
         seed: () => runFixture('tests/isolation/canonical.php', ['seed'], { password }),
         otp: secret => runFixture('tests/isolation/canonical.php', ['code'], { secret }),
+        window: secret => runFixture('tests/isolation/canonical.php', ['window'], { secret }),
         seal: (name, value) => runFixture('tests/isolation/canonical.php', ['seal'], { name, value }),
         unseal: (name, value) => runFixture('tests/isolation/canonical.php', ['unseal'], { name, value }),
         routes: () => runFixture('tests/contracts/route-inventory.php'),

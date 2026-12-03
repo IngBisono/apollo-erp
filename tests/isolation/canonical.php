@@ -34,6 +34,12 @@ try {
         echo json_encode(app(Google2FA::class)->getCurrentOtp($input['secret']), JSON_THROW_ON_ERROR);
         exit;
     }
+    if (($argv[1] ?? '') === 'window') {
+        $totp = app(Google2FA::class);
+        $step = $totp->getTimestamp();
+        echo json_encode(array_map(fn (int $offset): string => $totp->oathTotp($input['secret'], $step + $offset), [-2, -1, 0, 1, 2]), JSON_THROW_ON_ERROR);
+        exit;
+    }
     if (in_array($argv[1] ?? '', ['seal', 'unseal'], true)) {
         // Session cookies are encrypted with this installation's key and bound to their name.
         $encrypter = app('encrypter');

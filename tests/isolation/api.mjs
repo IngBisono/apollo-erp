@@ -288,10 +288,15 @@ for (const recovery of [false, true]) {
     // own control); the foreign code must be rejected as an invalid code, not as
     // a missing challenge, and must match a known-wrong code's response.
     const { actor, secret } = local[key];
-    const wrong = local.otp(secret) === '000000' ? '000001' : '000000';
+    // Both negative codes must lie outside every TOTP step the destination may accept
+    // (previous, current, next, plus margin for a step boundary crossed mid-test).
+    const accepted = new Set(local.window(secret));
+    const foreign = other.window(other[key].secret).find(code => !accepted.has(code));
+    const wrong = ['000000', '000001', '000002'].find(code => !accepted.has(code));
+    assert.ok(foreign && wrong, 'Negative codes must be outside the destination TOTP window');
     const attempts = () => local.sql('SELECT attempts FROM apollo_identity_mfa_recovery_challenges');
     const before = recovery ? Number(attempts()) : 0;
-    await equivalent(code => actor.request('post', confirm, { code }), other.otp(other[key].secret), wrong, 422, 'invalid_code');
+    await equivalent(code => actor.request('post', confirm, { code }), foreign, wrong, 422, 'invalid_code');
     // Only the attempt budget of the destination challenge may move (recovery).
     if (recovery) assert.equal(Number(attempts()), before + 2);
   }, { crossFirst: true, attempts: recovery });
@@ -399,7 +404,8 @@ await withInstallationPair(async (pair, signal) => {
       for (const installation of pair) installation.sql('DELETE FROM cache');
       const verifyCross = async () => {
         for (const [destination, source] of directions) {
-          const digests = () => pair.map(installation => installation.digest({ attempts }));
+          // Only the destination challenge may spend attempts; the source digest keeps every column.
+          const digests = () => pair.map(installation => installation.digest({ attempts: attempts && installation === destination }));
           const before = digests();
           await cross(destination, source);
           assert.deepEqual(digests(), before, `Crossed ${source.suffix} → ${destination.suffix} changed state`);
