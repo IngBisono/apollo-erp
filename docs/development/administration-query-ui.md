@@ -30,4 +30,5 @@ Verificación requerida: pruebas de estado/interfaz, build y la suite real
 desechables, controles positivos/negativos, teclado, axe AA, consola/red y capturas.
 Revisión independiente y CI pendientes antes de integrar. No es un entrypoint de
 producción ni completa APOLLO-020/M1: invitación, administración de escritura,
-enrolamiento, recuperación completa y soporte temporal siguen pendientes.
+enrolamiento, recuperación completa y soporte temporal estaban pendientes en ese incremento
+(integrados después mediante PR #98, #101, #103, #126, #132 y #133).

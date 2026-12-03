@@ -1,8 +1,14 @@
 # Contrato API interno de plataforma
 
-Avance integrado mediante PR #83 de APOLLO-022 (#11), **no completa APOLLO-022 ni M1**.
-El borrador `docs/contracts/platform-v1.openapi.json` describe los endpoints
-actuales de sesión e identidad. No cubre módulos de negocio todavía inexistentes.
+Contrato API v1 de APOLLO-022 (#11), iniciado en PR #83 y ampliado con las rutas de
+soporte y recuperación de APOLLO-020. `docs/contracts/platform-v1.openapi.json`
+describe las **27 operaciones** reales de sesión (10), soporte temporal (6) e
+identidad (11); la auditoría CP2 del 2026-12-02 las reconcilió con las 27 rutas de
+Laravel (`api/apollo/v1/session`: 10 y `api/apollo/v1/identity`: 17), sin
+diferencias en ningún sentido. No cubre módulos de negocio todavía inexistentes.
+Los criterios de #11 se aceptaron en CP2 con CI verde sobre el árbol de `main`
+(run 46970928517); pendiente solo la revisión manual de `/api-docs/index.html` con
+lector de pantalla. CP3 únicamente revalida el candidato combinado; este avance no cierra M1.
 
 ## Generación y cliente
 
@@ -53,8 +59,10 @@ conflictos, validación, límites y fallos controlados. No cuenta HEAD ni los
 rechazos previos al middleware como respuestas JSON exitosas. Los diagnósticos
 solo incluyen operación, estado y clase de incumplimiento, nunca cuerpos o
 credenciales. La ejecución local completa del 2026-10-07 aprobó los controles
-de respuestas positivas y negativas de las 17 operaciones actuales, junto con
-generación/compilación, rutas reales y licencias. No certifica futuras rutas.
+de respuestas positivas y negativas de las 17 operaciones entonces vigentes, junto con
+generación/compilación, rutas reales y licencias (histórico: el contrato actual
+tiene 27 operaciones y `assertCoverage` exige respuesta positiva y negativa para
+cada una).
 El número de observaciones se mide
 durante cada ejecución, no se fija como su propio criterio de aceptación.
 
@@ -124,15 +132,16 @@ El esquema rechaza fechas locales, formatos de PostgreSQL y fechas inválidas.
 Esto ajusta el contrato inicial integrado, no una API estable de producción.
 
 La suite local del 2026-10-07 verificó la normalización mediante controles
-directos, las 17 operaciones HTTP reales y permisos PostgreSQL con/sin caché.
+directos, las 17 operaciones HTTP reales de entonces y permisos PostgreSQL con/sin caché.
 PR #83 quedó integrada en `main` mediante `8dc8200f39cb5c7b590e1865dcaab63e64db6f34`.
 Su head `ede2c886ab051a5f3c9624b429535df7dbb2efeb` pasó los cuatro checks y
 revisión independiente, con la observación de cuerpos no declarados resuelta.
-Se verificaron las 17 operaciones/447 respuestas, 19 pruebas de tooling,
+Se verificaron entonces las 17 operaciones/447 respuestas, 19 pruebas de tooling,
 11 unitarias del frontend y 13 de navegador. La documentación navegable y el
 comparador de compatibilidad están integrados, sin habilitar un servidor operativo.
-Antes de cerrar APOLLO-022 se reconciliará la aceptación final con las rutas
-pendientes de APOLLO-020; sus dependencias no quedan certificadas por este avance.
-Toda futura ruta de soporte o recuperación debe ampliar el mismo contrato.
+La reconciliación con las rutas de soporte y recuperación de APOLLO-020 está hecha:
+el inventario final tiene 27 operaciones, verificadas por
+`tests/contracts/platform-inventory.test.mjs` (paso de CI «Match platform contract
+to actual Laravel routes»). Toda futura ruta debe ampliar el mismo contrato.
 Las excepciones legales exactas y avisos están descritos en ADR-0020; no se
 extienden al runtime ni a otras versiones.

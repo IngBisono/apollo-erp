@@ -1,17 +1,19 @@
 # Rescate local del propietario: avance y límites
 
 Procedimiento aprobado en [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
-Este documento describe el incremento de M1 en PR #132. El flujo completo tiene
-pruebas locales con cuentas sintéticas; su aceptación requiere revisión final y
-CI. No autoriza ejecutar pruebas contra cuentas reales.
+Este documento describe el incremento de M1 integrado mediante PR #132. El flujo
+completo se prueba con cuentas sintéticas y su revisión y CI pasaron antes de la
+fusión. No autoriza ejecutar pruebas contra cuentas reales ni sustituye la
+aceptación conjunta humana de #9.
 
 El dominio y persistencia están integrados mediante PR #120, después de cuatro
 controles CI y revisión. El ancla opcional quedó integrada mediante PR #121.
-La [autoridad OS de lectura](local-owner-policy.md) depende de PR #123. El ejecutor
+La [autoridad OS de lectura](local-owner-policy.md) quedó integrada mediante PR #123. El ejecutor
 compone esa autoridad con el registro PostgreSQL real, entrega privada y la
 inscripción MFA HTTP existente. Windows tiene prueba local del flujo completo;
 Linux tiene pruebas locales de policy, entrega y supervisión. La composición
-Linux completa está conectada al CI y requiere su resultado real.
+Linux completa está integrada en el CI hospedado (job `core`: `verify-local-owner-policy`,
+`verify-owner-delivery` y `verify-owner-recovery-executor`).
 El CI conserva la prueba nativa Windows; la composición con PostgreSQL se ejecuta
 en Ubuntu después de adquirir la imagen con los reintentos existentes. GitHub
 [requiere un runner Linux para los contenedores de servicios](https://docs.github.com/en/actions/tutorials/use-containerized-services/use-docker-service-containers).
@@ -186,14 +188,15 @@ nuevos de un uso. Los códigos anteriores fallan. No se cambian contraseña/perm
 El [procedimiento operativo](owner-mfa-recovery-runbook.md) explica entrega,
 reconciliación, caducidad y la responsabilidad humana. No hay allowlist ampliada
 ni emisión de secretos por consola, argumentos, entorno o correo. No se promete
-borrado físico seguro. Faltan revisión del candidato final y CI protegido antes
-de integrar; los resultados locales no sustituyen los checks agotados por cuota.
+borrado físico seguro. La revisión final y el CI protegido (`ci-required`) se
+completaron antes de integrar la PR #132.
 
 La prueba OS será sobre directorios sintéticos propios. Si PHP y el propietario
 se ejecutan con el mismo SID/UID, comparten la autoridad de ese principal: una ACL
 no los separa por nombre de proceso. Una separación productiva exige identidades
 OS distintas y su propia verificación; este incremento no afirma que ya exista.
 
-Siguen pendientes las otras condiciones originales de Identity y M1. No debe
-considerarse terminado el milestone por la aprobación de este procedimiento o
-por pasar únicamente estas pruebas de dominio.
+Las demás condiciones técnicas de Identity (soporte temporal, matriz de
+autorización y recuperación MFA) están integradas; permanecen pendientes la
+aceptación conjunta humana de #9 y las otras áreas de M1. No debe considerarse
+terminado el milestone por este procedimiento ni por estas pruebas.

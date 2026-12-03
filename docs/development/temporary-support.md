@@ -1,8 +1,11 @@
 # Soporte técnico temporal — APOLLO-020
 
-Estado: autorización, API e interfaz de soporte en desarrollo en M1. La
-validación local no sustituye la revisión independiente, el CI protegido ni
-la aceptación del código integrado de Identidad y las otras áreas de M1.
+Estado: integrado en `main` mediante PR #133 (2026-12-02), con `ci-required`
+en verde. La auditoría CP2 confirmó dominio,
+PostgreSQL, API, navegador y negativos. Pendiente: la aceptación conjunta humana
+de Identidad (#9) y la revisión manual con tecnologías de asistencia. Seguimiento
+opcional registrado, no bloqueante: un endpoint de estado por `operation_id` para
+reconciliar una escritura incierta descartada.
 
 ## Concesión y límites
 
@@ -137,7 +140,7 @@ revocación y vencimiento; el segundo usa el build producido por `verify` y
 comprueba revisión, incertidumbre/reintento, historial, teclado, AA automatizada,
 consola/red y anchos 320/768/1024/1440. Sus capturas ocultan los detalles de las
 cuentas. Las preferencias de color del navegador no equivalen a aceptar los
-temas de la PR de apariencia aún sin integrar. AA automatizada no sustituye la
+temas de apariencia (PR #130, integrada). AA automatizada no sustituye la
 validación manual completa con tecnologías de asistencia.
 
 El modo `contracts` incluye el recorrido de soporte dentro de la suite HTTP
@@ -148,8 +151,9 @@ acredita la integración de la revisión exacta mediante `ci-required`; el
 enrutador `scripts/ci/changed-areas.mjs` envía el código de Identidad y sus
 pruebas al área `core`, `apps/backoffice` y el contrato a `frontend` y `core`.
 Antes del push solo se ejecutan los filtros rápidos y las pruebas unitarias de
-[validación local](local-validation.md). La revisión independiente y la
-aceptación conjunta sobre código integrado siguen pendientes.
+[validación local](local-validation.md). La revisión y el CI de
+PR #133 se completaron antes de fusionarla; la aceptación conjunta humana de #9
+sigue pendiente.
 
 La matriz de autorización administrativa
 ([authorization-matrix.md](authorization-matrix.md)) cubre también a un
