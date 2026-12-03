@@ -45,7 +45,7 @@ test('operator backup and activation scripts, contracts and fixtures select only
 
 test('dedicated isolation tests and fixtures select only Core', () => {
   for (const path of ['tests/isolation/api.mjs', 'tests/isolation/fixture.mjs', 'tests/isolation/canonical.php',
-    'tests/isolation/postgres.php']) {
+    'tests/isolation/postgres.php', 'tests/isolation/queues.mjs']) {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
   }
 });
