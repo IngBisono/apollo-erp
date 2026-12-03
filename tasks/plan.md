@@ -566,6 +566,7 @@ Una persona puede combinar perfiles o paquetes cuando el operador sea pequeño. 
 - El acceso visual a todas las áreas no concede escritura directa sobre tablas ni permite saltar los casos de uso, motivos, historial o reglas de estado.
 - Los perfiles y paquetes son versionados. Cambiarlos registra actor, fecha, motivo, versión anterior/nueva y membresías afectadas.
 - ADR-0016 fija la decisión inicial; APOLLO-020 la convierte en una matriz ejecutable de capacidades, alcances y pruebas negativas antes de implementar funciones sensibles.
+- ADR-0027 (decisión aprobada el 2026-12-02, implementación pendiente) fija, para cerrar B4 de #10, dos cuentas de sistema por instalación en Linux (control y runtime), lanzadas con unidades systemd fijas y autorizadas con sudo de comandos exactos; Windows queda como incremento diferido fuera del criterio de #10.
 - ADR-0021 aprueba la recuperación tras perder autenticador y todos los códigos: verificación personal externa y constancia del Administrador general, revocación de sesiones y nueva inscripción MFA obligatoria, sin cambiar permisos. Si el único administrador perdió acceso, corresponde un procedimiento local exclusivo del propietario, auditable y sin recuperación automática por correo. La recuperación personal y el rescate local del propietario están integrados (PR #116-#123, #126 y #132) y la auditoría CP2 no halló brechas funcionales; solo permanece pendiente la aceptación conjunta humana de APOLLO-020.
 
 ### Controles transversales
