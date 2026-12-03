@@ -122,3 +122,9 @@ test('the three-dot diff excludes base-only changes and preserves both sides of 
   assert.deepEqual(changedPaths(base, head, directory), ['guía.md', 'old space.php']);
   assert.throws(() => changedPaths(base, '--help', directory), /exact commit SHA/);
 });
+
+test('appearance coverage catalog and its unit test select Core', () => {
+  for (const path of ['tests/identity/appearance-coverage.mjs', 'tests/identity/appearance-coverage.test.mjs']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});
