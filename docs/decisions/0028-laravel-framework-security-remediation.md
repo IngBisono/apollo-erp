@@ -38,3 +38,30 @@ operación y conserva el rechazo de cambios locales.
 Exigir auditoría sin avisos, integridad del lock instalado, calidad y los
 controles Core y Legal. El CI hospedado ejecuta el grupo Core completo de ADR-0025.
 Detalle del aviso: [GHSA-cq3g-fj94-c8p3](https://github.com/advisories/GHSA-cq3g-fj94-c8p3).
+
+## Addendum 2026-12-03: GHSA-c25c-x5r7-2v5m
+
+- Fecha: 2026-12-03 (publicado a las 00:07 UTC del 2026-12-04)
+- Referencia: issue #13
+
+Se publicó GHSA-c25c-x5r7-2v5m / CVE-2026-142610, de severidad alta, «Numeric
+validation can exhaust resources via extreme exponent input». Afecta a
+`laravel/framework` `>= 13.0.0` y `< 13.44.1`. La composición de `6ac9ee3` fija
+v13.43.0, así que el paso de auditoría del job `core` falla en todas las PR.
+
+Se fija `laravel/framework` en v13.44.1, el primer piso corregido de la rama 13.x.
+La simulación de Composer con `--with laravel/framework:13.44.1 --minimal-changes
+--no-scripts --no-plugins --no-install` produce una sola operación de lock:
+`laravel/framework` v13.43.0 → v13.44.1 (referencia
+`8a8c4a84852869e13190d89f9da873cd9a70f14c`). El único otro cambio del hunk es la
+restricción `require-dev` de `jasonmccreary/double` (`^1.1` → `^1.2.1`) dentro de
+los metadatos del propio paquete; no cambia ningún paquete instalado ni su licencia
+(MIT). `composer audit` no informa avisos.
+
+El pin AureusERP, `composer.json`, los providers y los assets de Filament no
+cambian. Se regenera el hunk de `composer.lock` del parche de composición y la
+evidencia legal del paquete. El instalador acepta además el árbol Git exacto de la
+composición de `6ac9ee3` (Laravel v13.43.0) como árbol previo aprobado, con su
+fixture `tests/core/fixtures/composition-6ac9ee3.patch` (más el parche de assets
+vigente) y su prueba de transición.
+Detalle del aviso: [GHSA-c25c-x5r7-2v5m](https://github.com/advisories/GHSA-c25c-x5r7-2v5m).

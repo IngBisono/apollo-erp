@@ -744,6 +744,17 @@ async function exerciseUnits() {
   ctlOk(a, 'return underLock(lock => admission.closeAdmission(d, lock));');
   assert.equal(ctlOk(a, exclusive('{ keepClosed: true, journalPending: false }')), 'ran');
   assert(ranOnce() && existsSync(markerPath), 'keepClosed also keeps a residual marker');
+  // An interrupted offline restore: the callback changes something and throws.
+  ctlOk(a, 'return underLock(lock => admission.openAdmission(d, lock));');
+  ctlRejects(a, `${fsImport} return await client.runUnderExclusion(d, async () => {
+      fs.writeFileSync(${JSON.stringify(ran)}, '1'); throw new Error('interrupted'); },
+      { keepClosed: true, journalPending: false });`, 'interrupted', 'an offline restore that throws');
+  assert(ranOnce() && existsSync(markerPath), 'An interrupted offline restore keeps the marker');
+  assert.equal(readFileSync(markerPath, 'utf8'), 'restore-offline\n', 'The marker records the reason before the restore runs');
+  ctlRejects(a, 'return admission.reconcileAdmission(d, { journalPending: false });',
+    'admission_closed', 'reconciliation keeps an interrupted offline restore closed');
+  assert(existsSync(markerPath));
+  ctlOk(a, 'return underLock(lock => admission.openAdmission(d, lock));');
   ctlRejects(a, exclusive('{ journalPending: "yes" }'), 'unit_invalid', 'journalPending must be a boolean or a function');
   ctlRejects(a, exclusive('{ keepClosed: 1 }'), 'unit_invalid', 'keepClosed must be a boolean');
   assert(!ranOnce());

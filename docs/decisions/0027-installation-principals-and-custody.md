@@ -483,12 +483,33 @@ tipo, propietario, grupo y modo y exige un solo enlace en cada archivo
 regular. Los bytes llegan desde el objeto abierto, nunca por reapertura por
 nombre en Node o PHP. Una sustitución, tipo especial, enlace, escape o
 cambio detectado aborta la operación. Se usa apertura no bloqueante antes de
-validar el tipo en el origen.
+validar el tipo en el origen. Un listado solo se confirma si, tras enumerar,
+el descriptor anclado y la ruta resuelta de nuevo desde su raíz conservan
+dev/ino, propietario, modo, tamaño, `mtime` y `ctime`; un directorio vacío
+sustituido o con entradas añadidas o retiradas durante el listado es un error,
+no una lista vacía o parcial. La comparación de `mtime` y `ctime` tiene la
+granularidad del reloj del kernel: un cambio dentro del mismo tick puede
+no alterarlos. Ese hueco lo cubren la revalidación de identidad de cada hijo
+al abrirlo y la exclusión de escritores sobre el árbol, que el listado no
+sustituye. Una lectura vacía todos sus bytes hacia el
+canal antes de certificar la estabilidad del archivo. Los límites de ruta del
+adaptador cubren el formato de respaldo: `backupRelativePath()` admite 1024
+unidades UTF-16 (3 bytes UTF-8 cada una como máximo, 3072 bytes) y hasta 512
+componentes, por lo que el adaptador admite 3072 bytes y 512 niveles. Cada
+componente queda limitado por el `NAME_MAX` de 255 bytes del sistema de
+archivos, una restricción de Linux que el formato no expresa.
 
 La extracción empieza en un candidato `0700` con un padre `ctl:ctl` `0700`
 en el mismo sistema de archivos que el destino. Usa `mkdirat` respecto a
-padres abiertos y `openat2` con las mismas restricciones y
-`O_CREAT | O_EXCL` para archivos. Solo el restaurador escribe en ese árbol.
+padres abiertos solo para directorios, porque `mkdirat` no admite flags de
+resolución, y confirma que el directorio creado es el que resuelve la ruta
+relativa completa desde la raíz anclada (lo retira si el padre se movió). Los
+archivos se crean con `openat2` desde la raíz anclada y la ruta relativa
+completa, con `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_XDEV` y
+`O_CREAT | O_EXCL`. Solo el restaurador escribe en ese árbol. La exclusión de
+escritores debe impedir que se mueva el padre durante `mkdirat()`, además de
+durante la publicación; el retiro tras la comprobación es una defensa y no
+sustituye esa exclusión.
 Aplica `fchown` y después `fchmod` a los objetos abiertos, verifica con
 `fstat` y sincroniza archivos y directorios. Los datos compartidos se
 preparan como `ctl:rt` con directorios `2770` y archivos `0660`, todavía

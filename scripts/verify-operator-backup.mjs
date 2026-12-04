@@ -20,7 +20,7 @@ import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 // Real disposable clusters only. Never accept database coordinates from a caller.
 verifyRelease(run('git', ['rev-parse', 'HEAD'], { cwd: root })); assertCheckout(); assertCoreComposition();
 const parent = realpathSync(tmpdir()); const owned = mkdtempSync(join(parent, 'apollo-i21-backup-recovery-'));
-const key = randomBytes(32); let source; let target; let driftTarget; let mail; let stage = 'provision'; let failure;
+const key = randomBytes(32); let source; let target; let driftTarget; let boundTarget; let mail; let stage = 'provision'; let failure;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const empty = f => f.sql("SELECT count(*) FROM pg_namespace WHERE nspname='apollo_platform'") === '0';
 const runtimeOffline = f => assert.equal(f.sql("SELECT rolcanlogin FROM pg_roles WHERE rolname='i21_runtime'"), 'f');
@@ -192,42 +192,59 @@ try {
     await checkActivatedAccess(target, seed, oldAccess, mail, secret => canonical(target, 'code', secret));
   } finally { target.sql('ALTER ROLE i21_runtime NOLOGIN;'); }
   runtimeOffline(target);
-  stage = 'postcommit-key-drift';
-  mkdirSync(join(owned, 'drift-target'));
-  driftTarget = await i21Fixture(join(owned, 'drift-target'));
-  const driftEnvironmentFile = join(driftTarget.runtime, 'environment/.env.apollo');
-  const driftEnvironment = readFileSync(driftEnvironmentFile, 'utf8').replace(/^APP_KEY=.*$/m, `APP_KEY=${source.secrets[0]}`);
-  writeFileSync(driftEnvironmentFile, driftEnvironment);
-  writeFileSync(driftTarget.descriptorFile, JSON.stringify({ ...driftTarget.descriptor, installation_id: source.descriptor.installation_id }));
-  driftTarget.sql('DROP SCHEMA apollo_platform CASCADE; ALTER ROLE i21_runtime NOLOGIN;');
-  pristine(driftTarget);
-  const driftControl = control(driftTarget);
-  const changedKey = `base64:${randomBytes(32).toString('base64')}`;
-  const publication = {
-    manifest_sha256: hash(readFileSync(join(archive, 'manifest.bin'))),
-    candidate_device: '123',
-    candidate_inode: '456',
+  // Two independent fixtures: the first restores without a publication binding, so
+  // its rejection can only come from key drift; the second carries the binding.
+  const driftFixture = async (name, register) => {
+    mkdirSync(join(owned, name));
+    const fixture = await i21Fixture(join(owned, name));
+    register(fixture); // cleanup sees the container before any step that can fail
+    const environmentFile = join(fixture.runtime, 'environment/.env.apollo');
+    const environment = readFileSync(environmentFile, 'utf8').replace(/^APP_KEY=.*$/m, `APP_KEY=${source.secrets[0]}`);
+    writeFileSync(environmentFile, environment);
+    writeFileSync(fixture.descriptorFile, JSON.stringify({ ...fixture.descriptor, installation_id: source.descriptor.installation_id }));
+    fixture.sql('DROP SCHEMA apollo_platform CASCADE; ALTER ROLE i21_runtime NOLOGIN;');
+    pristine(fixture);
+    return { fixture, environmentFile, environment, control: control(fixture) };
   };
-  const changingControl = { ...driftControl, async restore(...args) {
-    await driftControl.restore(...args, publication);
-    writeFileSync(driftEnvironmentFile, driftEnvironment.replace(/^APP_KEY=.*$/m, `APP_KEY=${changedKey}`));
-  } };
-  await assert.rejects(restoreOperator({ control: changingControl, key, directory: archive, workDirectory: restoreWork }),
+  const changedKey = `base64:${randomBytes(32).toString('base64')}`;
+  const drifting = (drift, publication) => ({ ...drift.control, async restore(...args) {
+    await drift.control.restore(...args, ...(publication ? [publication] : []));
+    writeFileSync(drift.environmentFile, drift.environment.replace(/^APP_KEY=.*$/m, `APP_KEY=${changedKey}`));
+  } });
+
+  stage = 'postcommit-key-drift';
+  const drift = await driftFixture('drift-target', fixture => { driftTarget = fixture; });
+  await assert.rejects(restoreOperator({ control: drifting(drift), key, directory: archive, workDirectory: restoreWork }),
     { code: 'backup_recovery_uncertain' });
   runtimeOffline(driftTarget);
   assert.deepEqual(snapshot(driftTarget), databaseBefore);
   assert.deepEqual(readFileSync(join(driftTarget.runtime, 'storage/app/private/passenger.txt')), readFileSync(privateFile));
   assert.equal(existsSync(restoreWork), false);
   stage = 'unverified-restore-cannot-activate';
-  writeFileSync(driftEnvironmentFile, driftEnvironment);
-  await assert.rejects(activateRestoredOperator({ control: driftControl,
+  writeFileSync(drift.environmentFile, drift.environment);
+  await assert.rejects(activateRestoredOperator({ control: drift.control,
     restoreId: driftTarget.sql('SELECT restore_id FROM apollo_platform.restore_activations') }), { code: 'backup_unavailable' });
   runtimeOffline(driftTarget);
-  stage = 'publication-receipt-identity';
-  const restoreId = driftTarget.sql('SELECT restore_id FROM apollo_platform.restore_activations');
+
+  stage = 'publication-receipt-key-drift';
+  const publication = {
+    manifest_sha256: hash(readFileSync(join(archive, 'manifest.bin'))),
+    candidate_device: '123',
+    candidate_inode: '456',
+  };
   const { snapshot_id: snapshotId } = backed;
-  assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'pending-publication');
-  await assert.rejects(driftControl.verify(restoreId), { code: 'backup_unavailable' });
+  const bound = await driftFixture('bound-target', fixture => { boundTarget = fixture; });
+  await assert.rejects(restoreOperator({ control: drifting(bound, publication), key, directory: archive, workDirectory: restoreWork }),
+    { code: 'backup_recovery_uncertain' });
+  runtimeOffline(boundTarget);
+  const restoreId = boundTarget.sql('SELECT restore_id FROM apollo_platform.restore_activations');
+  await assert.rejects(bound.control.publicationStatus(restoreId, snapshotId, publication), { code: 'backup_unavailable' });
+  await assert.rejects(bound.control.verifyPublication(restoreId, snapshotId, publication), { code: 'backup_unavailable' });
+  assert.equal(boundTarget.sql('SELECT published_at IS NULL AND verified_at IS NULL FROM apollo_platform.restore_activations'), 't');
+  writeFileSync(bound.environmentFile, bound.environment);
+  stage = 'publication-receipt-identity';
+  assert.equal(await bound.control.publicationStatus(restoreId, snapshotId, publication), 'pending-publication');
+  await assert.rejects(bound.control.verify(restoreId), { code: 'backup_unavailable' });
   for (const [id, snapshot, binding] of [
     [randomUUID(), snapshotId, publication],
     [restoreId, randomUUID(), publication],
@@ -235,28 +252,28 @@ try {
     [restoreId, snapshotId, { ...publication, candidate_device: '124' }],
     [restoreId, snapshotId, { ...publication, candidate_inode: '457' }],
   ]) {
-    await assert.rejects(driftControl.publicationStatus(id, snapshot, binding), { code: 'backup_unavailable' });
-    await assert.rejects(driftControl.verifyPublication(id, snapshot, binding), { code: 'backup_unavailable' });
-    assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'pending-publication');
+    await assert.rejects(bound.control.publicationStatus(id, snapshot, binding), { code: 'backup_unavailable' });
+    await assert.rejects(bound.control.verifyPublication(id, snapshot, binding), { code: 'backup_unavailable' });
+    assert.equal(await bound.control.publicationStatus(restoreId, snapshotId, publication), 'pending-publication');
   }
-  await driftControl.verifyPublication(restoreId, snapshotId, publication);
-  assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'published');
-  const publicationTimes = () => driftTarget.sql("SELECT published_at::text || ':' || verified_at::text FROM apollo_platform.restore_activations");
+  await bound.control.verifyPublication(restoreId, snapshotId, publication);
+  assert.equal(await bound.control.publicationStatus(restoreId, snapshotId, publication), 'published');
+  const publicationTimes = () => boundTarget.sql("SELECT published_at::text || ':' || verified_at::text FROM apollo_platform.restore_activations");
   const certified = publicationTimes();
   assert.ok(certified);
-  await driftControl.verifyPublication(restoreId, snapshotId, publication);
+  await bound.control.verifyPublication(restoreId, snapshotId, publication);
   assert.equal(publicationTimes(), certified);
-  assert.equal((await activateRestoredOperator({ control: driftControl, restoreId })).status, 'activated-offline');
-  assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'activated');
-  await assert.rejects(driftControl.verifyPublication(restoreId, snapshotId, publication), { code: 'backup_unavailable' });
-  runtimeOffline(driftTarget);
+  assert.equal((await activateRestoredOperator({ control: bound.control, restoreId })).status, 'activated-offline');
+  assert.equal(await bound.control.publicationStatus(restoreId, snapshotId, publication), 'activated');
+  await assert.rejects(bound.control.verifyPublication(restoreId, snapshotId, publication), { code: 'backup_unavailable' });
+  runtimeOffline(boundTarget);
 } catch (error) {
   failure = new Error(`Apollo operator backup recovery failed at ${stage}${error?.code ? ` (${error.code})` : ''}.`);
 }
 finally {
   key.fill(0);
   try { await mail?.close(); } catch { failure = new Error('Apollo backup SMTP fixture cleanup failed.'); }
-  for (const f of [driftTarget, target, source]) {
+  for (const f of [boundTarget, driftTarget, target, source]) {
     try { await f?.close(); }
     catch (error) {
       // Keep the cause for diagnosis, with every fixture secret redacted.

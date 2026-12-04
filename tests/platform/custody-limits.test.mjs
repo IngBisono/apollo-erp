@@ -30,7 +30,7 @@ test('a backup path must fit the extraction of the restore', () => {
   const room = MAX_ABSOLUTE_PATH - descriptor.custody_root.length - 'restore-work/extracted/'.length - 1;
   assert.equal(restoreFits(descriptor, 'x'.repeat(room)), true);
   assert.equal(restoreFits(descriptor, 'x'.repeat(room + 1)), false);
-  // Three bytes per character reach the adapter budget before the character count does.
-  assert.equal(restoreFits({ custody_root: '/c' }, '€'.repeat(330)), true);
-  assert.equal(restoreFits({ custody_root: '/c' }, '€'.repeat(334)), false);
+  // The character count of the control plane binds before the byte budget of the adapter.
+  assert.equal(restoreFits({ custody_root: '/c' }, '€'.repeat(334)), true);
+  assert.equal(restoreFits({ custody_root: '/c' }, '€'.repeat(1000)), false);
 });

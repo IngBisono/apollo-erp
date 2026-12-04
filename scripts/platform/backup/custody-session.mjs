@@ -11,7 +11,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 // tests/platform/custody-limits.test.mjs compares them with that source, so an
 // adapter change that is not mirrored here fails the build instead of letting a
 // backup succeed that the adapter cannot restore.
-export const ADAPTER_LIMITS = Object.freeze({ directories: 20000, depth: 64, pathBytes: 1024 });
+export const ADAPTER_LIMITS = Object.freeze({ directories: 20000, depth: 512, pathBytes: 3072 });
 
 // Deadline for one adapter command, from the request to its `OK`. The adapter is
 // idle while the controller encrypts, dumps or restores, so only a command that

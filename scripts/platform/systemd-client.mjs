@@ -462,6 +462,10 @@ export async function runUnderExclusion(d, operation, {
       reconcileAdmission(d, { lock, journalPending: journalPending === undefined ? false : pending }) === 'closed';
     const closedHere = closeAdmission(d, lock);
     await certifyStop(d, options);
+    // The reason is durable before the operation can change anything, so an
+    // exception or a killed process cannot leave a marker that reconciliation clears.
+    // Recovery operations defer it to `retain` until they write.
+    if (keepClosed && !recoverOffline) retainOfflineAdmission(d, lock);
     const result = await operation(lock, () => retainOfflineAdmission(d, lock));
     if (keepClosed) retainOfflineAdmission(d, lock);
     else if (recoverOffline || closedHere || (markerExisted && journalPending !== undefined)) openAdmission(d, lock);

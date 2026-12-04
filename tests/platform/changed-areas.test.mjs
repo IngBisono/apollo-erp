@@ -64,6 +64,12 @@ test('Linux custody adapter sources, packaging and fixtures select their consume
   assert.deepEqual(classifyPaths(['scripts/platform/backup/custody-session.mjs']), { ...none, core: true });
 });
 
+test('a packaged notice change is not prose and selects Core and Legal', () => {
+  assert.deepEqual(classifyPaths(['THIRD_PARTY_NOTICES.md']), { ...none, core: true, legal: true });
+  // Other root and nested notices stay prose.
+  assert.deepEqual(classifyPaths(['docs/THIRD_PARTY_NOTICES.md', 'README.md']), none);
+});
+
 test('principal and checkpoint path changes run Core and Windows platform verification', () => {
   for (const path of ['scripts/platform/installation-principals.mjs', 'scripts/platform/checkpoint-path.mjs',
     'tests/platform/principals.test.mjs', 'scripts/platform/admission.mjs', 'scripts/platform/custody-lock.mjs', 'scripts/platform/systemd-profile.mjs',

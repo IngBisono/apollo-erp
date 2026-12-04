@@ -2954,9 +2954,9 @@
       "errors": []
     },
     {
-      "id": "composer:laravel/framework@v13.43.0",
+      "id": "composer:laravel/framework@v13.44.1",
       "name": "laravel/framework",
-      "version": "v13.43.0",
+      "version": "v13.44.1",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": true,
@@ -2964,8 +2964,8 @@
         "apps/core/composer.lock#packages/laravel/framework"
       ],
       "sourceUrl": "https://github.com/laravel/framework.git",
-      "sourceReference": "72aa7e151062e218704d8660f407e6070040d8bc",
-      "distribution": "https://api.github.com/repos/laravel/framework/zipball/72aa7e151062e218704d8660f407e6070040d8bc",
+      "sourceReference": "8a8c4a84852869e13190d89f9da873cd9a70f14c",
+      "distribution": "https://api.github.com/repos/laravel/framework/zipball/8a8c4a84852869e13190d89f9da873cd9a70f14c",
       "selectedLicenses": [
         "MIT"
       ],
@@ -26401,7 +26401,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "529fef9274b83301dba8e3fac23df05ae18cb43bb0b1bb881f44665a092fe641"
+      "sha256": "4b673b85deac42a3ec7709449c30fcedbe11968e2893c06b5afd9ffc1799198e"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -26425,7 +26425,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "990e48f95fc634deee5835f8c1b1521d019ac29555104047fa6f51033d8eefd5"
+      "sha256": "9c2c992eb4840ee805540cbddb33af9fa04111e6485e931bc9c8574a45e1f264"
     },
     {
       "path": "scripts/legal/fragments.mjs",

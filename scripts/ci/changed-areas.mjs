@@ -7,10 +7,11 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const suites = ['frontend', 'core', 'legal', 'windows', 'owner_policy'];
 const shared = /^(?:\.github\/(?:workflows|actions)\/|scripts\/(?:ci\/|core\/|setup-core\.mjs$)|patches\/|\.node-version$|\.gitattributes$)|(?:^|\/)(?:[^/]+\.lock(?:\.json)?|package-lock\.json|npm-shrinkwrap\.json)$/i;
 const prose = /\.md$/i;
+const packagedNotice = 'THIRD_PARTY_NOTICES.md';
 const baseline = /^(?:docs\/|\.github\/|tasks\/|scripts\/(?:verify-(?:planning-baseline|documentation-coherence|github-tracker)|test-github-tracker-remote)\.mjs$)/;
 // Order specific consumers before broader directory matches.
 const routes = [
-  [/^(?:modules\/Apollo\/Platform\/native\/custody-linux\/|scripts\/platform\/(?:build-custody-linux\.sh|custody-linux-sbom\.mjs)$)/, ['core', 'legal']],
+  [/^(?:modules\/Apollo\/Platform\/native\/custody-linux\/|scripts\/platform\/(?:build-custody-linux\.sh|custody-linux-sbom\.mjs)$|THIRD_PARTY_NOTICES\.md$)/, ['core', 'legal']],
   [/^docs\/audits\/backoffice-sbom\.cdx\.json$/, ['frontend', 'legal']],
   [/^(?:docs\/contracts\/.*\.openapi\.json$|tools\/api-contracts\/(?!package\.json$)|tests\/contracts\/)/, ['frontend', 'core']],
   [/^(?:tools\/api-contracts\/package\.json$|apps\/backoffice\/(?:package\.json$|src\/components\/Input\.tsx$|public\/licenses\/))/, ['frontend', 'core', 'legal']],
@@ -34,7 +35,8 @@ export function classifyPaths(paths, { full = false } = {}) {
   }
   const active = new Set();
   for (const path of paths) {
-    if (prose.test(path)) continue;
+    // The notice is copied into the custody package, so it is an input, not prose.
+    if (prose.test(path) && path !== packagedNotice) continue;
     const route = routes.find(([pattern]) => pattern.test(path));
     // Unknown runtime inputs get Linux coverage until their consumers are known.
     for (const suite of route?.[1] ?? (baseline.test(path) ? [] : ['frontend', 'core', 'legal'])) active.add(suite);
