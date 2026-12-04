@@ -31,8 +31,8 @@ explícitamente `package:discover`. La composición excluye NativePHP y evita
 registrar Barcode. Repetir el instalador es seguro para un checkout aprobado.
 
 Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
-`5f4eece` (PR #145, sin los assets de Filament v5.12.1) o `c30250f` (Laravel
-v13.40.0), ejecuta de nuevo
+`5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
+v13.40.0) o `6ac9ee3` (Laravel v13.43.0), ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
 contenido. Si coincide con un árbol histórico aprobado, aplica la transición
@@ -69,7 +69,7 @@ remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
 [ADR-0024](../decisions/0024-core-composer-security-remediation.md) registra
 la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire y
 [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md) fija
-Laravel v13.43.0 por GHSA-cq3g-fj94-c8p3.
+Laravel v13.44.1 (GHSA-cq3g-fj94-c8p3 y, en su addendum, GHSA-c25c-x5r7-2v5m).
 `node scripts/verify-symfony-security.mjs` sigue comprobando los encabezados con
 un presupuesto PCRE acotado, los separadores de espacios y la profundidad del
 lexer YAML. También se requieren auditoría, integridad y regresión completa.
