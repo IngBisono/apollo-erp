@@ -24,9 +24,10 @@ requieren una inspección bajo la identidad autorizada.
 La proyección PHP del perfil Linux exige los cinco artefactos en
 `runtime_root/bootstrap-cache` antes de inicializar Laravel. La caché de datos
 es independiente. El launcher de cuenta única bloquea los descriptores Linux
-con dos principales. La activación del perfil sigue pendiente del incremento 3
-de ADR-0027 (adaptador anclado, retiro por handles, regeneración de checkpoints
-y publicación de cachés); `twoAccountProfileEnabled()` devuelve `false`.
+con dos principales. El retiro por descriptores ya tiene una prueba Linux
+aislada con las cuentas reales. El comando de adopción, la regeneración de
+checkpoints y la publicación de cachés siguen pendientes.
+`twoAccountProfileEnabled()` devuelve `false`.
 
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 
@@ -35,8 +36,8 @@ Incluye el ELF con enlace dinámico, `SHA256SUMS`, SBOM y evidencia de build.
 El destino soportado para esta entrega es Ubuntu 24.04 x64 con systemd 255 o
 superior, kernel 5.15 o superior y las primitivas verificadas del filesystem.
 El binario corre con la cuenta de control y sus permisos ordinarios. El
-perfil de dos cuentas permanece deshabilitado hasta integrar diario,
-adopción y publicación de cachés.
+perfil de dos cuentas permanece deshabilitado hasta integrar y probar la
+transición desde el perfil anterior y la publicación de cachés.
 
 Un cierre conservado por `keepClosed` registra un motivo persistente en el
 marcador. La reconciliación conserva ese marcador aunque falte el veredicto

@@ -104,6 +104,15 @@ fixture. El control comprueba la continuidad del recibo y del árbol tras
 tres cortes, backup con activación pendiente, activación y sensibilidad
 de los rechazos mediante mutaciones temporales en la copia.
 
+El retiro aislado de checkpoints históricos se ejecuta como root en el
+paso de custodia Linux con el ELF normal, mediante
+`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-retirement.test.mjs`.
+La prueba crea cuentas reales y una copia de trabajo para el control. Comprueba
+un escritor con un archivo abierto, un alias de nombre corto, rutas con
+mayúsculas, una colisión sin reemplazo y la continuación tras el primer
+renombrado. Core recoge el tiempo de esta prueba por separado. La prueba
+integrada del diario con PostgreSQL sigue en el paso de systemd.
+
 ```powershell
 node scripts/setup-core.mjs
 node scripts/verify-core.mjs integrity

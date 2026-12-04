@@ -927,6 +927,20 @@ adaptador acota sus manejadores), con lo que el presupuesto de
 caminos de adopción, la regeneración del checkpoint, la publicación de cachés
 y la habilitación se reservan para los siguientes incrementos.
 
+La entrega parcial 3d incorpora el paso interno de retiro por descriptores.
+Requiere bloqueo de custodia, admisión offline persistente, ausencia de
+procesos de los UID legados declarados y una raíz histórica todavía
+`ctl:ctl` `0700`. Valida los nombres antes de mover los subárboles
+históricos a un directorio privado separado de runtime, custodia y respaldo.
+Cada renombrado comprueba el inode y sincroniza los padres sin reemplazar
+un destino existente. Un nuevo recorrido comprueba la ausencia del prefijo
+reservado tras el retiro. La prueba aislada cubre un proceso con un archivo
+abierto fuera de las unidades, variantes de mayúsculas, alias y continuación
+tras una colisión. Quedan pendientes la certificación de lanzadores y
+credenciales legados, el árbol nuevo, el comando de adopción con diario,
+la regeneración, las cachés y el primer arranque integrado. El gate del
+perfil de dos cuentas sigue en `false`.
+
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |
 | 1 (aceptado parcialmente) | Tras integrar las PR vigentes de #10, en particular #154 para los recibos, añadir principales, modos, validación de cachés protegidas en el bootstrap y reserva del subárbol histórico en respaldo y restauración. El perfil de dos cuentas permanece bloqueado y se conserva el comportamiento del perfil de una cuenta. | Medio, 2–4 días de ingeniería. |

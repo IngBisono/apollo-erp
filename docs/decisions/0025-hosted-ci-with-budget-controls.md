@@ -41,6 +41,12 @@ las primeras ejecuciones hospedadas con la reserva de 3–6 minutos de ADR-0027
 para el incremento completo y con el límite de 40 minutos de Core. El tiempo
 del fixture nativo se mide por separado de la futura prueba de recuperación SQL.
 
+El mismo paso mide por separado el retiro de checkpoints históricos. El
+fixture aislado midió 1–9 s en Ubuntu 24.04 con systemd 255 como PID 1 y
+cuentas desechables. La cifra excluye la compilación y la transición
+integrada con PostgreSQL. La primera medición de este fixture en Actions
+queda pendiente.
+
 El paso de principales de [ADR-0027](0027-installation-principals-and-custody.md)
 midió unos 3 s en un contenedor Debian con Node 22.23.3 y PHP 8.3.35 para dos
 instalaciones y las pruebas de ACL y caché. La cifra excluye la preparación de
