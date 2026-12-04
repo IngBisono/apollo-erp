@@ -23,7 +23,7 @@ const routes = [
   [/^(?:modules\/Apollo\/(?:Platform\/(?:src\/OwnerDelivery\/|native\/owner-recovery-)|Identity\/src\/Infrastructure\/LocalOwnerMfaRecoveryAuthority\.php$)|apps\/apollo\/owner-recovery\.php$|scripts\/(?:platform\/owner-|verify-owner-)[^/]+\.mjs$|tests\/(?:identity\/owner-(?:recovery|mfa)-|platform\/owner-))/, ['windows', 'core', 'owner_policy']],
   [/^(?:scripts\/platform\/(?:checkpoint-path|installation-principals|admission|custody-lock|systemd-profile|systemd-profile-input|systemd-client|render-systemd-profile)\.mjs|tests\/platform\/(?:principals|systemd-profile)\.test\.mjs)$/, ['windows', 'core']],
   [/^tests\/platform\/[^/]+$/, ['windows']],
-  [/^(?:scripts\/platform\/adoption\/|tests\/isolation\/custody-retirement\.test\.mjs$)/, ['core']],
+  [/^(?:scripts\/platform\/adoption\/|tests\/isolation\/custody-(?:retirement\.test|import\.test|adoption-checkpoint)\.mjs$)/, ['core']],
   [/^(?:scripts\/platform\/backup\/|tests\/platform\/backup\/|tests\/isolation\/custody-(?:journal\.mjs|linux\.test\.mjs)$)/, ['core']],
   [/^tests\/isolation\//, ['core']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],

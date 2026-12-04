@@ -29,6 +29,8 @@ const MESSAGES = Object.freeze({
   backup_stop_uncertain: 'Writer exclusion could not be certified.',
   adoption_writers_active: 'Legacy writers are still active.',
   adoption_checkpoints_uncertain: 'Historical checkpoint retirement could not be certified.',
+  adoption_storage_uncertain: 'Historical storage import could not be certified.',
+  adoption_checkpoint_uncertain: 'The protected adoption checkpoint could not be certified.',
   result_invalid: 'Console result channel is invalid.',
   installation_collision: 'Installation identity is already in use.',
 });

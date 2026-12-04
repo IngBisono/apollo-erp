@@ -104,14 +104,17 @@ fixture. El control comprueba la continuidad del recibo y del árbol tras
 tres cortes, backup con activación pendiente, activación y sensibilidad
 de los rechazos mediante mutaciones temporales en la copia.
 
-El retiro aislado de checkpoints históricos se ejecuta como root en el
-paso de custodia Linux con el ELF normal, mediante
-`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-retirement.test.mjs`.
-La prueba crea cuentas reales y una copia de trabajo para el control. Comprueba
-un escritor con un archivo abierto, un alias de nombre corto, rutas con
-mayúsculas, una colisión sin reemplazo y la continuación tras el primer
-renombrado. Core recoge el tiempo de esta prueba por separado. La prueba
-integrada del diario con PostgreSQL sigue en el paso de systemd.
+El retiro y la importación aislados se ejecutan como root en el paso de
+custodia Linux con el ELF normal, mediante
+`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-retirement.test.mjs tests/isolation/custody-import.test.mjs`.
+Las pruebas usan cuentas reales y una copia de trabajo para el control.
+Comprueban un escritor con un archivo abierto, un alias de nombre corto,
+rutas con mayúsculas y una colisión sin reemplazo. También comprueban que el
+retiro continúa tras el primer renombrado y que un candidato de importación
+interrumpido permanece privado. En el mismo entorno de systemd y PostgreSQL,
+`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --adoption-checkpoint`
+verifica que la regeneración offline del checkpoint rechaza una release
+modificada, un entorno inválido, LOGIN runtime y un vínculo ajeno.
 
 ```powershell
 node scripts/setup-core.mjs

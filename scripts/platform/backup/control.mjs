@@ -119,6 +119,16 @@ export function bindOfflineBackupControl({ layout, environment, controlFile, con
         if (Object.keys(data).sort().join(',') !== 'app_key_fingerprint,runtime_role') backupFailure();
         return makeBackupIdentity(layout.descriptor, data.runtime_role, data.app_key_fingerprint);
       },
+      async inspectAdoption() {
+        if (!custodyBinary) backupFailure();
+        const result = JSON.parse(await run('inspect-adoption'));
+        if (Object.keys(result).sort().join(',') !== 'app_key_fingerprint,environment_fingerprint,runtime_role' ||
+          !/^[a-f0-9]{64}$/.test(result.environment_fingerprint)) backupFailure();
+        return Object.freeze({
+          binding: makeBackupIdentity(layout.descriptor, result.runtime_role, result.app_key_fingerprint),
+          environmentFingerprint: result.environment_fingerprint,
+        });
+      },
       dump: output => run('dump', { output }),
       async restore(archive, restoreId, snapshotId, publication) {
         if (await run('restore', { archive, restoreId, snapshotId, publication }) !== 'Apollo offline backup control completed.\n') backupFailure();

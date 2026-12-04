@@ -129,9 +129,15 @@ offline y una raíz histórica todavía privada para control. Mueve los
 checkpoints por descriptores a una cuarentena privada separada de las
 raíces de runtime, custodia y respaldo. El material de cuarentena queda
 excluido de rollback. Ante una colisión el adaptador conserva el destino y
-la admisión queda cerrada. La exclusión SQL y de lanzadores, el flujo completo
-de adopción, la regeneración y la publicación de cachés siguen pendientes.
-El perfil sigue deshabilitado para despliegues.
+la admisión queda cerrada. El camino interno de árbol nuevo copia los adjuntos
+validados de `storage/app` a un candidato privado y publica `storage` por
+descriptor, con destino ausente. Ante un corte, el mismo identificador
+rechaza el candidato parcial y conserva la instalación offline. La
+regeneración escribe en custodia un checkpoint ligado a la release, al
+entorno y al vínculo SQL vigente. El checkpoint todavía requiere integración
+con la publicación de cachés y el rollback del perfil. La certificación de
+lanzadores y credenciales y el primer arranque integrado también quedan
+pendientes. El perfil sigue deshabilitado para despliegues.
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en

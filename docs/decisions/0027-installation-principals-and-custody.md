@@ -936,9 +936,18 @@ Cada renombrado comprueba el inode y sincroniza los padres sin reemplazar
 un destino existente. Un nuevo recorrido comprueba la ausencia del prefijo
 reservado tras el retiro. La prueba aislada cubre un proceso con un archivo
 abierto fuera de las unidades, variantes de mayúsculas, alias y continuación
-tras una colisión. Quedan pendientes la certificación de lanzadores y
-credenciales legados, el árbol nuevo, el comando de adopción con diario,
-la regeneración, las cachés y el primer arranque integrado. El gate del
+tras una colisión.
+
+La segunda entrega interna de 3d prepara un árbol de almacenamiento nuevo
+con adjuntos validados. Copia desde los handles del árbol anterior al
+candidato privado, excluye el prefijo reservado antes de abrirlo y publica
+por descriptor sin reemplazo. Un candidato incompleto conserva su nombre
+ligado al intento y el reintento falla offline. La regeneración bajo el
+bloqueo verifica release, entorno y vínculo SQL y conserva un registro
+privado inmutable por identificador. La publicación de cachés deberá
+completar el material de rollback. Quedan pendientes el comando de adopción
+con diario, la certificación de lanzadores y credenciales legados, la
+publicación de cachés y el primer arranque integrado. El gate del
 perfil de dos cuentas sigue en `false`.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |

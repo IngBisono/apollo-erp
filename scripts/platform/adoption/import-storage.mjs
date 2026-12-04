@@ -1,0 +1,149 @@
+import { once } from 'node:events';
+import { dirname } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { admissionState } from '../admission.mjs';
+import { backupRelativePath, pathsOverlap } from '../backup/files.mjs';
+import { withCustodySession } from '../backup/custody-session.mjs';
+import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
+import { custodyLockDescriptor } from '../custody-lock.mjs';
+import { assertPhysicalPath } from '../deployment-descriptor.mjs';
+import { assertNoLegacyWriters, assertRootPath } from '../systemd-client.mjs';
+import { isProfileError, profileFailure } from '../systemd-profile.mjs';
+
+function requireImport(condition) {
+  if (!condition) throw profileFailure('adoption_storage_uncertain');
+}
+
+async function child(session, parent, name) {
+  const inode = (await session.list(parent.id)).get(name);
+  requireImport(inode !== undefined);
+  return session.dir(parent.id, name, inode);
+}
+
+function requirePrivateRoot(directory, control) {
+  requireImport(directory.uid === control.uid && directory.gid === control.gid && directory.mode === 0o700);
+}
+
+function requireLegacyEntry(info, control) {
+  requireImport(info.uid === control.uid && info.gid === control.gid && !(info.mode & 0o7022));
+}
+
+async function copyFile(source, parent, name, info, destination, target, group, control) {
+  // The two sessions share the custody lock but have independent protocol
+  // streams. Backpressure bounds memory even for large attachments.
+  const bytes = new PassThrough();
+  const transfer = new AbortController();
+  const read = source.read(parent.id, name, info.ino, current => {
+    requireLegacyEntry(current, control);
+    requireImport(current.type === 'f' && current.bytes === info.bytes);
+  }, async chunk => {
+    transfer.signal.throwIfAborted();
+    if (!bytes.write(chunk)) await once(bytes, 'drain', { signal: transfer.signal });
+  }).then(() => bytes.end(), error => {
+    bytes.destroy();
+    throw error;
+  });
+  const write = destination.write(target.id, name, group, 0o660, info.bytes, bytes);
+  try {
+    await Promise.all([read, write]);
+  } finally {
+    // Abort a producer waiting for drain if the destination rejected a write.
+    transfer.abort();
+    bytes.destroy();
+    await Promise.allSettled([read, write]);
+  }
+}
+
+async function copyDirectory(source, parent, path, destination, target, descriptor) {
+  const { control, runtime } = descriptor.principals;
+  requireLegacyEntry(parent, control);
+  const entries = await source.list(parent.id);
+  const names = new Set();
+  for (const [name, inode] of entries) {
+    const relative = `${path}/${name}`;
+    if (isLegacyCheckpointPath(relative)) continue;
+    backupRelativePath(path === 'storage/app' ? `${relative}/entry` : relative);
+    // Backups are portable across case-sensitive and case-insensitive trees.
+    const folded = name.toLowerCase();
+    requireImport(!names.has(folded));
+    names.add(folded);
+    const info = await source.stat(parent.id, name, inode);
+    requireLegacyEntry(info, control);
+    if (info.type === 'd') {
+      const next = await source.dir(parent.id, name, inode);
+      const output = await destination.mkdir(target.id, name, runtime.gid, 0o2770);
+      await copyDirectory(source, next, relative, destination, output, descriptor);
+    } else {
+      backupRelativePath(relative);
+      await copyFile(source, parent, name, info, destination, target, runtime.gid, control);
+    }
+  }
+  await destination.sync(target.id);
+}
+
+// Internal offline import. The operator must retire the old launch authority
+// and SQL login before invoking this step, and certify again before first start.
+// Import only durable attachment data. Cache and temporary storage are derived.
+export async function importLegacyStorage({ descriptor, binary, legacyRoot, legacyUids, operationId }, lock) {
+  try {
+    const fd = custodyLockDescriptor(lock, descriptor);
+    requireImport(admissionState(descriptor) === 'offline');
+    requireImport(typeof operationId === 'string' &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(operationId));
+    const { custody_root: custody, runtime_root: runtimeRoot, principals: { control, runtime } } = descriptor;
+    requireImport(Array.isArray(legacyUids) && legacyUids.includes(control.uid) &&
+      legacyUids.every(uid => Number.isInteger(uid) && uid > 0 && uid < 2 ** 32 - 1));
+    assertNoLegacyWriters(descriptor, legacyUids);
+    requireImport(![custody, runtimeRoot].some(path => pathsOverlap(legacyRoot, path)));
+    for (const path of [legacyRoot, runtimeRoot, custody]) {
+      assertPhysicalPath(path, 'directory');
+      assertRootPath(dirname(path));
+    }
+    assertPhysicalPath(binary, 'file');
+    assertRootPath(binary, undefined, { file: true });
+    return await withCustodySession(binary, [legacyRoot], fd, async source => {
+      const [legacy] = source.roots;
+      requirePrivateRoot(legacy, control);
+      const storage = await child(source, legacy, 'storage');
+      requireLegacyEntry(storage, control);
+      const names = await source.list(storage.id);
+      for (const name of names.keys()) {
+        backupRelativePath(`storage/app/public/${name}`);
+        requireImport(name === 'app' || name.toLowerCase() !== 'app');
+      }
+      const app = await child(source, storage, 'app');
+      return withCustodySession(binary, [custody, runtimeRoot], fd, async destination => {
+        const [privateRoot, runtimeDirectory] = destination.roots;
+        requirePrivateRoot(privateRoot, control);
+        requirePrivateRoot(runtimeDirectory, control);
+        requireImport(!(await destination.list(runtimeDirectory.id)).has('storage'));
+        // An interrupted candidate stays private. A retry refuses to reuse
+        // a partial or already published tree without an operator decision.
+        const name = `adoption-storage-${operationId}`;
+        const staged = await destination.mkdir(privateRoot.id, name, runtime.gid, 0o2770);
+        const output = await destination.mkdir(staged.id, 'app', runtime.gid, 0o2770);
+        await copyDirectory(source, app, 'storage/app', destination, output, descriptor);
+        const expected = await destination.list(output.id);
+        for (const directory of ['private', 'public']) {
+          requireImport(expected.has(directory));
+          await destination.dir(output.id, directory, expected.get(directory));
+        }
+        for (const path of ['framework/cache/data', 'framework/sessions', 'framework/views', 'logs']) {
+          let parent = staged;
+          for (const component of path.split('/')) {
+            const existing = (await destination.list(parent.id)).get(component);
+            parent = existing === undefined
+              ? await destination.mkdir(parent.id, component, runtime.gid, 0o2770)
+              : await destination.dir(parent.id, component, existing);
+          }
+        }
+        await destination.sync(staged.id);
+        await destination.rename(privateRoot.id, name, staged.ino, runtimeDirectory.id, 'storage');
+        return Object.freeze({ status: 'storage-imported-offline' });
+      });
+    });
+  } catch (error) {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_storage_uncertain');
+  }
+}

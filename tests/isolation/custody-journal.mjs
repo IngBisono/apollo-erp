@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
+import { verifyAdoptionCheckpoint } from './custody-adoption-checkpoint.mjs';
 import { verifyDeadline, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
 import { verifyActivationRetry, verifyCandidateRootShape, verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
   verifyUnopenedArchive } from './custody-journal-restore.mjs';
@@ -47,7 +48,7 @@ async function postgres(fx, inst, operation) {
 }
 
 function copyControl(inst, mode) {
-  for (const relative of ['scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
+  for (const relative of ['scripts/platform/adoption/checkpoint.mjs', 'scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
     'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor']) {
     const destination = join(inst.checkout, relative);
     mkdirSync(dirname(destination), { recursive: true });
@@ -62,7 +63,7 @@ function copyControl(inst, mode) {
   return binary;
 }
 
-export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, startAs, state }) {
+export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint }) {
   const binary = copyControl(inst, fx.mode);
   const d = inst.descriptor;
   const sharedIds = [inst.control.uid, inst.runtime.gid];
@@ -130,6 +131,11 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     writeFileSync(inst.environment, `APP_KEY=base64:${appKey}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=${role}\nDB_SSLMODE=disable\n`);
     writeFileSync(backupKey, randomBytes(32));
     writeFileSync(inst.neighbor, attachment);
+
+    if (adoptionCheckpoint) {
+      verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, controlFile, sql, role });
+      return;
+    }
 
     // A real RuntimeUID and cgroup are present before backup closes admission.
     fx.success(startAs(inst, 'http'));
@@ -217,7 +223,7 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     verifyStagingRetry(lab);
     verifyRejectedRequest(lab);
   });
-  console.log('Apollo custody journal, SQL and offline admission verified');
+  if (!adoptionCheckpoint) console.log('Apollo custody journal, SQL and offline admission verified');
 }
 
 function verifyAdmissionMutation({ inst, ctlOk, ctlRejects, code, marker, scratch, phase }) {

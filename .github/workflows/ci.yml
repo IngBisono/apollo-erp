@@ -274,10 +274,10 @@ jobs:
               APOLLO_CUSTODY_INJECTION="$injection" \
               "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
           done
-          retirement_start=$SECONDS
+          adoption_start=$SECONDS
           sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
-            "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs
-          printf 'Historical checkpoint retirement: %s s\n' "$((SECONDS - retirement_start))" >> "$GITHUB_STEP_SUMMARY"
+            "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs tests/isolation/custody-import.test.mjs
+          printf 'Historical checkpoint retirement and storage import: %s s\n' "$((SECONDS - adoption_start))" >> "$GITHUB_STEP_SUMMARY"
           tar -C "$RUNNER_TEMP/apollo-custody-linux" -czf "$RUNNER_TEMP/custody-linux-x64.tar.gz" .
           printf 'Linux custody build, tests and packaging: %s s\n' "$((SECONDS - start))" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify durable custody journal and restore activation under systemd
@@ -286,8 +286,14 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y postgresql-16
           fi
+          checkpoint_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
+            "$(command -v node)" tests/isolation/units.mjs --adoption-checkpoint
+          printf 'Adoption checkpoint: %s s\n' "$((SECONDS - checkpoint_start))" >> "$GITHUB_STEP_SUMMARY"
+          journal_start=$SECONDS
           sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
             "$(command -v node)" tests/isolation/units.mjs --custody-journal
+          printf 'Custody journal and offline activation: %s s\n' "$((SECONDS - journal_start))" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified Linux custody build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

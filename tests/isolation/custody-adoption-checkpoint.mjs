@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, controlFile, sql, role }) {
+  const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
+    '-C', inst.checkout, ...args);
+  git('init', '-q');
+  // Use the copies of production scripts and modules that actually execute.
+  git('add', 'scripts', 'modules');
+  git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture release');
+  const release = git('rev-parse', 'HEAD');
+  const descriptor = readFileSync(inst.descriptorPath);
+  const previousEnvironment = readFileSync(inst.environment);
+  const environment = Buffer.concat([previousEnvironment, Buffer.from(`DB_PASSWORD=${randomUUID()}\n`)]);
+  const source = join(inst.checkout, 'scripts/platform/adoption/checkpoint.mjs');
+  const originalSource = readFileSync(source);
+  const operationId = randomUUID();
+  const evidence = join(inst.descriptor.custody_root, `adoption-checkpoint-${operationId}.json`);
+  const marker = join('/var/lib/apollo', inst.descriptor.operator_id, 'admission-closed');
+  const invoke = `
+    const { regenerateCustodyCheckpoint } = await import(${JSON.stringify(source)});
+    const { loadDeploymentDescriptor } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/deployment-descriptor.mjs'))});
+    return client.runUnderExclusion(d, (lock, retain) => {
+      retain();
+      return regenerateCustodyCheckpoint({
+        layout: loadDeploymentDescriptor(${JSON.stringify(inst.descriptorPath)}), binary: ${JSON.stringify(binary)},
+        controlFile: ${JSON.stringify(controlFile)}, operationId: ${JSON.stringify(operationId)}
+      }, lock);
+    }, { recoverOffline: true, keepClosed: true });
+  `;
+  const rejected = (description, absent = true) => {
+    ctlRejects(inst, invoke, 'adoption_checkpoint_uncertain', description);
+    if (absent) assert.ok(!existsSync(evidence));
+    assert.ok(statSync(marker).size > 0);
+  };
+  try {
+    writeFileSync(inst.descriptorPath, JSON.stringify({ ...inst.descriptor, release_sha: release }));
+    writeFileSync(source, Buffer.concat([originalSource, Buffer.from('\n// Modified fixture source\n')]));
+    try { rejected('Checkout fingerprint rejects a dirty release'); }
+    finally { writeFileSync(source, originalSource); }
+    writeFileSync(inst.environment, Buffer.concat([environment, Buffer.from('APP_DEBUG=true\n')]));
+    try { rejected('Reject unsupported environment keys'); }
+    finally { writeFileSync(inst.environment, environment); }
+    sql(`ALTER ROLE ${role} LOGIN`);
+    try { rejected('Runtime LOGIN prevents checkpoint regeneration'); }
+    finally { sql(`ALTER ROLE ${role} NOLOGIN`); }
+    const mutateBinding = installation => sql(`
+      ALTER TABLE apollo_platform.installation_binding DISABLE TRIGGER immutable_installation_binding;
+      UPDATE apollo_platform.installation_binding SET installation_id = '${installation}';
+      ALTER TABLE apollo_platform.installation_binding ENABLE TRIGGER immutable_installation_binding;`);
+    mutateBinding('00000000-0000-4000-8000-000000000000');
+    try { rejected('Reject a mismatched SQL installation'); }
+    finally {
+      mutateBinding(inst.descriptor.installation_id);
+    }
+    const answer = { status: 'checkpoint-regenerated-offline', operation_id: operationId };
+    assert.deepEqual(ctlOk(inst, invoke), answer);
+    const saved = readFileSync(evidence);
+    const checkpoint = JSON.parse(saved);
+    assert.equal(checkpoint.descriptor.release_sha, release);
+    assert.equal(checkpoint.binding.runtime_role, role);
+    assert.equal(checkpoint.binding.installation_id, inst.descriptor.installation_id);
+    assert.equal(checkpoint.environment_fingerprint, createHash('sha256').update(environment).digest('hex'));
+    assert.match(checkpoint.source_fingerprint, /^[a-f0-9]{64}$/);
+    const before = statSync(evidence, { bigint: true });
+    assert.equal(before.mode & 0o7777n, 0o600n);
+    assert.equal(before.uid, BigInt(inst.control.uid));
+    assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', evidence).status, 1);
+    assert.deepEqual(ctlOk(inst, invoke), answer);
+    assert.equal(statSync(evidence, { bigint: true }).ino, before.ino);
+    const modified = Buffer.from(JSON.stringify({ ...checkpoint, environment_fingerprint: 'f'.repeat(64) }));
+    writeFileSync(evidence, modified);
+    try {
+      rejected('Refuse a changed record under the same operation ID', false);
+      assert.deepEqual(readFileSync(evidence), modified);
+    } finally { writeFileSync(evidence, saved); }
+    assert.deepEqual(ctlOk(inst, invoke), answer);
+    console.log('Apollo adoption checkpoint verified');
+  } finally {
+    writeFileSync(inst.descriptorPath, descriptor);
+    writeFileSync(inst.environment, previousEnvironment);
+    ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
+    rmSync(evidence, { force: true });
+  }
+}

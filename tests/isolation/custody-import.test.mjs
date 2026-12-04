@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
+  statSync, symlinkSync, writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { root } from '../../scripts/core/runtime.mjs';
+
+test('offline new-tree import copies only validated attachments through the adapter', { timeout: 90_000 }, async () => {
+  assert.equal(process.getuid(), 0);
+  assert.ok(process.env.APOLLO_CUSTODY_BINARY);
+  const directory = mkdtempSync('/var/lib/apollo-import-');
+  chmodSync(directory, 0o755);
+  const token = 'import' + directory.slice(-6).toLowerCase();
+  const ctl = token + 'ctl';
+  const rt = token + 'rt';
+  const admission = '/var/lib/apollo/' + token;
+  const users = [];
+  const exec = (file, args) => execFileSync(file, args, { encoding: 'utf8' }).trim();
+  try {
+    for (const user of [ctl, rt]) {
+      exec('/usr/sbin/useradd', ['-M', '-U', '-s', '/usr/sbin/nologin', user]);
+      users.push(user);
+    }
+    exec('/usr/sbin/usermod', ['-aG', rt, ctl]);
+    const principal = user => ({
+      user, group: user, uid: Number(exec('/usr/bin/id', ['-u', user])), gid: Number(exec('/usr/bin/id', ['-g', user])),
+    });
+    const control = principal(ctl);
+    const runtime = principal(rt);
+    const own = (path, mode = 0o700) => {
+      mkdirSync(path, { mode });
+      chownSync(path, control.uid, control.gid);
+      return path;
+    };
+    const legacyRoot = own(join(directory, 'legacy'));
+    const newRoot = own(join(directory, 'runtime'));
+    const custody = own(join(directory, 'custody'));
+    mkdirSync('/var/lib/apollo', { recursive: true, mode: 0o755 });
+    own(admission, 0o750);
+    const node = join(directory, 'node');
+    const binary = join(directory, 'adapter');
+    cpSync(process.execPath, node);
+    cpSync(process.env.APOLLO_CUSTODY_BINARY, binary);
+    chmodSync(node, 0o755);
+    chmodSync(binary, 0o755);
+    cpSync(join(root, 'scripts'), join(directory, 'scripts'), { recursive: true });
+    const platform = join(directory, 'scripts/platform');
+    const module = join(platform, 'adoption/import-storage.mjs');
+    const descriptor = {
+      schema_version: 1, operator_id: 'import', installation_id: '12345678-0000-4000-8000-000000000000',
+      environment: 'local', database_name: 'import', trusted_origin: 'http://127.0.0.1', cookie_name: 'import',
+      runtime_root: newRoot, custody_root: custody, principals: { control, runtime, shared_group: rt },
+      units: Object.fromEntries(Object.entries({
+        slice: 'slice', http: 'http.service', worker: 'worker.service', about_pre: 'about-pre.service',
+        about_rollback: 'about-rollback.service', observe: 'observe-report.service', observe_evaluate: 'observe-evaluate.service',
+      }).map(([key, suffix]) => [key, 'apollo-' + token + (key === 'slice' ? '.' : '-') + suffix])),
+    };
+    const invoke = (suffix = 1) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
+      import { importLegacyStorage } from ${JSON.stringify(module)};
+      import { withCustodyLock } from ${JSON.stringify(join(platform, 'custody-lock.mjs'))};
+      import { closeAdmission, retainOfflineAdmission } from ${JSON.stringify(join(platform, 'admission.mjs'))};
+      const descriptor = ${JSON.stringify(descriptor)};
+      try {
+        const result = await withCustodyLock(descriptor, lock => {
+          closeAdmission(descriptor, lock);
+          retainOfflineAdmission(descriptor, lock);
+          return importLegacyStorage({ descriptor, binary: ${JSON.stringify(binary)}, legacyRoot: ${JSON.stringify(legacyRoot)},
+            legacyUids: [${control.uid}], operationId: '12345678-0000-4000-8000-00000000000${suffix}' }, lock);
+        });
+        console.log(result.status);
+      } catch (error) {
+        console.error(error.code);
+        process.exitCode = 7;
+      }
+    `], { encoding: 'utf8', timeout: 35_000 });
+    const storage = own(join(legacyRoot, 'storage'));
+    const app = own(join(storage, 'app'));
+    const privateData = own(join(app, 'private'));
+    own(join(app, 'public'));
+    const decoy = own(join(privateData, 'CheckPoints'));
+    symlinkSync('/nonexistent', join(decoy, 'opaque'));
+    const payload = Buffer.alloc(384 * 1024, 'apollo-adoption');
+    const attachment = join(privateData, 'attachment.bin');
+    writeFileSync(attachment, payload, { mode: 0o600 });
+    chownSync(attachment, control.uid, control.gid);
+    const alias = join(privateData, 'CHECKP~1');
+    symlinkSync(decoy, alias);
+    const original = readFileSync(module, 'utf8');
+    const reject = (result, code) => {
+      assert.equal(result.status, 7, result.stderr);
+      assert.equal(result.stderr.trim(), code);
+      assert.ok(!existsSync(join(newRoot, 'storage')));
+      assert.ok(statSync(join(admission, 'admission-closed')).size > 0);
+    };
+    const mutate = (from, to, check) => {
+      const changed = original.replaceAll(from, to);
+      assert.notEqual(changed, original);
+      try {
+        writeFileSync(module, changed);
+        check();
+      } finally {
+        writeFileSync(module, original);
+      }
+      assert.equal(readFileSync(module, 'utf8'), original);
+    };
+    const writer = spawn('/usr/sbin/runuser', ['-u', ctl, '--', node, '-e', `
+      require('node:fs').openSync(process.argv[1], 'r+');
+      process.stdout.write(String(process.pid) + '\\n');
+      setInterval(() => {}, 1000);
+    `, attachment], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const exited = once(writer, 'close');
+    let pid;
+    try {
+      const [line] = await Promise.race([once(writer.stdout, 'data'), exited.then(() => assert.fail('Writer did not open file'))]);
+      pid = Number(line.toString().trim());
+      assert.ok(pid > 1);
+      reject(invoke(), 'adoption_writers_active');
+      assert.ok(!existsSync(join(custody, 'adoption-storage-12345678-0000-4000-8000-000000000001')));
+      mutate('    assertNoLegacyWriters(descriptor, legacyUids);', '', () => {
+        reject(invoke(), 'adoption_storage_uncertain');
+        assert.ok(existsSync(join(custody, 'adoption-storage-12345678-0000-4000-8000-000000000001')));
+      });
+    } finally {
+      if (pid) process.kill(pid, 'SIGKILL');
+      else writer.kill('SIGTERM');
+      await exited;
+    }
+    reject(invoke(2), 'adoption_storage_uncertain');
+    rmSync(alias);
+    // An interrupted import with this identifier cannot silently use its staging.
+    reject(invoke(2), 'adoption_storage_uncertain');
+    const sourcePath = join(newRoot, 'storage/app/private/attachment.bin');
+    mutate('    if (isLegacyCheckpointPath(relative)) continue;', '', () => {
+      reject(invoke(3), 'adoption_storage_uncertain');
+      assert.ok(existsSync(join(custody, 'adoption-storage-12345678-0000-4000-8000-000000000003')));
+    });
+    const result = invoke(4);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'storage-imported-offline');
+    assert.deepEqual(readFileSync(sourcePath), payload);
+    assert.equal(statSync(sourcePath).mode & 0o7777, 0o660);
+    assert.equal(statSync(sourcePath).gid, runtime.gid);
+    assert.ok(!existsSync(join(newRoot, 'storage/app/private/CheckPoints')));
+    assert.ok(existsSync(decoy));
+    assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
+    assert.deepEqual(readFileSync(sourcePath), payload);
+    assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-r', sourcePath]).status, 1);
+  } finally {
+    for (const user of users) exec('/usr/sbin/userdel', [user]);
+    rmSync(admission, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
