@@ -32,11 +32,22 @@ política de modos y propietarios específica de la operación.
 
 Una lectura entrega bytes desde el mismo descriptor que verificó. La
 respuesta de éxito certifica que el objeto y sus metadatos permanecieron
-estables hasta terminar de transmitirlo. El consumidor debe conservar los
+estables hasta terminar de transmitirlo: el proceso vacía la salida y comprueba
+la estabilidad después, nunca antes. Un `list` solo termina con `OK` si el
+directorio anclado conserva identidad, `mtime` y `ctime` tras enumerar; si no,
+el proceso falla sin `OK`.
+
+Los límites cubren el formato de respaldo: rutas relativas de hasta 3072 bytes
+(1024 unidades UTF-16 de hasta 3 bytes), 512 niveles y componentes de hasta 255
+bytes por el `NAME_MAX` del sistema de archivos. El consumidor debe conservar los
 bytes como provisionales hasta recibir el éxito.
 
-La extracción exige un anclaje privado `0700` del control. Nunca abre un
-archivo de destino existente para escritura. El renombrado usa
+La extracción exige un anclaje privado `0700` del control. Crea los archivos
+con `openat2` desde el anclaje y la ruta relativa completa, y los directorios
+con `mkdirat` sobre el padre validado, comprobando después que el directorio
+resuelve desde el anclaje (si no, lo retira y falla). Nunca abre un archivo de
+destino existente para escritura. La exclusión de escritores debe impedir que
+se mueva el padre durante `mkdirat()` y durante la publicación. El renombrado usa
 `RENAME_NOREPLACE` relativo a ambos padres abiertos. Si falla tras el
 renombrado, el resultado es incierto y el consumidor debe reconciliar el
 inodo en ambas ubicaciones antes de reintentar. Se requiere exclusión de
