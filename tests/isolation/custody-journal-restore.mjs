@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LONG, activate, edgeLength, mutate, noStaging, resetApplication, restoreCode, slow, until } from './custody-journal-rounds.mjs';
+import { LONG, activate, edgeLength, mutate, mutateAsync, noStaging, resetApplication, restoreCode, slow, until } from './custody-journal-rounds.mjs';
 
 // Second review round of the custody journal (PR 167): resumption, staging shapes,
 // retirement of the journal. Same method as custody-journal-rounds.mjs: real adapter,
@@ -323,15 +324,67 @@ export function verifyActivationRetry(lab) {
   lab.ctlRejects(inst, call('not-an-identifier'), 'backup_unavailable', 'A malformed restore identifier');
   running();
 
-  mutate(operatorSource(lab), 'if (done) return Object.freeze({ restore_id: restoreId, status: \'activated-offline\' });', '', () => {
+  mutate(operatorSource(lab), 'shortcut: async lock =>', 'shortcut: async lock => undefined &&', () => {
     assert.equal(lab.ctlOk(inst, call(restored.restore_id)).status, 'activated-offline');
   });
   assert.equal(state(d, 'http').ActiveState, 'inactive', 'The mutant stopped the running services');
   lab.fx.success(lab.startAs(inst, 'http'));
-  mutate(operatorSource(lab), 'if (!RESTORE_ID.test(restoreId)) backupFailure();\n      // A retried', '      // A retried', () => {
+  mutate(operatorSource(lab), 'if (!RESTORE_ID.test(restoreId)) backupFailure();', '', () => {
     lab.ctlRejects(inst, call('not-an-identifier'), 'backup_recovery_uncertain', 'A malformed identifier once the services are stopped');
   });
   assert.equal(state(d, 'http').ActiveState, 'inactive', 'The mutant stopped the running services');
   rmSync(lab.marker, { force: true });
   console.log('Custody journal verified the retried and malformed activations');
+}
+
+// P2 of round 3: two activations of the same restore never interleave around the closing
+// of admission. A waits for the custody lock held by H; while H holds it, the services are
+// brought back (admission open, units running), and only then is the lock released. The
+// order is fixed by observable state (H holds the lock, A's flock helper exists), not by time.
+async function interleave(lab, restoreId) {
+  const { inst } = lab;
+  // The retirement left admission closed and the services down.
+  inst.file(lab.marker, '', inst.control.uid, inst.control.gid, 0o600);
+  const held = join(lab.custody, 'rendezvous-held');
+  const release = join(lab.custody, 'rendezvous-release');
+  for (const path of [held, release]) rmSync(path, { force: true });
+  const holder = lab.ctlAsync(inst, `
+    const { existsSync, writeFileSync } = await import('node:fs');
+    await underLock(async () => {
+      writeFileSync(${JSON.stringify(held)}, '1');
+      while (!existsSync(${JSON.stringify(release)})) await new Promise(resolve => setTimeout(resolve, 20));
+    });`);
+  await until(() => existsSync(held), 'the holder to take the lock');
+  const waiting = lab.ctlAsync(inst, lab.code() + `return activateRestoredOperator({ control, restoreId: ${JSON.stringify(restoreId)}, lockWaitMs: 120000 });`);
+  await until(() => spawnSync('/usr/bin/pgrep', ['-x', 'flock']).status === 0, 'the second activation to wait for the lock');
+  // The first activation completed meanwhile: admission is open and the services run.
+  rmSync(lab.marker);
+  lab.fx.success(lab.startAs(inst, 'http'));
+  writeFileSync(release, '1');
+  const [first, second] = await Promise.all([holder, waiting]);
+  rmSync(held); rmSync(release);
+  assert.equal(first.status, 0, first.stderr);
+  return second;
+}
+
+export async function verifyConcurrentActivation(lab) {
+  const { inst, d, state } = lab;
+  reset(lab);
+  const restored = lab.ctlOk(inst, restoreCode(lab, lab.archive), slow(300_000));
+  activate(lab, restored.restore_id);
+
+  const second = await interleave(lab, restored.restore_id);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(JSON.parse(second.stdout).status, 'activated-offline');
+  assert.equal(state(d, 'http').ActiveState, 'active', 'The waiting activation did not stop the services');
+  assert.equal(existsSync(lab.marker), false, 'It did not close admission');
+  lab.fx.admin('/usr/bin/systemctl', 'stop', d.units.http);
+
+  // Without the decision under the lock the waiting activation closes admission and stops them.
+  await mutateAsync(operatorSource(lab), 'shortcut: async lock =>', 'shortcut: async lock => undefined &&', async () => {
+    const stopped = await interleave(lab, restored.restore_id);
+    assert.equal(stopped.status, 0, stopped.stderr);
+  });
+  assert.equal(state(d, 'http').ActiveState, 'inactive', 'The mutant stopped the running services');
+  console.log('Custody journal verified concurrent activations');
 }

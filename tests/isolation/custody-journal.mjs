@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
 import { verifyDeadline, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
-import { verifyActivationRetry, verifyCandidateRootShape, verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
+import { verifyActivationRetry, verifyCandidateRootShape, verifyConcurrentActivation, verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
   verifyUnopenedArchive } from './custody-journal-restore.mjs';
 
 const pg = '/usr/lib/postgresql/16/bin';
@@ -62,7 +62,7 @@ function copyControl(inst, mode) {
   return binary;
 }
 
-export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, startAs, state }) {
+export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state }) {
   const binary = copyControl(inst, fx.mode);
   const d = inst.descriptor;
   const sharedIds = [inst.control.uid, inst.runtime.gid];
@@ -138,7 +138,7 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     assert.equal(backed.file_count, 2);
     assert.equal(state(d, 'http').ActiveState, 'inactive');
     assert.equal(existsSync(marker), false);
-    const lab = { inst, fx, ctl, ctlOk, ctlRejects, startAs, state, d, sql, secret, port, role, code, scratch, app, marker,
+    const lab = { inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, d, sql, secret, port, role, code, scratch, app, marker,
       phase, archive, attachment, sharedIds, resetDatabase, custody: d.custody_root };
     await verifyOpenConnection(lab);
     verifyDeadline(lab);
@@ -150,6 +150,7 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     verifyConsecutiveRestores(lab);
     verifyCandidateRootShape(lab);
     verifyActivationRetry(lab);
+    await verifyConcurrentActivation(lab);
     for (const point of checkpoints) {
       resetDatabase();
       rmSync(app, { recursive: true });

@@ -211,7 +211,7 @@ async function exerciseUnits() {
     planA.host.exec.http[4] = '/nonexistent';
     success(provision(planA));
     a = fx.installation(planA.token, planA);
-    await verifyCustodyJournal({ inst: a, fx, ctl, ctlOk, ctlRejects, startAs, state });
+    await verifyCustodyJournal({ inst: a, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state });
     return;
   }
   // Negative control first: a provisioner running from a tree that is not root-managed must refuse.

@@ -10,7 +10,6 @@ import { openBackupWorkspace, sealBackup } from './archive.mjs';
 import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
 import { runUnderExclusion } from '../systemd-client.mjs';
 import { admissionState } from '../admission.mjs';
-import { withCustodyLock } from '../custody-lock.mjs';
 import { assertCustodyActivation, assertRestoreRequest, backupInCustody, isCustodyRetired, restoreInCustody, retireCustodyJournal } from './custody-journal.mjs';
 
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -139,16 +138,12 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
   }
 }
 
-export async function activateRestoredOperator({ control, restoreId, signal }) {
+export async function activateRestoredOperator({ control, restoreId, signal, lockWaitMs = 0 }) {
   const d = control.layout?.descriptor;
   if (d?.custody_root) {
     try {
       // A malformed identifier is rejected before anything is stopped, as offline.
       if (!RESTORE_ID.test(restoreId)) backupFailure();
-      // A retried activation whose retirement is complete and whose admission is already
-      // open is a no-op: nothing is stopped under services that run again.
-      const done = await withCustodyLock(d, lock => admissionState(d) === 'open' && isCustodyRetired(control, restoreId, lock));
-      if (done) return Object.freeze({ restore_id: restoreId, status: 'activated-offline' });
       return await runUnderExclusion(d, async lock => {
         const status = await assertCustodyActivation(control, restoreId, lock);
         // An activation that already happened is not repeated; only its retirement may be pending.
@@ -156,7 +151,14 @@ export async function activateRestoredOperator({ control, restoreId, signal }) {
           : Object.freeze({ restore_id: restoreId, status: 'activated-offline' });
         await retireCustodyJournal(control, restoreId, lock);
         return result;
-      }, { recoverOffline: true });
+      }, {
+        recoverOffline: true, lockWaitMs,
+        // A retried activation whose retirement is complete and whose admission is already
+        // open is a no-op. It is decided under the lock that protects the closing of
+        // admission, so a concurrent retry cannot stop services that run again.
+        shortcut: async lock => (admissionState(d) === 'open' && await isCustodyRetired(control, restoreId, lock))
+          ? Object.freeze({ restore_id: restoreId, status: 'activated-offline' }) : undefined,
+      });
     } catch (error) {
       backupFailure(error?.name === 'OperatorBackupError' ? error.code : undefined);
     }

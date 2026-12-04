@@ -21,6 +21,13 @@ export function mutate(path, from, to, body) {
 
 const source = (lab, name) => join(lab.inst.checkout, 'scripts/platform', name);
 
+export async function mutateAsync(path, from, to, body) {
+  const original = readFileSync(path, 'utf8');
+  assert.ok(original.includes(from), `Mutation anchor missing: ${from}`);
+  writeFileSync(path, original.replace(from, to));
+  try { return await body(); } finally { writeFileSync(path, original); }
+}
+
 export async function until(predicate, description) {
   for (let attempt = 0; attempt < 300; attempt += 1) {
     if (predicate()) return;
