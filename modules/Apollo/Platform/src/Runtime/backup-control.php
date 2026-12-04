@@ -7,6 +7,7 @@ use Apollo\Identity\Infrastructure\PostgresRestoredAccessStore;
 use Apollo\Platform\Runtime\BackupProcess;
 use Apollo\Platform\Runtime\PostgresRestoredQueue;
 use Apollo\Platform\Runtime\RestoreActivation;
+use Apollo\Platform\Runtime\RestorePublication;
 use Dotenv\Dotenv;
 
 // Private, short-lived control plane only. HTTP/workers never receive this role.
@@ -20,26 +21,37 @@ try {
     $expected = match ($operation) {
         'inspect-source', 'inspect-target', 'dump' => 3,
         'verify-target', 'activate'                => 4,
-        'restore'                                  => 6,
+        'publication-status', 'verify-publication' => 6,
+        'restore'                                  => isset($argv[6]) ? 7 : 6,
         default                                    => 0,
     };
     if (count($argv) !== $expected) {
         throw new RuntimeException;
     }
     $restoreId = match ($operation) {
-        'restore'                   => $argv[4],
-        'verify-target', 'activate' => $argv[3],
-        default                     => '',
+        'restore'                                                               => $argv[4],
+        'verify-target', 'activate', 'publication-status', 'verify-publication' => $argv[3],
+        default                                                                 => '',
+    };
+    $snapshotId = match ($operation) {
+        'restore'                                  => $argv[5],
+        'publication-status', 'verify-publication' => $argv[4],
+        default                                    => '',
     };
     $uuid = '/\A[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\z/';
     if (($expected > 3 && ! preg_match($uuid, $restoreId)) ||
-        ($operation === 'restore' && ! preg_match($uuid, $argv[5]))) {
+        ($expected >= 6 && ! preg_match($uuid, $snapshotId))) {
         throw new RuntimeException;
     }
     $root = dirname(__DIR__, 5);
     $loader = require $root.'/apps/core/vendor/autoload.php';
     $loader->addPsr4('Apollo\\Platform\\', $root.'/modules/Apollo/Platform/src');
     $loader->addPsr4('Apollo\\Identity\\', $root.'/modules/Apollo/Identity/src');
+    $publication = match ($operation) {
+        'restore'                                  => isset($argv[6]) ? RestorePublication::fromJson($argv[6]) : null,
+        'publication-status', 'verify-publication' => RestorePublication::fromJson($argv[5]),
+        default                                    => null,
+    };
     $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
     $file = $argv[2];
     $info = lstat($file);
@@ -121,9 +133,19 @@ try {
     $keyFingerprint = hash('sha256', $appKey);
     if (in_array($operation, ['inspect-source', 'inspect-target'], true)) {
         echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint], JSON_THROW_ON_ERROR);
-    } elseif ($operation === 'verify-target' || $operation === 'activate') {
+    } elseif ($operation === 'publication-status') {
+        if ($publication === null) {
+            throw new RuntimeException;
+        }
+        echo RestoreActivation::publicationStatus($connection, $restoreId, $snapshotId, $keyFingerprint, $publication)."\n";
+    } elseif (in_array($operation, ['verify-target', 'verify-publication', 'activate'], true)) {
         if ($operation === 'verify-target') {
             RestoreActivation::verify($connection, $restoreId, $keyFingerprint);
+        } elseif ($operation === 'verify-publication') {
+            if ($publication === null) {
+                throw new RuntimeException;
+            }
+            RestoreActivation::verifyPublication($connection, $restoreId, $snapshotId, $keyFingerprint, $publication);
         } else {
             $identity = new RevokeRestoredAccess(new PostgresRestoredAccessStore($connection));
             $activation = new RestoreActivation($connection, $identity, new PostgresRestoredQueue($connection));
@@ -229,7 +251,7 @@ try {
                     ' THEN RAISE EXCEPTION \'Recovery postconditions failed.\'; END IF; END $apollo_backup$;';
                 // One input stream contains pg_restore output followed by the trusted
                 // postcondition. No paths or credentials need enter the container.
-                $registration = RestoreActivation::registrationSql($connection, $restoreId, $argv[5], $keyFingerprint, $role);
+                $registration = RestoreActivation::registrationSql($connection, $restoreId, $snapshotId, $keyFingerprint, $role, $publication);
                 $postconditions = "\n".$assertion."\n".$registration."\n";
                 if (file_put_contents($sqlFile, $postconditions, FILE_APPEND) !== strlen($postconditions)) {
                     throw new RuntimeException;

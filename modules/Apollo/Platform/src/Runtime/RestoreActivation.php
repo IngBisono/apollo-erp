@@ -33,9 +33,10 @@ final readonly class RestoreActivation
     }
 
     /** SQL appended to the restore transaction before any caller can use the restored database. */
-    public static function registrationSql(PDO $connection, string $restoreId, string $snapshotId, string $keyFingerprint, string $role): string
+    public static function registrationSql(PDO $connection, string $restoreId, string $snapshotId, string $keyFingerprint, string $role, ?RestorePublication $publication = null): string
     {
-        $values = implode(', ', array_map($connection->quote(...), [$restoreId, $snapshotId, $keyFingerprint]));
+        $binding = $publication === null ? 'NULL' : $connection->quote($publication->json());
+        $values = implode(', ', array_map($connection->quote(...), [$restoreId, $snapshotId, $keyFingerprint])).', '.$binding;
         $role = str_replace('"', '""', $role);
 
         return <<<SQL
@@ -56,17 +57,53 @@ final readonly class RestoreActivation
                         ON apollo_platform.restore_activations ((true)) WHERE activated_at IS NULL;
                 END IF;
             END \$apollo_activation\$;
+            ALTER TABLE apollo_platform.restore_activations
+                ADD COLUMN IF NOT EXISTS publication_binding jsonb,
+                ADD COLUMN IF NOT EXISTS published_at timestamptz
+                    CHECK (publication_binding IS NULL OR ((published_at IS NULL) = (verified_at IS NULL)));
             REVOKE ALL ON apollo_platform.restore_activations FROM PUBLIC, "$role";
             GRANT SELECT (activated_at) ON apollo_platform.restore_activations TO "$role";
-            INSERT INTO apollo_platform.restore_activations (restore_id, snapshot_id, key_fingerprint) VALUES ($values);
+            INSERT INTO apollo_platform.restore_activations (restore_id, snapshot_id, key_fingerprint, publication_binding) VALUES ($values);
             SQL;
     }
 
     public static function verify(PDO $connection, string $restoreId, string $keyFingerprint): void
     {
-        $statement = $connection->prepare('UPDATE apollo_platform.restore_activations SET verified_at = clock_timestamp()
-            WHERE restore_id = ? AND key_fingerprint = ? AND verified_at IS NULL');
+        // to_jsonb also works for receipts from an installation created before the binding columns existed.
+        $statement = $connection->prepare("UPDATE apollo_platform.restore_activations AS receipt SET verified_at = clock_timestamp()
+            WHERE restore_id = ? AND key_fingerprint = ? AND verified_at IS NULL
+                AND to_jsonb(receipt)->>'publication_binding' IS NULL");
         $statement->execute([$restoreId, $keyFingerprint]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Restore receipt unavailable.');
+        }
+    }
+
+    public static function publicationStatus(PDO $connection, string $restoreId, string $snapshotId, string $keyFingerprint, RestorePublication $publication): string
+    {
+        $statement = $connection->prepare("SELECT CASE
+                WHEN activated_at IS NOT NULL THEN 'activated'
+                WHEN published_at IS NOT NULL THEN 'published'
+                ELSE 'pending-publication'
+            END FROM apollo_platform.restore_activations
+            WHERE restore_id = ? AND snapshot_id = ? AND key_fingerprint = ? AND publication_binding = CAST(? AS jsonb)");
+        $statement->execute([$restoreId, $snapshotId, $keyFingerprint, $publication->json()]);
+        $status = $statement->fetchColumn();
+        if (! in_array($status, ['activated', 'published', 'pending-publication'], true)) {
+            throw new RuntimeException('Restore receipt unavailable.');
+        }
+
+        return $status;
+    }
+
+    public static function verifyPublication(PDO $connection, string $restoreId, string $snapshotId, string $keyFingerprint, RestorePublication $publication): void
+    {
+        $statement = $connection->prepare('UPDATE apollo_platform.restore_activations
+            SET published_at = COALESCE(published_at, statement_timestamp()),
+                verified_at = COALESCE(verified_at, statement_timestamp())
+            WHERE restore_id = ? AND snapshot_id = ? AND key_fingerprint = ?
+                AND publication_binding = CAST(? AS jsonb) AND activated_at IS NULL');
+        $statement->execute([$restoreId, $snapshotId, $keyFingerprint, $publication->json()]);
         if ($statement->rowCount() !== 1) {
             throw new RuntimeException('Restore receipt unavailable.');
         }

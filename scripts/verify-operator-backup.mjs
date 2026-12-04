@@ -203,8 +203,13 @@ try {
   pristine(driftTarget);
   const driftControl = control(driftTarget);
   const changedKey = `base64:${randomBytes(32).toString('base64')}`;
+  const publication = {
+    manifest_sha256: hash(readFileSync(join(archive, 'manifest.bin'))),
+    candidate_device: '123',
+    candidate_inode: '456',
+  };
   const changingControl = { ...driftControl, async restore(...args) {
-    await driftControl.restore(...args);
+    await driftControl.restore(...args, publication);
     writeFileSync(driftEnvironmentFile, driftEnvironment.replace(/^APP_KEY=.*$/m, `APP_KEY=${changedKey}`));
   } };
   await assert.rejects(restoreOperator({ control: changingControl, key, directory: archive, workDirectory: restoreWork }),
@@ -217,6 +222,33 @@ try {
   writeFileSync(driftEnvironmentFile, driftEnvironment);
   await assert.rejects(activateRestoredOperator({ control: driftControl,
     restoreId: driftTarget.sql('SELECT restore_id FROM apollo_platform.restore_activations') }), { code: 'backup_unavailable' });
+  runtimeOffline(driftTarget);
+  stage = 'publication-receipt-identity';
+  const restoreId = driftTarget.sql('SELECT restore_id FROM apollo_platform.restore_activations');
+  const { snapshot_id: snapshotId } = backed;
+  assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'pending-publication');
+  await assert.rejects(driftControl.verify(restoreId), { code: 'backup_unavailable' });
+  for (const [id, snapshot, binding] of [
+    [randomUUID(), snapshotId, publication],
+    [restoreId, randomUUID(), publication],
+    [restoreId, snapshotId, { ...publication, manifest_sha256: hash('another manifest') }],
+    [restoreId, snapshotId, { ...publication, candidate_device: '124' }],
+    [restoreId, snapshotId, { ...publication, candidate_inode: '457' }],
+  ]) {
+    await assert.rejects(driftControl.publicationStatus(id, snapshot, binding), { code: 'backup_unavailable' });
+    await assert.rejects(driftControl.verifyPublication(id, snapshot, binding), { code: 'backup_unavailable' });
+    assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'pending-publication');
+  }
+  await driftControl.verifyPublication(restoreId, snapshotId, publication);
+  assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'published');
+  const publicationTimes = () => driftTarget.sql("SELECT published_at::text || ':' || verified_at::text FROM apollo_platform.restore_activations");
+  const certified = publicationTimes();
+  assert.ok(certified);
+  await driftControl.verifyPublication(restoreId, snapshotId, publication);
+  assert.equal(publicationTimes(), certified);
+  assert.equal((await activateRestoredOperator({ control: driftControl, restoreId })).status, 'activated-offline');
+  assert.equal(await driftControl.publicationStatus(restoreId, snapshotId, publication), 'activated');
+  await assert.rejects(driftControl.verifyPublication(restoreId, snapshotId, publication), { code: 'backup_unavailable' });
   runtimeOffline(driftTarget);
 } catch (error) {
   failure = new Error(`Apollo operator backup recovery failed at ${stage}${error?.code ? ` (${error.code})` : ''}.`);
