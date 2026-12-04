@@ -90,7 +90,8 @@ marcador y, sin él o con un diario pendiente, falla con `admission_closed`; un 
 de adquisición distinto es `custody_unavailable`. `runUnderExclusion` acepta
 `journalPending` y `keepClosed` y retira solo el marcador que cerró o que la
 reconciliación declaró residual. El respaldo del perfil Linux consulta el
-recibo pendiente bajo ese mismo bloqueo y respeta el motivo persistido de
+recibo pendiente bajo ese mismo bloqueo, después de certificar la parada
+(`verdictAfterStop`), y respeta el motivo persistido de
 restauración offline. Restore y activación pueden entrar al modo de
 recuperación con admisión cerrada. Restore conserva el marcador. La
 activación abre la admisión después de comprobar la publicación y confirmar

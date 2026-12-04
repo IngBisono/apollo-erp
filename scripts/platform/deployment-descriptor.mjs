@@ -3,6 +3,8 @@ import { basename, dirname, isAbsolute, join, normalize, parse, relative, sep } 
 import { pin, root as checkoutRoot } from '../core/runtime.mjs';
 
 const MAX_DESCRIPTOR_BYTES = 16 * 1024;
+// Longest absolute path the control plane accepts, also for the restore extraction.
+export const MAX_ABSOLUTE_PATH = 1024;
 const FIELDS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'release_sha',
   'core_revision', 'runtime_root', 'database_name', 'trusted_origin', 'cookie_name', 'key_reference'];
 const LAYOUT_FIELDS = ['descriptor', 'descriptorFile', 'environmentFile', 'storageRoot', 'cacheRoot'];
@@ -59,7 +61,7 @@ function inside(parent, child) {
 function overlap(first, second) { return inside(first, second) || inside(second, first); }
 
 function absolutePath(value, code) {
-  if (typeof value !== 'string' || value.length < 1 || value.length > 1024 || /[\x00-\x1f\x7f]/.test(value) ||
+  if (typeof value !== 'string' || value.length < 1 || value.length > MAX_ABSOLUTE_PATH || /[\x00-\x1f\x7f]/.test(value) ||
     !isAbsolute(value) || normalize(value) !== value || value === parse(value).root) fail(code);
   const segments = value.slice(parse(value).root.length).split(sep);
   if (segments.some(segment => segment === '.' || segment === '..' || segment === '')) fail(code);

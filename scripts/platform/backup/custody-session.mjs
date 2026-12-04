@@ -5,6 +5,19 @@ import { backupFailure } from './files.mjs';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+// Single source of truth for the budget of the native adapter. Keep these in step
+// with `MAX_DIRECTORIES`, `MAX_DEPTH` and `MAX_PATH` of
+// modules/Apollo/Platform/native/custody-linux/adapter.c. The platform test
+// tests/platform/custody-limits.test.mjs compares them with that source, so an
+// adapter change that is not mirrored here fails the build instead of letting a
+// backup succeed that the adapter cannot restore.
+export const ADAPTER_LIMITS = Object.freeze({ directories: 20000, depth: 64, pathBytes: 1024 });
+
+// Deadline for one adapter command, from the request to its `OK`. The adapter is
+// idle while the controller encrypts, dumps or restores, so only a command that
+// is in flight is timed.
+export const ADAPTER_COMMAND_MS = 600_000;
+
 function requireProtocol(condition) {
   if (!condition) backupFailure('backup_recovery_uncertain');
 }
@@ -16,7 +29,8 @@ function metadata(line) {
   return { type, dev, ino, uid: Number(uid), gid: Number(gid), mode: Number(mode), bytes: BigInt(bytes) };
 }
 
-export async function withCustodySession(binary, anchors, lockFd, operation) {
+export async function withCustodySession(binary, anchors, lockFd, operation, { commandMs = ADAPTER_COMMAND_MS } = {}) {
+  requireProtocol(Number.isSafeInteger(commandMs) && commandMs > 0 && commandMs <= ADAPTER_COMMAND_MS);
   const args = anchors.flatMap(path => {
     const { dev, ino } = lstatSync(path, { bigint: true });
     return [path, String(dev), String(ino)];
@@ -30,7 +44,18 @@ export async function withCustodySession(binary, anchors, lockFd, operation) {
   child.stdin.on('error', () => {});
   const stream = child.stdout[Symbol.asyncIterator]();
   let buffer = Buffer.alloc(0);
-  const timer = setTimeout(() => child.kill('SIGKILL'), 600_000);
+  let timer;
+  const arm = () => { clearTimeout(timer); timer = setTimeout(() => child.kill('SIGKILL'), commandMs); };
+  const disarm = () => clearTimeout(timer);
+  const timed = command => async (...args) => {
+    arm();
+    try { return await command(...args); } finally { disarm(); }
+  };
+  // The adapter bounds directory handles for the whole session, so a directory that
+  // is already registered is reused. Its identity is checked again by a fresh `stat`
+  // here and by the adapter on every use of the handle.
+  const known = new Map();
+  const handleKey = (parent, name, ino) => [parent, name, ino].join('\0');
   async function fill() {
     const next = await stream.next();
     requireProtocol(!next.done);
@@ -67,31 +92,50 @@ export async function withCustodySession(binary, anchors, lockFd, operation) {
     requireProtocol(/^\d+$/.test(id));
     return { ...info, id };
   };
+  const statistics = (parent, name, ino) => response(['stat', parent, name, ino], async () => metadata(await line()));
   try {
     const roots = [];
+    arm();
     for (const id of anchors.keys()) roots.push({ ...metadata(await line()), id });
     await end();
+    disarm();
     const result = await operation({
       roots,
-      async list(parent) {
+      list: timed(async parent => {
         await request(['list', parent]);
         const entries = new Map();
         for (;;) {
           const entry = await line();
           if (entry === 'OK') return entries;
           const m = /^(\d+)\t(.+)$/.exec(entry);
-          requireProtocol(m && !entries.has(m[2]) && entries.size < 20000);
+          requireProtocol(m && !entries.has(m[2]) && entries.size < ADAPTER_LIMITS.directories);
           entries.set(m[2], m[1]);
         }
-      },
-      dir: (parent, name, ino) => response(['dir', parent, name, ino], directory),
-      stat: (parent, name, ino) => response(['stat', parent, name, ino], async () => metadata(await line())),
-      mkdir: (parent, name, gid, mode) => response(['mkdir', parent, name, gid, mode], directory),
-      rename: (...args) => response(['rename', ...args]),
-      publish: (...args) => response(['publish', ...args]),
-      remove: (...args) => response(['remove', ...args]),
-      sync: parent => response(['sync', parent]),
-      async write(parent, name, gid, mode, bytes, source) {
+      }),
+      dir: timed(async (parent, name, ino) => {
+        const key = handleKey(parent, name, ino);
+        const cached = known.get(key);
+        if (cached) {
+          const fresh = await statistics(parent, name, ino);
+          if (fresh.type === 'd' && fresh.dev === cached.dev && fresh.ino === cached.ino && fresh.uid === cached.uid &&
+            fresh.gid === cached.gid && fresh.mode === cached.mode) return { ...fresh, id: cached.id };
+          known.delete(key);
+        }
+        const info = await response(['dir', parent, name, ino], directory);
+        known.set(key, info);
+        return info;
+      }),
+      stat: timed(statistics),
+      mkdir: timed(async (parent, name, gid, mode) => {
+        const info = await response(['mkdir', parent, name, gid, mode], directory);
+        known.set(handleKey(parent, name, info.ino), info);
+        return info;
+      }),
+      rename: timed((...args) => response(['rename', ...args])),
+      publish: timed((...args) => response(['publish', ...args])),
+      remove: timed((...args) => response(['remove', ...args])),
+      sync: timed(parent => response(['sync', parent])),
+      write: timed(async (parent, name, gid, mode, bytes, source) => {
         await request(['write', parent, name, gid, mode, bytes]);
         let remaining = BigInt(bytes);
         for await (const chunk of source) {
@@ -103,8 +147,8 @@ export async function withCustodySession(binary, anchors, lockFd, operation) {
         const result = metadata(await line());
         await end();
         return result;
-      },
-      async read(parent, name, ino, validate, consume) {
+      }),
+      read: timed(async (parent, name, ino, validate, consume) => {
         await request(['read', parent, name, ino]);
         const info = metadata(await line());
         validate(info);
@@ -116,14 +160,14 @@ export async function withCustodySession(binary, anchors, lockFd, operation) {
           remaining -= BigInt(count);
         }
         await end();
-      },
+      }),
     });
     child.stdin.end();
     const [code, signal] = await closed;
     requireProtocol(code === 0 && signal === null);
     return result;
   } finally {
-    clearTimeout(timer);
+    disarm();
     child.stdin.destroy();
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     await closed.catch(() => {});

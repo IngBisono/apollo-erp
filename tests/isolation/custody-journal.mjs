@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
+import { verifyDeadline, verifyDirectoryBudget, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest,
+  verifyStagingRetry } from './custody-journal-rounds.mjs';
 
 const pg = '/usr/lib/postgresql/16/bin';
 const password = () => randomBytes(24).toString('hex');
@@ -135,6 +137,12 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     assert.equal(backed.file_count, 2);
     assert.equal(state(d, 'http').ActiveState, 'inactive');
     assert.equal(existsSync(marker), false);
+    const lab = { inst, fx, ctl, ctlOk, ctlRejects, startAs, state, d, sql, secret, port, role, code, scratch, app, marker,
+      phase, archive, attachment, sharedIds, resetDatabase, custody: d.custody_root };
+    await verifyOpenConnection(lab);
+    verifyDeadline(lab);
+    verifyDirectoryBudget(lab);
+    verifyPathBudget(lab);
     for (const point of checkpoints) {
       resetDatabase();
       rmSync(app, { recursive: true });
@@ -199,13 +207,15 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
       assert.equal(sql('SELECT count(*) FROM apollo_platform.restored_job_quarantine'), '1');
       console.log('Custody journal verified', point);
     }
+    verifyStagingRetry(lab);
+    verifyRejectedRequest(lab);
   });
   console.log('Apollo custody journal, SQL and offline admission verified');
 }
 
 function verifyAdmissionMutation({ inst, ctlOk, ctlRejects, code, marker, scratch, phase }) {
   const sqlControl = join(inst.checkout, 'modules/Apollo/Platform/src/Runtime/backup-control.php');
-  const admission = join(inst.checkout, 'scripts/platform/admission.mjs');
+  const admission = join(inst.checkout, 'scripts/platform/systemd-client.mjs');
   const originals = [sqlControl, admission].map(path => readFileSync(path, 'utf8'));
   const runBackup = code + `
     control.pendingActivation = async () => false;
@@ -217,7 +227,7 @@ function verifyAdmissionMutation({ inst, ctlOk, ctlRejects, code, marker, scratc
   `;
   const mutated = [
     originals[0].replace('if (RestoreActivation::pending($connection)) {', 'if (false) {'),
-    originals[1].replace("if (existing.size !== 0) throw profileFailure('admission_closed');", ''),
+    originals[1].replace("if (before === 'offline') throw profileFailure('admission_closed');", ''),
   ];
   assert.notEqual(mutated[0], originals[0]);
   assert.notEqual(mutated[1], originals[1]);

@@ -3,20 +3,46 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { finished } from 'node:stream/promises';
 import { openBackupWorkspace, sealBackup, verifyBackupDetails } from './archive.mjs';
-import { backupFailure, backupRelativePath, ownedTree, readOwnedFile } from './files.mjs';
+import { backupFailure, backupRelativePath, ownedTree, physicalFile, readOwnedFile } from './files.mjs';
+import { MAX_ABSOLUTE_PATH, assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
-import { withCustodySession } from './custody-session.mjs';
+import { ADAPTER_LIMITS, withCustodySession } from './custody-session.mjs';
 
 const CANDIDATE = 'restore-candidate';
 const JOURNAL = 'restore-journal';
 const COMMITTED = 'restore-sql-committed';
 const PUBLISHED = 'restore-published';
+// Ownership of the staging, recorded before either staging directory exists.
+const STAGING = 'restore-staging';
 const WORK = 'restore-work';
 const EXTRACTED = 'extracted';
 const APP_PREFIX = 'storage/app/';
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
+const TEMPORARY = /^restore-journal-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+
+// A restore walks the tree below three different anchors, and each has to fit the
+// adapter: the published tree (`storage/app/...`, the path of the backup itself),
+// the candidate (`restore-candidate/...`) and the private extraction that is
+// removed at the end (`restore-work/extracted/storage/app/...`). A backup that
+// the restore could not recreate is refused when it is created.
+export const RESTORE_PATH_EXTRA = Math.max(
+  Buffer.byteLength(CANDIDATE + '/') - Buffer.byteLength(APP_PREFIX),
+  Buffer.byteLength(WORK + '/' + EXTRACTED + '/'));
+// The extraction sits two levels deeper than `storage/app`.
+export const RESTORE_DEPTH_EXTRA = 2;
+// The extraction is also written with the paths of the control plane, which
+// accepts at most MAX_ABSOLUTE_PATH characters: custody_root/restore-work/extracted/<path>.
+export function restoreFits(descriptor, path) {
+  return Buffer.byteLength(path) + RESTORE_PATH_EXTRA <= ADAPTER_LIMITS.pathBytes &&
+    descriptor.custody_root.length + 1 + (WORK + '/' + EXTRACTED + '/').length + path.length <= MAX_ABSOLUTE_PATH;
+}
+// Handles are registered by the extraction, by the verification of the published
+// tree and by the removal of the private extraction; verification of the candidate
+// reuses the handles of the extraction. Some are held back for the fixed
+// directories of the session.
+export const RESTORE_TREE_DIRECTORIES = Math.floor((ADAPTER_LIMITS.directories - 100) / 3);
 
 function requireRecovery(condition) {
   if (!condition) backupFailure('backup_recovery_uncertain');
@@ -142,22 +168,79 @@ function validateJournal(journal, descriptor, storage) {
     /^[1-9]\d{0,19}$/.test(journal.work_inode));
 }
 
-async function removePrivateTree(session, parent, name, ino, ctl, depth = 0) {
-  requireRecovery(depth <= 64);
+// Removes a tree after checking every entry against the exact shape this controller
+// gives it: the private extraction (ctl:ctl 0700/0600) or the candidate (ctl:rt
+// 2770/0660). Anything else is not ours to remove.
+const privateShape = ctl => ({ uid: ctl.uid, gid: ctl.gid, directory: 0o700, file: 0o600 });
+const candidateShape = (ctl, rt) => ({ uid: ctl.uid, gid: rt.gid, directory: 0o2770, file: 0o660 });
+
+async function removeOwnedTree(session, parent, name, ino, shape, depth = 0) {
+  requireRecovery(depth < ADAPTER_LIMITS.depth);
   const info = await session.stat(parent.id, name, ino);
   if (info.type === 'd') {
-    checkMetadata(info, 'd', ctl.uid, ctl.gid, 0o700);
+    checkMetadata(info, 'd', shape.uid, shape.gid, shape.directory);
     const dir = await session.dir(parent.id, name, ino);
     for (const [entry, inode] of await session.list(dir.id)) {
-      await removePrivateTree(session, dir, entry, inode, ctl, depth + 1);
+      await removeOwnedTree(session, dir, entry, inode, shape, depth + 1);
     }
   } else {
-    checkMetadata(info, 'f', ctl.uid, ctl.gid, 0o600);
+    checkMetadata(info, 'f', shape.uid, shape.gid, shape.file);
   }
   await session.remove(parent.id, name, ino);
 }
 
-function withInstallationCustody(control, lock, operation) {
+async function readStaging(session, descriptor) {
+  const intent = await readRecord(session, STAGING);
+  if (intent !== undefined) {
+    requireRecovery(isDeepStrictEqual(Object.keys(intent).sort(), ['attempt_id', 'installation_id', 'schema_version', 'state']) &&
+      intent.schema_version === 1 && intent.state === 'staging' && UUID.test(intent.attempt_id) &&
+      intent.installation_id === descriptor.installation_id);
+  }
+  return intent;
+}
+
+// The intent leaves with the journal that supersedes it, or with the staging it
+// described. Removing it is the last step of any cleanup.
+async function dropStaging(session, custody) {
+  const ino = (await session.list(custody.id)).get(STAGING);
+  if (!ino) return;
+  checkMetadata(await session.stat(custody.id, STAGING, ino), 'f', custody.uid, custody.gid, 0o600);
+  await session.remove(custody.id, STAGING, ino);
+  await session.sync(custody.id);
+}
+
+// Without a journal no SQL restore can have started, so the staging is disposable,
+// but only when it provably belongs to an interrupted attempt of this controller:
+// the intent is written under the custody lock before either directory is created.
+// A staging directory with no intent has an unknown origin and is refused.
+async function recoverStaging(session, custody, ctl, rt, descriptor) {
+  const intent = await readStaging(session, descriptor);
+  const entries = await session.list(custody.id);
+  const work = entries.get(WORK);
+  const candidate = entries.get(CANDIDATE);
+  if (!intent) {
+    requireRecovery(!work && !candidate);
+    return;
+  }
+  if (candidate) await removeOwnedTree(session, custody, CANDIDATE, candidate, candidateShape(ctl, rt));
+  if (work) await removeOwnedTree(session, custody, WORK, work, privateShape(ctl));
+  for (const [name, ino] of entries) {
+    if (!TEMPORARY.test(name)) continue;
+    checkMetadata(await session.stat(custody.id, name, ino), 'f', custody.uid, custody.gid, 0o600);
+    await session.remove(custody.id, name, ino);
+  }
+  await dropStaging(session, custody);
+}
+
+// Inputs that decide the outcome before anything is stopped or written.
+export function assertRestoreRequest({ control, directory, workDirectory }) {
+  const descriptor = control.layout.descriptor;
+  if (typeof descriptor.custody_root !== 'string' || workDirectory !== join(descriptor.custody_root, WORK)) backupFailure();
+  assertPhysicalPath(directory, 'directory');
+  physicalFile(join(directory, 'manifest.bin'));
+}
+
+function withInstallationCustody(control, lock, operation, commandMs) {
   const d = control.layout.descriptor;
   return withCustodySession(control.custodyBinary, [d.custody_root, d.runtime_root], custodyLockDescriptor(lock, d), async session => {
     const [custody, runtime] = session.roots;
@@ -168,10 +251,11 @@ function withInstallationCustody(control, lock, operation) {
     requireRecovery(storage && storage.dev === custody.dev);
     checkMetadata(storage, 'd', ctl.uid, rt.gid, 0o2770);
     return operation(session, storage, ctl, rt);
-  });
+  }, { commandMs });
 }
 
-export function backupInCustody({ control, key, directory, workDirectory, signal }, lock) {
+// `custodyDeadlineMs` shortens the per-command deadline of the adapter session.
+export function backupInCustody({ control, key, directory, workDirectory, signal, custodyDeadlineMs }, lock) {
   return withInstallationCustody(control, lock, async (session, storage, ctl, rt) => {
     const identity = await control.inspect('source');
     const work = ownedTree(workDirectory);
@@ -183,7 +267,8 @@ export function backupInCustody({ control, key, directory, workDirectory, signal
         requireRecovery(info.uid === ctl.uid || info.uid === rt.uid);
         checkMetadata(info, type, info.uid, rt.gid, mode);
       };
-      const stage = async (dir, prefix) => {
+      let directories = 0;
+      const stage = async (dir, prefix, depth) => {
         shared(dir, 'd', 0o2770);
         for (const [name, ino] of await session.list(dir.id)) {
           signal?.throwIfAborted();
@@ -191,9 +276,12 @@ export function backupInCustody({ control, key, directory, workDirectory, signal
           if (isLegacyCheckpointPath(path)) continue;
           const info = await session.stat(dir.id, name, ino);
           if (info.type === 'd') {
-            await stage(await session.dir(dir.id, name, ino), path + '/');
+            // Refuse the backup that the restore could not rebuild within the adapter budget.
+            if (++directories > RESTORE_TREE_DIRECTORIES || depth + 1 + RESTORE_DEPTH_EXTRA > ADAPTER_LIMITS.depth) backupFailure();
+            await stage(await session.dir(dir.id, name, ino), path + '/', depth + 1);
           } else {
             backupRelativePath(path);
+            if (!restoreFits(control.layout.descriptor, path)) backupFailure();
             requireRecovery(files.length < 10000);
             const output = work.file('attachment-' + files.length);
             const done = finished(output.stream);
@@ -213,17 +301,19 @@ export function backupInCustody({ control, key, directory, workDirectory, signal
       };
       const app = await openChild(session, storage, 'app');
       requireRecovery(app);
-      await stage(app, APP_PREFIX);
+      await stage(app, APP_PREFIX, 2);
       return await sealBackup({ directory, identity, key, files, signal, beforeCommit: async () => {
         requireRecovery(isDeepStrictEqual(identity, await control.inspect('source')));
       } });
     } finally {
       try { work.cleanup(); } catch { backupFailure('backup_cleanup_required'); }
     }
-  });
+  }, custodyDeadlineMs);
 }
 
-export async function restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint = () => {}) {
+// `retain` records the offline reason in the admission marker. It is called before
+// the first write into custody, so an interrupted restore always leaves its reason.
+export async function restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint = () => {}, retain = () => {}) {
   const descriptor = control.layout.descriptor;
   requireRecovery(workDirectory === join(descriptor.custody_root, WORK));
   const extraction = join(workDirectory, EXTRACTED);
@@ -237,21 +327,34 @@ export async function restoreInCustody({ control, key, directory, workDirectory,
       let manifest;
       let manifestSha256;
       if (!journal) {
-        requireRecovery(!candidate && !work);
+        // No journal: no SQL restore has started. Staging left by an interrupted
+        // attempt is removed when its intent proves it ours; an unknown one is refused.
+        await recoverStaging(session, custody, ctl, rt, descriptor);
+        candidate = undefined;
+        work = undefined;
         const identity = await control.inspect('target');
+        retain();
+        await record(session, STAGING, { schema_version: 1, state: 'staging', attempt_id: randomUUID(),
+          installation_id: descriptor.installation_id });
         work = await session.mkdir(custody.id, WORK, ctl.gid, 0o700);
+        await checkpoint('after-work-create');
         try {
           workspace = await openBackupWorkspace({ directory, identity, key, destination: extraction, signal });
         } catch (error) {
-          if ((await session.list(work.id)).size === 0) await session.remove(custody.id, WORK, work.ino);
+          if ((await session.list(work.id)).size === 0) {
+            await session.remove(custody.id, WORK, work.ino);
+            await dropStaging(session, custody);
+          }
           throw error;
         }
         ({ manifest, manifestSha256 } = workspace);
         candidate = await session.mkdir(custody.id, CANDIDATE, rt.gid, 0o2770);
+        await checkpoint('after-candidate-create');
         const inventory = treeInventory(manifest);
         await extractTree(session, candidate, inventory, extraction, rt);
         await verifyTree(session, candidate, inventory, ctl, rt);
         await session.sync(custody.id);
+        await checkpoint('before-journal');
         journal = {
           schema_version: 1, state: 'prepared', restore_id: randomUUID(), snapshot_id: manifest.snapshot_id, work_inode: work.ino,
           destination: { installation_id: descriptor.installation_id, path: descriptor.runtime_root + '/storage/app',
@@ -261,6 +364,9 @@ export async function restoreInCustody({ control, key, directory, workDirectory,
         await record(session, JOURNAL, journal);
       }
       validateJournal(journal, descriptor, storage);
+      // The journal supersedes the staging intent, also after an interruption between both.
+      await dropStaging(session, custody);
+      retain();
       if (work) {
         checkMetadata(work, 'd', ctl.uid, ctl.gid, 0o700);
         requireRecovery(work.ino === journal.work_inode);
@@ -276,7 +382,7 @@ export async function restoreInCustody({ control, key, directory, workDirectory,
         requireRecovery(work);
         if (!workspace) {
           const previous = (await session.list(work.id)).get(EXTRACTED);
-          if (previous) await removePrivateTree(session, work, EXTRACTED, previous, ctl);
+          if (previous) await removeOwnedTree(session, work, EXTRACTED, previous, privateShape(ctl));
           workspace = await openBackupWorkspace({ directory, identity, key, destination: extraction, signal });
         }
         ({ manifest, manifestSha256 } = workspace);
@@ -321,7 +427,7 @@ export async function restoreInCustody({ control, key, directory, workDirectory,
       else await record(session, PUBLISHED, publishedRecord);
       if (work) {
         workspace = undefined;
-        await removePrivateTree(session, custody, WORK, work.ino, ctl);
+        await removeOwnedTree(session, custody, WORK, work.ino, privateShape(ctl));
       }
       await control.verifyPublication(...receipt);
       return Object.freeze({ snapshot_id: journal.snapshot_id, restore_id: journal.restore_id,
@@ -341,7 +447,7 @@ export function assertCustodyActivation(control, restoreId, lock) {
   return withInstallationCustody(control, lock, async (session, storage, ctl, rt) => {
     const journal = await readRecord(session, JOURNAL);
     const entries = await session.list(session.roots[0].id);
-    requireRecovery(journal && !entries.has(CANDIDATE) && !entries.has(WORK));
+    requireRecovery(journal && !entries.has(CANDIDATE) && !entries.has(WORK) && !entries.has(STAGING));
     validateJournal(journal, control.layout.descriptor, storage);
     const published = await readRecord(session, PUBLISHED);
     const app = await openChild(session, storage, 'app');

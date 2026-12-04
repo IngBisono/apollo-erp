@@ -9,7 +9,7 @@ import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { openBackupWorkspace, sealBackup } from './archive.mjs';
 import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
 import { runUnderExclusion } from '../systemd-client.mjs';
-import { assertCustodyActivation, backupInCustody, restoreInCustody } from './custody-journal.mjs';
+import { assertCustodyActivation, assertRestoreRequest, backupInCustody, restoreInCustody } from './custody-journal.mjs';
 
 function separated(path, control) {
   if (pathsOverlap(root, path) || pathsOverlap(control.layout.descriptor.runtime_root, path)) backupFailure();
@@ -35,15 +35,16 @@ function sameIdentity(first, second) {
   if (JSON.stringify(first) !== JSON.stringify(second)) backupFailure();
 }
 
-export async function backupOperator({ control, key, directory, workDirectory, signal }) {
+export async function backupOperator({ control, key, directory, workDirectory, signal, custodyDeadlineMs }) {
   let work;
   try {
     signal?.throwIfAborted(); separated(directory, control); separated(workDirectory, control);
     if (pathsOverlap(directory, workDirectory)) backupFailure();
     const d = control.layout.descriptor;
     if (d.custody_root) {
-      return await runUnderExclusion(d, lock => backupInCustody({ control, key, directory, workDirectory, signal }, lock),
-        { journalPending: () => control.pendingActivation() });
+      // The SQL probe needs the writers gone, so the verdict is read after the stop.
+      return await runUnderExclusion(d, lock => backupInCustody({ control, key, directory, workDirectory, signal, custodyDeadlineMs }, lock),
+        { verdictAfterStop: () => control.pendingActivation() });
     }
     const identity = await control.inspect('source');
     const files = storageFiles(control);
@@ -70,7 +71,9 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
     if (pathsOverlap(directory, workDirectory)) backupFailure();
     const d = control.layout.descriptor;
     if (d.custody_root) {
-      return await runUnderExclusion(d, lock => restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint),
+      // A request that is wrong on its face is rejected before units stop or a marker is written.
+      assertRestoreRequest({ control, directory, workDirectory });
+      return await runUnderExclusion(d, (lock, retain) => restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint, retain),
         { recoverOffline: true, keepClosed: true });
     }
     const runtimeRoot = control.layout.descriptor.runtime_root;

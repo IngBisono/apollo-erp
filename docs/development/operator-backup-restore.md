@@ -138,6 +138,19 @@ versionados publicados atómicamente. Conserva el respaldo cifrado original y
 su clave hasta resolver el intento. Para reanudar, repite la solicitud con
 ese respaldo y el mismo descriptor y directorio de trabajo.
 
+Antes de parar unidades, restore comprueba que el directorio de trabajo sea
+`restore-work` de la custodia y que el respaldo exista; una solicitud que falla
+ahí no cambia nada ni escribe el marcador. El motivo `restore-offline` se
+escribe cuando el intento empieza a escribir en custodia. El intento registra
+primero `restore-staging` y después crea `restore-work` y `restore-candidate`.
+Si el controlador muere antes de publicar `restore-journal`, repetir la
+solicitud elimina ese staging (porque el registro prueba que es del intento
+interrumpido) y lo prepara de nuevo. Un `restore-work` o `restore-candidate`
+sin registro se rechaza. Al crear el respaldo, el control rechaza una ruta que
+no cabe en las anclas del restore (la ruta más los 23 bytes de
+`restore-work/extracted/` no puede superar el límite del adaptador), la profundidad que excede el
+límite en dos niveles y un árbol de más de 6633 directorios.
+
 Al reanudar un commit confirmado, el control coteja el recibo SQL y el
 manifiesto autenticado, verifica el árbol por descriptor y completa la
 publicación y la sincronización de ambos padres. El recibo y el inodo del

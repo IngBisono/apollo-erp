@@ -217,8 +217,14 @@ esa llamada o que la reconciliación declaró residual (`journalPending` indicad
 y falso); sin `journalPending` un marcador previo se deja intacto, y con
 `keepClosed` la admisión permanece cerrada (restore offline, hasta la activación
 de #154). El backup consulta el recibo de activación pendiente bajo el
-bloqueo. Restore y activación reconcilian su propio recibo tras certificar
-la parada. El adaptador hereda el descriptor del mismo bloqueo para
+bloqueo y después de certificar la parada (`verdictAfterStop`): la sonda SQL
+exige que no existan sesiones y PostgreSQL conserva las de un rol que pasa a
+NOLOGIN, de modo que solo la parada las libera. Un recibo pendiente conserva el
+marcador con su motivo y rechaza con `admission_closed`. Restore y activación
+reconcilian su propio recibo tras certificar la parada. Restore valida sus
+entradas deterministas (directorio de trabajo, respaldo) antes de parar
+unidades y reserva el motivo persistente (`retain`) para el momento en que el
+intento escribe en custodia. El adaptador hereda el descriptor del mismo bloqueo para
 terminar una operación relativa en curso si muere el controlador. El
 aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
 función común que restablece el salto de línea final y reverifica con
@@ -859,7 +865,27 @@ sincronización del directorio de custodia. Al reanudar, se continúa con el
 respaldo cifrado original y la misma clave, y se verifica su manifiesto contra
 la huella del recibo SQL. El adaptador vuelve a abrir y comprobar el mismo
 árbol y limpia la extracción privada ligada al intento. Core ejerce los tres
-cortes y la admisión con systemd, PostgreSQL 16 y principales reales. Los dos
+cortes y la admisión con systemd, PostgreSQL 16 y principales reales.
+
+La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
+registra antes de crearlo: `restore-staging` (intento y `installation_id`) se
+publica bajo el bloqueo de custodia antes de `restore-work` y
+`restore-candidate`. Sin diario, un reintento que encuentra ese registro
+comprueba la forma exacta del staging (`ctl:ctl` `0700`/`0600` para el trabajo,
+`ctl:rt` `2770`/`0660` para el candidato), lo elimina por descriptores y
+repite la preparación con la misma operación. Un staging sin registro tiene
+origen desconocido y se rechaza. El registro se retira con el diario que lo
+sustituye. Segundo, el adaptador acota los directorios, la profundidad y la
+ruta por sesión y el restore recorre tres anclas (`storage/app/...`,
+`restore-candidate/...` y `restore-work/extracted/storage/app/...`), de modo
+que el backup rechaza al crearse la ruta que no cabe en la más larga (23 bytes
+más), la profundidad que excede en dos niveles y los árboles con más de
+`RESTORE_TREE_DIRECTORIES` directorios. Las constantes del adaptador viven en
+`ADAPTER_LIMITS` y una prueba las coteja con `adapter.c`. La sesión reutiliza
+el ID de un directorio ya registrado, que se vuelve a comprobar con `stat` y
+con la identidad que verifica el adaptador en cada uso. Tercero, el plazo de 10
+minutos es por orden del adaptador y no por sesión: el adaptador ocioso
+durante el cifrado, el volcado o `pg_restore` no se mata. Los dos
 caminos de adopción, la regeneración del checkpoint, la publicación de cachés
 y la habilitación se reservan para los siguientes incrementos.
 
