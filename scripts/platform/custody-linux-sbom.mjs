@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const [binary, revision, glibcMinimum] = process.argv.slice(2);
-if (!/^[a-f0-9]{40}$/.test(revision) || !/^\d+(\.\d+)+$/.test(glibcMinimum)) throw new Error('Invalid build identity');
+// 'unverified' means the build inputs were not proven identical to a commit, so no commit is claimed.
+const verified = /^[a-f0-9]{40}$/.test(revision);
+if (!(verified || revision === 'unverified') || !/^\d+(\.\d+)+$/.test(glibcMinimum)) throw new Error('Invalid build identity');
 
 const hostRequirement = (name, version, url, license) => ({
   type: name === 'glibc' ? 'library' : 'application',
@@ -19,6 +21,7 @@ const component = {
   'bom-ref': 'apollo-custody-linux',
   name: 'apollo-custody-linux',
   version: revision,
+  properties: [{ name: 'apollo:source-provenance', value: verified ? 'verified' : 'unverified' }],
   hashes: [{ alg: 'SHA-256', content: createHash('sha256').update(readFileSync(binary)).digest('hex') }],
 };
 const components = [
