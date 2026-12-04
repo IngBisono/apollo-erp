@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  assertQuarantineSeparated, filesystemLocation, parseMountInfo, visibleMounts,
+  assertQuarantineSeparated, filesystemLocation, parseMountInfo,
 } from '../../scripts/platform/adoption/mount-separation.mjs';
 
 const TABLE = [
@@ -66,42 +66,36 @@ test('the mount relation rejects a bind mount of a directory inside a protected 
   assert.throws(() => filesystemLocation('/srv/quarantine', '999', mounts), refused);
 });
 
-const LAYERED = [
-  '1 0 8:1 / / rw - ext4 /dev/sda1 rw',
-  '2 1 8:5 / /srv/over/inner rw - ext4 /dev/sdc rw',
-  '3 1 8:6 / /srv/over rw - ext4 /dev/sdd rw',
-  '4 1 8:5 / /srv/inner2 rw - ext4 /dev/sdc rw',
-];
-
-test('a mount hidden by an overmount takes no part in the decision', () => {
-  const table = parseMountInfo(LAYERED.slice(0, 3).join('\n'));
-  // Mount 2 sits below the directory that mount 3 covers, so it cannot be reached.
-  assert.deepEqual(visibleMounts(table).map(mount => mount.id), ['1', '3']);
-  const ids = idsOf({ '/srv/over': '3', '/srv/quarantine': '1' });
-  assert.doesNotThrow(() => assertQuarantineSeparated('/srv/quarantine', ['/srv/over'], { identity, mounts: table, mountId: ids }));
-  // Mounts stacked on one point and mounts attached below a hidden one are hidden too.
-  const stacked = parseMountInfo(['1 0 8:1 / / rw - ext4 a b', '2 1 8:5 / /srv/x rw - ext4 a b', '3 2 8:6 / /srv/x rw - ext4 a b',
-    '4 2 8:7 / /srv/x/y rw - ext4 a b'].join('\n'));
-  assert.deepEqual(visibleMounts(stacked).map(mount => mount.id), ['1', '3']);
+const row = (id, parent, point) => `${id} ${parent} 8:${id} / ${point} rw - ext4 /dev/sda rw`;
+const checkTable = (rows, quarantine, roots, ids) => () => assertQuarantineSeparated(quarantine, roots, {
+  identity, mounts: parseMountInfo(rows.join('\n')), mountId: idsOf({ '/srv/over': '1', '/srv/runtime': '1', '/srv/quarantine': '1', ...ids }),
 });
 
-test('a visible mount below a protected root or the quarantine is rejected, and so is a quarantine bound to it', () => {
-  const table = parseMountInfo([LAYERED[0], LAYERED[1], LAYERED[3]].join('\n'));
-  const ids = idsOf({ '/srv/over': '1', '/srv/over/inner': '2', '/srv/inner2': '4', '/srv/quarantine': '1', '/srv/runtime': '1' });
-  const check = (quarantine, roots) => () => assertQuarantineSeparated(quarantine, roots, { identity, mounts: table, mountId: ids });
-  // Neither the inode chains nor the devices of the roots relate this alias to its submount.
-  assert.throws(check('/srv/inner2', ['/srv/over']), refused);
-  assert.throws(check('/srv/quarantine', ['/srv/over']), refused);
-  // The same layout is fine once the submount is not below the root.
-  assert.doesNotThrow(check('/srv/quarantine', ['/srv/runtime']));
-  // A submount below the quarantine is refused as well.
-  assert.throws(check('/srv/over', ['/srv/runtime']), refused);
+test('a namespace root attached to itself, with no mount below the roots, is accepted', () => {
+  // The root mount is its own parent: no parent IDs are walked, so this is not special.
+  const rows = [row(1, 1, '/')];
+  assert.doesNotThrow(checkTable(rows, '/srv/quarantine', ['/srv/over']));
+  // The mount point of a root itself is allowed; only what is below it is not.
+  assert.doesNotThrow(checkTable([...rows, row(3, 1, '/srv/over')], '/srv/quarantine', ['/srv/over'], { '/srv/over': '3' }));
+});
+
+test('any mount below a protected root or the quarantine is refused, visible or not', () => {
+  const rows = [row(1, 0, '/'), row(2, 1, '/srv/over/inner')];
+  assert.throws(checkTable(rows, '/srv/quarantine', ['/srv/over']), refused);
+  // Hidden under a later overmount of the root: still refused.
+  assert.throws(checkTable([...rows, row(3, 1, '/srv/over')], '/srv/quarantine', ['/srv/over'], { '/srv/over': '3' }), refused);
+  // Three mounts stacked on one point below a root.
+  const stacked = [row(1, 0, '/'), row(2, 1, '/srv/over/x'), row(3, 2, '/srv/over/x'), row(4, 3, '/srv/over/x')];
+  assert.throws(checkTable(stacked, '/srv/quarantine', ['/srv/over']), refused);
+  // Below the quarantine, and a quarantine bound to a submount of a root.
+  assert.throws(checkTable(rows, '/srv/over', ['/srv/runtime']), refused);
+  assert.throws(checkTable([...rows, row(4, 1, '/srv/inner2')], '/srv/inner2', ['/srv/over'], { '/srv/inner2': '4' }), refused);
+  // Mounts elsewhere do not matter.
+  assert.doesNotThrow(checkTable(rows, '/srv/quarantine', ['/srv/runtime']));
 });
 
 test('mount tables are decoded exactly and malformed ones are refused', () => {
   assert.equal(mounts[3].mountPoint, '/mnt/data disk');
-  // A later mount of the same point shadows the earlier one.
-  assert.deepEqual(visibleMounts(mounts).map(mount => mount.id), ['22', '40', '41', '43']);
   for (const text of ['', 'junk', '1 2 x:y / / rw - ext4 a b', 'a 2 8:1 / / rw - ext4 a b']) {
     assert.throws(() => parseMountInfo(text), refused);
   }

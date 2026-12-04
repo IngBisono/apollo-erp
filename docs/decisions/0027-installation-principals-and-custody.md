@@ -627,10 +627,12 @@ abierto se identifica por su mount ID (`mnt_id` de `/proc/self/fdinfo`) y se
 localiza en `/proc/self/mountinfo` (dispositivo y directorio dentro del sistema
 de archivos). Se rechaza una cuarentena que sea un bind mount o alias de una
 raíz protegida, de un directorio interior o que la contenga. Restricción
-explícita del perfil Linux de M1: no puede haber ningún montaje visible, según
-la jerarquía de parent IDs de mountinfo, con punto de montaje bajo la
-cuarentena o bajo runtime, custodia o respaldo; un montaje oculto por un
-overmount no interviene en la decisión. La comparación sin distinguir mayúsculas se aplica a cada
+explícita del perfil Linux de M1: no puede haber NINGÚN montaje, visible u
+oculto, con punto de montaje bajo la cuarentena o bajo runtime, custodia o
+respaldo. Se comprueba sobre cada entrada de mountinfo, sin recorrer parent
+IDs y comparando rutas por componentes; el punto de montaje de la propia
+raíz está permitido. Un host exótico puede sufrir un falso rechazo, que se
+acepta a cambio de no depender del cálculo de visibilidad. La comparación sin distinguir mayúsculas se aplica a cada
 componente del prefijo, incluido `storage`, y se recorren todas las variantes
 existentes. Si se conserva para diagnóstico, sigue siendo material no confiable
 y nunca se usa para rollback. La revisión por componentes y aliases es la

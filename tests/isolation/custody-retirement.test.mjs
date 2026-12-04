@@ -365,22 +365,23 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     const refusedSub = attempt(aliasSub);
     assert.equal(refusedSub.status, 7, refusedSub.stderr);
     stoppedEarly();
-    mutate('uncertain(!visible.some(mount => inside(path, mount.mountPoint)));', 'void visible;', () => {
+    mutate('uncertain(!mounts.some(mount => inside(path, mount.mountPoint)));', 'void mounts;', () => {
       const bypass = attempt(aliasSub);
       assert.equal(bypass.status, 7, bypass.stderr);
       reachedRename();
     }, separation);
     unbind(aliasSub);
-    // An overmount hides that submount: the decision must not depend on it.
+    // An overmount of the root hides that submount, which is still refused: the rule
+    // counts every mount below the roots, visible or not.
     admin('/usr/bin/mount', ['--bind', runtime, runtime]);
     mounted.push(runtime);
     const covered = attempt();
     assert.equal(covered.status, 7, covered.stderr);
-    reachedRename();
-    mutate('const visible = visibleMounts(mounts);', 'const visible = mounts;', () => {
+    stoppedEarly();
+    mutate('uncertain(!mounts.some(mount => inside(path, mount.mountPoint)));', 'void mounts;', () => {
       const bypass = attempt();
       assert.equal(bypass.status, 7, bypass.stderr);
-      stoppedEarly();
+      reachedRename();
     }, separation);
     unbind(runtime);
     unbind(sub);

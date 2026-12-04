@@ -44,31 +44,6 @@ export function filesystemLocation(path, mountId, mounts) {
   return { device: mount.device, path: posix.join(mount.root, posix.relative(mount.mountPoint, path)) };
 }
 
-// A mount is visible when no later mount covers its mount point or a directory above
-// it, and the mount it is attached to is visible. Mounts hidden under an overmount
-// cannot be reached and play no part in the decision.
-export function visibleMounts(mounts) {
-  const byId = new Map(mounts.map(mount => [mount.id, mount]));
-  const ancestor = (candidate, mount) => {
-    for (let current = byId.get(mount.parent), steps = 0; current && steps <= mounts.length; current = byId.get(current.parent), ++steps) {
-      if (current === candidate) return true;
-    }
-    return false;
-  };
-  // A mount stacked on its parent at the same point covers the parent, yet it is
-  // attached to it: that covering does not hide the child.
-  const covered = (mount, index, stackedChild) => mounts.some((other, position) => other !== mount &&
-    contains(other.mountPoint, mount.mountPoint) && !ancestor(other, mount) &&
-    !(other === stackedChild && other.mountPoint === mount.mountPoint) &&
-    (other.mountPoint !== mount.mountPoint || ancestor(mount, other) || position > index));
-  const visible = (mount, index, stackedChild, depth = 0) => {
-    uncertain(depth <= mounts.length);
-    const parent = byId.get(mount.parent);
-    return !covered(mount, index, stackedChild) &&
-      (!parent || visible(parent, mounts.indexOf(parent), mount, depth + 1));
-  };  return mounts.filter((mount, index) => visible(mount, index));
-}
-
 const key = ({ dev, ino }) => `${dev}:${ino}`;
 
 function chain(path, identity) {
@@ -84,12 +59,12 @@ function chain(path, identity) {
 // the path and of every ancestor); the mount of each open object is identified by
 // its mount ID, and its location catches a bind mount of a subdirectory, which has
 // the identity of a descendant rather than of the root. The layout itself is also
-// restricted: no visible mount may be attached below the quarantine or a protected
-// root, because such a submount can be aliased in ways that neither check sees.
+// restricted: no mount at all, visible or hidden, may be attached below the quarantine
+// or a protected root, because such a submount can be aliased in ways that neither
+// check sees. The table is taken as listed, without walking parent IDs.
 export function assertQuarantineSeparated(quarantine, protectedRoots, { identity, mounts, mountId }) {
-  const visible = visibleMounts(mounts);
   for (const path of [quarantine, ...protectedRoots]) {
-    uncertain(!visible.some(mount => inside(path, mount.mountPoint)));
+    uncertain(!mounts.some(mount => inside(path, mount.mountPoint)));
   }
   const quarantineChain = chain(quarantine, identity);
   const quarantineLocation = filesystemLocation(quarantine, mountId(quarantine), mounts);
