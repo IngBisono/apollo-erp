@@ -62,7 +62,7 @@ export function acquireCustodyLock(d, { waitMs = 0 } = {}) {
       closeSync(fd);
     },
   });
-  live.set(lock, identity);
+  live.set(lock, { ...identity, fd });
   return lock;
 }
 
@@ -72,6 +72,11 @@ export function assertCustodyLock(lock, d) {
   const identity = live.get(lock);
   if (identity === undefined || lock.custody !== d.custody_root) throw profileFailure('unit_invalid');
   if (!sameDirectory(d.custody_root, identity)) throw profileFailure('custody_unavailable');
+}
+
+export function custodyLockDescriptor(lock, d) {
+  assertCustodyLock(lock, d);
+  return live.get(lock).fd;
 }
 
 export async function withCustodyLock(d, operation, options) {

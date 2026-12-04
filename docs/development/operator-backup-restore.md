@@ -124,15 +124,29 @@ La validación de nombres también rechaza alias de nombres cortos.
 
 [ADR-0027](../decisions/0027-installation-principals-and-custody.md) exige
 regenerar los checkpoints en custodia desde una release verificada al adoptar
-el perfil Linux de dos cuentas. La adopción y el retiro en un árbol existente
-requieren acreditar exclusión de escritores y operar por handles. La exclusión
-(`admission-closed`, `certifyStop`, `assertNoLegacyWriters` y
-`runUnderExclusion` de `scripts/platform/systemd-client.mjs`) ya existe y
-está probada con systemd real en CI, pero todavía no está cableada al flujo de
-respaldo y restauración, porque el perfil de dos cuentas sigue bloqueado. El recorrido
-de origen, la extracción y la publicación del candidato Linux también requieren
-el adaptador anclado. Windows conserva el perfil de cuenta única, con la
-verificación estructural de DACL por objeto diferida.
+el perfil Linux de dos cuentas. La adopción, la regeneración y la publicación
+de cachés siguen pendientes. El perfil sigue deshabilitado para despliegues.
+El fixture de Linux ejerce respaldo, restauración y activación bajo
+`runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
+La ruta de despliegue espera el binario verificado en
+`/usr/lib/apollo/apollo-custody-linux`, bajo autoridad de root.
+Windows conserva el perfil de cuenta única.
+
+El restaurador Linux prepara `restore-candidate` y usa `restore-work` dentro
+de `custody_root` para extraer el respaldo. El diario consta de tres registros
+versionados publicados atómicamente. Conserva el respaldo cifrado original y
+su clave hasta resolver el intento. Para reanudar, repite la solicitud con
+ese respaldo y el mismo descriptor y directorio de trabajo.
+
+Al reanudar un commit confirmado, el control coteja el recibo SQL y el
+manifiesto autenticado, verifica el árbol por descriptor y completa la
+publicación y la sincronización de ambos padres. El recibo y el inodo del
+árbol se conservan. Si el resultado es `backup_recovery_uncertain`, el
+marcador mantiene la instalación offline para diagnóstico y recuperación.
+Una copia solicitada mientras el restore está pendiente de activación se
+rechaza y conserva el marcador. La activación explícita con el recibo
+certificado ejecuta la revocación de accesos y la cuarentena de colas de #154
+antes de reabrir admisión.
 
 El operador debe detener HTTP, workers y otros escritores para mantener una
 copia coherente entre base y archivos. El control plane conserva el rol runtime

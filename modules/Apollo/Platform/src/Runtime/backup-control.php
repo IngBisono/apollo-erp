@@ -19,11 +19,11 @@ try {
     }
     $operation = $argv[1] ?? '';
     $expected = match ($operation) {
-        'inspect-source', 'inspect-target', 'dump' => 3,
-        'verify-target', 'activate'                => 4,
-        'publication-status', 'verify-publication' => 6,
-        'restore'                                  => isset($argv[6]) ? 7 : 6,
-        default                                    => 0,
+        'inspect-source', 'inspect-target', 'dump', 'pending-activation' => 3,
+        'verify-target', 'activate'                                      => 4,
+        'publication-status', 'verify-publication'                       => 6,
+        'restore'                                                        => isset($argv[6]) ? 7 : 6,
+        default                                                          => 0,
     };
     if (count($argv) !== $expected) {
         throw new RuntimeException;
@@ -133,6 +133,8 @@ try {
     $keyFingerprint = hash('sha256', $appKey);
     if (in_array($operation, ['inspect-source', 'inspect-target'], true)) {
         echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint], JSON_THROW_ON_ERROR);
+    } elseif ($operation === 'pending-activation') {
+        echo RestoreActivation::pending($connection) ? "pending\n" : "clear\n";
     } elseif ($operation === 'publication-status') {
         if ($publication === null) {
             throw new RuntimeException;

@@ -92,6 +92,18 @@ Conservar E2E, accesibilidad, navegación por teclado, responsive y revisión vi
 
 El job Core ejecuta estos controles desde la raíz con el PHP aprobado, Docker del runner y bases sintéticas desechables.
 
+Para el diario de custodia Linux, compilar con
+`bash scripts/platform/build-custody-linux.sh "$out/release"` en un host
+desechable. Ejecutar como root
+`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --custody-journal`.
+El fixture requiere systemd 255 como PID 1, cgroup v2, sudo, PHP con PDO
+PostgreSQL, dependencias PHP instaladas y PostgreSQL 16 con `initdb`. Crea
+su propio clúster y sus cuentas de sistema. El checkout puede permanecer
+bajo un directorio de inicio privado, ya que `ctl` usa una copia dentro del
+fixture. El control comprueba la continuidad del recibo y del árbol tras
+tres cortes, backup con activación pendiente, activación y sensibilidad
+de los rechazos mediante mutaciones temporales en la copia.
+
 ```powershell
 node scripts/setup-core.mjs
 node scripts/verify-core.mjs integrity

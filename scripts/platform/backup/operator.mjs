@@ -8,6 +8,8 @@ import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { openBackupWorkspace, sealBackup } from './archive.mjs';
 import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
+import { runUnderExclusion } from '../systemd-client.mjs';
+import { assertCustodyActivation, backupInCustody, restoreInCustody } from './custody-journal.mjs';
 
 function separated(path, control) {
   if (pathsOverlap(root, path) || pathsOverlap(control.layout.descriptor.runtime_root, path)) backupFailure();
@@ -38,6 +40,11 @@ export async function backupOperator({ control, key, directory, workDirectory, s
   try {
     signal?.throwIfAborted(); separated(directory, control); separated(workDirectory, control);
     if (pathsOverlap(directory, workDirectory)) backupFailure();
+    const d = control.layout.descriptor;
+    if (d.custody_root) {
+      return await runUnderExclusion(d, lock => backupInCustody({ control, key, directory, workDirectory, signal }, lock),
+        { journalPending: () => control.pendingActivation() });
+    }
     const identity = await control.inspect('source');
     const files = storageFiles(control);
     work = ownedTree(workDirectory);
@@ -56,11 +63,16 @@ export async function backupOperator({ control, key, directory, workDirectory, s
   finally { if (work) { try { work.cleanup(); } catch { backupFailure('backup_cleanup_required'); } } }
 }
 
-export async function restoreOperator({ control, key, directory, workDirectory, signal }) {
+export async function restoreOperator({ control, key, directory, workDirectory, signal }, checkpoint) {
   let workspace; let target; let restoreStarted = false; let committed = false; let uncertain = false;
   try {
     signal?.throwIfAborted(); separated(directory, control); separated(workDirectory, control);
     if (pathsOverlap(directory, workDirectory)) backupFailure();
+    const d = control.layout.descriptor;
+    if (d.custody_root) {
+      return await runUnderExclusion(d, lock => restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint),
+        { recoverOffline: true, keepClosed: true });
+    }
     const runtimeRoot = control.layout.descriptor.runtime_root;
     assertPhysicalPath(runtimeRoot, 'directory');
     if (process.geteuid && lstatSync(runtimeRoot).uid !== process.geteuid()) backupFailure();
@@ -120,6 +132,21 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
 }
 
 export async function activateRestoredOperator({ control, restoreId, signal }) {
+  const d = control.layout?.descriptor;
+  if (d?.custody_root) {
+    try {
+      return await runUnderExclusion(d, async lock => {
+        await assertCustodyActivation(control, restoreId, lock);
+        return activateOffline({ control, restoreId, signal });
+      }, { recoverOffline: true });
+    } catch (error) {
+      backupFailure(error?.name === 'OperatorBackupError' ? error.code : undefined);
+    }
+  }
+  return activateOffline({ control, restoreId, signal });
+}
+
+async function activateOffline({ control, restoreId, signal }) {
   let attempted = false;
   try {
     if (typeof restoreId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(restoreId)) backupFailure();

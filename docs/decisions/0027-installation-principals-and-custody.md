@@ -203,13 +203,24 @@ La reconciliación lo toma sin bloquear, relee marcador y diario
 bajo el bloqueo y no retira nada si está tomado. Con el bloqueo en manos de otro,
 un diario ya pendiente o un marcador ausente fallan cerrados (`admission_closed`) y
 nunca devuelven `open`; con el marcador presente informa `closed`.
+El incremento 3c conserva `custody_root` como autoridad del bloqueo. Cambiar
+ahora a `/var/lib/apollo/<token>` permitiría que ejecutables de ambas
+revisiones tomaran exclusiones diferentes sobre la misma instalación. La
+adopción debe retirar las autoridades anteriores antes de cambiar el anclaje.
+El padre de admisión pertenece a root y `rt` carece de acceso a su contenido.
+La ventana residual de resolución del marcador por nombre queda acotada al
+plano de control. El adaptador del diario solo opera sobre custodia y destino.
 `runUnderExclusion` acepta `journalPending` (booleano o función leída bajo el
 bloqueo): con diario pendiente rechaza con `admission_closed` antes de ejecutar y
 conserva o restablece el marcador. Al terminar retira solo un marcador que cerró
 esa llamada o que la reconciliación declaró residual (`journalPending` indicado
 y falso); sin `journalPending` un marcador previo se deja intacto, y con
 `keepClosed` la admisión permanece cerrada (restore offline, hasta la activación
-de #154). El aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
+de #154). El backup consulta el recibo de activación pendiente bajo el
+bloqueo. Restore y activación reconcilian su propio recibo tras certificar
+la parada. El adaptador hereda el descriptor del mismo bloqueo para
+terminar una operación relativa en curso si muere el controlador. El
+aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
 función común que restablece el salto de línea final y reverifica con
 `grep -qxF`, sin alterar a los usuarios ya listados. Un `runtime_root` bajo `/home`,
 `/root` o `/run/user` se rechaza (`runtime_root_hidden`) porque `ProtectHome=yes`
@@ -839,8 +850,18 @@ de dos cuentas permanece cerrada.
 La entrega del recibo SQL admite asociar el manifiesto y la identidad del
 candidato a la importación, exige la coincidencia del vínculo al certificar y
 conserva la activación como operación posterior. El marcador persistente de
-`keepClosed` protege el cierre offline ante reconciliaciones. Quedan por
-integrar el diario del restaurador y la reanudación por handles.
+`keepClosed` protege el cierre offline ante reconciliaciones.
+
+El incremento 3c cablea la exclusión al respaldo, restauración y activación.
+Los registros `restore-journal`, `restore-sql-committed` y
+`restore-published` avanzan el intento mediante renombrado atómico y
+sincronización del directorio de custodia. Al reanudar, se continúa con el
+respaldo cifrado original y la misma clave, y se verifica su manifiesto contra
+la huella del recibo SQL. El adaptador vuelve a abrir y comprobar el mismo
+árbol y limpia la extracción privada ligada al intento. Core ejerce los tres
+cortes y la admisión con systemd, PostgreSQL 16 y principales reales. Los dos
+caminos de adopción, la regeneración del checkpoint, la publicación de cachés
+y la habilitación se reservan para los siguientes incrementos.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

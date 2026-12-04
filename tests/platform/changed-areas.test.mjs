@@ -59,6 +59,9 @@ test('Linux custody adapter sources, packaging and fixtures select their consume
     assert.deepEqual(classifyPaths([path]), { ...none, core: true, legal: true }, path);
   }
   assert.deepEqual(classifyPaths(['tests/isolation/custody-linux.test.mjs']), { ...none, core: true });
+  assert.deepEqual(classifyPaths(['tests/isolation/custody-journal.mjs']), { ...none, core: true });
+  assert.deepEqual(classifyPaths(['scripts/platform/backup/custody-journal.mjs']), { ...none, core: true });
+  assert.deepEqual(classifyPaths(['scripts/platform/backup/custody-session.mjs']), { ...none, core: true });
 });
 
 test('principal and checkpoint path changes run Core and Windows platform verification', () => {

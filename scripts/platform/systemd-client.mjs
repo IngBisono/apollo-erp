@@ -416,18 +416,25 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // the end the marker is removed only when this call closed it or when the
 // reconciliation declared it residual. keepClosed records the offline restore
 // in the marker so a later negative verdict cannot clear it.
-export async function runUnderExclusion(d, operation, { lockWaitMs = 0, journalPending, keepClosed = false, ...options } = {}) {
+export async function runUnderExclusion(d, operation, {
+  lockWaitMs = 0, journalPending, keepClosed = false, recoverOffline = false, ...options
+} = {}) {
   if (journalPending !== undefined && typeof journalPending !== 'boolean' && typeof journalPending !== 'function') {
     throw profileFailure('unit_invalid');
   }
-  if (typeof keepClosed !== 'boolean') throw profileFailure('unit_invalid');
+  if (typeof keepClosed !== 'boolean' || typeof recoverOffline !== 'boolean' ||
+    (recoverOffline && journalPending !== undefined)) throw profileFailure('unit_invalid');
   return withCustodyLock(d, async lock => {
-    const markerExisted = reconcileAdmission(d, { lock, journalPending: journalPending ?? false }) === 'closed';
+    // Offline restore and activation reconcile their own receipts after stopping writers.
+    const pending = typeof journalPending === 'function' ? await journalPending() : journalPending;
+    const markerExisted = recoverOffline ||
+      reconcileAdmission(d, { lock, journalPending: journalPending === undefined ? false : pending }) === 'closed';
     const closedHere = closeAdmission(d, lock);
     await certifyStop(d, options);
+    if (keepClosed && recoverOffline) retainOfflineAdmission(d, lock);
     const result = await operation(lock);
     if (keepClosed) retainOfflineAdmission(d, lock);
-    else if (closedHere || (markerExisted && journalPending !== undefined)) openAdmission(d, lock);
+    else if (recoverOffline || closedHere || (markerExisted && journalPending !== undefined)) openAdmission(d, lock);
     return result;
   }, { waitMs: lockWaitMs });
 }
