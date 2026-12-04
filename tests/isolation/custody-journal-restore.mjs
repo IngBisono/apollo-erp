@@ -282,3 +282,56 @@ export function verifyStagingRetry(lab) {
     console.log('Custody journal verified the staging retry', point);
   }
 }
+
+// P2 of round 3: the candidate root between the group change and the mode change of
+// `apply_metadata` is ctl:rt 0700. The state is built directly: the adapter has no
+// injection point between fchown and fchmod.
+export function verifyCandidateRootShape(lab) {
+  const { inst } = lab;
+  const candidate = join(lab.custody, 'restore-candidate');
+  reset(lab);
+  assert.equal(killAt(lab, 'after-work-create').status, 137);
+  lab.fx.admin('/usr/bin/mkdir', candidate);
+  lab.fx.admin('/usr/bin/chown', `${inst.control.uid}:${inst.runtime.gid}`, candidate);
+  lab.fx.admin('/usr/bin/chmod', '0700', candidate);
+  const shape = '  { uid: ctl.uid, gid: rt.gid, directory: 0o700, file: 0o600 },\n';
+  mutate(journalSource(lab), shape, '', () => {
+    lab.ctlRejects(inst, restoreCode(lab, lab.archive), 'backup_recovery_uncertain', 'A candidate root between chown and chmod');
+  });
+  assert.equal(existsSync(candidate), true, 'The refused staging was not touched');
+  const resumed = lab.ctlOk(inst, restoreCode(lab, lab.archive), slow(300_000));
+  assert.equal(resumed.file_count, 2);
+  noStaging(lab);
+  activate(lab, resumed.restore_id);
+  console.log('Custody journal verified the candidate root between chown and chmod');
+}
+
+// P2 of round 3: a retried or malformed activation never stops services that already run.
+export function verifyActivationRetry(lab) {
+  const { inst, d, state } = lab;
+  reset(lab);
+  const restored = lab.ctlOk(inst, restoreCode(lab, lab.archive), slow(300_000));
+  activate(lab, restored.restore_id);
+  const running = () => {
+    assert.equal(state(d, 'http').ActiveState, 'active', 'The services were not stopped');
+    assert.equal(existsSync(lab.marker), false, 'No marker was written');
+  };
+  const call = id => lab.code() + `return activateRestoredOperator({ control, restoreId: ${JSON.stringify(id)} });`;
+  lab.fx.success(lab.startAs(inst, 'http'));
+  assert.equal(lab.ctlOk(inst, call(restored.restore_id)).status, 'activated-offline');
+  running();
+  lab.ctlRejects(inst, call('not-an-identifier'), 'backup_unavailable', 'A malformed restore identifier');
+  running();
+
+  mutate(operatorSource(lab), 'if (done) return Object.freeze({ restore_id: restoreId, status: \'activated-offline\' });', '', () => {
+    assert.equal(lab.ctlOk(inst, call(restored.restore_id)).status, 'activated-offline');
+  });
+  assert.equal(state(d, 'http').ActiveState, 'inactive', 'The mutant stopped the running services');
+  lab.fx.success(lab.startAs(inst, 'http'));
+  mutate(operatorSource(lab), 'if (!RESTORE_ID.test(restoreId)) backupFailure();\n      // A retried', '      // A retried', () => {
+    lab.ctlRejects(inst, call('not-an-identifier'), 'backup_recovery_uncertain', 'A malformed identifier once the services are stopped');
+  });
+  assert.equal(state(d, 'http').ActiveState, 'inactive', 'The mutant stopped the running services');
+  rmSync(lab.marker, { force: true });
+  console.log('Custody journal verified the retried and malformed activations');
+}

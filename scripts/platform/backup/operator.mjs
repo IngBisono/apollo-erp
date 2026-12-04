@@ -9,7 +9,12 @@ import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { openBackupWorkspace, sealBackup } from './archive.mjs';
 import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
 import { runUnderExclusion } from '../systemd-client.mjs';
-import { assertCustodyActivation, assertRestoreRequest, backupInCustody, restoreInCustody, retireCustodyJournal } from './custody-journal.mjs';
+import { admissionState } from '../admission.mjs';
+import { withCustodyLock } from '../custody-lock.mjs';
+import { assertCustodyActivation, assertRestoreRequest, backupInCustody, isCustodyRetired, restoreInCustody, retireCustodyJournal } from './custody-journal.mjs';
+
+const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const RESTORE_ID = { test: value => typeof value === 'string' && UUID_V4.test(value) };
 
 function separated(path, control) {
   if (pathsOverlap(root, path) || pathsOverlap(control.layout.descriptor.runtime_root, path)) backupFailure();
@@ -138,6 +143,12 @@ export async function activateRestoredOperator({ control, restoreId, signal }) {
   const d = control.layout?.descriptor;
   if (d?.custody_root) {
     try {
+      // A malformed identifier is rejected before anything is stopped, as offline.
+      if (!RESTORE_ID.test(restoreId)) backupFailure();
+      // A retried activation whose retirement is complete and whose admission is already
+      // open is a no-op: nothing is stopped under services that run again.
+      const done = await withCustodyLock(d, lock => admissionState(d) === 'open' && isCustodyRetired(control, restoreId, lock));
+      if (done) return Object.freeze({ restore_id: restoreId, status: 'activated-offline' });
       return await runUnderExclusion(d, async lock => {
         const status = await assertCustodyActivation(control, restoreId, lock);
         // An activation that already happened is not repeated; only its retirement may be pending.
@@ -156,7 +167,7 @@ export async function activateRestoredOperator({ control, restoreId, signal }) {
 async function activateOffline({ control, restoreId, signal }) {
   let attempted = false;
   try {
-    if (typeof restoreId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(restoreId)) backupFailure();
+    if (typeof restoreId !== 'string' || !RESTORE_ID.test(restoreId)) backupFailure();
     signal?.throwIfAborted();
     const identity = await control.inspect('source');
     signal?.throwIfAborted();

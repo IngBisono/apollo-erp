@@ -186,10 +186,15 @@ const privateShape = ctl => [{ uid: ctl.uid, gid: ctl.gid, directory: 0o700, fil
 // final ctl:rt 2770/0660 only after it has copied the bytes. Until then the entry
 // has the group of its parent (rt below the setgid candidate, with the setgid bit
 // on a directory; ctl for the candidate itself, created in custody), so a staging
-// interrupted mid-copy holds an entry of one of these shapes.
+// interrupted mid-copy holds an entry of one of these shapes. `apply_metadata`
+// changes the group (fchown) and then the mode (fchmod), and only the candidate
+// itself changes group: between both it is ctl:rt 0700. Every other entry already
+// has group rt (a file or directory below the setgid candidate), so fchown changes
+// nothing and the list is complete: created, group applied, final.
 const candidateShape = (ctl, rt) => [
   { uid: ctl.uid, gid: rt.gid, directory: 0o2770, file: 0o660 },
   { uid: ctl.uid, gid: rt.gid, directory: 0o2700, file: 0o600 },
+  { uid: ctl.uid, gid: rt.gid, directory: 0o700, file: 0o600 },
   { uid: ctl.uid, gid: ctl.gid, directory: 0o700, file: 0o600 },
 ];
 
@@ -549,6 +554,16 @@ export function assertCustodyActivation(control, restoreId, lock) {
     const status = await control.publicationStatus(...receiptArguments(journal));
     requireRecovery(status === 'published' || status === 'activated');
     return status;
+  });
+}
+
+// True when the activation of this restore and the retirement of its journal both
+// finished. Read-only, so it can run before any service is stopped.
+export function isCustodyRetired(control, restoreId, lock) {
+  return withInstallationCustody(control, lock, async session => {
+    const entries = await session.list(session.roots[0].id);
+    return UUID.test(restoreId) && entries.has(retiredName(restoreId)) &&
+      ![JOURNAL, PUBLISHED, COMMITTED, STAGING, CANDIDATE, WORK].some(name => entries.has(name));
   });
 }
 

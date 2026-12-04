@@ -169,6 +169,12 @@ elimina `restore-journal`, `restore-published` y `restore-sql-committed`. La
 retirada es idempotente; repetir la activación de un restore ya retirado no
 hace nada y un restore nuevo termina una retirada interrumpida. Así, dos
 restores consecutivos sobre la misma instalación no requieren limpieza manual.
+La activación valida el formato del identificador antes de parar nada y, si la
+retirada ya está completa y la admisión está abierta (los servicios ya
+funcionan), repetirla es una operación nula que no para unidades. Si la
+retirada dejó la admisión cerrada, la activación conserva la recuperación. La
+raíz del candidato puede quedar `ctl:rt` `0700` entre el cambio de grupo y el de
+modo del adaptador; la limpieza del staging reconoce ese estado.
 El adaptador espera como máximo 30 s a que el proceso salga tras cerrar su
 entrada y se mata si no lo hace.
 

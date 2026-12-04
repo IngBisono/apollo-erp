@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
 import { verifyDeadline, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
-import { verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
+import { verifyActivationRetry, verifyCandidateRootShape, verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
   verifyUnopenedArchive } from './custody-journal-restore.mjs';
 
 const pg = '/usr/lib/postgresql/16/bin';
@@ -148,6 +148,8 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     verifyUnopenedArchive(lab);
     verifyOrphanTemporary(lab);
     verifyConsecutiveRestores(lab);
+    verifyCandidateRootShape(lab);
+    verifyActivationRetry(lab);
     for (const point of checkpoints) {
       resetDatabase();
       rmSync(app, { recursive: true });
