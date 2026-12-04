@@ -151,6 +151,27 @@ no cabe en las anclas del restore (la ruta más los 23 bytes de
 `restore-work/extracted/` no puede superar el límite del adaptador), la profundidad que excede el
 límite en dos niveles y un árbol de más de 6633 directorios.
 
+El motivo `restore-offline` se persiste cuando el respaldo se abre (clave y
+manifiesto válidos); un respaldo que no abre limpia su staging y deja el
+marcador vacío, que la siguiente operación reconcilia. La limpieza del staging
+acepta en cada entrada del candidato la forma intermedia del adaptador
+(modo `0700`/`0600` con el grupo del padre, antes de copiar los bytes y fijar
+`ctl:rt` `2770`/`0660`) o la final, de modo que una muerte o un fallo de escritura a mitad de la copia no
+bloquean el reintento. Los temporales `restore-journal-<uuid>` huérfanos se
+eliminan bajo el bloqueo, `attempt_id` liga el registro de staging con el
+diario y la retirada de la extracción privada usa una sesión del adaptador
+propia, de modo que la reanudación recorre tres veces el árbol (extracción
+previa, candidato, publicado) y no cuatro.
+
+Tras la activación, `activate` retira el diario: escribe `restore-retired-<id>`
+(traza de auditoría con el id del restore, del snapshot y del intento) y
+elimina `restore-journal`, `restore-published` y `restore-sql-committed`. La
+retirada es idempotente; repetir la activación de un restore ya retirado no
+hace nada y un restore nuevo termina una retirada interrumpida. Así, dos
+restores consecutivos sobre la misma instalación no requieren limpieza manual.
+El adaptador espera como máximo 30 s a que el proceso salga tras cerrar su
+entrada y se mata si no lo hace.
+
 Al reanudar un commit confirmado, el control coteja el recibo SQL y el
 manifiesto autenticado, verifica el árbol por descriptor y completa la
 publicación y la sincronización de ambos padres. El recibo y el inodo del

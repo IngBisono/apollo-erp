@@ -17,6 +17,8 @@ export const ADAPTER_LIMITS = Object.freeze({ directories: 20000, depth: 512, pa
 // idle while the controller encrypts, dumps or restores, so only a command that
 // is in flight is timed.
 export const ADAPTER_COMMAND_MS = 600_000;
+// Deadline for the adapter to exit after its input ends.
+export const ADAPTER_CLOSE_MS = 30_000;
 
 function requireProtocol(condition) {
   if (!condition) backupFailure('backup_recovery_uncertain');
@@ -45,7 +47,7 @@ export async function withCustodySession(binary, anchors, lockFd, operation, { c
   const stream = child.stdout[Symbol.asyncIterator]();
   let buffer = Buffer.alloc(0);
   let timer;
-  const arm = () => { clearTimeout(timer); timer = setTimeout(() => child.kill('SIGKILL'), commandMs); };
+  const arm = (ms = commandMs) => { clearTimeout(timer); timer = setTimeout(() => child.kill('SIGKILL'), ms); };
   const disarm = () => clearTimeout(timer);
   const timed = command => async (...args) => {
     arm();
@@ -163,6 +165,8 @@ export async function withCustodySession(binary, anchors, lockFd, operation, { c
       }),
     });
     child.stdin.end();
+    // An adapter that does not exit once its input ends must not hold the custody lock forever.
+    arm(Math.min(commandMs, ADAPTER_CLOSE_MS));
     const [code, signal] = await closed;
     requireProtocol(code === 0 && signal === null);
     return result;

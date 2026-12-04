@@ -7,12 +7,12 @@ import { join } from 'node:path';
 // every guard is shown necessary by a temporary mutation of the fixture's copy of
 // the control code, restored afterwards.
 
-const LONG = 'storage/app/private/'.length;
-const slow = timeout => ({ timeout });
+export const LONG = 'storage/app/private/'.length;
+export const slow = timeout => ({ timeout });
 // The longest backup path whose extraction fits: custody_root/restore-work/extracted/<path>.
-const edgeLength = lab => 1024 - lab.d.custody_root.length - 'restore-work/extracted/'.length - 1;
+export const edgeLength = lab => 1024 - lab.d.custody_root.length - 'restore-work/extracted/'.length - 1;
 
-function mutate(path, from, to, body) {
+export function mutate(path, from, to, body) {
   const original = readFileSync(path, 'utf8');
   assert.ok(original.includes(from), `Mutation anchor missing: ${from}`);
   writeFileSync(path, original.replace(from, to));
@@ -21,7 +21,7 @@ function mutate(path, from, to, body) {
 
 const source = (lab, name) => join(lab.inst.checkout, 'scripts/platform', name);
 
-async function until(predicate, description) {
+export async function until(predicate, description) {
   for (let attempt = 0; attempt < 300; attempt += 1) {
     if (predicate()) return;
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -29,35 +29,34 @@ async function until(predicate, description) {
   assert.fail(`Timed out waiting for ${description}`);
 }
 
-function backupCode(lab, directory, extra = '') {
+export function backupCode(lab, directory, extra = '') {
   return lab.code(directory) + `return backupOperator({ ...options, workDirectory: ${JSON.stringify(lab.scratch)}${extra} });`;
 }
 
-function resetApplication(lab) {
+export function resetApplication(lab) {
   rmSync(lab.app, { recursive: true });
   for (const path of [lab.app, join(lab.app, 'private'), join(lab.app, 'public')]) lab.inst.directory(path, ...lab.sharedIds, 0o2770);
 }
 
-function placeAttachment(lab) {
+export function placeAttachment(lab) {
   lab.inst.file(join(lab.app, 'private', 'neighbor.txt'), lab.attachment, ...lab.sharedIds, 0o660);
 }
 
-function restoreCode(lab, directory) {
+export function restoreCode(lab, directory) {
   return lab.code(directory) + 'return restoreOperator(options);';
 }
 
-function activate(lab, restoreId) {
+export function activate(lab, restoreId) {
   const result = lab.ctlOk(lab.inst, lab.code() + `return activateRestoredOperator({ control, restoreId: ${JSON.stringify(restoreId)} });`);
   assert.equal(result.status, 'activated-offline');
   assert.equal(existsSync(lab.marker), false);
 }
 
-function clearRestoreState(lab) {
-  for (const name of ['restore-journal', 'restore-sql-committed', 'restore-published']) rmSync(join(lab.custody, name), { force: true });
+export function clearRestoreState(lab) {
   for (const path of [lab.phase, lab.phase + '-sql']) rmSync(path, { force: true });
 }
 
-function noStaging(lab) {
+export function noStaging(lab) {
   for (const name of ['restore-work', 'restore-candidate', 'restore-staging']) {
     assert.equal(existsSync(join(lab.custody, name)), false, `${name} must be gone`);
   }
@@ -133,59 +132,6 @@ export function verifyDeadline(lab) {
   console.log('Custody journal verified the per-command adapter deadline');
 }
 
-// P2: the directory handles bound the tree, not the walk.
-export function verifyDirectoryBudget(lab) {
-  const { inst, app, sql } = lab;
-  const base = join(app, 'private');
-  const count = 4100;
-  for (let index = 0; index < count; index += 1) {
-    const directory = join(base, 'd' + String(index).padStart(4, '0'));
-    inst.directory(directory, ...lab.sharedIds, 0o2770);
-    inst.file(join(directory, 'f'), 'x', ...lab.sharedIds, 0o660);
-  }
-  // A path exactly at the budget of the restore.
-  let nested = base;
-  for (const letter of ['a', 'b', 'c', 'd']) {
-    nested = join(nested, letter.repeat(200));
-    inst.directory(nested, ...lab.sharedIds, 0o2770);
-  }
-  const name = 'z'.repeat(edgeLength(lab) - LONG - 4 * 201);
-  inst.file(join(nested, name), 'edge', ...lab.sharedIds, 0o660);
-  assert.equal(('storage/app/private/' + ['a', 'b', 'c', 'd'].map(letter => letter.repeat(200) + '/').join('') + name).length, edgeLength(lab));
-
-  const archive = join(lab.custody, 'archive-big');
-  const big = lab.ctlOk(inst, backupCode(lab, archive), slow(900_000));
-  assert.equal(big.file_count, count + 3);
-  const restore = () => {
-    lab.resetDatabase();
-    resetApplication(lab);
-    clearRestoreState(lab);
-  };
-  restore();
-  const restored = lab.ctlOk(inst, restoreCode(lab, archive), slow(1_500_000));
-  assert.equal(restored.file_count, count + 3);
-  const files = readdirSync(app, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).length;
-  assert.equal(files, count + 2);
-  assert.equal(existsSync(join(nested, name)), true);
-  assert.equal(sql('SELECT verified_at IS NOT NULL FROM apollo_platform.restore_activations'), 't');
-  activate(lab, restored.restore_id);
-
-  // Without the reuse of handles the extraction and the four passes of the
-  // restore exhaust the 20000 handles after SQL has committed and published.
-  const reuse = 'if (cached) {';
-  restore();
-  mutate(join(inst.checkout, 'scripts/platform/backup/custody-session.mjs'), reuse, 'if (false) {', () => {
-    const result = lab.ctl(inst, restoreCode(lab, archive), slow(1_500_000));
-    assert.equal(result.status, 7, result.stderr);
-    assert.equal(result.stderr.trim(), 'backup_recovery_uncertain', 'A restore that registers every directory again');
-  });
-  const resumed = lab.ctlOk(inst, restoreCode(lab, archive), slow(1_500_000));
-  assert.equal(resumed.file_count, count + 3);
-  activate(lab, resumed.restore_id);
-  rmSync(archive, { recursive: true });
-  console.log('Custody journal verified directory handles of a large tree');
-}
-
 // P2: a backup the restore could not recreate is refused when it is created.
 export function verifyPathBudget(lab) {
   const { inst, app } = lab;
@@ -222,68 +168,6 @@ export function verifyPathBudget(lab) {
   assert.deepEqual(readFileSync(join(app, 'private', 'neighbor.txt')), lab.attachment);
   activate(lab, resumed.restore_id);
   console.log('Custody journal verified the restore path budget');
-}
-
-// P1: an interrupted staging is owned by the attempt that began it.
-export function verifyStagingRetry(lab) {
-  const { inst, ctl, ctlOk, ctlRejects } = lab;
-  const intent = join(lab.custody, 'restore-staging');
-  const work = join(lab.custody, 'restore-work');
-  const candidate = join(lab.custody, 'restore-candidate');
-  const kill = point => ctl(inst, lab.code() + `
-    return restoreOperator(options, point => {
-      if (point === ${JSON.stringify(point)}) {
-        writeFileSync(${JSON.stringify(lab.phase)}, point, { mode: 0o600 });
-        process.kill(process.pid, 'SIGKILL');
-      }
-    });`);
-  const journalRestoreId = () => JSON.parse(readFileSync(join(lab.custody, 'restore-journal'), 'utf8')).restore_id;
-  const points = ['after-work-create', 'after-candidate-create', 'before-journal'];
-  for (const [index, point] of points.entries()) {
-    lab.resetDatabase();
-    resetApplication(lab);
-    clearRestoreState(lab);
-    const lost = kill(point);
-    assert.equal(lost.status, 137, lost.stderr);
-    assert.equal(readFileSync(lab.phase, 'utf8'), point, 'Reached the requested interruption');
-    assert.equal(readFileSync(lab.marker, 'utf8'), 'restore-offline\n');
-    assert.equal(existsSync(join(lab.custody, 'restore-journal')), false, 'No journal was published');
-    assert.equal(existsSync(intent), true);
-    assert.equal(existsSync(work), true);
-    assert.equal(existsSync(candidate), point !== 'after-work-create');
-    rmSync(lab.phase);
-
-    if (index === 0) {
-      // Before the correction a staging directory made the retry impossible.
-      mutate(join(inst.checkout, 'scripts/platform/backup/custody-journal.mjs'), 'if (!intent) {', 'if (true) {', () => {
-        ctlRejects(inst, restoreCode(lab, lab.archive), 'backup_recovery_uncertain', 'An interrupted staging without ownership');
-      });
-      assert.equal(existsSync(work), true);
-      // A staging directory with no intent has an unknown origin and is refused.
-      const record = readFileSync(intent);
-      rmSync(intent);
-      ctlRejects(inst, restoreCode(lab, lab.archive), 'backup_recovery_uncertain', 'Foreign staging');
-      assert.equal(existsSync(work), true, 'The foreign directory was not touched');
-      assert.equal(readFileSync(lab.marker, 'utf8'), 'restore-offline\n');
-      // Without the ownership check the same foreign directory is cleaned and used.
-      mutate(join(inst.checkout, 'scripts/platform/backup/custody-journal.mjs'), 'if (!intent) {', 'if (false) {', () => {
-        const accepted = ctlOk(inst, restoreCode(lab, lab.archive), slow(300_000));
-        assert.equal(accepted.file_count, 2);
-      });
-      activate(lab, journalRestoreId());
-      noStaging(lab);
-      assert.ok(record.length > 0);
-      continue;
-    }
-    const resumed = ctlOk(inst, restoreCode(lab, lab.archive), slow(300_000));
-    assert.equal(resumed.file_count, 2);
-    assert.equal(existsSync(lab.phase + '-sql'), true, 'The retry ran pg_restore once');
-    assert.equal(resumed.restore_id, journalRestoreId());
-    noStaging(lab);
-    assert.deepEqual(readFileSync(join(lab.app, 'private', 'neighbor.txt')), lab.attachment);
-    activate(lab, resumed.restore_id);
-    console.log('Custody journal verified the staging retry', point);
-  }
 }
 
 // P2: a request that is wrong on its face changes nothing.

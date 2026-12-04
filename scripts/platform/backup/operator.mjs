@@ -9,7 +9,7 @@ import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { openBackupWorkspace, sealBackup } from './archive.mjs';
 import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
 import { runUnderExclusion } from '../systemd-client.mjs';
-import { assertCustodyActivation, assertRestoreRequest, backupInCustody, restoreInCustody } from './custody-journal.mjs';
+import { assertCustodyActivation, assertRestoreRequest, backupInCustody, restoreInCustody, retireCustodyJournal } from './custody-journal.mjs';
 
 function separated(path, control) {
   if (pathsOverlap(root, path) || pathsOverlap(control.layout.descriptor.runtime_root, path)) backupFailure();
@@ -139,8 +139,12 @@ export async function activateRestoredOperator({ control, restoreId, signal }) {
   if (d?.custody_root) {
     try {
       return await runUnderExclusion(d, async lock => {
-        await assertCustodyActivation(control, restoreId, lock);
-        return activateOffline({ control, restoreId, signal });
+        const status = await assertCustodyActivation(control, restoreId, lock);
+        // An activation that already happened is not repeated; only its retirement may be pending.
+        const result = status === 'published' ? await activateOffline({ control, restoreId, signal })
+          : Object.freeze({ restore_id: restoreId, status: 'activated-offline' });
+        await retireCustodyJournal(control, restoreId, lock);
+        return result;
       }, { recoverOffline: true });
     } catch (error) {
       backupFailure(error?.name === 'OperatorBackupError' ? error.code : undefined);

@@ -12,6 +12,7 @@ import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const log = process.env.FAKE_LOG;
 let ids = 2;
+let lingering = false;
 for (let index = 0; index < process.argv.length - 2; index += 3) console.log('d 1 ' + process.argv[index + 4] + ' 0 0 448 4096');
 console.log('OK');
 for await (const line of createInterface({ input: process.stdin })) {
@@ -20,8 +21,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   if (command === 'list' && parent === 'hang') continue;
   if (command === 'dir') console.log('d 1 ' + ino + ' 0 0 1528 0\\n' + ids++);
   else if (command === 'stat') console.log('d 1 ' + ino + ' 0 0 1528 0');
+  else if (command === 'sync' && parent === 'linger') lingering = true;
   console.log('OK');
 }
+if (lingering) setInterval(() => {}, 1 << 30);
 `;
 
 test('custody adapter session', { skip: process.platform === 'win32' }, async t => {
@@ -59,6 +62,10 @@ test('custody adapter session', { skip: process.platform === 'win32' }, async t 
       return session.list('0');
     }, { commandMs: 300 });
     assert.equal(entries.size, 0);
+  });
+
+  await t.test('an adapter that does not exit after its input ends is killed', { timeout: 5000 }, async () => {
+    await assert.rejects(open(session => session.sync('linger'), { commandMs: 300 }), { code: 'backup_recovery_uncertain' });
   });
 
   await t.test('a command that never answers is killed at its deadline', async () => {

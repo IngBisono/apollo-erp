@@ -6,8 +6,9 @@ import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
-import { verifyDeadline, verifyDirectoryBudget, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest,
-  verifyStagingRetry } from './custody-journal-rounds.mjs';
+import { verifyDeadline, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
+import { verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
+  verifyUnopenedArchive } from './custody-journal-restore.mjs';
 
 const pg = '/usr/lib/postgresql/16/bin';
 const password = () => randomBytes(24).toString('hex');
@@ -141,13 +142,17 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
       phase, archive, attachment, sharedIds, resetDatabase, custody: d.custody_root };
     await verifyOpenConnection(lab);
     verifyDeadline(lab);
-    verifyDirectoryBudget(lab);
+    verifyResumeBudget(lab);
     verifyPathBudget(lab);
+    await verifyIntermediateShape(lab);
+    verifyUnopenedArchive(lab);
+    verifyOrphanTemporary(lab);
+    verifyConsecutiveRestores(lab);
     for (const point of checkpoints) {
       resetDatabase();
       rmSync(app, { recursive: true });
       for (const path of [app, join(app, 'private'), join(app, 'public')]) inst.directory(path, ...sharedIds, 0o2770);
-      for (const path of [phase, phase + '-sql', prepared, join(d.custody_root, 'restore-sql-committed'), join(d.custody_root, 'restore-published')]) {
+      for (const path of [phase, phase + '-sql']) {
         rmSync(path, { force: true });
       }
       const lost = ctl(inst, code() + `

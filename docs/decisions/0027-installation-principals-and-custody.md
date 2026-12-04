@@ -906,7 +906,24 @@ más), la profundidad que excede en dos niveles y los árboles con más de
 el ID de un directorio ya registrado, que se vuelve a comprobar con `stat` y
 con la identidad que verifica el adaptador en cada uso. Tercero, el plazo de 10
 minutos es por orden del adaptador y no por sesión: el adaptador ocioso
-durante el cifrado, el volcado o `pg_restore` no se mata. Los dos
+durante el cifrado, el volcado o `pg_restore` no se mata, y tras cerrar la
+entrada del adaptador hay un plazo de 30 s para que salga.
+
+La segunda ronda de #167 fija otros cuatro contratos. El adaptador crea cada
+entrada con modo `0700`/`0600` y aplica `ctl:rt` `2770`/`0660` después de
+copiar los bytes. Hasta entonces la entrada tiene el grupo de su padre (`rt`
+bajo el candidato, con el bit setgid en los directorios, es decir
+`ctl:rt` `2700`/`0600`; `ctl:ctl` `0700` para el propio candidato, creado en
+custodia). La limpieza del candidato acepta las tres formas por entrada,
+porque una muerte a mitad de la copia deja una de las intermedias. El
+motivo persistente del marcador se escribe cuando el respaldo abre, no antes.
+Los registros de fase y el diario se retiran al completar la activación: se
+publica `restore-retired-<restore_id>` y después se eliminan el diario y los
+registros de fase; un restore nuevo que encuentra la traza termina la retirada,
+y los registros de fase sin diario se aceptan como restos solo con esa traza.
+La retirada de la extracción privada tiene sesión propia (cada sesión del
+adaptador acota sus manejadores), con lo que el presupuesto de
+`RESTORE_TREE_DIRECTORIES` (tres recorridos) también vale al reanudar. Los dos
 caminos de adopción, la regeneración del checkpoint, la publicación de cachés
 y la habilitación se reservan para los siguientes incrementos.
 
