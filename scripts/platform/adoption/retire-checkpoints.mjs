@@ -62,7 +62,7 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
     assertNoLegacyWriters(descriptor, legacyUids);
     const { control } = descriptor.principals;
     const runtimeRoot = descriptor.runtime_root;
-    for (const path of [runtimeRoot, quarantine, backupRoot]) assertPhysicalPath(path, 'directory');
+    for (const path of [runtimeRoot, descriptor.custody_root, quarantine, backupRoot]) assertPhysicalPath(path, 'directory');
     // Quick lexical screen. The decisive separation check by filesystem identity
     // and mount relations runs below on the opened roots.
     requireRetirement(![runtimeRoot, descriptor.custody_root, backupRoot].some(path => pathsOverlap(path, quarantine)));

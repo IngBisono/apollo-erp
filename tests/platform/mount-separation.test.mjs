@@ -28,8 +28,10 @@ const mounts = parseMountInfo(TABLE);
 const idsOf = table => path => table[path] ?? '22';
 const mountId = idsOf({ '/srv/alias': '40', '/srv/inner': '41', '/mnt/data disk/q': '43' });
 const separated = (quarantine, roots = ['/srv/runtime', '/srv/custody', '/srv/backup']) =>
-  () => assertQuarantineSeparated(quarantine, roots, { identity, mounts, mountId });
+  () => assertSeparated(quarantine, roots, { identity, mounts, mountId });
 const refused = { code: 'adoption_checkpoints_uncertain' };
+// Synthetic paths do not exist on the host, so they are their own canonical form.
+const assertSeparated = (quarantine, roots, options) => assertQuarantineSeparated(quarantine, roots, { canonical: path => path, ...options });
 
 test('an unrelated quarantine is accepted', () => {
   assert.doesNotThrow(separated('/srv/quarantine'));
@@ -46,7 +48,7 @@ test('a quarantine with the identity of a protected root, or of an ancestor or d
 test('the identity of the objects alone rejects an alias, whatever the mount table says', () => {
   // A table with a single mount relates paths only lexically, so only identity can see these.
   const plain = parseMountInfo('22 1 8:1 / / rw - ext4 /dev/sda1 rw');
-  const check = (quarantine, roots) => () => assertQuarantineSeparated(quarantine, roots, { identity, mounts: plain, mountId: idsOf({}) });
+  const check = (quarantine, roots) => () => assertSeparated(quarantine, roots, { identity, mounts: plain, mountId: idsOf({}) });
   assert.doesNotThrow(check('/srv/quarantine', ['/srv/runtime']));
   assert.throws(check('/srv/alias', ['/srv/runtime']), refused);
   // Inside a protected root, or containing one, through the identity of an ancestor.
@@ -67,7 +69,7 @@ test('the mount relation rejects a bind mount of a directory inside a protected 
 });
 
 const row = (id, parent, point) => `${id} ${parent} 8:${id} / ${point} rw - ext4 /dev/sda rw`;
-const checkTable = (rows, quarantine, roots, ids) => () => assertQuarantineSeparated(quarantine, roots, {
+const checkTable = (rows, quarantine, roots, ids) => () => assertSeparated(quarantine, roots, {
   identity, mounts: parseMountInfo(rows.join('\n')), mountId: idsOf({ '/srv/over': '1', '/srv/runtime': '1', '/srv/quarantine': '1', ...ids }),
 });
 
@@ -99,4 +101,32 @@ test('mount tables are decoded exactly and malformed ones are refused', () => {
   for (const text of ['', 'junk', '1 2 x:y / / rw - ext4 a b', 'a 2 8:1 / / rw - ext4 a b']) {
     assert.throws(() => parseMountInfo(text), refused);
   }
+});
+
+test('a path that is not canonical is refused, so a symlinked ancestor cannot hide a mount', () => {
+  const real = path => path.replace('/link/', '/srv/');
+  const call = (quarantine, roots) => () => assertQuarantineSeparated(quarantine, roots, {
+    identity, mounts, mountId, canonical: real,
+  });
+  assert.throws(call('/srv/quarantine', ['/link/runtime']), refused);
+  assert.throws(call('/link/quarantine', ['/srv/runtime']), refused);
+  assert.doesNotThrow(call('/srv/quarantine', ['/srv/runtime']));
+});
+
+test('mount points are decoded and compared by whole components', () => {
+  // An escaped backslash is a backslash, not the start of another escape.
+  assert.equal(parseMountInfo('1 0 8:1 / /srv/a\\134b rw - ext4 a b')[0].mountPoint, '/srv/a\\b');
+  assert.equal(parseMountInfo('1 0 8:1 / /srv/a\\134040b rw - ext4 a b')[0].mountPoint, '/srv/a\\040b');
+  // A mount at /srv/app2 is not below the root /srv/app, nor the other way round.
+  const sibling = [row(1, 0, '/'), row(2, 1, '/srv/app2')];
+  const objectsNow = { ...objects, '/srv/app': 'p', '/srv/app2': 'p2' };
+  const call = (rows, roots, quarantine = '/srv/quarantine') => () => assertSeparated(quarantine, roots, {
+    identity: path => ({ dev: '1', ino: objectsNow[path] }), mounts: parseMountInfo(rows.join('\n')), mountId: () => '1',
+  });
+  assert.doesNotThrow(call(sibling, ['/srv/app']));
+  assert.throws(call([row(1, 0, '/'), row(2, 1, '/srv/app/x')], ['/srv/app']), refused);
+  // A trailing slash on the root changes neither rule.
+  assert.doesNotThrow(call(sibling, ['/srv/app/']));
+  assert.throws(call([row(1, 0, '/'), row(2, 1, '/srv/app/x')], ['/srv/app/']), refused);
+  assert.doesNotThrow(call([row(1, 0, '/'), row(2, 1, '/srv/app')], ['/srv/app/']));
 });

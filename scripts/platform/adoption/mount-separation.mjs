@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { posix } from 'node:path';
 import { profileFailure } from '../systemd-profile.mjs';
 
@@ -33,7 +33,7 @@ const contains = (parent, child) => {
   return path === '' || (path !== '..' && !path.startsWith('../') && !posix.isAbsolute(path));
 };
 
-const inside = (parent, child) => child !== parent && contains(parent, child);
+const inside = (parent, child) => posix.relative(parent, child) !== '' && contains(parent, child);
 
 // Location of an opened directory as (device, directory inside that filesystem), so
 // a bind mount and the directory it exposes resolve to the same place. The mount is
@@ -62,7 +62,10 @@ function chain(path, identity) {
 // restricted: no mount at all, visible or hidden, may be attached below the quarantine
 // or a protected root, because such a submount can be aliased in ways that neither
 // check sees. The table is taken as listed, without walking parent IDs.
-export function assertQuarantineSeparated(quarantine, protectedRoots, { identity, mounts, mountId }) {
+export function assertQuarantineSeparated(quarantine, protectedRoots, { identity, mounts, mountId, canonical = realpathSync }) {
+  // Mountinfo lists real paths: a path with a symlink in any component would be
+  // compared against the wrong directory, so every path must already be canonical.
+  for (const path of [quarantine, ...protectedRoots]) uncertain(canonical(path) === path);
   for (const path of [quarantine, ...protectedRoots]) {
     uncertain(!mounts.some(mount => inside(path, mount.mountPoint)));
   }

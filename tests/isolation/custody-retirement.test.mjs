@@ -73,7 +73,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     cpSync(join(root, 'scripts'), join(dir, 'scripts'), { recursive: true });
     const module = join(dir, 'scripts/platform/adoption/retire-checkpoints.mjs');
     const separation = join(dir, 'scripts/platform/adoption/mount-separation.mjs');
-    const command = (retired = quarantine) => [node, '--input-type=module', '-e', `
+    const command = (retired = quarantine, custodyPath = custody) => [node, '--input-type=module', '-e', `
       import { retireLegacyCheckpoints } from ${JSON.stringify(module)};
       import { withCustodyLock } from ${JSON.stringify(join(dir, 'scripts/platform/custody-lock.mjs'))};
       import { closeAdmission, retainOfflineAdmission } from ${JSON.stringify(join(dir, 'scripts/platform/admission.mjs'))};
@@ -81,7 +81,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
       const descriptor = {
         schema_version: 1, operator_id: 'retirement', installation_id: '12345678-0000-4000-8000-000000000000',
         environment: 'local', database_name: 'retirement', trusted_origin: 'http://127.0.0.1', cookie_name: 'retirement',
-        runtime_root: ${JSON.stringify(runtime)}, custody_root: ${JSON.stringify(custody)},
+        runtime_root: ${JSON.stringify(runtime)}, custody_root: ${JSON.stringify(custodyPath)},
         principals: {
           control: { user: ${JSON.stringify(ctl)}, group: ${JSON.stringify(ctl)}, uid: ${uid(ctl)}, gid: ${gid(ctl)} },
           runtime: { user: ${JSON.stringify(rt)}, group: ${JSON.stringify(rt)}, uid: ${uid(rt)}, gid: ${gid(rt)} },
@@ -105,7 +105,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
         process.exitCode = 7;
       }
     `];
-    const invoke = retired => run(ctl, command(retired));
+    const invoke = (retired, custodyPath) => run(ctl, command(retired, custodyPath));
     // Directories that received a `sync` request during the last observed call.
     const clearTrace = () => writeFileSync(trace, '');
     const synced = () => new Set(readFileSync(trace, 'utf8').split('\n')
@@ -317,9 +317,9 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     // The kernel refuses to rename across mounts, so even without the check nothing
     // would move; the observable difference is how far the call gets. A guarded call
     // stops before it lists anything, an unguarded one issues the rename.
-    const attempt = retired => {
+    const attempt = (retired, custodyPath) => {
       clearTrace();
-      return invoke(retired);
+      return invoke(retired, custodyPath);
     };
     const stoppedEarly = () => assert.doesNotMatch(readFileSync(trace, 'utf8'), /^(list|dir|rename)\t/m);
     const reachedRename = () => assert.match(readFileSync(trace, 'utf8'), /^rename\t/m);
@@ -386,6 +386,26 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     unbind(runtime);
     unbind(sub);
     rmSync(sub, { recursive: true });
+    untouched();
+    // A symlink in an ancestor of the custody root would make the mountinfo comparison
+    // look at the wrong directory: it is refused by the physical-path check and, if
+    // that were skipped, by the canonical-path check of the separation itself.
+    symlinkSync(dir, join(dir, 'custlink'));
+    const linked = join(dir, 'custlink', 'custody');
+    const viaLink = attempt(undefined, linked);
+    assert.equal(viaLink.status, 7, viaLink.stderr);
+    assert.equal(viaLink.stderr.trim(), 'adoption_checkpoints_uncertain');
+    stoppedEarly();
+    mutate('descriptor.custody_root, quarantine, backupRoot]) assertPhysicalPath', 'quarantine, backupRoot]) assertPhysicalPath', () => {
+      const bypass = attempt(undefined, linked);
+      assert.equal(bypass.status, 7, bypass.stderr);
+      stoppedEarly();
+      mutate('for (const path of [quarantine, ...protectedRoots]) uncertain(canonical(path) === path);', '', () => {
+        const open = attempt(undefined, linked);
+        assert.equal(open.status, 0, open.stderr);
+        restore();
+      }, separation);
+    });
     untouched();
     // An ordinary directory elsewhere is still accepted.
     const accepted = invoke();
