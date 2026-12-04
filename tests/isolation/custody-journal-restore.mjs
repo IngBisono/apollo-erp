@@ -28,7 +28,7 @@ const killAt = (lab, point, directory = lab.archive) => lab.ctl(lab.inst, lab.co
       writeFileSync(${JSON.stringify(lab.phase)}, point, { mode: 0o600 });
       process.kill(process.pid, 'SIGKILL');
     }
-  });`);
+  });`, slow(1_500_000));
 
 function rejectsSlow(lab, body, code, description) {
   const result = lab.ctl(lab.inst, body, slow(1_500_000));
