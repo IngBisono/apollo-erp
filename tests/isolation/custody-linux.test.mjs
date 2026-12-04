@@ -310,6 +310,32 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
   await injection('extraction never creates a file outside a candidate whose parent moved', () =>
     moveUnderCreation('before-create', inner => ['write', inner, 'escaped', shared, 0o660, 2], /openat2 create \(errno 2\)/, 'x\n'));
 
+  await injection('the rollback never removes an entry that replaced the created directory', async () => {
+    const create = rendezvous('before-create');
+    const rollback = rendezvous('before-rollback');
+    const session = await openWith(`${create.spec};${rollback.spec}`, work, final);
+    const [, top] = await session.call(['mkdir', 0, 'moving', shared, 0o2770]);
+    const [, inner] = await session.call(['mkdir', top, 'inner', shared, 0o2770]);
+    const moved = join(outside, 'moved-inner');
+    create.arm();
+    rollback.arm();
+    const failure = session.reject(['mkdir', inner, 'escaped', shared, 0o2770], /rollback identity/);
+    try {
+      await create.reached();
+      asControl('/usr/bin/mv', join(work, 'moving', 'inner'), moved);
+      await create.resume();
+      await rollback.reached();
+      // Another directory takes the created name before the rollback looks at it.
+      renameSync(join(moved, 'escaped'), join(moved, 'original'));
+      mkdirSync(join(moved, 'escaped'));
+      await rollback.resume();
+      await failure;
+    } finally { create.disarm(); rollback.disarm(); }
+    assert.deepEqual(readdirSync(moved).sort(), ['escaped', 'original']);
+    rmSync(moved, { recursive: true });
+    rmSync(join(work, 'moving'), { recursive: true });
+  });
+
   await injection('a small file changed after its bytes were sent never receives OK', async () => {
     const hook = rendezvous('read-flushed');
     const directory = make(join(origin, 'read-race'), 0o2770, shared);

@@ -263,7 +263,8 @@ jobs:
         run: |
           start=$SECONDS
           node --test tests/isolation/custody-linux-provenance.test.mjs
-          bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-linux"
+          # The uploaded package must carry commit provenance, so an unverified source fails the job.
+          APOLLO_REQUIRE_VERIFIED_SOURCE=1 bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-linux"
           bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-sanitized" sanitized
           for release in apollo-custody-linux apollo-custody-sanitized; do
             # Only the sanitized test build carries the deterministic injection points.

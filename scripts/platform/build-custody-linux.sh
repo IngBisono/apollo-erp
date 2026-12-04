@@ -23,11 +23,23 @@ claimed=${APOLLO_SOURCE_REVISION:-}
 if [[ $variant == release ]]; then
   inputs=(modules/Apollo/Platform/native/custody-linux scripts/platform/build-custody-linux.sh
           scripts/platform/custody-linux-sbom.mjs THIRD_PARTY_NOTICES.md)
-  if ! head=$(git -C "$root" rev-parse --verify HEAD 2>/dev/null) || [[ ! $head =~ ^[a-f0-9]{40}$ ]]; then
+  # Ignore a caller's repository redirection so these always describe this checkout.
+  git_root() { env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_COMMON_DIR git -C "$root" "$@"; }
+  # status can be hidden by assume-unchanged or skip-worktree, so also compare content with HEAD.
+  inputs_match_head() {
+    local listed found path
+    listed=$(git_root ls-tree -r --name-only HEAD -- "${inputs[@]}" | sort) || return 1
+    found=$(cd -- "$root" && find "${inputs[@]}" -type f | sort) || return 1
+    [[ -n $listed && $listed == "$found" ]] || return 1
+    while IFS= read -r path; do
+      [[ $(git_root hash-object -- "$path") == "$(git_root rev-parse "HEAD:$path")" ]] || return 1
+    done <<< "$listed"
+  }
+  if ! head=$(git_root rev-parse --verify HEAD 2>/dev/null) || [[ ! $head =~ ^[a-f0-9]{40}$ ]]; then
     reason=no-checkout
-  elif ! dirty=$(git -C "$root" status --porcelain --untracked-files=all -- "${inputs[@]}" 2>/dev/null); then
+  elif ! dirty=$(git_root status --porcelain --untracked-files=all -- "${inputs[@]}" 2>/dev/null); then
     reason=git-status-failed
-  elif [[ -n $dirty ]]; then
+  elif [[ -n $dirty ]] || ! inputs_match_head 2>/dev/null; then
     reason=modified-inputs
   elif [[ -n $claimed && $claimed != "$head" ]] || [[ -n ${GITHUB_SHA:-} && $GITHUB_SHA != "$head" ]]; then
     reason=revision-mismatch

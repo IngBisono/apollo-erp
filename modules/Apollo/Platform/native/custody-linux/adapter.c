@@ -55,13 +55,20 @@ static void require(bool valid, const char *operation)
 // named point, while those FIFOs exist, the process signals PREFIX.reached and waits on PREFIX.resume.
 static void inject(const char *point)
 {
-    const char *spec = getenv("APOLLO_CUSTODY_INJECT");
+    const char *cursor = getenv("APOLLO_CUSTODY_INJECT");
     size_t length = strlen(point);
-    if (!spec || strncmp(spec, point, length) || spec[length] != ':') return;
+    // Several points may be listed as "point:prefix;point:prefix".
+    while (cursor && !(strncmp(cursor, point, length) == 0 && cursor[length] == ':')) {
+        cursor = strchr(cursor, ';');
+        if (cursor) ++cursor;
+    }
+    if (!cursor) return;
+    const char *prefix = cursor + length + 1;
+    const int prefix_length = (int)strcspn(prefix, ";");
     const char *suffixes[] = {".reached", ".resume"};
     for (int i = 0; i < 2; ++i) {
         char name[256];
-        require(snprintf(name, sizeof(name), "%s%s", spec + length + 1, suffixes[i]) < (int)sizeof(name), "inject");
+        require(snprintf(name, sizeof(name), "%.*s%s", prefix_length, prefix, suffixes[i]) < (int)sizeof(name), "inject");
         if (!i && access(name, F_OK) < 0) return; // Armed only while the test keeps the FIFOs in place.
         int fd = open(name, i ? O_RDONLY : O_WRONLY);
         if (fd < 0) fail("inject open");
@@ -313,6 +320,11 @@ static void create_entry(struct session *session, char **field, size_t parent, i
             close_fd(found);
         }
         if (!inside) {
+            // Remove only the directory just created: the name may have been replaced since.
+            struct stat present;
+            inject("before-rollback");
+            if (fstatat(parent_fd, name, &present, AT_SYMLINK_NOFOLLOW) < 0) fail("rollback fstatat");
+            require(present.st_dev == made.st_dev && present.st_ino == made.st_ino, "rollback identity");
             if (unlinkat(parent_fd, name, AT_REMOVEDIR) < 0) fail("rollback unlinkat");
             require(false, "created outside candidate");
         }

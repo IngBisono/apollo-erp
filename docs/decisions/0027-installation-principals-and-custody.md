@@ -470,7 +470,11 @@ validar el tipo en el origen. Un listado solo se confirma si, tras enumerar,
 el descriptor anclado y la ruta resuelta de nuevo desde su raíz conservan
 dev/ino, propietario, modo, tamaño, `mtime` y `ctime`; un directorio vacío
 sustituido o con entradas añadidas o retiradas durante el listado es un error,
-no una lista vacía o parcial. Una lectura vacía todos sus bytes hacia el
+no una lista vacía o parcial. La comparación de `mtime` y `ctime` tiene la
+granularidad del reloj del kernel: un cambio dentro del mismo tick puede
+no alterarlos. Ese hueco lo cubren la revalidación de identidad de cada hijo
+al abrirlo y la exclusión de escritores sobre el árbol, que el listado no
+sustituye. Una lectura vacía todos sus bytes hacia el
 canal antes de certificar la estabilidad del archivo. Los límites de ruta del
 adaptador cubren el formato de respaldo: `backupRelativePath()` admite 1024
 unidades UTF-16 (3 bytes UTF-8 cada una como máximo, 3072 bytes) y hasta 512

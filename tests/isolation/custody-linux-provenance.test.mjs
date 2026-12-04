@@ -41,7 +41,9 @@ const provenance = sbom => sbom.metadata.component.properties.find(item => item.
 
 test('procedencia del release: commit verificado cuando las entradas coinciden', { skip: unavailable, timeout: 120_000 }, t => {
   const { root, head } = checkout(t);
-  for (const [name, env] of [['plain', {}], ['claimed', { APOLLO_SOURCE_REVISION: head }], ['ci', { GITHUB_SHA: head, APOLLO_SOURCE_REVISION: head }]]) {
+  for (const [name, env] of [['plain', {}], ['claimed', { APOLLO_SOURCE_REVISION: head }], ['ci', { GITHUB_SHA: head, APOLLO_SOURCE_REVISION: head }],
+    // A caller's repository redirection must not change what is inspected.
+    ['redirected', { GIT_DIR: join(root, 'nowhere'), GIT_WORK_TREE: root }]]) {
     const built = build(root, name, env);
     assert.equal(built.result.status, 0, built.result.stderr);
     assert.match(built.manifest, new RegExp(`^revision=${head}\\nsource_provenance=verified\\n`));
@@ -64,6 +66,14 @@ test('procedencia del release: entradas distintas del commit quedan unverified',
   };
   unverified('modified-source', 'modified-inputs', {}, root => appendFileSync(join(root, inputs[0], 'adapter.c'), '\n// local change\n'));
   unverified('modified-notice', 'modified-inputs', {}, root => appendFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), '\nlocal change\n'));
+  // git status cannot see a change hidden by these index flags; the content comparison with HEAD can.
+  for (const flag of ['--assume-unchanged', '--skip-worktree']) {
+    unverified(`hidden-source${flag}`, 'modified-inputs', {}, root => {
+      const adapter = join(inputs[0], 'adapter.c');
+      appendFileSync(join(root, adapter), '\n// hidden change\n');
+      execFileSync('git', ['-C', root, 'update-index', flag, adapter]);
+    });
+  }
   unverified('untracked-input', 'modified-inputs', {}, root => writeFileSync(join(root, inputs[0], 'extra.c'), '// extra\n'));
   unverified('foreign-revision', 'revision-mismatch', { APOLLO_SOURCE_REVISION: 'a'.repeat(40) });
   unverified('foreign-ci-revision', 'revision-mismatch', { GITHUB_SHA: 'b'.repeat(40) });
