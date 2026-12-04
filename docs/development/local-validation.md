@@ -175,6 +175,31 @@ systemd como PID 1 (cgroup v2), `sudo`, `acl` y `busctl`; el runner
 `--privileged --cgroupns=host` con `/sbin/init` como PID 1. Dura unos 2 min por
 las dos esperas de `TimeoutStopSec=30s`.
 
+Para el adaptador Linux de custodia, usar Ubuntu 24.04 x64 con GCC, binutils,
+headers UAPI, glibc y un espacio de cuentas desechable. Ejecutar los dos
+binarios contra el mismo fixture de cuentas reales.
+
+```bash
+out=$(mktemp -d)
+bash scripts/platform/build-custody-linux.sh "$out/release"
+bash scripts/platform/build-custody-linux.sh "$out/sanitized" sanitized
+for release in release sanitized; do
+  injection=0; [ "$release" = sanitized ] && injection=1
+  sudo env APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" \
+    "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
+done
+node --test tests/isolation/custody-linux-provenance.test.mjs
+```
+
+Core comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
+release con SBOM, SHA-256, flags y procedencia. El release solo declara la
+revisión del commit cuando `git status` está limpio en las rutas del adaptador
+y del build y `APOLLO_SOURCE_REVISION` o `GITHUB_SHA`, si existen, coinciden con
+`HEAD`; si no, el manifiesto y el SBOM indican `unverified` y no nombran ningún
+commit. `APOLLO_REQUIRE_VERIFIED_SOURCE=1` hace fallar ese caso antes de
+compilar. La variante con ASan y UBSan se usa en pruebas y es la única que
+compila los puntos de inyección deterministas de las pruebas de carrera.
+
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y
 `node scripts/verify-operator-backup.mjs` con PHP, Docker y la composición Core
