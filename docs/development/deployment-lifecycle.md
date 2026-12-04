@@ -30,6 +30,14 @@ y publicación de cachés); `twoAccountProfileEnabled()` devuelve `false`.
 
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 
+El artefacto `custody-linux-x64-<SHA>` de Core corresponde al checkout probado.
+Incluye el ELF con enlace dinámico, `SHA256SUMS`, SBOM y evidencia de build.
+El destino soportado para esta entrega es Ubuntu 24.04 x64 con systemd 255 o
+superior, kernel 5.15 o superior y las primitivas verificadas del filesystem.
+El binario corre con la cuenta de control y sus permisos ordinarios. El
+perfil de dos cuentas permanece deshabilitado hasta integrar diario,
+adopción y publicación de cachés.
+
 `scripts/platform/provision-installation.sh --node NODE --descriptor FILE --host FILE`
 es el aprovisionador de `root`, sin servicio residente. Debe ejecutarse desde
 una copia de este árbol que pertenezca a `root`, sin enlaces simbólicos ni

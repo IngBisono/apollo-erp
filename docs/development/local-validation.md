@@ -175,6 +175,24 @@ systemd como PID 1 (cgroup v2), `sudo`, `acl` y `busctl`; el runner
 `--privileged --cgroupns=host` con `/sbin/init` como PID 1. Dura unos 2 min por
 las dos esperas de `TimeoutStopSec=30s`.
 
+Para el adaptador Linux de custodia, usar Ubuntu 24.04 x64 con GCC, binutils,
+headers UAPI, glibc y un espacio de cuentas desechable. Ejecutar los dos
+binarios contra el mismo fixture de cuentas reales.
+
+```bash
+out=$(mktemp -d)
+bash scripts/platform/build-custody-linux.sh "$out/release"
+bash scripts/platform/build-custody-linux.sh "$out/sanitized" sanitized
+for release in release sanitized; do
+  sudo env APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" \
+    "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
+done
+```
+
+Core comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
+release con SBOM, SHA-256, flags y revisión exacta de checkout. La variante
+con ASan y UBSan se usa en pruebas.
+
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y
 `node scripts/verify-operator-backup.mjs` con PHP, Docker y la composición Core

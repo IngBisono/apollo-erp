@@ -44,6 +44,20 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 
 ## Dependencias que requieren seguimiento de cumplimiento
 
+### Adaptador Linux de custodia
+
+El código de `modules/Apollo/Platform/native/custody-linux/adapter.c` es propio
+de Apollo bajo ADR-0013 y usa las definiciones públicas UAPI de Linux. Se
+compila con GCC y los headers de Ubuntu 24.04. El ELF usa enlace dinámico con
+`libc.so.6`; glibc queda en el host y puede actualizarse o reemplazarse por una
+versión compatible. El paquete distribuye el binario y la evidencia de build.
+El SBOM registra los requisitos de host y el mínimo de glibc que exige el ELF.
+
+- glibc, LGPL-2.1-or-later para la biblioteca enlazada. [Código y licencia](https://www.gnu.org/software/libc/).
+- UAPI de Linux, interfaz de syscalls. [Cabeceras y Linux-syscall-note](https://github.com/torvalds/linux/blob/master/LICENSES/exceptions/Linux-syscall-note) · [Contrato de openat2](https://man7.org/linux/man-pages/man2/openat2.2.html).
+- systemd y sudo, herramientas del host. [systemd](https://systemd.io/) · [sudo](https://www.sudo.ws/).
+
+
 El lock de esta entrega contiene 161 dependencias runtime y 47 de desarrollo. Sus fuentes, versiones y licencias declaradas permanecen en `apps/core/composer.lock`; los textos de licencia permanecen en `vendor`. Esta lista no reemplaza el SBOM y la verificación legal automatizada de APOLLO-015, obligatorios antes de distribución.
 
 | Dependencia runtime | Version | Licencia declarada |

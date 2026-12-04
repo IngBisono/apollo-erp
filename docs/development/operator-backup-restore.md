@@ -7,6 +7,11 @@ El respaldo usa el formato custom de PostgreSQL 16, más los archivos de
 canónica; no sustituye el snapshot por una lista de tablas seleccionadas.
 Configuración, claves y credenciales del control plane se custodian por separado.
 
+La primera entrega del incremento 3 de ADR-0027 aporta el adaptador Linux
+x64 y sus pruebas de extracción y publicación en aislamiento. Los comandos de
+respaldo y restauración siguen usando el flujo de cuenta única mientras se
+integra el adaptador con la exclusión y el recibo SQL de activación offline.
+
 El paquete cifra contenido y manifiesto con AES-256-GCM. Una clave aleatoria de
 respaldo de 32 bytes pertenece al control plane y no se entrega a HTTP ni workers.
 HKDF separa los usos de manifiesto y archivos y liga las claves derivadas al

@@ -10,6 +10,7 @@ const prose = /\.md$/i;
 const baseline = /^(?:docs\/|\.github\/|tasks\/|scripts\/(?:verify-(?:planning-baseline|documentation-coherence|github-tracker)|test-github-tracker-remote)\.mjs$)/;
 // Order specific consumers before broader directory matches.
 const routes = [
+  [/^(?:modules\/Apollo\/Platform\/native\/custody-linux\/|scripts\/platform\/(?:build-custody-linux\.sh|custody-linux-sbom\.mjs)$)/, ['core', 'legal']],
   [/^docs\/audits\/backoffice-sbom\.cdx\.json$/, ['frontend', 'legal']],
   [/^(?:docs\/contracts\/.*\.openapi\.json$|tools\/api-contracts\/(?!package\.json$)|tests\/contracts\/)/, ['frontend', 'core']],
   [/^(?:tools\/api-contracts\/package\.json$|apps\/backoffice\/(?:package\.json$|src\/components\/Input\.tsx$|public\/licenses\/))/, ['frontend', 'core', 'legal']],

@@ -259,6 +259,23 @@ jobs:
           test "$(cat /proc/1/comm)" = systemd
           node --test tests/platform/systemd-profile.test.mjs
           sudo "$(command -v node)" tests/isolation/units.mjs
+      - name: Build and exercise Linux custody with GCC, ASan and UBSan
+        run: |
+          start=$SECONDS
+          bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-linux"
+          bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-sanitized" sanitized
+          for release in apollo-custody-linux apollo-custody-sanitized; do
+            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
+          done
+          tar -C "$RUNNER_TEMP/apollo-custody-linux" -czf "$RUNNER_TEMP/custody-linux-x64.tar.gz" .
+          printf 'Linux custody build, tests and packaging: %s s\n' "$((SECONDS - start))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload verified Linux custody build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: custody-linux-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/custody-linux-x64.tar.gz
+          if-no-files-found: error
       - name: Verify local owner policy contract and actual Linux principal and permissions
         run: |
           node scripts/verify-local-owner-policy.mjs unit

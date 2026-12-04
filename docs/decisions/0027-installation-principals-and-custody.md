@@ -1,6 +1,6 @@
 # ADR-0027: Principales por instalación y custodia del respaldo
 
-- Estado: decisión aprobada por el mantenedor el 2026-12-02; implementación pendiente
+- Estado: decisión aprobada por el mantenedor el 2026-12-02; implementación incremental
 - Fecha: 2026-12-02
 - Decisor: mantenedor (Javier)
 - Referencia: issue #10 (brecha B4); complementa ADR-0003 y ADR-0015
@@ -827,6 +827,14 @@ adquisición frente a bloqueo retenido, propiedad del marcador en `runUnderExclu
 identidad del directorio de custodia): corregidos y verificados en la PR
 `codex/APOLLO-021-custody-followups`; el gate `twoAccountProfileEnabled()` sigue en `false`
 hasta el incremento 3.
+
+La primera entrega del incremento 3 incorpora el ELF Linux x64, el protocolo
+privado para recorrido y operaciones relativas a descriptores, y los fixtures
+nativos con cuentas reales. Core compila el mismo código con GCC y con
+ASan/UBSan y produce el paquete verificable por SHA. El vínculo SQL,
+la exclusión en el flujo de respaldo y restauración, la adopción y la
+publicación de cachés siguen pendientes de integración. La puerta del perfil
+de dos cuentas permanece cerrada.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

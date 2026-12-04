@@ -35,6 +35,12 @@ El catálogo Storybook (build y suite de navegador de las trece historias) midi�
 
 El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 
+El paso de custodia Linux registra en el resumen de Core el tiempo real de
+compilación GCC, pruebas de los ELF normal y sanitizado y empaquetado. Comparar
+las primeras ejecuciones hospedadas con la reserva de 3–6 minutos de ADR-0027
+para el incremento completo y con el límite de 40 minutos de Core. El tiempo
+del fixture nativo se mide por separado de la futura prueba de recuperación SQL.
+
 El paso de principales de [ADR-0027](0027-installation-principals-and-custody.md)
 midió unos 3 s en un contenedor Debian con Node 22.23.3 y PHP 8.3.35 para dos
 instalaciones y las pruebas de ACL y caché. La cifra excluye la preparación de

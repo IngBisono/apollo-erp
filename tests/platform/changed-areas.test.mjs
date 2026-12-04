@@ -53,6 +53,14 @@ test('dedicated isolation tests and fixtures select only Core', () => {
   }
 });
 
+test('Linux custody adapter sources, packaging and fixtures select their consumers', () => {
+  for (const path of ['modules/Apollo/Platform/native/custody-linux/adapter.c',
+    'scripts/platform/build-custody-linux.sh', 'scripts/platform/custody-linux-sbom.mjs']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true, legal: true }, path);
+  }
+  assert.deepEqual(classifyPaths(['tests/isolation/custody-linux.test.mjs']), { ...none, core: true });
+});
+
 test('principal and checkpoint path changes run Core and Windows platform verification', () => {
   for (const path of ['scripts/platform/installation-principals.mjs', 'scripts/platform/checkpoint-path.mjs',
     'tests/platform/principals.test.mjs', 'scripts/platform/admission.mjs', 'scripts/platform/custody-lock.mjs', 'scripts/platform/systemd-profile.mjs',
