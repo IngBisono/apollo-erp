@@ -194,9 +194,10 @@ try {
   runtimeOffline(target);
   // Two independent fixtures: the first restores without a publication binding, so
   // its rejection can only come from key drift; the second carries the binding.
-  const driftFixture = async name => {
+  const driftFixture = async (name, register) => {
     mkdirSync(join(owned, name));
     const fixture = await i21Fixture(join(owned, name));
+    register(fixture); // cleanup sees the container before any step that can fail
     const environmentFile = join(fixture.runtime, 'environment/.env.apollo');
     const environment = readFileSync(environmentFile, 'utf8').replace(/^APP_KEY=.*$/m, `APP_KEY=${source.secrets[0]}`);
     writeFileSync(environmentFile, environment);
@@ -212,7 +213,7 @@ try {
   } });
 
   stage = 'postcommit-key-drift';
-  const drift = await driftFixture('drift-target'); driftTarget = drift.fixture;
+  const drift = await driftFixture('drift-target', fixture => { driftTarget = fixture; });
   await assert.rejects(restoreOperator({ control: drifting(drift), key, directory: archive, workDirectory: restoreWork }),
     { code: 'backup_recovery_uncertain' });
   runtimeOffline(driftTarget);
@@ -232,7 +233,7 @@ try {
     candidate_inode: '456',
   };
   const { snapshot_id: snapshotId } = backed;
-  const bound = await driftFixture('bound-target'); boundTarget = bound.fixture;
+  const bound = await driftFixture('bound-target', fixture => { boundTarget = fixture; });
   await assert.rejects(restoreOperator({ control: drifting(bound, publication), key, directory: archive, workDirectory: restoreWork }),
     { code: 'backup_recovery_uncertain' });
   runtimeOffline(boundTarget);
