@@ -3,10 +3,9 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import {
-  chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync,
-  readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
+  chmodSync, chownSync, closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync,
+  readFileSync, readSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
-import { open as openFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
@@ -265,18 +264,22 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
       let diagnostic = '';
       child.stderr.on('data', chunk => { diagnostic += chunk; });
       const closed = once(child, 'close');
+      let gone = false;
+      child.once('exit', () => { gone = true; });
+      const options = what => ({ gone: () => gone, what });
       try {
         for (let rename = 0; rename < RESERVED.length; ++rename) {
-          const handle = await openFile(fifos[0], 'r');
-          try { assert.equal((await handle.read(Buffer.alloc(1), 0, 1)).bytesRead, 1); } finally { await handle.close(); }
-          if (rename < RESERVED.length - 1) await writeFile(fifos[1], 'x');
+          await awaitHook(fifos[0], options('the rename-moved hook'));
+          if (rename < RESERVED.length - 1) await releaseHook(fifos[1], options('the adapter to resume'));
         }
         spawnSync('/usr/bin/pkill', ['-KILL', '-f', real]);
         const [code] = await closed;
         assert.equal(code, 7, diagnostic);
         assert.equal(diagnostic.trim(), 'adoption_checkpoints_uncertain');
       } finally {
+        // Whatever happened, no subprocess outlives the attempt and the FIFOs are removed.
         spawnSync('/usr/bin/pkill', ['-KILL', '-u', ctl]);
+        await closed;
         rmSync(join(dir, 'inject'), { force: true });
         for (const fifo of fifos) rmSync(fifo, { force: true });
       }
@@ -349,6 +352,40 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     }, separation);
     untouched();
     unbind(inner);
+    // A submount below a protected root is not part of the supported layout, and a
+    // quarantine bound to it escapes both identity and device checks.
+    const other = privateDirectory(join(dir, 'other'));
+    const sub = privateDirectory(join(runtime, 'sub'));
+    admin('/usr/bin/mount', ['--bind', other, sub]);
+    mounted.push(sub);
+    const submounted = attempt();
+    assert.equal(submounted.status, 7, submounted.stderr);
+    stoppedEarly();
+    const aliasSub = bind(sub, 'alias-sub');
+    const refusedSub = attempt(aliasSub);
+    assert.equal(refusedSub.status, 7, refusedSub.stderr);
+    stoppedEarly();
+    mutate('uncertain(!visible.some(mount => inside(path, mount.mountPoint)));', 'void visible;', () => {
+      const bypass = attempt(aliasSub);
+      assert.equal(bypass.status, 7, bypass.stderr);
+      reachedRename();
+    }, separation);
+    unbind(aliasSub);
+    // An overmount hides that submount: the decision must not depend on it.
+    admin('/usr/bin/mount', ['--bind', runtime, runtime]);
+    mounted.push(runtime);
+    const covered = attempt();
+    assert.equal(covered.status, 7, covered.stderr);
+    reachedRename();
+    mutate('const visible = visibleMounts(mounts);', 'const visible = mounts;', () => {
+      const bypass = attempt();
+      assert.equal(bypass.status, 7, bypass.stderr);
+      stoppedEarly();
+    }, separation);
+    unbind(runtime);
+    unbind(sub);
+    rmSync(sub, { recursive: true });
+    untouched();
     // An ordinary directory elsewhere is still accepted.
     const accepted = invoke();
     assert.equal(accepted.status, 0, accepted.stderr);
@@ -364,5 +401,74 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     const live = readFileSync('/proc/self/mountinfo', 'utf8').includes(dir);
     assert.ok(!live, 'A bind mount of the fixture is still attached');
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Bounded, cancellable rendezvous with the adapter's injection FIFOs. Opens never
+// block: they are polled until the peer shows up, the child is gone or the deadline
+// passes, so a hook that is never reached cannot hang the run.
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function poll(attempt, { gone, deadline = 60_000, what }) {
+  const end = Date.now() + deadline;
+  for (;;) {
+    const result = attempt();
+    if (result !== undefined) return result;
+    if (gone()) throw new Error(`The adapter exited before ${what}`);
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
+    await pause(20);
+  }
+}
+
+async function awaitHook(fifo, options) {
+  const fd = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    await poll(() => {
+      try {
+        return readSync(fd, Buffer.alloc(1), 0, 1, null) === 1 ? true : undefined;
+      } catch (error) {
+        if (error.code === 'EAGAIN') return undefined;
+        throw error;
+      }
+    }, options);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function releaseHook(fifo, options) {
+  const fd = await poll(() => {
+    try {
+      return openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+    } catch (error) {
+      if (error.code === 'ENXIO') return undefined;
+      throw error;
+    }
+  }, options);
+  try {
+    writeSync(fd, 'x');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+test('the hook rendezvous gives up as soon as the adapter is gone and never hangs', { timeout: 30_000 }, async () => {
+  const base = mkdtempSync('/var/tmp/apollo-rendezvous-');
+  try {
+    const fifo = join(base, 'hook');
+    execFileSync('/usr/bin/mkfifo', [fifo]);
+    const child = spawn('/bin/true');
+    let gone = false;
+    child.once('exit', () => { gone = true; });
+    const started = Date.now();
+    await assert.rejects(awaitHook(fifo, { gone: () => gone, deadline: 10_000, what: 'the hook' }), /exited before the hook/);
+    await assert.rejects(releaseHook(fifo, { gone: () => gone, deadline: 10_000, what: 'the resume' }), /exited before the resume/);
+    assert.ok(Date.now() - started < 5_000);
+    // With a child that never goes away, the deadline ends the wait.
+    await assert.rejects(awaitHook(fifo, { gone: () => false, deadline: 300, what: 'the hook' }), /Timed out waiting for the hook/);
+    // No descriptor is left open on the FIFO, so it can be removed at once.
+    rmSync(fifo);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });

@@ -622,10 +622,15 @@ habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles
 queda bajo un padre privado inaccesible a `rt`, fuera de raíces activas y de
 respaldo. Esa separación se verifica por identidad del objeto abierto
 (dispositivo e inode de las raíces y de los ancestros de la cuarentena) y por
-relaciones de montaje (`/proc/self/mountinfo`, dispositivo y directorio dentro
-del sistema de archivos), no por cadenas de ruta: se rechaza una cuarentena que
-sea un bind mount o alias de una raíz protegida, de un directorio interior o
-que la contenga. La comparación sin distinguir mayúsculas se aplica a cada
+relaciones de montaje, no por cadenas de ruta: el montaje de cada objeto
+abierto se identifica por su mount ID (`mnt_id` de `/proc/self/fdinfo`) y se
+localiza en `/proc/self/mountinfo` (dispositivo y directorio dentro del sistema
+de archivos). Se rechaza una cuarentena que sea un bind mount o alias de una
+raíz protegida, de un directorio interior o que la contenga. Restricción
+explícita del perfil Linux de M1: no puede haber ningún montaje visible, según
+la jerarquía de parent IDs de mountinfo, con punto de montaje bajo la
+cuarentena o bajo runtime, custodia o respaldo; un montaje oculto por un
+overmount no interviene en la decisión. La comparación sin distinguir mayúsculas se aplica a cada
 componente del prefijo, incluido `storage`, y se recorren todas las variantes
 existentes. Si se conserva para diagnóstico, sigue siendo material no confiable
 y nunca se usa para rollback. La revisión por componentes y aliases es la

@@ -128,7 +128,9 @@ el perfil Linux de dos cuentas. El paso interno de retiro requiere admisión
 offline y una raíz histórica todavía privada para control. Mueve los
 checkpoints por descriptores a una cuarentena privada separada de las
 raíces de runtime, custodia y respaldo, comprobada por identidad de
-filesystem y relaciones de montaje, no por cadenas de ruta. Un reintento
+filesystem y relaciones de montaje (mount ID del objeto abierto), no por
+cadenas de ruta. El perfil no admite montajes visibles bajo la cuarentena ni
+bajo esas raíces: se rechaza la disposición. Un reintento
 sincroniza siempre la cuarentena y los padres recorridos. El material de cuarentena queda
 excluido de rollback. Ante una colisión el adaptador conserva el destino y
 la admisión queda cerrada. La exclusión SQL y de lanzadores, el flujo completo

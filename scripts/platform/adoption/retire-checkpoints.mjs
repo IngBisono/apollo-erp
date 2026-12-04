@@ -8,7 +8,7 @@ import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { assertNoLegacyWriters, assertRootPath } from '../systemd-client.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
-import { assertQuarantineSeparated, hostIdentity, hostMounts } from './mount-separation.mjs';
+import { assertQuarantineSeparated, hostIdentity, hostMountId, hostMounts } from './mount-separation.mjs';
 
 function requireRetirement(condition) {
   if (!condition) throw profileFailure('adoption_checkpoints_uncertain');
@@ -82,6 +82,7 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
       assertQuarantineSeparated(quarantine, [runtimeRoot, descriptor.custody_root, backupRoot], {
         identity: path => opened.get(path) ?? hostIdentity(path),
         mounts: hostMounts(),
+        mountId: path => hostMountId(path, opened.get(path)),
       });
       const first = await historicalEntries(session, runtime);
       for (const { parent, name, inode, path } of first.found) {
