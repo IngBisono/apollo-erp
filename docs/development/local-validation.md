@@ -105,13 +105,20 @@ tres cortes, backup con activación pendiente, activación y sensibilidad
 de los rechazos mediante mutaciones temporales en la copia.
 
 El retiro aislado de checkpoints históricos se ejecuta como root en el
-paso de custodia Linux con el ELF normal, mediante
-`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-retirement.test.mjs`.
+paso de custodia Linux con las dos variantes del adaptador, mediante
+`APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-retirement.test.mjs`
+(`injection=1` solo con la variante `sanitized`).
 La prueba crea cuentas reales y una copia de trabajo para el control. Comprueba
-un escritor con un archivo abierto, un alias de nombre corto, rutas con
-mayúsculas, una colisión sin reemplazo y la continuación tras el primer
-renombrado. Core recoge el tiempo de esta prueba por separado. La prueba
-integrada del diario con PostgreSQL sigue en el paso de systemd.
+un escritor con un archivo abierto, un alias de nombre corto, variantes de
+mayúsculas en todos los niveles del prefijo reservado, una colisión sin
+reemplazo y la continuación tras el primer renombrado. Un envoltorio registra
+las órdenes del protocolo del adaptador: un reintento sin nada que mover debe
+sincronizar la cuarentena y cada padre recorrido, y la variante con inyección
+mata al adaptador entre `renameat2` y los `fsync`. Requiere privilegios de
+`mount`: las cuarentenas que son montajes `bind` de las raíces protegidas, o
+de un directorio interior, se rechazan antes de listar nada. Core recoge el
+tiempo de esta prueba por separado. La prueba integrada del diario con
+PostgreSQL sigue en el paso de systemd.
 
 ```powershell
 node scripts/setup-core.mjs

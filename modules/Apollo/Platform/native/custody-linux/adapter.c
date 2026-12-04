@@ -288,6 +288,7 @@ static void rename_entry(struct session *session, size_t parent, int fd, const c
     relative_path(&session->directories[destination], new_name, path);
     int target = directory_fd(session, destination);
     if (syscall(SYS_renameat2, fd, name, target, new_name, RENAME_NOREPLACE) < 0) fail("renameat2");
+    inject("rename-moved");
     int child = opened(target, new_name, O_RDONLY, 0);
     require(same_object(info, verify_entry(session, destination, new_name, path, child)), "published identity");
     if (sync) {

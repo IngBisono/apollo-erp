@@ -8,6 +8,7 @@ import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { assertNoLegacyWriters, assertRootPath } from '../systemd-client.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
+import { assertQuarantineSeparated, hostIdentity, hostMounts } from './mount-separation.mjs';
 
 function requireRetirement(condition) {
   if (!condition) throw profileFailure('adoption_checkpoints_uncertain');
@@ -21,21 +22,32 @@ async function entries(session, parent) {
   return children;
 }
 
-async function historicalEntries(session, storage) {
+// The reserved prefix is compared by component without regard to case, at every
+// level including `storage`, and every spelling that exists is scanned. The
+// directories that hold the candidates are returned too: a retry must flush them
+// even when an earlier attempt already moved the entries.
+const spellings = (children, component) => [...children].filter(([name]) => name.toLowerCase() === component);
+
+async function historicalEntries(session, runtime) {
   const found = [];
-  for (const [appName, appInode] of await entries(session, storage)) {
-    if (appName.toLowerCase() !== 'app') continue;
-    const app = await session.dir(storage.id, appName, appInode);
-    for (const [privateName, privateInode] of await entries(session, app)) {
-      if (privateName.toLowerCase() !== 'private') continue;
-      const parent = await session.dir(app.id, privateName, privateInode);
-      for (const [name, inode] of await entries(session, parent)) {
-        const path = `storage/${appName}/${privateName}/${name}`;
-        if (isLegacyCheckpointPath(path)) found.push({ parent, name, inode, path });
+  const parents = new Map();
+  const storages = spellings(await entries(session, runtime), 'storage');
+  requireRetirement(storages.length > 0);
+  for (const [storageName, storageInode] of storages) {
+    const storage = await session.dir(runtime.id, storageName, storageInode);
+    for (const [appName, appInode] of spellings(await entries(session, storage), 'app')) {
+      const app = await session.dir(storage.id, appName, appInode);
+      for (const [privateName, privateInode] of spellings(await entries(session, app), 'private')) {
+        const parent = await session.dir(app.id, privateName, privateInode);
+        parents.set(parent.id, parent);
+        for (const [name, inode] of await entries(session, parent)) {
+          const path = `${storageName}/${appName}/${privateName}/${name}`;
+          if (isLegacyCheckpointPath(path)) found.push({ parent, name, inode, path });
+        }
       }
     }
   }
-  return found.sort((left, right) => left.path < right.path ? -1 : 1);
+  return { found: found.sort((left, right) => left.path < right.path ? -1 : 1), parents: [...parents.values()] };
 }
 
 // Internal filesystem step. The adoption coordinator must certify legacy launcher,
@@ -51,6 +63,8 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
     const { control } = descriptor.principals;
     const runtimeRoot = descriptor.runtime_root;
     for (const path of [runtimeRoot, quarantine, backupRoot]) assertPhysicalPath(path, 'directory');
+    // Quick lexical screen. The decisive separation check by filesystem identity
+    // and mount relations runs below on the opened roots.
     requireRetirement(![runtimeRoot, descriptor.custody_root, backupRoot].some(path => pathsOverlap(path, quarantine)));
     // Neither a legacy group nor another installation controls the parent of
     // the diagnostic quarantine.
@@ -62,18 +76,33 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
       for (const parent of [runtime, retired]) {
         requireRetirement(parent.uid === control.uid && parent.gid === control.gid && parent.mode === 0o700);
       }
-      const storageInode = (await entries(session, runtime)).get('storage');
-      requireRetirement(storageInode !== undefined);
-      const storage = await session.dir(runtime.id, 'storage', storageInode);
-      const candidates = await historicalEntries(session, storage);
-      for (const { parent, name, inode, path } of candidates) {
+      // The two roots use the identity of the objects the adapter opened, not the
+      // result of resolving their paths again.
+      const opened = new Map([[runtimeRoot, runtime], [quarantine, retired]]);
+      assertQuarantineSeparated(quarantine, [runtimeRoot, descriptor.custody_root, backupRoot], {
+        identity: path => opened.get(path) ?? hostIdentity(path),
+        mounts: hostMounts(),
+      });
+      const first = await historicalEntries(session, runtime);
+      for (const { parent, name, inode, path } of first.found) {
         const target = createHash('sha256').update(path).digest('hex');
         // The adapter checks the inode and renames without replacement and
         // fsyncs both parents. It never traverses the quarantined contents.
         await session.rename(parent.id, name, inode, retired.id, target);
       }
-      requireRetirement((await historicalEntries(session, storage)).length === 0);
-      return candidates.length;
+      // A retry can find nothing left to move because an earlier attempt was
+      // interrupted after the rename and before it became durable. Flush the
+      // quarantine and every scanned source parent regardless.
+      const last = await historicalEntries(session, runtime);
+      requireRetirement(last.found.length === 0);
+      const flushed = new Set([retired.id]);
+      await session.sync(retired.id);
+      for (const { id } of [...first.parents, ...last.parents]) {
+        if (flushed.has(id)) continue;
+        flushed.add(id);
+        await session.sync(id);
+      }
+      return first.found.length;
     });
   } catch (error) {
     if (isProfileError(error)) throw error;

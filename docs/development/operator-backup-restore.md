@@ -127,7 +127,9 @@ regenerar los checkpoints en custodia desde una release verificada al adoptar
 el perfil Linux de dos cuentas. El paso interno de retiro requiere admisión
 offline y una raíz histórica todavía privada para control. Mueve los
 checkpoints por descriptores a una cuarentena privada separada de las
-raíces de runtime, custodia y respaldo. El material de cuarentena queda
+raíces de runtime, custodia y respaldo, comprobada por identidad de
+filesystem y relaciones de montaje, no por cadenas de ruta. Un reintento
+sincroniza siempre la cuarentena y los padres recorridos. El material de cuarentena queda
 excluido de rollback. Ante una colisión el adaptador conserva el destino y
 la admisión queda cerrada. La exclusión SQL y de lanzadores, el flujo completo
 de adopción, la regeneración y la publicación de cachés siguen pendientes.

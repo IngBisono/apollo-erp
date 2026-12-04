@@ -275,8 +275,13 @@ jobs:
               "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
           done
           retirement_start=$SECONDS
-          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
-            "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs
+          for release in apollo-custody-linux apollo-custody-sanitized; do
+            injection=0
+            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
+            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              APOLLO_CUSTODY_INJECTION="$injection" \
+              "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs
+          done
           printf 'Historical checkpoint retirement: %s s\n' "$((SECONDS - retirement_start))" >> "$GITHUB_STEP_SUMMARY"
           tar -C "$RUNNER_TEMP/apollo-custody-linux" -czf "$RUNNER_TEMP/custody-linux-x64.tar.gz" .
           printf 'Linux custody build, tests and packaging: %s s\n' "$((SECONDS - start))" >> "$GITHUB_STEP_SUMMARY"

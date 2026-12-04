@@ -620,7 +620,14 @@ provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
 subárbol reservado, o se retira ese subárbol del árbol existente antes de
 habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles
 queda bajo un padre privado inaccesible a `rt`, fuera de raíces activas y de
-respaldo. Si se conserva para diagnóstico, sigue siendo material no confiable
+respaldo. Esa separación se verifica por identidad del objeto abierto
+(dispositivo e inode de las raíces y de los ancestros de la cuarentena) y por
+relaciones de montaje (`/proc/self/mountinfo`, dispositivo y directorio dentro
+del sistema de archivos), no por cadenas de ruta: se rechaza una cuarentena que
+sea un bind mount o alias de una raíz protegida, de un directorio interior o
+que la contenga. La comparación sin distinguir mayúsculas se aplica a cada
+componente del prefijo, incluido `storage`, y se recorren todas las variantes
+existentes. Si se conserva para diagnóstico, sigue siendo material no confiable
 y nunca se usa para rollback. La revisión por componentes y aliases es la
 misma que para respaldos y se repite antes del primer arranque. Los checkpoints
 se regeneran en custodia desde la release verificada, validando el entorno y
@@ -933,8 +940,11 @@ procesos de los UID legados declarados y una raíz histórica todavía
 `ctl:ctl` `0700`. Valida los nombres antes de mover los subárboles
 históricos a un directorio privado separado de runtime, custodia y respaldo.
 Cada renombrado comprueba el inode y sincroniza los padres sin reemplazar
-un destino existente. Un nuevo recorrido comprueba la ausencia del prefijo
-reservado tras el retiro. La prueba aislada cubre un proceso con un archivo
+un destino existente. Antes de certificar el éxito, incluso en un reintento
+sin nada que mover, se sincronizan la cuarentena y cada padre de origen
+recorrido, de modo que una caída entre `renameat2` y la sincronización no
+deja un movimiento no durable. Un nuevo recorrido comprueba la ausencia del
+prefijo reservado tras el retiro. La prueba aislada cubre un proceso con un archivo
 abierto fuera de las unidades, variantes de mayúsculas, alias y continuación
 tras una colisión. Quedan pendientes la certificación de lanzadores y
 credenciales legados, el árbol nuevo, el comando de adopción con diario,
