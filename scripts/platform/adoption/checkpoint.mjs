@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { admissionState } from '../admission.mjs';
@@ -34,6 +34,15 @@ async function environmentFingerprint(session, runtime, descriptor) {
   return hash.digest('hex');
 }
 
+async function verifyCheckpoint(session, custody, name, inode, expected) {
+  const chunks = [];
+  await session.read(custody.id, name, inode, info => {
+    requireCheckpoint(info.uid === custody.uid && info.gid === custody.gid &&
+      info.mode === 0o600 && info.bytes > 0n && info.bytes <= 32768n);
+  }, chunk => chunks.push(chunk));
+  requireCheckpoint(isDeepStrictEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), expected));
+}
+
 // Build from current verified inputs. A historical checkpoint is never an
 // input. The checkpoint stays private under the custody root and is immutable.
 export async function regenerateCustodyCheckpoint({ layout, binary, controlFile, operationId }, lock) {
@@ -60,18 +69,19 @@ export async function regenerateCustodyCheckpoint({ layout, binary, controlFile,
       const checkpoint = { schema_version: 1, operation_id: operationId, descriptor: d, binding: inspected.binding,
         source_fingerprint: release.fingerprint, environment_fingerprint: inspected.environmentFingerprint };
       const target = `adoption-checkpoint-${operationId}.json`;
-      const inode = (await session.list(custody.id)).get(target);
+      const temporary = `adoption-checkpoint-stage-${operationId}`;
+      const entries = await session.list(custody.id);
+      const inode = entries.get(target);
+      const staged = entries.get(temporary);
       if (inode !== undefined) {
-        const chunks = [];
-        await session.read(custody.id, target, inode, info => {
-          requireCheckpoint(info.uid === custody.uid && info.gid === custody.gid &&
-            info.mode === 0o600 && info.bytes > 0n && info.bytes <= 32768n);
-        }, chunk => chunks.push(chunk));
-        requireCheckpoint(isDeepStrictEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), checkpoint));
+        requireCheckpoint(staged === undefined);
+        await verifyCheckpoint(session, custody, target, inode, checkpoint);
+      } else if (staged !== undefined) {
+        await verifyCheckpoint(session, custody, temporary, staged, checkpoint);
+        await session.rename(custody.id, temporary, staged, custody.id, target);
       } else {
         const bytes = Buffer.from(JSON.stringify(checkpoint));
         requireCheckpoint(bytes.length <= 32768);
-        const temporary = `adoption-checkpoint-stage-${randomUUID()}`;
         const file = await session.write(custody.id, temporary, custody.gid, 0o600, bytes.length, [bytes]);
         await session.rename(custody.id, temporary, file.ino, custody.id, target);
       }

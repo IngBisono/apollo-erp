@@ -175,6 +175,7 @@ final class RuntimeBootstrap
             if (! in_array($values['DB_SSLMODE'], ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
                 self::fail();
             }
+
             return ['values' => $values, 'fingerprint' => hash('sha256', $contents)];
         } catch (Throwable) {
             self::fail();

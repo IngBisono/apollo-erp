@@ -21,10 +21,10 @@ try {
     $operation = $argv[1] ?? '';
     $expected = match ($operation) {
         'inspect-source', 'inspect-target', 'inspect-adoption', 'dump', 'pending-activation' => 3,
-        'verify-target', 'activate'                                      => 4,
-        'publication-status', 'verify-publication'                       => 6,
-        'restore'                                                        => isset($argv[6]) ? 7 : 6,
-        default                                                          => 0,
+        'verify-target', 'activate'                                                          => 4,
+        'publication-status', 'verify-publication'                                           => 6,
+        'restore'                                                                            => isset($argv[6]) ? 7 : 6,
+        default                                                                              => 0,
     };
     if (count($argv) !== $expected) {
         throw new RuntimeException;
@@ -140,7 +140,7 @@ try {
             throw new RuntimeException;
         }
         echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint,
-            'environment_fingerprint' => $adoption['fingerprint']], JSON_THROW_ON_ERROR);
+            'environment_fingerprint'    => $adoption['fingerprint']], JSON_THROW_ON_ERROR);
     } elseif (in_array($operation, ['inspect-source', 'inspect-target'], true)) {
         echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint], JSON_THROW_ON_ERROR);
     } elseif ($operation === 'pending-activation') {

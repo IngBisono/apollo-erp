@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, controlFile, sql, role }) {
@@ -18,6 +18,7 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, 
   const originalSource = readFileSync(source);
   const operationId = randomUUID();
   const evidence = join(inst.descriptor.custody_root, `adoption-checkpoint-${operationId}.json`);
+  const staging = join(inst.descriptor.custody_root, `adoption-checkpoint-stage-${operationId}`);
   const marker = join('/var/lib/apollo', inst.descriptor.operator_id, 'admission-closed');
   const invoke = `
     const { regenerateCustodyCheckpoint } = await import(${JSON.stringify(source)});
@@ -70,6 +71,15 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, 
     assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', evidence).status, 1);
     assert.deepEqual(ctlOk(inst, invoke), answer);
     assert.equal(statSync(evidence, { bigint: true }).ino, before.ino);
+    renameSync(evidence, staging);
+    writeFileSync(staging, '{');
+    try {
+      rejected('Refuse a truncated checkpoint left in staging');
+      assert.equal(readFileSync(staging, 'utf8'), '{');
+    } finally { writeFileSync(staging, saved); }
+    assert.deepEqual(ctlOk(inst, invoke), answer);
+    assert.equal(statSync(evidence, { bigint: true }).ino, before.ino);
+    assert.ok(!existsSync(staging));
     const modified = Buffer.from(JSON.stringify({ ...checkpoint, environment_fingerprint: 'f'.repeat(64) }));
     writeFileSync(evidence, modified);
     try {
@@ -83,5 +93,6 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, 
     writeFileSync(inst.environment, previousEnvironment);
     ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
     rmSync(evidence, { force: true });
+    rmSync(staging, { force: true });
   }
 }
