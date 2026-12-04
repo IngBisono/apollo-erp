@@ -15,7 +15,9 @@
 #include <sys/xattr.h>
 #include <unistd.h>
 
-enum { MAX_DIRECTORIES = 20000, MAX_DEPTH = 64, MAX_PATH = 1024, MAX_COMMAND = 2048 };
+// The backup format (backupRelativePath) admits 1024 UTF-16 units: at most 3 UTF-8 bytes each, and
+// at most 512 components of one unit plus a separator. Keep both limits at or above those bounds.
+enum { MAX_DIRECTORIES = 20000, MAX_DEPTH = 512, MAX_PATH = 3072, MAX_COMMAND = 2048 };
 
 struct directory {
     struct stat observed;
@@ -47,6 +49,37 @@ static void require(bool valid, const char *operation)
         fail(operation);
     }
 }
+
+#ifdef APOLLO_CUSTODY_TEST_INJECTION
+// Test-only rendezvous, compiled out of release builds. APOLLO_CUSTODY_INJECT is "point:prefix". At the
+// named point, while those FIFOs exist, the process signals PREFIX.reached and waits on PREFIX.resume.
+static void inject(const char *point)
+{
+    const char *cursor = getenv("APOLLO_CUSTODY_INJECT");
+    size_t length = strlen(point);
+    // Several points may be listed as "point:prefix;point:prefix".
+    while (cursor && !(strncmp(cursor, point, length) == 0 && cursor[length] == ':')) {
+        cursor = strchr(cursor, ';');
+        if (cursor) ++cursor;
+    }
+    if (!cursor) return;
+    const char *prefix = cursor + length + 1;
+    const int prefix_length = (int)strcspn(prefix, ";");
+    const char *suffixes[] = {".reached", ".resume"};
+    for (int i = 0; i < 2; ++i) {
+        char name[256];
+        require(snprintf(name, sizeof(name), "%.*s%s", prefix_length, prefix, suffixes[i]) < (int)sizeof(name), "inject");
+        if (!i && access(name, F_OK) < 0) return; // Armed only while the test keeps the FIFOs in place.
+        int fd = open(name, i ? O_RDONLY : O_WRONLY);
+        if (fd < 0) fail("inject open");
+        char byte = 'x';
+        if ((i ? read(fd, &byte, 1) : write(fd, &byte, 1)) != 1) fail("inject rendezvous");
+        close(fd);
+    }
+}
+#else
+#define inject(point) ((void)0)
+#endif
 
 static uintmax_t number(const char *value)
 {
@@ -201,8 +234,9 @@ static void copy_bytes(FILE *source, FILE *destination, uintmax_t remaining)
     }
 }
 
-static void list_directory(int fd)
+static void list_directory(const struct session *session, size_t id, int fd)
 {
+    const struct stat before = inspect(fd);
     DIR *stream = fdopendir(fd);
     if (!stream) fail("fdopendir");
     for (;;) {
@@ -216,6 +250,13 @@ static void list_directory(int fd)
         require(component(entry->d_name), "directory entry");
         if (printf("%" PRIuMAX "\t%s\n", (uintmax_t)entry->d_ino, entry->d_name) < 0) fail("list");
     }
+    // An empty or partial listing is only meaningful if the directory stayed the same object with
+    // the same contents: recheck the open descriptor and the path resolved again from its anchor.
+    inject("list-enumerated");
+    require(same_file(before, inspect(dirfd(stream))), "directory changed");
+    int current = directory_fd(session, id);
+    require(same_file(before, inspect(current)), "directory changed");
+    close_fd(current);
     if (closedir(stream) < 0) fail("closedir");
 }
 
@@ -263,9 +304,35 @@ static void create_entry(struct session *session, char **field, size_t parent, i
     require((anchor->observed.st_mode & 07777) == 0700 && anchor->observed.st_gid == getegid(),
             "private extraction anchor");
     const char *name = field[2];
-    if (directory && mkdirat(parent_fd, name, 0700) < 0) fail("mkdirat");
-    int fd = directory ? opened(parent_fd, name, O_RDONLY | O_DIRECTORY, 0) :
-                         opened(parent_fd, name, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    int fd;
+    inject("before-create");
+    if (directory) {
+        // mkdirat has no resolution flags, so it can only act through the validated parent. Confirm the
+        // new directory is where the anchored path says, and remove it if the parent moved meanwhile.
+        if (mkdirat(parent_fd, name, 0700) < 0) fail("mkdirat");
+        fd = opened(parent_fd, name, O_RDONLY | O_DIRECTORY, 0);
+        const struct stat made = inspect(fd);
+        int found = open_anchored(anchor->root_fd, path, O_RDONLY | O_DIRECTORY, 0, false);
+        bool inside = found >= 0;
+        if (inside) {
+            struct stat seen;
+            inside = fstat(found, &seen) == 0 && same_object(made, seen);
+            close_fd(found);
+        }
+        if (!inside) {
+            // Remove only the directory just created: the name may have been replaced since.
+            struct stat present;
+            inject("before-rollback");
+            if (fstatat(parent_fd, name, &present, AT_SYMLINK_NOFOLLOW) < 0) fail("rollback fstatat");
+            require(present.st_dev == made.st_dev && present.st_ino == made.st_ino, "rollback identity");
+            if (unlinkat(parent_fd, name, AT_REMOVEDIR) < 0) fail("rollback unlinkat");
+            require(false, "created outside candidate");
+        }
+    } else {
+        // Files are created from the pinned extraction root with the full relative path.
+        fd = open_anchored(anchor->root_fd, path, O_WRONLY | O_CREAT | O_EXCL, 0600, false);
+        if (fd < 0) fail("openat2 create");
+    }
     struct stat info = verify_entry(session, parent, name, path, fd);
     require(directory == S_ISDIR(info.st_mode) && info.st_uid == session->uid &&
             (info.st_mode & 0777) == (directory ? 0700 : 0600), "created entry");
@@ -318,6 +385,9 @@ static void entry_command(struct session *session, char **field, size_t count, s
         report(info);
         if (fflush(stdout) == EOF) fail("flush read header");
         copy_bytes(stream, stdout, (uintmax_t)info.st_size);
+        // Every payload byte must have left the process before stability is certified.
+        if (fflush(stdout) == EOF || ferror(stdout)) fail("flush read bytes");
+        inject("read-flushed");
         require(same_file(info, verify_entry(session, parent, name, path, child)), "file changed");
         if (fclose(stream) == EOF) fail("close input");
         return;
@@ -358,7 +428,7 @@ static bool command(struct session *session)
     int fd = directory_fd(session, parent);
     if (!strcmp(field[0], "list")) {
         require(count == 2, "list arguments");
-        list_directory(fd);
+        list_directory(session, parent, fd);
     } else {
         if (!strcmp(field[0], "sync")) {
             require(count == 2, "sync arguments");

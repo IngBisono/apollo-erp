@@ -262,10 +262,16 @@ jobs:
       - name: Build and exercise Linux custody with GCC, ASan and UBSan
         run: |
           start=$SECONDS
-          bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-linux"
+          node --test tests/isolation/custody-linux-provenance.test.mjs
+          # The uploaded package must carry commit provenance, so an unverified source fails the job.
+          APOLLO_REQUIRE_VERIFIED_SOURCE=1 bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-linux"
           bash scripts/platform/build-custody-linux.sh "$RUNNER_TEMP/apollo-custody-sanitized" sanitized
           for release in apollo-custody-linux apollo-custody-sanitized; do
+            # Only the sanitized test build carries the deterministic injection points.
+            injection=0
+            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
             sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              APOLLO_CUSTODY_INJECTION="$injection" \
               "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
           done
           tar -C "$RUNNER_TEMP/apollo-custody-linux" -czf "$RUNNER_TEMP/custody-linux-x64.tar.gz" .

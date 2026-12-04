@@ -184,14 +184,21 @@ out=$(mktemp -d)
 bash scripts/platform/build-custody-linux.sh "$out/release"
 bash scripts/platform/build-custody-linux.sh "$out/sanitized" sanitized
 for release in release sanitized; do
-  sudo env APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" \
+  injection=0; [ "$release" = sanitized ] && injection=1
+  sudo env APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" \
     "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
 done
+node --test tests/isolation/custody-linux-provenance.test.mjs
 ```
 
 Core comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
-release con SBOM, SHA-256, flags y revisión exacta de checkout. La variante
-con ASan y UBSan se usa en pruebas.
+release con SBOM, SHA-256, flags y procedencia. El release solo declara la
+revisión del commit cuando `git status` está limpio en las rutas del adaptador
+y del build y `APOLLO_SOURCE_REVISION` o `GITHUB_SHA`, si existen, coinciden con
+`HEAD`; si no, el manifiesto y el SBOM indican `unverified` y no nombran ningún
+commit. `APOLLO_REQUIRE_VERIFIED_SOURCE=1` hace fallar ese caso antes de
+compilar. La variante con ASan y UBSan se usa en pruebas y es la única que
+compila los puntos de inyección deterministas de las pruebas de carrera.
 
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y

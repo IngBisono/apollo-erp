@@ -39,7 +39,7 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
 - Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
 - Aviso conservado: `apps/core/LICENSE` tras instalar.
-- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1 y describe los cambios transitivos requeridos. [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Laravel v13.43.0 (MIT). El [inventario](docs/licensing/inventory.json) registra las distribuciones y los avisos MIT vigentes.
+- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1 y describe los cambios transitivos requeridos. [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Laravel v13.44.1 (MIT). El [inventario](docs/licensing/inventory.json) registra las distribuciones y los avisos MIT vigentes.
 - Procedencia y adopcion: `docs/audits/aureus-adoption.md`; no se copian fragmentos upstream a los modulos propios.
 
 ## Dependencias que requieren seguimiento de cumplimiento

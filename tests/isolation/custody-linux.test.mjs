@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
-  chmodSync, chownSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync,
-  readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
+  appendFileSync, chmodSync, chownSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync,
+  readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { open as openFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
+import { backupRelativePath } from '../../scripts/platform/backup/files.mjs';
 
 const run = (command, args) => execFileSync(command, args, { encoding: 'utf8' }).trim();
 const inode = path => statSync(path, { bigint: true }).ino;
@@ -17,13 +19,13 @@ const metadata = path => {
 };
 const commandLine = fields => fields.join('\t') + '\n';
 
-function start(binary, ctl, ...roots) {
+function start(binary, ctl, inject, ...roots) {
   const anchors = roots.flatMap(root => {
     const { dev, ino } = statSync(root, { bigint: true });
     return [root, String(dev), String(ino)];
   });
   const child = spawn('/usr/sbin/runuser', ['-u', ctl, '--', binary, ...anchors], {
-    env: { PATH: '/usr/bin:/usr/sbin', LC_ALL: 'C', ASAN_OPTIONS: 'detect_leaks=1', UBSAN_OPTIONS: 'halt_on_error=1' },
+    env: { PATH: '/usr/bin:/usr/sbin', LC_ALL: 'C', ...(inject ? { APOLLO_CUSTODY_INJECT: inject } : {}), ASAN_OPTIONS: 'detect_leaks=1', UBSAN_OPTIONS: 'halt_on_error=1' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   child.stdin.on('error', () => {}); // Failure details come from the helper's exit and stderr.
@@ -50,6 +52,19 @@ function start(binary, ctl, ...roots) {
   }
   return {
     ready: response,
+    send(fields, bytes = '') { child.stdin.write(commandLine(fields) + bytes); },
+    // One protocol line, or a failure if the helper has not already sent it.
+    async line() {
+      const timer = new Promise((_, reject) => setTimeout(() => reject(new Error('Expected a line already sent')), 5000).unref());
+      const { value, done } = await Promise.race([lines.next(), timer]);
+      assert.equal(done, false, diagnostic);
+      return value;
+    },
+    async drain() {
+      const rest = [];
+      for (let next = await lines.next(); !next.done; next = await lines.next()) rest.push(next.value);
+      return rest;
+    },
     async call(fields, bytes = '') {
       child.stdin.write(commandLine(fields) + bytes);
       return response();
@@ -63,7 +78,7 @@ function start(binary, ctl, ...roots) {
   };
 }
 
-test('native custody on Linux as real ctl and rt accounts', { timeout: 90_000 }, async t => {
+test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }, async t => {
   assert.equal(process.getuid?.(), 0, 'Run the disposable Linux fixture as root');
   assert.ok(process.env.APOLLO_CUSTODY_BINARY, 'Pass the built executable');
   const base = mkdtempSync('/var/tmp/apollo-custody-');
@@ -76,7 +91,11 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 90_000 },
   t.after(async () => {
     for (const session of sessions.reverse()) session.dispose();
     // Remove ctl before rt so the shared group has no supplementary member.
-    for (const user of users) run('/usr/sbin/userdel', [user]);
+    // runuser does not forward SIGKILL, so a helper parked at an injection point must be killed by owner.
+    for (const user of users) {
+      spawnSync('/usr/bin/pkill', ['-KILL', '-u', user]);
+      run('/usr/sbin/userdel', [user]);
+    }
     rmSync(base, { recursive: true, force: true });
   });
   for (const user of [ctl, rt]) {
@@ -105,13 +124,33 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 90_000 },
   writeFileSync(decoy, 'external\n', { mode: 0o640 });
   chownSync(decoy, uid, shared);
   const decoyMetadata = metadata(decoy);
-  const open = async (...roots) => {
-    const session = start(binary, ctl, ...roots);
+  const openWith = async (inject, ...roots) => {
+    const session = start(binary, ctl, inject, ...roots);
     sessions.push(session);
     const observations = await session.ready();
     assert.equal(observations.length, roots.length);
     return session;
   };
+  const open = (...roots) => openWith(undefined, ...roots);
+  // Deterministic rendezvous with a test-only injection point: the helper blocks there until resumed.
+  const hooks = make(join(base, 'hooks'), 0o777);
+  let hookCount = 0;
+  const rendezvous = point => {
+    const prefix = join(hooks, `${point}-${hookCount++}`);
+    const fifos = ['.reached', '.resume'].map(suffix => prefix + suffix);
+    return {
+      spec: `${point}:${prefix}`,
+      arm() { for (const fifo of fifos) run('/usr/bin/mkfifo', ['-m', '666', fifo]); },
+      async reached() {
+        const handle = await openFile(fifos[0], 'r');
+        try { assert.equal((await handle.read(Buffer.alloc(1), 0, 1)).bytesRead, 1); }
+        finally { await handle.close(); }
+      },
+      async resume() { await writeFile(fifos[1], 'x'); },
+      disarm() { for (const fifo of fifos) rmSync(fifo, { force: true }); },
+    };
+  };
+  const asControl = (command, ...args) => run('/usr/sbin/runuser', ['-u', ctl, '--', command, ...args]);
   const observe = async (session, parent, path) => {
     const [info, id] = await session.call(['dir', parent, path.split('/').at(-1), inode(path)]);
     assert.match(info, /^d /);
@@ -205,6 +244,154 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 90_000 },
       await helper.reject(frame, failure);
     }
   });
+
+  // Paths the backup format accepts must be restorable: 1024 UTF-16 units of 3-byte characters, and the
+  // deepest tree of one-unit components. Both exceed the adapter's former 1024-byte and 64-level limits.
+  const compatibility = async (name, directories, leaf) => {
+    const path = ['storage', 'app', ...directories, leaf].join('/');
+    assert.equal(backupRelativePath(path), path);
+    assert.equal(path.length, 1024);
+    const root = make(join(work, name), 0o700);
+    const session = await open(root);
+    let parent = 0;
+    let directory = root;
+    for (const component of ['storage', 'app', ...directories]) {
+      [, parent] = await session.call(['mkdir', parent, component, shared, 0o2770]);
+      directory = join(directory, component);
+    }
+    await session.call(['write', parent, leaf, shared, 0o660, 3], 'ok\n');
+    const [info] = await session.call(['stat', parent, leaf, inode(join(directory, leaf))]);
+    assert.match(info, /^f \d+ \d+ \d+ \d+ 432 3$/);
+    assert.equal(readFileSync(join(directory, leaf), 'utf8'), 'ok\n');
+    await session.finish();
+    return { path, root };
+  };
+  await t.test('restore the longest multibyte path the backup format accepts', async () => {
+    const euro = '€'.repeat(80);
+    const { path } = await compatibility('compat-multibyte', Array(12).fill(euro), '€'.repeat(40));
+    assert.ok(Buffer.byteLength(path) > 3000 && Buffer.byteLength(path) <= 3072);
+  });
+  await t.test('restore the deepest tree of short components the backup format accepts', async () => {
+    await compatibility('compat-deep', Array(505).fill('a'), 'ff');
+  });
+  await t.test('reject a path beyond the shared limit at its own check', async () => {
+    const session = await open(make(join(work, 'compat-over'), 0o700));
+    let parent = 0;
+    for (let i = 0; i < 12; ++i) [, parent] = await session.call(['mkdir', parent, String.fromCharCode(97 + i).repeat(255), shared, 0o2770]);
+    await session.reject(['mkdir', parent, 'z'.repeat(255), shared, 0o2770], /path length/);
+  });
+
+  const injected = readFileSync(binary).includes('APOLLO_CUSTODY_INJECT');
+  assert.equal(injected, process.env.APOLLO_CUSTODY_INJECTION === '1', 'Injection points exist only in the sanitized test build');
+  const injection = (name, body) => t.test(name, { skip: injected ? false : 'needs the injection build' }, body);
+  const moveUnderCreation = async (point, command, expected, bytes) => {
+    const hook = rendezvous(point);
+    const session = await openWith(hook.spec, work, final);
+    const [, top] = await session.call(['mkdir', 0, 'moving', shared, 0o2770]);
+    const [, inner] = await session.call(['mkdir', top, 'inner', shared, 0o2770]);
+    const moved = join(outside, 'moved-inner');
+    hook.arm();
+    const failure = session.reject(command(inner), expected, bytes);
+    try {
+      await hook.reached();
+      // The control account moves the validated parent after validation and before creation.
+      asControl('/usr/bin/mv', join(work, 'moving', 'inner'), moved);
+      await hook.resume();
+      await failure;
+    } finally { hook.disarm(); }
+    assert.deepEqual(readdirSync(moved), [], 'Nothing may remain in the moved directory');
+    assert.deepEqual(readdirSync(outside).sort(), ['file', 'moved-inner']);
+    assert.deepEqual(readdirSync(join(work, 'moving')), []);
+    rmSync(moved, { recursive: true });
+    rmSync(join(work, 'moving'), { recursive: true });
+  };
+  await injection('extraction never creates a directory outside a candidate whose parent moved', () =>
+    moveUnderCreation('before-create', inner => ['mkdir', inner, 'escaped', shared, 0o2770], /created outside candidate/));
+  await injection('extraction never creates a file outside a candidate whose parent moved', () =>
+    moveUnderCreation('before-create', inner => ['write', inner, 'escaped', shared, 0o660, 2], /openat2 create \(errno 2\)/, 'x\n'));
+
+  await injection('the rollback never removes an entry that replaced the created directory', async () => {
+    const create = rendezvous('before-create');
+    const rollback = rendezvous('before-rollback');
+    const session = await openWith(`${create.spec};${rollback.spec}`, work, final);
+    const [, top] = await session.call(['mkdir', 0, 'moving', shared, 0o2770]);
+    const [, inner] = await session.call(['mkdir', top, 'inner', shared, 0o2770]);
+    const moved = join(outside, 'moved-inner');
+    create.arm();
+    rollback.arm();
+    const failure = session.reject(['mkdir', inner, 'escaped', shared, 0o2770], /rollback identity/);
+    try {
+      await create.reached();
+      asControl('/usr/bin/mv', join(work, 'moving', 'inner'), moved);
+      await create.resume();
+      await rollback.reached();
+      // Another directory takes the created name before the rollback looks at it.
+      renameSync(join(moved, 'escaped'), join(moved, 'original'));
+      mkdirSync(join(moved, 'escaped'));
+      await rollback.resume();
+      await failure;
+    } finally { create.disarm(); rollback.disarm(); }
+    assert.deepEqual(readdirSync(moved).sort(), ['escaped', 'original']);
+    rmSync(moved, { recursive: true });
+    rmSync(join(work, 'moving'), { recursive: true });
+  });
+
+  await injection('a small file changed after its bytes were sent never receives OK', async () => {
+    const hook = rendezvous('read-flushed');
+    const directory = make(join(origin, 'read-race'), 0o2770, shared);
+    const small = join(directory, 'small');
+    writeFileSync(small, 'inside\n', { mode: 0o660 });
+    chownSync(small, uid, shared);
+    const session = await openWith(hook.spec, origin);
+    const id = await observe(session, 0, directory);
+    hook.arm();
+    session.send(['read', id, 'small', inode(small)]);
+    try {
+      await hook.reached();
+      // The payload must already have left the process, not still sit in its stdio buffer.
+      assert.match(await session.line(), /^f /);
+      assert.equal(await session.line(), 'inside');
+      appendFileSync(small, 'late');
+      await hook.resume();
+      await session.finish(/file changed/);
+      assert.deepEqual(await session.drain(), [], 'No OK may follow a changed file');
+    } finally { hook.disarm(); }
+  });
+
+  const listingRace = async (name, prepare, change, expected) => {
+    const directory = make(join(origin, name), 0o2770, shared);
+    prepare(directory);
+    // A past mtime makes any later entry change visible even within one timestamp tick.
+    utimesSync(directory, new Date(946684800000), new Date(946684800000));
+    const hook = rendezvous('list-enumerated');
+    const session = await openWith(hook.spec, origin);
+    const id = await observe(session, 0, directory);
+    hook.arm();
+    session.send(['list', id]);
+    try {
+      await hook.reached();
+      change(directory);
+      await hook.resume();
+      await session.finish(expected);
+      assert.ok(!(await session.drain()).includes('OK'), 'No OK may follow an unstable listing');
+    } finally { hook.disarm(); }
+  };
+  const seed = directory => {
+    for (const name of ['a', 'b']) {
+      writeFileSync(join(directory, name), name);
+      chownSync(join(directory, name), uid, shared);
+    }
+    utimesSync(directory, new Date(946684800000), new Date(946684800000));
+  };
+  await injection('a listing during which an entry is added fails', () =>
+    listingRace('list-add', seed, directory => writeFileSync(join(directory, 'c'), 'c'), /directory changed/));
+  await injection('a listing during which an entry is removed fails', () =>
+    listingRace('list-remove', seed, directory => unlinkSync(join(directory, 'b')), /directory changed/));
+  await injection('an empty directory replaced during its listing fails', () =>
+    listingRace('list-replace', () => {}, directory => {
+      renameSync(directory, directory + '-held');
+      make(directory, 0o2770, shared);
+    }, /directory (changed|identity)/));
 
   assert.deepEqual(metadata(decoy), decoyMetadata);
   assert.equal(readFileSync(decoy, 'utf8'), 'external\n');
