@@ -38,6 +38,11 @@ El binario corre con la cuenta de control y sus permisos ordinarios. El
 perfil de dos cuentas permanece deshabilitado hasta integrar diario,
 adopción y publicación de cachés.
 
+Un cierre conservado por `keepClosed` registra un motivo persistente en el
+marcador. La reconciliación conserva ese marcador aunque falte el veredicto
+del diario o el resultado sea negativo. La activación confirmada es quien
+puede liberar la admisión bajo el bloqueo.
+
 `scripts/platform/provision-installation.sh --node NODE --descriptor FILE --host FILE`
 es el aprovisionador de `root`, sin servicio residente. Debe ejecutarse desde
 una copia de este árbol que pertenezca a `root`, sin enlaces simbólicos ni

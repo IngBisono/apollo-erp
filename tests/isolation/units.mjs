@@ -723,6 +723,15 @@ try {
   assert(ranOnce() && !existsSync(markerPath), 'A marker closed by the call is removed at the end');
   assert.equal(ctlOk(a, exclusive('{ keepClosed: true }')), 'ran');
   assert(ranOnce() && existsSync(markerPath), 'keepClosed leaves admission closed');
+  for (const verdict of ['{}', '{ journalPending: false }', '{ journalPending: () => false }']) {
+    ctlRejects(a, exclusive(verdict), 'admission_closed', 'another operation after offline restore');
+    assert(!ranOnce() && existsSync(markerPath), 'An offline restore must keep admission closed');
+  }
+  ctlRejects(a, 'return admission.reconcileAdmission(d, { journalPending: false });',
+    'admission_closed', 'reconciliation keeps a completed offline restore closed');
+  assert(existsSync(markerPath));
+  ctlOk(a, 'return underLock(lock => admission.openAdmission(d, lock));');
+  ctlOk(a, 'return underLock(lock => admission.closeAdmission(d, lock));');
   assert.equal(ctlOk(a, exclusive('{ keepClosed: true, journalPending: false }')), 'ran');
   assert(ranOnce() && existsSync(markerPath), 'keepClosed also keeps a residual marker');
   ctlRejects(a, exclusive('{ journalPending: "yes" }'), 'unit_invalid', 'journalPending must be a boolean or a function');

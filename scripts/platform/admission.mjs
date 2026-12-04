@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync, writeSync } from 'node:fs';
 import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
 import { isProfileError, profileFailure, profilePaths } from './systemd-profile.mjs';
 
@@ -26,10 +26,14 @@ function directory(paths, control) {
   }
 }
 
-export function admissionClosed(d) {
+function marker(d) {
   const paths = profilePaths(d);
   directory(paths, d.principals.control);
-  return inspect(paths.marker, d.principals.control) !== null;
+  return inspect(paths.marker, d.principals.control);
+}
+
+export function admissionClosed(d) {
+  return marker(d) !== null;
 }
 
 // Idempotent. Requires the custody lock handle of this installation.
@@ -55,6 +59,30 @@ export function closeAdmission(d, lock) {
   return true;
 }
 
+// A nonempty marker survives reconciliation with a negative journal verdict.
+// A short write also means closed, so an interruption cannot erase the reason.
+export function retainOfflineAdmission(d, lock) {
+  assertCustodyLock(lock, d);
+  const previous = marker(d);
+  if (!previous) throw profileFailure('admission_invalid');
+  let fd;
+  try {
+    fd = openSync(profilePaths(d).marker, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const info = fstatSync(fd);
+    if (!info.isFile() || info.dev !== previous.dev || info.ino !== previous.ino || info.nlink !== 1 ||
+        info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid) {
+      throw profileFailure('admission_invalid');
+    }
+    const reason = Buffer.from('restore-offline\n', 'utf8');
+    if (info.size === 0 && writeSync(fd, reason) !== reason.length) {
+      throw profileFailure('admission_invalid');
+    }
+    fsyncSync(fd);
+  } catch {
+    throw profileFailure('admission_invalid');
+  } finally { if (fd !== undefined) closeSync(fd); }
+}
+
 function syncDirectory(path) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try { fsyncSync(fd); } finally { closeSync(fd); }
@@ -75,12 +103,13 @@ export function openAdmission(d, lock) {
 function reconcileUnder(d, lock, journalPending, ownedByCaller) {
   const pending = typeof journalPending === 'function' ? journalPending() : journalPending;
   if (typeof pending !== 'boolean') throw profileFailure('unit_invalid');
-  const closed = admissionClosed(d);
+  const existing = marker(d);
   if (pending) {
-    if (!closed) closeAdmission(d, lock);
+    if (!existing) closeAdmission(d, lock);
     throw profileFailure('admission_closed');
   }
-  if (!closed) return 'open';
+  if (!existing) return 'open';
+  if (existing.size !== 0) throw profileFailure('admission_closed');
   // The caller's own operation owns a marker it closed under its lock.
   if (ownedByCaller) return 'closed';
   openAdmission(d, lock);
