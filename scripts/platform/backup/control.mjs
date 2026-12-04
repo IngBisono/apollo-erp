@@ -70,12 +70,13 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
     if (pathsOverlap(root, controlFile) || pathsOverlap(layout.descriptor.runtime_root, controlFile) ||
       info.nlink !== 1 || info.size > 16384 || (process.platform !== 'win32' && (info.mode & 0o077) !== 0) ||
       (container !== undefined && (typeof container !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)))) backupFailure();
-    const run = async (operation, { archive, output, restoreId, snapshotId } = {}) => {
+    const run = async (operation, { archive, output, restoreId, snapshotId, publication } = {}) => {
       assertBackupContext(layout);
       const cancellationDirectory = operation === 'restore' ? `${archive}.cancel` : undefined;
       const child = spawn(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
         join(root, 'modules/Apollo/Platform/src/Runtime/backup-control.php'), operation, controlFile,
-        ...(archive ? [archive] : []), ...(restoreId ? [restoreId] : []), ...(snapshotId ? [snapshotId] : [])], {
+        ...(archive ? [archive] : []), ...(restoreId ? [restoreId] : []), ...(snapshotId ? [snapshotId] : []),
+        ...(publication === undefined ? [] : [JSON.stringify(publication)])], {
         cwd: root, env: { ...environment, ...(container ? { APOLLO_BACKUP_POSTGRES_CONTAINER: container } : {}),
           ...(cancellationDirectory ? { APOLLO_BACKUP_RESTORE_CANCEL: cancellationDirectory } : {}) },
         windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -92,8 +93,16 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
         return makeBackupIdentity(layout.descriptor, data.runtime_role, data.app_key_fingerprint);
       },
       dump: output => run('dump', { output }),
-      async restore(archive, restoreId, snapshotId) {
-        if (await run('restore', { archive, restoreId, snapshotId }) !== 'Apollo offline backup control completed.\n') backupFailure();
+      async restore(archive, restoreId, snapshotId, publication) {
+        if (await run('restore', { archive, restoreId, snapshotId, publication }) !== 'Apollo offline backup control completed.\n') backupFailure();
+      },
+      async publicationStatus(restoreId, snapshotId, publication) {
+        const status = await run('publication-status', { restoreId, snapshotId, publication });
+        if (!['activated\n', 'published\n', 'pending-publication\n'].includes(status)) backupFailure();
+        return status.trimEnd();
+      },
+      async verifyPublication(restoreId, snapshotId, publication) {
+        if (await run('verify-publication', { restoreId, snapshotId, publication }) !== 'Apollo offline backup control completed.\n') backupFailure();
       },
       async verify(restoreId) {
         if (await run('verify-target', { restoreId }) !== 'Apollo offline backup control completed.\n') backupFailure();

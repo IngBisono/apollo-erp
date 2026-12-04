@@ -12,6 +12,14 @@ x64 y sus pruebas de extracción y publicación en aislamiento. Los comandos de
 respaldo y restauración siguen usando el flujo de cuenta única mientras se
 integra el adaptador con la exclusión y el recibo SQL de activación offline.
 
+El contrato SQL del recibo admite un vínculo opcional de publicación. La
+importación lo registra en la misma transacción, junto con el ID del respaldo
+y la huella de la clave de aplicación. Con vínculo, la comprobación de cuenta
+única rechaza el recibo. El control solo lo certifica mediante el ID de
+restore, el ID del respaldo, el hash del manifiesto y la identidad exacta del
+candidato. La certificación es idempotente. La activación conserva su propia
+transacción y exige que el recibo ya esté verificado.
+
 El paquete cifra contenido y manifiesto con AES-256-GCM. Una clave aleatoria de
 respaldo de 32 bytes pertenece al control plane y no se entrega a HTTP ni workers.
 HKDF separa los usos de manifiesto y archivos y liga las claves derivadas al

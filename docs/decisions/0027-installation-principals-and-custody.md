@@ -857,6 +857,12 @@ la exclusión en el flujo de respaldo y restauración, la adopción y la
 publicación de cachés siguen pendientes de integración. La puerta del perfil
 de dos cuentas permanece cerrada.
 
+La entrega del recibo SQL admite asociar el manifiesto y la identidad del
+candidato a la importación, exige la coincidencia del vínculo al certificar y
+conserva la activación como operación posterior. El marcador persistente de
+`keepClosed` protege el cierre offline ante reconciliaciones. Quedan por
+integrar el diario del restaurador y la reanudación por handles.
+
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |
 | 1 (aceptado parcialmente) | Tras integrar las PR vigentes de #10, en particular #154 para los recibos, añadir principales, modos, validación de cachés protegidas en el bootstrap y reserva del subárbol histórico en respaldo y restauración. El perfil de dos cuentas permanece bloqueado y se conserva el comportamiento del perfil de una cuenta. | Medio, 2–4 días de ingeniería. |

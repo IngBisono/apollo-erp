@@ -3,7 +3,7 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, read
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { admissionClosed, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission } from './admission.mjs';
+import { assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainOfflineAdmission } from './admission.mjs';
 import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
@@ -414,18 +414,21 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // keeps or restores the marker. Without `journalPending` the caller did not say
 // whether a marker found at entry is residual, so such a marker is left alone. At
 // the end the marker is removed only when this call closed it or when the
-// reconciliation declared it residual, and never with `keepClosed` (an offline
-// restore keeps admission closed until the activation of #154 confirms its receipt).
+// reconciliation declared it residual. keepClosed records the offline restore
+// in the marker before the operation runs, so a later negative verdict cannot clear
+// it even when the operation throws or the process ends midway.
 export async function runUnderExclusion(d, operation, { lockWaitMs = 0, journalPending, keepClosed = false, ...options } = {}) {
   if (journalPending !== undefined && typeof journalPending !== 'boolean' && typeof journalPending !== 'function') {
     throw profileFailure('unit_invalid');
   }
   if (typeof keepClosed !== 'boolean') throw profileFailure('unit_invalid');
   return withCustodyLock(d, async lock => {
-    const markerExisted = admissionClosed(d);
-    if (journalPending !== undefined) reconcileAdmission(d, { lock, journalPending });
+    const markerExisted = reconcileAdmission(d, { lock, journalPending: journalPending ?? false }) === 'closed';
     const closedHere = closeAdmission(d, lock);
     await certifyStop(d, options);
+    // The reason is durable before the operation can change anything, so an
+    // exception or a killed process cannot leave a marker that reconciliation clears.
+    if (keepClosed) retainOfflineAdmission(d, lock);
     const result = await operation(lock);
     if (!keepClosed && (closedHere || (markerExisted && journalPending !== undefined))) openAdmission(d, lock);
     return result;
