@@ -134,7 +134,14 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctl
     // A real RuntimeUID and cgroup are present before backup closes admission.
     fx.success(startAs(inst, 'http'));
     assert.equal(state(d, 'http').ActiveState, 'active');
-    const backed = ctlOk(inst, code() + `return backupOperator({ ...options, workDirectory: ${JSON.stringify(scratch)} });`);
+    let backed;
+    try {
+      backed = ctlOk(inst, code() + `return backupOperator({ ...options, workDirectory: ${JSON.stringify(scratch)} });`);
+    } catch (error) {
+      // The control plane redacts its errors. Repeat its operations as ctl with PHP errors on.
+      console.error('Diagnosis of the control plane', JSON.stringify(diagnoseControl({ inst, ctl, repo, controlFile, identity }), null, 1));
+      throw error;
+    }
     assert.equal(backed.file_count, 2);
     assert.equal(state(d, 'http').ActiveState, 'inactive');
     assert.equal(existsSync(marker), false);
@@ -288,4 +295,24 @@ function rejectChangedCandidate({ inst, ctl, ctlRejects, code, phase, oldPath, a
     writeFileSync(source, original);
     writeFileSync(existsSync(file) ? file : published, attachment);
   }
+}
+
+// Test-only: what a failed control operation hides, with the environment the control gets.
+function diagnoseControl({ inst, ctl, repo, controlFile, identity }) {
+  const result = ctl(inst, `
+    const { spawnSync } = await import('node:child_process');
+    const env = { PATH: '/usr/bin:/bin', LC_ALL: 'C', APOLLO_RUNTIME_CONTEXT: ${JSON.stringify(JSON.stringify(identity))} };
+    const php = ${JSON.stringify(join(repo, 'modules/Apollo/Platform/src/Runtime/backup-control.php'))};
+    const run = (file, args) => {
+      const r = spawnSync(file, args, { env, encoding: 'utf8', cwd: ${JSON.stringify(repo)}, maxBuffer: 1 << 28 });
+      return { command: [file, ...args].join(' ').slice(0, 160), status: r.status, signal: r.signal, error: r.error?.code,
+        stdout: String(r.stdout).slice(0, 400), stderr: String(r.stderr).slice(0, 1500) };
+    };
+    const verbose = ['-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'error_reporting=-1'];
+    return [run('/usr/bin/id', []), run('/usr/bin/php', ['-v']), run('/usr/bin/php', ['-r', 'echo implode(",", array_filter(get_loaded_extensions(), fn ($e) => str_starts_with($e, "pdo")));']),
+      run('/usr/bin/php', [...verbose, php, 'inspect-source', ${JSON.stringify(controlFile)}]),
+      run('/usr/bin/php', [...verbose, php, 'pending-activation', ${JSON.stringify(controlFile)}]),
+      { ...run('/usr/bin/php', [...verbose, php, 'dump', ${JSON.stringify(controlFile)}]), stdout: undefined },
+      run('/usr/bin/pg_dump', ['--version']), run('/usr/bin/which', ['pg_dump'])];`);
+  return { status: result.status, stderr: result.stderr, report: result.stdout.length ? JSON.parse(result.stdout) : undefined };
 }
