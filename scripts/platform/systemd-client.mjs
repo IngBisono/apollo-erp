@@ -415,7 +415,8 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // whether a marker found at entry is residual, so such a marker is left alone. At
 // the end the marker is removed only when this call closed it or when the
 // reconciliation declared it residual. keepClosed records the offline restore
-// in the marker so a later negative verdict cannot clear it.
+// in the marker before the operation runs, so a later negative verdict cannot clear
+// it even when the operation throws or the process ends midway.
 export async function runUnderExclusion(d, operation, { lockWaitMs = 0, journalPending, keepClosed = false, ...options } = {}) {
   if (journalPending !== undefined && typeof journalPending !== 'boolean' && typeof journalPending !== 'function') {
     throw profileFailure('unit_invalid');
@@ -425,9 +426,11 @@ export async function runUnderExclusion(d, operation, { lockWaitMs = 0, journalP
     const markerExisted = reconcileAdmission(d, { lock, journalPending: journalPending ?? false }) === 'closed';
     const closedHere = closeAdmission(d, lock);
     await certifyStop(d, options);
-    const result = await operation(lock);
+    // The reason is durable before the operation can change anything, so an
+    // exception or a killed process cannot leave a marker that reconciliation clears.
     if (keepClosed) retainOfflineAdmission(d, lock);
-    else if (closedHere || (markerExisted && journalPending !== undefined)) openAdmission(d, lock);
+    const result = await operation(lock);
+    if (!keepClosed && (closedHere || (markerExisted && journalPending !== undefined))) openAdmission(d, lock);
     return result;
   }, { waitMs: lockWaitMs });
 }
