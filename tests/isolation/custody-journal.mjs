@@ -306,10 +306,16 @@ function diagnoseControl({ inst, ctl, repo, controlFile, identity }) {
     const run = (file, args) => {
       const r = spawnSync(file, args, { env, encoding: 'utf8', cwd: ${JSON.stringify(repo)}, maxBuffer: 1 << 28 });
       return { command: [file, ...args].join(' ').slice(0, 160), status: r.status, signal: r.signal, error: r.error?.code,
-        stdout: String(r.stdout).slice(0, 400), stderr: String(r.stderr).slice(0, 1500) };
+        stdout: String(r.stdout).slice(0, 3000), stderr: String(r.stderr).slice(0, 1500) };
     };
     const verbose = ['-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'error_reporting=-1'];
-    return [run('/usr/bin/id', []), run('/usr/bin/php', ['-v']), run('/usr/bin/php', ['-r', 'echo implode(",", array_filter(get_loaded_extensions(), fn ($e) => str_starts_with($e, "pdo")));']),
+    // The exclusion alone: close admission, stop and certify, with the raw error code.
+    let exclusion;
+    try { exclusion = await client.runUnderExclusion(d, async () => 'ran'); } catch (error) { exclusion = 'error ' + error.code + ' ' + error.message; }
+    return [{ exclusion },
+      run('/usr/bin/systemctl', ['show', '--no-pager', '--property=ActiveState,SubState,MainPID,Result,ControlGroup', ...Object.values(d.units).filter(unit => /(http|worker|slice)/.test(unit))]),
+      run('/usr/bin/ps', ['-eo', 'pid,uid,gid,stat,args']),
+      run('/usr/bin/id', []), run('/usr/bin/php', ['-v']), run('/usr/bin/php', ['-r', 'echo implode(",", array_filter(get_loaded_extensions(), fn ($e) => str_starts_with($e, "pdo")));']),
       run('/usr/bin/php', [...verbose, php, 'inspect-source', ${JSON.stringify(controlFile)}]),
       run('/usr/bin/php', [...verbose, php, 'pending-activation', ${JSON.stringify(controlFile)}]),
       { ...run('/usr/bin/php', [...verbose, php, 'dump', ${JSON.stringify(controlFile)}]), stdout: undefined },
