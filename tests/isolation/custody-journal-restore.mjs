@@ -105,7 +105,7 @@ export async function verifyIntermediateShape(lab) {
   assert.equal(lost.status, 137, lost.stderr);
   await until(() => partial().length > 0, 'the adapter to create the entry');
   assert.equal(partial()[0].mode & 0o7777, 0o600, 'Intermediate shape: ctl:ctl 0600');
-  const shapes = '  { uid: ctl.uid, gid: rt.gid, directory: 0o2700, file: 0o600 },\n  { uid: ctl.uid, gid: ctl.gid, directory: 0o700, file: 0o600 },\n];';
+  const shapes = '  { uid: ctl.uid, gid: rt.gid, directory: 0o2700, file: 0o600 },\n  { uid: ctl.uid, gid: rt.gid, directory: 0o700, file: 0o600 },\n  { uid: ctl.uid, gid: ctl.gid, directory: 0o700, file: 0o600 },\n];';
   mutate(journalSource(lab), shapes, '];', () => {
     lab.ctlRejects(inst, restoreCode(lab, lab.archive), 'backup_recovery_uncertain', 'Only the final shape is accepted');
   });
