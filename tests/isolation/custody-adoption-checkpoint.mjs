@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
-export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, controlFile, sql, role }) {
+export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: adapter, controlFile, sql, role }) {
+  // The real adapter behind a recorder of the commands it receives. The wrapper is
+  // owned by root like the adapter and passes the protocol and the lock descriptor through.
+  const traceFile = join('/var/tmp', `apollo-adoption-trace-${randomUUID()}`);
+  const binary = join(dirname(adapter), 'custody-adapter-trace');
+  writeFileSync(traceFile, '', { mode: 0o666 });
+  chmodSync(traceFile, 0o666);
+  writeFileSync(binary, `#!/bin/sh\n/usr/bin/tee -a ${traceFile} | exec ${adapter} "$@"\n`, { mode: 0o755 });
+  chmodSync(binary, 0o755);
+  // The bytes of a write carry no newline, so the next command can follow a closing brace.
+  const commands = () => [...readFileSync(traceFile, 'latin1').matchAll(/(?:^|[\n}])(write|flush|sync|rename)\t([^\n]*)/g)]
+    .map(([, command, rest]) => [command, ...rest.split('\t')]);
+  const forget = () => writeFileSync(traceFile, '');
   const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', inst.checkout, ...args);
   git('init', '-q');
@@ -57,7 +69,22 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, 
       mutateBinding(inst.descriptor.installation_id);
     }
     const answer = { status: 'checkpoint-regenerated-offline', operation_id: operationId };
+    const stageName = `adoption-checkpoint-stage-${operationId}`;
+    const finalName = `adoption-checkpoint-${operationId}.json`;
+    // The custody root is the first anchor of the session, so its directory ID is 0.
+    const flushed = (trace, name, inode) => trace.findIndex(([command, parent, entry, observed]) =>
+      command === 'flush' && parent === '0' && entry === name && observed === String(inode));
+    forget();
     assert.deepEqual(ctlOk(inst, invoke), answer);
+    {
+      const trace = commands();
+      const written = trace.findIndex(([command, , name]) => command === 'write' && name === stageName);
+      const renamed = trace.findIndex(([command, , name, , , target]) =>
+        command === 'rename' && name === stageName && target === finalName);
+      const flush = flushed(trace, stageName, statSync(evidence, { bigint: true }).ino);
+      assert.ok(written >= 0 && flush > written && renamed > flush,
+        'A new checkpoint is flushed between its write and its rename: ' + JSON.stringify(trace));
+    }
     const saved = readFileSync(evidence);
     const checkpoint = JSON.parse(saved);
     assert.equal(checkpoint.descriptor.release_sha, release);
@@ -69,7 +96,17 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, 
     assert.equal(before.mode & 0o7777n, 0o600n);
     assert.equal(before.uid, BigInt(inst.control.uid));
     assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', evidence).status, 1);
+    // The checkpoint is already at its final name, perhaps because the process
+    // died before the rename was flushed: the retry flushes the file and its directory.
+    forget();
     assert.deepEqual(ctlOk(inst, invoke), answer);
+    {
+      const trace = commands();
+      const flush = flushed(trace, finalName, before.ino);
+      assert.ok(flush >= 0 && trace.findIndex(([command, parent], index) => command === 'sync' && parent === '0' && index > flush) > flush,
+        'A published checkpoint is flushed with its directory before recovery is reported: ' + JSON.stringify(trace));
+      assert.ok(!trace.some(([command]) => command === 'write' || command === 'rename'), JSON.stringify(trace));
+    }
     assert.equal(statSync(evidence, { bigint: true }).ino, before.ino);
     renameSync(evidence, staging);
     writeFileSync(staging, '{');
@@ -77,7 +114,17 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, 
       rejected('Refuse a truncated checkpoint left in staging');
       assert.equal(readFileSync(staging, 'utf8'), '{');
     } finally { writeFileSync(staging, saved); }
+    // A complete record staged before the interruption is flushed before its rename.
+    forget();
     assert.deepEqual(ctlOk(inst, invoke), answer);
+    {
+      const trace = commands();
+      const flush = flushed(trace, stageName, before.ino);
+      const renamed = trace.findIndex(([command, , name, , , target]) =>
+        command === 'rename' && name === stageName && target === finalName);
+      assert.ok(flush >= 0 && renamed > flush && !trace.some(([command]) => command === 'write'),
+        'A staged checkpoint is flushed before its rename: ' + JSON.stringify(trace));
+    }
     assert.equal(statSync(evidence, { bigint: true }).ino, before.ino);
     assert.ok(!existsSync(staging));
     const modified = Buffer.from(JSON.stringify({ ...checkpoint, environment_fingerprint: 'f'.repeat(64) }));
@@ -94,5 +141,7 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, 
     ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
     rmSync(evidence, { force: true });
     rmSync(staging, { force: true });
+    rmSync(traceFile, { force: true });
+    rmSync(binary, { force: true });
   }
 }

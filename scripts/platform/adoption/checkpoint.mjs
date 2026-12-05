@@ -73,16 +73,23 @@ export async function regenerateCustodyCheckpoint({ layout, binary, controlFile,
       const entries = await session.list(custody.id);
       const inode = entries.get(target);
       const staged = entries.get(temporary);
+      // A retry cannot know whether an interrupted attempt flushed its file or the
+      // rename, so every branch flushes the verified file before it is reported.
       if (inode !== undefined) {
         requireCheckpoint(staged === undefined);
         await verifyCheckpoint(session, custody, target, inode, checkpoint);
+        await session.flush(custody.id, target, inode);
+        await session.sync(custody.id);
       } else if (staged !== undefined) {
         await verifyCheckpoint(session, custody, temporary, staged, checkpoint);
+        await session.flush(custody.id, temporary, staged);
+        // The rename flushes the parent directory.
         await session.rename(custody.id, temporary, staged, custody.id, target);
       } else {
         const bytes = Buffer.from(JSON.stringify(checkpoint));
         requireCheckpoint(bytes.length <= 32768);
         const file = await session.write(custody.id, temporary, custody.gid, 0o600, bytes.length, [bytes]);
+        await session.flush(custody.id, temporary, file.ino);
         await session.rename(custody.id, temporary, file.ino, custody.id, target);
       }
       return Object.freeze({ status: 'checkpoint-regenerated-offline', operation_id: operationId });

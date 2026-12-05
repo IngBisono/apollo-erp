@@ -8,8 +8,9 @@ import {
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
+import { RESTORE_TREE_DIRECTORIES } from '../../scripts/platform/backup/custody-journal.mjs';
 
-test('offline new-tree import copies only validated attachments through the adapter', { timeout: 90_000 }, async () => {
+test('offline new-tree import copies only validated attachments through the adapter', { timeout: 300_000 }, async () => {
   assert.equal(process.getuid(), 0);
   assert.ok(process.env.APOLLO_CUSTODY_BINARY);
   const directory = mkdtempSync('/var/lib/apollo-import-');
@@ -37,7 +38,9 @@ test('offline new-tree import copies only validated attachments through the adap
       return path;
     };
     const legacyRoot = own(join(directory, 'legacy'));
-    const newRoot = own(join(directory, 'runtime'));
+    // The runtime root as ADR-0027 provisions it: ctl:rt, 0750 and without storage.
+    const newRoot = own(join(directory, 'runtime'), 0o750);
+    chownSync(newRoot, control.uid, runtime.gid);
     const custody = own(join(directory, 'custody'));
     mkdirSync('/var/lib/apollo', { recursive: true, mode: 0o755 });
     own(admission, 0o750);
@@ -59,7 +62,7 @@ test('offline new-tree import copies only validated attachments through the adap
         about_rollback: 'about-rollback.service', observe: 'observe-report.service', observe_evaluate: 'observe-evaluate.service',
       }).map(([key, suffix]) => [key, 'apollo-' + token + (key === 'slice' ? '.' : '-') + suffix])),
     };
-    const invoke = (suffix = 1) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
+    const invoke = (suffix = 1, timeout = 35_000) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
       import { importLegacyStorage } from ${JSON.stringify(module)};
       import { withCustodyLock } from ${JSON.stringify(join(platform, 'custody-lock.mjs'))};
       import { closeAdmission, retainOfflineAdmission } from ${JSON.stringify(join(platform, 'admission.mjs'))};
@@ -76,7 +79,7 @@ test('offline new-tree import copies only validated attachments through the adap
         console.error(error.code);
         process.exitCode = 7;
       }
-    `], { encoding: 'utf8', timeout: 35_000 });
+    `], { encoding: 'utf8', timeout });
     const storage = own(join(legacyRoot, 'storage'));
     const app = own(join(storage, 'app'));
     const privateData = own(join(app, 'private'));
@@ -96,6 +99,18 @@ test('offline new-tree import copies only validated attachments through the adap
       assert.ok(!existsSync(join(newRoot, 'storage')));
       assert.ok(statSync(join(admission, 'admission-closed')).size > 0);
     };
+    // Any other shape of the runtime root is refused before the staging exists.
+    for (const [owner, group, mode] of [
+      [control.uid, control.gid, 0o700], [control.uid, runtime.gid, 0o770], [control.uid, runtime.gid, 0o2750],
+      [runtime.uid, runtime.gid, 0o750], [control.uid, control.gid, 0o750],
+    ]) {
+      chownSync(newRoot, owner, group);
+      chmodSync(newRoot, mode);
+      reject(invoke(5), 'adoption_storage_uncertain');
+      assert.ok(!existsSync(join(custody, 'adoption-storage-12345678-0000-4000-8000-000000000005')));
+    }
+    chownSync(newRoot, control.uid, runtime.gid);
+    chmodSync(newRoot, 0o750);
     const mutate = (from, to, check) => {
       const changed = original.replaceAll(from, to);
       assert.notEqual(changed, original);
@@ -133,6 +148,11 @@ test('offline new-tree import copies only validated attachments through the adap
     rmSync(alias);
     // An interrupted import with this identifier cannot silently use its staging.
     reject(invoke(2), 'adoption_storage_uncertain');
+    // A tree that the next backup would refuse is rejected before anything is published.
+    const bulk = own(join(privateData, 'bulk'));
+    for (let index = 0; index < RESTORE_TREE_DIRECTORIES - 2; index++) own(join(bulk, `d${index}`));
+    reject(invoke(6, 150_000), 'adoption_storage_uncertain');
+    rmSync(bulk, { recursive: true });
     const sourcePath = join(newRoot, 'storage/app/private/attachment.bin');
     mutate('    if (isLegacyCheckpointPath(relative)) continue;', '', () => {
       reject(invoke(3), 'adoption_storage_uncertain');
@@ -148,7 +168,9 @@ test('offline new-tree import copies only validated attachments through the adap
     assert.ok(existsSync(decoy));
     assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
     assert.deepEqual(readFileSync(sourcePath), payload);
-    assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-r', sourcePath]).status, 1);
+    // Runtime reaches the published storage through its group, but never the private staging.
+    assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-r', sourcePath]).status, 0);
+    assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-x', custody]).status, 1);
   } finally {
     for (const user of users) exec('/usr/sbin/userdel', [user]);
     rmSync(admission, { recursive: true, force: true });

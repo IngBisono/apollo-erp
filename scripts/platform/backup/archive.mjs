@@ -9,7 +9,7 @@ import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFil
 
 const MAGIC = Buffer.from('APOLLO-BACKUP-1\n');
 const MANIFEST_LIMIT = 4 * 1024 * 1024;
-const FILE_LIMIT = 10000;
+export const FILE_LIMIT = 10000;
 const IDENTITY_KEYS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'database_name',
   'runtime_role', 'key_reference', 'app_key_fingerprint', 'release_sha', 'core_revision'];
 const HEX64 = /^[a-f0-9]{64}$/;

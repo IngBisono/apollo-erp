@@ -2,8 +2,10 @@ import { once } from 'node:events';
 import { dirname } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { admissionState } from '../admission.mjs';
+import { FILE_LIMIT } from '../backup/archive.mjs';
 import { backupRelativePath, pathsOverlap } from '../backup/files.mjs';
-import { withCustodySession } from '../backup/custody-session.mjs';
+import { RESTORE_DEPTH_EXTRA, RESTORE_TREE_DIRECTORIES, restoreFits } from '../backup/custody-journal.mjs';
+import { ADAPTER_LIMITS, withCustodySession } from '../backup/custody-session.mjs';
 import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
@@ -22,6 +24,26 @@ async function child(session, parent, name) {
 
 function requirePrivateRoot(directory, control) {
   requireImport(directory.uid === control.uid && directory.gid === control.gid && directory.mode === 0o700);
+}
+
+// The runtime root is provisioned as `ctl:rt` 0750 (ADR-0027). The import never
+// changes it; it only checks that it is the protected root and still has no storage.
+function requireRuntimeRoot(directory, control, runtime) {
+  requireImport(directory.type === 'd' && directory.uid === control.uid && directory.gid === runtime.gid &&
+    directory.mode === 0o750);
+}
+
+// The same limits as `backupInCustody()`: the next backup and its restore must be
+// able to walk what the import publishes. The tree starts at `storage/app`, depth 2.
+// A backup also carries the database dump, which counts against the file limit.
+export function restoreTreeBudget(descriptor) {
+  let directories = 0;
+  let files = 1;
+  return {
+    directory: depth => ++directories <= RESTORE_TREE_DIRECTORIES &&
+      depth + 1 + RESTORE_DEPTH_EXTRA <= ADAPTER_LIMITS.depth,
+    file: path => restoreFits(descriptor, path) && ++files <= FILE_LIMIT,
+  };
 }
 
 function requireLegacyEntry(info, control) {
@@ -54,7 +76,7 @@ async function copyFile(source, parent, name, info, destination, target, group, 
   }
 }
 
-async function copyDirectory(source, parent, path, destination, target, descriptor) {
+async function copyDirectory(source, parent, path, destination, target, descriptor, budget, depth) {
   const { control, runtime } = descriptor.principals;
   requireLegacyEntry(parent, control);
   const entries = await source.list(parent.id);
@@ -70,11 +92,13 @@ async function copyDirectory(source, parent, path, destination, target, descript
     const info = await source.stat(parent.id, name, inode);
     requireLegacyEntry(info, control);
     if (info.type === 'd') {
+      requireImport(budget.directory(depth));
       const next = await source.dir(parent.id, name, inode);
       const output = await destination.mkdir(target.id, name, runtime.gid, 0o2770);
-      await copyDirectory(source, next, relative, destination, output, descriptor);
+      await copyDirectory(source, next, relative, destination, output, descriptor, budget, depth + 1);
     } else {
       backupRelativePath(relative);
+      requireImport(budget.file(relative));
       await copyFile(source, parent, name, info, destination, target, runtime.gid, control);
     }
   }
@@ -115,14 +139,14 @@ export async function importLegacyStorage({ descriptor, binary, legacyRoot, lega
       return withCustodySession(binary, [custody, runtimeRoot], fd, async destination => {
         const [privateRoot, runtimeDirectory] = destination.roots;
         requirePrivateRoot(privateRoot, control);
-        requirePrivateRoot(runtimeDirectory, control);
+        requireRuntimeRoot(runtimeDirectory, control, runtime);
         requireImport(!(await destination.list(runtimeDirectory.id)).has('storage'));
         // An interrupted candidate stays private. A retry refuses to reuse
         // a partial or already published tree without an operator decision.
         const name = `adoption-storage-${operationId}`;
         const staged = await destination.mkdir(privateRoot.id, name, runtime.gid, 0o2770);
         const output = await destination.mkdir(staged.id, 'app', runtime.gid, 0o2770);
-        await copyDirectory(source, app, 'storage/app', destination, output, descriptor);
+        await copyDirectory(source, app, 'storage/app', destination, output, descriptor, restoreTreeBudget(descriptor), 2);
         const expected = await destination.list(output.id);
         for (const directory of ['private', 'public']) {
           requireImport(expected.has(directory));

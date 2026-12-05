@@ -4,6 +4,27 @@ import { test } from 'node:test';
 import { ADAPTER_LIMITS } from '../../scripts/platform/backup/custody-session.mjs';
 import { RESTORE_DEPTH_EXTRA, RESTORE_PATH_EXTRA, RESTORE_TREE_DIRECTORIES, restoreFits } from '../../scripts/platform/backup/custody-journal.mjs';
 import { MAX_ABSOLUTE_PATH } from '../../scripts/platform/deployment-descriptor.mjs';
+import { FILE_LIMIT } from '../../scripts/platform/backup/archive.mjs';
+import { restoreTreeBudget } from '../../scripts/platform/adoption/import-storage.mjs';
+
+// The import admits exactly the trees that `backupInCustody()` can back up and restore.
+test('the offline import applies the backup tree limits', () => {
+  const descriptor = { custody_root: '/var/lib/apollo/custody' };
+  const directories = restoreTreeBudget(descriptor);
+  for (let count = 1; count <= RESTORE_TREE_DIRECTORIES; count++) assert.equal(directories.directory(2), true, String(count));
+  assert.equal(directories.directory(2), false);
+  // Depth is that of the parent: storage/app is 2 and the extraction sits RESTORE_DEPTH_EXTRA deeper.
+  const depth = restoreTreeBudget(descriptor);
+  assert.equal(depth.directory(ADAPTER_LIMITS.depth - 1 - RESTORE_DEPTH_EXTRA), true);
+  assert.equal(depth.directory(ADAPTER_LIMITS.depth - RESTORE_DEPTH_EXTRA), false);
+  const files = restoreTreeBudget(descriptor);
+  // The database dump travels in the same archive and takes one place.
+  for (let count = 1; count < FILE_LIMIT; count++) assert.equal(files.file('storage/app/private/a'), true, String(count));
+  assert.equal(files.file('storage/app/private/a'), false);
+  const room = MAX_ABSOLUTE_PATH - descriptor.custody_root.length - 'restore-work/extracted/'.length - 1;
+  assert.equal(restoreTreeBudget(descriptor).file('x'.repeat(room)), true);
+  assert.equal(restoreTreeBudget(descriptor).file('x'.repeat(room + 1)), false);
+});
 
 // The controller refuses, when a backup is created, whatever the adapter could not
 // recreate. That is only true while its constants are the adapter's own.

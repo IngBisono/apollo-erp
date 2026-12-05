@@ -25,6 +25,7 @@ un comando a la vez.
 | `publish` | Igual que `rename`, para directorios | Vacía tras comprobar la identidad. El llamador verifica el árbol y sincroniza ambos padres con `sync` |
 | `remove` | ID padre, nombre, inodo observado | Vacía tras retirar un archivo regular o directorio vacío y sincronizar su padre |
 | `sync` | ID de directorio | Vacía tras sincronizar el directorio |
+| `flush` | ID padre, nombre, inodo observado | Vacía tras comprobar la identidad de un archivo regular y sincronizar su contenido. El llamador sincroniza el padre con `sync` |
 
 Los metadatos son `tipo dev ino uid gid modo tamaño`, separados por espacios.
 El tipo es `d` para directorio o `f` para archivo regular de un enlace. Los

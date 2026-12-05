@@ -393,6 +393,10 @@ static void entry_command(struct session *session, char **field, size_t count, s
         require(same_file(info, verify_entry(session, parent, name, path, child)), "file changed");
         if (fclose(stream) == EOF) fail("close input");
         return;
+    } else if (!strcmp(command, "flush")) {
+        // Make the contents of a verified regular file durable. The caller syncs the parent.
+        require(count == 4 && S_ISREG(info.st_mode), "flush arguments");
+        sync_fd(child);
     } else if (!strcmp(command, "rename") || !strcmp(command, "publish")) {
         bool sync = !strcmp(command, "rename");
         require(count == 6 && (sync || S_ISDIR(info.st_mode)), "rename arguments");
