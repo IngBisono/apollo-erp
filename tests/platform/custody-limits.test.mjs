@@ -4,8 +4,33 @@ import { test } from 'node:test';
 import { ADAPTER_LIMITS } from '../../scripts/platform/backup/custody-session.mjs';
 import { RESTORE_DEPTH_EXTRA, RESTORE_PATH_EXTRA, RESTORE_TREE_DIRECTORIES, restoreFits } from '../../scripts/platform/backup/custody-journal.mjs';
 import { MAX_ABSOLUTE_PATH } from '../../scripts/platform/deployment-descriptor.mjs';
-import { FILE_LIMIT } from '../../scripts/platform/backup/archive.mjs';
+import { FILE_LIMIT, manifestBudget } from '../../scripts/platform/backup/archive.mjs';
 import { restoreTreeBudget } from '../../scripts/platform/adoption/import-storage.mjs';
+
+// The serialized manifest of `sealBackup()` is bounded (4 MiB). The estimate never falls
+// below the real size, and it is close to it, so valid trees are not refused needlessly.
+test('the manifest budget bounds the serialized manifest of the backup', () => {
+  const descriptor = { operator_id: 'operator', installation_id: '12345678-0000-4000-8000-000000000000', environment: 'local',
+    database_name: 'apollo_operator', key_reference: 'keyref:operator/app-v1', release_sha: 'a'.repeat(40), core_revision: 'b'.repeat(40) };
+  const path = index => `storage/app/private/${'a'.repeat(200)}/${'b'.repeat(200)}/${String(index).padStart(60, 'x')}`;
+  const budget = manifestBudget(descriptor);
+  let admitted = 0;
+  while (budget.admit(path(admitted))) admitted++;
+  assert.ok(admitted > 4000 && admitted < FILE_LIMIT, String(admitted));
+  // The real manifest, serialized as sealBackup() does, for the same tree plus the dump.
+  const entry = name => ({ bytes: 1234567, file: '00000.enc', iv: '0'.repeat(24), path: name, sha256: 'f'.repeat(64), tag: '1'.repeat(32) });
+  const manifest = count => Buffer.byteLength(JSON.stringify({
+    created_at: new Date().toISOString(),
+    files: [entry('database.dump'), ...Array.from({ length: count }, (_, index) => entry(path(index)))],
+    identity: { app_key_fingerprint: '0'.repeat(64), core_revision: descriptor.core_revision, database_name: descriptor.database_name,
+      environment: 'local', installation_id: descriptor.installation_id, key_reference: descriptor.key_reference,
+      operator_id: 'operator', release_sha: descriptor.release_sha, runtime_role: 'apollo_runtime', schema_version: 1 },
+    schema_version: 1, snapshot_id: '12345678-0000-4000-8000-000000000000',
+  }));
+  const limit = 4 * 1024 * 1024;
+  assert.ok(manifest(admitted) <= limit, 'every admitted tree seals');
+  assert.ok(manifest(admitted + Math.ceil(admitted * 0.02)) > limit, 'the estimate is within 2% of the limit');
+});
 
 // The import admits exactly the trees that `backupInCustody()` can back up and restore.
 test('the offline import applies the backup tree limits', () => {

@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
-  chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
+  chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
   statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
+import { FILE_LIMIT, manifestBudget } from '../../scripts/platform/backup/archive.mjs';
 import { RESTORE_TREE_DIRECTORIES } from '../../scripts/platform/backup/custody-journal.mjs';
 
-test('offline new-tree import copies only validated attachments through the adapter', { timeout: 300_000 }, async () => {
+test('offline new-tree import copies only validated attachments through the adapter', { timeout: 600_000 }, async () => {
   assert.equal(process.getuid(), 0);
   assert.ok(process.env.APOLLO_CUSTODY_BINARY);
   const directory = mkdtempSync('/var/lib/apollo-import-');
@@ -62,7 +63,7 @@ test('offline new-tree import copies only validated attachments through the adap
         about_rollback: 'about-rollback.service', observe: 'observe-report.service', observe_evaluate: 'observe-evaluate.service',
       }).map(([key, suffix]) => [key, 'apollo-' + token + (key === 'slice' ? '.' : '-') + suffix])),
     };
-    const invoke = (suffix = 1, timeout = 35_000) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
+    const invoke = (suffix = 1, timeout = 120_000) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
       import { importLegacyStorage } from ${JSON.stringify(module)};
       import { withCustodyLock } from ${JSON.stringify(join(platform, 'custody-lock.mjs'))};
       import { closeAdmission, retainOfflineAdmission } from ${JSON.stringify(join(platform, 'admission.mjs'))};
@@ -144,10 +145,37 @@ test('offline new-tree import copies only validated attachments through the adap
       else writer.kill('SIGTERM');
       await exited;
     }
+    const stage = id => join(custody, `adoption-storage-12345678-0000-4000-8000-00000000000${id}`);
     reject(invoke(2), 'adoption_storage_uncertain');
+    // The interrupted attempt leaves its staging with the ownership record written first.
+    assert.ok(existsSync(stage(2)) && statSync(stage(2) + '.record').isFile());
+    assert.equal(statSync(stage(2) + '.record').mode & 0o7777, 0o600);
+    // A staging without a record is not ours: refused, and left as it was.
+    const foreign = stage(7);
+    own(foreign);
+    reject(invoke(2), 'adoption_storage_uncertain');
+    assert.ok(existsSync(foreign) && existsSync(stage(2)));
+    rmSync(foreign, { recursive: true });
     rmSync(alias);
-    // An interrupted import with this identifier cannot silently use its staging.
-    reject(invoke(2), 'adoption_storage_uncertain');
+    // A tree whose manifest the backup could not seal is rejected before anything is published,
+    // even though it has fewer files than the backup admits.
+    const wide = own(join(privateData, 'a'.repeat(250)));
+    const deep = own(join(own(join(wide, 'b'.repeat(250))), 'c'.repeat(250)));
+    const budget = manifestBudget(descriptor);
+    const widePath = 'storage/app/private/' + 'a'.repeat(250) + '/' + 'b'.repeat(250) + '/' + 'c'.repeat(250) + '/' + 'x'.repeat(120);
+    let wideFiles = 0;
+    while (budget.admit(widePath)) wideFiles++;
+    assert.ok(wideFiles + 3 < FILE_LIMIT && wideFiles > 1000, String(wideFiles));
+    // One file more than the manifest admits.
+    for (let index = 0; index <= wideFiles; index++) {
+      const name = join(deep, String(index).padStart(6, '0').padEnd(120, 'x'));
+      writeFileSync(name, '', { mode: 0o600 });
+      chownSync(name, control.uid, control.gid);
+    }
+    reject(invoke(8, 280_000), 'adoption_storage_uncertain');
+    // This attempt removed the staging of the interrupted one, by its record, and left its own.
+    assert.ok(!existsSync(stage(2)) && !existsSync(stage(2) + '.record') && existsSync(stage(8)));
+    rmSync(wide, { recursive: true });
     // A tree that the next backup would refuse is rejected before anything is published.
     const bulk = own(join(privateData, 'bulk'));
     for (let index = 0; index < RESTORE_TREE_DIRECTORIES - 2; index++) own(join(bulk, `d${index}`));
@@ -158,9 +186,12 @@ test('offline new-tree import copies only validated attachments through the adap
       reject(invoke(3), 'adoption_storage_uncertain');
       assert.ok(existsSync(join(custody, 'adoption-storage-12345678-0000-4000-8000-000000000003')));
     });
+    // The retry removes every interrupted staging with its record, by descriptors, and completes.
+    assert.ok(existsSync(stage(3)) && statSync(stage(3) + '.record').isFile());
     const result = invoke(4);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), 'storage-imported-offline');
+    assert.deepEqual(readdirSync(custody), []);
     assert.deepEqual(readFileSync(sourcePath), payload);
     assert.equal(statSync(sourcePath).mode & 0o7777, 0o660);
     assert.equal(statSync(sourcePath).gid, runtime.gid);

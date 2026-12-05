@@ -1,8 +1,9 @@
 import { once } from 'node:events';
 import { dirname } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { isDeepStrictEqual } from 'node:util';
 import { admissionState } from '../admission.mjs';
-import { FILE_LIMIT } from '../backup/archive.mjs';
+import { FILE_LIMIT, manifestBudget } from '../backup/archive.mjs';
 import { backupRelativePath, pathsOverlap } from '../backup/files.mjs';
 import { RESTORE_DEPTH_EXTRA, RESTORE_TREE_DIRECTORIES, restoreFits } from '../backup/custody-journal.mjs';
 import { ADAPTER_LIMITS, withCustodySession } from '../backup/custody-session.mjs';
@@ -39,11 +40,91 @@ function requireRuntimeRoot(directory, control, runtime) {
 export function restoreTreeBudget(descriptor) {
   let directories = 0;
   let files = 1;
+  // The serialized manifest of the backup is bounded too (`sealBackup()`).
+  const manifest = manifestBudget(descriptor);
   return {
     directory: depth => ++directories <= RESTORE_TREE_DIRECTORIES &&
       depth + 1 + RESTORE_DEPTH_EXTRA <= ADAPTER_LIMITS.depth,
-    file: path => restoreFits(descriptor, path) && ++files <= FILE_LIMIT,
+    file: path => restoreFits(descriptor, path) && ++files <= FILE_LIMIT && manifest.admit(path),
   };
+}
+
+const UUID_PATTERN = '[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}';
+const STAGING_NAME = new RegExp(`^adoption-storage-(${UUID_PATTERN})(\\.record|\\.record-stage)?$`);
+
+// The staging lives in custody under the reserved name `adoption-storage-<id>`,
+// and its ownership record `adoption-storage-<id>.record` is written first. The
+// principal audit accepts that directory only next to its record, and a retry
+// removes only what a record claims. Entries have the intermediate shapes of the
+// adapter (created ctl:ctl 0700, group applied, final ctl:rt 2770 or 0660).
+const stagingShapes = (control, runtime) => [
+  { uid: control.uid, gid: runtime.gid, directory: 0o2770, file: 0o660 },
+  { uid: control.uid, gid: runtime.gid, directory: 0o2700, file: 0o600 },
+  { uid: control.uid, gid: runtime.gid, directory: 0o700, file: 0o600 },
+  { uid: control.uid, gid: control.gid, directory: 0o700, file: 0o600 },
+];
+
+function stagingRecord(descriptor, operationId) {
+  return { schema_version: 1, state: 'staging', operation_id: operationId, installation_id: descriptor.installation_id };
+}
+
+async function removeOwnedTree(session, parent, name, inode, shapes, depth = 0) {
+  requireImport(depth < ADAPTER_LIMITS.depth);
+  const info = await session.stat(parent.id, name, inode);
+  const directory = info.type === 'd';
+  requireImport(shapes.some(shape => info.uid === shape.uid && info.gid === shape.gid &&
+    info.mode === (directory ? shape.directory : shape.file)));
+  if (directory) {
+    const dir = await session.dir(parent.id, name, inode);
+    for (const [entry, ino] of await session.list(dir.id)) {
+      await removeOwnedTree(session, dir, entry, ino, shapes, depth + 1);
+    }
+  }
+  await session.remove(parent.id, name, inode);
+}
+
+// A retry removes the staging of any interrupted attempt that has its record, by
+// descriptors, and then the record. A staging without a record is not ours.
+async function recoverStagings(session, custody, descriptor, control, runtime) {
+  const found = new Map();
+  for (const [name, inode] of await session.list(custody.id)) {
+    const match = STAGING_NAME.exec(name);
+    if (!match) continue;
+    const slot = found.get(match[1]) ?? {};
+    slot[match[2] === '.record' ? 'record' : match[2] ? 'temporary' : 'directory'] = inode;
+    found.set(match[1], slot);
+  }
+  const privateFile = info => requireImport(info.type === 'f' && info.uid === control.uid &&
+    info.gid === control.gid && info.mode === 0o600);
+  // Nothing is removed while any staging has an unknown origin.
+  requireImport([...found.values()].every(slot => slot.directory === undefined || slot.record !== undefined));
+  for (const [id, slot] of found) {
+    const base = `adoption-storage-${id}`;
+    if (slot.temporary !== undefined) {
+      privateFile(await session.stat(custody.id, `${base}.record-stage`, slot.temporary));
+      await session.remove(custody.id, `${base}.record-stage`, slot.temporary);
+    }
+    if (slot.record !== undefined) {
+      const chunks = [];
+      await session.read(custody.id, `${base}.record`, slot.record, privateFile, chunk => chunks.push(Buffer.from(chunk)));
+      requireImport(isDeepStrictEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), stagingRecord(descriptor, id)));
+    }
+    if (slot.directory !== undefined) {
+      requireImport(slot.record !== undefined);
+      await removeOwnedTree(session, custody, base, slot.directory, stagingShapes(control, runtime));
+    }
+    if (slot.record !== undefined) await session.remove(custody.id, `${base}.record`, slot.record);
+    await session.sync(custody.id);
+  }
+}
+
+async function recordStaging(session, custody, descriptor, operationId) {
+  const base = `adoption-storage-${operationId}`;
+  const bytes = Buffer.from(JSON.stringify(stagingRecord(descriptor, operationId)));
+  const file = await session.write(custody.id, `${base}.record-stage`, custody.gid, 0o600, bytes.length, [bytes]);
+  await session.flush(custody.id, `${base}.record-stage`, file.ino);
+  await session.rename(custody.id, `${base}.record-stage`, file.ino, custody.id, `${base}.record`);
+  return file.ino;
 }
 
 function requireLegacyEntry(info, control) {
@@ -125,6 +206,15 @@ export async function importLegacyStorage({ descriptor, binary, legacyRoot, lega
     }
     assertPhysicalPath(binary, 'file');
     assertRootPath(binary, undefined, { file: true });
+    // Recover first, in a session of its own: the handles of a large leftover tree
+    // do not count against the budget of the copy.
+    await withCustodySession(binary, [custody, runtimeRoot], fd, async destination => {
+      const [privateRoot, runtimeDirectory] = destination.roots;
+      requirePrivateRoot(privateRoot, control);
+      requireRuntimeRoot(runtimeDirectory, control, runtime);
+      requireImport(!(await destination.list(runtimeDirectory.id)).has('storage'));
+      await recoverStagings(destination, privateRoot, descriptor, control, runtime);
+    });
     return await withCustodySession(binary, [legacyRoot], fd, async source => {
       const [legacy] = source.roots;
       requirePrivateRoot(legacy, control);
@@ -141,9 +231,10 @@ export async function importLegacyStorage({ descriptor, binary, legacyRoot, lega
         requirePrivateRoot(privateRoot, control);
         requireRuntimeRoot(runtimeDirectory, control, runtime);
         requireImport(!(await destination.list(runtimeDirectory.id)).has('storage'));
-        // An interrupted candidate stays private. A retry refuses to reuse
-        // a partial or already published tree without an operator decision.
+        // An interrupted candidate stays private and is recorded before it exists.
+        // A retry removes it with its record and never reuses a partial tree.
         const name = `adoption-storage-${operationId}`;
+        const recordInode = await recordStaging(destination, privateRoot, descriptor, operationId);
         const staged = await destination.mkdir(privateRoot.id, name, runtime.gid, 0o2770);
         const output = await destination.mkdir(staged.id, 'app', runtime.gid, 0o2770);
         await copyDirectory(source, app, 'storage/app', destination, output, descriptor, restoreTreeBudget(descriptor), 2);
@@ -163,6 +254,7 @@ export async function importLegacyStorage({ descriptor, binary, legacyRoot, lega
         }
         await destination.sync(staged.id);
         await destination.rename(privateRoot.id, name, staged.ino, runtimeDirectory.id, 'storage');
+        await destination.remove(privateRoot.id, `${name}.record`, recordInode);
         return Object.freeze({ status: 'storage-imported-offline' });
       });
     });

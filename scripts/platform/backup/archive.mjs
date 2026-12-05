@@ -15,6 +15,23 @@ const IDENTITY_KEYS = ['schema_version', 'operator_id', 'installation_id', 'envi
 const HEX64 = /^[a-f0-9]{64}$/;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
+// Upper bound of the serialized manifest that `sealBackup()` would write for a tree
+// of attachments. The envelope assumes the longest runtime role (a PostgreSQL
+// identifier) and a full SHA-256; every entry assumes a safe-integer size, so the
+// estimate never falls below the real size. The importer admits only trees that fit.
+export function manifestBudget(descriptor) {
+  const text = value => Buffer.byteLength(canonical(value));
+  const entry = path => text({ path, file: '00000.enc', bytes: Number.MAX_SAFE_INTEGER, sha256: '0'.repeat(64),
+    iv: '0'.repeat(24), tag: '0'.repeat(32) }) + 1;
+  const identity = { schema_version: 1, operator_id: descriptor.operator_id, installation_id: descriptor.installation_id,
+    environment: descriptor.environment, database_name: descriptor.database_name, runtime_role: 'r'.repeat(63),
+    key_reference: descriptor.key_reference, app_key_fingerprint: '0'.repeat(64),
+    release_sha: descriptor.release_sha ?? '0'.repeat(40), core_revision: descriptor.core_revision ?? '0'.repeat(40) };
+  let used = text({ schema_version: 1, identity, snapshot_id: '0'.repeat(36), created_at: '0'.repeat(24), files: [] });
+  used += entry('database.dump');
+  return { admit: path => (used += entry(path)) <= MANIFEST_LIMIT, used: () => used };
+}
+
 function record(value, keys) {
   if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) backupFailure();
   const properties = Object.getOwnPropertyDescriptors(value);

@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: adapter, controlFile, sql, role }) {
   // The real adapter behind a recorder of the commands it receives. The wrapper is
   // owned by root like the adapter and passes the protocol and the lock descriptor through.
-  const traceFile = join('/var/tmp', `apollo-adoption-trace-${randomUUID()}`);
+  // The trace holds the checkpoint bytes: a directory and a file for control only.
+  const traceDirectory = mkdtempSync('/var/tmp/apollo-adoption-trace-');
+  const traceFile = join(traceDirectory, 'commands');
   const binary = join(dirname(adapter), 'custody-adapter-trace');
-  writeFileSync(traceFile, '', { mode: 0o666 });
-  chmodSync(traceFile, 0o666);
+  chownSync(traceDirectory, inst.control.uid, inst.control.gid);
+  chmodSync(traceDirectory, 0o700);
+  writeFileSync(traceFile, '', { mode: 0o600 });
+  chownSync(traceFile, inst.control.uid, inst.control.gid);
+  assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', traceFile).status, 1);
   writeFileSync(binary, `#!/bin/sh\n/usr/bin/tee -a ${traceFile} | exec ${adapter} "$@"\n`, { mode: 0o755 });
   chmodSync(binary, 0o755);
   // The bytes of a write carry no newline, so the next command can follow a closing brace.
@@ -141,7 +146,7 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: 
     ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
     rmSync(evidence, { force: true });
     rmSync(staging, { force: true });
-    rmSync(traceFile, { force: true });
+    rmSync(traceDirectory, { recursive: true, force: true });
     rmSync(binary, { force: true });
   }
 }

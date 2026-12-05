@@ -175,7 +175,20 @@ export function verifyInstallationPrincipals(descriptorFile) {
   metadata(d.custody_root, privatePolicy, 'directory');
   // The stopped restore checks the staged shared tree through the native adapter.
   // It remains inaccessible to runtime under this verified private parent.
-  tree(d.custody_root, privatePolicy, new Map([[join(d.custody_root, 'restore-candidate'), null]]));
+  // An interrupted offline import leaves `adoption-storage-<id>` with the shared group,
+  // verified through the adapter by its retry. It is accepted only next to the ownership
+  // record that the importer writes first, which is a private file audited as usual.
+  const overrides = new Map([[join(d.custody_root, 'restore-candidate'), null]]);
+  for (const name of readdirSync(d.custody_root)) {
+    if (!/^adoption-storage-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(name)) continue;
+    try {
+      if (lstatSync(join(d.custody_root, name)).isDirectory() &&
+        lstatSync(join(d.custody_root, `${name}.record`)).isFile()) overrides.set(join(d.custody_root, name), null);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  tree(d.custody_root, privatePolicy, overrides);
   const checkoutPolicy = { users: [control.uid], group: control.gid, directory: 0o755, file: 0o644, executable: 0o755 };
   // Git writes immutable objects and pack files with mode 0444.
   const gitPolicy = { ...checkoutPolicy, readOnlyFile: 0o444 };

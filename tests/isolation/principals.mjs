@@ -89,6 +89,27 @@ try {
   rejectMutation(a, 'principal_legacy_checkpoint', () => a.directory(historical, a.control.uid, a.runtime.gid, 0o2770),
     () => rmdirSync(historical));
 
+  // The staging of an interrupted offline import keeps the shared group in custody. The
+  // audit accepts it only next to the ownership record that the importer writes first.
+  const staging = join(a.custody_root, 'adoption-storage-12345678-0000-4000-8000-000000000001');
+  const makeStaging = () => {
+    a.directory(staging, a.control.uid, a.runtime.gid, 0o2770);
+    a.directory(join(staging, 'app'), a.control.uid, a.runtime.gid, 0o2770);
+    a.file(join(staging, 'app/file'), 'SYNTHETIC', a.control.uid, a.runtime.gid, 0o660);
+  };
+  rejectMutation(a, 'principal_metadata', makeStaging, () => rmSync(staging, { recursive: true }));
+  try {
+    makeStaging();
+    a.file(`${staging}.record`, '{}', a.control.uid, a.control.gid, 0o600);
+    success(a.verify());
+    rmSync(`${staging}.record`);
+    assert.equal(a.verify().stderr.trim(), 'principal_metadata');
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+    rmSync(`${staging}.record`, { force: true });
+  }
+  success(a.verify());
+
   success(as(a.runtime, '/bin/sh', '-ec', 'umask 0007; printf "%s" "$2" > "$1/config.php"', 'fixture', a.data, '<?php echo "DECOY";'));
   assert.equal(success(a.cacheProbe(a.runtime, 'calibrate')), 'DECOY');
   for (const principal of [a.control, a.runtime]) {
