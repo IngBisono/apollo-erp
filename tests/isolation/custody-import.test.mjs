@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
-  statSync, symlinkSync, writeFileSync,
+  statSync, symlinkSync, truncateSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,7 +11,7 @@ import { root } from '../../scripts/core/runtime.mjs';
 import { FILE_LIMIT, manifestBudget } from '../../scripts/platform/backup/archive.mjs';
 import { RESTORE_TREE_DIRECTORIES } from '../../scripts/platform/backup/custody-journal.mjs';
 
-test('offline new-tree import copies only validated attachments through the adapter', { timeout: 600_000 }, async () => {
+test('offline new-tree import copies only validated attachments through the adapter', { timeout: 1_200_000 }, async () => {
   assert.equal(process.getuid(), 0);
   assert.ok(process.env.APOLLO_CUSTODY_BINARY);
   const directory = mkdtempSync('/var/lib/apollo-import-');
@@ -156,6 +156,14 @@ test('offline new-tree import copies only validated attachments through the adap
     reject(invoke(2), 'adoption_storage_uncertain');
     assert.ok(existsSync(foreign) && existsSync(stage(2)));
     rmSync(foreign, { recursive: true });
+    // A record is bounded before it is read: a huge file under a reserved name is refused unread.
+    const oversized = stage(7) + '.record';
+    writeFileSync(oversized, '', { mode: 0o600 });
+    chownSync(oversized, control.uid, control.gid);
+    truncateSync(oversized, 64 * 1024 * 1024);
+    reject(invoke(2), 'adoption_storage_uncertain');
+    assert.ok(existsSync(oversized) && existsSync(stage(2)));
+    rmSync(oversized);
     rmSync(alias);
     // A tree whose manifest the backup could not seal is rejected before anything is published,
     // even though it has fewer files than the backup admits.
@@ -175,11 +183,35 @@ test('offline new-tree import copies only validated attachments through the adap
     reject(invoke(8, 280_000), 'adoption_storage_uncertain');
     // This attempt removed the staging of the interrupted one, by its record, and left its own.
     assert.ok(!existsSync(stage(2)) && !existsSync(stage(2) + '.record') && existsSync(stage(8)));
+    // Independent of the estimator: the manifest that sealBackup() would serialize for this
+    // tree (the dump, the attachment and the files below) is built here, and it exceeds 4 MiB.
+    const sealed = count => {
+      const entry = (path, bytes) => ({ bytes, file: '00000.enc', iv: '0'.repeat(24), path, sha256: 'f'.repeat(64), tag: '1'.repeat(32) });
+      return Buffer.byteLength(JSON.stringify({
+        created_at: new Date().toISOString(),
+        files: [entry('database.dump', 1), entry('storage/app/private/attachment.bin', payload.length),
+          ...Array.from({ length: count }, (_, index) => entry(widePath, 0))],
+        identity: { app_key_fingerprint: '0'.repeat(64), core_revision: '0'.repeat(40), database_name: 'import', environment: 'local',
+          installation_id: descriptor.installation_id, key_reference: 'keyref:import/app-v1', operator_id: 'import',
+          release_sha: '0'.repeat(40), runtime_role: 'apollo_runtime', schema_version: 1 },
+        schema_version: 1, snapshot_id: '12345678-0000-4000-8000-000000000000',
+      }));
+    };
+    const limit = 4 * 1024 * 1024;
+    let sealable = wideFiles;
+    while (sealed(sealable + 1) <= limit) sealable++;
+    assert.ok(sealed(sealable) <= limit && sealed(sealable + 1) > limit && sealable >= wideFiles && sealable < FILE_LIMIT - 2);
+    for (let index = wideFiles + 1; index <= sealable + 1; index++) {
+      const name = join(deep, String(index).padStart(6, '0').padEnd(120, 'x'));
+      writeFileSync(name, '', { mode: 0o600 });
+      chownSync(name, control.uid, control.gid);
+    }
+    reject(invoke(9, 280_000), 'adoption_storage_uncertain');
     rmSync(wide, { recursive: true });
     // A tree that the next backup would refuse is rejected before anything is published.
     const bulk = own(join(privateData, 'bulk'));
     for (let index = 0; index < RESTORE_TREE_DIRECTORIES - 2; index++) own(join(bulk, `d${index}`));
-    reject(invoke(6, 150_000), 'adoption_storage_uncertain');
+    reject(invoke(6, 280_000), 'adoption_storage_uncertain');
     rmSync(bulk, { recursive: true });
     const sourcePath = join(newRoot, 'storage/app/private/attachment.bin');
     mutate('    if (isLegacyCheckpointPath(relative)) continue;', '', () => {
@@ -188,9 +220,28 @@ test('offline new-tree import copies only validated attachments through the adap
     });
     // The retry removes every interrupted staging with its record, by descriptors, and completes.
     assert.ok(existsSync(stage(3)) && statSync(stage(3) + '.record').isFile());
+    // The controller stops right after the rename that publishes `storage`.
+    mutate('        await destination.remove(privateRoot.id, `${name}.record`, recordInode);', "        throw new Error('cut');", () => {
+      const cut = invoke(4);
+      assert.equal(cut.status, 7, cut.stderr);
+      assert.equal(cut.stderr.trim(), 'adoption_storage_uncertain');
+    });
+    assert.ok(statSync(join(newRoot, 'storage')).isDirectory() && existsSync(stage(4) + '.record') && existsSync(stage(4) + '.published'));
+    const published = statSync(join(newRoot, 'storage')).ino;
+    // A record that pins another tree does not make the existing `storage` ours: refused, nothing removed.
+    const pinned = readFileSync(stage(4) + '.published');
+    writeFileSync(stage(4) + '.published', pinned.toString().replace(/"inode":"(\d+)"/, (_, n) => `"inode":"${Number(n) + 1}"`));
+    assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
+    assert.ok(existsSync(stage(4) + '.record') && existsSync(stage(4) + '.published'));
+    // A record that does not validate is refused too.
+    writeFileSync(stage(4) + '.published', '{}');
+    assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
+    writeFileSync(stage(4) + '.published', pinned);
+    // The retry recognizes its own published tree and finishes the cleanup without copying again.
     const result = invoke(4);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), 'storage-imported-offline');
+    assert.equal(statSync(join(newRoot, 'storage')).ino, published);
     assert.deepEqual(readdirSync(custody), []);
     assert.deepEqual(readFileSync(sourcePath), payload);
     assert.equal(statSync(sourcePath).mode & 0o7777, 0o660);

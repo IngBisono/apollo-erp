@@ -100,7 +100,18 @@ try {
   rejectMutation(a, 'principal_metadata', makeStaging, () => rmSync(staging, { recursive: true }));
   try {
     makeStaging();
-    a.file(`${staging}.record`, '{}', a.control.uid, a.control.gid, 0o600);
+    const id = '12345678-0000-4000-8000-000000000001';
+    const record = installation => JSON.stringify({ schema_version: 1, state: 'staging', operation_id: id, installation_id: installation });
+    // Only a record that recovery would accept grants the exception.
+    for (const content of ['', '{}', 'not json', record('00000000-0000-4000-8000-000000000000'),
+      JSON.stringify({ ...JSON.parse(record(a.descriptor.installation_id)), operation_id: '12345678-0000-4000-8000-000000000002' }),
+      JSON.stringify({ ...JSON.parse(record(a.descriptor.installation_id)), state: 'published' }),
+      JSON.stringify({ ...JSON.parse(record(a.descriptor.installation_id)), extra: 'x'.repeat(5000) })]) {
+      a.file(`${staging}.record`, content, a.control.uid, a.control.gid, 0o600);
+      assert.equal(a.verify().stderr.trim(), 'principal_metadata', content.slice(0, 40));
+      rmSync(`${staging}.record`);
+    }
+    a.file(`${staging}.record`, record(a.descriptor.installation_id), a.control.uid, a.control.gid, 0o600);
     success(a.verify());
     rmSync(`${staging}.record`);
     assert.equal(a.verify().stderr.trim(), 'principal_metadata');

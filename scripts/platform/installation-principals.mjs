@@ -62,6 +62,34 @@ function verifyControlProcess({ control, runtime }) {
     exactMembers(ids('Groups'), [control.gid, runtime.gid]), 'principal_process');
 }
 
+// Ownership records of the offline storage import. The importer and the audit share
+// this one definition of the reserved names and of a valid record.
+export const STAGING_RECORD_LIMIT = 4096;
+const STAGING_NAME = new RegExp('^adoption-storage-([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})' +
+  '(?:\\.(record|published)(-stage)?)?$');
+
+// Kinds: directory (the staging), record, published, and the temporaries `record-stage`
+// and `published-stage` that precede a rename.
+export function parseStagingName(name) {
+  const match = STAGING_NAME.exec(name);
+  return match ? { id: match[1], kind: match[2] ? match[2] + (match[3] ?? '') : 'directory' } : undefined;
+}
+
+// `state` is `staging` (the record of the staging) or `published` (which also pins the
+// identity of the published tree). Returns the record, or undefined if anything differs.
+export function parseStagingRecord(bytes, { installationId, id, state }) {
+  if (!Buffer.isBuffer(bytes) || bytes.length < 2 || bytes.length > STAGING_RECORD_LIMIT) return undefined;
+  let record;
+  try { record = JSON.parse(bytes.toString('utf8')); } catch { return undefined; }
+  const keys = ['installation_id', 'operation_id', 'schema_version', 'state', ...(state === 'published' ? ['device', 'inode'] : [])];
+  if (!record || typeof record !== 'object' || Array.isArray(record) ||
+    Object.keys(record).sort().join() !== keys.sort().join() || record.schema_version !== 1 ||
+    record.state !== state || record.operation_id !== id || record.installation_id !== installationId ||
+    !STAGING_NAME.test(`adoption-storage-${record.operation_id}`)) return undefined;
+  if (state === 'published' && !(/^\d{1,20}$/.test(record.device) && /^[1-9]\d{0,19}$/.test(record.inode))) return undefined;
+  return record;
+}
+
 export function verifyInstallationIdentity(principals) {
   verifyNss(principals);
   verifyControlProcess(principals);
@@ -180,10 +208,17 @@ export function verifyInstallationPrincipals(descriptorFile) {
   // record that the importer writes first, which is a private file audited as usual.
   const overrides = new Map([[join(d.custody_root, 'restore-candidate'), null]]);
   for (const name of readdirSync(d.custody_root)) {
-    if (!/^adoption-storage-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(name)) continue;
+    const parts = parseStagingName(name);
+    if (parts?.kind !== 'directory') continue;
+    const record = join(d.custody_root, `${name}.record`);
     try {
-      if (lstatSync(join(d.custody_root, name)).isDirectory() &&
-        lstatSync(join(d.custody_root, `${name}.record`)).isFile()) overrides.set(join(d.custody_root, name), null);
+      const info = lstatSync(record);
+      // A record that recovery would reject grants nothing: the tree is audited as usual.
+      if (lstatSync(join(d.custody_root, name)).isDirectory() && info.isFile() && info.nlink === 1 &&
+        info.size <= STAGING_RECORD_LIMIT &&
+        parseStagingRecord(readFileSync(record), { installationId: d.installation_id, id: parts.id, state: 'staging' })) {
+        overrides.set(join(d.custody_root, name), null);
+      }
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }

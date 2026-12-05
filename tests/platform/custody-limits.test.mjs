@@ -5,6 +5,7 @@ import { ADAPTER_LIMITS } from '../../scripts/platform/backup/custody-session.mj
 import { RESTORE_DEPTH_EXTRA, RESTORE_PATH_EXTRA, RESTORE_TREE_DIRECTORIES, restoreFits } from '../../scripts/platform/backup/custody-journal.mjs';
 import { MAX_ABSOLUTE_PATH } from '../../scripts/platform/deployment-descriptor.mjs';
 import { FILE_LIMIT, manifestBudget } from '../../scripts/platform/backup/archive.mjs';
+import { STAGING_RECORD_LIMIT, parseStagingName, parseStagingRecord } from '../../scripts/platform/installation-principals.mjs';
 import { restoreTreeBudget } from '../../scripts/platform/adoption/import-storage.mjs';
 
 // The serialized manifest of `sealBackup()` is bounded (4 MiB). The estimate never falls
@@ -30,6 +31,32 @@ test('the manifest budget bounds the serialized manifest of the backup', () => {
   const limit = 4 * 1024 * 1024;
   assert.ok(manifest(admitted) <= limit, 'every admitted tree seals');
   assert.ok(manifest(admitted + Math.ceil(admitted * 0.02)) > limit, 'the estimate is within 2% of the limit');
+});
+
+// The audit and the retry of the import share one definition of a valid ownership record.
+test('the staging record is validated for name, installation, attempt and size', () => {
+  const id = '12345678-0000-4000-8000-000000000001';
+  const installationId = '00000000-0000-4000-8000-0000000000aa';
+  assert.deepEqual(parseStagingName(`adoption-storage-${id}`), { id, kind: 'directory' });
+  assert.deepEqual(parseStagingName(`adoption-storage-${id}.record`), { id, kind: 'record' });
+  assert.deepEqual(parseStagingName(`adoption-storage-${id}.published-stage`), { id, kind: 'published-stage' });
+  for (const name of ['adoption-storage-1', `adoption-storage-${id}x`, `adoption-storage-${id}.other`, `${id}`, `adoption-storage-${id}.record-stage-stage`]) {
+    assert.equal(parseStagingName(name), undefined, name);
+  }
+  const staging = { schema_version: 1, state: 'staging', operation_id: id, installation_id: installationId };
+  const published = { ...staging, state: 'published', device: '64769', inode: '295403' };
+  const parse = (value, state = 'staging', options = {}) => parseStagingRecord(Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)),
+    { installationId, id, state, ...options });
+  assert.deepEqual(parse(staging), staging);
+  assert.deepEqual(parse(published, 'published'), published);
+  for (const bad of ['', '{}', '[]', 'null', '{', { ...staging, extra: 1 }, { ...staging, installation_id: id }, { ...staging, operation_id: installationId },
+    { ...staging, state: 'published' }, { ...staging, schema_version: 2 }, { ...staging, device: '1', inode: '2' }]) {
+    assert.equal(parse(bad), undefined, JSON.stringify(bad));
+  }
+  assert.equal(parse({ ...published, inode: '0' }, 'published'), undefined);
+  assert.equal(parse({ ...published, device: 'x' }, 'published'), undefined);
+  assert.equal(parse({ ...staging, padding: 'x'.repeat(STAGING_RECORD_LIMIT) }), undefined);
+  assert.equal(parseStagingRecord('{}', { installationId, id, state: 'staging' }), undefined);
 });
 
 // The import admits exactly the trees that `backupInCustody()` can back up and restore.
