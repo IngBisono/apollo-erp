@@ -86,7 +86,9 @@ export function parseStagingRecord(bytes, { installationId, id, state }) {
     Object.keys(record).sort().join() !== keys.sort().join() || record.schema_version !== 1 ||
     record.state !== state || record.operation_id !== id || record.installation_id !== installationId ||
     !STAGING_NAME.test(`adoption-storage-${record.operation_id}`)) return undefined;
-  if (state !== 'staging' && !(/^\d{1,20}$/.test(record.device) && /^[1-9]\d{0,19}$/.test(record.inode))) return undefined;
+  // Only strings: a number would be coerced by the patterns and accepted by one reader and not by another.
+  if (state !== 'staging' && !(typeof record.device === 'string' && /^\d{1,20}$/.test(record.device) &&
+    typeof record.inode === 'string' && /^[1-9]\d{0,19}$/.test(record.inode))) return undefined;
   return record;
 }
 

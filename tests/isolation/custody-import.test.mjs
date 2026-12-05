@@ -334,6 +334,19 @@ test('offline new-tree import copies only validated attachments through the adap
       assert.equal(done.stdout.trim(), 'import-acknowledged');
       assert.deepEqual(readdirSync(custody), []);
     }
+    // Any leftover of the attempt under a reserved name, even a temporary, is an unfinished import.
+    for (const leftover of ['.record-stage', '.published-stage', '.imported-stage', '.record']) {
+      const name = stage(9) + leftover;
+      writeFileSync(name, '{', { mode: 0o600 });
+      chownSync(name, control.uid, control.gid);
+      const unfinished = invoke(9, 120_000, 'acknowledgeImport');
+      assert.equal(unfinished.stderr.trim(), 'adoption_storage_uncertain', leftover);
+      assert.ok(existsSync(name));
+      rmSync(name);
+    }
+    const nothing = invoke(9, 120_000, 'acknowledgeImport');
+    assert.equal(nothing.status, 0, nothing.stderr);
+    assert.equal(nothing.stdout.trim(), 'import-acknowledged');
     // Without its receipt the existing storage is not recognized any more.
     assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
     assert.deepEqual(readFileSync(sourcePath), payload);

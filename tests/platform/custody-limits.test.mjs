@@ -56,6 +56,11 @@ test('the staging record is validated for name, installation, attempt and size',
   assert.equal(parse(imported, 'published'), undefined);
   assert.equal(parse(published, 'imported'), undefined);
   assert.equal(parse({ ...imported, inode: '0' }, 'imported'), undefined);
+  // Numbers, arrays and objects are not coerced by the patterns.
+  for (const [field, value] of [['device', 64769], ['inode', 295403], ['inode', ['295403']], ['device', { toString: () => '1' }], ['inode', null]]) {
+    assert.equal(parse({ ...imported, [field]: value }, 'imported'), undefined, field);
+    assert.equal(parse({ ...published, [field]: value }, 'published'), undefined, field);
+  }
   for (const bad of ['', '{}', '[]', 'null', '{', { ...staging, extra: 1 }, { ...staging, installation_id: id }, { ...staging, operation_id: installationId },
     { ...staging, state: 'published' }, { ...staging, schema_version: 2 }, { ...staging, device: '1', inode: '2' }]) {
     assert.equal(parse(bad), undefined, JSON.stringify(bad));

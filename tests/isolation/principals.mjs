@@ -127,7 +127,8 @@ try {
     device: '64769', inode: '295403' };
   try {
     for (const content of ['', '{}', JSON.stringify({ ...pinned, installation_id: '00000000-0000-4000-8000-000000000000' }),
-      JSON.stringify({ ...pinned, state: 'published' }), JSON.stringify({ ...pinned, operation_id: receiptId.replace(/4$/, '5') })]) {
+      JSON.stringify({ ...pinned, state: 'published' }), JSON.stringify({ ...pinned, device: 64769 }),
+      JSON.stringify({ ...pinned, inode: 295403 }), JSON.stringify({ ...pinned, inode: ['295403'] }), JSON.stringify({ ...pinned, operation_id: receiptId.replace(/4$/, '5') })]) {
       a.file(receipt, content, a.control.uid, a.control.gid, 0o600);
       assert.equal(a.verify().stderr.trim(), 'principal_metadata', content.slice(0, 40));
       rmSync(receipt);

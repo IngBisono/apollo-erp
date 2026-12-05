@@ -220,8 +220,9 @@ export async function acknowledgeImport({ descriptor, binary, operationId }, loc
       const entries = await session.list(privateRoot.id);
       const receipt = entries.get(`${base}.imported`);
       if (receipt === undefined) {
-        // Nothing of this attempt may remain either: a record without a receipt is an unfinished import.
-        requireImport(![`${base}`, `${base}.record`, `${base}.published`].some(name => entries.has(name)));
+        // Nothing of this attempt may remain either, under any reserved name (the staging, the
+        // records and every temporary): a leftover means an unfinished import.
+        requireImport(![...entries.keys()].some(name => parseStagingName(name)?.id === operationId));
         return Object.freeze({ status: 'import-acknowledged' });
       }
       const proof = await readStagingRecord(session, privateRoot, control, descriptor, operationId, 'imported', `${base}.imported`, receipt);
