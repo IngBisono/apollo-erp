@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
-import { verifyDeadline, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
+import { verifyDeadline, verifyLingeringBackend, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
 import { verifyActivationRetry, verifyCandidateRootShape, verifyConcurrentActivation, verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
   verifyUnopenedArchive } from './custody-journal-restore.mjs';
 
@@ -48,7 +48,11 @@ async function postgres(fx, inst, operation) {
 
 function copyControl(inst, mode) {
   for (const relative of ['scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
-    'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor']) {
+    'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor',
+    // The `files` of Composer's autoloader point outside vendor (plugins/*/helpers.php) when
+    // the plugins are installed, as on the hosted runner. Without them the control plane
+    // cannot boot, so the tree that the projection needs is copied when it exists.
+    ...(existsSync(join(root, 'apps/core/plugins')) ? ['apps/core/plugins'] : [])]) {
     const destination = join(inst.checkout, relative);
     mkdirSync(dirname(destination), { recursive: true });
     cpSync(join(root, relative), destination, { recursive: true });
@@ -148,6 +152,7 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctl
     const lab = { inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, d, sql, secret, port, role, code, scratch, app, marker,
       phase, archive, attachment, sharedIds, resetDatabase, custody: d.custody_root };
     await verifyOpenConnection(lab);
+    await verifyLingeringBackend(lab);
     verifyDeadline(lab);
     verifyResumeBudget(lab);
     verifyPathBudget(lab);
@@ -299,10 +304,16 @@ function rejectChangedCandidate({ inst, ctl, ctlRejects, code, phase, oldPath, a
 
 // Test-only: what a failed control operation hides, with the environment the control gets.
 function diagnoseControl({ inst, ctl, repo, controlFile, identity }) {
+  // The control plane hides every Throwable behind a fixed message. A copy that prints
+  // it, kept beside the original so that its paths resolve, shows the real cause.
+  const runtimeDirectory = join(repo, 'modules/Apollo/Platform/src/Runtime');
+  const original = readFileSync(join(runtimeDirectory, 'backup-control.php'), 'utf8');
+  writeFileSync(join(runtimeDirectory, 'backup-control-diagnosis.php'),
+    original.replace('} catch (Throwable) {\n    if ($operation', '} catch (Throwable $diagnosed) {\n    fwrite(STDERR, get_class($diagnosed).": ".$diagnosed->getMessage()." at ".$diagnosed->getFile().":".$diagnosed->getLine()."\\n");\n    if ($operation'), { mode: 0o644 });
   const result = ctl(inst, `
     const { spawnSync } = await import('node:child_process');
     const env = { PATH: '/usr/bin:/bin', LC_ALL: 'C', APOLLO_RUNTIME_CONTEXT: ${JSON.stringify(JSON.stringify(identity))} };
-    const php = ${JSON.stringify(join(repo, 'modules/Apollo/Platform/src/Runtime/backup-control.php'))};
+    const php = ${JSON.stringify(join(runtimeDirectory, 'backup-control-diagnosis.php'))};
     const run = (file, args) => {
       const r = spawnSync(file, args, { env, encoding: 'utf8', cwd: ${JSON.stringify(repo)}, maxBuffer: 1 << 28 });
       return { command: [file, ...args].join(' ').slice(0, 160), status: r.status, signal: r.signal, error: r.error?.code,

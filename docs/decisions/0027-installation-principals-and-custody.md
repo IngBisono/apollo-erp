@@ -927,6 +927,17 @@ adaptador acota sus manejadores), con lo que el presupuesto de
 caminos de adopción, la regeneración del checkpoint, la publicación de cachés
 y la habilitación se reservan para los siguientes incrementos.
 
+Una activación repetida decide su resultado nulo bajo el bloqueo de custodia,
+dentro de la exclusión (opción `shortcut` de `runUnderExclusion`), y no antes:
+una comprobación previa al bloqueo permitiría que una activación concurrente
+completara y reabriera la admisión entre la lectura y el cierre. El plano de
+control solo relee, durante un máximo acotado, la condición «sin otras
+conexiones» de la política, porque es la única que se resuelve sola (el backend
+de un proceso terminado sale de `pg_stat_activity` poco después de cerrar su
+socket); el resto de condiciones y una conexión que persiste siguen rechazando.
+El fixture copia al árbol del control también `apps/core/plugins` cuando
+existe, porque los `files` del autoloader de Composer apuntan a él.
+
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |
 | 1 (aceptado parcialmente) | Tras integrar las PR vigentes de #10, en particular #154 para los recibos, añadir principales, modos, validación de cachés protegidas en el bootstrap y reserva del subárbol histórico en respaldo y restauración. El perfil de dos cuentas permanece bloqueado y se conserva el comportamiento del perfil de una cuenta. | Medio, 2–4 días de ingeniería. |

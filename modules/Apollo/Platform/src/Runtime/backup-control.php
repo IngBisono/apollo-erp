@@ -106,6 +106,22 @@ try {
         SQL);
     $policy->execute([$role]);
     $values = $policy->fetch(PDO::FETCH_ASSOC);
+    // A backend that a previous control process or a killed dump left behind leaves
+    // pg_stat_activity a moment after its socket closed. That is the only condition that
+    // settles by itself, so it alone is re-read for a bounded time; a connection that
+    // stays open still rejects the operation.
+    if (is_array($values) && $values['no_other_connections'] === false &&
+        count(array_filter($values, static fn ($value) => $value === false)) === 1) {
+        $others = $connection->prepare('SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname=current_database() AND a.pid<>pg_backend_pid())');
+        for ($attempt = 0; $attempt < 40 && $values['no_other_connections'] === false; $attempt++) {
+            // The activity view is read once per transaction unless the snapshot is dropped.
+            $connection->query('SELECT pg_stat_clear_snapshot()')->closeCursor();
+            usleep(100000);
+            $others->execute();
+            $values['no_other_connections'] = $others->fetchColumn();
+            $others->closeCursor();
+        }
+    }
     if (! is_array($values) || count($values) !== 9 || in_array(false, $values, true)) {
         throw new RuntimeException;
     }

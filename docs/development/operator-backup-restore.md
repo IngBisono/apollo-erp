@@ -171,7 +171,14 @@ hace nada y un restore nuevo termina una retirada interrumpida. Así, dos
 restores consecutivos sobre la misma instalación no requieren limpieza manual.
 La activación valida el formato del identificador antes de parar nada y, si la
 retirada ya está completa y la admisión está abierta (los servicios ya
-funcionan), repetirla es una operación nula que no para unidades. Si la
+funcionan), repetirla es una operación nula que no para unidades. Esa decisión
+se toma dentro de `runUnderExclusion` (opción `shortcut`), con el bloqueo de
+custodia ya tomado y antes de cerrar la admisión o parar nada: dos activaciones
+concurrentes del mismo restore no se intercalan, y la que espera (`lockWaitMs`)
+encuentra la retirada completa y no hace nada. El plano de control espera
+hasta unos cuatro segundos a que desaparezca de `pg_stat_activity` el backend
+de un proceso que acaba de terminar (única condición de la política que se
+resuelve sola); una conexión que sigue abierta sigue rechazando la operación. Si la
 retirada dejó la admisión cerrada, la activación conserva la recuperación. La
 raíz del candidato puede quedar `ctl:rt` `0700` entre el cambio de grupo y el de
 modo del adaptador; la limpieza del staging reconoce ese estado.
