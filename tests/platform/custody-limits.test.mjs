@@ -40,6 +40,8 @@ test('the staging record is validated for name, installation, attempt and size',
   assert.deepEqual(parseStagingName(`adoption-storage-${id}`), { id, kind: 'directory' });
   assert.deepEqual(parseStagingName(`adoption-storage-${id}.record`), { id, kind: 'record' });
   assert.deepEqual(parseStagingName(`adoption-storage-${id}.published-stage`), { id, kind: 'published-stage' });
+  assert.deepEqual(parseStagingName(`adoption-storage-${id}.imported`), { id, kind: 'imported' });
+  assert.deepEqual(parseStagingName(`adoption-storage-${id}.imported-stage`), { id, kind: 'imported-stage' });
   for (const name of ['adoption-storage-1', `adoption-storage-${id}x`, `adoption-storage-${id}.other`, `${id}`, `adoption-storage-${id}.record-stage-stage`]) {
     assert.equal(parseStagingName(name), undefined, name);
   }
@@ -49,6 +51,11 @@ test('the staging record is validated for name, installation, attempt and size',
     { installationId, id, state, ...options });
   assert.deepEqual(parse(staging), staging);
   assert.deepEqual(parse(published, 'published'), published);
+  const imported = { ...published, state: 'imported' };
+  assert.deepEqual(parse(imported, 'imported'), imported);
+  assert.equal(parse(imported, 'published'), undefined);
+  assert.equal(parse(published, 'imported'), undefined);
+  assert.equal(parse({ ...imported, inode: '0' }, 'imported'), undefined);
   for (const bad of ['', '{}', '[]', 'null', '{', { ...staging, extra: 1 }, { ...staging, installation_id: id }, { ...staging, operation_id: installationId },
     { ...staging, state: 'published' }, { ...staging, schema_version: 2 }, { ...staging, device: '1', inode: '2' }]) {
     assert.equal(parse(bad), undefined, JSON.stringify(bad));

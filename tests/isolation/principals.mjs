@@ -120,6 +120,25 @@ try {
     rmSync(`${staging}.record`, { force: true });
   }
   success(a.verify());
+  // The completion receipt of an import waits in custody for the adoption: a private file, and valid.
+  const receiptId = '12345678-0000-4000-8000-000000000004';
+  const receipt = `${a.custody_root}/adoption-storage-${receiptId}.imported`;
+  const pinned = { schema_version: 1, state: 'imported', operation_id: receiptId, installation_id: a.descriptor.installation_id,
+    device: '64769', inode: '295403' };
+  try {
+    for (const content of ['', '{}', JSON.stringify({ ...pinned, installation_id: '00000000-0000-4000-8000-000000000000' }),
+      JSON.stringify({ ...pinned, state: 'published' }), JSON.stringify({ ...pinned, operation_id: receiptId.replace(/4$/, '5') })]) {
+      a.file(receipt, content, a.control.uid, a.control.gid, 0o600);
+      assert.equal(a.verify().stderr.trim(), 'principal_metadata', content.slice(0, 40));
+      rmSync(receipt);
+    }
+    a.file(receipt, JSON.stringify(pinned), a.control.uid, a.control.gid, 0o600);
+    success(a.verify());
+    rmSync(receipt);
+    a.file(receipt, JSON.stringify(pinned), a.control.uid, a.runtime.gid, 0o660);
+    assert.equal(a.verify().stderr.trim(), 'principal_metadata');
+  } finally { rmSync(receipt, { force: true }); }
+  success(a.verify());
 
   success(as(a.runtime, '/bin/sh', '-ec', 'umask 0007; printf "%s" "$2" > "$1/config.php"', 'fixture', a.data, '<?php echo "DECOY";'));
   assert.equal(success(a.cacheProbe(a.runtime, 'calibrate')), 'DECOY');

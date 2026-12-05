@@ -888,6 +888,20 @@ la huella del recibo SQL. El adaptador vuelve a abrir y comprobar el mismo
 árbol y limpia la extracción privada ligada al intento. Core ejerce los tres
 cortes y la admisión con systemd, PostgreSQL 16 y principales reales.
 
+La importación offline de `storage` (adopción, #170) sigue ese patrón con tres
+registros bajo el bloqueo de custodia: `adoption-storage-<id>.record` antes de
+crear el staging, `.published` con el dispositivo y el inodo del árbol antes de
+publicarlo y `.imported`, el recibo de finalización, tras el rename. Los
+registros se escriben con temporal, `flush` y rename, y se validan con una sola
+definición compartida por la recuperación y la auditoría de principales (nombre,
+formato, `installation_id`, intento y tamaño acotado). La auditoría solo exime el
+staging con un registro válido y exige que el recibo valide. La importación nunca
+retira el recibo: es la prueba de que el `storage` existente es el suyo, de modo
+que un corte en cualquier paso se reanuda con el mismo árbol y el mismo intento
+repetido es idempotente. Solo `acknowledgeImport()` lo retira, y el comando de
+adopción lo llama al final, al confirmar la transición completa. La recuperación
+sincroniza antes el padre del destino (`runtime_root`), como hace el adaptador.
+
 La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
 registra antes de crearlo: `restore-staging` (intento y `installation_id`) se
 publica bajo el bloqueo de custodia antes de `restore-work` y

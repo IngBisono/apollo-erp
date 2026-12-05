@@ -131,8 +131,16 @@ raíces de runtime, custodia y respaldo. El material de cuarentena queda
 excluido de rollback. Ante una colisión el adaptador conserva el destino y
 la admisión queda cerrada. El camino interno de árbol nuevo copia los adjuntos
 validados de `storage/app` a un candidato privado y publica `storage` por
-descriptor, con destino ausente. Ante un corte, el mismo identificador
-rechaza el candidato parcial y conserva la instalación offline. La
+descriptor, con destino ausente. Ante un corte, un reintento retira por
+descriptores el candidato parcial que tiene su registro de propiedad y repite
+la importación; un candidato sin registro se rechaza. Si el corte llega tras
+publicar `storage`, el reintento del mismo intento reconoce su árbol por el
+registro de publicación (dispositivo e inodo) y termina la limpieza. La
+importación nunca retira su prueba: deja el recibo
+`adoption-storage-<id>.imported` en custodia, y el reintento idempotente del
+mismo intento devuelve éxito sin tocar nada. Solo `acknowledgeImport()` retira
+el recibo, y el comando de adopción lo llama al final, cuando confirma la
+transición completa. La
 regeneración escribe en custodia un checkpoint ligado a la release, al
 entorno y al vínculo SQL vigente. El checkpoint todavía requiere integración
 con la publicación de cachés y el rollback del perfil. La certificación de

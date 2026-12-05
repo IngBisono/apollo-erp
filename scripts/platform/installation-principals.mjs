@@ -66,27 +66,27 @@ function verifyControlProcess({ control, runtime }) {
 // this one definition of the reserved names and of a valid record.
 export const STAGING_RECORD_LIMIT = 4096;
 const STAGING_NAME = new RegExp('^adoption-storage-([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})' +
-  '(?:\\.(record|published)(-stage)?)?$');
+  '(?:\\.(record|published|imported)(-stage)?)?$');
 
-// Kinds: directory (the staging), record, published, and the temporaries `record-stage`
-// and `published-stage` that precede a rename.
+// Kinds: directory (the staging), record, published, imported (the completion receipt,
+// kept until the adoption acknowledges it) and the temporaries `<kind>-stage` that precede a rename.
 export function parseStagingName(name) {
   const match = STAGING_NAME.exec(name);
   return match ? { id: match[1], kind: match[2] ? match[2] + (match[3] ?? '') : 'directory' } : undefined;
 }
 
-// `state` is `staging` (the record of the staging) or `published` (which also pins the
-// identity of the published tree). Returns the record, or undefined if anything differs.
+// `state` is `staging` (the record of the staging), `published` or `imported` (which also
+// pin the identity of the published tree). Returns the record, or undefined if anything differs.
 export function parseStagingRecord(bytes, { installationId, id, state }) {
   if (!Buffer.isBuffer(bytes) || bytes.length < 2 || bytes.length > STAGING_RECORD_LIMIT) return undefined;
   let record;
   try { record = JSON.parse(bytes.toString('utf8')); } catch { return undefined; }
-  const keys = ['installation_id', 'operation_id', 'schema_version', 'state', ...(state === 'published' ? ['device', 'inode'] : [])];
+  const keys = ['installation_id', 'operation_id', 'schema_version', 'state', ...(state !== 'staging' ? ['device', 'inode'] : [])];
   if (!record || typeof record !== 'object' || Array.isArray(record) ||
     Object.keys(record).sort().join() !== keys.sort().join() || record.schema_version !== 1 ||
     record.state !== state || record.operation_id !== id || record.installation_id !== installationId ||
     !STAGING_NAME.test(`adoption-storage-${record.operation_id}`)) return undefined;
-  if (state === 'published' && !(/^\d{1,20}$/.test(record.device) && /^[1-9]\d{0,19}$/.test(record.inode))) return undefined;
+  if (state !== 'staging' && !(/^\d{1,20}$/.test(record.device) && /^[1-9]\d{0,19}$/.test(record.inode))) return undefined;
   return record;
 }
 
@@ -209,6 +209,14 @@ export function verifyInstallationPrincipals(descriptorFile) {
   const overrides = new Map([[join(d.custody_root, 'restore-candidate'), null]]);
   for (const name of readdirSync(d.custody_root)) {
     const parts = parseStagingName(name);
+    if (parts?.kind === 'imported') {
+      // The completion receipt of an import waits there for the adoption to acknowledge it.
+      const receipt = join(d.custody_root, name);
+      const info = lstatSync(receipt);
+      requirePolicy(info.isFile() && info.nlink === 1 && info.size <= STAGING_RECORD_LIMIT &&
+        parseStagingRecord(readFileSync(receipt), { installationId: d.installation_id, id: parts.id, state: 'imported' }),
+      'principal_metadata');
+    }
     if (parts?.kind !== 'directory') continue;
     const record = join(d.custody_root, `${name}.record`);
     try {

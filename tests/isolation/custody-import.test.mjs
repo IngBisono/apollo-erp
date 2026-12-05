@@ -11,7 +11,7 @@ import { root } from '../../scripts/core/runtime.mjs';
 import { FILE_LIMIT, manifestBudget } from '../../scripts/platform/backup/archive.mjs';
 import { RESTORE_TREE_DIRECTORIES } from '../../scripts/platform/backup/custody-journal.mjs';
 
-test('offline new-tree import copies only validated attachments through the adapter', { timeout: 1_200_000 }, async () => {
+test('offline new-tree import copies only validated attachments through the adapter', { timeout: 2_400_000 }, async () => {
   assert.equal(process.getuid(), 0);
   assert.ok(process.env.APOLLO_CUSTODY_BINARY);
   const directory = mkdtempSync('/var/lib/apollo-import-');
@@ -48,9 +48,18 @@ test('offline new-tree import copies only validated attachments through the adap
     const node = join(directory, 'node');
     const binary = join(directory, 'adapter');
     cpSync(process.execPath, node);
+    // The adapter behind a recorder of the commands it receives, in a directory for control only.
+    const traced = join(directory, 'adapter-traced');
+    const traceFile = join(own(join(directory, 'trace')), 'commands');
     cpSync(process.env.APOLLO_CUSTODY_BINARY, binary);
+    writeFileSync(traceFile, '', { mode: 0o600 });
+    chownSync(traceFile, control.uid, control.gid);
+    writeFileSync(traced, '#!/bin/sh\n/usr/bin/tee -a ' + traceFile + ' | exec ' + binary + ' "$@"\n');
     chmodSync(node, 0o755);
     chmodSync(binary, 0o755);
+    chmodSync(traced, 0o755);
+    const commands = () => [...readFileSync(traceFile, 'latin1').matchAll(/(?:^|[\n}])(write|flush|sync|rename|remove)\t([^\n]*)/g)]
+      .map(([, command, rest]) => [command, ...rest.split('\t')]);
     cpSync(join(root, 'scripts'), join(directory, 'scripts'), { recursive: true });
     const platform = join(directory, 'scripts/platform');
     const module = join(platform, 'adoption/import-storage.mjs');
@@ -63,8 +72,8 @@ test('offline new-tree import copies only validated attachments through the adap
         about_rollback: 'about-rollback.service', observe: 'observe-report.service', observe_evaluate: 'observe-evaluate.service',
       }).map(([key, suffix]) => [key, 'apollo-' + token + (key === 'slice' ? '.' : '-') + suffix])),
     };
-    const invoke = (suffix = 1, timeout = 120_000) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
-      import { importLegacyStorage } from ${JSON.stringify(module)};
+    const invoke = (suffix = 1, timeout = 120_000, symbol = 'importLegacyStorage', adapter = binary) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
+      import { ${symbol} } from ${JSON.stringify(module)};
       import { withCustodyLock } from ${JSON.stringify(join(platform, 'custody-lock.mjs'))};
       import { closeAdmission, retainOfflineAdmission } from ${JSON.stringify(join(platform, 'admission.mjs'))};
       const descriptor = ${JSON.stringify(descriptor)};
@@ -72,7 +81,7 @@ test('offline new-tree import copies only validated attachments through the adap
         const result = await withCustodyLock(descriptor, lock => {
           closeAdmission(descriptor, lock);
           retainOfflineAdmission(descriptor, lock);
-          return importLegacyStorage({ descriptor, binary: ${JSON.stringify(binary)}, legacyRoot: ${JSON.stringify(legacyRoot)},
+          return ${symbol}({ descriptor, binary: ${JSON.stringify(adapter)}, legacyRoot: ${JSON.stringify(legacyRoot)},
             legacyUids: [${control.uid}], operationId: '12345678-0000-4000-8000-00000000000${suffix}' }, lock);
         });
         console.log(result.status);
@@ -221,11 +230,12 @@ test('offline new-tree import copies only validated attachments through the adap
     // The retry removes every interrupted staging with its record, by descriptors, and completes.
     assert.ok(existsSync(stage(3)) && statSync(stage(3) + '.record').isFile());
     // The controller stops right after the rename that publishes `storage`.
-    mutate('        await destination.remove(privateRoot.id, `${name}.record`, recordInode);', "        throw new Error('cut');", () => {
-      const cut = invoke(4);
+    const cutAt = (point, suffix = 4) => mutate(`// Interruption point: ${point}.`, "throw new Error('cut');", () => {
+      const cut = invoke(suffix);
       assert.equal(cut.status, 7, cut.stderr);
       assert.equal(cut.stderr.trim(), 'adoption_storage_uncertain');
     });
+    cutAt('storage published');
     assert.ok(statSync(join(newRoot, 'storage')).isDirectory() && existsSync(stage(4) + '.record') && existsSync(stage(4) + '.published'));
     const published = statSync(join(newRoot, 'storage')).ino;
     // A record that pins another tree does not make the existing `storage` ours: refused, nothing removed.
@@ -238,16 +248,93 @@ test('offline new-tree import copies only validated attachments through the adap
     assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
     writeFileSync(stage(4) + '.published', pinned);
     // The retry recognizes its own published tree and finishes the cleanup without copying again.
-    const result = invoke(4);
+    // The destination parent is made durable before any record is touched.
+    writeFileSync(traceFile, '');
+    const result = invoke(4, 120_000, 'importLegacyStorage', traced);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), 'storage-imported-offline');
     assert.equal(statSync(join(newRoot, 'storage')).ino, published);
-    assert.deepEqual(readdirSync(custody), []);
+    {
+      const trace = commands();
+      const synced = trace.findIndex(([command, parent]) => command === 'sync' && parent === '1');
+      const touched = trace.findIndex(([command]) => ['write', 'remove', 'rename'].includes(command));
+      assert.ok(synced >= 0 && touched > synced, JSON.stringify(trace));
+    }
+    // The receipt of the attempt stays, with the identity of the published tree, until the adoption acknowledges it.
+    const receiptName = stage(4) + '.imported';
+    const receiptOf = () => JSON.parse(readFileSync(receiptName, 'utf8'));
+    assert.deepEqual(readdirSync(custody), [receiptName.split('/').at(-1)]);
+    assert.equal(statSync(receiptName).mode & 0o7777, 0o600);
+    assert.equal(receiptOf().inode, String(published));
+    assert.equal(receiptOf().operation_id, '12345678-0000-4000-8000-000000000004');
     assert.deepEqual(readFileSync(sourcePath), payload);
     assert.equal(statSync(sourcePath).mode & 0o7777, 0o660);
     assert.equal(statSync(sourcePath).gid, runtime.gid);
     assert.ok(!existsSync(join(newRoot, 'storage/app/private/CheckPoints')));
     assert.ok(existsSync(decoy));
+    // The same attempt is idempotent and touches nothing; another attempt is refused.
+    const again = invoke(4);
+    assert.equal(again.status, 0, again.stderr);
+    assert.equal(again.stdout.trim(), 'storage-imported-offline');
+    assert.equal(statSync(join(newRoot, 'storage')).ino, published);
+    assert.equal(invoke(5).stderr.trim(), 'adoption_storage_uncertain');
+    assert.deepEqual(readFileSync(sourcePath), payload);
+    // A receipt of another identity, or one that does not validate, is refused and kept.
+    const receipt = readFileSync(receiptName);
+    for (const content of [receipt.toString().replace(/"inode":"(\d+)"/, (_, n) => `"inode":"${Number(n) + 1}"`), '{}', '']) {
+      writeFileSync(receiptName, content);
+      assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
+      assert.equal(readFileSync(receiptName, 'utf8'), content);
+      const refused = invoke(4, 120_000, 'acknowledgeImport');
+      assert.equal(refused.stderr.trim(), 'adoption_storage_uncertain');
+    }
+    writeFileSync(receiptName, receipt);
+    // Interruption after each step of writing and removing records: the retry completes with the same tree.
+    const reset = () => {
+      rmSync(join(newRoot, 'storage'), { recursive: true });
+      for (const entry of readdirSync(custody)) rmSync(join(custody, entry), { recursive: true });
+    };
+    const completes = () => {
+      const retry = invoke(4);
+      assert.equal(retry.status, 0, retry.stderr);
+      assert.equal(retry.stdout.trim(), 'storage-imported-offline');
+      assert.deepEqual(readdirSync(custody), [receiptName.split('/').at(-1)]);
+      assert.equal(receiptOf().inode, String(statSync(join(newRoot, 'storage')).ino));
+      assert.deepEqual(readFileSync(sourcePath), payload);
+    };
+    for (const point of ['storage published', 'receipt written', 'record removed', 'publication record removed']) {
+      reset();
+      cutAt(point);
+      const tree = statSync(join(newRoot, 'storage')).ino;
+      completes();
+      assert.equal(statSync(join(newRoot, 'storage')).ino, tree, point);
+    }
+    // An interrupted recovery is resumed in the same way, however far it got.
+    reset();
+    cutAt('storage published');
+    const recovered = statSync(join(newRoot, 'storage')).ino;
+    for (const point of ['destination synced', 'receipt written', 'record removed', 'publication record removed']) {
+      cutAt(point);
+      assert.equal(statSync(join(newRoot, 'storage')).ino, recovered, point);
+    }
+    completes();
+    assert.equal(statSync(join(newRoot, 'storage')).ino, recovered);
+    // The adoption retires the receipt once it confirms the whole transition, and only then.
+    reset();
+    cutAt('storage published');
+    // An import that did not finish has no receipt to retire.
+    assert.equal(invoke(4, 120_000, 'acknowledgeImport').stderr.trim(), 'adoption_storage_uncertain');
+    completes();
+    const acknowledged = invoke(6, 120_000, 'acknowledgeImport');
+    assert.equal(acknowledged.status, 0, acknowledged.stderr);
+    assert.ok(existsSync(receiptName), 'Another attempt cannot retire the receipt');
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const done = invoke(4, 120_000, 'acknowledgeImport');
+      assert.equal(done.status, 0, done.stderr);
+      assert.equal(done.stdout.trim(), 'import-acknowledged');
+      assert.deepEqual(readdirSync(custody), []);
+    }
+    // Without its receipt the existing storage is not recognized any more.
     assert.equal(invoke(4).stderr.trim(), 'adoption_storage_uncertain');
     assert.deepEqual(readFileSync(sourcePath), payload);
     // Runtime reaches the published storage through its group, but never the private staging.

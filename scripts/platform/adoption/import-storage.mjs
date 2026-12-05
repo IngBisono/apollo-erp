@@ -49,14 +49,21 @@ export function restoreTreeBudget(descriptor) {
   };
 }
 
+const UUID_V4 = '[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}';
+
 // The staging lives in custody under the reserved name `adoption-storage-<id>`,
 // and its ownership record `adoption-storage-<id>.record` is written first. The
 // principal audit accepts that directory only next to a valid record, and a retry
 // removes only what a valid record claims. Before the staging is published, a
 // second record `adoption-storage-<id>.published` pins the identity of the tree that
-// the rename publishes, so a retry cut off after the rename recognizes its own
-// `storage` and only finishes the cleanup. Entries have the intermediate shapes of
-// the adapter (created ctl:ctl 0700, group applied, final ctl:rt 2770 or 0660).
+// the rename publishes. After the rename, a completion receipt
+// `adoption-storage-<id>.imported` (same identity) is written durably and then the
+// two records are removed. The import never removes the receipt: it is the proof of
+// the published tree, and only `acknowledgeImport()`, called by the adoption once it
+// confirms the whole transition, retires it. A retry of the same attempt that finds
+// a record or the receipt and a `storage` of that identity finishes the cleanup and
+// succeeds without touching the tree. Entries of the staging have the intermediate
+// shapes of the adapter (created ctl:ctl 0700, group applied, final ctl:rt 2770 or 0660).
 const stagingShapes = (control, runtime) => [
   { uid: control.uid, gid: runtime.gid, directory: 0o2770, file: 0o660 },
   { uid: control.uid, gid: runtime.gid, directory: 0o2700, file: 0o600 },
@@ -64,9 +71,9 @@ const stagingShapes = (control, runtime) => [
   { uid: control.uid, gid: control.gid, directory: 0o700, file: 0o600 },
 ];
 
-function stagingRecord(descriptor, operationId, published) {
-  return { schema_version: 1, state: published ? 'published' : 'staging', operation_id: operationId,
-    installation_id: descriptor.installation_id, ...(published ? { device: String(published.dev), inode: String(published.ino) } : {}) };
+function stagingRecord(descriptor, operationId, identity, state = identity ? 'published' : 'staging') {
+  return { schema_version: 1, state, operation_id: operationId, installation_id: descriptor.installation_id,
+    ...(identity ? { device: String(identity.dev), inode: String(identity.ino) } : {}) };
 }
 
 async function removeOwnedTree(session, parent, name, inode, shapes, depth = 0) {
@@ -98,58 +105,6 @@ async function readStagingRecord(session, custody, control, descriptor, id, stat
   return record;
 }
 
-// A retry removes the staging of any interrupted attempt that has a valid record, by
-// descriptors, and then its records. A staging without one is not ours, and nothing
-// is removed while any staging has an unknown origin. If `storage` already exists it
-// must be the tree that a `published` record of this installation pins: the retry then
-// only finishes the cleanup and reports `published`.
-async function recoverStagings(session, custody, runtimeDirectory, descriptor, control, runtime) {
-  const found = new Map();
-  for (const [name, inode] of await session.list(custody.id)) {
-    const parts = parseStagingName(name);
-    if (!parts) continue;
-    const slot = found.get(parts.id) ?? {};
-    slot[parts.kind] = inode;
-    found.set(parts.id, slot);
-  }
-  const names = id => ({ base: `adoption-storage-${id}`, record: `adoption-storage-${id}.record`,
-    published: `adoption-storage-${id}.published` });
-  const records = new Map();
-  for (const [id, slot] of found) {
-    const { record, published } = names(id);
-    requireImport(slot.directory === undefined || slot.record !== undefined);
-    if (slot.record !== undefined) await readStagingRecord(session, custody, control, descriptor, id, 'staging', record, slot.record);
-    if (slot.published !== undefined) {
-      records.set(id, await readStagingRecord(session, custody, control, descriptor, id, 'published', published, slot.published));
-    }
-  }
-  const storage = (await session.list(runtimeDirectory.id)).get('storage');
-  if (storage !== undefined) {
-    const info = await session.stat(runtimeDirectory.id, 'storage', storage);
-    const own = [...records].filter(([, record]) => record.device === info.dev && record.inode === info.ino);
-    requireImport(own.length === 1 && info.type === 'd' && info.uid === control.uid && info.gid === runtime.gid &&
-      info.mode === 0o2770 && found.size === 1 && found.get(own[0][0]).directory === undefined);
-  }
-  const published = storage !== undefined;
-  for (const [id, slot] of found) {
-    const { base, record, published: publication } = names(id);
-    for (const kind of ['record-stage', 'published-stage']) {
-      if (slot[kind] === undefined) continue;
-      const name = `${base}.${kind}`;
-      const info = await session.stat(custody.id, name, slot[kind]);
-      requireImport(info.type === 'f' && info.uid === control.uid && info.gid === control.gid && info.mode === 0o600);
-      await session.remove(custody.id, name, slot[kind]);
-    }
-    if (slot.directory !== undefined) {
-      await removeOwnedTree(session, custody, base, slot.directory, stagingShapes(control, runtime));
-    }
-    if (slot.record !== undefined) await session.remove(custody.id, record, slot.record);
-    if (slot.published !== undefined) await session.remove(custody.id, publication, slot.published);
-    await session.sync(custody.id);
-  }
-  return published;
-}
-
 // Writes a record under a temporary name and renames it, so a record that exists is whole.
 async function writeStagingRecord(session, custody, name, record) {
   const bytes = Buffer.from(JSON.stringify(record));
@@ -158,6 +113,135 @@ async function writeStagingRecord(session, custody, name, record) {
   await session.flush(custody.id, `${name}-stage`, file.ino);
   await session.rename(custody.id, `${name}-stage`, file.ino, custody.id, name);
   return file.ino;
+}
+
+async function removeTemporaries(session, custody, control, id, slot) {
+  for (const kind of ['record-stage', 'published-stage', 'imported-stage']) {
+    if (slot[kind] === undefined) continue;
+    const name = `adoption-storage-${id}.${kind}`;
+    const info = await session.stat(custody.id, name, slot[kind]);
+    requireImport(info.type === 'f' && info.uid === control.uid && info.gid === control.gid && info.mode === 0o600);
+    await session.remove(custody.id, name, slot[kind]);
+  }
+}
+
+// The published tree of an attempt is proven by its receipt before anything else is
+// removed. Every step is idempotent and can be repeated after an interruption:
+// receipt (if absent), then the record, then the publication record, then the directory.
+async function finishPublication(session, custody, descriptor, id, identity, slot) {
+  const base = `adoption-storage-${id}`;
+  if (slot.imported === undefined) {
+    await writeStagingRecord(session, custody, `${base}.imported`, stagingRecord(descriptor, id, identity, 'imported'));
+  }
+  // Interruption point: receipt written.
+  if (slot.record !== undefined) await session.remove(custody.id, `${base}.record`, slot.record);
+  // Interruption point: record removed.
+  if (slot.published !== undefined) await session.remove(custody.id, `${base}.published`, slot.published);
+  // Interruption point: publication record removed.
+  await session.sync(custody.id);
+}
+
+// A retry removes the staging of any interrupted attempt that has a valid record, by
+// descriptors, and then its records. A staging without one is not ours, and nothing
+// is removed while any staging has an unknown origin. If `storage` already exists it
+// must be the tree that a record or receipt of this attempt pins: the retry then only
+// finishes the cleanup and reports `published`. An unacknowledged receipt without
+// that storage is never removed here.
+async function recoverStagings(session, custody, runtimeDirectory, descriptor, control, runtime, operationId) {
+  const found = new Map();
+  for (const [name, inode] of await session.list(custody.id)) {
+    const parts = parseStagingName(name);
+    if (!parts) continue;
+    const slot = found.get(parts.id) ?? {};
+    slot[parts.kind] = inode;
+    found.set(parts.id, slot);
+  }
+  const proofs = new Map();
+  for (const [id, slot] of found) {
+    const base = `adoption-storage-${id}`;
+    requireImport(slot.directory === undefined || slot.record !== undefined);
+    if (slot.record !== undefined) await readStagingRecord(session, custody, control, descriptor, id, 'staging', `${base}.record`, slot.record);
+    for (const state of ['published', 'imported']) {
+      if (slot[state] === undefined) continue;
+      const record = await readStagingRecord(session, custody, control, descriptor, id, state, `${base}.${state}`, slot[state]);
+      if (proofs.has(id)) requireImport(proofs.get(id).device === record.device && proofs.get(id).inode === record.inode);
+      proofs.set(id, record);
+    }
+  }
+  const storage = (await session.list(runtimeDirectory.id)).get('storage');
+  if (storage !== undefined) {
+    const info = await session.stat(runtimeDirectory.id, 'storage', storage);
+    const proof = proofs.get(operationId);
+    requireImport(proof !== undefined && proof.device === info.dev && proof.inode === info.ino && info.type === 'd' &&
+      info.uid === control.uid && info.gid === runtime.gid && info.mode === 0o2770 &&
+      found.size === 1 && found.get(operationId).directory === undefined);
+    // The destination first, as the adapter does: its entry must be durable before any record goes.
+    await session.sync(runtimeDirectory.id);
+    // Interruption point: destination synced.
+    const slot = found.get(operationId);
+    await removeTemporaries(session, custody, control, operationId, slot);
+    await finishPublication(session, custody, descriptor, operationId, { dev: info.dev, ino: info.ino }, slot);
+    return true;
+  }
+  for (const slot of found.values()) requireImport(slot.imported === undefined);
+  for (const [id, slot] of found) {
+    const base = `adoption-storage-${id}`;
+    await removeTemporaries(session, custody, control, id, slot);
+    if (slot.directory !== undefined) {
+      await removeOwnedTree(session, custody, base, slot.directory, stagingShapes(control, runtime));
+    }
+    if (slot.record !== undefined) await session.remove(custody.id, `${base}.record`, slot.record);
+    if (slot.published !== undefined) await session.remove(custody.id, `${base}.published`, slot.published);
+    await session.sync(custody.id);
+  }
+  return false;
+}
+
+// Called by the adoption once it confirms the whole transition. Retires the receipt of
+// the attempt; repeating it, or calling it without a receipt, changes nothing. A receipt
+// that does not pin the current `storage` is refused and kept.
+export async function acknowledgeImport({ descriptor, binary, operationId }, lock) {
+  try {
+    const fd = custodyLockDescriptor(lock, descriptor);
+    requireImport(admissionState(descriptor) === 'offline');
+    requireImport(typeof operationId === 'string' && new RegExp(`^${UUID_V4}$`).test(operationId));
+    const { custody_root: custody, runtime_root: runtimeRoot, principals: { control, runtime } } = descriptor;
+    for (const path of [runtimeRoot, custody]) {
+      assertPhysicalPath(path, 'directory');
+      assertRootPath(dirname(path));
+    }
+    assertPhysicalPath(binary, 'file');
+    assertRootPath(binary, undefined, { file: true });
+    return await withCustodySession(binary, [custody, runtimeRoot], fd, async session => {
+      const [privateRoot, runtimeDirectory] = session.roots;
+      requirePrivateRoot(privateRoot, control);
+      requireRuntimeRoot(runtimeDirectory, control, runtime);
+      const base = `adoption-storage-${operationId}`;
+      const entries = await session.list(privateRoot.id);
+      const receipt = entries.get(`${base}.imported`);
+      if (receipt === undefined) {
+        // Nothing of this attempt may remain either: a record without a receipt is an unfinished import.
+        requireImport(![`${base}`, `${base}.record`, `${base}.published`].some(name => entries.has(name)));
+        return Object.freeze({ status: 'import-acknowledged' });
+      }
+      const proof = await readStagingRecord(session, privateRoot, control, descriptor, operationId, 'imported', `${base}.imported`, receipt);
+      const storage = (await session.list(runtimeDirectory.id)).get('storage');
+      requireImport(storage !== undefined);
+      const info = await session.stat(runtimeDirectory.id, 'storage', storage);
+      requireImport(info.type === 'd' && proof.device === info.dev && proof.inode === info.ino);
+      await session.sync(runtimeDirectory.id);
+      // Leftovers of the attempt go first, the receipt last.
+      for (const kind of ['record', 'published']) {
+        if (entries.has(`${base}.${kind}`)) await session.remove(privateRoot.id, `${base}.${kind}`, entries.get(`${base}.${kind}`));
+      }
+      await session.remove(privateRoot.id, `${base}.imported`, receipt);
+      await session.sync(privateRoot.id);
+      return Object.freeze({ status: 'import-acknowledged' });
+    });
+  } catch (error) {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_storage_uncertain');
+  }
 }
 
 function requireLegacyEntry(info, control) {
@@ -246,7 +330,7 @@ export async function importLegacyStorage({ descriptor, binary, legacyRoot, lega
       const [privateRoot, runtimeDirectory] = destination.roots;
       requirePrivateRoot(privateRoot, control);
       requireRuntimeRoot(runtimeDirectory, control, runtime);
-      return recoverStagings(destination, privateRoot, runtimeDirectory, descriptor, control, runtime);
+      return recoverStagings(destination, privateRoot, runtimeDirectory, descriptor, control, runtime, operationId);
     });
     if (alreadyPublished) return Object.freeze({ status: 'storage-imported-offline' });
     return await withCustodySession(binary, [legacyRoot], fd, async source => {
@@ -292,8 +376,9 @@ export async function importLegacyStorage({ descriptor, binary, legacyRoot, lega
         const publishedInode = await writeStagingRecord(destination, privateRoot, `${name}.published`,
           stagingRecord(descriptor, operationId, staged));
         await destination.rename(privateRoot.id, name, staged.ino, runtimeDirectory.id, 'storage');
-        await destination.remove(privateRoot.id, `${name}.record`, recordInode);
-        await destination.remove(privateRoot.id, `${name}.published`, publishedInode);
+        // Interruption point: storage published.
+        await finishPublication(destination, privateRoot, descriptor, operationId, staged,
+          { record: recordInode, published: publishedInode });
         return Object.freeze({ status: 'storage-imported-offline' });
       });
     });
