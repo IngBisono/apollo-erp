@@ -6,7 +6,7 @@ const operationIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-
 const adoptionStatuses = { A: 'adopted-offline', R: 'rolled-back-offline' };
 const digestPattern = /^[a-f0-9]{64}$/;
 const adoptionOwnerBytes = 37;
-const adoptionTerminalBytes = adoptionOwnerBytes + 1 + 64;
+const adoptionContextBytes = adoptionOwnerBytes + 1 + 64;
 
 // ADR-0027 "Marcador de admision". The marker is a regular `ctl:ctl` 0600 file
 // in a `ctl:ctl` 0750 directory below a root-owned parent, never a symlink.
@@ -63,16 +63,17 @@ export function adoptionAdmission(d, lock) {
     if (current.dev !== existing.dev || current.ino !== existing.ino || current.size !== existing.size) {
       throw profileFailure('admission_invalid');
     }
-    const reason = Buffer.alloc(Math.min(existing.size, adoptionTerminalBytes + 1));
+    const reason = Buffer.alloc(Math.min(existing.size, adoptionContextBytes + 1));
     if (readSync(fd, reason, 0, reason.length, 0) !== reason.length) throw profileFailure('admission_invalid');
     if (reason[0] !== 65) return null;
     const contents = reason.toString('latin1');
     const operationId = contents.slice(1, adoptionOwnerBytes);
     if (!operationIdPattern.test(operationId)) return {};
     if (reason.length === adoptionOwnerBytes) return { operationId };
-    const status = adoptionStatuses[contents[adoptionOwnerBytes]];
+    const phase = contents[adoptionOwnerBytes];
+    const status = adoptionStatuses[phase];
     const contextDigest = contents.slice(adoptionOwnerBytes + 1);
-    if (reason.length !== adoptionTerminalBytes || !status || !digestPattern.test(contextDigest)) return {};
+    if (reason.length !== adoptionContextBytes || (!status && phase !== 'P') || !digestPattern.test(contextDigest)) return {};
     return { operationId, status, contextDigest };
   } catch { throw profileFailure('admission_invalid'); }
   finally { if (fd !== undefined) closeSync(fd); }
@@ -103,25 +104,30 @@ export function closeAdmission(d, lock) {
 
 // A nonempty marker survives reconciliation with a negative journal verdict.
 // A short write also means closed, so an interruption cannot erase the reason.
-export function retainOfflineAdmission(d, lock, adoptionOperationId) {
-  if (adoptionOperationId !== undefined && !operationIdPattern.test(adoptionOperationId)) {
+export function retainOfflineAdmission(d, lock) {
+  writeMarker(d, lock, 'restore-offline\n', 0);
+}
+
+export function retainAdoptionAdmission(d, lock, operationId, contextDigest) {
+  if (typeof operationId !== 'string' || !operationIdPattern.test(operationId) ||
+    typeof contextDigest !== 'string' || !digestPattern.test(contextDigest)) {
     throw profileFailure('admission_invalid');
   }
-  const reason = adoptionOperationId === undefined ? 'restore-offline\n' : `A${adoptionOperationId}`;
-  writeMarker(d, lock, reason, 0);
+  writeMarker(d, lock, `A${operationId}P${contextDigest}`, 0, 0);
 }
 
 export function recordAdoptionOutcome(d, lock, operationId, status, contextDigest) {
   const adoption = adoptionAdmission(d, lock);
   const entry = Object.entries(adoptionStatuses).find(([, outcome]) => outcome === status);
   if (adoption?.operationId !== operationId || adoption.status !== undefined || !entry ||
-    typeof contextDigest !== 'string' || !digestPattern.test(contextDigest)) {
+    adoption.contextDigest === undefined || adoption.contextDigest !== contextDigest) {
     throw profileFailure('adoption_outcome_uncertain');
   }
-  writeMarker(d, lock, entry[0] + contextDigest, adoptionOwnerBytes);
+  // A single byte advances the outcome without replacing the verified digest.
+  writeMarker(d, lock, entry[0], adoptionOwnerBytes, adoptionContextBytes);
 }
 
-function writeMarker(d, lock, contents, offset) {
+function writeMarker(d, lock, contents, offset, requiredSize) {
   assertCustodyLock(lock, d);
   const previous = marker(d);
   if (!previous) throw profileFailure('admission_invalid');
@@ -130,11 +136,12 @@ function writeMarker(d, lock, contents, offset) {
     fd = openSync(profilePaths(d).marker, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = fstatSync(fd);
     if (!info.isFile() || info.dev !== previous.dev || info.ino !== previous.ino || info.nlink !== 1 ||
-        info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid) {
+        info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid ||
+        (requiredSize !== undefined && info.size !== requiredSize)) {
       throw profileFailure('admission_invalid');
     }
     const bytes = Buffer.from(contents, 'utf8');
-    if (info.size === offset && writeSync(fd, bytes, 0, bytes.length, offset) !== bytes.length) {
+    if (info.size === (requiredSize ?? offset) && writeSync(fd, bytes, 0, bytes.length, offset) !== bytes.length) {
       throw profileFailure('admission_invalid');
     }
     fsyncSync(fd);

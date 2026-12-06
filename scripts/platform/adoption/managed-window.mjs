@@ -76,7 +76,11 @@ function hostFence(d, operationId) {
     for (const path of evidence.absent_paths) assertAbsent(path);
     for (const uid of evidence.legacy_uids) assertLegacyAccountRetired(uid);
     assertNoLegacyWriters(d, evidence.legacy_uids);
-    return { legacyUids: Object.freeze(evidence.legacy_uids), role: evidence.runtime_role,
+    // A freshly attested boot can resume the same operation. The inventory
+    // stays bound to the decision while boot IDs remain live fence evidence.
+    const inventory = [evidence.runtime_role, evidence.legacy_uids.toSorted((a, b) => a - b),
+      evidence.masked_units.toSorted(), evidence.absent_paths.toSorted()];
+    return { legacyUids: Object.freeze(evidence.legacy_uids), role: evidence.runtime_role, inventory,
       fingerprint: createHash('sha256').update(text).digest('hex') };
   } catch (error) {
     if (isProfileError(error) && error.code !== 'unit_authority') throw error;
@@ -85,6 +89,12 @@ function hostFence(d, operationId) {
 }
 
 const terminalStatuses = ['adopted-offline', 'rolled-back-offline'];
+
+function digestContext(d, hostContext, sql) {
+  return createHash('sha256')
+    .update(JSON.stringify([d, hostContext, sql.binding, sql.environmentFingerprint]))
+    .digest('hex');
+}
 
 function handoff(d, operationId, evidence, status) {
   requireFence(terminalStatuses.includes(status), 'adoption_outcome_uncertain');
@@ -161,7 +171,8 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     let expected;
     const fence = async () => {
       assertCustodyLock(lock, d);
-      if (adoptionAdmission(d, lock)?.status === 'adopted-offline') requirePublishedLayout();
+      const durable = adoptionAdmission(d, lock);
+      if (durable?.status === 'adopted-offline') requirePublishedLayout();
       const profile = readHostProfile(d);
       verifyUnitFiles(d, profile);
       verifyUnitProperties(d, profile);
@@ -173,16 +184,19 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
       requireFence(sql.binding.runtime_role === host.role, 'adoption_sql_not_offline');
       // Recheck the host after the SQL round trip before issuing the verdict.
       requireFence(hostFence(d, operationId).fingerprint === host.fingerprint);
-      const current = createHash('sha256')
-        .update(JSON.stringify([d, host.fingerprint, sql.binding, sql.environmentFingerprint]))
-        .digest('hex');
+      const current = digestContext(d, host.inventory, sql);
+      // Terminal markers written before the inventory digest used the entire
+      // attestation. Recover them if their original context is still verifiable.
+      requireFence(!durable || durable.contextDigest === current ||
+        (durable.status !== undefined && durable.contextDigest === digestContext(d, host.fingerprint, sql)),
+      'adoption_context_changed');
       requireFence(expected === undefined || expected === current);
       expected = current;
       return Object.freeze({ legacyUids: host.legacyUids, binding: sql.binding,
         environmentFingerprint: sql.environmentFingerprint, contextDigest: current });
     };
-    await fence();
-    return fence;
+    const { contextDigest } = await fence();
+    return { fence, contextDigest };
   };
   const requirePublishedLayout = () => {
     try { loadDeploymentDescriptor(layout.descriptorFile); }
@@ -191,7 +205,6 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
   return runUnderExclusion(d, async (lock, fence) => {
     const evidence = await fence();
     const durable = adoptionAdmission(d, lock);
-    requireFence(durable?.status === undefined || durable.contextDigest === evidence.contextDigest, 'adoption_context_changed');
     const previous = await terminalHandoff(d, binary, operationId, evidence, lock, durable?.status);
     if (previous) return previous;
     const status = await operation(lock, evidence, async stage => {

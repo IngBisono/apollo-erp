@@ -73,15 +73,20 @@ devuelve `false`.
    En un rechazo inicial no cierra la admisión. En un rechazo posterior
    conserva el marcador y el progreso de la operación. Reanuda con el mismo
    `operation_id`; una constancia de otro intento no puede tomar el marcador.
-   Si queda un marcador antiguo o incompleto sin un ID válido, conserva los
-   cercos y reconcilia el estado con los administradores antes de abrir la
-   admisión.
+   Si queda un marcador antiguo o incompleto sin ID o digest válido,
+   conserva los cercos y reconcilia el estado con los administradores
+   antes de abrir la admisión.
    Para importar a un árbol nuevo, prepara el descriptor en custodia, el
    entorno runtime protegido y la conexión de control antes de publicar
    `storage`. Deja ese destino ausente. El descriptor, el entorno runtime y
    el binding de PostgreSQL son las fuentes del contexto verificado antes
-   de importar. El controlador vuelve a comprobar ese contexto después de
-   publicar. El importador valida el origen y el destino por separado.
+   de importar. El controlador sincroniza su digest con el UUID del intento
+   en el marcador antes de la primera etapa. Vuelve a comprobar ese contexto
+   después de publicar y en cada reintento, incluso si la importación quedó
+   publicada y la adopción sigue pendiente. Si difiere, conserva tanto el
+   marcador como el recibo de importación. Una nueva constancia de arranque
+   permite reanudar si confirma el mismo inventario. El importador valida
+   el origen y el destino por separado.
 4. Una vez certificada la adopción, el administrador de PostgreSQL restituye
    LOGIN y el administrador del host inicia el perfil nuevo con las vías
    legadas retiradas. Si el resultado auditado es rollback completo, el

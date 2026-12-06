@@ -32,7 +32,7 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
   const first = join(d.custody_root, 'fixture-adoption-first');
   const second = join(d.custody_root, 'fixture-adoption-second');
   const operationId = randomUUID();
-  const ownedMarker = `A${operationId}`;
+  const markerPrefix = `A${operationId}`;
   const report = join(d.custody_root, `adoption-outcome-${operationId}.json`);
   const stagedReport = join(d.custody_root, `adoption-outcome-${operationId}.staged`);
   const terminalCollision = JSON.stringify(stagedReport);
@@ -142,7 +142,8 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
     const interruptedPath = join(d.custody_root, 'fixture-old-credential');
     writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile, interruptedPath] }));
     ctlRejects(inst, invoke(breakFence), 'adoption_launcher_active', 'Fence breaks between stages');
-    assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
+    const ownedMarker = readFileSync(marker, 'utf8');
+    assert.match(ownedMarker, new RegExp(`^${markerPrefix}P[a-f0-9]{64}$`));
     assert.equal(readFileSync(first, 'utf8'), 'first');
     assert.equal(existsSync(second), false, 'Fence breaks between stages: second stage must leave no effect');
     ctlRejects(inst, invoke(stages), 'adoption_launcher_active', 'Resume must check fences before changing anything');
@@ -170,7 +171,7 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
       writeFileSync(${terminalCollision}, 'unrelated', { flag: 'wx', mode: 0o600 });
       return 'adopted-offline';`)), 'adoption_outcome_uncertain', 'Terminal marker survives a failed receipt write');
     const terminalMarker = readFileSync(marker, 'utf8');
-    assert.match(terminalMarker, new RegExp(`^${ownedMarker}A[a-f0-9]{64}$`));
+    assert.equal(terminalMarker, `${markerPrefix}A${ownedMarker.slice(-64)}`);
     assert.equal(existsSync(report), false);
     rmSync(stagedReport);
     const completedInode = statSync(second).ino;
@@ -201,7 +202,7 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
       // Recreate the durable state left by a cut after recording the decision.
       ctlOk(inst, `return underLock(lock => {
         admission.closeAdmission(d, lock);
-        admission.retainOfflineAdmission(d, lock, ${JSON.stringify(operationId)});
+        admission.retainAdoptionAdmission(d, lock, ${JSON.stringify(operationId)}, ${JSON.stringify(terminalMarker.slice(-64))});
         admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(operationId)}, 'adopted-offline',
           ${JSON.stringify(terminalMarker.slice(-64))});
       });`);
@@ -251,14 +252,34 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
       } finally { setLogin('NOLOGIN'); }
       const imported = ctl(inst, importStage);
       assert.equal(imported.status, 32, imported.stderr);
-      assert.equal(readFileSync(marker, 'utf8'), `A${importId}`);
+      const importMarker = readFileSync(marker, 'utf8');
+      assert.match(importMarker, new RegExp(`^A${importId}P[a-f0-9]{64}$`));
       assert.equal(loadDeploymentDescriptor(inst.descriptorPath).storageRoot, storage);
       const published = join(storage, 'app/private', attachment);
       assert.equal(readFileSync(published, 'utf8'), 'legacy attachment');
+      const storageInode = statSync(storage).ino;
       const publishedInode = statSync(published).ino;
+      const receipt = join(d.custody_root, `adoption-storage-${importId}.imported`);
+      const receiptInode = statSync(receipt).ino;
+      writeFileSync(inst.environment, originalEnvironment.replace(/^DB_PASSWORD=.+$/m, `DB_PASSWORD=${randomUUID()}`));
+      try {
+        ctlRejects(inst, importStage, 'adoption_context_changed', 'Runtime environment changed after storage publication');
+        assert.equal(readFileSync(marker, 'utf8'), importMarker);
+        assert.equal(statSync(storage).ino, storageInode);
+        assert.equal(statSync(published).ino, publishedInode);
+        assert.equal(statSync(receipt).ino, receiptInode);
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${importId}.json`)), false);
+      } finally {
+        writeFileSync(inst.environment, originalEnvironment);
+      }
+      // Renew the boot evidence without changing the inventory or SQL context.
+      writeFileSync(evidenceFile, JSON.stringify({ ...evidence, operation_id: importId, previous_boot_id: randomUUID() }));
       const resumed = ctl(inst, importStage);
       assert.equal(resumed.status, 32, resumed.stderr);
+      assert.equal(statSync(storage).ino, storageInode);
       assert.equal(statSync(published).ino, publishedInode);
+      assert.equal(statSync(receipt).ino, receiptInode);
+      console.log('Published storage with pending receipt: environment drift exit 7, original context resumes to cut 32');
       console.log('Prepublication SQL fence verified with storage absent; import and retry preserved the published inode');
     } finally {
       rmSync(storage, { recursive: true, force: true });

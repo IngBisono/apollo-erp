@@ -31,7 +31,7 @@ const MESSAGES = Object.freeze({
   adoption_window_unverified: 'The host administrator must verify retired credentials and install current evidence of the controlled boot.',
   adoption_launcher_active: 'The host administrator must mask the legacy services and timers and remove the inventoried launchers, cron entries and credentials.',
   adoption_sql_not_offline: 'The PostgreSQL administrator must set the application role to NOLOGIN and drain its sessions. Verify the offline control connection and installation binding.',
-  adoption_context_changed: 'The verified adoption context differs from the terminal decision. Keep admission closed and restore the verified descriptor, host attestation and runtime environment before retrying.',
+  adoption_context_changed: 'The verified adoption context differs from the durable admission record. Keep admission closed and restore the verified descriptor, host attestation and runtime environment before retrying.',
   adoption_outcome_uncertain: 'Adoption outcome is uncertain. Keep both administrative fences in place and verify the custody record before resuming.',
   adoption_checkpoints_uncertain: 'Historical checkpoint retirement could not be certified.',
   adoption_storage_uncertain: 'Historical storage import could not be certified.',

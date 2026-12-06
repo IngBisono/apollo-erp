@@ -3,7 +3,8 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, read
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { adoptionAdmission, admissionState, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainOfflineAdmission } from './admission.mjs';
+import { adoptionAdmission, admissionState, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainAdoptionAdmission,
+  retainOfflineAdmission } from './admission.mjs';
 import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
@@ -449,9 +450,9 @@ export async function runUnderExclusion(d, operation, {
       if (admissionState(d) === 'offline' && !adoptionMarker) throw profileFailure('admission_closed');
       if (adoptionMarker && adoptionMarker.operationId !== adoptionOperationId) throw profileFailure('admission_closed');
       // Validate before even writing the marker or stopping the new units.
-      const fence = await adoptionPreflight(lock);
+      const { fence, contextDigest } = await adoptionPreflight(lock);
       closeAdmission(d, lock);
-      retainOfflineAdmission(d, lock, adoptionOperationId);
+      if (!adoptionMarker) retainAdoptionAdmission(d, lock, adoptionOperationId, contextDigest);
       await certifyStop(d, options);
       const result = await operation(lock, fence);
       await fence();
