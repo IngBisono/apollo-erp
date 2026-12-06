@@ -429,6 +429,7 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // of the operation, so the persistent marker is reserved for the attempts that
 // enter recovery or whose outcome is uncertain, not for a request rejected before
 // it changed anything.
+// `closedHere` lets a caller release only its own marker on a read-only rejection.
 export async function runUnderExclusion(d, operation, {
   lockWaitMs = 0, journalPending, verdictAfterStop, shortcut, keepClosed = false, recoverOffline = false, ...options
 } = {}) {
@@ -475,7 +476,7 @@ export async function runUnderExclusion(d, operation, {
     // exception or a killed process cannot leave a marker that reconciliation clears.
     // Recovery operations defer it to `retain` until they write.
     if (keepClosed && !recoverOffline) retainOfflineAdmission(d, lock);
-    const result = await operation(lock, () => retainOfflineAdmission(d, lock));
+    const result = await operation(lock, () => retainOfflineAdmission(d, lock), closedHere);
     if (keepClosed) retainOfflineAdmission(d, lock);
     else if (recoverOffline || closedHere || (markerExisted && journalPending !== undefined)) openAdmission(d, lock);
     return result;

@@ -209,6 +209,7 @@ async function exerciseUnits() {
     if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
     planA.host.other_roots = [];
     planA.host.exec.http[4] = '/nonexistent';
+    planA.host.exec.worker[2] = 'idle';
     success(provision(planA));
     a = fx.installation(planA.token, planA);
     await verifyCustodyJournal({ inst: a, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state });
