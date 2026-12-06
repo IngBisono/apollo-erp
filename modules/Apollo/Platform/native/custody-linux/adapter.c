@@ -53,6 +53,7 @@ static void require(bool valid, const char *operation)
 #ifdef APOLLO_CUSTODY_TEST_INJECTION
 // Test-only rendezvous, compiled out of release builds. APOLLO_CUSTODY_INJECT is "point:prefix". At the
 // named point, while those FIFOs exist, the process signals PREFIX.reached and waits on PREFIX.resume.
+// A prefix of ! simulates process loss at the injection point.
 static void inject(const char *point)
 {
     const char *cursor = getenv("APOLLO_CUSTODY_INJECT");
@@ -65,6 +66,7 @@ static void inject(const char *point)
     if (!cursor) return;
     const char *prefix = cursor + length + 1;
     const int prefix_length = (int)strcspn(prefix, ";");
+    if (prefix_length == 1 && *prefix == '!') _exit(86);
     const char *suffixes[] = {".reached", ".resume"};
     for (int i = 0; i < 2; ++i) {
         char name[256];
@@ -215,6 +217,7 @@ static void apply_metadata(int fd, struct stat before, uid_t uid, const char *gr
     require(S_ISDIR(before.st_mode) ? (value == 0700 || value == 0750 || value == 02770) :
                                     (value == 0600 || value == 0640 || value == 0660), "mode");
     if (fchown(fd, uid, gid) < 0) fail("fchown");
+    if (S_ISDIR(before.st_mode)) inject("directory-group-applied");
     if (fchmod(fd, mode) < 0) fail("fchmod");
     struct stat after = inspect(fd);
     require(after.st_dev == before.st_dev && after.st_ino == before.st_ino &&
@@ -312,6 +315,7 @@ static void create_entry(struct session *session, char **field, size_t parent, i
         // mkdirat has no resolution flags, so it can only act through the validated parent. Confirm the
         // new directory is where the anchored path says, and remove it if the parent moved meanwhile.
         if (mkdirat(parent_fd, name, 0700) < 0) fail("mkdirat");
+        inject("directory-created");
         fd = opened(parent_fd, name, O_RDONLY | O_DIRECTORY, 0);
         const struct stat made = inspect(fd);
         int found = open_anchored(anchor->root_fd, path, O_RDONLY | O_DIRECTORY, 0, false);

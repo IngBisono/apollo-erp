@@ -398,6 +398,8 @@ jobs:
               "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
           done
           adoption_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-sanitized/apollo-custody-linux" \
+            APOLLO_CUSTODY_INJECTION=1 "$(command -v node)" --test tests/isolation/custody-adoption-caches.test.mjs
           sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
             "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs tests/isolation/custody-import.test.mjs tests/isolation/custody-adoption-caches.test.mjs
           printf 'Adoption retirement, import and cache publication: %s s\n' "$((SECONDS - adoption_start))" >> "$GITHUB_STEP_SUMMARY"

@@ -57,6 +57,7 @@ test('the custody adapter publishes a complete verified cache generation without
 
   const adapter = join(directory, 'adapter');
   cpSync(binary, adapter);
+  chownSync(adapter, 0, 0);
   chmodSync(adapter, 0o755);
   const node = join(directory, 'node');
   cpSync(process.execPath, node);
@@ -87,7 +88,8 @@ test('the custody adapter publishes a complete verified cache generation without
     setSource(name, bytes);
     expected[name] = hash(bytes);
   }
-  const invoke = (close = true) => run(ctl, node, '--input-type=module', '-e', `
+  const invoke = (close = true, injection = '') => run(ctl, '/usr/bin/env',
+    'APOLLO_CUSTODY_INJECT=' + injection, node, '--input-type=module', '-e', `
     import { publishAdoptionCaches } from ${JSON.stringify(module)};
     import { withCustodyLock } from ${JSON.stringify(script('custody-lock.mjs'))};
     import { closeAdmission, retainOfflineAdmission } from ${JSON.stringify(script('admission.mjs'))};
@@ -149,6 +151,47 @@ test('the custody adapter publishes a complete verified cache generation without
   assert.equal(statSync(destination).ino, occupied);
   assert.deepEqual(readdirSync(destination), []);
   rmSync(destination, { recursive: true });
+
+  makeDirectory(candidate, 0o700);
+  const unexpected = join(candidate, 'unexpected');
+  writeFileSync(unexpected, 'preserve me');
+  const occupiedCandidate = statSync(candidate).ino;
+  rejected();
+  assert.equal(statSync(candidate).ino, occupiedCandidate);
+  assert.equal(readFileSync(unexpected, 'utf8'), 'preserve me');
+  rmSync(unexpected);
+  chownSync(candidate, control.uid, 0);
+  rejected();
+  assert.equal(statSync(candidate).ino, occupiedCandidate);
+  rmSync(candidate, { recursive: true });
+
+  if (process.env.APOLLO_CUSTODY_INJECTION === '1') {
+    assert.ok(readFileSync(adapter).includes('APOLLO_CUSTODY_INJECT'));
+    const session = script('backup', 'custody-session.mjs');
+    const originalSession = readFileSync(session, 'utf8');
+    const injectedSession = originalSession.replace("env: { LC_ALL: 'C' }",
+      "env: { LC_ALL: 'C', APOLLO_CUSTODY_INJECT: process.env.APOLLO_CUSTODY_INJECT }");
+    assert.notEqual(originalSession, injectedSession);
+    try {
+      // Forward the hook only in this fixture's private copy of the client.
+      writeFileSync(session, injectedSession);
+      for (const [point, gid] of [['directory-created', control.gid], ['directory-group-applied', runtime.gid]]) {
+        rejected(invoke(true, point + ':!'));
+        const interrupted = statSync(candidate);
+        assert.equal(interrupted.mode & 0o7777, 0o700);
+        assert.equal(interrupted.uid, control.uid);
+        assert.equal(interrupted.gid, gid);
+        assert.deepEqual(readdirSync(candidate), []);
+        assert.equal(existsSync(destination), false);
+        accepted();
+        assert.equal(existsSync(candidate), false);
+        assert.equal(hash(readFileSync(join(destination, 'config.php'))), expected['config.php']);
+        rmSync(destination, { recursive: true });
+      }
+    } finally {
+      writeFileSync(session, originalSession);
+    }
+  }
 
   const line = '          const file = await session.write(target.id, INCOMPLETE, runtime.gid, 0o640, bytes.length, [bytes]);';
   mutate(line, line + '\n        process.exit(31);', () => {

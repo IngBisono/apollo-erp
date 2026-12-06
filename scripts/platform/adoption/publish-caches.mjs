@@ -96,9 +96,19 @@ export async function publishAdoptionCaches({ descriptor: d, binary, operationId
         return;
       }
 
-      const target = staged === undefined
-        ? await session.mkdir(custody.id, candidate, runtime.gid, 0o750)
-        : await session.dir(custody.id, candidate, staged);
+      let target;
+      if (staged !== undefined) {
+        target = await session.dir(custody.id, candidate, staged);
+        // mkdirat starts at 0700 and fchown precedes fchmod. Only discard an
+        // empty directory consistent with an interruption before fchmod.
+        if (target.mode === 0o700 && target.uid === control.uid &&
+            [control.gid, runtime.gid].includes(target.gid)) {
+          requireCache((await session.list(target.id)).size === 0);
+          await session.remove(custody.id, candidate, target.ino);
+          target = undefined;
+        }
+      }
+      target ??= await session.mkdir(custody.id, candidate, runtime.gid, 0o750);
       requireMetadata(target, 'd', control.uid, runtime.gid, 0o750);
       const present = await session.list(target.id);
       requireCache([...present.keys()].every(name => name === INCOMPLETE || caches.includes(name)));
