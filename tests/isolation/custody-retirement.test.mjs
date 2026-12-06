@@ -46,6 +46,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     makeDirectory(admission, uid(ctl), gid(ctl), 0o750);
     const adapter = join(dir, 'adapter');
     cpSync(binary, adapter);
+    chownSync(adapter, 0, 0);
     chmodSync(adapter, 0o755);
     const node = join(dir, 'node');
     cpSync(process.execPath, node);

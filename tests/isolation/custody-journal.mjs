@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { once } from 'node:events';
@@ -62,6 +62,7 @@ function copyControl(inst, mode) {
   const binary = join(dirname(inst.checkout), 'custody-adapter');
   assert.ok(process.env.APOLLO_CUSTODY_BINARY, 'Pass the compiled custody adapter');
   copyFileSync(process.env.APOLLO_CUSTODY_BINARY, binary);
+  chownSync(binary, 0, 0);
   chmodSync(binary, 0o755);
   return binary;
 }
