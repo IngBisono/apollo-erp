@@ -92,7 +92,10 @@ Conservar E2E, accesibilidad, navegación por teclado, responsive y revisión vi
 
 El job Core ejecuta estos controles desde la raíz con el PHP aprobado, Docker del runner y bases sintéticas desechables.
 
-Para el diario de custodia Linux, compilar con
+## Custodia Linux
+
+El job `custody` comparte el filtro de cambios de `core` y ejecuta sus propias
+pruebas con un límite de 15 minutos. Para el diario de custodia Linux, compilar con
 `bash scripts/platform/build-custody-linux.sh "$out/release"` en un host
 desechable. Ejecutar como root
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --custody-journal`.
@@ -115,6 +118,14 @@ interrumpido permanece privado. En el mismo entorno de systemd y PostgreSQL,
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --adoption-checkpoint`
 verifica que la regeneración offline del checkpoint rechaza una release
 modificada, un entorno inválido, LOGIN runtime y un vínculo ajeno.
+
+El publicador se prueba con el mismo ELF normal mediante
+`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-adoption-caches.test.mjs`.
+El fixture entrega cinco artefactos sintéticos con sus huellas, altera y retira
+archivos, ocupa el destino e inyecta cortes antes y después de publicar. El
+alcance del fixture termina en la publicación, con admisión todavía cerrada.
+
+## Comandos de Core
 
 ```powershell
 node scripts/setup-core.mjs

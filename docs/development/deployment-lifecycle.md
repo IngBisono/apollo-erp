@@ -28,8 +28,11 @@ con dos principales. Los pasos internos de retiro por descriptores,
 importación de adjuntos a un árbol nuevo y regeneración del checkpoint se
 ejercen con cuentas Linux reales. El checkpoint registra la huella de la
 release, el entorno vigente y el vínculo PostgreSQL bajo admisión offline.
-La operación que reúne estos pasos debe certificar el retiro de lanzadores
-y credenciales legados, publicar las cachés y comprobar el primer arranque.
+El paso interno de publicación compara los cinco artefactos con las huellas
+del build protegido, prepara el directorio completo en custodia y lo mueve
+por descriptor sin reemplazar un destino existente. La operación que reúne
+estos pasos debe certificar el retiro de lanzadores y credenciales legados,
+generar las cachés en el entorno protegido y comprobar el primer arranque.
 Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
 devuelve `false`.
 

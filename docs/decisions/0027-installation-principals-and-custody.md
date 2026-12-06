@@ -960,11 +960,17 @@ ligado al intento y el reintento falla offline. La regeneración bajo el
 bloqueo verifica release, entorno y vínculo SQL y conserva un registro
 privado inmutable por identificador. Si el archivo de preparación coincide
 con los datos vigentes, el reintento continúa el renombrado sin reemplazo.
-Si está incompleto o difiere, la instalación sigue offline. La publicación de cachés deberá
-completar el material de rollback. Quedan pendientes el comando de adopción
-con diario, la certificación de lanzadores y credenciales legados, la
-publicación de cachés y el primer arranque integrado. El gate del
-perfil de dos cuentas sigue en `false`.
+Si está incompleto o difiere, la instalación sigue offline.
+
+La publicación offline de cachés verifica las huellas de los cinco archivos
+del build protegido y prepara una generación privada bajo el mismo bloqueo
+de custodia. Verifica el contenido y los metadatos antes de sincronizar y
+renombrar el directorio completo sin reemplazo. Tras un corte, reconoce un
+destino idéntico o continúa la preparación privada. Una caché ausente o
+distinta impide completar la operación. La generación protegida que produce
+las huellas, el comando con diario y exclusión legada, el rollback y el
+primer arranque integrado siguen pendientes. El gate del perfil de dos
+cuentas permanece en `false`.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

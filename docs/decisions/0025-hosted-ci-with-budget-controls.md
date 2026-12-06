@@ -27,6 +27,7 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
 | `frontend` con E2E y catálogo Storybook | 3–6 min | 6 min |
 | `core` | 15–19 min históricos | 20 min de referencia. La suite de aislamiento de API, sesiones y colas midió 5 min 47 s (347,17 s) en Windows con Docker y PostgreSQL 16. Pendiente medir este alcance en Actions. |
+| `custody` | 8 min, referencia del alcance previo | 15 min de límite. Incluye principales, systemd, GCC, sanitizadores, adopción offline y diario. |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
@@ -35,14 +36,14 @@ El catálogo Storybook (build y suite de navegador de las trece historias) midi�
 
 El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 
-El paso de custodia Linux registra en el resumen de Core el tiempo real de
-compilación GCC, pruebas de los ELF normal y sanitizado y empaquetado. Comparar
-las primeras ejecuciones hospedadas con la reserva de 3–6 minutos de ADR-0027
-para el incremento completo y con el límite de 40 minutos de Core. El tiempo
-del fixture nativo se mide por separado de la futura prueba de recuperación SQL.
+El job `custody` registra el tiempo de compilación GCC, pruebas de los ELF
+normal y sanitizado, empaquetado y recuperación SQL. Su condición de ejecución
+coincide con la de `core` y `ci-required` comprueba el resultado de ambos.
 
-El mismo paso mide por separado el retiro de checkpoints históricos y la
-importación a un árbol nuevo. El fixture anterior de retiro midió 1–9 s en
+El mismo paso mide por separado el retiro de checkpoints históricos, la
+importación a un árbol nuevo y la publicación offline de cachés. El fixture
+de publicación mide aproximadamente 2 s en el laboratorio local. El fixture
+anterior de retiro midió 1–9 s en
 Ubuntu 24.04 con systemd 255 como PID 1 y cuentas desechables. El paso
 del diario registra su propio tiempo e incluye el checkpoint de custodia
 con PostgreSQL. Se medirán ambos pasos sobre el commit exacto en Actions.
@@ -51,7 +52,7 @@ El paso de principales de [ADR-0027](0027-installation-principals-and-custody.md
 midió unos 3 s en un contenedor Debian con Node 22.23.3 y PHP 8.3.35 para dos
 instalaciones y las pruebas de ACL y caché. La cifra excluye la preparación de
 la imagen y las pruebas unitarias de Node del paso. Medir el paso completo en
-`ubuntu-24.04` y el total de Core frente al timeout de 40 min.
+`ubuntu-24.04` y el total de custodia frente a su límite de 15 min.
 
 El paso de unidades systemd del incremento 2 de ADR-0027 midió unos 2 min en un
 contenedor Ubuntu 24.04 con systemd 255 como PID 1 (dos instalaciones, tres

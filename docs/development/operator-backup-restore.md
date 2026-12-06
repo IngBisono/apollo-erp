@@ -143,9 +143,12 @@ el recibo, y el comando de adopción lo llama al final, cuando confirma la
 transición completa. La
 regeneración escribe en custodia un checkpoint ligado a la release, al
 entorno y al vínculo SQL vigente. El checkpoint todavía requiere integración
-con la publicación de cachés y el rollback del perfil. La certificación de
-lanzadores y credenciales y el primer arranque integrado también quedan
-pendientes. El perfil sigue deshabilitado para despliegues.
+con el rollback del perfil. El publicador de cachés conserva un directorio
+parcial bajo custodia, repite la verificación de huellas y reconoce un
+resultado íntegro después de un corte. Las huellas deben proceder del build
+protegido de la misma operación. Siguen pendientes ese build, la certificación
+de lanzadores y credenciales y el primer arranque integrado. El perfil sigue
+deshabilitado para despliegues.
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en
