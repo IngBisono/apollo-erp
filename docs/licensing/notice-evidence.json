@@ -9725,14 +9725,14 @@
       ]
     },
     {
-      "id": "npm:minimatch@11.0.9",
-      "distribution": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
-      "integrity": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==",
+      "id": "npm:minimatch@11.0.10",
+      "distribution": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
+      "integrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
       "declaredLicense": "BlueOak-1.0.0",
       "packageLicense": "BlueOak-1.0.0",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz#package/LICENSE.md",
+          "origin": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz#package/LICENSE.md",
           "file": "docs/licensing/texts/2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901.txt",
           "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901"
         }
