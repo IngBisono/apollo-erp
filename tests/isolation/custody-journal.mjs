@@ -49,7 +49,9 @@ async function postgres(fx, inst, operation) {
 
 function copyControl(inst, mode) {
   for (const relative of ['scripts/platform/adoption/checkpoint.mjs', 'scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
-    'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor']) {
+    'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor',
+    // Composer's autoload files can point outside vendor in the composed Core.
+    ...(existsSync(join(root, 'apps/core/plugins')) ? ['apps/core/plugins'] : [])]) {
     const destination = join(inst.checkout, relative);
     mkdirSync(dirname(destination), { recursive: true });
     cpSync(join(root, relative), destination, { recursive: true });
