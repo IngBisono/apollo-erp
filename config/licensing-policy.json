@@ -192,7 +192,7 @@
       "reason": "Unmodified Storybook build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
     },
     {
-      "id": "npm:minimatch@11.0.9",
+      "id": "npm:minimatch@11.0.10",
       "scope": "tooling",
       "license": "BlueOak-1.0.0",
       "reason": "Unmodified Storybook docgen build tool under the already reviewed permissive tooling license. Exact artifact/notice retained; no runtime or general version approval."
