@@ -335,9 +335,13 @@ jobs:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04
-    # Linux principals, systemd units, native custody build and durable journal: about 8 minutes
-    # measured on the hosted runner (a91f705), moved out of `core` to keep that job under its limit.
-    timeout-minutes: 15
+    # Linux principals, systemd units, native custody build, durable journal and adoption
+    # retirement/import/cache publication. Local test steps (Docker Desktop) take 14 min 43 s
+    # without checkout, toolchain, Core materialization or artifact upload; the hosted runner
+    # ran the same journal about 2.5x faster (#167 bd9b58e: 19 min 05 s local, 7 min 42 s for
+    # the whole hosted job). Pessimistic bound: 14.7 min of tests + about 4 min of setup, plus
+    # 25% margin = about 23.4 min.
+    timeout-minutes: 25
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
     steps:
