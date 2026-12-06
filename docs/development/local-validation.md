@@ -95,7 +95,7 @@ El job Core ejecuta estos controles desde la raíz con el PHP aprobado, Docker d
 ## Custodia Linux
 
 El job `custody` comparte el filtro de cambios de `core` y ejecuta sus propias
-pruebas con un límite de 15 minutos. Para el diario de custodia Linux, compilar con
+pruebas con un límite de 25 minutos. Para el diario de custodia Linux, compilar con
 `bash scripts/platform/build-custody-linux.sh "$out/release"` en un host
 desechable. Ejecutar como root
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --custody-journal`.

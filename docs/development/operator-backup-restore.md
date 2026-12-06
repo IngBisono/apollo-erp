@@ -58,11 +58,22 @@ protegida por el control plane. No certifica ACL ni autentica una release nueva.
 
 ## Adopción con ventana administrada
 
-El administrador de PostgreSQL aplica al rol dedicado de la aplicación
-`ALTER ROLE "<rol_aplicación>" NOLOGIN;` y termina las sesiones de ese rol.
-Verifica `rolcanlogin = false` en `pg_roles` y cero filas para el rol en
-`pg_stat_activity`. `NOLOGIN` no cierra sesiones abiertas. Conserva la
-restricción mientras el comando se ejecuta o queda pendiente de reanudación.
+El administrador de PostgreSQL aplica `NOLOGIN` al rol dedicado y termina
+las sesiones, que sobreviven al cambio de atributo. Sustituye
+`apollo_runtime` por el rol de la instalación y ejecuta estas consultas
+con la cuenta administradora.
+
+```sql
+ALTER ROLE "apollo_runtime" NOLOGIN;
+SELECT pg_terminate_backend(pid)
+FROM pg_stat_activity
+WHERE usename = 'apollo_runtime' AND pid <> pg_backend_pid();
+SELECT rolcanlogin FROM pg_roles WHERE rolname = 'apollo_runtime';
+SELECT count(*) FROM pg_stat_activity WHERE usename = 'apollo_runtime';
+```
+
+Las dos últimas consultas deben devolver `false` y `0`. Conserva la
+restricción mientras la adopción se ejecuta o queda pendiente de reanudación.
 El control se conecta con su credencial privada existente y verifica el
 vínculo de instalación, la política de acceso y la ausencia de sesiones
 antes de iniciar, reanudar o atravesar una etapa irreversible.
