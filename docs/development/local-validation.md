@@ -118,6 +118,9 @@ interrumpido permanece privado. En el mismo entorno de systemd y PostgreSQL,
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --adoption-checkpoint`
 verifica que la regeneración offline del checkpoint rechaza una release
 modificada, un entorno inválido, LOGIN runtime y un vínculo ajeno.
+El mismo laboratorio ejecuta `tests/isolation/units.mjs --managed-adoption` con
+el ELF normal. El fixture comprueba los cercos en la entrada y entre etapas,
+la conservación del marcador tras un rechazo y la reanudación bajo el lock.
 
 El publicador se prueba con el mismo ELF normal mediante
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-adoption-caches.test.mjs`.

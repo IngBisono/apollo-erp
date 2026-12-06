@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, chownSync, copyFileSync, existsSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync,
+  writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { profilePaths } from '../../scripts/platform/systemd-profile.mjs';
+
+async function observed(predicate) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const result = predicate();
+    if (result) return result;
+    await delay(50);
+  }
+  assert.fail('The test mutation never became observable');
+}
+
+export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port }) {
+  const d = inst.descriptor;
+  const { hostDirectory, marker } = profilePaths(d);
+  const evidenceFile = join(hostDirectory, 'adoption-window.json');
+  const trustedBinary = join(hostDirectory, 'fixture-adapter');
+  copyFileSync(binary, trustedBinary);
+  chownSync(trustedBinary, 0, 0);
+  chmodSync(trustedBinary, 0o755);
+  const unit = `legacy-${d.operator_id}.service`;
+  const unitFile = join('/etc/systemd/system', unit);
+  const launcherFile = join(hostDirectory, 'old-launcher');
+  const first = join(d.custody_root, 'fixture-adoption-first');
+  const second = join(d.custody_root, 'fixture-adoption-second');
+  const operationId = randomUUID();
+  const report = join(d.custody_root, `adoption-outcome-${operationId}.json`);
+  const stagedReport = join(d.custody_root, `adoption-outcome-${operationId}.staged`);
+  const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+  const evidence = { schema_version: 1, installation_id: d.installation_id, operation_id: operationId,
+    boot_id: boot, previous_boot_id: randomUUID(), runtime_role: role,
+    legacy_uids: [inst.control.uid], masked_units: [unit], absent_paths: [launcherFile] };
+  const systemctl = (...args) => fx.admin('/usr/bin/systemctl', ...args);
+  const invoke = (body, id = operationId) => `
+    const { runManagedAdoption } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/adoption/managed-window.mjs'))});
+    const { loadDeploymentDescriptor } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/deployment-descriptor.mjs'))});
+    const { existsSync, writeFileSync } = await import('node:fs');
+    const first = ${JSON.stringify(first)};
+    const second = ${JSON.stringify(second)};
+    return runManagedAdoption({ layout: loadDeploymentDescriptor(${JSON.stringify(inst.descriptorPath)}), binary: ${JSON.stringify(trustedBinary)},
+      controlFile: ${JSON.stringify(controlFile)}, operationId: ${JSON.stringify(id)} }, async (lock, evidence, stage) => {
+      if (admission.admissionState(d) !== 'offline' || evidence.binding.runtime_role !== ${JSON.stringify(role)}) process.exit(42);
+      ${body}
+    });`;
+  const stages = `
+    const { spawnSync } = await import('node:child_process');
+    for (const key of ['http', 'worker']) {
+      const attempt = spawnSync('/usr/bin/sudo', ['-n', '/usr/bin/systemctl', 'start', d.units[key]],
+        { encoding: 'utf8', timeout: 15000 });
+      if (attempt.status !== 1 || !/assertion failed/i.test(attempt.stderr)) process.exit(43);
+    }
+    await stage(() => { if (!existsSync(first)) writeFileSync(first, 'first', { flag: 'wx' }); });
+    await stage(() => writeFileSync(second, 'second', { flag: 'wx' }));
+    return 'adopted-offline';`;
+  const mask = () => {
+    symlinkSync('/dev/null', unitFile);
+    systemctl('daemon-reload');
+    assert.equal(readlinkSync(unitFile), '/dev/null');
+  };
+  const noChanges = () => {
+    for (const file of [marker, first, second, report, stagedReport]) assert.equal(existsSync(file), false, file);
+  };
+  const rejected = (code, label, id) => {
+    ctlRejects(inst, invoke(stages, id), code, label);
+    noChanges();
+    console.log(`${label}: exit 7 (${code}), no changes`);
+  };
+  const setLogin = state => sql(`ALTER ROLE ${role} ${state}`);
+  try {
+    mask();
+    writeFileSync(evidenceFile, JSON.stringify({ ...evidence, boot_id: evidence.previous_boot_id }));
+    rejected('adoption_window_unverified', 'Stale boot ID');
+    writeFileSync(evidenceFile, JSON.stringify(evidence));
+    rejected('adoption_window_unverified', 'Other operation ID', randomUUID());
+
+    rmSync(unitFile);
+    writeFileSync(unitFile, '[Service]\nExecStart=/usr/bin/true\n[Install]\nWantedBy=multi-user.target\n');
+    systemctl('enable', unit);
+    systemctl('daemon-reload');
+    try {
+      assert.equal(systemctl('is-enabled', unit).trim(), 'enabled');
+      rejected('adoption_launcher_active', 'Enabled legacy service');
+    } finally {
+      systemctl('disable', unit);
+      rmSync(unitFile);
+      mask();
+    }
+    writeFileSync(launcherFile, 'retired credential fixture');
+    try { rejected('adoption_launcher_active', 'Legacy launch or credential path restored'); }
+    finally { rmSync(launcherFile); }
+
+    const stray = spawn('/usr/bin/sleep', ['45'], { uid: inst.control.uid, gid: inst.control.gid, stdio: 'ignore' });
+    const strayExit = once(stray, 'exit');
+    try {
+      assert.doesNotMatch(readFileSync(`/proc/${stray.pid}/cgroup`, 'utf8'), new RegExp(d.units.slice.replaceAll('.', '\\.')));
+      rejected('adoption_writers_active', 'Legacy UID outside the slice');
+    } finally {
+      stray.kill();
+      await strayExit;
+    }
+    setLogin('LOGIN');
+    try { rejected('adoption_sql_not_offline', 'SQL role LOGIN'); }
+    finally { setLogin('NOLOGIN'); }
+
+    for (const database of [d.database_name, 'postgres']) {
+      const foreign = database === 'postgres';
+      if (foreign) sql(`GRANT CONNECT ON DATABASE postgres TO ${role}`);
+      setLogin('LOGIN');
+      const session = spawn('/usr/sbin/runuser', ['-u', 'postgres', '--', '/usr/lib/postgresql/16/bin/psql',
+        '-X', '-h', join(fx.work, 'pg16'), '-p', String(port), '-U', role, '-d', database,
+        '-c', 'SELECT pg_sleep(45)'], { stdio: 'ignore' });
+      const sessionExit = once(session, 'exit');
+      try {
+        await observed(() => sql(`SELECT count(*) FROM pg_stat_activity WHERE usename = '${role}'`).trim() === '1');
+        setLogin('NOLOGIN');
+        if (foreign) sql(`REVOKE CONNECT ON DATABASE postgres FROM ${role}`);
+        assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
+        assert.equal(sql(`SELECT count(*) FROM pg_stat_activity WHERE usename = '${role}' AND datname = '${database}'`).trim(), '1');
+        rejected('adoption_sql_not_offline', foreign ? 'Foreign SQL session survives revocation' : 'SQL session survives NOLOGIN');
+      } finally {
+        setLogin('NOLOGIN');
+        if (foreign) sql(`REVOKE CONNECT ON DATABASE postgres FROM ${role}`);
+        sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${role}'`);
+        await sessionExit;
+      }
+    }
+
+    const breakFence = `
+      await stage(() => writeFileSync(first, 'first', { flag: 'wx' }));
+      writeFileSync(${JSON.stringify(join(d.custody_root, 'fixture-old-credential'))}, 'unexpected legacy credential');
+      await stage(() => writeFileSync(second, 'second', { flag: 'wx' }));`;
+    const interruptedPath = join(d.custody_root, 'fixture-old-credential');
+    writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile, interruptedPath] }));
+    ctlRejects(inst, invoke(breakFence), 'adoption_launcher_active', 'Fence breaks between stages');
+    assert.equal(readFileSync(marker, 'utf8'), 'A');
+    assert.equal(readFileSync(first, 'utf8'), 'first');
+    assert.equal(existsSync(second), false, 'Fence breaks between stages: second stage must leave no effect');
+    ctlRejects(inst, invoke(stages), 'adoption_launcher_active', 'Resume must check fences before changing anything');
+    ctlRejects(inst, 'return client.runUnderExclusion(d, () => process.exit(42), { recoverOffline: true });',
+      'admission_closed', 'Restore cannot clear the adoption marker');
+    console.log('Fence breaks between stages: exit 7, retry exit 7, marker and completed stage retained');
+    rmSync(interruptedPath);
+    const interrupted = ctl(inst, invoke('process.exit(31);'));
+    assert.equal(interrupted.status, 31, interrupted.stderr);
+    assert.equal(readFileSync(marker, 'utf8'), 'A');
+    assert.equal(readFileSync(first, 'utf8'), 'first');
+    assert.equal(existsSync(second), false);
+    const completed = ctlOk(inst, invoke(stages));
+    assert.equal(completed.status, 'adopted-offline');
+    assert.deepEqual(JSON.parse(readFileSync(report, 'utf8')), completed);
+    assert.equal(statSync(report).mode & 0o777, 0o600);
+    assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', report).status, 1);
+    assert.equal(completed.next_steps[0], `PostgreSQL administrator: ALTER ROLE "${role}" LOGIN;`);
+    assert.equal(existsSync(marker), false);
+    assert.equal(readFileSync(second, 'utf8'), 'second');
+    assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
+    assert.equal(systemctl('show', '--property=UnitFileState', '--value', unit).trim(), 'masked');
+    // Stop after certification and before publication or admission release.
+    renameSync(report, stagedReport);
+    ctlOk(inst, 'return underLock(lock => { admission.closeAdmission(d, lock); admission.retainOfflineAdmission(d, lock, true); });');
+    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    assert.equal(existsSync(marker), false);
+    assert.equal(existsSync(stagedReport), false);
+    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    console.log('Controller interrupted with exit 31; resume exit 0, admission reopened and external fences retained');
+    console.log('Apollo managed adoption window verified');
+  } finally {
+    const result = ctl(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
+    assert.equal(result.status, 0, result.stderr);
+    rmSync(unitFile, { force: true });
+    systemctl('daemon-reload');
+  }
+}

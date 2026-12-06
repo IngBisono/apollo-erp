@@ -36,6 +36,51 @@ generar las cachés en el entorno protegido y comprobar el primer arranque.
 Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
 devuelve `false`.
 
+### Ventana administrada para la adopción Linux
+
+1. El administrador del host inventaría todos los UID que ejecutan el perfil
+   anterior y sus vías de arranque y credenciales. Incluye servicios, timers,
+   sockets, unidades de usuario, cron, programadores externos, scripts y
+   credenciales de ejecución. Detiene y enmascara de forma persistente las
+   unidades de sistema legadas. Retira los archivos dedicados de cron, los
+   lanzadores y las credenciales. Para una entrada en un archivo compartido
+   o un crontab inaccesible a `ctl`, enmascara el programador que la ejecuta
+   durante la ventana y retira la entrada antes de rehabilitarlo. Revoca los
+   accesos que permitan volver a ejecutar el perfil anterior. La cuenta de
+   control conserva únicamente el acceso necesario para el intento.
+2. Guarda el valor de `/proc/sys/kernel/random/boot_id`, reinicia el host con
+   el arranque anterior deshabilitado y valida el inventario en el arranque
+   nuevo. Instala `/etc/apollo/<token>/adoption-window.json` como archivo
+   regular root:root, modo 0644, bajo un directorio protegido. No incluye
+   contraseñas ni contenido de credenciales. El documento contiene
+   `schema_version` (1), `installation_id`, `operation_id` (UUID del
+   intento), `previous_boot_id`, `boot_id`, `runtime_role` (rol SQL legado que se
+   mantiene en el perfil nuevo), `legacy_uids` (UID numéricos),
+   `masked_units` (nombres completos de unidades persistentes) y
+   `absent_paths` (rutas absolutas que `ctl` puede verificar como ausentes).
+   El administrador certifica el inventario completo, incluidos los puntos
+   de entrada fuera de systemd. Si alguna vía no se puede aislar o verificar,
+   no entrega la constancia.
+3. El administrador de PostgreSQL mantiene el rol de aplicación sin LOGIN
+   ni sesiones según el procedimiento de
+   [respaldo y restauración](operator-backup-restore.md#adopción-con-ventana-administrada).
+   Ambos administradores mantienen sus cercos entre reintentos. `ctl`
+   rechaza una constancia de otro intento o arranque, una unidad activa o
+   sin máscara persistente, una ruta presente o ilegible, cualquier proceso
+   de un UID legado salvo el propio proceso de control y una sonda SQL fallida.
+   Las cuentas legadas que sigan en NSS deben quedar con shell no interactiva
+   y sin linger. El administrador revoca por separado claves y accesos externos.
+   En un rechazo inicial no cierra la admisión. En un rechazo posterior
+   conserva el marcador y el progreso de la operación.
+4. Una vez certificada la adopción, el administrador de PostgreSQL restituye
+   LOGIN y el administrador del host inicia el perfil nuevo con las vías
+   legadas retiradas. Si el resultado auditado es rollback completo, el
+   administrador del host restituye las vías legadas verificadas y reanuda
+   el perfil anterior después de que PostgreSQL restituya LOGIN. El resultado
+   y los pasos siguientes constan en `adoption-outcome-<operation_id>.json`
+   dentro de custodia. Espera el resultado del comando y comprueba que se
+   levantó el marcador antes de actuar sobre ese registro.
+
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 
 El artefacto `custody-linux-x64-<SHA>` de Core corresponde al checkout probado.

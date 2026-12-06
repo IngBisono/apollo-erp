@@ -27,7 +27,7 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
 | `frontend` con E2E y catálogo Storybook | 3–6 min | 6 min |
 | `core` | 15–19 min históricos | 20 min de referencia. La suite de aislamiento de API, sesiones y colas midió 5 min 47 s (347,17 s) en Windows con Docker y PostgreSQL 16. Pendiente medir este alcance en Actions. |
-| `custody` | 8 min, referencia del alcance previo | 15 min de límite. Incluye principales, systemd, GCC, sanitizadores, adopción offline y diario. |
+| `custody` | 8 min, referencia del alcance previo | 25 min de límite. Incluye principales, systemd, GCC, sanitizadores, adopción offline con ventana administrada y diario. |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |

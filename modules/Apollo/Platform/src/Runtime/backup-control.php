@@ -104,7 +104,8 @@ try {
             NOT EXISTS (SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(COALESCE(d.datacl, acldefault('d',d.datdba))) a
                 WHERE d.datname=current_database() AND a.privilege_type='CONNECT'
                     AND ((a.grantee<>d.datdba AND a.grantee<>r.oid) OR (a.grantee=r.oid AND a.is_grantable))) AS exclusive_access,
-            NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname=current_database() AND a.pid<>pg_backend_pid()) AS no_other_connections
+            NOT EXISTS (SELECT 1 FROM pg_stat_activity a
+                WHERE (a.datname=current_database() OR a.usename=r.rolname) AND a.pid<>pg_backend_pid()) AS no_other_connections
         FROM pg_roles r WHERE r.rolname = ?
         SQL);
     $policy->execute([$role]);

@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeSync } from 'node:fs';
 import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
 import { isProfileError, profileFailure, profilePaths } from './systemd-profile.mjs';
 
@@ -44,6 +44,26 @@ export function admissionState(d) {
   return existing.size === 0 ? 'closed' : 'offline';
 }
 
+// A single byte distinguishes adoption even if the controller dies during a
+// write. Other recovery paths must leave an adoption marker in place.
+export function admissionHeldForAdoption(d, lock) {
+  assertCustodyLock(lock, d);
+  const existing = marker(d);
+  if (!existing?.size) return false;
+  let fd;
+  try {
+    fd = openSync(profilePaths(d).marker, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const current = fstatSync(fd);
+    if (current.dev !== existing.dev || current.ino !== existing.ino || current.size !== existing.size) {
+      throw profileFailure('admission_invalid');
+    }
+    const reason = Buffer.alloc(1);
+    if (readSync(fd, reason, 0, 1, 0) !== 1) throw profileFailure('admission_invalid');
+    return reason[0] === 65;
+  } catch { throw profileFailure('admission_invalid'); }
+  finally { if (fd !== undefined) closeSync(fd); }
+}
+
 // Idempotent. Requires the custody lock handle of this installation.
 export function closeAdmission(d, lock) {
   assertCustodyLock(lock, d);
@@ -69,7 +89,7 @@ export function closeAdmission(d, lock) {
 
 // A nonempty marker survives reconciliation with a negative journal verdict.
 // A short write also means closed, so an interruption cannot erase the reason.
-export function retainOfflineAdmission(d, lock) {
+export function retainOfflineAdmission(d, lock, adoption = false) {
   assertCustodyLock(lock, d);
   const previous = marker(d);
   if (!previous) throw profileFailure('admission_invalid');
@@ -81,7 +101,7 @@ export function retainOfflineAdmission(d, lock) {
         info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid) {
       throw profileFailure('admission_invalid');
     }
-    const reason = Buffer.from('restore-offline\n', 'utf8');
+    const reason = Buffer.from(adoption ? 'A' : 'restore-offline\n', 'utf8');
     if (info.size === 0 && writeSync(fd, reason) !== reason.length) {
       throw profileFailure('admission_invalid');
     }

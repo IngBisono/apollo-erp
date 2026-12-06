@@ -1,0 +1,191 @@
+import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
+import { bindOfflineBackupControl } from '../backup/control.mjs';
+import { withCustodySession } from '../backup/custody-session.mjs';
+import { assertCustodyLock, custodyLockDescriptor } from '../custody-lock.mjs';
+import { assertNoLegacyWriters, assertRootPath, hostOperations, readHostProfile, runUnderExclusion, systemdPreflight,
+  verifyAssertions, verifySudoers, verifyUnitFiles, verifyUnitProperties } from '../systemd-client.mjs';
+import { isProfileError, parseShow, profileFailure, profilePaths, runtimeProjection, SYSTEMCTL } from '../systemd-profile.mjs';
+
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const fields = 'absent_paths,boot_id,installation_id,legacy_uids,masked_units,operation_id,previous_boot_id,runtime_role,schema_version';
+const unitName = /^[A-Za-z0-9_.:@-]{1,240}\.(?:service|timer|socket|path)$/;
+
+function requireFence(condition, code = 'adoption_window_unverified') {
+  if (!condition) throw profileFailure(code);
+}
+
+function list(value, predicate) {
+  return Array.isArray(value) && value.length <= 256 && value.every(predicate) && new Set(value).size === value.length;
+}
+
+function absentPath(path) {
+  return typeof path === 'string' && path.length <= 1024 && /^\/(?:[\w.@+-]+\/)*[\w.@+-]+$/.test(path) &&
+    !path.split('/').some(part => part === '.' || part === '..');
+}
+
+function assertAbsent(path) {
+  // Check each component so a dangling symlink cannot masquerade as retirement.
+  let parent = '';
+  for (const part of path.slice(1).split('/')) {
+    parent += `/${part}`;
+    try {
+      const info = hostOperations.lstat(parent);
+      requireFence(parent !== path && info.isDirectory(), 'adoption_launcher_active');
+    } catch (error) {
+      if (error?.code === 'ENOENT') return;
+      throw profileFailure('adoption_launcher_active');
+    }
+  }
+}
+
+function assertLegacyAccountRetired(uid) {
+  const result = hostOperations.run('/usr/bin/getent', ['passwd', String(uid)]);
+  requireFence(!result.error && !result.signal, 'adoption_launcher_active');
+  if (result.status === 2 && result.stdout === '') return; // The UID has no NSS account.
+  const entry = result.stdout.trimEnd().split(':');
+  requireFence(result.status === 0 && entry.length === 7 && /^[a-z_][a-z0-9_-]{0,31}$/.test(entry[0]) &&
+    entry[2] === String(uid) && ['/usr/sbin/nologin', '/bin/false', '/usr/bin/false'].includes(entry[6]), 'adoption_launcher_active');
+  assertAbsent(`/var/lib/systemd/linger/${entry[0]}`);
+}
+
+function hostFence(d, operationId) {
+  try {
+    const file = posix.join(profilePaths(d).hostDirectory, 'adoption-window.json');
+    assertRootPath(file, hostOperations, { file: true });
+    const info = hostOperations.lstat(file);
+    requireFence(info.nlink === 1 && info.size > 0 && info.size <= 65_536);
+    const text = hostOperations.readText(file);
+    const evidence = JSON.parse(text);
+    const boot = hostOperations.readText('/proc/sys/kernel/random/boot_id').trim();
+    requireFence(evidence && Object.keys(evidence).sort().join(',') === fields && evidence.schema_version === 1 &&
+      uuid.test(operationId) && evidence.operation_id === operationId && evidence.installation_id === d.installation_id &&
+      uuid.test(boot) && evidence.boot_id === boot && uuid.test(evidence.previous_boot_id) && evidence.previous_boot_id !== boot &&
+      typeof evidence.runtime_role === 'string' && /^[A-Za-z_][A-Za-z0-9_$]{0,62}$/.test(evidence.runtime_role) &&
+      list(evidence.legacy_uids, uid => Number.isInteger(uid) && uid > 0 && uid < 2 ** 32 - 1) && evidence.legacy_uids.length > 0 &&
+      list(evidence.masked_units, name => typeof name === 'string' && unitName.test(name) && !Object.values(d.units).includes(name)) &&
+      list(evidence.absent_paths, absentPath));
+    for (const unit of evidence.masked_units) {
+      const result = hostOperations.run(SYSTEMCTL, ['show', '--property=ActiveState', '--property=UnitFileState', '--', unit]);
+      requireFence(result.status === 0 && !result.error && !result.signal, 'adoption_launcher_active');
+      const state = parseShow(result.stdout);
+      requireFence(state.get('UnitFileState') === 'masked' && state.get('ActiveState') === 'inactive', 'adoption_launcher_active');
+    }
+    for (const path of evidence.absent_paths) assertAbsent(path);
+    for (const uid of evidence.legacy_uids) assertLegacyAccountRetired(uid);
+    assertNoLegacyWriters(d, evidence.legacy_uids);
+    return { legacyUids: Object.freeze(evidence.legacy_uids), role: evidence.runtime_role,
+      fingerprint: createHash('sha256').update(text).digest('hex') };
+  } catch (error) {
+    if (isProfileError(error) && error.code !== 'unit_authority') throw error;
+    throw profileFailure('adoption_window_unverified');
+  }
+}
+
+const terminalStatuses = ['adopted-offline', 'rolled-back-offline'];
+
+function handoff(d, operationId, evidence, status) {
+  requireFence(terminalStatuses.includes(status), 'adoption_outcome_uncertain');
+  const role = evidence.binding.runtime_role;
+  return {
+    schema_version: 1, installation_id: d.installation_id, operation_id: operationId, status,
+    release_sha: d.release_sha, environment_fingerprint: evidence.environmentFingerprint,
+    next_steps: [
+      `PostgreSQL administrator: ALTER ROLE "${role}" LOGIN;`,
+      status === 'adopted-offline'
+        ? `Host administrator: keep legacy launchers disabled and run systemctl start ${d.units.http} ${d.units.worker}`
+        : 'Host administrator: restore the verified legacy launchers and credentials, then start the legacy profile.',
+    ],
+  };
+}
+
+async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
+  const fd = custodyLockDescriptor(lock, d);
+  const report = `adoption-outcome-${operationId}.json`;
+  const temporary = `adoption-outcome-${operationId}.staged`;
+  return withCustodySession(binary, [d.custody_root], fd, async session => {
+    const [custody] = session.roots;
+    const { uid, gid } = d.principals.control;
+    const valid = info => info.uid === uid && info.gid === gid && info.mode === 0o600 && info.bytes <= 4096n;
+    requireFence(custody.uid === uid && custody.gid === gid && custody.mode === 0o700, 'adoption_outcome_uncertain');
+    const entries = await session.list(custody.id);
+    const recorded = entries.get(report);
+    const staged = entries.get(temporary);
+    if (recorded !== undefined || staged !== undefined) {
+      requireFence(recorded === undefined || staged === undefined, 'adoption_outcome_uncertain');
+      const name = recorded === undefined ? temporary : report;
+      const inode = recorded ?? staged;
+      const chunks = [];
+      await session.read(custody.id, name, inode,
+        info => requireFence(valid(info), 'adoption_outcome_uncertain'), chunk => chunks.push(chunk));
+      const bytes = Buffer.concat(chunks).toString('utf8');
+      for (const outcome of terminalStatuses) {
+        const expected = handoff(d, operationId, evidence, outcome);
+        if (bytes !== JSON.stringify(expected)) continue;
+        requireFence(status === undefined || status === outcome, 'adoption_outcome_uncertain');
+        await session.flush(custody.id, name, inode);
+        if (staged !== undefined) await session.rename(custody.id, temporary, inode, custody.id, report);
+        else await session.sync(custody.id);
+        return expected;
+      }
+      // Only an interrupted write of our own terminal record is discardable.
+      requireFence(staged !== undefined && terminalStatuses.some(outcome =>
+        JSON.stringify(handoff(d, operationId, evidence, outcome)).startsWith(bytes)), 'adoption_outcome_uncertain');
+      if (status !== undefined) await session.remove(custody.id, temporary, staged);
+    }
+    if (status === undefined) return undefined;
+    const expected = handoff(d, operationId, evidence, status);
+    const bytes = Buffer.from(JSON.stringify(expected));
+    const file = await session.write(custody.id, temporary, gid, 0o600, bytes.length, [bytes]);
+    await session.flush(custody.id, temporary, file.ino);
+    await session.rename(custody.id, temporary, file.ino, custody.id, report);
+    return expected;
+  });
+}
+
+// Only the verified adoption coordinator may supply an operation. Every stage
+// must use the fencing callback immediately before irreversible effects.
+export async function runManagedAdoption({ layout, binary, controlFile, operationId }, operation) {
+  const d = layout.descriptor;
+  const adoptionPreflight = async lock => {
+    assertCustodyLock(lock, d);
+    systemdPreflight();
+    verifySudoers(d);
+    requireFence(posix.dirname(controlFile) === d.custody_root, 'adoption_sql_not_offline');
+    assertRootPath(binary, hostOperations, { file: true });
+    const control = bindOfflineBackupControl({ layout, controlFile, custodyBinary: binary,
+      environment: { PATH: '/usr/bin:/bin', LC_ALL: 'C', APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)) } });
+    let expected;
+    const fence = async () => {
+      assertCustodyLock(lock, d);
+      const profile = readHostProfile(d);
+      verifyUnitFiles(d, profile);
+      verifyUnitProperties(d, profile);
+      verifyAssertions(d);
+      const host = hostFence(d, operationId);
+      let sql;
+      try { sql = await control.inspectAdoption(); }
+      catch { throw profileFailure('adoption_sql_not_offline'); }
+      requireFence(sql.binding.runtime_role === host.role, 'adoption_sql_not_offline');
+      // Recheck the host after the SQL round trip before issuing the verdict.
+      requireFence(hostFence(d, operationId).fingerprint === host.fingerprint);
+      const current = JSON.stringify([host.fingerprint, sql.binding, sql.environmentFingerprint]);
+      requireFence(expected === undefined || expected === current);
+      expected = current;
+      return Object.freeze({ legacyUids: host.legacyUids, binding: sql.binding, environmentFingerprint: sql.environmentFingerprint });
+    };
+    await fence();
+    return fence;
+  };
+  return runUnderExclusion(d, async (lock, fence) => {
+    const evidence = await fence();
+    const previous = await terminalHandoff(d, binary, operationId, evidence, lock);
+    if (previous) return previous;
+    const status = await operation(lock, evidence, async stage => {
+      await fence();
+      return stage();
+    });
+    await fence();
+    return terminalHandoff(d, binary, operationId, evidence, lock, status);
+  }, { adoptionPreflight });
+}

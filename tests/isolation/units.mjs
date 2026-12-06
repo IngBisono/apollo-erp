@@ -206,13 +206,14 @@ async function exerciseUnits() {
   planA.host.exec.http[4] = planB.descriptor.runtime_root;
   planB.host.exec.http[4] = planA.descriptor.runtime_root;
   const adoptionCheckpoint = process.argv.includes('--adoption-checkpoint');
-  if (adoptionCheckpoint || process.argv.includes('--custody-journal')) {
+  const managedAdoption = process.argv.includes('--managed-adoption');
+  if (adoptionCheckpoint || managedAdoption || process.argv.includes('--custody-journal')) {
     if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
     planA.host.other_roots = [];
     planA.host.exec.http[4] = '/nonexistent';
     success(provision(planA));
     a = fx.installation(planA.token, planA);
-    await verifyCustodyJournal({ inst: a, fx, ctl, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint });
+    await verifyCustodyJournal({ inst: a, fx, ctl, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption });
     return;
   }
   // Negative control first: a provisioner running from a tree that is not root-managed must refuse.

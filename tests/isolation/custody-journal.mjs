@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
 import { verifyAdoptionCheckpoint } from './custody-adoption-checkpoint.mjs';
+import { verifyManagedAdoption } from './custody-adoption-window.mjs';
 import { verifyDeadline, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
 import { verifyActivationRetry, verifyCandidateRootShape, verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
   verifyUnopenedArchive } from './custody-journal-restore.mjs';
@@ -48,7 +49,7 @@ async function postgres(fx, inst, operation) {
 }
 
 function copyControl(inst, mode) {
-  for (const relative of ['scripts/platform/adoption/checkpoint.mjs', 'scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
+  for (const relative of ['scripts/platform/adoption', 'scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
     'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor',
     // Composer's autoload files can point outside vendor in the composed Core.
     ...(existsSync(join(root, 'apps/core/plugins')) ? ['apps/core/plugins'] : [])]) {
@@ -65,7 +66,7 @@ function copyControl(inst, mode) {
   return binary;
 }
 
-export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint }) {
+export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption }) {
   const binary = copyControl(inst, fx.mode);
   const d = inst.descriptor;
   const sharedIds = [inst.control.uid, inst.runtime.gid];
@@ -130,10 +131,15 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
       CREATE TABLE public.jobs (id bigint, reserved_at bigint); INSERT INTO public.jobs VALUES (1, NULL);
       CREATE TABLE public.failed_jobs (id bigint);`);
     writeFileSync(controlFile, JSON.stringify({ host: '127.0.0.1', port, username: owner, password: secret, sslmode: 'disable' }));
-    writeFileSync(inst.environment, `APP_KEY=base64:${appKey}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=${role}\nDB_SSLMODE=disable\n`);
+    writeFileSync(inst.environment, `APP_KEY=base64:${appKey}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=${role}\nDB_SSLMODE=disable\n` +
+      (managedAdoption ? `DB_PASSWORD=${password()}\n` : ''));
     writeFileSync(backupKey, randomBytes(32));
     writeFileSync(inst.neighbor, attachment);
 
+    if (managedAdoption) {
+      await verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port });
+      return;
+    }
     if (adoptionCheckpoint) {
       verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, controlFile, sql, role });
       return;

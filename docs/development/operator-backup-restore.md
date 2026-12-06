@@ -56,6 +56,25 @@ el formato JSON no altera su identidad. La comprobación no es atómica frente a
 un proceso con permiso de reemplazar archivos: la jerarquía debe permanecer
 protegida por el control plane. No certifica ACL ni autentica una release nueva.
 
+## Adopción con ventana administrada
+
+El administrador de PostgreSQL aplica al rol dedicado de la aplicación
+`ALTER ROLE "<rol_aplicación>" NOLOGIN;` y termina las sesiones de ese rol.
+Verifica `rolcanlogin = false` en `pg_roles` y cero filas para el rol en
+`pg_stat_activity`. `NOLOGIN` no cierra sesiones abiertas. Conserva la
+restricción mientras el comando se ejecuta o queda pendiente de reanudación.
+El control se conecta con su credencial privada existente y verifica el
+vínculo de instalación, la política de acceso y la ausencia de sesiones
+antes de iniciar, reanudar o atravesar una etapa irreversible.
+
+El administrador del host mantiene el
+[cerco de arranque](deployment-lifecycle.md#ventana-administrada-para-la-adopción-linux).
+Una vez que el resultado auditado indique adopción certificada o rollback
+completo, el administrador de PostgreSQL ejecuta
+`ALTER ROLE "<rol_aplicación>" LOGIN;` y comunica el restablecimiento al
+administrador del host. El comando de adopción solo levanta el marcador de
+admisión que controla.
+
 ## Activación offline
 
 1. Mantener el rol runtime en `NOLOGIN`, sin conexiones a la base y con HTTP

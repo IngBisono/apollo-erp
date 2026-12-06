@@ -610,12 +610,17 @@ del filesystem y ocurre antes de extracción, importación SQL y publicación.
 Los checkpoints nuevos se generan únicamente en `custody_root`.
 
 Antes de habilitar el perfil, `ctl` comprueba que el almacenamiento de destino
-carece del subárbol reservado. Para una instalación anterior, primero se
-retiran del servicio los lanzadores viejos, sus credenciales de ejecución y
-todos los escritores del perfil anterior, incluidos los que quedaron fuera de
-los cgroups de las unidades. Se bloquean nuevos arranques y LOGIN SQL. Si no se puede
-demostrar la exclusión, se requiere una ventana con reinicio controlado y
-arranque previo deshabilitado, o se aborta la adopción. Bajo esa exclusión se
+carece del subárbol reservado. La adopción se hace en una ventana administrada.
+El administrador del host retira los lanzadores y credenciales legados,
+deshabilita el arranque previo y reinicia el host. El administrador de
+PostgreSQL mantiene el rol de la aplicación en `NOLOGIN` y sin sesiones.
+Al iniciar, al reanudar y antes de las etapas irreversibles, `ctl` comprueba
+bajo el bloqueo de custodia la constancia root vinculada al arranque vigente,
+el estado de las unidades, la ausencia de las rutas inventariadas, los UID en
+`/proc` incluidos los procesos fuera de cgroups, y el cerco SQL de la instalación.
+El comando conserva su marcador de admisión hasta certificar la adopción o
+completar el rollback. Cada administrador levanta su propio cerco al recibir
+el paso auditado de continuación. Bajo esa exclusión se
 provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
 subárbol reservado, o se retira ese subárbol del árbol existente antes de
 habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles

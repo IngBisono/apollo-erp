@@ -419,6 +419,10 @@ jobs:
           sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
             "$(command -v node)" tests/isolation/units.mjs --adoption-checkpoint
           printf 'Adoption checkpoint: %s s\n' "$((SECONDS - checkpoint_start))" >> "$GITHUB_STEP_SUMMARY"
+          window_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
+            "$(command -v node)" tests/isolation/units.mjs --managed-adoption
+          printf 'Managed adoption window: %s s\n' "$((SECONDS - window_start))" >> "$GITHUB_STEP_SUMMARY"
           journal_start=$SECONDS
           sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
             "$(command -v node)" tests/isolation/units.mjs --custody-journal
