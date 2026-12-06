@@ -205,7 +205,7 @@ function expectedLayout(descriptor, descriptorFile) {
     storageRoot: join(descriptor.runtime_root, 'storage'), cacheRoot: join(descriptor.runtime_root, 'cache') };
 }
 
-function verifyLayout(layout) {
+function verifyLayout(layout, allowMissingStorage = false) {
   layout = exactObject(layout, LAYOUT_FIELDS, 'layout_invalid');
   const descriptor = validateDeploymentDescriptor(layout.descriptor);
   const expected = expectedLayout(descriptor, join(descriptor.custody_root ?? descriptor.runtime_root, 'deployment.json'));
@@ -215,7 +215,12 @@ function verifyLayout(layout) {
   regularPath(descriptor.runtime_root, 'directory');
   regularPath(layout.descriptorFile, 'file');
   regularPath(layout.environmentFile, 'file');
-  regularPath(layout.storageRoot, 'directory');
+  // The adoption importer creates storage at the final rename. An existing
+  // entry must still be a physical directory, including on adoption retries.
+  try { regularPath(layout.storageRoot, 'directory'); }
+  catch (error) {
+    if (!allowMissingStorage || error?.code !== 'ENOENT') throw error;
+  }
   regularPath(layout.cacheRoot, 'directory');
   return descriptor;
 }
@@ -259,14 +264,25 @@ export function readDeploymentReleaseSha(absoluteFile) {
   return sha;
 }
 
-export function loadDeploymentDescriptor(absoluteFile) {
+function loadDescriptorLayout(absoluteFile, allowMissingStorage) {
   return safely('layout_invalid', () => {
     const descriptor = validateDeploymentDescriptor(readDescriptorAtInstallationPath(absoluteFile));
+    if (allowMissingStorage && !descriptor.custody_root) fail('layout_invalid');
     if (!samePath(descriptor.custody_root ?? descriptor.runtime_root, dirname(absoluteFile))) fail('layout_invalid');
     const layout = expectedLayout(descriptor, absoluteFile);
-    verifyLayout(layout);
+    verifyLayout(layout, allowMissingStorage);
     return Object.freeze(layout);
   });
+}
+
+export function loadDeploymentDescriptor(absoluteFile) {
+  return loadDescriptorLayout(absoluteFile, false);
+}
+
+// For the offline adoption coordinator. All runtime entry points use the
+// complete layout, and the importer separately verifies its owned candidate.
+export function loadAdoptionDescriptor(absoluteFile) {
+  return loadDescriptorLayout(absoluteFile, true);
 }
 
 export function assertDisjointRuntimeLayouts(firstLayout, secondLayout) {

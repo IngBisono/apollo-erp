@@ -4,6 +4,7 @@ import { adoptionAdmission, recordAdoptionOutcome } from '../admission.mjs';
 import { bindOfflineBackupControl } from '../backup/control.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { assertCustodyLock, custodyLockDescriptor } from '../custody-lock.mjs';
+import { loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
 import { assertNoLegacyWriters, assertRootPath, hostOperations, readHostProfile, runUnderExclusion, systemdPreflight,
   verifyAssertions, verifySudoers, verifyUnitFiles, verifyUnitProperties } from '../systemd-client.mjs';
 import { isProfileError, parseShow, profileFailure, profilePaths, runtimeProjection, SYSTEMCTL } from '../systemd-profile.mjs';
@@ -155,10 +156,12 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     requireFence(posix.dirname(controlFile) === d.custody_root, 'adoption_sql_not_offline');
     assertRootPath(binary, hostOperations, { file: true });
     const control = bindOfflineBackupControl({ layout, controlFile, custodyBinary: binary,
+      adoptionPrepublication: true,
       environment: { PATH: '/usr/bin:/bin', LC_ALL: 'C', APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)) } });
     let expected;
     const fence = async () => {
       assertCustodyLock(lock, d);
+      if (adoptionAdmission(d, lock)?.status === 'adopted-offline') requirePublishedLayout();
       const profile = readHostProfile(d);
       verifyUnitFiles(d, profile);
       verifyUnitProperties(d, profile);
@@ -181,6 +184,10 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     await fence();
     return fence;
   };
+  const requirePublishedLayout = () => {
+    try { loadDeploymentDescriptor(layout.descriptorFile); }
+    catch { throw profileFailure('adoption_storage_uncertain'); }
+  };
   return runUnderExclusion(d, async (lock, fence) => {
     const evidence = await fence();
     const durable = adoptionAdmission(d, lock);
@@ -193,6 +200,7 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     });
     requireFence(terminalStatuses.includes(status), 'adoption_outcome_uncertain');
     await fence();
+    if (status === 'adopted-offline') requirePublishedLayout();
     // Keep the terminal decision durable before creating the variable-length receipt.
     recordAdoptionOutcome(d, lock, operationId, status, evidence.contextDigest);
     return terminalHandoff(d, binary, operationId, evidence, lock, status);

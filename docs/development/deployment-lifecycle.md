@@ -76,6 +76,12 @@ devuelve `false`.
    Si queda un marcador antiguo o incompleto sin un ID válido, conserva los
    cercos y reconcilia el estado con los administradores antes de abrir la
    admisión.
+   Para importar a un árbol nuevo, prepara el descriptor en custodia, el
+   entorno runtime protegido y la conexión de control antes de publicar
+   `storage`. Deja ese destino ausente. El descriptor, el entorno runtime y
+   el binding de PostgreSQL son las fuentes del contexto verificado antes
+   de importar. El controlador vuelve a comprobar ese contexto después de
+   publicar. El importador valida el origen y el destino por separado.
 4. Una vez certificada la adopción, el administrador de PostgreSQL restituye
    LOGIN y el administrador del host inicia el perfil nuevo con las vías
    legadas retiradas. Si el resultado auditado es rollback completo, el
@@ -85,7 +91,9 @@ devuelve `false`.
    dentro de custodia. Espera el resultado del comando y comprueba que se
    levantó el marcador antes de actuar sobre ese registro. Si el proceso se
    interrumpe mientras prepara el recibo, el reintento usa el resultado
-   terminal durable y vuelve a publicar el recibo sin repetir las etapas.
+   terminal durable y vuelve a publicar el recibo sin repetir las etapas
+   si coincide el digest del contexto. Si cambió, la admisión queda cerrada
+   hasta recuperar el contexto verificado.
 
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 

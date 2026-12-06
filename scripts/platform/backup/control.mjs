@@ -84,7 +84,7 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
 }
 
 // Internal process binding. Entry points establish release and principal authority first.
-export function bindOfflineBackupControl({ layout, environment, controlFile, container, custodyBinary }) {
+export function bindOfflineBackupControl({ layout, environment, controlFile, container, custodyBinary, adoptionPrepublication = false }) {
   try {
     assertPhysicalPath(controlFile, 'file');
     const info = lstatSync(controlFile);
@@ -92,7 +92,7 @@ export function bindOfflineBackupControl({ layout, environment, controlFile, con
       info.nlink !== 1 || info.size > 16384 || (process.platform !== 'win32' && (info.mode & 0o077) !== 0) ||
       (container !== undefined && (typeof container !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)))) backupFailure();
     const run = async (operation, { archive, output, restoreId, snapshotId, publication } = {}) => {
-      assertBackupContext(layout);
+      assertBackupContext(layout, { allowMissingStorage: adoptionPrepublication && operation === 'inspect-adoption' });
       const cancellationDirectory = operation === 'restore' ? `${archive}.cancel` : undefined;
       const child = spawn(custodyBinary ? '/usr/bin/php' : php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
         join(root, 'modules/Apollo/Platform/src/Runtime/backup-control.php'), operation, controlFile,

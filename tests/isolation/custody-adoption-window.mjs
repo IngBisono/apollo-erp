@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, chownSync, copyFileSync, existsSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync,
+import { chmodSync, chownSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync,
   writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { loadAdoptionDescriptor, loadDeploymentDescriptor } from '../../scripts/platform/deployment-descriptor.mjs';
 import { profilePaths } from '../../scripts/platform/systemd-profile.mjs';
 
 async function observed(predicate) {
@@ -42,11 +43,11 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
   const systemctl = (...args) => fx.admin('/usr/bin/systemctl', ...args);
   const invoke = (body, id = operationId) => `
     const { runManagedAdoption } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/adoption/managed-window.mjs'))});
-    const { loadDeploymentDescriptor } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/deployment-descriptor.mjs'))});
+    const { loadAdoptionDescriptor } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/deployment-descriptor.mjs'))});
     const { existsSync, writeFileSync } = await import('node:fs');
     const first = ${JSON.stringify(first)};
     const second = ${JSON.stringify(second)};
-    return runManagedAdoption({ layout: loadDeploymentDescriptor(${JSON.stringify(inst.descriptorPath)}), binary: ${JSON.stringify(trustedBinary)},
+    return runManagedAdoption({ layout: loadAdoptionDescriptor(${JSON.stringify(inst.descriptorPath)}), binary: ${JSON.stringify(trustedBinary)},
       controlFile: ${JSON.stringify(controlFile)}, operationId: ${JSON.stringify(id)} }, async (lock, evidence, stage) => {
       if (admission.admissionState(d) !== 'offline' || evidence.binding.runtime_role !== ${JSON.stringify(role)}) process.exit(42);
       ${body}
@@ -214,6 +215,56 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
       console.log(`Recovered ${truncated ? 'truncated' : 'complete'} staged receipt: exit 0, stages preserved`);
     }
     assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    const importId = randomUUID();
+    const storage = join(d.runtime_root, 'storage');
+    const savedStorage = join(d.runtime_root, 'fixture-storage-aside');
+    const legacyRoot = `${d.runtime_root}-fixture-legacy`;
+    const attachment = 'fixture-adoption.txt';
+    const importStage = invoke(`
+      const { importLegacyStorage } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/adoption/import-storage.mjs'))});
+      await stage(() => importLegacyStorage({ descriptor: d, binary: ${JSON.stringify(trustedBinary)},
+        legacyRoot: ${JSON.stringify(legacyRoot)}, legacyUids: evidence.legacyUids,
+        operationId: ${JSON.stringify(importId)} }, lock));
+      await stage(() => process.exit(32));
+    `, importId);
+    writeFileSync(evidenceFile, JSON.stringify({ ...evidence, operation_id: importId }));
+    renameSync(storage, savedStorage);
+    try {
+      assert.throws(() => loadDeploymentDescriptor(inst.descriptorPath), { code: 'layout_invalid' });
+      assert.equal(loadAdoptionDescriptor(inst.descriptorPath).storageRoot, storage);
+      symlinkSync('/nonexistent', storage);
+      try { assert.throws(() => loadAdoptionDescriptor(inst.descriptorPath), { code: 'layout_invalid' }); }
+      finally { rmSync(storage); }
+      for (const relative of ['', 'storage', 'storage/app', 'storage/app/private', 'storage/app/public']) {
+        const path = join(legacyRoot, relative);
+        mkdirSync(path, { mode: 0o700 });
+        chownSync(path, d.principals.control.uid, d.principals.control.gid);
+      }
+      const source = join(legacyRoot, 'storage/app/private', attachment);
+      writeFileSync(source, 'legacy attachment', { mode: 0o600 });
+      chownSync(source, d.principals.control.uid, d.principals.control.gid);
+      setLogin('LOGIN');
+      try {
+        ctlRejects(inst, importStage, 'adoption_sql_not_offline', 'Missing destination still requires the SQL fence');
+        assert.equal(existsSync(storage), false);
+        assert.equal(existsSync(marker), false);
+      } finally { setLogin('NOLOGIN'); }
+      const imported = ctl(inst, importStage);
+      assert.equal(imported.status, 32, imported.stderr);
+      assert.equal(readFileSync(marker, 'utf8'), `A${importId}`);
+      assert.equal(loadDeploymentDescriptor(inst.descriptorPath).storageRoot, storage);
+      const published = join(storage, 'app/private', attachment);
+      assert.equal(readFileSync(published, 'utf8'), 'legacy attachment');
+      const publishedInode = statSync(published).ino;
+      const resumed = ctl(inst, importStage);
+      assert.equal(resumed.status, 32, resumed.stderr);
+      assert.equal(statSync(published).ino, publishedInode);
+      console.log('Prepublication SQL fence verified with storage absent; import and retry preserved the published inode');
+    } finally {
+      rmSync(storage, { recursive: true, force: true });
+      renameSync(savedStorage, storage);
+      rmSync(legacyRoot, { recursive: true, force: true });
+    }
     console.log('Controller interrupted with exit 31; resume exit 0, admission reopened and external fences retained');
     console.log('Apollo managed adoption window verified');
   } finally {
