@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
+import { adoptionAdmission, recordAdoptionOutcome } from '../admission.mjs';
 import { bindOfflineBackupControl } from '../backup/control.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { assertCustodyLock, custodyLockDescriptor } from '../custody-lock.mjs';
@@ -129,9 +130,9 @@ async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
         return expected;
       }
       // Only an interrupted write of our own terminal record is discardable.
-      requireFence(staged !== undefined && terminalStatuses.some(outcome =>
-        JSON.stringify(handoff(d, operationId, evidence, outcome)).startsWith(bytes)), 'adoption_outcome_uncertain');
-      if (status !== undefined) await session.remove(custody.id, temporary, staged);
+      requireFence(staged !== undefined && status !== undefined &&
+        JSON.stringify(handoff(d, operationId, evidence, status)).startsWith(bytes), 'adoption_outcome_uncertain');
+      await session.remove(custody.id, temporary, staged);
     }
     if (status === undefined) return undefined;
     const expected = handoff(d, operationId, evidence, status);
@@ -179,13 +180,17 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
   };
   return runUnderExclusion(d, async (lock, fence) => {
     const evidence = await fence();
-    const previous = await terminalHandoff(d, binary, operationId, evidence, lock);
+    const durableStatus = adoptionAdmission(d, lock)?.status;
+    const previous = await terminalHandoff(d, binary, operationId, evidence, lock, durableStatus);
     if (previous) return previous;
     const status = await operation(lock, evidence, async stage => {
       await fence();
       return stage();
     });
+    requireFence(terminalStatuses.includes(status), 'adoption_outcome_uncertain');
     await fence();
+    // Keep the terminal decision durable before creating the variable-length receipt.
+    recordAdoptionOutcome(d, lock, operationId, status);
     return terminalHandoff(d, binary, operationId, evidence, lock, status);
-  }, { adoptionPreflight });
+  }, { adoptionPreflight, adoptionOperationId: operationId });
 }

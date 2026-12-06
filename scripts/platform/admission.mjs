@@ -2,6 +2,9 @@ import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSy
 import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
 import { isProfileError, profileFailure, profilePaths } from './systemd-profile.mjs';
 
+const operationIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const adoptionStatuses = { A: 'adopted-offline', R: 'rolled-back-offline' };
+
 // ADR-0027 "Marcador de admision". The marker is a regular `ctl:ctl` 0600 file
 // in a `ctl:ctl` 0750 directory below a root-owned parent, never a symlink.
 // Every runtime unit asserts its absence, so a closed marker fails `start`.
@@ -44,12 +47,12 @@ export function admissionState(d) {
   return existing.size === 0 ? 'closed' : 'offline';
 }
 
-// A single byte distinguishes adoption even if the controller dies during a
-// write. Other recovery paths must leave an adoption marker in place.
-export function admissionHeldForAdoption(d, lock) {
+// The first byte reserves the marker for adoption, even after a short write.
+// An older or incomplete marker stays closed and cannot be claimed by a retry.
+export function adoptionAdmission(d, lock) {
   assertCustodyLock(lock, d);
   const existing = marker(d);
-  if (!existing?.size) return false;
+  if (!existing?.size) return null;
   let fd;
   try {
     fd = openSync(profilePaths(d).marker, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -57,9 +60,16 @@ export function admissionHeldForAdoption(d, lock) {
     if (current.dev !== existing.dev || current.ino !== existing.ino || current.size !== existing.size) {
       throw profileFailure('admission_invalid');
     }
-    const reason = Buffer.alloc(1);
-    if (readSync(fd, reason, 0, 1, 0) !== 1) throw profileFailure('admission_invalid');
-    return reason[0] === 65;
+    const reason = Buffer.alloc(Math.min(existing.size, 39));
+    if (readSync(fd, reason, 0, reason.length, 0) !== reason.length) throw profileFailure('admission_invalid');
+    if (reason[0] !== 65) return null;
+    const contents = reason.toString('latin1');
+    const operationId = contents.slice(1, 37);
+    const status = adoptionStatuses[contents[37]];
+    if (!operationIdPattern.test(operationId) || (reason.length !== 37 && (reason.length !== 38 || !status))) {
+      return {};
+    }
+    return { operationId, status };
   } catch { throw profileFailure('admission_invalid'); }
   finally { if (fd !== undefined) closeSync(fd); }
 }
@@ -89,7 +99,24 @@ export function closeAdmission(d, lock) {
 
 // A nonempty marker survives reconciliation with a negative journal verdict.
 // A short write also means closed, so an interruption cannot erase the reason.
-export function retainOfflineAdmission(d, lock, adoption = false) {
+export function retainOfflineAdmission(d, lock, adoptionOperationId) {
+  if (adoptionOperationId !== undefined && !operationIdPattern.test(adoptionOperationId)) {
+    throw profileFailure('admission_invalid');
+  }
+  const reason = adoptionOperationId === undefined ? 'restore-offline\n' : `A${adoptionOperationId}`;
+  writeMarker(d, lock, reason, 0);
+}
+
+export function recordAdoptionOutcome(d, lock, operationId, status) {
+  const adoption = adoptionAdmission(d, lock);
+  const entry = Object.entries(adoptionStatuses).find(([, outcome]) => outcome === status);
+  if (adoption?.operationId !== operationId || adoption.status !== undefined || !entry) {
+    throw profileFailure('adoption_outcome_uncertain');
+  }
+  writeMarker(d, lock, entry[0], 37);
+}
+
+function writeMarker(d, lock, contents, offset) {
   assertCustodyLock(lock, d);
   const previous = marker(d);
   if (!previous) throw profileFailure('admission_invalid');
@@ -101,8 +128,8 @@ export function retainOfflineAdmission(d, lock, adoption = false) {
         info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid) {
       throw profileFailure('admission_invalid');
     }
-    const reason = Buffer.from(adoption ? 'A' : 'restore-offline\n', 'utf8');
-    if (info.size === 0 && writeSync(fd, reason) !== reason.length) {
+    const bytes = Buffer.from(contents, 'utf8');
+    if (info.size === offset && writeSync(fd, bytes, 0, bytes.length, offset) !== bytes.length) {
       throw profileFailure('admission_invalid');
     }
     fsyncSync(fd);

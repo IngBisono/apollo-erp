@@ -71,7 +71,11 @@ devuelve `false`.
    Las cuentas legadas que sigan en NSS deben quedar con shell no interactiva
    y sin linger. El administrador revoca por separado claves y accesos externos.
    En un rechazo inicial no cierra la admisión. En un rechazo posterior
-   conserva el marcador y el progreso de la operación.
+   conserva el marcador y el progreso de la operación. Reanuda con el mismo
+   `operation_id`; una constancia de otro intento no puede tomar el marcador.
+   Si queda un marcador antiguo o incompleto sin un ID válido, conserva los
+   cercos y reconcilia el estado con los administradores antes de abrir la
+   admisión.
 4. Una vez certificada la adopción, el administrador de PostgreSQL restituye
    LOGIN y el administrador del host inicia el perfil nuevo con las vías
    legadas retiradas. Si el resultado auditado es rollback completo, el
@@ -79,7 +83,9 @@ devuelve `false`.
    el perfil anterior después de que PostgreSQL restituya LOGIN. El resultado
    y los pasos siguientes constan en `adoption-outcome-<operation_id>.json`
    dentro de custodia. Espera el resultado del comando y comprueba que se
-   levantó el marcador antes de actuar sobre ese registro.
+   levantó el marcador antes de actuar sobre ese registro. Si el proceso se
+   interrumpe mientras prepara el recibo, el reintento usa el resultado
+   terminal durable y vuelve a publicar el recibo sin repetir las etapas.
 
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 

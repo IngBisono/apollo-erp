@@ -31,6 +31,7 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
   const first = join(d.custody_root, 'fixture-adoption-first');
   const second = join(d.custody_root, 'fixture-adoption-second');
   const operationId = randomUUID();
+  const ownedMarker = `A${operationId}`;
   const report = join(d.custody_root, `adoption-outcome-${operationId}.json`);
   const stagedReport = join(d.custody_root, `adoption-outcome-${operationId}.staged`);
   const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
@@ -139,7 +140,7 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
     const interruptedPath = join(d.custody_root, 'fixture-old-credential');
     writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile, interruptedPath] }));
     ctlRejects(inst, invoke(breakFence), 'adoption_launcher_active', 'Fence breaks between stages');
-    assert.equal(readFileSync(marker, 'utf8'), 'A');
+    assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
     assert.equal(readFileSync(first, 'utf8'), 'first');
     assert.equal(existsSync(second), false, 'Fence breaks between stages: second stage must leave no effect');
     ctlRejects(inst, invoke(stages), 'adoption_launcher_active', 'Resume must check fences before changing anything');
@@ -147,9 +148,20 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
       'admission_closed', 'Restore cannot clear the adoption marker');
     console.log('Fence breaks between stages: exit 7, retry exit 7, marker and completed stage retained');
     rmSync(interruptedPath);
+    const otherId = randomUUID();
+    writeFileSync(evidenceFile, JSON.stringify({ ...evidence, operation_id: otherId, absent_paths: [launcherFile, interruptedPath] }));
+    ctlRejects(inst, invoke("return 'rolled-back-offline';", otherId), 'admission_closed', 'Valid attestation for another attempt');
+    assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
+    assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${otherId}.json`)), false);
+    writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile, interruptedPath] }));
+    ctlRejects(inst, invoke(''), 'adoption_outcome_uncertain', 'Missing terminal outcome after an earlier stage');
+    ctlRejects(inst, invoke("return 'pending';"), 'adoption_outcome_uncertain', 'Nonterminal outcome');
+    assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
+    assert.equal(existsSync(report), false);
+    assert.equal(existsSync(stagedReport), false);
     const interrupted = ctl(inst, invoke('process.exit(31);'));
     assert.equal(interrupted.status, 31, interrupted.stderr);
-    assert.equal(readFileSync(marker, 'utf8'), 'A');
+    assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
     assert.equal(readFileSync(first, 'utf8'), 'first');
     assert.equal(existsSync(second), false);
     const completed = ctlOk(inst, invoke(stages));
@@ -162,12 +174,23 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
     assert.equal(readFileSync(second, 'utf8'), 'second');
     assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
     assert.equal(systemctl('show', '--property=UnitFileState', '--value', unit).trim(), 'masked');
-    // Stop after certification and before publication or admission release.
-    renameSync(report, stagedReport);
-    ctlOk(inst, 'return underLock(lock => { admission.closeAdmission(d, lock); admission.retainOfflineAdmission(d, lock, true); });');
-    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
-    assert.equal(existsSync(marker), false);
-    assert.equal(existsSync(stagedReport), false);
+    const completedInode = statSync(second).ino;
+    for (const truncated of [true, false]) {
+      // Recreate the durable state left by a cut after recording the decision.
+      ctlOk(inst, `return underLock(lock => {
+        admission.closeAdmission(d, lock);
+        admission.retainOfflineAdmission(d, lock, ${JSON.stringify(operationId)});
+        admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(operationId)}, 'adopted-offline');
+      });`);
+      renameSync(report, stagedReport);
+      if (truncated) writeFileSync(stagedReport, readFileSync(stagedReport).subarray(0, 13));
+      assert.equal(readFileSync(marker, 'utf8'), `${ownedMarker}A`);
+      assert.deepEqual(ctlOk(inst, invoke(stages)), completed);
+      assert.equal(statSync(second).ino, completedInode);
+      assert.equal(existsSync(marker), false);
+      assert.equal(existsSync(stagedReport), false);
+      console.log(`Recovered ${truncated ? 'truncated' : 'complete'} staged receipt: exit 0, stages preserved`);
+    }
     assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
     console.log('Controller interrupted with exit 31; resume exit 0, admission reopened and external fences retained');
     console.log('Apollo managed adoption window verified');

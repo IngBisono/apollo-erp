@@ -3,7 +3,7 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, read
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { admissionHeldForAdoption, admissionState, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainOfflineAdmission } from './admission.mjs';
+import { adoptionAdmission, admissionState, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainOfflineAdmission } from './admission.mjs';
 import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
@@ -430,7 +430,8 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // enter recovery or whose outcome is uncertain, not for a request rejected before
 // it changed anything.
 export async function runUnderExclusion(d, operation, {
-  lockWaitMs = 0, journalPending, verdictAfterStop, keepClosed = false, recoverOffline = false, adoptionPreflight, ...options
+  lockWaitMs = 0, journalPending, verdictAfterStop, keepClosed = false, recoverOffline = false,
+  adoptionPreflight, adoptionOperationId, ...options
 } = {}) {
   if (journalPending !== undefined && typeof journalPending !== 'boolean' && typeof journalPending !== 'function') {
     throw profileFailure('unit_invalid');
@@ -439,16 +440,18 @@ export async function runUnderExclusion(d, operation, {
     (recoverOffline && journalPending !== undefined) ||
     (verdictAfterStop !== undefined && (typeof verdictAfterStop !== 'function' ||
       journalPending !== undefined || recoverOffline)) ||
+    ((adoptionPreflight === undefined) !== (adoptionOperationId === undefined)) ||
     (adoptionPreflight !== undefined && (typeof adoptionPreflight !== 'function' || journalPending !== undefined ||
       verdictAfterStop !== undefined || keepClosed || recoverOffline))) throw profileFailure('unit_invalid');
   return withCustodyLock(d, async lock => {
-    const adoptionMarker = admissionHeldForAdoption(d, lock);
+    const adoptionMarker = adoptionAdmission(d, lock);
     if (adoptionPreflight !== undefined) {
       if (admissionState(d) === 'offline' && !adoptionMarker) throw profileFailure('admission_closed');
+      if (adoptionMarker && adoptionMarker.operationId !== adoptionOperationId) throw profileFailure('admission_closed');
       // Validate before even writing the marker or stopping the new units.
       const fence = await adoptionPreflight(lock);
       closeAdmission(d, lock);
-      retainOfflineAdmission(d, lock, true);
+      retainOfflineAdmission(d, lock, adoptionOperationId);
       await certifyStop(d, options);
       const result = await operation(lock, fence);
       await fence();
