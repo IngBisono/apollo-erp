@@ -170,18 +170,22 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
       requireFence(sql.binding.runtime_role === host.role, 'adoption_sql_not_offline');
       // Recheck the host after the SQL round trip before issuing the verdict.
       requireFence(hostFence(d, operationId).fingerprint === host.fingerprint);
-      const current = JSON.stringify([host.fingerprint, sql.binding, sql.environmentFingerprint]);
+      const current = createHash('sha256')
+        .update(JSON.stringify([d, host.fingerprint, sql.binding, sql.environmentFingerprint]))
+        .digest('hex');
       requireFence(expected === undefined || expected === current);
       expected = current;
-      return Object.freeze({ legacyUids: host.legacyUids, binding: sql.binding, environmentFingerprint: sql.environmentFingerprint });
+      return Object.freeze({ legacyUids: host.legacyUids, binding: sql.binding,
+        environmentFingerprint: sql.environmentFingerprint, contextDigest: current });
     };
     await fence();
     return fence;
   };
   return runUnderExclusion(d, async (lock, fence) => {
     const evidence = await fence();
-    const durableStatus = adoptionAdmission(d, lock)?.status;
-    const previous = await terminalHandoff(d, binary, operationId, evidence, lock, durableStatus);
+    const durable = adoptionAdmission(d, lock);
+    requireFence(durable?.status === undefined || durable.contextDigest === evidence.contextDigest, 'adoption_context_changed');
+    const previous = await terminalHandoff(d, binary, operationId, evidence, lock, durable?.status);
     if (previous) return previous;
     const status = await operation(lock, evidence, async stage => {
       await fence();
@@ -190,7 +194,7 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     requireFence(terminalStatuses.includes(status), 'adoption_outcome_uncertain');
     await fence();
     // Keep the terminal decision durable before creating the variable-length receipt.
-    recordAdoptionOutcome(d, lock, operationId, status);
+    recordAdoptionOutcome(d, lock, operationId, status, evidence.contextDigest);
     return terminalHandoff(d, binary, operationId, evidence, lock, status);
   }, { adoptionPreflight, adoptionOperationId: operationId });
 }

@@ -4,6 +4,9 @@ import { isProfileError, profileFailure, profilePaths } from './systemd-profile.
 
 const operationIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const adoptionStatuses = { A: 'adopted-offline', R: 'rolled-back-offline' };
+const digestPattern = /^[a-f0-9]{64}$/;
+const adoptionOwnerBytes = 37;
+const adoptionTerminalBytes = adoptionOwnerBytes + 1 + 64;
 
 // ADR-0027 "Marcador de admision". The marker is a regular `ctl:ctl` 0600 file
 // in a `ctl:ctl` 0750 directory below a root-owned parent, never a symlink.
@@ -60,16 +63,17 @@ export function adoptionAdmission(d, lock) {
     if (current.dev !== existing.dev || current.ino !== existing.ino || current.size !== existing.size) {
       throw profileFailure('admission_invalid');
     }
-    const reason = Buffer.alloc(Math.min(existing.size, 39));
+    const reason = Buffer.alloc(Math.min(existing.size, adoptionTerminalBytes + 1));
     if (readSync(fd, reason, 0, reason.length, 0) !== reason.length) throw profileFailure('admission_invalid');
     if (reason[0] !== 65) return null;
     const contents = reason.toString('latin1');
-    const operationId = contents.slice(1, 37);
-    const status = adoptionStatuses[contents[37]];
-    if (!operationIdPattern.test(operationId) || (reason.length !== 37 && (reason.length !== 38 || !status))) {
-      return {};
-    }
-    return { operationId, status };
+    const operationId = contents.slice(1, adoptionOwnerBytes);
+    if (!operationIdPattern.test(operationId)) return {};
+    if (reason.length === adoptionOwnerBytes) return { operationId };
+    const status = adoptionStatuses[contents[adoptionOwnerBytes]];
+    const contextDigest = contents.slice(adoptionOwnerBytes + 1);
+    if (reason.length !== adoptionTerminalBytes || !status || !digestPattern.test(contextDigest)) return {};
+    return { operationId, status, contextDigest };
   } catch { throw profileFailure('admission_invalid'); }
   finally { if (fd !== undefined) closeSync(fd); }
 }
@@ -107,13 +111,14 @@ export function retainOfflineAdmission(d, lock, adoptionOperationId) {
   writeMarker(d, lock, reason, 0);
 }
 
-export function recordAdoptionOutcome(d, lock, operationId, status) {
+export function recordAdoptionOutcome(d, lock, operationId, status, contextDigest) {
   const adoption = adoptionAdmission(d, lock);
   const entry = Object.entries(adoptionStatuses).find(([, outcome]) => outcome === status);
-  if (adoption?.operationId !== operationId || adoption.status !== undefined || !entry) {
+  if (adoption?.operationId !== operationId || adoption.status !== undefined || !entry ||
+    typeof contextDigest !== 'string' || !digestPattern.test(contextDigest)) {
     throw profileFailure('adoption_outcome_uncertain');
   }
-  writeMarker(d, lock, entry[0], 37);
+  writeMarker(d, lock, entry[0] + contextDigest, adoptionOwnerBytes);
 }
 
 function writeMarker(d, lock, contents, offset) {

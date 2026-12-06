@@ -34,6 +34,7 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
   const ownedMarker = `A${operationId}`;
   const report = join(d.custody_root, `adoption-outcome-${operationId}.json`);
   const stagedReport = join(d.custody_root, `adoption-outcome-${operationId}.staged`);
+  const terminalCollision = JSON.stringify(stagedReport);
   const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
   const evidence = { schema_version: 1, installation_id: d.installation_id, operation_id: operationId,
     boot_id: boot, previous_boot_id: randomUUID(), runtime_role: role,
@@ -164,7 +165,28 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
     assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
     assert.equal(readFileSync(first, 'utf8'), 'first');
     assert.equal(existsSync(second), false);
-    const completed = ctlOk(inst, invoke(stages));
+    ctlRejects(inst, invoke(stages.replace("return 'adopted-offline';", `
+      writeFileSync(${terminalCollision}, 'unrelated', { flag: 'wx', mode: 0o600 });
+      return 'adopted-offline';`)), 'adoption_outcome_uncertain', 'Terminal marker survives a failed receipt write');
+    const terminalMarker = readFileSync(marker, 'utf8');
+    assert.match(terminalMarker, new RegExp(`^${ownedMarker}A[a-f0-9]{64}$`));
+    assert.equal(existsSync(report), false);
+    rmSync(stagedReport);
+    const completedInode = statSync(second).ino;
+    const originalEnvironment = readFileSync(inst.environment, 'utf8');
+    assert.match(originalEnvironment, /^DB_PASSWORD=.+$/m);
+    writeFileSync(inst.environment, originalEnvironment.replace(/^DB_PASSWORD=.+$/m, `DB_PASSWORD=${randomUUID()}`));
+    try {
+      ctlRejects(inst, invoke(stages), 'adoption_context_changed', 'Runtime environment changed after the terminal write');
+      assert.equal(readFileSync(marker, 'utf8'), terminalMarker);
+      assert.equal(statSync(second).ino, completedInode);
+      assert.equal(existsSync(report), false);
+      assert.equal(existsSync(stagedReport), false);
+    } finally {
+      writeFileSync(inst.environment, originalEnvironment);
+    }
+    const completed = ctlOk(inst, invoke('process.exit(42);'));
+    console.log('Terminal write without receipt: environment drift exit 7, original context resumes with exit 0 without replay');
     assert.equal(completed.status, 'adopted-offline');
     assert.deepEqual(JSON.parse(readFileSync(report, 'utf8')), completed);
     assert.equal(statSync(report).mode & 0o777, 0o600);
@@ -174,17 +196,17 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
     assert.equal(readFileSync(second, 'utf8'), 'second');
     assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
     assert.equal(systemctl('show', '--property=UnitFileState', '--value', unit).trim(), 'masked');
-    const completedInode = statSync(second).ino;
     for (const truncated of [true, false]) {
       // Recreate the durable state left by a cut after recording the decision.
       ctlOk(inst, `return underLock(lock => {
         admission.closeAdmission(d, lock);
         admission.retainOfflineAdmission(d, lock, ${JSON.stringify(operationId)});
-        admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(operationId)}, 'adopted-offline');
+        admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(operationId)}, 'adopted-offline',
+          ${JSON.stringify(terminalMarker.slice(-64))});
       });`);
       renameSync(report, stagedReport);
       if (truncated) writeFileSync(stagedReport, readFileSync(stagedReport).subarray(0, 13));
-      assert.equal(readFileSync(marker, 'utf8'), `${ownedMarker}A`);
+      assert.equal(readFileSync(marker, 'utf8'), terminalMarker);
       assert.deepEqual(ctlOk(inst, invoke(stages)), completed);
       assert.equal(statSync(second).ino, completedInode);
       assert.equal(existsSync(marker), false);
