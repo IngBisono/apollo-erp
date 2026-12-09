@@ -282,7 +282,7 @@ static size_t directory_id(const struct session *session, const char *value)
 }
 
 static void rename_entry(struct session *session, size_t parent, int fd, const char *name,
-                         size_t destination, const char *new_name, struct stat info)
+                         size_t destination, const char *new_name, struct stat info, bool sync)
 {
     char path[MAX_PATH + 1];
     relative_path(&session->directories[destination], new_name, path);
@@ -290,8 +290,10 @@ static void rename_entry(struct session *session, size_t parent, int fd, const c
     if (syscall(SYS_renameat2, fd, name, target, new_name, RENAME_NOREPLACE) < 0) fail("renameat2");
     int child = opened(target, new_name, O_RDONLY, 0);
     require(same_object(info, verify_entry(session, destination, new_name, path, child)), "published identity");
-    sync_fd(target);
-    sync_fd(fd);
+    if (sync) {
+        sync_fd(target);
+        sync_fd(fd);
+    }
     close_fd(directory_fd(session, parent));
     close_fd(child);
     close_fd(target);
@@ -391,9 +393,14 @@ static void entry_command(struct session *session, char **field, size_t count, s
         require(same_file(info, verify_entry(session, parent, name, path, child)), "file changed");
         if (fclose(stream) == EOF) fail("close input");
         return;
-    } else if (!strcmp(command, "rename")) {
-        require(count == 6 && S_ISDIR(info.st_mode), "rename arguments");
-        rename_entry(session, parent, parent_fd, name, directory_id(session, field[4]), field[5], info);
+    } else if (!strcmp(command, "rename") || !strcmp(command, "publish")) {
+        bool sync = !strcmp(command, "rename");
+        require(count == 6 && (sync || S_ISDIR(info.st_mode)), "rename arguments");
+        rename_entry(session, parent, parent_fd, name, directory_id(session, field[4]), field[5], info, sync);
+    } else if (!strcmp(command, "remove")) {
+        require(count == 4, "remove arguments");
+        if (unlinkat(parent_fd, name, S_ISDIR(info.st_mode) ? AT_REMOVEDIR : 0) < 0) fail("unlinkat");
+        sync_fd(parent_fd);
     } else {
         require(false, "unknown command");
     }

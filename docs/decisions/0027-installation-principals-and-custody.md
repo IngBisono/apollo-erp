@@ -203,13 +203,30 @@ La reconciliación lo toma sin bloquear, relee marcador y diario
 bajo el bloqueo y no retira nada si está tomado. Con el bloqueo en manos de otro,
 un diario ya pendiente o un marcador ausente fallan cerrados (`admission_closed`) y
 nunca devuelven `open`; con el marcador presente informa `closed`.
+El incremento 3c conserva `custody_root` como autoridad del bloqueo. Cambiar
+ahora a `/var/lib/apollo/<token>` permitiría que ejecutables de ambas
+revisiones tomaran exclusiones diferentes sobre la misma instalación. La
+adopción debe retirar las autoridades anteriores antes de cambiar el anclaje.
+El padre de admisión pertenece a root y `rt` carece de acceso a su contenido.
+La ventana residual de resolución del marcador por nombre queda acotada al
+plano de control. El adaptador del diario solo opera sobre custodia y destino.
 `runUnderExclusion` acepta `journalPending` (booleano o función leída bajo el
 bloqueo): con diario pendiente rechaza con `admission_closed` antes de ejecutar y
 conserva o restablece el marcador. Al terminar retira solo un marcador que cerró
 esa llamada o que la reconciliación declaró residual (`journalPending` indicado
 y falso); sin `journalPending` un marcador previo se deja intacto, y con
 `keepClosed` la admisión permanece cerrada (restore offline, hasta la activación
-de #154). El aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
+de #154). El backup consulta el recibo de activación pendiente bajo el
+bloqueo y después de certificar la parada (`verdictAfterStop`): la sonda SQL
+exige que no existan sesiones y PostgreSQL conserva las de un rol que pasa a
+NOLOGIN, de modo que solo la parada las libera. Un recibo pendiente conserva el
+marcador con su motivo y rechaza con `admission_closed`. Restore y activación
+reconcilian su propio recibo tras certificar la parada. Restore valida sus
+entradas deterministas (directorio de trabajo, respaldo) antes de parar
+unidades y reserva el motivo persistente (`retain`) para el momento en que el
+intento escribe en custodia. El adaptador hereda el descriptor del mismo bloqueo para
+terminar una operación relativa en curso si muere el controlador. El
+aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
 función común que restablece el salto de línea final y reverifica con
 `grep -qxF`, sin alterar a los usuarios ya listados. Un `runtime_root` bajo `/home`,
 `/root` o `/run/user` se rechaza (`runtime_root_hidden`) porque `ProtectHome=yes`
@@ -860,8 +877,66 @@ de dos cuentas permanece cerrada.
 La entrega del recibo SQL admite asociar el manifiesto y la identidad del
 candidato a la importación, exige la coincidencia del vínculo al certificar y
 conserva la activación como operación posterior. El marcador persistente de
-`keepClosed` protege el cierre offline ante reconciliaciones. Quedan por
-integrar el diario del restaurador y la reanudación por handles.
+`keepClosed` protege el cierre offline ante reconciliaciones.
+
+El incremento 3c cablea la exclusión al respaldo, restauración y activación.
+Los registros `restore-journal`, `restore-sql-committed` y
+`restore-published` avanzan el intento mediante renombrado atómico y
+sincronización del directorio de custodia. Al reanudar, se continúa con el
+respaldo cifrado original y la misma clave, y se verifica su manifiesto contra
+la huella del recibo SQL. El adaptador vuelve a abrir y comprobar el mismo
+árbol y limpia la extracción privada ligada al intento. Core ejerce los tres
+cortes y la admisión con systemd, PostgreSQL 16 y principales reales.
+
+La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
+registra antes de crearlo: `restore-staging` (intento y `installation_id`) se
+publica bajo el bloqueo de custodia antes de `restore-work` y
+`restore-candidate`. Sin diario, un reintento que encuentra ese registro
+comprueba la forma exacta del staging (`ctl:ctl` `0700`/`0600` para el trabajo,
+`ctl:rt` `2770`/`0660` para el candidato), lo elimina por descriptores y
+repite la preparación con la misma operación. Un staging sin registro tiene
+origen desconocido y se rechaza. El registro se retira con el diario que lo
+sustituye. Segundo, el adaptador acota los directorios, la profundidad y la
+ruta por sesión y el restore recorre tres anclas (`storage/app/...`,
+`restore-candidate/...` y `restore-work/extracted/storage/app/...`), de modo
+que el backup rechaza al crearse la ruta que no cabe en la más larga (23 bytes
+más), la profundidad que excede en dos niveles y los árboles con más de
+`RESTORE_TREE_DIRECTORIES` directorios. Las constantes del adaptador viven en
+`ADAPTER_LIMITS` y una prueba las coteja con `adapter.c`. La sesión reutiliza
+el ID de un directorio ya registrado, que se vuelve a comprobar con `stat` y
+con la identidad que verifica el adaptador en cada uso. Tercero, el plazo de 10
+minutos es por orden del adaptador y no por sesión: el adaptador ocioso
+durante el cifrado, el volcado o `pg_restore` no se mata, y tras cerrar la
+entrada del adaptador hay un plazo de 30 s para que salga.
+
+La segunda ronda de #167 fija otros cuatro contratos. El adaptador crea cada
+entrada con modo `0700`/`0600` y aplica `ctl:rt` `2770`/`0660` después de
+copiar los bytes. Hasta entonces la entrada tiene el grupo de su padre (`rt`
+bajo el candidato, con el bit setgid en los directorios, es decir
+`ctl:rt` `2700`/`0600`; `ctl:ctl` `0700` para el propio candidato, creado en
+custodia). La limpieza del candidato acepta las tres formas por entrada,
+porque una muerte a mitad de la copia deja una de las intermedias. El
+motivo persistente del marcador se escribe cuando el respaldo abre, no antes.
+Los registros de fase y el diario se retiran al completar la activación: se
+publica `restore-retired-<restore_id>` y después se eliminan el diario y los
+registros de fase; un restore nuevo que encuentra la traza termina la retirada,
+y los registros de fase sin diario se aceptan como restos solo con esa traza.
+La retirada de la extracción privada tiene sesión propia (cada sesión del
+adaptador acota sus manejadores), con lo que el presupuesto de
+`RESTORE_TREE_DIRECTORIES` (tres recorridos) también vale al reanudar. Los dos
+caminos de adopción, la regeneración del checkpoint, la publicación de cachés
+y la habilitación se reservan para los siguientes incrementos.
+
+Una activación repetida decide su resultado nulo bajo el bloqueo de custodia,
+dentro de la exclusión (opción `shortcut` de `runUnderExclusion`), y no antes:
+una comprobación previa al bloqueo permitiría que una activación concurrente
+completara y reabriera la admisión entre la lectura y el cierre. El plano de
+control solo relee, durante un máximo acotado, la condición «sin otras
+conexiones» de la política, porque es la única que se resuelve sola (el backend
+de un proceso terminado sale de `pg_stat_activity` poco después de cerrar su
+socket); el resto de condiciones y una conexión que persiste siguen rechazando.
+El fixture copia al árbol del control también `apps/core/plugins` cuando
+existe, porque los `files` del autoloader de Composer apuntan a él.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

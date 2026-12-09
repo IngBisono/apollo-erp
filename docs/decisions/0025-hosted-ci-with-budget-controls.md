@@ -66,3 +66,7 @@ Para 60–80 aperturas o actualizaciones de PR, se reservan 245–319 min/mes si
 ## Consecuencias
 
 Los filtros rápidos locales preceden el push. La validación de integración se acredita con la ejecución hospedada de la revisión exacta. La primera PR debe demostrar que se reanudó la ejecución facturable y que pasa la composición remediada por ADR-0024. Activar Actions y el ruleset corresponde al orquestador. La aceptación de M1 sigue requiriendo CP3 y sus evidencias funcionales.
+
+## Enmienda: job `custody` separado de `core`
+
+La ejecución de a91f705 agotó los 40 min del job `core` antes de su último paso (39,3 min consumidos) tras sumarse las suites de custodia. Los pasos de principales Linux, unidades systemd, compilación y pruebas del adaptador nativo (GCC, ASan, UBSan) y diario de custodia (unos 7–8 min medidos en el runner: 20 s, 113 s, 25 s y 282 s) pasan al job `custody`, que corre en paralelo con `core`, con la misma condición y la misma materialización del núcleo fijado, y `timeout-minutes: 15` (duración medida más un margen superior al 25 %). `core` queda en unos 32 min más su último paso, con `timeout-minutes: 45`. `ci-required` incluye `custody` y falla si solo uno de los dos jobs se omite, de modo que `custody` no puede quedar fuera en silencio cuando `core` aplica.

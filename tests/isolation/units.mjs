@@ -9,6 +9,7 @@ import { root } from '../../scripts/core/runtime.mjs';
 import * as client from '../../scripts/platform/systemd-client.mjs';
 import { CONSOLE_KEYS, UNIT_KEYS, profilePaths, renderSudoers, roleEnvironment } from '../../scripts/platform/systemd-profile.mjs';
 import { createFixture, descriptorFor } from './principals-fixture.mjs';
+import { verifyCustodyJournal } from './custody-journal.mjs';
 
 // ADR-0027 increment 2 on a real systemd (PID 1) with sudo: provisioner, fixed
 // units, exact sudoers, admission marker and stop certification.
@@ -193,7 +194,7 @@ const plans = [];
 const managerDirectory = '/etc/systemd/system.conf.d';
 const managerDropIn = join(managerDirectory, `90-apollo-${tag}.conf`);
 const managerDirectoryExisted = existsSync(managerDirectory);
-try {
+async function exerciseUnits() {
   chmodSync(work, 0o755);
   installTree();
   const base = freeIds(32);
@@ -204,6 +205,16 @@ try {
   planB.host.other_roots = [planA.descriptor.runtime_root];
   planA.host.exec.http[4] = planB.descriptor.runtime_root;
   planB.host.exec.http[4] = planA.descriptor.runtime_root;
+  if (process.argv.includes('--custody-journal')) {
+    if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
+    planA.host.other_roots = [];
+    planA.host.exec.http[4] = '/nonexistent';
+    planA.host.exec.worker[2] = 'idle';
+    success(provision(planA));
+    a = fx.installation(planA.token, planA);
+    await verifyCustodyJournal({ inst: a, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state });
+    return;
+  }
   // Negative control first: a provisioner running from a tree that is not root-managed must refuse.
   const untrusted = join(work, 'untrusted');
   mkdirSync(untrusted, { mode: 0o777 }); chmodSync(untrusted, 0o777);
@@ -986,6 +997,10 @@ try {
   });
   systemctl('reset-failed', b.descriptor.units.worker);
   console.log('Apollo systemd units, sudoers, admission and stop certification verified');
+}
+
+try {
+  await exerciseUnits();
 } finally {
   rmSync(managerDropIn, { force: true });
   if (!managerDirectoryExisted && existsSync(managerDirectory) && readdirSync(managerDirectory).length === 0) rmdirSync(managerDirectory);

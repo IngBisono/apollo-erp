@@ -89,7 +89,13 @@ diario ya bajo el bloqueo: si otro proceso lo tiene (`custody_locked`), conserva
 marcador y, sin él o con un diario pendiente, falla con `admission_closed`; un fallo
 de adquisición distinto es `custody_unavailable`. `runUnderExclusion` acepta
 `journalPending` y `keepClosed` y retira solo el marcador que cerró o que la
-reconciliación declaró residual. Las
+reconciliación declaró residual. El respaldo del perfil Linux consulta el
+recibo pendiente bajo ese mismo bloqueo, después de certificar la parada
+(`verdictAfterStop`), y respeta el motivo persistido de
+restauración offline. Restore y activación pueden entrar al modo de
+recuperación con admisión cerrada. Restore conserva el marcador. La
+activación abre la admisión después de comprobar la publicación y confirmar
+el recibo de #154, con el rol SQL todavía en `NOLOGIN`. Las
 raíces de runtime (y los ejecutables) bajo `/home`, `/root` o `/run/user` se
 rechazan con `runtime_root_hidden` antes de instalar nada, porque
 `ProtectHome=yes` los oculta. Un `/etc/cron.deny` nuevo se crea `0644` para que

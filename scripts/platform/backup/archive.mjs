@@ -153,7 +153,8 @@ function readManifest(directory, identity, manifestKey) {
   if (!noFileAncestors(manifest.files)) backupFailure();
   const names = readdirSync(directory).sort();
   if (names.join('\0') !== [...manifest.files.map(file => file.file), 'manifest.bin'].sort().join('\0')) backupFailure();
-  return Object.freeze({ ...manifest, files: Object.freeze(manifest.files) });
+  return { manifest: Object.freeze({ ...manifest, files: Object.freeze(manifest.files) }),
+    manifestSha256: createHash('sha256').update(plain).digest('hex') };
 }
 
 async function decryptFile(directory, manifest, entry, fileKey, destination, signal) {
@@ -170,16 +171,19 @@ async function verified(directory, identity, key, signal) {
   identity = identitySnapshot(identity); const keys = derivedKeys(key, identity);
   try {
     signal?.throwIfAborted();
-    const manifest = readManifest(directory, identity, keys[0]);
+    const { manifest, manifestSha256 } = readManifest(directory, identity, keys[0]);
     for (const entry of manifest.files) await decryptFile(directory, manifest, entry, keys[1], discard(), signal);
-    return { manifest, keys };
+    return { manifest, manifestSha256, keys };
   } catch { keys.forEach(part => part.fill(0)); backupFailure(); }
 }
-export async function verifyBackup({ directory, identity, key, signal }) {
-  let keys;
-  try { const result = await verified(directory, identity, key, signal); keys = result.keys; return result.manifest; }
+export async function verifyBackupDetails({ directory, identity, key, signal }) {
+  const { manifest, manifestSha256, keys } = await verified(directory, identity, key, signal);
+  keys.forEach(part => part.fill(0));
+  return { manifest, manifestSha256 };
+}
+export async function verifyBackup(options) {
+  try { return (await verifyBackupDetails(options)).manifest; }
   catch { backupFailure(); }
-  finally { keys?.forEach(part => part.fill(0)); }
 }
 export async function openBackupWorkspace({ directory, identity, key, destination, signal }) {
   let tree; let keys;
@@ -189,7 +193,7 @@ export async function openBackupWorkspace({ directory, identity, key, destinatio
     tree = ownedTree(destination);
     for (const entry of result.manifest.files) await decryptFile(directory, result.manifest, entry, keys[1], tree.file(entry.path).stream, signal);
     tree.checkRoot();
-    return Object.freeze({ manifest: result.manifest, discard: () => {
+    return Object.freeze({ manifest: result.manifest, manifestSha256: result.manifestSha256, discard: () => {
       try { tree.cleanup(); } catch { backupFailure('backup_cleanup_required'); }
     } });
   } catch {

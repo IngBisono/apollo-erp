@@ -92,7 +92,11 @@ function auditPaths(control) {
   function tree(path, policy, overrides) {
     policy = overrides?.get(path) ?? policy;
     if (!metadata(path, policy)) return;
-    for (const entry of readdirSync(path)) tree(join(path, entry), policy, overrides);
+    for (const entry of readdirSync(path)) {
+      const child = join(path, entry);
+      if (overrides?.has(child) && overrides.get(child) === null) continue;
+      tree(child, policy, overrides);
+    }
   }
   function verifyAcls() {
     let batch = [];
@@ -169,7 +173,9 @@ export function verifyInstallationPrincipals(descriptorFile) {
   }
   metadata(join(runtimeRoot, 'tmp'), { users: [runtime.uid], group: runtime.gid, directory: 0o700 }, 'directory');
   metadata(d.custody_root, privatePolicy, 'directory');
-  tree(d.custody_root, privatePolicy);
+  // The stopped restore checks the staged shared tree through the native adapter.
+  // It remains inaccessible to runtime under this verified private parent.
+  tree(d.custody_root, privatePolicy, new Map([[join(d.custody_root, 'restore-candidate'), null]]));
   const checkoutPolicy = { users: [control.uid], group: control.gid, directory: 0o755, file: 0o644, executable: 0o755 };
   // Git writes immutable objects and pack files with mode 0444.
   const gitPolicy = { ...checkoutPolicy, readOnlyFile: 0o444 };
