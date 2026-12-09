@@ -116,8 +116,8 @@ las órdenes del protocolo del adaptador: un reintento sin nada que mover debe
 sincronizar la cuarentena y cada padre recorrido, y la variante con inyección
 mata al adaptador entre `renameat2` y los `fsync`. Requiere privilegios de
 `mount`: las cuarentenas que son montajes `bind` de las raíces protegidas, o
-de un directorio interior, se rechazan antes de listar nada. Core recoge el
-tiempo de esta prueba por separado. La prueba integrada del diario con
+de un directorio interior, se rechazan antes de listar nada. El job `custody`
+recoge el tiempo de esta prueba por separado. La prueba integrada del diario con
 PostgreSQL sigue en el paso de systemd.
 
 ```powershell
@@ -219,7 +219,7 @@ done
 node --test tests/isolation/custody-linux-provenance.test.mjs
 ```
 
-Core comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
+El job `custody` comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
 release con SBOM, SHA-256, flags y procedencia. El release solo declara la
 revisión del commit cuando `git status` está limpio en las rutas del adaptador
 y del build y `APOLLO_SOURCE_REVISION` o `GITHUB_SHA`, si existen, coinciden con

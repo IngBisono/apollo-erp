@@ -19,6 +19,12 @@ for await (const line of createInterface({ input: process.stdin })) {
   const [command, parent, , ino] = line.split('\\t');
   appendFileSync(log, command + '\\n');
   if (command === 'list' && parent === 'hang') continue;
+  if (command === 'read' && parent === 'oversized') {
+    // The record is announced, then more bytes than the controller will ever consume.
+    console.log('f 1 ' + ino + ' 0 0 384 67108864');
+    process.stdout.write(Buffer.alloc(16 << 20));
+    continue;
+  }
   if (command === 'dir') console.log('d 1 ' + ino + ' 0 0 1528 0\\n' + ids++);
   else if (command === 'stat') console.log('d 1 ' + ino + ' 0 0 1528 0');
   else if (command === 'sync' && parent === 'linger') lingering = true;
@@ -66,6 +72,15 @@ test('custody adapter session', { skip: process.platform === 'win32' }, async t 
 
   await t.test('an adapter that does not exit after its input ends is killed', { timeout: 5000 }, async () => {
     await assert.rejects(open(session => session.sync('linger'), { commandMs: 300 }), { code: 'backup_recovery_uncertain' });
+  });
+
+  await t.test('a validation that throws with unconsumed output kills the adapter and ends', { timeout: 10000 }, async () => {
+    const consumed = [];
+    await assert.rejects(
+      open(session => session.read('oversized', 'record', '5', () => { throw new Error('secret detail of an oversized record'); },
+        async chunk => { consumed.push(chunk.length); }), { commandMs: 8000 }),
+      error => error.code === 'backup_recovery_uncertain' && !/secret/.test(error.message));
+    assert.deepEqual(consumed, []);
   });
 
   await t.test('a command that never answers is killed at its deadline', async () => {

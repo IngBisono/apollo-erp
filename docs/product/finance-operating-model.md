@@ -12,17 +12,17 @@ Este documento convierte las funciones verificadas del área financiera de Alceg
 
 ## 1. Hallazgos verificados en Trello
 
-Tablero verificado: https://trello.com/b/V047CwyJ/alcega-travel
+Tablero verificado: tablero interno de Trello de la empresa (enlace omitido en el repositorio público).
 
 Lista: **Finanzas**.
 
-Tarjeta de funciones: https://trello.com/c/3lMj4n1P/93-funciones
+Tarjeta de funciones: «Funciones» de la lista Finanzas.
 
 Tarjetas relacionadas:
 
-- reestructuración departamental: https://trello.com/c/JObMLeq3/18-reestructuraci%C3%B3n-departamental
-- límite de Operaciones: https://trello.com/c/dGOruItf/22-funciones
-- obtención de datos para facturar un go-show: https://trello.com/c/u4DE57bu/92-2-obtener-sus-datos-para-facturaci%C3%B3n
+- reestructuración departamental: tarjeta «Reestructuración departamental».
+- límite de Operaciones: tarjeta «Funciones» de Operaciones.
+- obtención de datos para facturar un go-show: tarjeta «2. Obtener sus datos para facturación».
 
 No se encontró un tablero llamado **Jan Travel**. Se utilizó el tablero **Alcega Travel**, que coincide con el proyecto y con el resto de la estructura departamental.
 

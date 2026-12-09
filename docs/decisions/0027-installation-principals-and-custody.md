@@ -904,8 +904,8 @@ Los registros `restore-journal`, `restore-sql-committed` y
 sincronización del directorio de custodia. Al reanudar, se continúa con el
 respaldo cifrado original y la misma clave, y se verifica su manifiesto contra
 la huella del recibo SQL. El adaptador vuelve a abrir y comprobar el mismo
-árbol y limpia la extracción privada ligada al intento. Core ejerce los tres
-cortes y la admisión con systemd, PostgreSQL 16 y principales reales.
+árbol y limpia la extracción privada ligada al intento. El job `custody` ejerce
+los tres cortes y la admisión con systemd, PostgreSQL 16 y principales reales.
 
 La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
 registra antes de crearlo: `restore-staging` (intento y `installation_id`) se
@@ -945,6 +945,17 @@ adaptador acota sus manejadores), con lo que el presupuesto de
 `RESTORE_TREE_DIRECTORIES` (tres recorridos) también vale al reanudar. Los dos
 caminos de adopción, la regeneración del checkpoint, la publicación de cachés
 y la habilitación se reservan para los siguientes incrementos.
+
+Una activación repetida decide su resultado nulo bajo el bloqueo de custodia,
+dentro de la exclusión (opción `shortcut` de `runUnderExclusion`), y no antes:
+una comprobación previa al bloqueo permitiría que una activación concurrente
+completara y reabriera la admisión entre la lectura y el cierre. El plano de
+control solo relee, durante un máximo acotado, la condición «sin otras
+conexiones» de la política, porque es la única que se resuelve sola (el backend
+de un proceso terminado sale de `pg_stat_activity` poco después de cerrar su
+socket); el resto de condiciones y una conexión que persiste siguen rechazando.
+El fixture copia al árbol del control también `apps/core/plugins` cuando
+existe, porque los `files` del autoloader de Composer apuntan a él.
 
 La entrega parcial 3d incorpora el paso interno de retiro por descriptores.
 Requiere bloqueo de custodia, admisión offline persistente, ausencia de

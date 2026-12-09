@@ -6,8 +6,9 @@ import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
-import { verifyDeadline, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
-import { verifyActivationRetry, verifyCandidateRootShape, verifyConsecutiveRestores, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
+import { verifyDeadline, verifyLingeringBackend, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
+import { verifyActivationRetry, verifyCandidateRootShape, verifyConcurrentActivation, verifyConsecutiveRestores,
+  verifyDestinationBeforeJournal, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
   verifyUnopenedArchive } from './custody-journal-restore.mjs';
 
 const pg = '/usr/lib/postgresql/16/bin';
@@ -48,7 +49,11 @@ async function postgres(fx, inst, operation) {
 
 function copyControl(inst, mode) {
   for (const relative of ['scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
-    'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor']) {
+    'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor',
+    // The `files` of Composer's autoloader point outside vendor (plugins/*/helpers.php) when
+    // the plugins are installed, as on the hosted runner. Without them the control plane
+    // cannot boot, so the tree that the projection needs is copied when it exists.
+    ...(existsSync(join(root, 'apps/core/plugins')) ? ['apps/core/plugins'] : [])]) {
     const destination = join(inst.checkout, relative);
     mkdirSync(dirname(destination), { recursive: true });
     cpSync(join(root, relative), destination, { recursive: true });
@@ -62,7 +67,7 @@ function copyControl(inst, mode) {
   return binary;
 }
 
-export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, startAs, state }) {
+export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state }) {
   const binary = copyControl(inst, fx.mode);
   const d = inst.descriptor;
   const sharedIds = [inst.control.uid, inst.runtime.gid];
@@ -134,13 +139,21 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     // A real RuntimeUID and cgroup are present before backup closes admission.
     fx.success(startAs(inst, 'http'));
     assert.equal(state(d, 'http').ActiveState, 'active');
-    const backed = ctlOk(inst, code() + `return backupOperator({ ...options, workDirectory: ${JSON.stringify(scratch)} });`);
+    let backed;
+    try {
+      backed = ctlOk(inst, code() + `return backupOperator({ ...options, workDirectory: ${JSON.stringify(scratch)} });`);
+    } catch (error) {
+      // The control plane redacts its errors. Repeat its operations as ctl with PHP errors on.
+      console.error('Diagnosis of the control plane', JSON.stringify(diagnoseControl({ inst, ctl, repo, controlFile, identity }), null, 1));
+      throw error;
+    }
     assert.equal(backed.file_count, 2);
     assert.equal(state(d, 'http').ActiveState, 'inactive');
     assert.equal(existsSync(marker), false);
-    const lab = { inst, fx, ctl, ctlOk, ctlRejects, startAs, state, d, sql, secret, port, role, code, scratch, app, marker,
+    const lab = { inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, d, sql, secret, port, role, code, scratch, app, marker,
       phase, archive, attachment, sharedIds, resetDatabase, custody: d.custody_root };
     await verifyOpenConnection(lab);
+    await verifyLingeringBackend(lab);
     verifyDeadline(lab);
     verifyResumeBudget(lab);
     verifyPathBudget(lab);
@@ -150,6 +163,8 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlOk, ctlRejects, s
     verifyConsecutiveRestores(lab);
     verifyCandidateRootShape(lab);
     verifyActivationRetry(lab);
+    await verifyConcurrentActivation(lab);
+    verifyDestinationBeforeJournal(lab);
     for (const point of checkpoints) {
       resetDatabase();
       rmSync(app, { recursive: true });
@@ -287,4 +302,36 @@ function rejectChangedCandidate({ inst, ctl, ctlRejects, code, phase, oldPath, a
     writeFileSync(source, original);
     writeFileSync(existsSync(file) ? file : published, attachment);
   }
+}
+
+// Test-only: what a failed control operation hides, with the environment the control gets.
+function diagnoseControl({ inst, ctl, repo, controlFile, identity }) {
+  // The control plane hides every Throwable behind a fixed message. A copy that prints
+  // it, kept beside the original so that its paths resolve, shows the real cause.
+  const runtimeDirectory = join(repo, 'modules/Apollo/Platform/src/Runtime');
+  const original = readFileSync(join(runtimeDirectory, 'backup-control.php'), 'utf8');
+  writeFileSync(join(runtimeDirectory, 'backup-control-diagnosis.php'),
+    original.replace('} catch (Throwable) {\n    if ($operation', '} catch (Throwable $diagnosed) {\n    fwrite(STDERR, get_class($diagnosed).": ".$diagnosed->getMessage()." at ".$diagnosed->getFile().":".$diagnosed->getLine()."\\n");\n    if ($operation'), { mode: 0o644 });
+  const result = ctl(inst, `
+    const { spawnSync } = await import('node:child_process');
+    const env = { PATH: '/usr/bin:/bin', LC_ALL: 'C', APOLLO_RUNTIME_CONTEXT: ${JSON.stringify(JSON.stringify(identity))} };
+    const php = ${JSON.stringify(join(runtimeDirectory, 'backup-control-diagnosis.php'))};
+    const run = (file, args) => {
+      const r = spawnSync(file, args, { env, encoding: 'utf8', cwd: ${JSON.stringify(repo)}, maxBuffer: 1 << 28 });
+      return { command: [file, ...args].join(' ').slice(0, 160), status: r.status, signal: r.signal, error: r.error?.code,
+        stdout: String(r.stdout).slice(0, 3000), stderr: String(r.stderr).slice(0, 1500) };
+    };
+    const verbose = ['-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'error_reporting=-1'];
+    // The exclusion alone: close admission, stop and certify, with the raw error code.
+    let exclusion;
+    try { exclusion = await client.runUnderExclusion(d, async () => 'ran'); } catch (error) { exclusion = 'error ' + error.code + ' ' + error.message; }
+    return [{ exclusion },
+      run('/usr/bin/systemctl', ['show', '--no-pager', '--property=ActiveState,SubState,MainPID,Result,ControlGroup', ...Object.values(d.units).filter(unit => /(http|worker|slice)/.test(unit))]),
+      run('/usr/bin/ps', ['-eo', 'pid,uid,gid,stat,args']),
+      run('/usr/bin/id', []), run('/usr/bin/php', ['-v']), run('/usr/bin/php', ['-r', 'echo implode(",", array_filter(get_loaded_extensions(), fn ($e) => str_starts_with($e, "pdo")));']),
+      run('/usr/bin/php', [...verbose, php, 'inspect-source', ${JSON.stringify(controlFile)}]),
+      run('/usr/bin/php', [...verbose, php, 'pending-activation', ${JSON.stringify(controlFile)}]),
+      { ...run('/usr/bin/php', [...verbose, php, 'dump', ${JSON.stringify(controlFile)}]), stdout: undefined },
+      run('/usr/bin/pg_dump', ['--version']), run('/usr/bin/which', ['pg_dump'])];`);
+  return { status: result.status, stderr: result.stderr, report: result.stdout.length ? JSON.parse(result.stdout) : undefined };
 }

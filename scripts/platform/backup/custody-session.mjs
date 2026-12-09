@@ -170,9 +170,16 @@ export async function withCustodySession(binary, anchors, lockFd, operation, { c
     const [code, signal] = await closed;
     requireProtocol(code === 0 && signal === null);
     return result;
+  } catch (error) {
+    // Whatever fails in the middle of a command, the cause stays out of the message.
+    if (error?.name === 'OperatorBackupError') throw error;
+    backupFailure('backup_recovery_uncertain');
   } finally {
     disarm();
     child.stdin.destroy();
+    // `close` waits for stdout to end. Bytes the adapter wrote and nobody consumed would keep
+    // it open after the kill, so the controller would hold the custody lock forever.
+    child.stdout.destroy();
     if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     await closed.catch(() => {});
   }

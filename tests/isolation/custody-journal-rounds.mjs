@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
 // Review round of the custody journal (PR 167). Every check runs on the real
@@ -20,6 +21,15 @@ export function mutate(path, from, to, body) {
 }
 
 const source = (lab, name) => join(lab.inst.checkout, 'scripts/platform', name);
+
+export async function mutateAsync(path, from, to, body) {
+  const original = readFileSync(path, 'utf8');
+  assert.ok(original.includes(from), `Mutation anchor missing: ${from}`);
+  writeFileSync(path, original.replace(from, to));
+  try { return await body(); } finally { writeFileSync(path, original); }
+}
+
+const untilReady = (predicate, description) => until(predicate, description);
 
 export async function until(predicate, description) {
   for (let attempt = 0; attempt < 300; attempt += 1) {
@@ -104,6 +114,74 @@ export async function verifyOpenConnection(lab) {
     assert.equal(existsSync(lab.marker), false);
   } finally { release(); }
   console.log('Custody journal verified backup with an open worker session');
+}
+
+// A backend that a finished process left behind disappears from pg_stat_activity a moment
+// after its socket closed. The control plane waits for that, and only for that. The
+// rendezvous is the control itself: it announces that it is polling by the statement
+// that drops the cached activity snapshot, so no timer decides when the session ends.
+export async function verifyLingeringBackend(lab) {
+  const { inst, d, sql, port } = lab;
+  const php = join(inst.checkout, 'modules/Apollo/Platform/src/Runtime/backup-control.php');
+  const lingering = () => spawn('/usr/sbin/runuser', ['-u', 'postgres', '--', '/usr/lib/postgresql/16/bin/psql', '-XAtq',
+    '-h', join(lab.fx.work, 'pg16'), '-p', String(port), '-d', d.database_name, '-c', 'SELECT pg_sleep(600)'], { stdio: 'ignore' });
+  const sessions = condition => Number(sql(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+    AND pid <> pg_backend_pid() AND ${condition}`));
+  const end = () => sql(`SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = current_database()
+    AND pid <> pg_backend_pid() AND query LIKE 'SELECT pg_sleep%'`);
+  const archive = join(lab.custody, 'archive-lingering');
+  const sleeping = "query LIKE 'SELECT pg_sleep%'";
+  // The control plane waits inside its transaction, between statements, while it polls.
+  const polling = "state = 'idle in transaction'";
+  const activity = () => sql(`SELECT pid, usename, state, wait_event, left(query, 90) FROM pg_stat_activity WHERE datname = current_database()`);
+  const until = async (predicate, description) => {
+    try { await untilReady(predicate, description); } catch (error) { console.error(activity()); throw error; }
+  };
+
+  let child = lingering();
+  await until(() => sessions(sleeping) === 1, 'the lingering session');
+  let ended; const began = Date.now();
+  const waiting = lab.ctlAsync(inst, backupCode(lab, archive)).then(result => { ended = result; return result; });
+  await until(() => ended !== undefined || sessions(polling) >= 1, 'the control plane to poll for the session');
+  assert.equal(ended, undefined, `The control plane ended before it polled (${Date.now() - began} ms): ${JSON.stringify(ended)}`);
+  end();
+  const done = await waiting;
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(JSON.parse(done.stdout).file_count, 2);
+  child.kill();
+  rmSync(archive, { recursive: true, force: true });
+
+  // The activity view is cached for the whole transaction: without dropping the snapshot the
+  // session that ended is still seen and the operation is rejected.
+  child = lingering();
+  await until(() => sessions(sleeping) === 1, 'the lingering session');
+  await mutateAsync(php, 'SELECT pg_stat_clear_snapshot()', 'SELECT 1 /* pg_stat_clear_snapshot */', async () => {
+    let early;
+    const stale = lab.ctlAsync(inst, backupCode(lab, archive)).then(result => { early = result; return result; });
+    await until(() => early !== undefined || sessions(polling) >= 1, 'the control plane to poll for the session');
+    assert.equal(early, undefined, `The control plane ended before it polled: ${JSON.stringify(early)}`);
+    end();
+    const rejected = await stale;
+    assert.equal(rejected.status, 7, rejected.stdout);
+    assert.equal(rejected.stderr.trim(), 'backup_unavailable');
+  });
+  child.kill();
+  rmSync(archive, { recursive: true, force: true });
+  child = lingering();
+  await until(() => sessions(sleeping) === 1, 'the lingering session');
+  // Without the wait a session that is still open is rejected at once, as before.
+  mutate(php, '$attempt < 40 &&', '$attempt < 0 &&', () => {
+    lab.ctlRejects(inst, backupCode(lab, archive), 'backup_unavailable', 'A session left open and no wait');
+  });
+  // A session that stays open is still rejected after the wait.
+  lab.ctlRejects(inst, backupCode(lab, archive), 'backup_unavailable', 'A session that never ends');
+  end();
+  child.kill();
+  // A rejection after the stop keeps admission closed; the residual marker is cleared by hand.
+  assert.equal(existsSync(lab.marker), true, 'Admission stays closed after the rejection');
+  rmSync(lab.marker, { force: true });
+  rmSync(archive, { recursive: true, force: true });
+  console.log('Custody journal verified the wait for a backend that is closing');
 }
 
 // P2: a seal that outlasts the adapter deadline is not a failure.
