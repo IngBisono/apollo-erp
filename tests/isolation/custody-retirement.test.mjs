@@ -6,6 +6,7 @@ import {
   chmodSync, chownSync, closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync,
   readFileSync, readSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
+import { constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
@@ -15,7 +16,7 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 // directory whose own components differ in case.
 const RESERVED = ['storage/app/private/checkpoints', 'storage/APP/Private/CheckPoints', 'Storage/App/PRIVATE/checkpoints'];
 
-test('historical checkpoint retirement uses the adapter and keeps diagnostic material private', { timeout: 120_000 }, async () => {
+test('historical checkpoint retirement uses the adapter and keeps diagnostic material private', { timeout: 120_000 }, async t => {
   assert.equal(process.getuid?.(), 0);
   const binary = process.env.APOLLO_CUSTODY_BINARY;
   assert.ok(binary);
@@ -58,14 +59,17 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     chmodSync(real, 0o755);
     const adapter = join(dir, 'adapter');
     const trace = join(dir, 'trace');
-    writeFileSync(trace, '');
-    chownSync(trace, uid(ctl), gid(ctl));
+    const adapterErrors = join(dir, 'adapter-errors');
+    for (const log of [trace, adapterErrors]) {
+      writeFileSync(log, '');
+      chownSync(log, uid(ctl), gid(ctl));
+    }
     writeFileSync(adapter, [
       '#!/bin/bash',
       `if [ -r ${JSON.stringify(join(dir, 'inject'))} ]; then APOLLO_CUSTODY_INJECT=$(/bin/cat ${JSON.stringify(join(dir, 'inject'))}); export APOLLO_CUSTODY_INJECT; fi`,
       'export ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1',
       // The adapter is exec'd, so it alone owns stdout and its exit is seen at once.
-      `exec ${JSON.stringify(real)} "$@" < <(/usr/bin/tee -a ${JSON.stringify(trace)})`, '',
+      `exec ${JSON.stringify(real)} "$@" < <(/usr/bin/tee -a ${JSON.stringify(trace)}) 2>${JSON.stringify(adapterErrors)}`, '',
     ].join('\n'), { mode: 0o755 });
     const node = join(dir, 'node');
     cpSync(process.execPath, node);
@@ -102,6 +106,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
         console.log(count);
       } catch (error) {
         console.error(error.code);
+        if (error.code === 'adoption_checkpoints_cross_mount') console.error(error.message);
         process.exitCode = 7;
       }
     `];
@@ -181,7 +186,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     assert.ok(existsSync(reserved));
     mutate('for (const name of children.keys()) backupRelativePath', 'for (const name of []) backupRelativePath', () => {
       const bypass = invoke();
-      assert.equal(bypass.status, 0, bypass.stderr);
+      assert.equal(bypass.status, 0, [bypass.stderr, readFileSync(adapterErrors, 'utf8'), readFileSync(trace, 'utf8')].join('\n'));
       assert.equal(bypass.stdout.trim(), '3');
       assert.equal(statSync(quarantine).mode & 0o777, 0o700);
     });
@@ -233,13 +238,13 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     });
 
     // Every case spelling of every level of the reserved prefix is retired.
-    for (const [level, pattern, exact, left] of [
-      ['storage', "spellings(await entries(session, runtime), 'storage')", "[...(await entries(session, runtime))].filter(([name]) => name === 'storage')", 1],
-      ['app', "spellings(await entries(session, storage), 'app')", "[...(await entries(session, storage))].filter(([name]) => name === 'app')", 2],
-      ['private', "spellings(await entries(session, app), 'private')", "[...(await entries(session, app))].filter(([name]) => name === 'private')", 2],
+    for (const [level, pattern, left] of [
+      ['storage', "await spellings(session, runtime, 'storage')", 1],
+      ['app', "await spellings(session, storage, 'app')", 2],
+      ['private', "await spellings(session, app, 'private')", 2],
     ]) {
       restore();
-      mutate(pattern, exact, () => {
+      mutate(pattern, `(${pattern}).filter(([name]) => name === '${level}')`, () => {
         const bypass = invoke();
         assert.equal(bypass.status, 0, `${level}: ${bypass.stderr}`);
         assert.ok(existsSync(join(runtime, RESERVED[2])), `${level}: the exact-name scan must leave a spelling behind`);
@@ -314,15 +319,19 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
       for (const path of RESERVED) assert.ok(existsSync(join(runtime, path)), path);
     };
     restore();
-    // The kernel refuses to rename across mounts, so even without the check nothing
-    // would move; the observable difference is how far the call gets. A guarded call
-    // stops before it lists anything, an unguarded one issues the rename.
+    // Separation is checked before the adapter lists any directory. Bypassing it
+    // reaches the scan even when the later mount check prevents the rename.
     const attempt = (retired, custodyPath) => {
       clearTrace();
       return invoke(retired, custodyPath);
     };
     const stoppedEarly = () => assert.doesNotMatch(readFileSync(trace, 'utf8'), /^(list|dir|rename)\t/m);
+    const reachedScan = () => assert.match(readFileSync(trace, 'utf8'), /^list\t/m);
     const reachedRename = () => assert.match(readFileSync(trace, 'utf8'), /^rename\t/m);
+    const stoppedBeforeRename = () => {
+      reachedScan();
+      assert.doesNotMatch(readFileSync(trace, 'utf8'), /^rename\t/m);
+    };
     for (const [label, source] of [['runtime', runtime], ['custody', custody], ['backup', backup]]) {
       const alias = bind(source, `alias-${label}`);
       const refused = attempt(alias);
@@ -333,7 +342,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
       mutate('assertQuarantineSeparated(quarantine,', 'void (quarantine,', () => {
         const bypass = attempt(alias);
         assert.equal(bypass.status, 7, `${label}: ${bypass.stderr}`);
-        reachedRename();
+        reachedScan();
       });
       untouched();
       unbind(alias);
@@ -348,7 +357,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     mutate('location.device !== quarantineLocation.device ||', 'true ||', () => {
       const bypass = attempt(inner);
       assert.equal(bypass.status, 7, bypass.stderr);
-      reachedRename();
+      reachedScan();
     }, separation);
     untouched();
     unbind(inner);
@@ -368,7 +377,7 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     mutate('uncertain(!mounts.some(mount => inside(path, mount.mountPoint)));', 'void mounts;', () => {
       const bypass = attempt(aliasSub);
       assert.equal(bypass.status, 7, bypass.stderr);
-      reachedRename();
+      reachedScan();
     }, separation);
     unbind(aliasSub);
     // An overmount of the root hides that submount, which is still refused: the rule
@@ -381,12 +390,39 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     mutate('uncertain(!mounts.some(mount => inside(path, mount.mountPoint)));', 'void mounts;', () => {
       const bypass = attempt();
       assert.equal(bypass.status, 7, bypass.stderr);
-      reachedRename();
+      reachedScan();
     }, separation);
     unbind(runtime);
     unbind(sub);
     rmSync(sub, { recursive: true });
     untouched();
+
+    // A self-bind preserves st_dev and st_ino, but has a different mount ID.
+    const beforeMount = statSync(runtime, { bigint: true });
+    admin('/usr/bin/mount', ['--bind', runtime, runtime]);
+    mounted.push(runtime);
+    const onMount = statSync(runtime, { bigint: true });
+    assert.equal(onMount.dev, beforeMount.dev);
+    assert.equal(onMount.ino, beforeMount.ino);
+    const mountRejected = attempt();
+    assert.equal(mountRejected.status, 7, mountRejected.stderr);
+    assert.equal(mountRejected.stderr.trim(),
+      'adoption_checkpoints_cross_mount\nRuntime and quarantine are on different mounts. Use the new-tree adoption path.');
+    stoppedBeforeRename();
+    untouched();
+    assert.deepEqual(readdirSync(quarantine), []);
+    mutate('      if (first.found.length && runtimeMount !== retiredMount) return null;\n', '', () => {
+      const bypass = attempt();
+      assert.equal(bypass.status, 7, bypass.stderr);
+      assert.equal(bypass.stderr.trim(), 'adoption_checkpoints_uncertain');
+      reachedRename();
+      assert.equal(readFileSync(adapterErrors, 'utf8').trim(), `custody-linux: renameat2 (errno ${osConstants.errno.EXDEV})`);
+      untouched();
+      assert.deepEqual(readdirSync(quarantine), []);
+    });
+    t.diagnostic('Self-bind: guarded exit=7 with new-tree diagnostic and no rename; mutation exit=7 after renameat2 EXDEV');
+    unbind(runtime);
+
     // A symlink in an ancestor of the custody root would make the mountinfo comparison
     // look at the wrong directory: it is refused by the physical-path check and, if
     // that were skipped, by the canonical-path check of the separation itself.
@@ -411,6 +447,69 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
     const accepted = invoke();
     assert.equal(accepted.status, 0, accepted.stderr);
     assert.equal(accepted.stdout.trim(), '3');
+
+    // A runtime mount with nothing to move can still certify a no-op.
+    admin('/usr/bin/mount', ['--bind', runtime, runtime]);
+    mounted.push(runtime);
+    const emptyMount = attempt();
+    assert.equal(emptyMount.status, 0, emptyMount.stderr);
+    assert.equal(emptyMount.stdout.trim(), '0');
+    stoppedBeforeRename();
+    unbind(runtime);
+
+    if (injected) {
+      // Emulate the kernel resolving a Unicode alias omitted by the lexical
+      // scan, using the lookup rendezvous after both listings have finished.
+      const variant = join(runtime, 'storage/app/private/checkpoint\u017f');
+      const prefix = join(dir, 'hooks', 'lookup-checkpoints');
+      const original = readFileSync(module, 'utf8');
+      const mutated = original.replace("requireRetirement(await session.lookup(parent.id, 'checkpoints') === null)",
+        "await session.lookup(parent.id, 'checkpoints')");
+      try {
+        for (const bypass of [false, true]) {
+          if (bypass) {
+            assert.notEqual(mutated, original);
+            writeFileSync(module, mutated);
+          }
+          privateDirectory(variant);
+          const inode = statSync(variant, { bigint: true }).ino;
+          assert.ok(!existsSync(reserved));
+          const [reached, resume] = ['.reached', '.resume'].map(suffix => prefix + suffix);
+          for (const fifo of [reached, resume]) admin('/usr/bin/mkfifo', ['-m', '666', fifo]);
+          writeFileSync(join(dir, 'inject'), `lookup-checkpoints:${prefix}`);
+          clearTrace();
+          const child = spawn('/usr/sbin/runuser', ['-u', ctl, '--', ...command()], { stdio: ['ignore', 'pipe', 'pipe'] });
+          const closed = once(child, 'close');
+          let diagnostic = '';
+          let count = '';
+          child.stderr.on('data', chunk => { diagnostic += chunk; });
+          child.stdout.on('data', chunk => { count += chunk; });
+          const hookOptions = { gone: () => child.exitCode !== null, what: 'the canonical checkpoint lookup' };
+          try {
+            await awaitHook(reached, hookOptions);
+            renameSync(variant, reserved);
+            rmSync(reached); // Only the first lookup needs a rendezvous.
+            await releaseHook(resume, hookOptions);
+            const [code] = await closed;
+            assert.equal(code, bypass ? 0 : 7, `Canonical checkpoint lookup: ${diagnostic}`);
+            assert.equal(diagnostic.trim(), bypass ? '' : 'adoption_checkpoints_uncertain');
+            assert.equal(count.trim(), bypass ? '0' : '');
+            assert.equal(statSync(reserved, { bigint: true }).ino, inode);
+            stoppedBeforeRename();
+            assert.equal(readdirSync(quarantine).length, 3);
+          } finally {
+            if (child.exitCode === null) spawnSync('/usr/bin/pkill', ['-KILL', '-u', ctl]);
+            await closed;
+            rmSync(join(dir, 'inject'), { force: true });
+            for (const fifo of [reached, resume]) rmSync(fifo, { force: true });
+            rmSync(reserved, { recursive: true, force: true });
+          }
+        }
+      } finally {
+        writeFileSync(module, original);
+      }
+      t.diagnostic('Canonical lookup: guarded exit=7; mutation falsely reports zero moves with exit=0 and the same inode reachable');
+    }
   } finally {
     for (const target of mounted.reverse()) spawnSync('/usr/bin/umount', ['-l', target]);
     for (const user of users) {

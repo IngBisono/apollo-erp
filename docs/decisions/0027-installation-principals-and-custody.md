@@ -631,15 +631,25 @@ explícita del perfil Linux de M1: no puede haber NINGÚN montaje, visible u
 oculto, con punto de montaje bajo la cuarentena o bajo runtime, custodia o
 respaldo. Se comprueba sobre cada entrada de mountinfo, sin recorrer parent
 IDs y comparando rutas por componentes; el punto de montaje de la propia
-raíz está permitido. Un host exótico puede sufrir un falso rechazo, que se
-acepta a cambio de no depender del cálculo de visibilidad. Las rutas deben ser
+raíz está permitido. Si hay checkpoints que mover, se exige el mismo mount ID
+para runtime y cuarentena antes del primer renombrado. Un montaje dedicado
+debe contener ambas raíces en directorios separados. Si `runtime_root` es el
+propio punto de montaje y la cuarentena queda fuera, se rechaza el traslado y
+se indica la adopción con árbol nuevo. Un host exótico puede sufrir un falso
+rechazo, que se acepta a cambio de no depender del cálculo de visibilidad. Las rutas deben ser
 canónicas (cada raíz y la cuarentena coinciden con su `realpath`; se rechaza un
 ancestro con enlace simbólico). La carrera de un montaje creado después de
 leer mountinfo queda cubierta por la exclusión de escritores y el estado
 offline, porque crear montajes exige privilegios, y por `EXDEV` en `renameat2`
 al operar por descriptor. La comparación sin distinguir mayúsculas se aplica a cada
 componente del prefijo, incluido `storage`, y se recorren todas las variantes
-existentes. Si se conserva para diagnóstico, sigue siendo material no confiable
+enumeradas que coinciden. El adaptador también busca cada componente canónico
+desde el descriptor del padre, sin seguir enlaces ni cruzar montajes. Si Linux
+resuelve un directorio intermedio que el listado no clasificó, se rechaza el
+retiro. Tras los renombrados, solo `ENOENT` al buscar `checkpoints` en cada
+padre recorrido certifica su ausencia. Esto incluye las equivalencias Unicode
+que un directorio con casefold puede resolver fuera de la comparación léxica.
+Si se conserva para diagnóstico, sigue siendo material no confiable
 y nunca se usa para rollback. La revisión por componentes y aliases es la
 misma que para respaldos y se repite antes del primer arranque. Los checkpoints
 se regeneran en custodia desde la release verificada, validando el entorno y

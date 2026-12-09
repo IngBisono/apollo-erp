@@ -26,18 +26,25 @@ async function entries(session, parent) {
 // level including `storage`, and every spelling that exists is scanned. The
 // directories that hold the candidates are returned too: a retry must flush them
 // even when an earlier attempt already moved the entries.
-const spellings = (children, component) => [...children].filter(([name]) => name.toLowerCase() === component);
+async function spellings(session, parent, component) {
+  const children = await entries(session, parent);
+  const matches = [...children].filter(([name]) => name.toLowerCase() === component);
+  // A filesystem lookup can resolve a spelling that JavaScript did not match.
+  const canonicalInode = await session.lookup(parent.id, component);
+  requireRetirement(canonicalInode === null || matches.some(([, inode]) => inode === canonicalInode));
+  return matches;
+}
 
 async function historicalEntries(session, runtime) {
   const found = [];
   const parents = new Map();
-  const storages = spellings(await entries(session, runtime), 'storage');
+  const storages = await spellings(session, runtime, 'storage');
   requireRetirement(storages.length > 0);
   for (const [storageName, storageInode] of storages) {
     const storage = await session.dir(runtime.id, storageName, storageInode);
-    for (const [appName, appInode] of spellings(await entries(session, storage), 'app')) {
+    for (const [appName, appInode] of await spellings(session, storage, 'app')) {
       const app = await session.dir(storage.id, appName, appInode);
-      for (const [privateName, privateInode] of spellings(await entries(session, app), 'private')) {
+      for (const [privateName, privateInode] of await spellings(session, app, 'private')) {
         const parent = await session.dir(app.id, privateName, privateInode);
         parents.set(parent.id, parent);
         for (const [name, inode] of await entries(session, parent)) {
@@ -71,7 +78,7 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
     assertRootPath(dirname(quarantine));
     assertPhysicalPath(binary, 'file');
     assertRootPath(binary, undefined, { file: true });
-    return await withCustodySession(binary, [runtimeRoot, quarantine], fd, async session => {
+    const count = await withCustodySession(binary, [runtimeRoot, quarantine], fd, async session => {
       const [runtime, retired] = session.roots;
       for (const parent of [runtime, retired]) {
         requireRetirement(parent.uid === control.uid && parent.gid === control.gid && parent.mode === 0o700);
@@ -79,12 +86,18 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
       // The two roots use the identity of the objects the adapter opened, not the
       // result of resolving their paths again.
       const opened = new Map([[runtimeRoot, runtime], [quarantine, retired]]);
+      const runtimeMount = hostMountId(runtimeRoot, runtime);
+      const retiredMount = hostMountId(quarantine, retired);
+      const mountIds = new Map([[runtimeRoot, runtimeMount], [quarantine, retiredMount]]);
       assertQuarantineSeparated(quarantine, [runtimeRoot, descriptor.custody_root, backupRoot], {
         identity: path => opened.get(path) ?? hostIdentity(path),
         mounts: hostMounts(),
-        mountId: path => hostMountId(path, opened.get(path)),
+        mountId: path => mountIds.get(path) ?? hostMountId(path),
       });
       const first = await historicalEntries(session, runtime);
+      // With submounts excluded, each source parent is on the runtime mount.
+      // Return the layout failure so the session can close before reporting it.
+      if (first.found.length && runtimeMount !== retiredMount) return null;
       for (const { parent, name, inode, path } of first.found) {
         const target = createHash('sha256').update(path).digest('hex');
         // The adapter checks the inode and renames without replacement and
@@ -96,6 +109,7 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
       // quarantine and every scanned source parent regardless.
       const last = await historicalEntries(session, runtime);
       requireRetirement(last.found.length === 0);
+      for (const parent of last.parents) requireRetirement(await session.lookup(parent.id, 'checkpoints') === null);
       const flushed = new Set([retired.id]);
       await session.sync(retired.id);
       for (const { id } of [...first.parents, ...last.parents]) {
@@ -105,6 +119,8 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
       }
       return first.found.length;
     });
+    if (count === null) throw profileFailure('adoption_checkpoints_cross_mount');
+    return count;
   } catch (error) {
     if (isProfileError(error)) throw error;
     throw profileFailure('adoption_checkpoints_uncertain');
