@@ -120,10 +120,12 @@ de un directorio interior, se rechazan antes de listar nada. El job `custody`
 recoge el tiempo de esta prueba por separado. La prueba integrada del diario con
 PostgreSQL sigue en el paso de systemd.
 
-La importaci?n offline se ejecuta en el mismo job y con las dos variantes,
-mediante `APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" node --test tests/isolation/custody-import.test.mjs`.
-Comprueba el rechazo de escritores activos y alias hist?ricos, la privacidad
-de una copia interrumpida y la recuperaci?n y confirmaci?n del recibo.
+La importación offline se ejecuta en el mismo job y con las dos variantes,
+mediante `APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-import.test.mjs`
+(`injection=1` solo con la variante `sanitized`).
+Comprueba el rechazo de escritores activos, alias históricos y equivalencias
+Unicode en la búsqueda canónica de `checkpoints`, la privacidad de una copia
+interrumpida y la durabilidad de la recuperación y confirmación del recibo.
 En el mismo entorno de systemd y PostgreSQL,
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --adoption-checkpoint`
 verifica que la regeneraci?n offline rechaza una release modificada,

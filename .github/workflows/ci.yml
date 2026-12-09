@@ -412,7 +412,10 @@ jobs:
           printf 'Historical checkpoint retirement: %s s\n' "$((SECONDS - retirement_start))" >> "$GITHUB_STEP_SUMMARY"
           import_start=$SECONDS
           for release in apollo-custody-linux apollo-custody-sanitized; do
+            injection=0
+            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
             sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              APOLLO_CUSTODY_INJECTION="$injection" \
               "$(command -v node)" --test tests/isolation/custody-import.test.mjs
           done
           printf 'Offline storage import: %s s\n' "$((SECONDS - import_start))" >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, chownSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { pin, root } from '../../scripts/core/runtime.mjs';
 
 export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: adapter, controlFile, sql, role }) {
   // The real adapter behind a recorder of the commands it receives. The wrapper is
@@ -23,9 +24,17 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: 
   const forget = () => writeFileSync(traceFile, '');
   const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', inst.checkout, ...args);
+  const coreDirectory = join(inst.checkout, 'apps/core');
+  const coreGit = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
+    '-C', coreDirectory, ...args);
+  rmSync(coreDirectory, { recursive: true, force: true });
+  cpSync(join(root, 'apps/core'), coreDirectory, { recursive: true });
+  cpSync(join(root, 'patches/aureuserp'), join(inst.checkout, 'patches/aureuserp'), { recursive: true });
+  fx.admin('/bin/chown', '-R', `${inst.control.uid}:${inst.control.gid}`,
+    coreDirectory, join(inst.checkout, 'patches'), join(inst.checkout, 'scripts/platform/adoption'));
   git('init', '-q');
   // Use the copies of production scripts and modules that actually execute.
-  git('add', 'scripts', 'modules');
+  git('add', 'scripts', 'modules', 'patches');
   git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture release');
   const release = git('rev-parse', 'HEAD');
   const descriptor = readFileSync(inst.descriptorPath);
@@ -72,6 +81,80 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: 
     try { rejected('Reject a mismatched SQL installation'); }
     finally {
       mutateBinding(inst.descriptor.installation_id);
+    }
+    const phpSentinel = join(traceDirectory, 'php-invoked');
+    const autoload = join(coreDirectory, 'vendor/autoload.php');
+    const originalAutoload = readFileSync(autoload, 'utf8');
+    const composerJson = join(coreDirectory, 'composer.json');
+    const originalComposer = readFileSync(composerJson, 'utf8');
+    try {
+      const instrumented = originalAutoload.replace('<?php',
+        `<?php @file_put_contents(${JSON.stringify(phpSentinel)}, "ran\\n");`);
+      assert.notEqual(instrumented, originalAutoload);
+      writeFileSync(autoload, instrumented);
+      chownSync(autoload, inst.control.uid, inst.control.gid);
+      const assertNoPhp = () => {
+        assert.ok(!existsSync(phpSentinel), 'Core composition check must reject before invoking PHP');
+        assert.deepEqual(commands(), [], 'Core composition check must reject before opening custody session');
+      };
+      // 1) Core at another revision is rejected before PHP runs.
+      forget();
+      rmSync(phpSentinel, { force: true });
+      coreGit('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+        'commit', '--allow-empty', '-qm', 'Wrong Core revision');
+      try {
+        rejected('Core at another revision is rejected before PHP');
+        assertNoPhp();
+      } finally {
+        coreGit('reset', '--soft', pin);
+      }
+      // 2) Core with unapproved composition changes is rejected before PHP runs.
+      forget();
+      rmSync(phpSentinel, { force: true });
+      writeFileSync(composerJson, `${originalComposer}\n`);
+      chownSync(composerJson, inst.control.uid, inst.control.gid);
+      try {
+        rejected('Unapproved Core composition change is rejected before PHP');
+        assertNoPhp();
+      } finally {
+        writeFileSync(composerJson, originalComposer);
+        chownSync(composerJson, inst.control.uid, inst.control.gid);
+      }
+      // Temporary mutation: removing the Core composition check lets both reach PHP and succeed.
+      const mutated = originalSource.toString('utf8')
+        .replace('    assertCheckout();\n    assertCoreComposition();\n', '');
+      assert.notEqual(mutated, originalSource.toString('utf8'));
+      try {
+        writeFileSync(source, mutated);
+        git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+          'commit', '-am', 'Temporary mutation without Core check');
+        const mutatedRelease = git('rev-parse', 'HEAD');
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...inst.descriptor, release_sha: mutatedRelease }));
+        coreGit('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+          'commit', '--allow-empty', '-qm', 'Wrong Core revision');
+        rmSync(phpSentinel, { force: true });
+        assert.equal(ctlOk(inst, invoke).status, 'checkpoint-regenerated-offline');
+        assert.ok(existsSync(phpSentinel), 'Mutation must reach PHP for wrong Core revision');
+        rmSync(evidence, { force: true });
+        coreGit('reset', '--soft', pin);
+        writeFileSync(composerJson, `${originalComposer}\n`);
+        chownSync(composerJson, inst.control.uid, inst.control.gid);
+        rmSync(phpSentinel, { force: true });
+        assert.equal(ctlOk(inst, invoke).status, 'checkpoint-regenerated-offline');
+        assert.ok(existsSync(phpSentinel), 'Mutation must reach PHP for unapproved Core change');
+        rmSync(evidence, { force: true });
+      } finally {
+        coreGit('reset', '--soft', pin);
+        writeFileSync(composerJson, originalComposer);
+        chownSync(composerJson, inst.control.uid, inst.control.gid);
+        git('reset', '--hard', release);
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...inst.descriptor, release_sha: release }));
+        rmSync(evidence, { force: true });
+        rmSync(phpSentinel, { force: true });
+      }
+    } finally {
+      writeFileSync(autoload, originalAutoload);
+      chownSync(autoload, inst.control.uid, inst.control.gid);
     }
     const answer = { status: 'checkpoint-regenerated-offline', operation_id: operationId };
     const stageName = `adoption-checkpoint-stage-${operationId}`;
