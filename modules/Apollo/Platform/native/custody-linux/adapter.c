@@ -101,7 +101,7 @@ static bool component(const char *name)
 static int open_anchored(int parent, const char *path, int flags, mode_t mode, bool root)
 {
     const struct open_how how = {
-        .flags = (unsigned int)(flags | O_CLOEXEC | O_NONBLOCK),
+        .flags = (unsigned int)(flags | O_CLOEXEC | ((flags & O_PATH) ? 0 : O_NONBLOCK)),
         .mode = mode,
         // An installation root may itself be on a dedicated mount. Descendants may not cross mounts.
         .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | (root ? 0 : RESOLVE_NO_XDEV),
@@ -288,6 +288,7 @@ static void rename_entry(struct session *session, size_t parent, int fd, const c
     relative_path(&session->directories[destination], new_name, path);
     int target = directory_fd(session, destination);
     if (syscall(SYS_renameat2, fd, name, target, new_name, RENAME_NOREPLACE) < 0) fail("renameat2");
+    inject("rename-moved");
     int child = opened(target, new_name, O_RDONLY, 0);
     require(same_object(info, verify_entry(session, destination, new_name, path, child)), "published identity");
     if (sync) {
@@ -364,6 +365,21 @@ static void entry_command(struct session *session, char **field, size_t count, s
     char path[MAX_PATH + 1];
     relative_path(&session->directories[parent], name, path);
 
+    if (!strcmp(command, "lookup")) {
+        require(count == 3, "lookup arguments");
+        if (!strcmp(name, "checkpoints")) inject("lookup-checkpoints");
+        int child = open_anchored(parent_fd, name, O_PATH | O_NOFOLLOW, 0, false);
+        if (child < 0) {
+            if (errno != ENOENT) fail("lookup");
+            if (puts("-") == EOF) fail("report absence");
+        } else {
+            struct stat info;
+            if (fstat(child, &info) < 0) fail("lookup fstat");
+            if (printf("%" PRIuMAX "\n", (uintmax_t)info.st_ino) < 0) fail("report lookup inode");
+            close_fd(child);
+        }
+        return;
+    }
     bool mkdir = !strcmp(command, "mkdir");
     if (mkdir || !strcmp(command, "write")) {
         require(count == (mkdir ? 5U : 6U), "create arguments");

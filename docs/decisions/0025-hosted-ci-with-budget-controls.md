@@ -41,6 +41,12 @@ las primeras ejecuciones hospedadas con la reserva de 3–6 minutos de ADR-0027
 para el incremento completo y con el límite de 40 minutos de Core. El tiempo
 del fixture nativo se mide por separado de la futura prueba de recuperación SQL.
 
+El paso de compilación y pruebas del job `custody` mide por separado el
+retiro de checkpoints históricos. El fixture aislado midió 1–9 s en Ubuntu 24.04 con systemd 255 como PID 1 y
+cuentas desechables. La cifra excluye la compilación y la transición
+integrada con PostgreSQL. La primera medición de este fixture en Actions
+queda pendiente.
+
 El paso de principales de [ADR-0027](0027-installation-principals-and-custody.md)
 midió unos 3 s en un contenedor Debian con Node 22.23.3 y PHP 8.3.35 para dos
 instalaciones y las pruebas de ACL y caché. La cifra excluye la preparación de
@@ -70,3 +76,13 @@ Los filtros rápidos locales preceden el push. La validación de integración se
 ## Enmienda: job `custody` separado de `core`
 
 La ejecución de a91f705 agotó los 40 min del job `core` antes de su último paso (39,3 min consumidos) tras sumarse las suites de custodia. Los pasos de principales Linux, unidades systemd, compilación y pruebas del adaptador nativo (GCC, ASan, UBSan) y diario de custodia (unos 7–8 min medidos en el runner: 20 s, 113 s, 25 s y 282 s) pasan al job `custody`, que corre en paralelo con `core`, con la misma condición y la misma materialización del núcleo fijado, y `timeout-minutes: 15` (duración medida más un margen superior al 25 %). `core` queda en unos 32 min más su último paso, con `timeout-minutes: 45`. `ci-required` incluye `custody` y falla si solo uno de los dos jobs se omite, de modo que `custody` no puede quedar fuera en silencio cuando `core` aplica.
+
+La integración del retiro de checkpoints (#169) midió 18 min 19 s en Docker
+Desktop, con Ubuntu 24.04, systemd 255 y PostgreSQL 16. El total incluye la
+preparación de Core y los pasos ejecutables del job. Excluye el aprovisionamiento
+de herramientas y las acciones de caché y de subida del artefacto. El diario
+consumió 14 min 43 s y el retiro, 7,1 s entre ambas variantes. Con la referencia
+de 19 min locales por 7,7 min hospedados, la proyección es
+18,32 × (7,7 / 19) ≈ 7,42 min. El total local superó el umbral de 12 min. El
+límite de `custody` sube a 17 min al añadir a los 15 min iniciales un margen
+del 25 % de la proyección y redondear al minuto superior.

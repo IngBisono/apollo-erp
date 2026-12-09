@@ -114,6 +114,11 @@ export async function withCustodySession(binary, anchors, lockFd, operation, { c
           entries.set(m[2], m[1]);
         }
       }),
+      lookup: timed((parent, name) => response(['lookup', parent, name], async () => {
+        const result = await line();
+        requireProtocol(result === '-' || /^\d+$/.test(result));
+        return result === '-' ? null : result;
+      })),
       dir: timed(async (parent, name, ino) => {
         const key = handleKey(parent, name, ino);
         const cached = known.get(key);

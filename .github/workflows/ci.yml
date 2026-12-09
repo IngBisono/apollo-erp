@@ -340,7 +340,8 @@ jobs:
     runs-on: ubuntu-24.04
     # Linux principals, systemd units, native custody build and durable journal: about 8 minutes
     # measured on the hosted runner (a91f705), moved out of `core` to keep that job under its limit.
-    timeout-minutes: 15
+    # The local custody measurement and the additional margin are recorded in ADR-0025.
+    timeout-minutes: 17
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
     steps:
@@ -400,6 +401,15 @@ jobs:
               APOLLO_CUSTODY_INJECTION="$injection" \
               "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
           done
+          retirement_start=$SECONDS
+          for release in apollo-custody-linux apollo-custody-sanitized; do
+            injection=0
+            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
+            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              APOLLO_CUSTODY_INJECTION="$injection" \
+              "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs
+          done
+          printf 'Historical checkpoint retirement: %s s\n' "$((SECONDS - retirement_start))" >> "$GITHUB_STEP_SUMMARY"
           tar -C "$RUNNER_TEMP/apollo-custody-linux" -czf "$RUNNER_TEMP/custody-linux-x64.tar.gz" .
           printf 'Linux custody build, tests and packaging: %s s\n' "$((SECONDS - start))" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify durable custody journal and restore activation under systemd
