@@ -9,9 +9,8 @@ import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { openBackupWorkspace, sealBackup } from './archive.mjs';
 import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFile, readOwnedFile, unchangedFile } from './files.mjs';
 import { runUnderExclusion } from '../systemd-client.mjs';
-import { admissionState } from '../admission.mjs';
-import { withCustodyLock } from '../custody-lock.mjs';
-import { assertCustodyActivation, assertRestoreRequest, backupInCustody, isCustodyRetired, restoreInCustody, retireCustodyJournal } from './custody-journal.mjs';
+import { admissionState, openAdmission } from '../admission.mjs';
+import { assertCustodyActivation, assertRestoreRequest, backupInCustody, custodyActivationRequest, restoreInCustody, retireCustodyJournal } from './custody-journal.mjs';
 
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const RESTORE_ID = { test: value => typeof value === 'string' && UUID_V4.test(value) };
@@ -78,7 +77,11 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
     if (d.custody_root) {
       // A request that is wrong on its face is rejected before units stop or a marker is written.
       assertRestoreRequest({ control, directory, workDirectory });
-      return await runUnderExclusion(d, (lock, retain) => restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint, retain),
+      return await runUnderExclusion(d, (lock, retain, closedHere) => restoreInCustody({
+        control, key, directory, workDirectory, signal,
+      }, lock, checkpoint, retain, () => {
+        if (closedHere) openAdmission(d, lock);
+      }),
         { recoverOffline: true, keepClosed: true });
     }
     const runtimeRoot = control.layout.descriptor.runtime_root;
@@ -139,16 +142,12 @@ export async function restoreOperator({ control, key, directory, workDirectory, 
   }
 }
 
-export async function activateRestoredOperator({ control, restoreId, signal }) {
+export async function activateRestoredOperator({ control, restoreId, signal, lockWaitMs = 0 }) {
   const d = control.layout?.descriptor;
   if (d?.custody_root) {
     try {
       // A malformed identifier is rejected before anything is stopped, as offline.
       if (!RESTORE_ID.test(restoreId)) backupFailure();
-      // A retried activation whose retirement is complete and whose admission is already
-      // open is a no-op: nothing is stopped under services that run again.
-      const done = await withCustodyLock(d, lock => admissionState(d) === 'open' && isCustodyRetired(control, restoreId, lock));
-      if (done) return Object.freeze({ restore_id: restoreId, status: 'activated-offline' });
       return await runUnderExclusion(d, async lock => {
         const status = await assertCustodyActivation(control, restoreId, lock);
         // An activation that already happened is not repeated; only its retirement may be pending.
@@ -156,7 +155,20 @@ export async function activateRestoredOperator({ control, restoreId, signal }) {
           : Object.freeze({ restore_id: restoreId, status: 'activated-offline' });
         await retireCustodyJournal(control, restoreId, lock);
         return result;
-      }, { recoverOffline: true });
+      }, {
+        recoverOffline: true, lockWaitMs,
+        // A retried activation whose retirement is complete and whose admission is already
+        // open is a no-op. It is decided under the lock that protects the closing of
+        // admission, so a concurrent retry cannot stop services that run again.
+        // An identifier that this installation has neither a journal nor a retirement
+        // record for is rejected here too, before admission closes or a unit stops.
+        shortcut: async lock => {
+          const { known, retired } = await custodyActivationRequest(control, restoreId, lock);
+          if (!known) backupFailure();
+          return (admissionState(d) === 'open' && retired)
+            ? Object.freeze({ restore_id: restoreId, status: 'activated-offline' }) : undefined;
+        },
+      });
     } catch (error) {
       backupFailure(error?.name === 'OperatorBackupError' ? error.code : undefined);
     }

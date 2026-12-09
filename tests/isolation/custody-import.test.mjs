@@ -52,6 +52,8 @@ test('offline new-tree import copies only validated attachments through the adap
     const traced = join(directory, 'adapter-traced');
     const traceFile = join(own(join(directory, 'trace')), 'commands');
     cpSync(process.env.APOLLO_CUSTODY_BINARY, binary);
+    // The fixture installs an adapter owned by root, regardless of who built it.
+    chownSync(binary, 0, 0);
     writeFileSync(traceFile, '', { mode: 0o600 });
     chownSync(traceFile, control.uid, control.gid);
     writeFileSync(traced, '#!/bin/sh\n/usr/bin/tee -a ' + traceFile + ' | exec ' + binary + ' "$@"\n');

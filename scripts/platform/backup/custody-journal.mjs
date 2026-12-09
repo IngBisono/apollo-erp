@@ -376,38 +376,44 @@ export function backupInCustody({ control, key, directory, workDirectory, signal
   }, custodyDeadlineMs);
 }
 
-// `retain` records the offline reason in the admission marker. It is called before
-// the first write into custody, so an interrupted restore always leaves its reason.
-export async function restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint = () => {}, retain = () => {}) {
+// `retain` records the offline reason once the archive opens, before candidate
+// creation. A rejected fresh destination can release this call's temporary marker.
+export async function restoreInCustody({ control, key, directory, workDirectory, signal }, lock, checkpoint = () => {}, retain, releaseRejectedDestination) {
   const descriptor = control.layout.descriptor;
   requireRecovery(workDirectory === join(descriptor.custody_root, WORK));
   const extraction = join(workDirectory, EXTRACTED);
   let workspace;
   try {
-    const finished = await withInstallationCustody(control, lock, async (session, storage, ctl, rt) => {
+    // Cleaning abandoned staging registers the old candidate and extraction trees.
+    // Release their handles before building and publishing the next candidate.
+    await withInstallationCustody(control, lock, async (session, storage, ctl, rt) => {
       const [custody] = session.roots;
       await removeTemporaries(session, custody);
-      let journal = await readRecord(session, JOURNAL);
+      const journal = await readRecord(session, JOURNAL);
       if (journal) {
         validateJournal(journal, descriptor, storage);
-        // An activated, audited restore: finish its retirement and start a new one.
-        if ((await session.list(custody.id)).has(retiredName(journal.restore_id))) {
-          await retireRecords(session, custody);
-          journal = undefined;
-        }
+        if (!(await session.list(custody.id)).has(retiredName(journal.restore_id))) return;
+        await retireRecords(session, custody);
       } else {
         await removeOrphanRecords(session, custody);
       }
+      await recoverStaging(session, custody, ctl, rt, descriptor);
+    });
+    const finished = await withInstallationCustody(control, lock, async (session, storage, ctl, rt) => {
+      const [custody] = session.roots;
+      let journal = await readRecord(session, JOURNAL);
       let candidate = await openChild(session, custody, CANDIDATE);
       let work = await openChild(session, custody, WORK);
       let manifest;
       let manifestSha256;
       if (!journal) {
-        // No journal: no SQL restore has started. Staging left by an interrupted
-        // attempt is removed when its intent proves it ours; an unknown one is refused.
-        await recoverStaging(session, custody, ctl, rt, descriptor);
-        candidate = undefined;
-        work = undefined;
+        try {
+          const destination = await openChild(session, storage, 'app');
+          if (destination) await checkSkeleton(session, destination, ctl, rt);
+        } catch (error) {
+          releaseRejectedDestination();
+          throw error;
+        }
         const identity = await control.inspect('target');
         const attempt = randomUUID();
         await record(session, STAGING, { schema_version: 1, state: 'staging', attempt_id: attempt,
@@ -557,13 +563,17 @@ export function assertCustodyActivation(control, restoreId, lock) {
   });
 }
 
-// True when the activation of this restore and the retirement of its journal both
-// finished. Read-only, so it can run before any service is stopped.
-export function isCustodyRetired(control, restoreId, lock) {
+// Read the journal and retirement state under the admission lock before stopping services.
+export function custodyActivationRequest(control, restoreId, lock) {
   return withInstallationCustody(control, lock, async session => {
+    const retirement = UUID.test(restoreId) ? await readRecord(session, retiredName(restoreId)) : undefined;
+    const retiredIdMatches = retirement?.schema_version === 1 && retirement.restore_id === restoreId && retirement.state === 'retired';
+    const journal = await readRecord(session, JOURNAL);
     const entries = await session.list(session.roots[0].id);
-    return UUID.test(restoreId) && entries.has(retiredName(restoreId)) &&
-      ![JOURNAL, PUBLISHED, COMMITTED, STAGING, CANDIDATE, WORK].some(name => entries.has(name));
+    return {
+      known: journal?.restore_id === restoreId || retiredIdMatches,
+      retired: retiredIdMatches && ![JOURNAL, PUBLISHED, COMMITTED, STAGING, CANDIDATE, WORK].some(name => entries.has(name)),
+    };
   });
 }
 
