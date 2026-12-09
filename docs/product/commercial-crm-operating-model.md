@@ -9,17 +9,17 @@ Este documento fija la propuesta funcional aprobada para adaptar el CRM de Apoll
 
 ## 1. Hallazgos verificados en Trello
 
-Tablero verificado: https://trello.com/b/V047CwyJ/alcega-travel
+Tablero verificado: tablero interno de Trello de la empresa (enlace omitido en el repositorio público).
 
 Lista: **Comercial / Ventas**.
 
-Tarjeta de funciones: https://trello.com/c/hwbPUJmJ/20-funciones
+Tarjeta de funciones: «Funciones» de la lista Comercial / Ventas.
 
 Tarjetas organizativas relacionadas:
 
-- puestos: https://trello.com/c/LKMRKHpE/72-puestos-gerente-comercial-agente-de-ventas
-- superior: https://trello.com/c/WyxzDo2i/80-superior-administracion-gerente-general
-- cobertura mínima: https://trello.com/c/n7Fdxn87/66-empleados-min-1-o-2-para-cubrir-ausencias
+- puestos: tarjeta «Puestos: gerente comercial, agente de ventas».
+- superior: tarjeta «Superior: administración / gerente general».
+- cobertura mínima: tarjeta «Empleados: mínimo 1 o 2 para cubrir ausencias».
 
 Trello define siete responsabilidades:
 
