@@ -96,3 +96,25 @@ de `4c1b526` para la transición, respaldado por
 El inventario, el SBOM y la evidencia registran la procedencia y los avisos MIT
 de las nueve versiones resultantes. `composer audit --locked` exige cero avisos
 y cero exclusiones para esta remediación. Referencia de seguimiento en el issue #13.
+
+## Addendum 2026-12-10 — Avisos de League CommonMark
+
+El audit del job `core` reprodujo en `d39a61e` los tres avisos de la PR #172
+sobre `league/commonmark` 2.10.3. Packagist reportó los siguientes rangos:
+
+| Aviso | Severidad | Versiones afectadas |
+| --- | --- | --- |
+| `PKSA-2bmm-q557-5vc9` | Media | `<=2.10.8` |
+| `PKSA-m1cp-gj4q-vmzp` | Baja | `>=2.6.0,<2.10.8` |
+| `PKSA-r8hh-2rbv-9n38` | Media | `>=2.0.0,<2.10.8` |
+
+`2.10.9` es la primera versión publicada fuera de los tres rangos. Composer
+la resuelve con `update league/commonmark:2.10.9 --minimal-changes` y modifica
+solo ese paquete en el lock del parche de composición. El audit del job `core`
+exige cero avisos sin exclusiones. [Avisos de CommonMark en Packagist](https://packagist.org/packages/league/commonmark/advisories).
+
+El instalador admite el árbol previo exacto `1002257d94099608f55a7b58c1f78c1ade949788`
+de `d39a61e`, respaldado por `tests/core/fixtures/composition-d39a61e.patch`,
+el parche de assets vigente y una prueba de transición e idempotencia. El
+inventario, el SBOM y la evidencia legal registran la procedencia y el aviso
+BSD-3-Clause de `2.10.9`. Seguimiento en el issue #13.
