@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   chmodSync, chownSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
+import { once } from 'node:events';
 import { dirname, join } from 'node:path';
-import { root } from '../../scripts/core/runtime.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
+import { pin, root } from '../../scripts/core/runtime.mjs';
 import { CUSTODY_BINARY } from '../../scripts/platform/adoption/adopt.mjs';
 import { profilePaths } from '../../scripts/platform/systemd-profile.mjs';
 
@@ -261,7 +263,7 @@ const [code] = await new Promise(resolve => child.on('close', (...args) => resol
 process.exit(code ?? 1);
 `;
 
-export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary, controlFile, sql, role }) {
+export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary, controlFile, sql, role, port }) {
   const d = inst.descriptor;
   const { hostDirectory, marker } = profilePaths(d);
   const evidenceFile = join(hostDirectory, 'adoption-window.json');
@@ -729,6 +731,118 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     const publishedIno = statSync(storage).ino;
     assertAdopted(certFailOp, runCli(certFailOp, legacyRoot), { storage: publishedIno });
     console.log('G2 boundary interruptions and post-certification acknowledgement verified');
+
+    // 6. G3 Integrated checkpoint drift checks during the real adoption flow.
+    // Pause right after storage publication and before checkpoint creation.
+    const g3Op = randomUUID();
+    resetTargetState(g3Op);
+    writeFileSync(cutFile, JSON.stringify({ when: 'before', pattern: '^write\\t0\\tadoption-checkpoint-stage-' }),
+      { mode: 0o600 });
+    chownSync(cutFile, inst.control.uid, inst.control.gid);
+    const g3Cut = runCli(g3Op, legacyRoot);
+    rmSync(cutFile, { force: true });
+    assert.equal(g3Cut.status, 1);
+    const g3StorageIno = statSync(storage).ino;
+    const g3Receipt = join(d.custody_root, `adoption-storage-${g3Op}.imported`);
+    const g3Checkpoint = join(d.custody_root, `adoption-checkpoint-${g3Op}.json`);
+    const g3Certified = join(d.custody_root, `adoption-certified-${g3Op}.json`);
+    const g3Outcome = join(d.custody_root, `adoption-outcome-${g3Op}.json`);
+    const assertDriftAborted = (expectedCode, label) => {
+      const res = runCli(g3Op, legacyRoot);
+      assert.equal(res.status, 1, `${label}: expected failure, got ${res.status}`);
+      assert.equal(res.stderr.trim(), expectedCode, label);
+      assert.equal(statSync(storage).ino, g3StorageIno, `${label}: storage inode must not change`);
+      assert.equal(existsSync(g3Receipt), true, `${label}: import receipt must stay intact`);
+      assert.equal(existsSync(g3Checkpoint), false, `${label}: checkpoint must not be written`);
+      assert.equal(existsSync(g3Certified), false, `${label}: certification must not be written`);
+      assert.equal(existsSync(g3Outcome), false, `${label}: outcome must not be written`);
+      assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${g3Op}P[a-f0-9]{64}$`),
+        `${label}: admission must stay closed`);
+    };
+
+    // 6a. Release drift: dirty checkout file, wrong Core revision, unapproved Core composition.
+    const cpSourcePath = join(inst.checkout, 'scripts/platform/adoption/checkpoint.mjs');
+    const cpSourceOrig = readFileSync(cpSourcePath, 'utf8');
+    writeFileSync(cpSourcePath, `${cpSourceOrig}\n// dirty fixture drift\n`);
+    chownSync(cpSourcePath, inst.control.uid, inst.control.gid);
+    chmodSync(cpSourcePath, 0o644);
+    try { assertDriftAborted('adoption_checkpoint_uncertain', 'Dirty release checkout'); }
+    finally {
+      writeFileSync(cpSourcePath, cpSourceOrig);
+      chownSync(cpSourcePath, inst.control.uid, inst.control.gid);
+      chmodSync(cpSourcePath, 0o644);
+    }
+
+    const coreGit = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/bin/sh', '-ec',
+      'umask 0022; exec /usr/bin/git "$@"', 'fixture', '-C', coreDirectory, ...args);
+    coreGit('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+      'commit', '--allow-empty', '-qm', 'Wrong Core revision');
+    try { assertDriftAborted('adoption_checkpoint_uncertain', 'Wrong Core revision'); }
+    finally { coreGit('reset', '--soft', pin); }
+
+    const composerJson = join(coreDirectory, 'composer.json');
+    const originalComposer = readFileSync(composerJson, 'utf8');
+    writeFileSync(composerJson, `${originalComposer}\n`);
+    chownSync(composerJson, inst.control.uid, inst.control.gid);
+    chmodSync(composerJson, 0o644);
+    try { assertDriftAborted('adoption_checkpoint_uncertain', 'Unapproved Core composition'); }
+    finally {
+      writeFileSync(composerJson, originalComposer);
+      chownSync(composerJson, inst.control.uid, inst.control.gid);
+      chmodSync(composerJson, 0o644);
+    }
+
+    // 6b. Environment drift: unsupported key and DB_PASSWORD change.
+    const g3Env = readFileSync(inst.environment, 'utf8');
+    writeFileSync(inst.environment, `${g3Env}APP_DEBUG=true\n`);
+    try { assertDriftAborted('adoption_sql_not_offline', 'Unsupported environment key'); }
+    finally { writeFileSync(inst.environment, g3Env); }
+
+    writeFileSync(inst.environment, g3Env.replace(/^DB_PASSWORD=.+$/m, `DB_PASSWORD=${randomUUID()}`));
+    try { assertDriftAborted('adoption_context_changed', 'Environment DB_PASSWORD drift'); }
+    finally { writeFileSync(inst.environment, g3Env); }
+
+    // 6c. SQL binding drift: LOGIN role, active SQL session under NOLOGIN, and installation_binding mismatch.
+    sql(`ALTER ROLE ${role} LOGIN`);
+    try { assertDriftAborted('adoption_sql_not_offline', 'SQL role LOGIN'); }
+    finally { sql(`ALTER ROLE ${role} NOLOGIN`); }
+
+    sql(`ALTER ROLE ${role} LOGIN`);
+    const pgSession = spawn('/usr/sbin/runuser', ['-u', 'postgres', '--', '/usr/lib/postgresql/16/bin/psql',
+      '-X', '-h', join(fx.work, 'pg16'), '-p', String(port), '-U', role, '-d', d.database_name,
+      '-c', 'SELECT pg_sleep(45)'], { stdio: 'ignore' });
+    const pgSessionExit = once(pgSession, 'exit');
+    try {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (sql(`SELECT count(*) FROM pg_stat_activity WHERE usename = '${role}'`).trim() === '1') break;
+        await delay(50);
+      }
+      sql(`ALTER ROLE ${role} NOLOGIN`);
+      assert.equal(sql(`SELECT count(*) FROM pg_stat_activity WHERE usename = '${role}'`).trim(), '1');
+      assertDriftAborted('adoption_sql_not_offline', 'Active SQL session under NOLOGIN');
+    } finally {
+      sql(`ALTER ROLE ${role} NOLOGIN`);
+      sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${role}'`);
+      await pgSessionExit;
+    }
+
+    const mutateBinding = installation => sql(`
+      ALTER TABLE apollo_platform.installation_binding DISABLE TRIGGER immutable_installation_binding;
+      UPDATE apollo_platform.installation_binding SET installation_id = '${installation}';
+      ALTER TABLE apollo_platform.installation_binding ENABLE TRIGGER immutable_installation_binding;`);
+    mutateBinding('00000000-0000-4000-8000-000000000000');
+    try { assertDriftAborted('adoption_sql_not_offline', 'SQL installation_binding mismatch'); }
+    finally { mutateBinding(d.installation_id); }
+
+    // 6d. Resume cleanly after all drift conditions are cleared.
+    fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+    assertAdopted(g3Op, runCli(g3Op, legacyRoot), { storage: g3StorageIno });
+    const savedCp = JSON.parse(readFileSync(g3Checkpoint, 'utf8'));
+    assert.equal(savedCp.descriptor.release_sha, release);
+    assert.equal(savedCp.binding.runtime_role, role);
+    assert.equal(savedCp.binding.installation_id, d.installation_id);
+    assert.equal(savedCp.environment_fingerprint, createHash('sha256').update(g3Env).digest('hex'));
+    console.log('G3 integrated checkpoint drift checks and clean resumption verified');
   } finally {
     rmSync(injectFile, { force: true });
     rmSync(cutFile, { force: true });
