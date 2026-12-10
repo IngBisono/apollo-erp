@@ -548,7 +548,21 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       return receipt;
     };
 
-    // 5a. Before Stage 1 (after adoption-attempt record, before importLegacyStorage).
+    // 5a. Before Stage 1 (after adoption-attempt record, before importLegacyStorage),
+    // and empty staged attempt/certification records from cuts between openat2 and payload write.
+    if (injected) {
+      exerciseBoundary({
+        name: 'sanitized-empty-staged-attempt',
+        inject: 'file-created:!',
+        expectPublished: false,
+        verifyMidState: opId => {
+          const stagedAttempt = join(d.custody_root, `adoption-attempt-stage-${opId}`);
+          assert.equal(existsSync(stagedAttempt), true);
+          assert.equal(statSync(stagedAttempt).size, 0);
+          assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${opId}.json`)), false);
+        },
+      });
+    }
     exerciseBoundary({
       name: 'before-import',
       cut: { when: 'after', pattern: '^rename\\t0\\tadoption-attempt-stage-' },
@@ -656,6 +670,21 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     // 5f. Inside acknowledgeImport (`remove-unlinked:!` in sanitized build, or after remove in release).
     if (injected) {
       exerciseBoundary({
+        name: 'sanitized-empty-staged-certification',
+        inject: opId => ({
+          spec: 'file-created:!',
+          requireFile: join(d.custody_root, `adoption-checkpoint-${opId}.json`),
+        }),
+        expectPublished: true,
+        verifyMidState: opId => {
+          const stagedCert = join(d.custody_root, `adoption-certified-stage-${opId}`);
+          assert.equal(existsSync(stagedCert), true);
+          assert.equal(statSync(stagedCert).size, 0);
+          assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), false);
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), true);
+        },
+      });
+      exerciseBoundary({
         name: 'sanitized-ack-remove-unlinked',
         inject: opId => ({
           spec: 'remove-unlinked:!',
@@ -730,6 +759,28 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     }
     const publishedIno = statSync(storage).ino;
     assertAdopted(certFailOp, runCli(certFailOp, legacyRoot), { storage: publishedIno });
+
+    // Negative control: empty FINAL records (not owned temporaries) must remain rejected.
+    const emptyFinalOp = randomUUID();
+    resetTargetState(emptyFinalOp);
+    writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t0\\tadoption-attempt-stage-' }),
+      { mode: 0o600 });
+    chownSync(cutFile, inst.control.uid, inst.control.gid);
+    const emptyCut = runCli(emptyFinalOp, legacyRoot);
+    rmSync(cutFile, { force: true });
+    assert.equal(emptyCut.status, 1);
+    const attemptPath = join(d.custody_root, `adoption-attempt-${emptyFinalOp}.json`);
+    const savedAttempt = readFileSync(attemptPath);
+    writeFileSync(attemptPath, '');
+    try {
+      const rejectedEmpty = runCli(emptyFinalOp, legacyRoot);
+      assert.equal(rejectedEmpty.status, 1);
+      assert.equal(rejectedEmpty.stderr.trim(), 'adoption_outcome_uncertain');
+      assert.equal(existsSync(marker), true);
+    } finally {
+      writeFileSync(attemptPath, savedAttempt);
+    }
+    assertAdopted(emptyFinalOp, runCli(emptyFinalOp, legacyRoot));
     console.log('G2 boundary interruptions and post-certification acknowledgement verified');
 
     // 6. G3 Integrated checkpoint drift checks during the real adoption flow.

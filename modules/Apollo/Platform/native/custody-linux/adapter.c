@@ -372,6 +372,7 @@ static void create_entry(struct session *session, char **field, size_t parent, i
         // Files are created from the pinned extraction root with the full relative path.
         fd = open_anchored(anchor->root_fd, path, O_WRONLY | O_CREAT | O_EXCL, 0600, false);
         if (fd < 0) fail("openat2 create");
+        inject("file-created");
     }
     struct stat info = verify_entry(session, parent, name, path, fd);
     require(directory == S_ISDIR(info.st_mode) && info.st_uid == session->uid &&

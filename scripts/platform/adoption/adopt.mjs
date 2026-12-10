@@ -31,11 +31,11 @@ function requireCustodyRoots(custody, runtime, d) {
   requireAdoption(runtime.uid === control.uid && runtime.gid === rt.gid && runtime.mode === 0o750);
 }
 
-async function readPrivateFile(session, parentId, name, inode, limit, code = 'adoption_outcome_uncertain') {
+async function readPrivateFile(session, parentId, name, inode, limit, { code = 'adoption_outcome_uncertain', minBytes = 1n } = {}) {
   const { uid, gid } = session.roots[0];
   const check = info => requireAdoption(
     info.type === 'f' && info.uid === uid && info.gid === gid && info.mode === 0o600 &&
-      info.bytes > 0n && info.bytes <= limit,
+      info.bytes >= minBytes && info.bytes <= limit,
     code,
   );
   check(await session.stat(parentId, name, inode));
@@ -56,14 +56,14 @@ async function writeAtomicRecord(session, custody, target, temporary, expected) 
     requireAdoption(isDeepStrictEqual(parsed, expected));
     await session.flush(custody.id, target, existing);
     if (staged !== undefined) {
-      await readPrivateFile(session, custody.id, temporary, staged, RECORD_LIMIT);
+      await readPrivateFile(session, custody.id, temporary, staged, RECORD_LIMIT, { minBytes: 0n });
       await session.remove(custody.id, temporary, staged);
     }
     await session.sync(custody.id);
     return;
   }
   if (staged !== undefined) {
-    const raw = await readPrivateFile(session, custody.id, temporary, staged, RECORD_LIMIT);
+    const raw = await readPrivateFile(session, custody.id, temporary, staged, RECORD_LIMIT, { minBytes: 0n });
     const text = raw.toString('utf8');
     if (text === serialized) {
       await session.flush(custody.id, temporary, staged);
@@ -126,7 +126,7 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
     if (certIno === undefined) {
       const stagedCert = entries.get(certStage);
       if (stagedCert !== undefined) {
-        await readPrivateFile(session, custody.id, certStage, stagedCert, RECORD_LIMIT);
+        await readPrivateFile(session, custody.id, certStage, stagedCert, RECORD_LIMIT, { minBytes: 0n });
       }
       return { certified: false };
     }
@@ -150,13 +150,13 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
     const checkpointIno = entries.get(checkpointName);
     requireAdoption(checkpointIno !== undefined, 'adoption_checkpoint_uncertain');
     const checkpointBytes = await readPrivateFile(session, custody.id, checkpointName, checkpointIno, CHECKPOINT_LIMIT,
-      'adoption_checkpoint_uncertain');
+      { code: 'adoption_checkpoint_uncertain' });
     requireAdoption(sha256(checkpointBytes) === cert.checkpoint_sha256, 'adoption_checkpoint_uncertain');
 
     await session.flush(custody.id, certTarget, certIno);
     const stagedCert = entries.get(certStage);
     if (stagedCert !== undefined) {
-      await readPrivateFile(session, custody.id, certStage, stagedCert, RECORD_LIMIT);
+      await readPrivateFile(session, custody.id, certStage, stagedCert, RECORD_LIMIT, { minBytes: 0n });
       await session.remove(custody.id, certStage, stagedCert);
     }
     await session.sync(custody.id);
@@ -179,14 +179,14 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
     const checkpointIno = entries.get(checkpointName);
     requireAdoption(checkpointIno !== undefined, 'adoption_checkpoint_uncertain');
     const checkpointBytes = await readPrivateFile(session, custody.id, checkpointName, checkpointIno, CHECKPOINT_LIMIT,
-      'adoption_checkpoint_uncertain');
+      { code: 'adoption_checkpoint_uncertain' });
 
     if (requireReceipt) {
       const receiptName = `adoption-storage-${operationId}.imported`;
       const receiptIno = entries.get(receiptName);
       requireAdoption(receiptIno !== undefined, 'adoption_storage_uncertain');
       const receiptBytes = await readPrivateFile(session, custody.id, receiptName, receiptIno, RECORD_LIMIT,
-        'adoption_storage_uncertain');
+        { code: 'adoption_storage_uncertain' });
       const proof = parseStagingRecord(receiptBytes, {
         installationId: d.installation_id,
         id: operationId,

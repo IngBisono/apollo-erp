@@ -426,6 +426,27 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
     } finally { hook.disarm(); }
   });
 
+  await injection('write pauses between file creation and payload copy', async () => {
+    const hook = rendezvous('file-created');
+    const target = join(work, 'empty-created');
+    const session = await openWith(hook.spec, work);
+    hook.arm();
+    session.send(['write', 0, 'empty-created', gid, 0o600, 4], 'data');
+    try {
+      await hook.reached();
+      assert.equal(statSync(target).size, 0);
+      assert.equal(statSync(target).mode & 0o777, 0o600);
+      await hook.resume();
+      const lines = await session.ready();
+      assert.equal(lines.length, 1);
+      assert.equal(readFileSync(target, 'utf8'), 'data');
+      await session.finish();
+    } finally {
+      hook.disarm();
+      rmSync(target, { force: true });
+    }
+  });
+
   assert.deepEqual(metadata(decoy), decoyMetadata);
   assert.equal(readFileSync(decoy, 'utf8'), 'external\n');
   t.diagnostic('fixture Linux de custodia completo');
