@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync, chownSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
@@ -54,7 +54,214 @@ function replaceSymlinksWithRegularCopies(directory, uid, gid) {
   visit(directory);
 }
 
-export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBinary, controlFile, sql, role }) {
+const WRAPPER_SOURCE = `
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, closeSync, constants, existsSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
+
+const [,, realAdapter, traceFile, injectFile, cutFile, ...anchorArgs] = process.argv;
+let injectSpec = '';
+let injectArmPattern = null;
+let injectPrefix = null;
+if (existsSync(injectFile)) {
+  const cfg = JSON.parse(readFileSync(injectFile, 'utf8'));
+  if (!cfg.requireFile || existsSync(cfg.requireFile)) {
+    injectSpec = cfg.spec;
+    injectArmPattern = cfg.armPattern ?? null;
+    injectPrefix = cfg.fifoPrefix ?? null;
+  }
+}
+let cutSpec = null;
+if (existsSync(cutFile)) cutSpec = JSON.parse(readFileSync(cutFile, 'utf8'));
+
+const child = spawn(realAdapter, anchorArgs, {
+  env: {
+    LC_ALL: 'C',
+    ASAN_OPTIONS: 'detect_leaks=1',
+    UBSAN_OPTIONS: 'halt_on_error=1',
+    ...(injectSpec ? { APOLLO_CUSTODY_INJECT: injectSpec } : {}),
+  },
+  stdio: ['pipe', 'pipe', 'inherit', 3],
+});
+
+let inBuf = Buffer.alloc(0);
+let outBuf = Buffer.alloc(0);
+let outClosed = false;
+const outWaiters = [];
+
+child.stdout.on('data', chunk => {
+  outBuf = Buffer.concat([outBuf, chunk]);
+  while (outWaiters.length) outWaiters.shift()();
+});
+child.stdout.on('end', () => {
+  outClosed = true;
+  while (outWaiters.length) outWaiters.shift()();
+});
+
+async function waitOut() {
+  if (outClosed) return false;
+  await new Promise(resolve => outWaiters.push(resolve));
+  return true;
+}
+
+async function readOutLine() {
+  for (;;) {
+    const nl = outBuf.indexOf(10);
+    if (nl !== -1) {
+      const line = outBuf.subarray(0, nl + 1);
+      outBuf = outBuf.subarray(nl + 1);
+      return line;
+    }
+    if (outClosed) return null;
+    await waitOut();
+  }
+}
+
+async function readOutBytes(count) {
+  while (outBuf.length < count) {
+    if (outClosed) return null;
+    await waitOut();
+  }
+  const slice = outBuf.subarray(0, count);
+  outBuf = outBuf.subarray(count);
+  return slice;
+}
+
+async function forwardResponse(isRead) {
+  const chunks = [];
+  if (isRead) {
+    const header = await readOutLine();
+    if (!header) return null;
+    chunks.push(header);
+    const match = /^[df] \\d+ \\d+ \\d+ \\d+ \\d+ (\\d+)\\n$/.exec(header.toString('utf8'));
+    if (match) {
+      const payload = await readOutBytes(Number(match[1]));
+      if (!payload) return null;
+      chunks.push(payload);
+    }
+  }
+  for (;;) {
+    const line = await readOutLine();
+    if (!line) {
+      if (chunks.length) process.stdout.write(Buffer.concat(chunks));
+      return null;
+    }
+    chunks.push(line);
+    if (line.toString('utf8') === 'OK\\n') {
+      return Buffer.concat(chunks);
+    }
+  }
+}
+
+const inWaiters = [];
+let inClosed = false;
+process.stdin.on('data', chunk => {
+  inBuf = Buffer.concat([inBuf, chunk]);
+  while (inWaiters.length) inWaiters.shift()();
+});
+process.stdin.on('end', () => {
+  inClosed = true;
+  while (inWaiters.length) inWaiters.shift()();
+});
+
+async function waitIn() {
+  if (inClosed) return false;
+  await new Promise(resolve => inWaiters.push(resolve));
+  return true;
+}
+
+async function readInLine() {
+  for (;;) {
+    const nl = inBuf.indexOf(10);
+    if (nl !== -1) {
+      const line = inBuf.subarray(0, nl + 1);
+      inBuf = inBuf.subarray(nl + 1);
+      return line;
+    }
+    if (inClosed) return null;
+    await waitIn();
+  }
+}
+
+async function readInBytes(count) {
+  while (inBuf.length < count) {
+    if (inClosed) return null;
+    await waitIn();
+  }
+  const slice = inBuf.subarray(0, count);
+  inBuf = inBuf.subarray(count);
+  return slice;
+}
+
+const banner = await forwardResponse(false);
+if (!banner) process.exit(1);
+process.stdout.write(banner);
+
+let armed = cutSpec ? !cutSpec.afterPattern : false;
+const matches = (pattern, text) => pattern ? new RegExp(pattern).test(text) : false;
+
+for (;;) {
+  const cmdLine = await readInLine();
+  if (!cmdLine) break;
+  const cmdText = cmdLine.toString('utf8');
+  const cmdTrimmed = cmdText.trimEnd();
+  appendFileSync(traceFile, cmdText);
+  const fields = cmdTrimmed.split('\\t');
+  if (armed && cutSpec?.when === 'before' && matches(cutSpec.pattern, cmdTrimmed)) {
+    rmSync(cutFile, { force: true });
+    child.kill('SIGKILL');
+    process.exit(86);
+  }
+  child.stdin.write(cmdLine);
+  if (fields[0] === 'write' && fields.length === 6) {
+    const payload = await readInBytes(Number(fields[5]));
+    if (!payload) break;
+    child.stdin.write(payload);
+  }
+  const response = await forwardResponse(fields[0] === 'read');
+  if (!response) break;
+  if (armed && cutSpec?.when === 'after' && matches(cutSpec.pattern, cmdTrimmed)) {
+    rmSync(cutFile, { force: true });
+    child.kill('SIGKILL');
+    process.exit(86);
+  }
+  if (!armed && cutSpec?.afterPattern && matches(cutSpec.afterPattern, cmdTrimmed)) {
+    armed = true;
+  }
+  if (injectArmPattern && injectPrefix && matches(injectArmPattern, cmdTrimmed)) {
+    injectArmPattern = null;
+    for (const suffix of ['.reached', '.resume']) {
+      rmSync(injectPrefix + suffix, { force: true });
+      spawnSync('/usr/bin/mkfifo', ['-m', '666', injectPrefix + suffix]);
+    }
+    const reachedFd = openSync(injectPrefix + '.reached', constants.O_RDONLY | constants.O_NONBLOCK);
+    const killer = setInterval(() => {
+      try {
+        if (readSync(reachedFd, Buffer.alloc(1), 0, 1, null) === 1) {
+          clearInterval(killer);
+          closeSync(reachedFd);
+          child.kill('SIGKILL');
+          for (const suffix of ['.reached', '.resume']) rmSync(injectPrefix + suffix, { force: true });
+          rmSync(injectFile, { force: true });
+          process.exit(86);
+        }
+      } catch (error) {
+        if (error?.code !== 'EAGAIN') {
+          clearInterval(killer);
+          try { closeSync(reachedFd); } catch {}
+        }
+      }
+    }, 10);
+    killer.unref();
+  }
+  process.stdout.write(response);
+}
+
+child.stdin.end();
+const [code] = await new Promise(resolve => child.on('close', (...args) => resolve(args)));
+process.exit(code ?? 1);
+`;
+
+export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary, controlFile, sql, role }) {
   const d = inst.descriptor;
   const { hostDirectory, marker } = profilePaths(d);
   const evidenceFile = join(hostDirectory, 'adoption-window.json');
@@ -63,6 +270,7 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
   const launcherFile = join(hostDirectory, 'old-launcher');
   const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
   const systemctl = (...args) => fx.admin('/usr/bin/systemctl', ...args);
+  const injected = process.env.APOLLO_CUSTODY_INJECTION === '1';
 
   // Trace & inject wrapper installed at the real root-owned custody binary path.
   const custodyDir = dirname(CUSTODY_BINARY);
@@ -77,23 +285,31 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
   chownSync(realAdapter, 0, 0);
   chmodSync(realAdapter, 0o755);
 
+  const rootNode = join(hostDirectory, 'fixture-node');
+  copyFileSync(process.execPath, rootNode);
+  chownSync(rootNode, 0, 0);
+  chmodSync(rootNode, 0o755);
+
+  const wrapperScript = join(hostDirectory, 'fixture-adapter-wrapper.mjs');
+  writeFileSync(wrapperScript, WRAPPER_SOURCE, { mode: 0o644 });
+  chownSync(wrapperScript, 0, 0);
+
   const traceDir = mkdtempSync('/var/tmp/apollo-adopt-cli-trace-');
   chownSync(traceDir, inst.control.uid, inst.control.gid);
   chmodSync(traceDir, 0o700);
   const traceFile = join(traceDir, 'commands');
   writeFileSync(traceFile, '', { mode: 0o600 });
   chownSync(traceFile, inst.control.uid, inst.control.gid);
-  const injectFile = join(hostDirectory, 'inject-spec');
+  const injectFile = join(traceDir, 'inject-spec.json');
+  const cutFile = join(traceDir, 'cut-spec.json');
 
   const installWrapper = () => {
     mkdirSync(custodyDir, { recursive: true, mode: 0o755 });
     chownSync(custodyDir, 0, 0);
     chmodSync(custodyDir, 0o755);
     writeFileSync(CUSTODY_BINARY, [
-      '#!/bin/bash',
-      `if [ -r ${JSON.stringify(injectFile)} ]; then APOLLO_CUSTODY_INJECT=$(/bin/cat ${JSON.stringify(injectFile)}); export APOLLO_CUSTODY_INJECT; fi`,
-      'export ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1',
-      `exec ${JSON.stringify(realAdapter)} "$@" < <(/usr/bin/tee -a ${JSON.stringify(traceFile)})`,
+      '#!/bin/sh',
+      `exec ${JSON.stringify(rootNode)} ${JSON.stringify(wrapperScript)} ${JSON.stringify(realAdapter)} ${JSON.stringify(traceFile)} ${JSON.stringify(injectFile)} ${JSON.stringify(cutFile)} "$@"`,
       '',
     ].join('\n'), { mode: 0o755 });
     chownSync(CUSTODY_BINARY, 0, 0);
@@ -101,8 +317,8 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
   };
   installWrapper();
 
-  const commands = () => [...readFileSync(traceFile, 'latin1').matchAll(/(?:^|[\n}])(write|flush|sync|rename|remove|lookup|stat|dir|mkdir)\t([^\n]*)/g)]
-    .map(([, command, rest]) => [command, ...rest.split('\t')]);
+  const commands = () => readFileSync(traceFile, 'latin1').split('\n').filter(Boolean)
+    .map(line => line.split('\t'));
   const forget = () => writeFileSync(traceFile, '');
 
   // Prepare the fixture checkout with Core + Git + clean permissions so verifyInstallationUnits passes.
@@ -121,9 +337,9 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
 
   const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', inst.checkout, ...args);
-  const runCli = (opId, legacyRoot) => spawnSync('/usr/sbin/runuser', [
+  const runCli = (opId, legacy) => spawnSync('/usr/sbin/runuser', [
     '-u', inst.control.user, '--', process.execPath, cliPath,
-    'adopt', inst.descriptorPath, controlFile, opId, legacyRoot,
+    'adopt', inst.descriptorPath, controlFile, opId, legacy,
   ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 120_000 });
 
   const storage = join(d.runtime_root, 'storage');
@@ -144,7 +360,6 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
     const gatedRelease = git('rev-parse', 'HEAD');
     writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: gatedRelease }));
 
-    // Prepare legacy tree and remove storage from new runtime_root.
     const populateLegacy = () => {
       rmSync(legacyRoot, { recursive: true, force: true });
       for (const rel of ['', 'storage', 'storage/app', 'storage/app/private', 'storage/app/public', 'storage/app/private/CheckPoints']) {
@@ -164,6 +379,8 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
     };
 
     const resetTargetState = opId => {
+      rmSync(cutFile, { force: true });
+      rmSync(injectFile, { force: true });
       rmSync(storage, { recursive: true, force: true });
       ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
       for (const entry of readdirSync(d.custody_root)) {
@@ -185,8 +402,7 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
     renameSync(storage, savedStorage);
     populateLegacy();
 
-    // 1. Before forcing the gate in the fixture copy, the CLI must refuse with runtime_invalid
-    // even when layout, fences, SQL and legacy root are otherwise ready.
+    // 1. Before forcing the gate in the fixture copy, the CLI must refuse with runtime_invalid.
     const preGateId = randomUUID();
     resetTargetState(preGateId);
     const gated = runCli(preGateId, legacyRoot);
@@ -220,54 +436,302 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
       rmSync(launcherFile, { force: true });
     }
 
+    const assertAdopted = (opId, res, expectedInodes = {}) => {
+      assert.equal(res.status, 0, res.stderr);
+      const receipt = JSON.parse(res.stdout);
+      assert.equal(receipt.schema_version, 2);
+      assert.equal(receipt.status, 'adopted-offline');
+      assert.equal(receipt.installation_id, d.installation_id);
+      assert.equal(receipt.operation_id, opId);
+      assert.equal(receipt.release_sha, release);
+      assert.match(receipt.context_digest, /^[a-f0-9]{64}$/);
+      assert.equal(existsSync(marker), false);
+      assert.equal(readFileSync(join(storage, 'app/private/neighbor.txt'), 'utf8'), 'legacy attachment');
+      assert.equal(readFileSync(join(storage, 'app/public/logo.txt'), 'utf8'), 'public asset');
+      assert.equal(existsSync(join(storage, 'app/private/CheckPoints')), false);
+      assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
+      const checkpointFile = join(d.custody_root, `adoption-checkpoint-${opId}.json`);
+      const certifiedFile = join(d.custody_root, `adoption-certified-${opId}.json`);
+      const outcomeFile = join(d.custody_root, `adoption-outcome-${opId}.json`);
+      for (const file of [checkpointFile, certifiedFile, outcomeFile]) {
+        assert.equal(statSync(file).mode & 0o777, 0o600);
+        assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', file).status, 1);
+      }
+      assert.deepEqual(JSON.parse(readFileSync(outcomeFile, 'utf8')), receipt);
+      assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
+      if (expectedInodes.storage !== undefined) assert.equal(statSync(storage).ino, expectedInodes.storage);
+      if (expectedInodes.attachment !== undefined) {
+        assert.equal(statSync(join(storage, 'app/private/neighbor.txt')).ino, expectedInodes.attachment);
+      }
+      if (expectedInodes.checkpoint !== undefined) assert.equal(statSync(checkpointFile).ino, expectedInodes.checkpoint);
+      if (expectedInodes.certified !== undefined) assert.equal(statSync(certifiedFile).ino, expectedInodes.certified);
+      if (expectedInodes.outcome !== undefined) assert.equal(statSync(outcomeFile).ino, expectedInodes.outcome);
+      return receipt;
+    };
+
     // 4. G1 Full Real Transition via CLI + Idempotent Resume.
     forget();
     const res1 = runCli(op1, legacyRoot);
-    assert.equal(res1.status, 0, res1.stderr);
-    const receipt1 = JSON.parse(res1.stdout);
-    assert.equal(receipt1.schema_version, 2);
-    assert.equal(receipt1.status, 'adopted-offline');
-    assert.equal(receipt1.installation_id, d.installation_id);
-    assert.equal(receipt1.operation_id, op1);
-    assert.equal(receipt1.release_sha, release);
-    assert.match(receipt1.context_digest, /^[a-f0-9]{64}$/);
+    const receipt1 = assertAdopted(op1, res1);
+    const checkpointFile1 = join(d.custody_root, `adoption-checkpoint-${op1}.json`);
+    const certifiedFile1 = join(d.custody_root, `adoption-certified-${op1}.json`);
+    const outcomeFile1 = join(d.custody_root, `adoption-outcome-${op1}.json`);
+    const inodes1 = {
+      storage: statSync(storage).ino,
+      attachment: statSync(join(storage, 'app/private/neighbor.txt')).ino,
+      checkpoint: statSync(checkpointFile1).ino,
+      certified: statSync(certifiedFile1).ino,
+      outcome: statSync(outcomeFile1).ino,
+    };
 
-    // Verify all artifacts, modes, ownership and absence of legacy checkpoints / import receipt / marker.
-    assert.equal(existsSync(marker), false);
-    assert.equal(readFileSync(join(storage, 'app/private/neighbor.txt'), 'utf8'), 'legacy attachment');
-    assert.equal(readFileSync(join(storage, 'app/public/logo.txt'), 'utf8'), 'public asset');
-    assert.equal(existsSync(join(storage, 'app/private/CheckPoints')), false);
-    assert.equal(existsSync(join(d.custody_root, `adoption-storage-${op1}.imported`)), false);
-    const checkpointFile = join(d.custody_root, `adoption-checkpoint-${op1}.json`);
-    const certifiedFile = join(d.custody_root, `adoption-certified-${op1}.json`);
-    const outcomeFile = join(d.custody_root, `adoption-outcome-${op1}.json`);
-    for (const file of [checkpointFile, certifiedFile, outcomeFile]) {
-      assert.equal(statSync(file).mode & 0o777, 0o600);
-      assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', file).status, 1);
-    }
-    assert.deepEqual(JSON.parse(readFileSync(outcomeFile, 'utf8')), receipt1);
-    assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
-
-    const storageIno = statSync(storage).ino;
-    const attachmentIno = statSync(join(storage, 'app/private/neighbor.txt')).ino;
-    const checkpointIno = statSync(checkpointFile).ino;
-    const certifiedIno = statSync(certifiedFile).ino;
-    const outcomeIno = statSync(outcomeFile).ino;
-
-    // Resume after completion with the same CLI command: identical receipt, no duplicate copies or writes.
     forget();
     const res1Repeat = runCli(op1, legacyRoot);
-    assert.equal(res1Repeat.status, 0, res1Repeat.stderr);
-    assert.deepEqual(JSON.parse(res1Repeat.stdout), receipt1);
-    assert.equal(statSync(storage).ino, storageIno);
-    assert.equal(statSync(join(storage, 'app/private/neighbor.txt')).ino, attachmentIno);
-    assert.equal(statSync(checkpointFile).ino, checkpointIno);
-    assert.equal(statSync(certifiedFile).ino, certifiedIno);
-    assert.equal(statSync(outcomeFile).ino, outcomeIno);
+    assert.deepEqual(assertAdopted(op1, res1Repeat, inodes1), receipt1);
     assert.equal(commands().some(([cmd]) => cmd === 'write' || cmd === 'rename'), false);
     console.log('G1 operator CLI transition and idempotent resume verified');
+
+    // 5. G2 Boundary Interruptions & Resumption without duplicate effects.
+    const exerciseBoundary = ({ name, cut, inject, expectPublished, verifyMidState }) => {
+      const opId = randomUUID();
+      resetTargetState(opId);
+      if (inject) {
+        const cfg = typeof inject === 'function' ? inject(opId) : { spec: inject };
+        writeFileSync(injectFile, JSON.stringify(cfg), { mode: 0o600 });
+        chownSync(injectFile, inst.control.uid, inst.control.gid);
+      }
+      if (cut) {
+        writeFileSync(cutFile, JSON.stringify(cut), { mode: 0o600 });
+        chownSync(cutFile, inst.control.uid, inst.control.gid);
+      }
+      forget();
+      const interrupted = runCli(opId, legacyRoot);
+      rmSync(injectFile, { force: true });
+      rmSync(cutFile, { force: true });
+      assert.equal(interrupted.status, 1, `${name}: expected cut failure, got ${interrupted.status}`);
+      assert.equal(existsSync(marker), true, `${name}: admission must stay closed`);
+      const observedInodes = {};
+      if (expectPublished) {
+        assert.equal(existsSync(storage), true, `${name}: storage should already be published`);
+        observedInodes.storage = statSync(storage).ino;
+        observedInodes.attachment = statSync(join(storage, 'app/private/neighbor.txt')).ino;
+      }
+      const cpPath = join(d.custody_root, `adoption-checkpoint-${opId}.json`);
+      if (existsSync(cpPath)) observedInodes.checkpoint = statSync(cpPath).ino;
+      const certPath = join(d.custody_root, `adoption-certified-${opId}.json`);
+      if (existsSync(certPath)) observedInodes.certified = statSync(certPath).ino;
+      if (verifyMidState) verifyMidState(opId);
+
+      forget();
+      const resumed = runCli(opId, legacyRoot);
+      const receipt = assertAdopted(opId, resumed, observedInodes);
+      if (expectPublished) {
+        const storageWrites = commands().filter(([cmd, , fileName]) =>
+          cmd === 'write' && ['neighbor.txt', 'logo.txt'].includes(fileName));
+        assert.equal(storageWrites.length, 0, `${name}: resume must not recopy storage`);
+      }
+      if (observedInodes.checkpoint !== undefined) {
+        assert.equal(commands().some(([cmd, , fileName]) =>
+          cmd === 'write' && fileName === `adoption-checkpoint-stage-${opId}`), false,
+          `${name}: resume must not rewrite checkpoint`);
+      }
+      if (observedInodes.certified !== undefined) {
+        assert.equal(commands().some(([cmd, , fileName]) =>
+          cmd === 'write' && fileName === `adoption-certified-stage-${opId}`), false,
+          `${name}: resume must not rewrite certification`);
+      }
+      assert.deepEqual(
+        readdirSync(d.custody_root).filter(entry => entry.startsWith(`adoption-outcome-${opId}`)),
+        [`adoption-outcome-${opId}.json`],
+      );
+      return receipt;
+    };
+
+    // 5a. Before Stage 1 (after adoption-attempt record, before importLegacyStorage).
+    exerciseBoundary({
+      name: 'before-import',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-attempt-stage-' },
+      expectPublished: false,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${opId}.json`)), true);
+        assert.equal(existsSync(storage), false);
+      },
+    });
+
+    // 5b. Inside Stage 1 via sanitized native injection (`directory-created:!` & `rename-moved:!`) or protocol cut.
+    if (injected) {
+      exerciseBoundary({
+        name: 'sanitized-directory-created',
+        inject: 'directory-created:!',
+        expectPublished: false,
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}`)), true);
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.record`)), true);
+        },
+      });
+      const fifoPrefix = join(traceDir, 'hook-rename');
+      exerciseBoundary({
+        name: 'sanitized-rename-moved-storage',
+        inject: opId => ({
+          spec: `rename-moved:${fifoPrefix}`,
+          fifoPrefix,
+          armPattern: '^rename\\t0\\tadoption-storage-.*\\.published-stage',
+          requireFile: join(d.custody_root, `adoption-attempt-${opId}.json`),
+        }),
+        expectPublished: true,
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.published`)), true);
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
+        },
+      });
+    } else {
+      exerciseBoundary({
+        name: 'inside-import-copy',
+        cut: { when: 'before', pattern: '^write\\t\\d+\\tneighbor\\.txt\\t' },
+        expectPublished: false,
+      });
+      exerciseBoundary({
+        name: 'after-storage-rename',
+        cut: { when: 'after', pattern: '^rename\\t0\\tadoption-storage-.*\\t1\\tstorage$' },
+        expectPublished: true,
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.published`)), true);
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
+        },
+      });
+    }
+
+    // 5c. After Stage 1 / Before Stage 2 checkpoint.
+    exerciseBoundary({
+      name: 'between-import-and-checkpoint',
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-checkpoint-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-${opId}.json`)), false);
+      },
+    });
+
+    // 5d. Inside Stage 2 checkpoint (staged before rename) & After Stage 2 / Before Certification.
+    exerciseBoundary({
+      name: 'inside-checkpoint-staged',
+      cut: { when: 'after', pattern: '^write\\t0\\tadoption-checkpoint-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-stage-${opId}`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-${opId}.json`)), false);
+      },
+    });
+    exerciseBoundary({
+      name: 'between-checkpoint-and-certification',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-checkpoint-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-${opId}.json`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), false);
+      },
+    });
+
+    // 5e. Between verifyInstallationUnits and durable certification write, and between certification and acknowledgeImport.
+    exerciseBoundary({
+      name: 'before-certification-write',
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-certified-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), false);
+      },
+    });
+    exerciseBoundary({
+      name: 'between-certification-and-ack',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-certified-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), true);
+      },
+    });
+
+    // 5f. Inside acknowledgeImport (`remove-unlinked:!` in sanitized build, or after remove in release).
+    if (injected) {
+      exerciseBoundary({
+        name: 'sanitized-ack-remove-unlinked',
+        inject: opId => ({
+          spec: 'remove-unlinked:!',
+          requireFile: join(d.custody_root, `adoption-certified-${opId}.json`),
+        }),
+        expectPublished: true,
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), true);
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
+          assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}P[a-f0-9]{64}$`));
+        },
+      });
+    } else {
+      exerciseBoundary({
+        name: 'inside-ack-after-remove',
+        cut: { when: 'after', pattern: '^remove\\t0\\tadoption-storage-.*\\.imported\\t' },
+        expectPublished: true,
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), true);
+          assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
+        },
+      });
+    }
+
+    // 5g. Between acknowledgeImport and recordAdoptionOutcome, between recordAdoptionOutcome and terminalHandoff, and staged handoff.
+    exerciseBoundary({
+      name: 'between-ack-and-terminal-marker',
+      cut: { afterPattern: '^remove\\t0\\tadoption-storage-.*\\.imported\\t', when: 'after', pattern: '^sync\\t0$' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}P[a-f0-9]{64}$`));
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+      },
+    });
+    exerciseBoundary({
+      name: 'between-terminal-marker-and-handoff',
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-outcome-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}A[a-f0-9]{64}$`));
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+      },
+    });
+    exerciseBoundary({
+      name: 'inside-handoff-staged',
+      cut: { when: 'after', pattern: '^write\\t0\\tadoption-outcome-.*\\.staged\\t' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}A[a-f0-9]{64}$`));
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.staged`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+      },
+    });
+
+    // 5h. Negative control: certification failure must NOT acknowledge or delete .imported.
+    const certFailOp = randomUUID();
+    resetTargetState(certFailOp);
+    const cacheDecoy = join(d.runtime_root, 'bootstrap-cache/decoy.php');
+    writeFileSync(cacheDecoy, '<?php return [];', { mode: 0o600 });
+    chownSync(cacheDecoy, inst.control.uid, inst.control.gid);
+    try {
+      const failedCert = runCli(certFailOp, legacyRoot);
+      assert.equal(failedCert.status, 1, failedCert.stderr);
+      assert.equal(failedCert.stderr.trim(), 'principal_metadata');
+      assert.equal(existsSync(join(d.custody_root, `adoption-certified-${certFailOp}.json`)), false);
+      assert.equal(existsSync(join(d.custody_root, `adoption-storage-${certFailOp}.imported`)), true,
+        'Import receipt must remain intact when certification fails');
+      assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${certFailOp}P[a-f0-9]{64}$`));
+    } finally {
+      rmSync(cacheDecoy, { force: true });
+    }
+    const publishedIno = statSync(storage).ino;
+    assertAdopted(certFailOp, runCli(certFailOp, legacyRoot), { storage: publishedIno });
+    console.log('G2 boundary interruptions and post-certification acknowledgement verified');
   } finally {
     rmSync(injectFile, { force: true });
+    rmSync(cutFile, { force: true });
     rmSync(unitFile, { force: true });
     systemctl('daemon-reload');
     if (savedBinary !== null) {
@@ -279,6 +743,9 @@ export async function verifyAdoptionCli({ inst, fx, ctl, ctlOk, binary: sourceBi
       rmSync(CUSTODY_BINARY, { force: true });
       if (!custodyDirExisted) rmSync(custodyDir, { recursive: true, force: true });
     }
+    rmSync(wrapperScript, { force: true });
+    rmSync(rootNode, { force: true });
+    rmSync(realAdapter, { force: true });
     rmSync(traceDir, { recursive: true, force: true });
     rmSync(legacyRoot, { recursive: true, force: true });
     rmSync(storage, { recursive: true, force: true });
