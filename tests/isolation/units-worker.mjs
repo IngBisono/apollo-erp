@@ -2,7 +2,7 @@
 // runtime entrypoints that a later increment installs, and reports from inside
 // the sandbox what the unit really allows.
 import { spawn } from 'node:child_process';
-import { appendFileSync, closeSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const mode = process.argv[2];
@@ -49,6 +49,14 @@ if (mode === 'stray') {
   const fd = openSync(join(storage, 'probe.json'), 'w');
   writeFileSync(fd, JSON.stringify(report));
   closeSync(fd);
+  // A fixture can ask the unit to keep a database session open, as a running worker does.
+  // The session belongs to a descendant in the unit's cgroup, so only the stop releases it.
+  const hold = join(storage, 'hold-db.json');
+  if (existsSync(hold)) {
+    const { dsn, user, password } = JSON.parse(readFileSync(hold, 'utf8'));
+    spawn('/usr/bin/php', ['-r', '$c = new PDO($argv[1], $argv[2], $argv[3]); sleep(3600);', '--', dsn, user, password],
+      { stdio: 'ignore' }).unref();
+  }
   process.on('SIGTERM', () => process.exit(0));
   setInterval(() => {}, 1 << 30);
 } else if (mode === 'console') {

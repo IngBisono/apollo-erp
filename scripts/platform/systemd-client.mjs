@@ -3,7 +3,7 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, read
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainOfflineAdmission } from './admission.mjs';
+import { admissionState, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainOfflineAdmission } from './admission.mjs';
 import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
 import {
@@ -415,22 +415,70 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // whether a marker found at entry is residual, so such a marker is left alone. At
 // the end the marker is removed only when this call closed it or when the
 // reconciliation declared it residual. keepClosed records the offline restore
-// in the marker before the operation runs, so a later negative verdict cannot clear
-// it even when the operation throws or the process ends midway.
-export async function runUnderExclusion(d, operation, { lockWaitMs = 0, journalPending, keepClosed = false, ...options } = {}) {
+// in the marker so a later negative verdict cannot clear it.
+//
+// `verdictAfterStop` is the journal verdict of a caller whose probe needs the
+// writers gone (the SQL probe refuses a database that still has sessions, and
+// PostgreSQL keeps the sessions of a role that becomes NOLOGIN). Admission is
+// closed and the stop certified first, under the same lock, and only then is the
+// verdict read. A pending receipt keeps the marker together with its reason and
+// rejects with `admission_closed`; so does a marker that already holds a reason.
+// A clear verdict declares an empty marker residual.
+//
+// keepClosed with recoverOffline defers the reason to `retain`, the second argument
+// of the operation, so the persistent marker is reserved for the attempts that
+// enter recovery or whose outcome is uncertain, not for a request rejected before
+// it changed anything.
+// `closedHere` lets a caller release only its own marker on a read-only rejection.
+export async function runUnderExclusion(d, operation, {
+  lockWaitMs = 0, journalPending, verdictAfterStop, shortcut, keepClosed = false, recoverOffline = false, ...options
+} = {}) {
   if (journalPending !== undefined && typeof journalPending !== 'boolean' && typeof journalPending !== 'function') {
     throw profileFailure('unit_invalid');
   }
-  if (typeof keepClosed !== 'boolean') throw profileFailure('unit_invalid');
+  if ((shortcut !== undefined && typeof shortcut !== 'function') ||
+    typeof keepClosed !== 'boolean' || typeof recoverOffline !== 'boolean' ||
+    (recoverOffline && journalPending !== undefined) ||
+    (verdictAfterStop !== undefined && (typeof verdictAfterStop !== 'function' ||
+      journalPending !== undefined || recoverOffline))) throw profileFailure('unit_invalid');
   return withCustodyLock(d, async lock => {
-    const markerExisted = reconcileAdmission(d, { lock, journalPending: journalPending ?? false }) === 'closed';
+    // `shortcut` decides under the lock, before admission is closed or anything is
+    // stopped: a result other than undefined is returned as is. Concurrent retries of
+    // an operation that already completed are therefore idempotent, because the
+    // decision and the closing of admission cannot be separated by another process.
+    if (shortcut !== undefined) {
+      const early = await shortcut(lock);
+      if (early !== undefined) return early;
+    }
+    if (verdictAfterStop !== undefined) {
+      const before = admissionState(d);
+      closeAdmission(d, lock);
+      await certifyStop(d, options);
+      const pending = await verdictAfterStop();
+      if (typeof pending !== 'boolean') throw profileFailure('unit_invalid');
+      if (pending) {
+        retainOfflineAdmission(d, lock);
+        throw profileFailure('admission_closed');
+      }
+      if (before === 'offline') throw profileFailure('admission_closed');
+      const outcome = await operation(lock);
+      if (keepClosed) retainOfflineAdmission(d, lock);
+      else openAdmission(d, lock);
+      return outcome;
+    }
+    // Offline restore and activation reconcile their own receipts after stopping writers.
+    const pending = typeof journalPending === 'function' ? await journalPending() : journalPending;
+    const markerExisted = recoverOffline ||
+      reconcileAdmission(d, { lock, journalPending: journalPending === undefined ? false : pending }) === 'closed';
     const closedHere = closeAdmission(d, lock);
     await certifyStop(d, options);
     // The reason is durable before the operation can change anything, so an
     // exception or a killed process cannot leave a marker that reconciliation clears.
+    // Recovery operations defer it to `retain` until they write.
+    if (keepClosed && !recoverOffline) retainOfflineAdmission(d, lock);
+    const result = await operation(lock, () => retainOfflineAdmission(d, lock), closedHere);
     if (keepClosed) retainOfflineAdmission(d, lock);
-    const result = await operation(lock);
-    if (!keepClosed && (closedHere || (markerExisted && journalPending !== undefined))) openAdmission(d, lock);
+    else if (recoverOffline || closedHere || (markerExisted && journalPending !== undefined)) openAdmission(d, lock);
     return result;
   }, { waitMs: lockWaitMs });
 }

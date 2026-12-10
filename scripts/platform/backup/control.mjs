@@ -10,6 +10,10 @@ import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { makeBackupIdentity } from './archive.mjs';
 import { backupFailure, ownedTree, pathsOverlap } from './files.mjs';
 import { assertBackupContext } from './context.mjs';
+import { assertRootPath, readHostProfile } from '../systemd-client.mjs';
+import { runtimeProjection } from '../systemd-profile.mjs';
+
+const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
 
 // Four 120 s PHP subprocess budgets (Docker port, version, pg_restore, psql),
 // plus teardown, PDO preflight and workspace cleanup.
@@ -64,7 +68,24 @@ export async function waitForBackupControl(child, { output, cancellationDirector
 export function createBackupControl({ descriptorFile, controlFile, container }) {
   try {
     const { layout, environment } = prepareDeployment(descriptorFile);
+    const custodyBinary = layout.descriptor.custody_root ? CUSTODY_BINARY : undefined;
+    let controlEnvironment = environment;
+    if (custodyBinary) {
+      assertRootPath(custodyBinary, undefined, { file: true });
+      const d = layout.descriptor;
+      const host = readHostProfile(d);
+      const temp = d.custody_root;
+      controlEnvironment = { PATH: host.path.join(':'), LC_ALL: 'C', TMP: temp, TEMP: temp, TMPDIR: temp,
+        APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)) };
+    }
     verifyRelease(layout.descriptor.release_sha); assertCheckout(); assertCoreComposition();
+    return bindOfflineBackupControl({ layout, environment: controlEnvironment, controlFile, container, custodyBinary });
+  } catch { backupFailure(); }
+}
+
+// Internal process binding. Entry points establish release and principal authority first.
+export function bindOfflineBackupControl({ layout, environment, controlFile, container, custodyBinary }) {
+  try {
     assertPhysicalPath(controlFile, 'file');
     const info = lstatSync(controlFile);
     if (pathsOverlap(root, controlFile) || pathsOverlap(layout.descriptor.runtime_root, controlFile) ||
@@ -73,7 +94,7 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
     const run = async (operation, { archive, output, restoreId, snapshotId, publication } = {}) => {
       assertBackupContext(layout);
       const cancellationDirectory = operation === 'restore' ? `${archive}.cancel` : undefined;
-      const child = spawn(php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
+      const child = spawn(custodyBinary ? '/usr/bin/php' : php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
         join(root, 'modules/Apollo/Platform/src/Runtime/backup-control.php'), operation, controlFile,
         ...(archive ? [archive] : []), ...(restoreId ? [restoreId] : []), ...(snapshotId ? [snapshotId] : []),
         ...(publication === undefined ? [] : [JSON.stringify(publication)])], {
@@ -85,12 +106,28 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
     };
     return Object.freeze({
       layout,
+      custodyBinary,
+      async pendingActivation() {
+        const result = await run('pending-activation');
+        if (result !== 'pending\n' && result !== 'clear\n') backupFailure();
+        return result === 'pending\n';
+      },
       async inspect(kind) {
         if (!['source', 'target'].includes(kind)) backupFailure();
         let data;
         try { data = JSON.parse(await run(`inspect-${kind}`)); } catch { backupFailure(); }
         if (Object.keys(data).sort().join(',') !== 'app_key_fingerprint,runtime_role') backupFailure();
         return makeBackupIdentity(layout.descriptor, data.runtime_role, data.app_key_fingerprint);
+      },
+      async inspectAdoption() {
+        if (!custodyBinary) backupFailure();
+        const result = JSON.parse(await run('inspect-adoption'));
+        if (Object.keys(result).sort().join(',') !== 'app_key_fingerprint,environment_fingerprint,runtime_role' ||
+          !/^[a-f0-9]{64}$/.test(result.environment_fingerprint)) backupFailure();
+        return Object.freeze({
+          binding: makeBackupIdentity(layout.descriptor, result.runtime_role, result.app_key_fingerprint),
+          environmentFingerprint: result.environment_fingerprint,
+        });
       },
       dump: output => run('dump', { output }),
       async restore(archive, restoreId, snapshotId, publication) {

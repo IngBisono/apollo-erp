@@ -89,6 +89,58 @@ try {
   rejectMutation(a, 'principal_legacy_checkpoint', () => a.directory(historical, a.control.uid, a.runtime.gid, 0o2770),
     () => rmdirSync(historical));
 
+  // The staging of an interrupted offline import keeps the shared group in custody. The
+  // audit accepts it only next to the ownership record that the importer writes first.
+  const staging = join(a.custody_root, 'adoption-storage-12345678-0000-4000-8000-000000000001');
+  const makeStaging = () => {
+    a.directory(staging, a.control.uid, a.runtime.gid, 0o2770);
+    a.directory(join(staging, 'app'), a.control.uid, a.runtime.gid, 0o2770);
+    a.file(join(staging, 'app/file'), 'SYNTHETIC', a.control.uid, a.runtime.gid, 0o660);
+  };
+  rejectMutation(a, 'principal_metadata', makeStaging, () => rmSync(staging, { recursive: true }));
+  try {
+    makeStaging();
+    const id = '12345678-0000-4000-8000-000000000001';
+    const record = installation => JSON.stringify({ schema_version: 1, state: 'staging', operation_id: id, installation_id: installation });
+    // Only a record that recovery would accept grants the exception.
+    for (const content of ['', '{}', 'not json', record('00000000-0000-4000-8000-000000000000'),
+      JSON.stringify({ ...JSON.parse(record(a.descriptor.installation_id)), operation_id: '12345678-0000-4000-8000-000000000002' }),
+      JSON.stringify({ ...JSON.parse(record(a.descriptor.installation_id)), state: 'published' }),
+      JSON.stringify({ ...JSON.parse(record(a.descriptor.installation_id)), extra: 'x'.repeat(5000) })]) {
+      a.file(`${staging}.record`, content, a.control.uid, a.control.gid, 0o600);
+      assert.equal(a.verify().stderr.trim(), 'principal_metadata', content.slice(0, 40));
+      rmSync(`${staging}.record`);
+    }
+    a.file(`${staging}.record`, record(a.descriptor.installation_id), a.control.uid, a.control.gid, 0o600);
+    success(a.verify());
+    rmSync(`${staging}.record`);
+    assert.equal(a.verify().stderr.trim(), 'principal_metadata');
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+    rmSync(`${staging}.record`, { force: true });
+  }
+  success(a.verify());
+  // The completion receipt of an import waits in custody for the adoption: a private file, and valid.
+  const receiptId = '12345678-0000-4000-8000-000000000004';
+  const receipt = `${a.custody_root}/adoption-storage-${receiptId}.imported`;
+  const pinned = { schema_version: 1, state: 'imported', operation_id: receiptId, installation_id: a.descriptor.installation_id,
+    device: '64769', inode: '295403' };
+  try {
+    for (const content of ['', '{}', JSON.stringify({ ...pinned, installation_id: '00000000-0000-4000-8000-000000000000' }),
+      JSON.stringify({ ...pinned, state: 'published' }), JSON.stringify({ ...pinned, device: 64769 }),
+      JSON.stringify({ ...pinned, inode: 295403 }), JSON.stringify({ ...pinned, inode: ['295403'] }), JSON.stringify({ ...pinned, operation_id: receiptId.replace(/4$/, '5') })]) {
+      a.file(receipt, content, a.control.uid, a.control.gid, 0o600);
+      assert.equal(a.verify().stderr.trim(), 'principal_metadata', content.slice(0, 40));
+      rmSync(receipt);
+    }
+    a.file(receipt, JSON.stringify(pinned), a.control.uid, a.control.gid, 0o600);
+    success(a.verify());
+    rmSync(receipt);
+    a.file(receipt, JSON.stringify(pinned), a.control.uid, a.runtime.gid, 0o660);
+    assert.equal(a.verify().stderr.trim(), 'principal_metadata');
+  } finally { rmSync(receipt, { force: true }); }
+  success(a.verify());
+
   success(as(a.runtime, '/bin/sh', '-ec', 'umask 0007; printf "%s" "$2" > "$1/config.php"', 'fixture', a.data, '<?php echo "DECOY";'));
   assert.equal(success(a.cacheProbe(a.runtime, 'calibrate')), 'DECOY');
   for (const principal of [a.control, a.runtime]) {

@@ -21,8 +21,11 @@ un comando a la vez.
 | `read` | ID padre, nombre, inodo observado | Metadatos seguidos de exactamente los bytes indicados |
 | `mkdir` | ID padre, nombre, GID, modo | Metadatos e ID de directorio, en dos líneas |
 | `write` | ID padre, nombre, GID, modo, longitud, seguidos de los bytes | Metadatos |
-| `rename` | ID padre, nombre, inodo observado, ID padre de destino, nuevo nombre | Vacía tras comprobar la identidad y sincronizar ambos padres |
+| `rename` | ID padre, nombre, inodo observado, ID padre de destino, nuevo nombre | Vacía tras mover un archivo o directorio sin reemplazo, comprobar la identidad y sincronizar ambos padres |
+| `publish` | Igual que `rename`, para directorios | Vacía tras comprobar la identidad. El llamador verifica el árbol y sincroniza ambos padres con `sync` |
+| `remove` | ID padre, nombre, inodo observado | Vacía tras retirar un archivo regular o directorio vacío y sincronizar su padre |
 | `sync` | ID de directorio | Vacía tras sincronizar el directorio |
+| `flush` | ID padre, nombre, inodo observado | Vacía tras comprobar la identidad de un archivo regular y sincronizar su contenido. El llamador sincroniza el padre con `sync` |
 
 Los metadatos son `tipo dev ino uid gid modo tamaño`, separados por espacios.
 El tipo es `d` para directorio o `f` para archivo regular de un enlace. Los
@@ -53,3 +56,7 @@ renombrado, el resultado es incierto y el consumidor debe reconciliar el
 inodo en ambas ubicaciones antes de reintentar. Se requiere exclusión de
 escritores porque Linux resuelve el último componente de `renameat2` por
 nombre incluso con ambos padres abiertos.
+
+El llamador del diario transmite en el descriptor 3 el mismo bloqueo abierto
+por el controlador. El adaptador lo mantiene durante la sesión para impedir
+que una operación en curso sobreviva a la exclusión si muere el controlador.

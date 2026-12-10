@@ -9,11 +9,28 @@ import { backupFailure, backupRelativePath, ownedTree, pathsOverlap, physicalFil
 
 const MAGIC = Buffer.from('APOLLO-BACKUP-1\n');
 const MANIFEST_LIMIT = 4 * 1024 * 1024;
-const FILE_LIMIT = 10000;
+export const FILE_LIMIT = 10000;
 const IDENTITY_KEYS = ['schema_version', 'operator_id', 'installation_id', 'environment', 'database_name',
   'runtime_role', 'key_reference', 'app_key_fingerprint', 'release_sha', 'core_revision'];
 const HEX64 = /^[a-f0-9]{64}$/;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+// Upper bound of the serialized manifest that `sealBackup()` would write for a tree
+// of attachments. The envelope assumes the longest runtime role (a PostgreSQL
+// identifier) and a full SHA-256; every entry assumes a safe-integer size, so the
+// estimate never falls below the real size. The importer admits only trees that fit.
+export function manifestBudget(descriptor) {
+  const text = value => Buffer.byteLength(canonical(value));
+  const entry = path => text({ path, file: '00000.enc', bytes: Number.MAX_SAFE_INTEGER, sha256: '0'.repeat(64),
+    iv: '0'.repeat(24), tag: '0'.repeat(32) }) + 1;
+  const identity = { schema_version: 1, operator_id: descriptor.operator_id, installation_id: descriptor.installation_id,
+    environment: descriptor.environment, database_name: descriptor.database_name, runtime_role: 'r'.repeat(63),
+    key_reference: descriptor.key_reference, app_key_fingerprint: '0'.repeat(64),
+    release_sha: descriptor.release_sha ?? '0'.repeat(40), core_revision: descriptor.core_revision ?? '0'.repeat(40) };
+  let used = text({ schema_version: 1, identity, snapshot_id: '0'.repeat(36), created_at: '0'.repeat(24), files: [] });
+  used += entry('database.dump');
+  return { admit: path => (used += entry(path)) <= MANIFEST_LIMIT, used: () => used };
+}
 
 function record(value, keys) {
   if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) backupFailure();
@@ -153,7 +170,8 @@ function readManifest(directory, identity, manifestKey) {
   if (!noFileAncestors(manifest.files)) backupFailure();
   const names = readdirSync(directory).sort();
   if (names.join('\0') !== [...manifest.files.map(file => file.file), 'manifest.bin'].sort().join('\0')) backupFailure();
-  return Object.freeze({ ...manifest, files: Object.freeze(manifest.files) });
+  return { manifest: Object.freeze({ ...manifest, files: Object.freeze(manifest.files) }),
+    manifestSha256: createHash('sha256').update(plain).digest('hex') };
 }
 
 async function decryptFile(directory, manifest, entry, fileKey, destination, signal) {
@@ -170,16 +188,19 @@ async function verified(directory, identity, key, signal) {
   identity = identitySnapshot(identity); const keys = derivedKeys(key, identity);
   try {
     signal?.throwIfAborted();
-    const manifest = readManifest(directory, identity, keys[0]);
+    const { manifest, manifestSha256 } = readManifest(directory, identity, keys[0]);
     for (const entry of manifest.files) await decryptFile(directory, manifest, entry, keys[1], discard(), signal);
-    return { manifest, keys };
+    return { manifest, manifestSha256, keys };
   } catch { keys.forEach(part => part.fill(0)); backupFailure(); }
 }
-export async function verifyBackup({ directory, identity, key, signal }) {
-  let keys;
-  try { const result = await verified(directory, identity, key, signal); keys = result.keys; return result.manifest; }
+export async function verifyBackupDetails({ directory, identity, key, signal }) {
+  const { manifest, manifestSha256, keys } = await verified(directory, identity, key, signal);
+  keys.forEach(part => part.fill(0));
+  return { manifest, manifestSha256 };
+}
+export async function verifyBackup(options) {
+  try { return (await verifyBackupDetails(options)).manifest; }
   catch { backupFailure(); }
-  finally { keys?.forEach(part => part.fill(0)); }
 }
 export async function openBackupWorkspace({ directory, identity, key, destination, signal }) {
   let tree; let keys;
@@ -189,7 +210,7 @@ export async function openBackupWorkspace({ directory, identity, key, destinatio
     tree = ownedTree(destination);
     for (const entry of result.manifest.files) await decryptFile(directory, result.manifest, entry, keys[1], tree.file(entry.path).stream, signal);
     tree.checkRoot();
-    return Object.freeze({ manifest: result.manifest, discard: () => {
+    return Object.freeze({ manifest: result.manifest, manifestSha256: result.manifestSha256, discard: () => {
       try { tree.cleanup(); } catch { backupFailure('backup_cleanup_required'); }
     } });
   } catch {

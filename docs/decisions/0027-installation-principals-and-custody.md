@@ -203,13 +203,30 @@ La reconciliación lo toma sin bloquear, relee marcador y diario
 bajo el bloqueo y no retira nada si está tomado. Con el bloqueo en manos de otro,
 un diario ya pendiente o un marcador ausente fallan cerrados (`admission_closed`) y
 nunca devuelven `open`; con el marcador presente informa `closed`.
+El incremento 3c conserva `custody_root` como autoridad del bloqueo. Cambiar
+ahora a `/var/lib/apollo/<token>` permitiría que ejecutables de ambas
+revisiones tomaran exclusiones diferentes sobre la misma instalación. La
+adopción debe retirar las autoridades anteriores antes de cambiar el anclaje.
+El padre de admisión pertenece a root y `rt` carece de acceso a su contenido.
+La ventana residual de resolución del marcador por nombre queda acotada al
+plano de control. El adaptador del diario solo opera sobre custodia y destino.
 `runUnderExclusion` acepta `journalPending` (booleano o función leída bajo el
 bloqueo): con diario pendiente rechaza con `admission_closed` antes de ejecutar y
 conserva o restablece el marcador. Al terminar retira solo un marcador que cerró
 esa llamada o que la reconciliación declaró residual (`journalPending` indicado
 y falso); sin `journalPending` un marcador previo se deja intacto, y con
 `keepClosed` la admisión permanece cerrada (restore offline, hasta la activación
-de #154). El aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
+de #154). El backup consulta el recibo de activación pendiente bajo el
+bloqueo y después de certificar la parada (`verdictAfterStop`): la sonda SQL
+exige que no existan sesiones y PostgreSQL conserva las de un rol que pasa a
+NOLOGIN, de modo que solo la parada las libera. Un recibo pendiente conserva el
+marcador con su motivo y rechaza con `admission_closed`. Restore y activación
+reconcilian su propio recibo tras certificar la parada. Restore valida sus
+entradas deterministas (directorio de trabajo, respaldo) antes de parar
+unidades y reserva el motivo persistente (`retain`) para el momento en que el
+intento escribe en custodia. El adaptador hereda el descriptor del mismo bloqueo para
+terminar una operación relativa en curso si muere el controlador. El
+aprovisionador añade `rt` a `cron.deny` y `at.deny` con una
 función común que restablece el salto de línea final y reverifica con
 `grep -qxF`, sin alterar a los usuarios ya listados. Un `runtime_root` bajo `/home`,
 `/root` o `/run/user` se rechaza (`runtime_root_hidden`) porque `ProtectHome=yes`
@@ -603,7 +620,36 @@ provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
 subárbol reservado, o se retira ese subárbol del árbol existente antes de
 habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles
 queda bajo un padre privado inaccesible a `rt`, fuera de raíces activas y de
-respaldo. Si se conserva para diagnóstico, sigue siendo material no confiable
+respaldo. Esa separación se verifica por identidad del objeto abierto
+(dispositivo e inode de las raíces y de los ancestros de la cuarentena) y por
+relaciones de montaje, no por cadenas de ruta: el montaje de cada objeto
+abierto se identifica por su mount ID (`mnt_id` de `/proc/self/fdinfo`) y se
+localiza en `/proc/self/mountinfo` (dispositivo y directorio dentro del sistema
+de archivos). Se rechaza una cuarentena que sea un bind mount o alias de una
+raíz protegida, de un directorio interior o que la contenga. Restricción
+explícita del perfil Linux de M1: no puede haber NINGÚN montaje, visible u
+oculto, con punto de montaje bajo la cuarentena o bajo runtime, custodia o
+respaldo. Se comprueba sobre cada entrada de mountinfo, sin recorrer parent
+IDs y comparando rutas por componentes; el punto de montaje de la propia
+raíz está permitido. Si hay checkpoints que mover, se exige el mismo mount ID
+para runtime y cuarentena antes del primer renombrado. Un montaje dedicado
+debe contener ambas raíces en directorios separados. Si `runtime_root` es el
+propio punto de montaje y la cuarentena queda fuera, se rechaza el traslado y
+se indica la adopción con árbol nuevo. Un host exótico puede sufrir un falso
+rechazo, que se acepta a cambio de no depender del cálculo de visibilidad. Las rutas deben ser
+canónicas (cada raíz y la cuarentena coinciden con su `realpath`; se rechaza un
+ancestro con enlace simbólico). La carrera de un montaje creado después de
+leer mountinfo queda cubierta por la exclusión de escritores y el estado
+offline, porque crear montajes exige privilegios, y por `EXDEV` en `renameat2`
+al operar por descriptor. La comparación sin distinguir mayúsculas se aplica a cada
+componente del prefijo, incluido `storage`, y se recorren todas las variantes
+enumeradas que coinciden. El adaptador también busca cada componente canónico
+desde el descriptor del padre, sin seguir enlaces ni cruzar montajes. Si Linux
+resuelve un directorio intermedio que el listado no clasificó, se rechaza el
+retiro. Tras los renombrados, solo `ENOENT` al buscar `checkpoints` en cada
+padre recorrido certifica su ausencia. Esto incluye las equivalencias Unicode
+que un directorio con casefold puede resolver fuera de la comparación léxica.
+Si se conserva para diagnóstico, sigue siendo material no confiable
 y nunca se usa para rollback. La revisión por componentes y aliases es la
 misma que para respaldos y se repite antes del primer arranque. Los checkpoints
 se regeneran en custodia desde la release verificada, validando el entorno y
@@ -860,8 +906,108 @@ de dos cuentas permanece cerrada.
 La entrega del recibo SQL admite asociar el manifiesto y la identidad del
 candidato a la importación, exige la coincidencia del vínculo al certificar y
 conserva la activación como operación posterior. El marcador persistente de
-`keepClosed` protege el cierre offline ante reconciliaciones. Quedan por
-integrar el diario del restaurador y la reanudación por handles.
+`keepClosed` protege el cierre offline ante reconciliaciones.
+
+El incremento 3c cablea la exclusión al respaldo, restauración y activación.
+Los registros `restore-journal`, `restore-sql-committed` y
+`restore-published` avanzan el intento mediante renombrado atómico y
+sincronización del directorio de custodia. Al reanudar, se continúa con el
+respaldo cifrado original y la misma clave, y se verifica su manifiesto contra
+la huella del recibo SQL. El adaptador vuelve a abrir y comprobar el mismo
+árbol y limpia la extracción privada ligada al intento. El job `custody` ejerce
+los tres cortes y la admisión con systemd, PostgreSQL 16 y principales reales.
+
+La importación offline de `storage` (adopción, #170) sigue ese patrón con tres
+registros bajo el bloqueo de custodia: `adoption-storage-<id>.record` antes de
+crear el staging, `.published` con el dispositivo y el inodo del árbol antes de
+publicarlo y `.imported`, el recibo de finalización, tras el rename. Los
+registros se escriben con temporal, `flush` y rename, y se validan con una sola
+definición compartida por la recuperación y la auditoría de principales (nombre,
+formato, `installation_id`, intento y tamaño acotado). La auditoría solo exime el
+staging con un registro válido y exige que el recibo valide. La importación nunca
+retira el recibo: es la prueba de que el `storage` existente es el suyo, de modo
+que un corte en cualquier paso se reanuda con el mismo árbol y el mismo intento
+repetido es idempotente. Solo `acknowledgeImport()` lo retira, y el comando de
+adopción lo llama al final, al confirmar la transición completa. La recuperación
+sincroniza antes el padre del destino (`runtime_root`), como hace el adaptador.
+
+La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
+registra antes de crearlo: `restore-staging` (intento y `installation_id`) se
+publica bajo el bloqueo de custodia antes de `restore-work` y
+`restore-candidate`. Sin diario, un reintento que encuentra ese registro
+comprueba la forma exacta del staging (`ctl:ctl` `0700`/`0600` para el trabajo,
+`ctl:rt` `2770`/`0660` para el candidato), lo elimina por descriptores y
+repite la preparación con la misma operación. Un staging sin registro tiene
+origen desconocido y se rechaza. El registro se retira con el diario que lo
+sustituye. Segundo, el adaptador acota los directorios, la profundidad y la
+ruta por sesión y el restore recorre tres anclas (`storage/app/...`,
+`restore-candidate/...` y `restore-work/extracted/storage/app/...`), de modo
+que el backup rechaza al crearse la ruta que no cabe en la más larga (23 bytes
+más), la profundidad que excede en dos niveles y los árboles con más de
+`RESTORE_TREE_DIRECTORIES` directorios. Las constantes del adaptador viven en
+`ADAPTER_LIMITS` y una prueba las coteja con `adapter.c`. La sesión reutiliza
+el ID de un directorio ya registrado, que se vuelve a comprobar con `stat` y
+con la identidad que verifica el adaptador en cada uso. Tercero, el plazo de 10
+minutos es por orden del adaptador y no por sesión: el adaptador ocioso
+durante el cifrado, el volcado o `pg_restore` no se mata, y tras cerrar la
+entrada del adaptador hay un plazo de 30 s para que salga.
+
+La segunda ronda de #167 fija otros cuatro contratos. El adaptador crea cada
+entrada con modo `0700`/`0600` y aplica `ctl:rt` `2770`/`0660` después de
+copiar los bytes. Hasta entonces la entrada tiene el grupo de su padre (`rt`
+bajo el candidato, con el bit setgid en los directorios, es decir
+`ctl:rt` `2700`/`0600`; `ctl:ctl` `0700` para el propio candidato, creado en
+custodia). La limpieza del candidato acepta las tres formas por entrada,
+porque una muerte a mitad de la copia deja una de las intermedias. El
+motivo persistente del marcador se escribe cuando el respaldo abre, no antes.
+Los registros de fase y el diario se retiran al completar la activación: se
+publica `restore-retired-<restore_id>` y después se eliminan el diario y los
+registros de fase; un restore nuevo que encuentra la traza termina la retirada,
+y los registros de fase sin diario se aceptan como restos solo con esa traza.
+La retirada de la extracción privada tiene sesión propia (cada sesión del
+adaptador acota sus manejadores), con lo que el presupuesto de
+`RESTORE_TREE_DIRECTORIES` (tres recorridos) también vale al reanudar. Los dos
+caminos de adopción, la regeneración del checkpoint, la publicación de cachés
+y la habilitación se reservan para los siguientes incrementos.
+
+Una activación repetida decide su resultado nulo bajo el bloqueo de custodia,
+dentro de la exclusión (opción `shortcut` de `runUnderExclusion`), y no antes:
+una comprobación previa al bloqueo permitiría que una activación concurrente
+completara y reabriera la admisión entre la lectura y el cierre. El plano de
+control solo relee, durante un máximo acotado, la condición «sin otras
+conexiones» de la política, porque es la única que se resuelve sola (el backend
+de un proceso terminado sale de `pg_stat_activity` poco después de cerrar su
+socket); el resto de condiciones y una conexión que persiste siguen rechazando.
+El fixture copia al árbol del control también `apps/core/plugins` cuando
+existe, porque los `files` del autoloader de Composer apuntan a él.
+
+La entrega parcial 3d incorpora el paso interno de retiro por descriptores.
+Requiere bloqueo de custodia, admisión offline persistente, ausencia de
+procesos de los UID legados declarados y una raíz histórica todavía
+`ctl:ctl` `0700`. Valida los nombres antes de mover los subárboles
+históricos a un directorio privado separado de runtime, custodia y respaldo.
+Cada renombrado comprueba el inode y sincroniza los padres sin reemplazar
+un destino existente. Antes de certificar el éxito, incluso en un reintento
+sin nada que mover, se sincronizan la cuarentena y cada padre de origen
+recorrido, de modo que una caída entre `renameat2` y la sincronización no
+deja un movimiento no durable. Un nuevo recorrido comprueba la ausencia del
+prefijo reservado tras el retiro. La prueba aislada cubre un proceso con un archivo
+abierto fuera de las unidades, variantes de mayúsculas, alias y continuación
+tras una colisión.
+
+La segunda entrega interna de 3d prepara un árbol de almacenamiento nuevo
+con adjuntos validados. Copia desde los handles del árbol anterior al
+candidato privado, excluye el prefijo reservado antes de abrirlo y publica
+por descriptor sin reemplazo. Un candidato incompleto conserva su nombre
+ligado al intento y el reintento falla offline. La regeneración bajo el
+bloqueo verifica release, entorno y vínculo SQL y conserva un registro
+privado inmutable por identificador. Si el archivo de preparación coincide
+con los datos vigentes, el reintento continúa el renombrado sin reemplazo.
+Si está incompleto o difiere, la instalación sigue offline. La publicación de cachés deberá
+completar el material de rollback. Quedan pendientes el comando de adopción
+con diario, la certificación de lanzadores y credenciales legados, la
+publicación de cachés y el primer arranque integrado. El gate del
+perfil de dos cuentas sigue en `false`.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

@@ -8,6 +8,7 @@ use Apollo\Platform\Runtime\BackupProcess;
 use Apollo\Platform\Runtime\PostgresRestoredQueue;
 use Apollo\Platform\Runtime\RestoreActivation;
 use Apollo\Platform\Runtime\RestorePublication;
+use Apollo\Platform\Runtime\RuntimeBootstrap;
 use Dotenv\Dotenv;
 
 // Private, short-lived control plane only. HTTP/workers never receive this role.
@@ -19,11 +20,11 @@ try {
     }
     $operation = $argv[1] ?? '';
     $expected = match ($operation) {
-        'inspect-source', 'inspect-target', 'dump' => 3,
-        'verify-target', 'activate'                => 4,
-        'publication-status', 'verify-publication' => 6,
-        'restore'                                  => isset($argv[6]) ? 7 : 6,
-        default                                    => 0,
+        'inspect-source', 'inspect-target', 'inspect-adoption', 'dump', 'pending-activation' => 3,
+        'verify-target', 'activate'                                                          => 4,
+        'publication-status', 'verify-publication'                                           => 6,
+        'restore'                                                                            => isset($argv[6]) ? 7 : 6,
+        default                                                                              => 0,
     };
     if (count($argv) !== $expected) {
         throw new RuntimeException;
@@ -70,7 +71,9 @@ try {
         ! in_array($control['sslmode'], ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
         throw new RuntimeException;
     }
-    $runtime = Dotenv::parse((string) file_get_contents($descriptor['runtime_root'].'/environment/.env.apollo'));
+    $environmentPath = $descriptor['runtime_root'].'/environment/.env.apollo';
+    $adoption = $operation === 'inspect-adoption' ? RuntimeBootstrap::readEnvironment($environmentPath) : null;
+    $runtime = $adoption['values'] ?? Dotenv::parse((string) file_get_contents($environmentPath));
     $appKey = isset($runtime['APP_KEY']) && str_starts_with($runtime['APP_KEY'], 'base64:')
         ? base64_decode(substr($runtime['APP_KEY'], 7), true) : false;
     $role = $runtime['DB_USERNAME'] ?? '';
@@ -106,6 +109,22 @@ try {
         SQL);
     $policy->execute([$role]);
     $values = $policy->fetch(PDO::FETCH_ASSOC);
+    // A backend that a previous control process or a killed dump left behind leaves
+    // pg_stat_activity a moment after its socket closed. That is the only condition that
+    // settles by itself, so it alone is re-read for a bounded time; a connection that
+    // stays open still rejects the operation.
+    if (is_array($values) && $values['no_other_connections'] === false &&
+        count(array_filter($values, static fn ($value) => $value === false)) === 1) {
+        $others = $connection->prepare('SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname=current_database() AND a.pid<>pg_backend_pid())');
+        for ($attempt = 0; $attempt < 40 && $values['no_other_connections'] === false; $attempt++) {
+            // The activity view is read once per transaction unless the snapshot is dropped.
+            $connection->query('SELECT pg_stat_clear_snapshot()')->closeCursor();
+            usleep(100000);
+            $others->execute();
+            $values['no_other_connections'] = $others->fetchColumn();
+            $others->closeCursor();
+        }
+    }
     if (! is_array($values) || count($values) !== 9 || in_array(false, $values, true)) {
         throw new RuntimeException;
     }
@@ -131,8 +150,17 @@ try {
     };
     $check($connection);
     $keyFingerprint = hash('sha256', $appKey);
-    if (in_array($operation, ['inspect-source', 'inspect-target'], true)) {
+    if ($adoption !== null) {
+        $pendingRestore = RestoreActivation::pending($connection);
+        if ($pendingRestore) {
+            throw new RuntimeException;
+        }
+        echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint,
+            'environment_fingerprint'    => $adoption['fingerprint']], JSON_THROW_ON_ERROR);
+    } elseif (in_array($operation, ['inspect-source', 'inspect-target'], true)) {
         echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint], JSON_THROW_ON_ERROR);
+    } elseif ($operation === 'pending-activation') {
+        echo RestoreActivation::pending($connection) ? "pending\n" : "clear\n";
     } elseif ($operation === 'publication-status') {
         if ($publication === null) {
             throw new RuntimeException;

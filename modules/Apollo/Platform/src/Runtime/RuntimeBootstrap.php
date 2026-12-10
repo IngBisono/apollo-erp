@@ -102,11 +102,11 @@ final class RuntimeBootstrap
             foreach (ExecutableCache::FILES as $name) {
                 $file = $this->file($cacheRoot.'/'.$name);
                 if (file_exists($file) || is_link($file)) {
-                    $this->regularFile($file);
+                    self::regularFile($file);
                 }
             }
         }
-        $this->regularFile($this->file('environment/.env.apollo'));
+        self::regularFile($this->file('environment/.env.apollo'));
         $app->useEnvironmentPath($this->file('environment'))->loadEnvironmentFrom('.env.apollo');
         $app->useStoragePath($this->file('storage'));
         if (PHP_OS_FAMILY === 'Windows') {
@@ -123,8 +123,29 @@ final class RuntimeBootstrap
     public function loadEnvironment(): void
     {
         try {
-            $file = $this->file('environment/.env.apollo');
-            $this->regularFile($file);
+            $values = self::readEnvironment($this->file('environment/.env.apollo'))['values'];
+            foreach ($values as $name => $value) {
+                $repository = Env::getRepository();
+                if (! $repository->set($name, $value) && $repository->get($name) !== $value) {
+                    // A second operator must not reuse the same PHP process/environment.
+                    self::fail();
+                }
+            }
+            $this->credentials = $values;
+        } catch (Throwable) {
+            self::fail();
+        }
+    }
+
+    /**
+     * @internal Offline adoption fingerprints the same bytes that runtime validates.
+     *
+     * @return array{values: array<string, string>, fingerprint: string}
+     */
+    public static function readEnvironment(string $file): array
+    {
+        try {
+            self::regularFile($file);
             $contents = @file_get_contents($file, false, null, 0, 65537);
             if (! is_string($contents) || strlen($contents) > 65536) {
                 self::fail();
@@ -154,14 +175,8 @@ final class RuntimeBootstrap
             if (! in_array($values['DB_SSLMODE'], ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'], true)) {
                 self::fail();
             }
-            foreach ($values as $name => $value) {
-                $repository = Env::getRepository();
-                if (! $repository->set($name, $value) && $repository->get($name) !== $value) {
-                    // A second operator must not reuse the same PHP process/environment.
-                    self::fail();
-                }
-            }
-            $this->credentials = $values;
+
+            return ['values' => $values, 'fingerprint' => hash('sha256', $contents)];
         } catch (Throwable) {
             self::fail();
         }
@@ -306,7 +321,7 @@ final class RuntimeBootstrap
         }
     }
 
-    private function regularFile(string $path): void
+    private static function regularFile(string $path): void
     {
         $info = @lstat($path);
         if (! is_array($info) || ! is_file($path) || is_link($path) || $info['nlink'] !== 1 ||

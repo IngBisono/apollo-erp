@@ -24,9 +24,14 @@ requieren una inspección bajo la identidad autorizada.
 La proyección PHP del perfil Linux exige los cinco artefactos en
 `runtime_root/bootstrap-cache` antes de inicializar Laravel. La caché de datos
 es independiente. El launcher de cuenta única bloquea los descriptores Linux
-con dos principales. La activación del perfil sigue pendiente del incremento 3
-de ADR-0027 (adaptador anclado, retiro por handles, regeneración de checkpoints
-y publicación de cachés); `twoAccountProfileEnabled()` devuelve `false`.
+con dos principales. Los pasos internos de retiro por descriptores,
+importación de adjuntos a un árbol nuevo y regeneración del checkpoint se
+ejercen con cuentas Linux reales. El checkpoint registra la huella de la
+release, el entorno vigente y el vínculo PostgreSQL bajo admisión offline.
+La operación que reúne estos pasos debe certificar el retiro de lanzadores
+y credenciales legados, publicar las cachés y comprobar el primer arranque.
+Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
+devuelve `false`.
 
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 
@@ -35,8 +40,8 @@ Incluye el ELF con enlace dinámico, `SHA256SUMS`, SBOM y evidencia de build.
 El destino soportado para esta entrega es Ubuntu 24.04 x64 con systemd 255 o
 superior, kernel 5.15 o superior y las primitivas verificadas del filesystem.
 El binario corre con la cuenta de control y sus permisos ordinarios. El
-perfil de dos cuentas permanece deshabilitado hasta integrar diario,
-adopción y publicación de cachés.
+perfil de dos cuentas permanece deshabilitado hasta integrar y probar la
+transición desde el perfil anterior y la publicación de cachés.
 
 Un cierre conservado por `keepClosed` registra un motivo persistente en el
 marcador. La reconciliación conserva ese marcador aunque falte el veredicto
@@ -89,7 +94,13 @@ diario ya bajo el bloqueo: si otro proceso lo tiene (`custody_locked`), conserva
 marcador y, sin él o con un diario pendiente, falla con `admission_closed`; un fallo
 de adquisición distinto es `custody_unavailable`. `runUnderExclusion` acepta
 `journalPending` y `keepClosed` y retira solo el marcador que cerró o que la
-reconciliación declaró residual. Las
+reconciliación declaró residual. El respaldo del perfil Linux consulta el
+recibo pendiente bajo ese mismo bloqueo, después de certificar la parada
+(`verdictAfterStop`), y respeta el motivo persistido de
+restauración offline. Restore y activación pueden entrar al modo de
+recuperación con admisión cerrada. Restore conserva el marcador. La
+activación abre la admisión después de comprobar la publicación y confirmar
+el recibo de #154, con el rol SQL todavía en `NOLOGIN`. Las
 raíces de runtime (y los ejecutables) bajo `/home`, `/root` o `/run/user` se
 rechazan con `runtime_root_hidden` antes de instalar nada, porque
 `ProtectHome=yes` los oculta. Un `/etc/cron.deny` nuevo se crea `0644` para que

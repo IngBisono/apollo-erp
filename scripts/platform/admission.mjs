@@ -36,6 +36,14 @@ export function admissionClosed(d) {
   return marker(d) !== null;
 }
 
+// 'open' (no marker), 'closed' (empty marker) or 'offline' (a marker that keeps
+// the reason of an offline restore).
+export function admissionState(d) {
+  const existing = marker(d);
+  if (!existing) return 'open';
+  return existing.size === 0 ? 'closed' : 'offline';
+}
+
 // Idempotent. Requires the custody lock handle of this installation.
 export function closeAdmission(d, lock) {
   assertCustodyLock(lock, d);

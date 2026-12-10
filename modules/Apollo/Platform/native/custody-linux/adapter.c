@@ -101,7 +101,7 @@ static bool component(const char *name)
 static int open_anchored(int parent, const char *path, int flags, mode_t mode, bool root)
 {
     const struct open_how how = {
-        .flags = (unsigned int)(flags | O_CLOEXEC | O_NONBLOCK),
+        .flags = (unsigned int)(flags | O_CLOEXEC | ((flags & O_PATH) ? 0 : O_NONBLOCK)),
         .mode = mode,
         // An installation root may itself be on a dedicated mount. Descendants may not cross mounts.
         .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | (root ? 0 : RESOLVE_NO_XDEV),
@@ -282,16 +282,19 @@ static size_t directory_id(const struct session *session, const char *value)
 }
 
 static void rename_entry(struct session *session, size_t parent, int fd, const char *name,
-                         size_t destination, const char *new_name, struct stat info)
+                         size_t destination, const char *new_name, struct stat info, bool sync)
 {
     char path[MAX_PATH + 1];
     relative_path(&session->directories[destination], new_name, path);
     int target = directory_fd(session, destination);
     if (syscall(SYS_renameat2, fd, name, target, new_name, RENAME_NOREPLACE) < 0) fail("renameat2");
+    inject("rename-moved");
     int child = opened(target, new_name, O_RDONLY, 0);
     require(same_object(info, verify_entry(session, destination, new_name, path, child)), "published identity");
-    sync_fd(target);
-    sync_fd(fd);
+    if (sync) {
+        sync_fd(target);
+        sync_fd(fd);
+    }
     close_fd(directory_fd(session, parent));
     close_fd(child);
     close_fd(target);
@@ -362,6 +365,21 @@ static void entry_command(struct session *session, char **field, size_t count, s
     char path[MAX_PATH + 1];
     relative_path(&session->directories[parent], name, path);
 
+    if (!strcmp(command, "lookup")) {
+        require(count == 3, "lookup arguments");
+        if (!strcmp(name, "checkpoints")) inject("lookup-checkpoints");
+        int child = open_anchored(parent_fd, name, O_PATH | O_NOFOLLOW, 0, false);
+        if (child < 0) {
+            if (errno != ENOENT) fail("lookup");
+            if (puts("-") == EOF) fail("report absence");
+        } else {
+            struct stat info;
+            if (fstat(child, &info) < 0) fail("lookup fstat");
+            if (printf("%" PRIuMAX "\n", (uintmax_t)info.st_ino) < 0) fail("report lookup inode");
+            close_fd(child);
+        }
+        return;
+    }
     bool mkdir = !strcmp(command, "mkdir");
     if (mkdir || !strcmp(command, "write")) {
         require(count == (mkdir ? 5U : 6U), "create arguments");
@@ -391,9 +409,18 @@ static void entry_command(struct session *session, char **field, size_t count, s
         require(same_file(info, verify_entry(session, parent, name, path, child)), "file changed");
         if (fclose(stream) == EOF) fail("close input");
         return;
-    } else if (!strcmp(command, "rename")) {
-        require(count == 6 && S_ISDIR(info.st_mode), "rename arguments");
-        rename_entry(session, parent, parent_fd, name, directory_id(session, field[4]), field[5], info);
+    } else if (!strcmp(command, "flush")) {
+        // Make the contents of a verified regular file durable. The caller syncs the parent.
+        require(count == 4 && S_ISREG(info.st_mode), "flush arguments");
+        sync_fd(child);
+    } else if (!strcmp(command, "rename") || !strcmp(command, "publish")) {
+        bool sync = !strcmp(command, "rename");
+        require(count == 6 && (sync || S_ISDIR(info.st_mode)), "rename arguments");
+        rename_entry(session, parent, parent_fd, name, directory_id(session, field[4]), field[5], info, sync);
+    } else if (!strcmp(command, "remove")) {
+        require(count == 4, "remove arguments");
+        if (unlinkat(parent_fd, name, S_ISDIR(info.st_mode) ? AT_REMOVEDIR : 0) < 0) fail("unlinkat");
+        sync_fd(parent_fd);
     } else {
         require(false, "unknown command");
     }
