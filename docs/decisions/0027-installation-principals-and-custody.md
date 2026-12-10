@@ -620,7 +620,31 @@ el estado de las unidades, la ausencia de las rutas inventariadas, los UID en
 `/proc` incluidos los procesos fuera de cgroups, y el cerco SQL de la instalación.
 El comando conserva su marcador de admisión hasta certificar la adopción o
 completar el rollback. Cada administrador levanta su propio cerco al recibir
-el paso auditado de continuación. Bajo esa exclusión se
+el paso auditado de continuación.
+
+#### Ventana administrada y recibo de adopción
+
+El resultado terminal de la ventana administrada se registra en `custody_root`
+como `adoption-outcome-<operation_id>.json` (`ctl:ctl`, modo `0600`), preparado
+por archivo temporal `.staged` con `flush`, `renameat2(RENAME_NOREPLACE)` y
+sincronización del directorio. El formato vigente (`schema_version: 2`) incluye
+`schema_version`, `installation_id`, `operation_id`, `status` (`adopted-offline`
+o `rolled-back-offline`), `release_sha`, `environment_fingerprint`,
+`context_digest` (SHA-256 hexadecimal de 64 caracteres que vincula el descriptor,
+el inventario de la ventana administrada, el vínculo SQL y la huella del
+entorno) y `next_steps`.
+
+Los recibos del formato base (`schema_version: 1`, sin `context_digest`) no
+permiten verificar el contexto por sí mismos. Ante un recibo `schema_version: 1`
+(o un archivo `.staged` sin marcador), el controlador nunca crea un marcador de
+admisión nuevo ni altera el estado de la admisión: solo recupera el recibo si ya
+existe un marcador durable (`adoptionAdmission`) con estado terminal y
+`context_digest` coincidente; en cualquier otro caso (admisión abierta, marcador
+pendiente o estado discordante) aborta cerrado con diagnóstico accionable
+(`adoption_receipt_unverifiable` o `adoption_outcome_uncertain`) para que el
+operador verifique el recibo en custodia y los cercos antes de reintentar.
+
+Bajo esa exclusión se
 provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
 subárbol reservado, o se retira ese subárbol del árbol existente antes de
 habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles

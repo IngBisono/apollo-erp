@@ -33,6 +33,7 @@ const MESSAGES = Object.freeze({
   adoption_sql_not_offline: 'The PostgreSQL administrator must set the application role to NOLOGIN and drain its sessions. Verify the offline control connection and installation binding.',
   adoption_context_changed: 'The verified adoption context differs from the durable admission record. Keep admission closed and restore the verified descriptor, host attestation and runtime environment before retrying.',
   adoption_outcome_uncertain: 'Adoption outcome is uncertain. Keep both administrative fences in place and verify the custody record before resuming.',
+  adoption_receipt_unverifiable: 'Adoption receipt cannot be verified against a context digest or matching durable admission marker. Admission state was left unchanged; verify the custody receipt and administrative fences before retrying.',
   adoption_checkpoints_uncertain: 'Historical checkpoint retirement could not be certified.',
   adoption_checkpoints_cross_mount: 'Runtime and quarantine are on different mounts. Use the new-tree adoption path.',
   adoption_storage_uncertain: 'Historical storage import could not be certified.',

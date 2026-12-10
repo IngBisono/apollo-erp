@@ -215,8 +215,68 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
       assert.equal(existsSync(stagedReport), false);
       console.log(`Recovered ${truncated ? 'truncated' : 'complete'} staged receipt: exit 0, stages preserved`);
     }
+    assert.equal(completed.schema_version, 2);
     assert.equal(completed.context_digest, ownedMarker.slice(-64));
     assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    const legacyId = randomUUID();
+    const legacyReport = join(d.custody_root, `adoption-outcome-${legacyId}.json`);
+    const legacyStaged = join(d.custody_root, `adoption-outcome-${legacyId}.staged`);
+    writeFileSync(evidenceFile, JSON.stringify({ ...evidence, operation_id: legacyId, absent_paths: [launcherFile, interruptedPath] }));
+    try {
+      const seededLegacy = ctlOk(inst, invoke("return 'adopted-offline';", legacyId));
+      const legacyDigest = seededLegacy.context_digest;
+      assert.equal(seededLegacy.schema_version, 2);
+      const { context_digest: _omitDigest, ...schema1Receipt } = seededLegacy;
+      const legacyReceipt = { ...schema1Receipt, schema_version: 1 };
+      const legacyBytes = JSON.stringify(legacyReceipt);
+      writeFileSync(legacyReport, legacyBytes, { mode: 0o600 });
+      chownSync(legacyReport, inst.control.uid, inst.control.gid);
+      assert.equal(existsSync(marker), false);
+      ctlRejects(inst, invoke('process.exit(42);', legacyId), 'adoption_receipt_unverifiable',
+        'Schema 1 receipt without durable marker rejects without closing admission');
+      assert.equal(existsSync(marker), false);
+      assert.equal(readFileSync(legacyReport, 'utf8'), legacyBytes);
+
+      ctlOk(inst, `return underLock(lock => {
+        admission.closeAdmission(d, lock);
+        admission.retainAdoptionAdmission(d, lock, ${JSON.stringify(legacyId)}, ${JSON.stringify(legacyDigest)});
+      });`);
+      ctlRejects(inst, invoke('process.exit(42);', legacyId), 'adoption_receipt_unverifiable',
+        'Schema 1 receipt with pending marker fails closed');
+      assert.equal(readFileSync(marker, 'utf8'), `A${legacyId}P${legacyDigest}`);
+
+      ctlOk(inst, `return underLock(lock => {
+        admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(legacyId)}, 'rolled-back-offline', ${JSON.stringify(legacyDigest)});
+      });`);
+      ctlRejects(inst, invoke('process.exit(42);', legacyId), 'adoption_outcome_uncertain',
+        'Schema 1 receipt mismatched with durable terminal marker fails closed');
+      assert.equal(readFileSync(marker, 'utf8'), `A${legacyId}R${legacyDigest}`);
+
+      ctlOk(inst, `return underLock(lock => {
+        admission.openAdmission(d, lock);
+        admission.closeAdmission(d, lock);
+        admission.retainAdoptionAdmission(d, lock, ${JSON.stringify(legacyId)}, ${JSON.stringify(legacyDigest)});
+        admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(legacyId)}, 'adopted-offline', ${JSON.stringify(legacyDigest)});
+      });`);
+      assert.deepEqual(ctlOk(inst, invoke('process.exit(42);', legacyId)), legacyReceipt);
+      assert.equal(existsSync(marker), false);
+
+      renameSync(legacyReport, legacyStaged);
+      ctlOk(inst, `return underLock(lock => {
+        admission.closeAdmission(d, lock);
+        admission.retainAdoptionAdmission(d, lock, ${JSON.stringify(legacyId)}, ${JSON.stringify(legacyDigest)});
+        admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(legacyId)}, 'adopted-offline', ${JSON.stringify(legacyDigest)});
+      });`);
+      assert.deepEqual(ctlOk(inst, invoke('process.exit(42);', legacyId)), legacyReceipt);
+      assert.equal(existsSync(marker), false);
+      assert.equal(existsSync(legacyStaged), false);
+      assert.deepEqual(JSON.parse(readFileSync(legacyReport, 'utf8')), legacyReceipt);
+      console.log('Legacy schema 1 receipt: open/pending/mismatched fail closed without side effects; matching durable marker recovers');
+    } finally {
+      rmSync(legacyReport, { force: true });
+      rmSync(legacyStaged, { force: true });
+      writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile, interruptedPath] }));
+    }
     const importId = randomUUID();
     const storage = join(d.runtime_root, 'storage');
     const savedStorage = join(d.runtime_root, 'fixture-storage-aside');
