@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { admissionState } from '../admission.mjs';
 import { backupRelativePath, pathsOverlap } from '../backup/files.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
-import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
+import { canonicalComponentMatches, isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { assertNoLegacyWriters, assertRootPath } from '../systemd-client.mjs';
@@ -27,12 +27,7 @@ async function entries(session, parent) {
 // directories that hold the candidates are returned too: a retry must flush them
 // even when an earlier attempt already moved the entries.
 async function spellings(session, parent, component) {
-  const children = await entries(session, parent);
-  const matches = [...children].filter(([name]) => name.toLowerCase() === component);
-  // A filesystem lookup can resolve a spelling that JavaScript did not match.
-  const canonicalInode = await session.lookup(parent.id, component);
-  requireRetirement(canonicalInode === null || matches.some(([, inode]) => inode === canonicalInode));
-  return matches;
+  return canonicalComponentMatches(session, parent.id, await entries(session, parent), component, requireRetirement);
 }
 
 async function historicalEntries(session, runtime) {

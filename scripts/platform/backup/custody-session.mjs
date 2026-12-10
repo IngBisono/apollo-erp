@@ -142,6 +142,7 @@ export async function withCustodySession(binary, anchors, lockFd, operation, { c
       publish: timed((...args) => response(['publish', ...args])),
       remove: timed((...args) => response(['remove', ...args])),
       sync: timed(parent => response(['sync', parent])),
+      flush: timed((...args) => response(['flush', ...args])),
       write: timed(async (parent, name, gid, mode, bytes, source) => {
         await request(['write', parent, name, gid, mode, bytes]);
         let remaining = BigInt(bytes);

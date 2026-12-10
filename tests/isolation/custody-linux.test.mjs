@@ -198,6 +198,19 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
   assert.equal(metadata(join(final, 'app', 'data', 'file')).mode & 0o7777n, 0o660n);
   assert.equal(metadata(join(final, 'app', 'data', 'file')).gid, BigInt(shared));
 
+  await t.test('flush certifies a regular file by identity and refuses anything else', async () => {
+    const appPath = join(final, 'app');
+    const dataPath = join(appPath, 'data');
+    const target = join(dataPath, 'file');
+    const session = await open(final);
+    const app = await observe(session, 0, appPath);
+    const data = await observe(session, app, dataPath);
+    assert.deepEqual(await session.call(['flush', data, 'file', inode(target)]), []);
+    assert.deepEqual(await session.call(['sync', data]), []);
+    await session.reject(['flush', data, 'file', inode(target) + 1n], /observed inode/);
+    await (await open(final)).reject(['flush', 0, 'app', inode(appPath)], /flush arguments/);
+  });
+
   await t.test('abort extraction after a candidate parent is replaced', async () => {
     const session = await open(work, final);
     const [, root] = await session.call(['mkdir', 0, 'raced', shared, 0o2770]);

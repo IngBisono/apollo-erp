@@ -917,6 +917,20 @@ la huella del recibo SQL. El adaptador vuelve a abrir y comprobar el mismo
 árbol y limpia la extracción privada ligada al intento. El job `custody` ejerce
 los tres cortes y la admisión con systemd, PostgreSQL 16 y principales reales.
 
+La importación offline de `storage` (adopción, #170) sigue ese patrón con tres
+registros bajo el bloqueo de custodia: `adoption-storage-<id>.record` antes de
+crear el staging, `.published` con el dispositivo y el inodo del árbol antes de
+publicarlo y `.imported`, el recibo de finalización, tras el rename. Los
+registros se escriben con temporal, `flush` y rename, y se validan con una sola
+definición compartida por la recuperación y la auditoría de principales (nombre,
+formato, `installation_id`, intento y tamaño acotado). La auditoría solo exime el
+staging con un registro válido y exige que el recibo valide. La importación nunca
+retira el recibo: es la prueba de que el `storage` existente es el suyo, de modo
+que un corte en cualquier paso se reanuda con el mismo árbol y el mismo intento
+repetido es idempotente. Solo `acknowledgeImport()` lo retira, y el comando de
+adopción lo llama al final, al confirmar la transición completa. La recuperación
+sincroniza antes el padre del destino (`runtime_root`), como hace el adaptador.
+
 La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
 registra antes de crearlo: `restore-staging` (intento y `installation_id`) se
 publica bajo el bloqueo de custodia antes de `restore-work` y
@@ -979,9 +993,20 @@ recorrido, de modo que una caída entre `renameat2` y la sincronización no
 deja un movimiento no durable. Un nuevo recorrido comprueba la ausencia del
 prefijo reservado tras el retiro. La prueba aislada cubre un proceso con un archivo
 abierto fuera de las unidades, variantes de mayúsculas, alias y continuación
-tras una colisión. Quedan pendientes la certificación de lanzadores y
-credenciales legados, el árbol nuevo, el comando de adopción con diario,
-la regeneración, las cachés y el primer arranque integrado. El gate del
+tras una colisión.
+
+La segunda entrega interna de 3d prepara un árbol de almacenamiento nuevo
+con adjuntos validados. Copia desde los handles del árbol anterior al
+candidato privado, excluye el prefijo reservado antes de abrirlo y publica
+por descriptor sin reemplazo. Un candidato incompleto conserva su nombre
+ligado al intento y el reintento falla offline. La regeneración bajo el
+bloqueo verifica release, entorno y vínculo SQL y conserva un registro
+privado inmutable por identificador. Si el archivo de preparación coincide
+con los datos vigentes, el reintento continúa el renombrado sin reemplazo.
+Si está incompleto o difiere, la instalación sigue offline. La publicación de cachés deberá
+completar el material de rollback. Quedan pendientes el comando de adopción
+con diario, la certificación de lanzadores y credenciales legados, la
+publicación de cachés y el primer arranque integrado. El gate del
 perfil de dos cuentas sigue en `false`.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |

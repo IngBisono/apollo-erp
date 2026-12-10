@@ -35,17 +35,18 @@ El catálogo Storybook (build y suite de navegador de las trece historias) midi�
 
 El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 
-El paso de custodia Linux registra en el resumen de Core el tiempo real de
-compilación GCC, pruebas de los ELF normal y sanitizado y empaquetado. Comparar
-las primeras ejecuciones hospedadas con la reserva de 3–6 minutos de ADR-0027
-para el incremento completo y con el límite de 40 minutos de Core. El tiempo
-del fixture nativo se mide por separado de la futura prueba de recuperación SQL.
+El job `custody` registra el tiempo real de compilación GCC, pruebas de los
+ELF normal y sanitizado y empaquetado. El tiempo del fixture nativo se mide
+por separado de la recuperación SQL.
 
 El paso de compilación y pruebas del job `custody` mide por separado el
 retiro de checkpoints históricos. El fixture aislado midió 1–9 s en Ubuntu 24.04 con systemd 255 como PID 1 y
 cuentas desechables. La cifra excluye la compilación y la transición
 integrada con PostgreSQL. La primera medición de este fixture en Actions
 queda pendiente.
+
+El job tambi?n cronometra por separado la importaci?n offline con ambos ELF,
+la regeneraci?n del checkpoint de adopci?n y el diario con PostgreSQL.
 
 El paso de principales de [ADR-0027](0027-installation-principals-and-custody.md)
 midió unos 3 s en un contenedor Debian con Node 22.23.3 y PHP 8.3.35 para dos
@@ -86,3 +87,13 @@ de 19 min locales por 7,7 min hospedados, la proyección es
 18,32 × (7,7 / 19) ≈ 7,42 min. El total local superó el umbral de 12 min. El
 límite de `custody` sube a 17 min al añadir a los 15 min iniciales un margen
 del 25 % de la proyección y redondear al minuto superior.
+
+La integración de la importación offline y el checkpoint de adopción (#170)
+midió 24 min 13 s (1 453 s) en Docker Desktop con Ubuntu 24.04, systemd 255
+y PostgreSQL 16. Incluye la preparación local de Core, las pruebas y el
+empaquetado. La importación consumió 259 s entre ambos ELF, la regeneración
+del checkpoint 12 s y el diario 988 s. Con la misma equivalencia de 19 min
+locales por 7,7 min hospedados, la proyección es
+`((1453 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 17,27 min`. Los 4 min cubren
+la preparación del runner y el 25 % cubre la variación del job completo.
+El límite de `custody` sube de 17 a 18 min.

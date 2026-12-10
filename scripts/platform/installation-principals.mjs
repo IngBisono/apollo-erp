@@ -62,6 +62,36 @@ function verifyControlProcess({ control, runtime }) {
     exactMembers(ids('Groups'), [control.gid, runtime.gid]), 'principal_process');
 }
 
+// Ownership records of the offline storage import. The importer and the audit share
+// this one definition of the reserved names and of a valid record.
+export const STAGING_RECORD_LIMIT = 4096;
+const STAGING_NAME = new RegExp('^adoption-storage-([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})' +
+  '(?:\\.(record|published|imported)(-stage)?)?$');
+
+// Kinds: directory (the staging), record, published, imported (the completion receipt,
+// kept until the adoption acknowledges it) and the temporaries `<kind>-stage` that precede a rename.
+export function parseStagingName(name) {
+  const match = STAGING_NAME.exec(name);
+  return match ? { id: match[1], kind: match[2] ? match[2] + (match[3] ?? '') : 'directory' } : undefined;
+}
+
+// `state` is `staging` (the record of the staging), `published` or `imported` (which also
+// pin the identity of the published tree). Returns the record, or undefined if anything differs.
+export function parseStagingRecord(bytes, { installationId, id, state }) {
+  if (!Buffer.isBuffer(bytes) || bytes.length < 2 || bytes.length > STAGING_RECORD_LIMIT) return undefined;
+  let record;
+  try { record = JSON.parse(bytes.toString('utf8')); } catch { return undefined; }
+  const keys = ['installation_id', 'operation_id', 'schema_version', 'state', ...(state !== 'staging' ? ['device', 'inode'] : [])];
+  if (!record || typeof record !== 'object' || Array.isArray(record) ||
+    Object.keys(record).sort().join() !== keys.sort().join() || record.schema_version !== 1 ||
+    record.state !== state || record.operation_id !== id || record.installation_id !== installationId ||
+    !STAGING_NAME.test(`adoption-storage-${record.operation_id}`)) return undefined;
+  // Only strings: a number would be coerced by the patterns and accepted by one reader and not by another.
+  if (state !== 'staging' && !(typeof record.device === 'string' && /^\d{1,20}$/.test(record.device) &&
+    typeof record.inode === 'string' && /^[1-9]\d{0,19}$/.test(record.inode))) return undefined;
+  return record;
+}
+
 export function verifyInstallationIdentity(principals) {
   verifyNss(principals);
   verifyControlProcess(principals);
@@ -175,7 +205,35 @@ export function verifyInstallationPrincipals(descriptorFile) {
   metadata(d.custody_root, privatePolicy, 'directory');
   // The stopped restore checks the staged shared tree through the native adapter.
   // It remains inaccessible to runtime under this verified private parent.
-  tree(d.custody_root, privatePolicy, new Map([[join(d.custody_root, 'restore-candidate'), null]]));
+  // An interrupted offline import leaves `adoption-storage-<id>` with the shared group,
+  // verified through the adapter by its retry. It is accepted only next to the ownership
+  // record that the importer writes first, which is a private file audited as usual.
+  const overrides = new Map([[join(d.custody_root, 'restore-candidate'), null]]);
+  for (const name of readdirSync(d.custody_root)) {
+    const parts = parseStagingName(name);
+    if (parts?.kind === 'imported') {
+      // The completion receipt of an import waits there for the adoption to acknowledge it.
+      const receipt = join(d.custody_root, name);
+      const info = lstatSync(receipt);
+      requirePolicy(info.isFile() && info.nlink === 1 && info.size <= STAGING_RECORD_LIMIT &&
+        parseStagingRecord(readFileSync(receipt), { installationId: d.installation_id, id: parts.id, state: 'imported' }),
+      'principal_metadata');
+    }
+    if (parts?.kind !== 'directory') continue;
+    const record = join(d.custody_root, `${name}.record`);
+    try {
+      const info = lstatSync(record);
+      // A record that recovery would reject grants nothing: the tree is audited as usual.
+      if (lstatSync(join(d.custody_root, name)).isDirectory() && info.isFile() && info.nlink === 1 &&
+        info.size <= STAGING_RECORD_LIMIT &&
+        parseStagingRecord(readFileSync(record), { installationId: d.installation_id, id: parts.id, state: 'staging' })) {
+        overrides.set(join(d.custody_root, name), null);
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  tree(d.custody_root, privatePolicy, overrides);
   const checkoutPolicy = { users: [control.uid], group: control.gid, directory: 0o755, file: 0o644, executable: 0o755 };
   // Git writes immutable objects and pack files with mode 0444.
   const gitPolicy = { ...checkoutPolicy, readOnlyFile: 0o444 };

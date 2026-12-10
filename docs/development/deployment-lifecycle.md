@@ -24,10 +24,14 @@ requieren una inspección bajo la identidad autorizada.
 La proyección PHP del perfil Linux exige los cinco artefactos en
 `runtime_root/bootstrap-cache` antes de inicializar Laravel. La caché de datos
 es independiente. El launcher de cuenta única bloquea los descriptores Linux
-con dos principales. El retiro por descriptores ya tiene una prueba Linux
-aislada con las cuentas reales. El comando de adopción, la regeneración de
-checkpoints y la publicación de cachés siguen pendientes.
-`twoAccountProfileEnabled()` devuelve `false`.
+con dos principales. Los pasos internos de retiro por descriptores,
+importación de adjuntos a un árbol nuevo y regeneración del checkpoint se
+ejercen con cuentas Linux reales. El checkpoint registra la huella de la
+release, el entorno vigente y el vínculo PostgreSQL bajo admisión offline.
+La operación que reúne estos pasos debe certificar el retiro de lanzadores
+y credenciales legados, publicar las cachés y comprobar el primer arranque.
+Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
+devuelve `false`.
 
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 
