@@ -18,10 +18,11 @@ const previousPatchHashes = {
   '5f4eece': '0cb5f15e493ff39bd17b1007df45bd9b8bd78c105dd872d8bca901dc46591379',
   c30250f: '0cb5f15e493ff39bd17b1007df45bd9b8bd78c105dd872d8bca901dc46591379',
   '6ac9ee3': '777a781a2ba69abe8f6744198a847ac23c8d274f4260d5142c5bce86bdbb85d5',
+  '4c1b526': 'e3ce69d56588fe31b8cc34c046b5ce06f3bac9863f8c20995add39d41b446f24',
 };
 
 // Compositions from c30250f onwards already contain the published Filament v5.12.1 assets.
-const withAssets = new Set(['c30250f', '6ac9ee3']);
+const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526']);
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const repeater = 'public/js/filament/forms/components/repeater.js';
@@ -110,7 +111,7 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
@@ -504,9 +505,28 @@ test('pins the minimum Filament transitive updates in ADR-0026', () => {
   assert.equal(packages.find(item => item.name === 'ueberdosis/tiptap-php')?.version, '2.2.1');
 });
 
-test('pins the Laravel version that closes GHSA-c25c-x5r7-2v5m in the ADR-0028 addendum', () => {
-  const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
-  assert.equal(packages.find(item => item.name === 'laravel/framework')?.version, 'v13.44.1');
+test('pins the patched Composer graph from the 2026-12-10 ADR-0028 addendum', () => {
+  const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  const expected = {
+    packages: {
+      'guzzlehttp/guzzle': '7.17.4',
+      'guzzlehttp/promises': '2.6.2',
+      'guzzlehttp/psr7': '2.13.7',
+      'laravel/framework': 'v13.46.0',
+      'nesbot/carbon': '3.15.2',
+      'symfony/polyfill-time': 'v1.42.0',
+    },
+    'packages-dev': {
+      'laravel/boost': 'v2.9.0',
+      'laravel/mcp': 'v1.2.1',
+      'laravel/roster': 'v1.0.0',
+    },
+  };
+  for (const [group, versions] of Object.entries(expected)) {
+    for (const [name, version] of Object.entries(versions)) {
+      assert.equal(lock[group].find(item => item.name === name)?.version, version, name);
+    }
+  }
 });
 
 test('rejects a missing dedicated checkout', () => {

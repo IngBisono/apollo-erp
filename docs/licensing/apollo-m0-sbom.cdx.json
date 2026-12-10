@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "4b673b85deac42a3ec7709449c30fcedbe11968e2893c06b5afd9ffc1799198e"
+        "value": "94dee8807a770c264e2829df826b167b6156bc198b030687a0faad9528ce1ab1"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "daec5eaab8ccf5d91120a8dffbb0eee909e9fcc5e4b7707fca0ec526e4aec043"
+        "value": "65a4dc1cf66d2216f6917b96f98ea640db0671bd96fbd6df761aa7232fb9f449"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -3386,8 +3386,8 @@
     {
       "type": "library",
       "name": "guzzlehttp/guzzle",
-      "version": "7.15.5",
-      "bom-ref": "composer:guzzlehttp/guzzle@7.15.5",
+      "version": "7.17.4",
+      "bom-ref": "composer:guzzlehttp/guzzle@7.17.4",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3396,7 +3396,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/guzzle/guzzle/zipball/ee80339fd9177ba44c49cdb653ff02a4d1106b9a"
+          "url": "https://api.github.com/repos/guzzle/guzzle/zipball/12219cc5a3dbfa40f1795d1aefc8a610c2be2dc3"
         },
         {
           "type": "vcs",
@@ -3429,8 +3429,8 @@
     {
       "type": "library",
       "name": "guzzlehttp/promises",
-      "version": "2.5.3",
-      "bom-ref": "composer:guzzlehttp/promises@2.5.3",
+      "version": "2.6.2",
+      "bom-ref": "composer:guzzlehttp/promises@2.6.2",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3439,7 +3439,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/guzzle/promises/zipball/cde49999552d185d64715fe9c1f77a2aadd2f9f1"
+          "url": "https://api.github.com/repos/guzzle/promises/zipball/72e93ed2b1f3d8c09d1460c950bd5726face7ccd"
         },
         {
           "type": "vcs",
@@ -3472,8 +3472,8 @@
     {
       "type": "library",
       "name": "guzzlehttp/psr7",
-      "version": "2.13.1",
-      "bom-ref": "composer:guzzlehttp/psr7@2.13.1",
+      "version": "2.13.7",
+      "bom-ref": "composer:guzzlehttp/psr7@2.13.7",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3482,7 +3482,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/guzzle/psr7/zipball/95e7828100de18b4e269fb1703be530082d5166d"
+          "url": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb"
         },
         {
           "type": "vcs",
@@ -3864,8 +3864,8 @@
     {
       "type": "library",
       "name": "laravel/boost",
-      "version": "v2.4.13",
-      "bom-ref": "composer:laravel/boost@v2.4.13",
+      "version": "v2.9.0",
+      "bom-ref": "composer:laravel/boost@v2.9.0",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3874,7 +3874,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/boost/zipball/f55e08f5afa89ac72f23f574175005b67878f466"
+          "url": "https://api.github.com/repos/laravel/boost/zipball/ebe59d97cbc66b66f735e6ec7ff859233e7934e0"
         },
         {
           "type": "vcs",
@@ -3907,8 +3907,8 @@
     {
       "type": "library",
       "name": "laravel/framework",
-      "version": "v13.44.1",
-      "bom-ref": "composer:laravel/framework@v13.44.1",
+      "version": "v13.46.0",
+      "bom-ref": "composer:laravel/framework@v13.46.0",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3917,7 +3917,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/framework/zipball/8a8c4a84852869e13190d89f9da873cd9a70f14c"
+          "url": "https://api.github.com/repos/laravel/framework/zipball/7129f8a374a0fa604800440050edb827a3d9113e"
         },
         {
           "type": "vcs",
@@ -3950,8 +3950,8 @@
     {
       "type": "library",
       "name": "laravel/mcp",
-      "version": "v0.9.1",
-      "bom-ref": "composer:laravel/mcp@v0.9.1",
+      "version": "v1.2.1",
+      "bom-ref": "composer:laravel/mcp@v1.2.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3960,7 +3960,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/mcp/zipball/a08884d79a95c5143498507aec5badf751cdbec4"
+          "url": "https://api.github.com/repos/laravel/mcp/zipball/a8057f222549e42384d49482042d762a547aaf2a"
         },
         {
           "type": "vcs",
@@ -4122,8 +4122,8 @@
     {
       "type": "library",
       "name": "laravel/roster",
-      "version": "v0.5.1",
-      "bom-ref": "composer:laravel/roster@v0.5.1",
+      "version": "v1.0.0",
+      "bom-ref": "composer:laravel/roster@v1.0.0",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -4132,7 +4132,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/roster/zipball/5089de7615f72f78e831590ff9d0435fed0102bb"
+          "url": "https://api.github.com/repos/laravel/roster/zipball/89e518bd88ae98ff50f6082f6b517c8d8e8245fa"
         },
         {
           "type": "vcs",
@@ -5288,8 +5288,8 @@
     {
       "type": "library",
       "name": "nesbot/carbon",
-      "version": "3.14.0",
-      "bom-ref": "composer:nesbot/carbon@3.14.0",
+      "version": "3.15.2",
+      "bom-ref": "composer:nesbot/carbon@3.15.2",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -5298,7 +5298,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/0023eaa2c9110e47446dd512a263c69c40cd41f2"
+          "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1"
         },
         {
           "type": "vcs",
@@ -9449,6 +9449,49 @@
         {
           "name": "apollo:lock-locations",
           "value": "[\"apps/core/composer.lock#packages/symfony/polyfill-php86\"]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "symfony/polyfill-time",
+      "version": "v1.42.0",
+      "bom-ref": "composer:symfony/polyfill-time@v1.42.0",
+      "licenses": [
+        {
+          "expression": "(MIT)"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://api.github.com/repos/symfony/polyfill-time/zipball/ac9f1ed802dd58f37e720388130c088434aa09fc"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/symfony/polyfill-time.git"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "MIT"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/core/composer.lock#packages/symfony/polyfill-time\"]"
         }
       ]
     },
