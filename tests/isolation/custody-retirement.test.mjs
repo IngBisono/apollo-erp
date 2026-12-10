@@ -509,6 +509,42 @@ test('historical checkpoint retirement uses the adapter and keeps diagnostic mat
         writeFileSync(module, original);
       }
       t.diagnostic('Canonical lookup: guarded exit=7; mutation falsely reports zero moves with exit=0 and the same inode reachable');
+
+      // A self-bind mount placed after the adapter opens its anchors changes the
+      // mount at the path, while the opened root descriptor stays on the original mount.
+      restore();
+      const mountHookPrefix = join(dir, 'hooks', 'anchors-opened');
+      const [mountReached, mountResume] = ['.reached', '.resume'].map(suffix => mountHookPrefix + suffix);
+      for (const fifo of [mountReached, mountResume]) admin('/usr/bin/mkfifo', ['-m', '666', fifo]);
+      writeFileSync(join(dir, 'inject'), `anchors-opened:${mountHookPrefix}`);
+      clearTrace();
+      const mountChild = spawn('/usr/sbin/runuser', ['-u', ctl, '--', ...command()], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const mountClosed = once(mountChild, 'close');
+      let mountDiag = '';
+      let mountOut = '';
+      mountChild.stderr.on('data', chunk => { mountDiag += chunk; });
+      mountChild.stdout.on('data', chunk => { mountOut += chunk; });
+      const mountHookOptions = { gone: () => mountChild.exitCode !== null, what: 'the anchors-opened hook' };
+      try {
+        await awaitHook(mountReached, mountHookOptions);
+        admin('/usr/bin/mount', ['--bind', runtime, runtime]);
+        mounted.push(runtime);
+        await releaseHook(mountResume, mountHookOptions);
+        const [code] = await mountClosed;
+        assert.equal(code, 0, mountDiag);
+        assert.equal(mountOut.trim(), '3');
+        assert.match(readFileSync(trace, 'utf8'), /^mount-id\t0$/m);
+        assert.match(readFileSync(trace, 'utf8'), /^mount-id\t1$/m);
+        for (const path of RESERVED) assert.ok(!existsSync(join(runtime, path)), path);
+        assert.equal(readdirSync(quarantine).length, 3);
+      } finally {
+        if (mountChild.exitCode === null) spawnSync('/usr/bin/pkill', ['-KILL', '-u', ctl]);
+        await mountClosed;
+        rmSync(join(dir, 'inject'), { force: true });
+        for (const fifo of [mountReached, mountResume]) rmSync(fifo, { force: true });
+        if (mounted.includes(runtime)) unbind(runtime);
+      }
+      t.diagnostic('Descriptor mount ID: overmount after anchor open still reads original mount ID and retires with exit=0');
     }
   } finally {
     for (const target of mounted.reverse()) spawnSync('/usr/bin/umount', ['-l', target]);

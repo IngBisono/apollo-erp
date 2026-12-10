@@ -207,6 +207,39 @@ static void sync_fd(int fd)
     if (fsync(fd) < 0) fail("fsync");
 }
 
+static void report_mount_id(int fd)
+{
+    char path[64];
+    require(snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", fd) < (int)sizeof(path), "fdinfo path");
+    int info = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (info < 0) fail("open fdinfo");
+    FILE *stream = fdopen(info, "r");
+    if (!stream) fail("fdopen fdinfo");
+    char line[256];
+    bool found = false;
+    while (fgets(line, sizeof(line), stream)) {
+        size_t line_length = strlen(line);
+        if (line_length == sizeof(line) - 1 && line[line_length - 1] != '\n') {
+            int ch;
+            while ((ch = fgetc(stream)) != EOF && ch != '\n') {}
+            continue;
+        }
+        if (strncmp(line, "mnt_id:", 7) != 0) continue;
+        char *value = line + 7;
+        while (*value == ' ' || *value == '\t') ++value;
+        size_t len = strcspn(value, " \t\r\n");
+        require(len > 0 && (value[len] == '\n' || value[len] == '\0'), "mnt_id format");
+        value[len] = '\0';
+        uintmax_t id = number(value);
+        if (printf("%" PRIuMAX "\n", id) < 0) fail("report mount-id");
+        found = true;
+        break;
+    }
+    if (ferror(stream)) fail("read fdinfo");
+    if (fclose(stream) == EOF) fail("close fdinfo");
+    require(found, "mnt_id");
+}
+
 static void apply_metadata(int fd, struct stat before, uid_t uid, const char *group, const char *permissions)
 {
     uintmax_t value = number(group);
@@ -464,6 +497,9 @@ static bool command(struct session *session)
         if (!strcmp(field[0], "sync")) {
             require(count == 2, "sync arguments");
             sync_fd(fd);
+        } else if (!strcmp(field[0], "mount-id")) {
+            require(count == 2, "mount-id arguments");
+            report_mount_id(fd);
         } else entry_command(session, field, count, parent, fd);
         close_fd(fd);
     }
@@ -495,6 +531,7 @@ int main(int argc, char **argv)
         };
         report(info);
     }
+    inject("anchors-opened");
     if (puts("OK") == EOF || fflush(stdout) == EOF) fail("flush anchors");
     while (command(&session)) {}
     for (size_t i = 0; i < session.count; ++i) {

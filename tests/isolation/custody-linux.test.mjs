@@ -207,8 +207,11 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
     const data = await observe(session, app, dataPath);
     assert.deepEqual(await session.call(['flush', data, 'file', inode(target)]), []);
     assert.deepEqual(await session.call(['sync', data]), []);
+    const [mount] = await session.call(['mount-id', 0]);
+    assert.match(mount, /^\d+$/);
     await session.reject(['flush', data, 'file', inode(target) + 1n], /observed inode/);
     await (await open(final)).reject(['flush', 0, 'app', inode(appPath)], /flush arguments/);
+    await (await open(final)).reject(['mount-id', 0, 'extra'], /mount-id arguments/);
   });
 
   await t.test('abort extraction after a candidate parent is replaced', async () => {

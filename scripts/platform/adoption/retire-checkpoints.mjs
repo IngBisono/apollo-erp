@@ -78,11 +78,11 @@ export async function retireLegacyCheckpoints({ descriptor, binary, quarantine, 
       for (const parent of [runtime, retired]) {
         requireRetirement(parent.uid === control.uid && parent.gid === control.gid && parent.mode === 0o700);
       }
-      // The two roots use the identity of the objects the adapter opened, not the
-      // result of resolving their paths again.
+      // The two roots use the identity and mount ID of the objects the adapter
+      // opened, not the result of resolving their paths again.
       const opened = new Map([[runtimeRoot, runtime], [quarantine, retired]]);
-      const runtimeMount = hostMountId(runtimeRoot, runtime);
-      const retiredMount = hostMountId(quarantine, retired);
+      const runtimeMount = await session.mountId(runtime.id);
+      const retiredMount = await session.mountId(retired.id);
       const mountIds = new Map([[runtimeRoot, runtimeMount], [quarantine, retiredMount]]);
       assertQuarantineSeparated(quarantine, [runtimeRoot, descriptor.custody_root, backupRoot], {
         identity: path => opened.get(path) ?? hostIdentity(path),
