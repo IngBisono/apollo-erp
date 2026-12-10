@@ -32,7 +32,8 @@ registrar Barcode. Repetir el instalador es seguro para un checkout aprobado.
 
 Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
-v13.40.0), `6ac9ee3` (Laravel v13.43.0) o `4c1b526` (Laravel v13.44.1), ejecuta de nuevo
+v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1) o
+`d39a61e` (CommonMark 2.10.3), ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
 contenido. Si coincide con un árbol histórico aprobado, aplica la transición
@@ -72,11 +73,20 @@ la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire y
 las actualizaciones de Laravel. El addendum del 2026-12-10 fija Guzzle 7.17.4,
 Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2, con cuatro
 dependencias transitivas requeridas por Composer.
+
 `node scripts/verify-symfony-security.mjs` sigue comprobando los encabezados con
 un presupuesto PCRE acotado, los separadores de espacios y la profundidad del
 lexer YAML. También se requieren auditoría, integridad y regresión completa.
 
 `APOLLO_PHP` permite elegir el binario PHP; `APOLLO_COMPOSER_PHAR` permite elegir Composer. En Windows se detecta la instalación versionada bajo `%LOCALAPPDATA%/ApolloTools/composer`. En otros entornos se utiliza `composer` desde PATH.
+
+### Addendum 2026-12-10 — CommonMark
+
+El segundo addendum de [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md)
+fija `league/commonmark` en `2.10.9` para cerrar los tres avisos de Packagist.
+`node scripts/setup-core.mjs` actualiza la composición aprobada de `d39a61e`.
+Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
+`node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
 
 ## Verificación
 
