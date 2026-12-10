@@ -128,3 +128,20 @@ Con la misma equivalencia de 19 min locales por 7,7 min hospedados, 4 min de
 preparación y 25 % de margen:
 `((1514 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 17,78 min`.
 El límite de `custody` sube a **18 min**, redondeado al minuto superior.
+
+### Recálculo tras Fix172b en la PR #172
+
+Con la creación previa de `casefold.img`, el aislamiento de grafía mixta en la
+importación y la verificación de recibos `schema_version: 2` / rechazo cerrado de
+recibos `schema_version: 1` sin marcador coincidente en
+`tests/isolation/custody-adoption-window.mjs`, el job completo midió 28 min 18 s
+(1 698 s) en `apollo-custody-fix172b` sobre el candidato `942032c` (Ubuntu 24.04,
+systemd 255 PID 1, PostgreSQL 16.15, caché de Composer disponible y herramientas
+instaladas): 5 s de preparación de caché, 10 s de Core, 67 s de principales,
+102 s de systemd, 382 s de adaptador y primitivas (7 s de retiro, 347 s de
+importación, <1 s de `casefold` omitido por ausencia de `CONFIG_UNICODE` en el
+kernel local, 2 s de cachés y empaquetado verificado) y 1 132 s de checkpoint
+(20 s), ventana (37 s) y diario (1 075 s). Con la misma equivalencia de 19 min
+locales por 7,7 min hospedados, 4 min de preparación y 25 % de margen:
+`((1698 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 19,34 min`.
+El límite de `custody` sube a **20 min**, redondeado al minuto superior.
