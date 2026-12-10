@@ -32,7 +32,7 @@ registrar Barcode. Repetir el instalador es seguro para un checkout aprobado.
 
 Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
-v13.40.0) o `6ac9ee3` (Laravel v13.43.0), ejecuta de nuevo
+v13.40.0), `6ac9ee3` (Laravel v13.43.0) o `4c1b526` (Laravel v13.44.1), ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
 contenido. Si coincide con un árbol histórico aprobado, aplica la transición
@@ -68,8 +68,10 @@ no sustituyen las pruebas E2E de autenticación propias de APOLLO-020.
 remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
 [ADR-0024](../decisions/0024-core-composer-security-remediation.md) registra
 la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire y
-[ADR-0028](../decisions/0028-laravel-framework-security-remediation.md) fija
-Laravel v13.44.1 (GHSA-cq3g-fj94-c8p3 y, en su addendum, GHSA-c25c-x5r7-2v5m).
+[ADR-0028](../decisions/0028-laravel-framework-security-remediation.md) registra
+las actualizaciones de Laravel. El addendum del 2026-12-10 fija Guzzle 7.17.4,
+Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2, con cuatro
+dependencias transitivas requeridas por Composer.
 `node scripts/verify-symfony-security.mjs` sigue comprobando los encabezados con
 un presupuesto PCRE acotado, los separadores de espacios y la profundidad del
 lexer YAML. También se requieren auditoría, integridad y regresión completa.

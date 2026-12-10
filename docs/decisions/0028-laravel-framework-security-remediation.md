@@ -65,3 +65,34 @@ composición de `6ac9ee3` (Laravel v13.43.0) como árbol previo aprobado, con su
 fixture `tests/core/fixtures/composition-6ac9ee3.patch` (más el parche de assets
 vigente) y su prueba de transición.
 Detalle del aviso: [GHSA-c25c-x5r7-2v5m](https://github.com/advisories/GHSA-c25c-x5r7-2v5m).
+
+## Addendum 2026-12-10 — Avisos de Composer en cinco paquetes
+
+El job `core` de la PR #172 falló en `node scripts/verify-core.mjs audit`.
+La ejecución local sobre `4c1b526` reprodujo 21 avisos para la misma composición.
+Se actualiza el lock con restricciones temporales, una lista explícita de paquetes
+y `--minimal-changes`. Los pisos corregidos se resuelven en la rama mayor vigente
+de cada paquete, salvo MCP, que requiere v1.2.1 para cerrar todos sus avisos.
+
+| Paquete | Lock anterior | Lock corregido | Avisos locales |
+| --- | --- | --- | ---: |
+| `guzzlehttp/guzzle` | 7.15.5 | 7.17.4 | 5 |
+| `laravel/framework` | v13.44.1 | v13.46.0 | 10 |
+| `laravel/boost` | v2.4.13 | v2.9.0 | 1 |
+| `laravel/mcp` | v0.9.1 | v1.2.1 | 3 |
+| `nesbot/carbon` | 3.14.0 | 3.15.2 | 2 |
+
+Boost v2.5.5 corrige su aviso, pero hasta v2.8.1 admite exclusivamente MCP 0.x.
+Boost v2.9.0 es la primera versión compatible con MCP v1.2.1 y requiere
+`laravel/roster` ^1.0.0, que pasa de v0.5.1 a v1.0.0. Guzzle 7.17.4 exige
+`guzzlehttp/promises` ^2.6.2 y `guzzlehttp/psr7` ^2.13.7, que pasan de 2.5.3 y
+2.13.1 a sus pisos respectivos. Carbon 3.15.2 incorpora `symfony/polyfill-time`
+^1.0, resuelto en v1.42.0, la única versión estable disponible.
+
+Se conserva el manifiesto de Composer y se actualiza su lock dentro del parche
+de composición. El instalador admite el árbol exacto `3f5f85422a8f0778f70b19608226834234ed9bf3`
+de `4c1b526` para la transición, respaldado por
+`tests/core/fixtures/composition-4c1b526.patch` y el parche vigente de assets.
+El inventario, el SBOM y la evidencia registran la procedencia y los avisos MIT
+de las nueve versiones resultantes. `composer audit --locked` exige cero avisos
+y cero exclusiones para esta remediación. Referencia de seguimiento en el issue #13.
