@@ -284,7 +284,7 @@ async function copyDirectory(source, parent, path, destination, target, descript
   const reservedComponent = path.toLowerCase() === 'storage/app'
     ? 'private'
     : path.toLowerCase() === 'storage/app/private' ? 'checkpoints' : undefined;
-  if (reservedComponent !== undefined) {
+  if (reservedComponent !== undefined && !(reservedComponent === 'checkpoints' && entries.has('checkpoints'))) {
     await canonicalComponentMatches(source, parent.id, entries, reservedComponent, requireImport);
   }
   const names = new Set();
