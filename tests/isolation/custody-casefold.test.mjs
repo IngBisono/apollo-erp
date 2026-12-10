@@ -40,6 +40,7 @@ test('ext4 casefold with chattr +F exercises intermediate and leaf guards withou
   try {
     const img = join(dir, 'casefold.img');
     const mnt = join(dir, 'mnt');
+    writeFileSync(img, '', { mode: 0o600 });
     truncateSync(img, 64 * 1024 * 1024);
     exec('/usr/sbin/mkfs.ext4', ['-q', '-O', 'casefold', '-F', img]);
     mkdirSync(mnt, { mode: 0o755 });
