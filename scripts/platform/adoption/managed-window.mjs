@@ -102,6 +102,7 @@ function handoff(d, operationId, evidence, status) {
   return {
     schema_version: 1, installation_id: d.installation_id, operation_id: operationId, status,
     release_sha: d.release_sha, environment_fingerprint: evidence.environmentFingerprint,
+    context_digest: evidence.contextDigest,
     next_steps: [
       `PostgreSQL administrator: ALTER ROLE "${role}" LOGIN;`,
       status === 'adopted-offline'
@@ -111,26 +112,54 @@ function handoff(d, operationId, evidence, status) {
   };
 }
 
-async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
-  const fd = custodyLockDescriptor(lock, d);
+async function readOutcomeEntry(session, custody, control, operationId) {
   const report = `adoption-outcome-${operationId}.json`;
   const temporary = `adoption-outcome-${operationId}.staged`;
+  const valid = info => info.uid === control.uid && info.gid === control.gid && info.mode === 0o600 && info.bytes <= 4096n;
+  requireFence(custody.uid === control.uid && custody.gid === control.gid && custody.mode === 0o700, 'adoption_outcome_uncertain');
+  const entries = await session.list(custody.id);
+  const recorded = entries.get(report);
+  const staged = entries.get(temporary);
+  if (recorded === undefined && staged === undefined) return { report, temporary };
+  requireFence(recorded === undefined || staged === undefined, 'adoption_outcome_uncertain');
+  const name = recorded === undefined ? temporary : report;
+  const inode = recorded ?? staged;
+  const chunks = [];
+  await session.read(custody.id, name, inode,
+    info => requireFence(valid(info), 'adoption_outcome_uncertain'), chunk => chunks.push(chunk));
+  return { report, temporary, recorded, staged, name, inode, bytes: Buffer.concat(chunks).toString('utf8') };
+}
+
+async function receiptContextDigest(d, binary, operationId, lock) {
+  const fd = custodyLockDescriptor(lock, d);
   return withCustodySession(binary, [d.custody_root], fd, async session => {
     const [custody] = session.roots;
-    const { uid, gid } = d.principals.control;
-    const valid = info => info.uid === uid && info.gid === gid && info.mode === 0o600 && info.bytes <= 4096n;
-    requireFence(custody.uid === uid && custody.gid === gid && custody.mode === 0o700, 'adoption_outcome_uncertain');
-    const entries = await session.list(custody.id);
-    const recorded = entries.get(report);
-    const staged = entries.get(temporary);
-    if (recorded !== undefined || staged !== undefined) {
-      requireFence(recorded === undefined || staged === undefined, 'adoption_outcome_uncertain');
-      const name = recorded === undefined ? temporary : report;
-      const inode = recorded ?? staged;
-      const chunks = [];
-      await session.read(custody.id, name, inode,
-        info => requireFence(valid(info), 'adoption_outcome_uncertain'), chunk => chunks.push(chunk));
-      const bytes = Buffer.concat(chunks).toString('utf8');
+    const entry = await readOutcomeEntry(session, custody, d.principals.control, operationId);
+    if (entry.bytes === undefined) return undefined;
+    let parsed;
+    try { parsed = JSON.parse(entry.bytes); }
+    catch { return undefined; }
+    if (!parsed || typeof parsed !== 'object' || parsed.schema_version !== 1 ||
+      parsed.installation_id !== d.installation_id || parsed.operation_id !== operationId ||
+      !terminalStatuses.includes(parsed.status) ||
+      typeof parsed.context_digest !== 'string' || !/^[a-f0-9]{64}$/.test(parsed.context_digest)) {
+      return undefined;
+    }
+    return parsed.context_digest;
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_outcome_uncertain');
+  });
+}
+
+async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
+  const fd = custodyLockDescriptor(lock, d);
+  return withCustodySession(binary, [d.custody_root], fd, async session => {
+    const [custody] = session.roots;
+    const { gid } = d.principals.control;
+    const { report, temporary, recorded, staged, name, inode, bytes } =
+      await readOutcomeEntry(session, custody, d.principals.control, operationId);
+    if (bytes !== undefined) {
       for (const outcome of terminalStatuses) {
         const expected = handoff(d, operationId, evidence, outcome);
         if (bytes !== JSON.stringify(expected)) continue;
@@ -147,8 +176,8 @@ async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
     }
     if (status === undefined) return undefined;
     const expected = handoff(d, operationId, evidence, status);
-    const bytes = Buffer.from(JSON.stringify(expected));
-    const file = await session.write(custody.id, temporary, gid, 0o600, bytes.length, [bytes]);
+    const serialized = Buffer.from(JSON.stringify(expected));
+    const file = await session.write(custody.id, temporary, gid, 0o600, serialized.length, [serialized]);
     await session.flush(custody.id, temporary, file.ino);
     await session.rename(custody.id, temporary, file.ino, custody.id, report);
     return expected;
@@ -199,7 +228,10 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
         environmentFingerprint: sql.environmentFingerprint, contextDigest: current });
     };
     const { contextDigest } = await fence();
-    return { fence, contextDigest };
+    const pinnedDigest = adoptionAdmission(d, lock)
+      ? contextDigest
+      : await receiptContextDigest(d, binary, operationId, lock) ?? contextDigest;
+    return { fence, contextDigest: pinnedDigest };
   };
   const requirePublishedLayout = () => {
     try { loadDeploymentDescriptor(layout.descriptorFile); }
@@ -209,7 +241,10 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     const evidence = await fence();
     const durable = adoptionAdmission(d, lock);
     const previous = await terminalHandoff(d, binary, operationId, evidence, lock, durable?.status);
-    if (previous) return previous;
+    if (previous) {
+      if (previous.status === 'adopted-offline') requirePublishedLayout();
+      return previous;
+    }
     const status = await operation(lock, evidence, async stage => {
       await fence();
       return stage();

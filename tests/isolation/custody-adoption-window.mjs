@@ -215,10 +215,30 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
       assert.equal(existsSync(stagedReport), false);
       console.log(`Recovered ${truncated ? 'truncated' : 'complete'} staged receipt: exit 0, stages preserved`);
     }
+    assert.equal(completed.context_digest, ownedMarker.slice(-64));
     assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
     const importId = randomUUID();
     const storage = join(d.runtime_root, 'storage');
     const savedStorage = join(d.runtime_root, 'fixture-storage-aside');
+    renameSync(storage, savedStorage);
+    try {
+      ctlRejects(inst, invoke('process.exit(42);'), 'adoption_storage_uncertain', 'Completed retry requires published storage');
+      assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
+    } finally {
+      renameSync(savedStorage, storage);
+    }
+    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    assert.equal(existsSync(marker), false);
+    writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile] }));
+    try {
+      ctlRejects(inst, invoke('process.exit(42);'), 'adoption_context_changed', 'Completed retry binds legacy inventory');
+      assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
+    } finally {
+      writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile, interruptedPath] }));
+    }
+    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    assert.equal(existsSync(marker), false);
+    console.log('Completed retry: missing storage and inventory drift fail closed with admission kept closed; restoring state recovers');
     const legacyRoot = `${d.runtime_root}-fixture-legacy`;
     const attachment = 'fixture-adoption.txt';
     const importStage = invoke(`
