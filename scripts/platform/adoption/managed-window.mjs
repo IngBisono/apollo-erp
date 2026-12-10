@@ -225,7 +225,7 @@ async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
 
 // Only the verified adoption coordinator may supply an operation. Every stage
 // must use the fencing callback immediately before irreversible effects.
-export async function runManagedAdoption({ layout, binary, controlFile, operationId }, operation) {
+export async function runManagedAdoption({ layout, binary, controlFile, operationId, verifyAttempt }, operation) {
   const d = layout.descriptor;
   const adoptionPreflight = async lock => {
     assertCustodyLock(lock, d);
@@ -267,6 +267,10 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     const pinnedDigest = adoptionAdmission(d, lock)
       ? contextDigest
       : await receiptContextDigest(d, binary, operationId, lock) ?? contextDigest;
+    if (verifyAttempt !== undefined) {
+      if (typeof verifyAttempt !== 'function') throw profileFailure('unit_invalid');
+      await verifyAttempt(lock, pinnedDigest);
+    }
     return { fence, contextDigest: pinnedDigest };
   };
   const requirePublishedLayout = () => {

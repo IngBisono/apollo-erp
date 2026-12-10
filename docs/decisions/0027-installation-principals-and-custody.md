@@ -642,7 +642,10 @@ existe un marcador durable (`adoptionAdmission`) con estado terminal y
 `context_digest` coincidente; en cualquier otro caso (admisión abierta, marcador
 pendiente o estado discordante) aborta cerrado con diagnóstico accionable
 (`adoption_receipt_unverifiable` o `adoption_outcome_uncertain`) para que el
-operador verifique el recibo en custodia y los cercos antes de reintentar.
+operador verifique el recibo en custodia y los cercos antes de reintentar. Cualquier
+recibo `schema_version: 1` que porte un campo `context_digest` se rechaza bajo la
+misma regla porque ese híbrido solo lo emitió un commit intermedio no fusionado
+de la PR #172 y nunca existió en la rama base ni en despliegues.
 
 Bajo esa exclusión se
 provisiona un árbol nuevo y se incorporan solo datos validados ajenos al

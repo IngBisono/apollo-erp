@@ -347,6 +347,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
   const storage = join(d.runtime_root, 'storage');
   const savedStorage = join(d.runtime_root, 'fixture-storage-aside');
   const legacyRoot = `${d.runtime_root}-fixture-legacy`;
+  const legacyRootOther = `${d.runtime_root}-fixture-legacy-other`;
 
   const mask = () => {
     symlinkSync('/dev/null', unitFile);
@@ -362,17 +363,17 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     const gatedRelease = git('rev-parse', 'HEAD');
     writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: gatedRelease }));
 
-    const populateLegacy = () => {
-      rmSync(legacyRoot, { recursive: true, force: true });
+    const populateLegacy = (targetRoot = legacyRoot, attachmentText = 'legacy attachment') => {
+      rmSync(targetRoot, { recursive: true, force: true });
       for (const rel of ['', 'storage', 'storage/app', 'storage/app/private', 'storage/app/public', 'storage/app/private/CheckPoints']) {
-        const path = join(legacyRoot, rel);
+        const path = join(targetRoot, rel);
         mkdirSync(path, { mode: 0o700 });
         chownSync(path, inst.control.uid, inst.control.gid);
       }
-      const priv = join(legacyRoot, 'storage/app/private/neighbor.txt');
-      const pub = join(legacyRoot, 'storage/app/public/logo.txt');
-      const cp = join(legacyRoot, 'storage/app/private/CheckPoints/legacy-secret');
-      writeFileSync(priv, 'legacy attachment', { mode: 0o600 });
+      const priv = join(targetRoot, 'storage/app/private/neighbor.txt');
+      const pub = join(targetRoot, 'storage/app/public/logo.txt');
+      const cp = join(targetRoot, 'storage/app/private/CheckPoints/legacy-secret');
+      writeFileSync(priv, attachmentText, { mode: 0o600 });
       chownSync(priv, inst.control.uid, inst.control.gid);
       writeFileSync(pub, 'public asset', { mode: 0o600 });
       chownSync(pub, inst.control.uid, inst.control.gid);
@@ -403,6 +404,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
 
     renameSync(storage, savedStorage);
     populateLegacy();
+    populateLegacy(legacyRootOther, 'other legacy attachment');
 
     // 1. Before forcing the gate in the fixture copy, the CLI must refuse with runtime_invalid.
     const preGateId = randomUUID();
@@ -490,6 +492,18 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     const res1Repeat = runCli(op1, legacyRoot);
     assert.deepEqual(assertAdopted(op1, res1Repeat, inodes1), receipt1);
     assert.equal(commands().some(([cmd]) => cmd === 'write' || cmd === 'rename'), false);
+
+    // Reusing a completed operation ID with a different valid legacy source must fail closed
+    // under the custody lock before returning a cached handoff, without altering admission state.
+    const wrongOriginReplay = runCli(op1, legacyRootOther);
+    assert.equal(wrongOriginReplay.status, 1, wrongOriginReplay.stderr);
+    assert.equal(wrongOriginReplay.stdout, '');
+    assert.equal(wrongOriginReplay.stderr.trim(), 'adoption_context_changed');
+    assert.equal(existsSync(marker), false, 'Completed replay mismatch must leave admission open');
+    assert.equal(readFileSync(join(storage, 'app/private/neighbor.txt'), 'utf8'), 'legacy attachment');
+    assert.equal(statSync(storage).ino, inodes1.storage);
+    assert.equal(statSync(outcomeFile1).ino, inodes1.outcome);
+    assert.deepEqual(assertAdopted(op1, runCli(op1, legacyRoot), inodes1), receipt1);
     console.log('G1 operator CLI transition and idempotent resume verified');
 
     // 5. G2 Boundary Interruptions & Resumption without duplicate effects.
@@ -550,6 +564,22 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
 
     // 5a. Before Stage 1 (after adoption-attempt record, before importLegacyStorage),
     // and empty staged attempt/certification records from cuts between openat2 and payload write.
+    {
+      const mismatchOp = randomUUID();
+      resetTargetState(mismatchOp);
+      writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t0\\tadoption-attempt-stage-' }),
+        { mode: 0o600 });
+      chownSync(cutFile, inst.control.uid, inst.control.gid);
+      const cutAttempt = runCli(mismatchOp, legacyRoot);
+      rmSync(cutFile, { force: true });
+      assert.equal(cutAttempt.status, 1);
+      const pendingMarker = readFileSync(marker, 'utf8');
+      const wrongOriginPending = runCli(mismatchOp, legacyRootOther);
+      assert.equal(wrongOriginPending.status, 1);
+      assert.equal(wrongOriginPending.stderr.trim(), 'adoption_context_changed');
+      assert.equal(readFileSync(marker, 'utf8'), pendingMarker);
+      assertAdopted(mismatchOp, runCli(mismatchOp, legacyRoot));
+    }
     if (injected) {
       exerciseBoundary({
         name: 'sanitized-empty-staged-attempt',
@@ -913,6 +943,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     rmSync(realAdapter, { force: true });
     rmSync(traceDir, { recursive: true, force: true });
     rmSync(legacyRoot, { recursive: true, force: true });
+    rmSync(legacyRootOther, { recursive: true, force: true });
     rmSync(storage, { recursive: true, force: true });
     if (existsSync(savedStorage)) renameSync(savedStorage, storage);
     writeFileSync(inst.descriptorPath, originalDescriptor);

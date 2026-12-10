@@ -214,6 +214,40 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
   });
 }
 
+async function verifyAttemptBinding({ descriptor: d, binary, operationId, legacyRoot }, lock, contextDigest) {
+  const fd = custodyLockDescriptor(lock, d);
+  const outcome = await withCustodySession(binary, [d.custody_root], fd, async session => {
+    const [custody] = session.roots;
+    const { control } = d.principals;
+    if (custody.uid !== control.uid || custody.gid !== control.gid || custody.mode !== 0o700) {
+      return { errorCode: 'adoption_outcome_uncertain' };
+    }
+    const entries = await session.list(custody.id);
+    const attemptTarget = `adoption-attempt-${operationId}.json`;
+    const attemptIno = entries.get(attemptTarget);
+    if (attemptIno !== undefined) {
+      const raw = await readPrivateFile(session, custody.id, attemptTarget, attemptIno, RECORD_LIMIT);
+      let parsed;
+      try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = undefined; }
+      if (!parsed || typeof parsed !== 'object' || parsed.schema_version !== 1 ||
+        parsed.installation_id !== d.installation_id || parsed.operation_id !== operationId) {
+        return { errorCode: 'adoption_outcome_uncertain' };
+      }
+      if (parsed.legacy_root !== legacyRoot || parsed.context_digest !== contextDigest) {
+        return { errorCode: 'adoption_context_changed' };
+      }
+      return {};
+    }
+    const outcomePresent = entries.has(`adoption-outcome-${operationId}.json`) ||
+      entries.has(`adoption-outcome-${operationId}.staged`);
+    return outcomePresent ? { errorCode: 'adoption_outcome_uncertain' } : {};
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_outcome_uncertain');
+  });
+  if (outcome.errorCode) throw profileFailure(outcome.errorCode);
+}
+
 // Operator adoption entry point: executes the managed window over the real
 // transition (fences, offline storage import, checkpoint regeneration,
 // certification, import acknowledgement after certification, and handoff).
@@ -231,7 +265,18 @@ export async function adoptInstallation({ descriptorFile, controlFile, operation
   requireAdoption(![d.custody_root, d.runtime_root].some(path => pathsOverlap(legacyRoot, path)),
     'adoption_storage_uncertain');
 
-  return runManagedAdoption({ layout, binary, controlFile, operationId }, async (lock, evidence, runStage) => {
+  return runManagedAdoption({
+    layout,
+    binary,
+    controlFile,
+    operationId,
+    verifyAttempt: (lock, contextDigest) => verifyAttemptBinding({
+      descriptor: d,
+      binary,
+      operationId,
+      legacyRoot,
+    }, lock, contextDigest),
+  }, async (lock, evidence, runStage) => {
     const { certified } = await runStage(() => prepareAttemptAndCertification({
       descriptor: d,
       binary,
