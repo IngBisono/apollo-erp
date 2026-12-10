@@ -111,3 +111,20 @@ que sitúa los pasos medidos en 9,44 min hospedados. Se añaden 4 min
 para preparación del runner y un 25 % de margen sobre el total.
 `((1397 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 16,79 min`.
 El límite de `custody` se fija en **17 min**, redondeado al minuto superior.
+
+### Recálculo tras Fix172a en la PR #172
+
+Con el fixture real de `casefold` (`tests/isolation/custody-casefold.test.mjs`,
+omitido por falta de `CONFIG_UNICODE` en el kernel local), la comprobación del
+montaje en `storage/app/private/checkpoints`, el punto de inyección
+`remove-unlinked`, la obtención de `mnt_id` desde los descriptores y la
+revalidación de reintentos completados, el job completo midió 25 min 14 s
+(1 514 s) en `apollo-custody-fix172a` (Ubuntu 24.04, systemd 255, PostgreSQL 16,
+caché de Composer disponible y herramientas instaladas): 5 s de preparación de
+caché, 6 s de Core, 28 s de principales, 102 s de systemd, 316 s de adaptador y
+primitivas (8 s de retiro, 280 s de importación, 1 s de `casefold` omitido, 2 s
+de cachés) y 1 057 s de checkpoint (26 s), ventana (65 s) y diario (966 s).
+Con la misma equivalencia de 19 min locales por 7,7 min hospedados, 4 min de
+preparación y 25 % de margen:
+`((1514 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 17,78 min`.
+El límite de `custody` sube a **18 min**, redondeado al minuto superior.
