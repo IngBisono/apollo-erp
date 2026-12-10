@@ -39,7 +39,7 @@ index 783bfb2e1..286566167 100644
          "spatie/laravel-query-builder": "^7.0",
          "spatie/laravel-translatable": "^6.14",
 diff --git a/composer.lock b/composer.lock
-index 8e3cf0039..e0167ebf7 100644
+index 8e3cf0039..3de58bd67 100644
 --- a/composer.lock
 +++ b/composer.lock
 @@ -4,7 +4,7 @@
@@ -1069,19 +1069,19 @@ index 8e3cf0039..e0167ebf7 100644
          {
              "name": "league/commonmark",
 -            "version": "2.10.1",
-+            "version": "2.10.3",
++            "version": "2.10.9",
              "source": {
                  "type": "git",
                  "url": "https://github.com/thephpleague/commonmark.git",
 -                "reference": "9d489ab67a02960fd8ffe624d93f751daf95439e"
-+                "reference": "6efbd9c472b91db0a3350fcd601c8332c2382e1f"
++                "reference": "ab5ff8c80fd69abaeb4d57d7711d389248f219e4"
              },
              "dist": {
                  "type": "zip",
 -                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/9d489ab67a02960fd8ffe624d93f751daf95439e",
 -                "reference": "9d489ab67a02960fd8ffe624d93f751daf95439e",
-+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6efbd9c472b91db0a3350fcd601c8332c2382e1f",
-+                "reference": "6efbd9c472b91db0a3350fcd601c8332c2382e1f",
++                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/ab5ff8c80fd69abaeb4d57d7711d389248f219e4",
++                "reference": "ab5ff8c80fd69abaeb4d57d7711d389248f219e4",
                  "shasum": ""
              },
              "require": {
@@ -1090,7 +1090,7 @@ index 8e3cf0039..e0167ebf7 100644
                  }
              ],
 -            "time": "2026-09-07T13:44:26+00:00"
-+            "time": "2026-09-21T13:07:34+00:00"
++            "time": "2026-11-25T20:08:31+00:00"
          },
          {
              "name": "league/config",

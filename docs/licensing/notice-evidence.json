@@ -1255,8 +1255,8 @@
       ]
     },
     {
-      "id": "composer:league/commonmark@2.10.3",
-      "distribution": "https://api.github.com/repos/thephpleague/commonmark/zipball/6efbd9c472b91db0a3350fcd601c8332c2382e1f",
+      "id": "composer:league/commonmark@2.10.9",
+      "distribution": "https://api.github.com/repos/thephpleague/commonmark/zipball/ab5ff8c80fd69abaeb4d57d7711d389248f219e4",
       "declaredLicense": "(BSD-3-Clause)",
       "notices": [
         {
