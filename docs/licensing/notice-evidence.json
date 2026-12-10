@@ -981,8 +981,8 @@
       ]
     },
     {
-      "id": "composer:guzzlehttp/guzzle@7.15.5",
-      "distribution": "https://api.github.com/repos/guzzle/guzzle/zipball/ee80339fd9177ba44c49cdb653ff02a4d1106b9a",
+      "id": "composer:guzzlehttp/guzzle@7.17.4",
+      "distribution": "https://api.github.com/repos/guzzle/guzzle/zipball/12219cc5a3dbfa40f1795d1aefc8a610c2be2dc3",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -993,8 +993,8 @@
       ]
     },
     {
-      "id": "composer:guzzlehttp/promises@2.5.3",
-      "distribution": "https://api.github.com/repos/guzzle/promises/zipball/cde49999552d185d64715fe9c1f77a2aadd2f9f1",
+      "id": "composer:guzzlehttp/promises@2.6.2",
+      "distribution": "https://api.github.com/repos/guzzle/promises/zipball/72e93ed2b1f3d8c09d1460c950bd5726face7ccd",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1005,8 +1005,8 @@
       ]
     },
     {
-      "id": "composer:guzzlehttp/psr7@2.13.1",
-      "distribution": "https://api.github.com/repos/guzzle/psr7/zipball/95e7828100de18b4e269fb1703be530082d5166d",
+      "id": "composer:guzzlehttp/psr7@2.13.7",
+      "distribution": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1123,8 +1123,8 @@
       ]
     },
     {
-      "id": "composer:laravel/boost@v2.4.13",
-      "distribution": "https://api.github.com/repos/laravel/boost/zipball/f55e08f5afa89ac72f23f574175005b67878f466",
+      "id": "composer:laravel/boost@v2.9.0",
+      "distribution": "https://api.github.com/repos/laravel/boost/zipball/ebe59d97cbc66b66f735e6ec7ff859233e7934e0",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1135,8 +1135,8 @@
       ]
     },
     {
-      "id": "composer:laravel/framework@v13.44.1",
-      "distribution": "https://api.github.com/repos/laravel/framework/zipball/8a8c4a84852869e13190d89f9da873cd9a70f14c",
+      "id": "composer:laravel/framework@v13.46.0",
+      "distribution": "https://api.github.com/repos/laravel/framework/zipball/7129f8a374a0fa604800440050edb827a3d9113e",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1147,8 +1147,8 @@
       ]
     },
     {
-      "id": "composer:laravel/mcp@v0.9.1",
-      "distribution": "https://api.github.com/repos/laravel/mcp/zipball/a08884d79a95c5143498507aec5badf751cdbec4",
+      "id": "composer:laravel/mcp@v1.2.1",
+      "distribution": "https://api.github.com/repos/laravel/mcp/zipball/a8057f222549e42384d49482042d762a547aaf2a",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1195,8 +1195,8 @@
       ]
     },
     {
-      "id": "composer:laravel/roster@v0.5.1",
-      "distribution": "https://api.github.com/repos/laravel/roster/zipball/5089de7615f72f78e831590ff9d0435fed0102bb",
+      "id": "composer:laravel/roster@v1.0.0",
+      "distribution": "https://api.github.com/repos/laravel/roster/zipball/89e518bd88ae98ff50f6082f6b517c8d8e8245fa",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1534,8 +1534,8 @@
       ]
     },
     {
-      "id": "composer:nesbot/carbon@3.14.0",
-      "distribution": "https://api.github.com/repos/CarbonPHP/carbon/zipball/0023eaa2c9110e47446dd512a263c69c40cd41f2",
+      "id": "composer:nesbot/carbon@3.15.2",
+      "distribution": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2699,6 +2699,18 @@
           "origin": "apps/core/vendor/symfony/polyfill-php86/LICENSE",
           "file": "docs/licensing/texts/56e762e45c7d6d7873c19a5dac018ca43f5f9a881f8cd9100d1d08d0182b9544.txt",
           "sha256": "56e762e45c7d6d7873c19a5dac018ca43f5f9a881f8cd9100d1d08d0182b9544"
+        }
+      ]
+    },
+    {
+      "id": "composer:symfony/polyfill-time@v1.42.0",
+      "distribution": "https://api.github.com/repos/symfony/polyfill-time/zipball/ac9f1ed802dd58f37e720388130c088434aa09fc",
+      "declaredLicense": "(MIT)",
+      "notices": [
+        {
+          "origin": "apps/core/vendor/symfony/polyfill-time/LICENSE",
+          "file": "docs/licensing/texts/adc974d85813a3a1781d5ffa83a2ca9a6f0e6776a2a5e4b00c6bc8cc20eb1c59.txt",
+          "sha256": "adc974d85813a3a1781d5ffa83a2ca9a6f0e6776a2a5e4b00c6bc8cc20eb1c59"
         }
       ]
     },
