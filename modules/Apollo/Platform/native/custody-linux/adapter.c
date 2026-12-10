@@ -457,6 +457,7 @@ static void entry_command(struct session *session, char **field, size_t count, s
     } else if (!strcmp(command, "remove")) {
         require(count == 4, "remove arguments");
         if (unlinkat(parent_fd, name, S_ISDIR(info.st_mode) ? AT_REMOVEDIR : 0) < 0) fail("unlinkat");
+        inject("remove-unlinked");
         sync_fd(parent_fd);
     } else {
         require(false, "unknown command");

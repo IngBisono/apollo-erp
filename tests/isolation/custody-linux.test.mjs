@@ -409,6 +409,23 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
       make(directory, 0o2770, shared);
     }, /directory (changed|identity)/));
 
+  await injection('remove pauses between unlinkat and sync_fd', async () => {
+    const hook = rendezvous('remove-unlinked');
+    const target = join(work, 'to-unlink');
+    writeFileSync(target, 'temp\n', { mode: 0o600 });
+    chownSync(target, uid, gid);
+    const session = await openWith(hook.spec, work);
+    hook.arm();
+    session.send(['remove', 0, 'to-unlink', inode(target)]);
+    try {
+      await hook.reached();
+      assert.equal(existsSync(target), false);
+      await hook.resume();
+      assert.deepEqual(await session.ready(), []);
+      await session.finish();
+    } finally { hook.disarm(); }
+  });
+
   assert.deepEqual(metadata(decoy), decoyMetadata);
   assert.equal(readFileSync(decoy, 'utf8'), 'external\n');
   t.diagnostic('fixture Linux de custodia completo');
