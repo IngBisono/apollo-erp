@@ -145,3 +145,21 @@ kernel local, 2 s de cachés y empaquetado verificado) y 1 132 s de checkpoint
 locales por 7,7 min hospedados, 4 min de preparación y 25 % de margen:
 `((1698 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 19,34 min`.
 El límite de `custody` sube a **20 min**, redondeado al minuto superior.
+
+### Recálculo tras G1–G3 (comando de operador de adopción) en la PR #172
+
+Al incorporar el punto de entrada de operador (`scripts/platform/adoption/cli.mjs`)
+y su recorrido integrado con interrupciones en cada frontera y deriva en el
+checkpoint (`tests/isolation/units.mjs --adoption-cli` sobre ambos ELF, release
+y sanitizado), el job completo midió 30 min 44 s (1 844 s) en
+`apollo-custody-gates172c` desde un checkout limpio de `9ba21cc` (Ubuntu 24.04,
+systemd 255 PID 1, PostgreSQL 16.15, caché de Composer disponible y herramientas
+instaladas): 4 s de preparación de caché, 5 s de Core, 14 s de principales,
+104 s de systemd, 330 s de adaptador y primitivas (23 s de retiro, 262 s de
+importación, <1 s de `casefold` omitido por ausencia de `CONFIG_UNICODE` en el
+kernel local, 17 s de cachés y empaquetado verificado) y 1 387 s de checkpoint
+(48 s), ventana (37 s), adopción integrada `--adoption-cli` con ambos ELF
+(369 s) y diario (933 s). Con la misma equivalencia de 19 min locales por
+7,7 min hospedados, 4 min de preparación y 25 % de margen:
+`((1844 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 20,57 min`.
+El límite de `custody` sube a **21 min**, redondeado al minuto superior.

@@ -141,6 +141,13 @@ modificada, un entorno inválido, LOGIN runtime y un vínculo ajeno.
 El mismo laboratorio ejecuta `tests/isolation/units.mjs --managed-adoption` con
 el ELF normal. El fixture comprueba los cercos en la entrada y entre etapas,
 la conservación del marcador tras un rechazo y la reanudación bajo el lock.
+La transición integrada mediante el punto de entrada de operador (`cli.mjs adopt`)
+se ejecuta con ambos ELF mediante
+`APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node tests/isolation/units.mjs --adoption-cli`
+(`injection=1` solo con la variante `sanitized`), ejercitando el recorrido real,
+la reanudación idempotente en cada frontera (incluidos los puntos de inyección
+nativos) y el rechazo por deriva de release, entorno y vínculo SQL en el
+checkpoint integrado.
 
 El publicador offline se prueba con ambos ELF mediante
 `APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-adoption-caches.test.mjs`
