@@ -417,6 +417,12 @@ jobs:
               "$(command -v node)" --test tests/isolation/custody-import.test.mjs
           done
           printf 'Offline storage import: %s s\n' "$((SECONDS - import_start))" >> "$GITHUB_STEP_SUMMARY"
+          casefold_start=$SECONDS
+          for release in apollo-custody-linux apollo-custody-sanitized; do
+            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              "$(command -v node)" --test tests/isolation/custody-casefold.test.mjs
+          done
+          printf 'Casefold retirement and import: %s s\n' "$((SECONDS - casefold_start))" >> "$GITHUB_STEP_SUMMARY"
           caches_start=$SECONDS
           for release in apollo-custody-linux apollo-custody-sanitized; do
             injection=0

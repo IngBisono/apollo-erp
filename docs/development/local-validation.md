@@ -129,6 +129,11 @@ mediante `APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUST
 Comprueba el rechazo de escritores activos, alias históricos y equivalencias
 Unicode en la búsqueda canónica de `checkpoints`, la privacidad de una copia
 interrumpida y la durabilidad de la recuperación y confirmación del recibo.
+La prueba `tests/isolation/custody-casefold.test.mjs` construye además un
+fixture ext4 real con `casefold` y `chattr +F` para las guardas de directorio
+intermedio y de hoja en retiro e importación cuando el kernel expone soporte
+(`CONFIG_UNICODE`); donde falta soporte, la prueba se omite con motivo visible
+en el informe TAP.
 En el mismo entorno de systemd y PostgreSQL,
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --adoption-checkpoint`
 verifica que la regeneración offline del checkpoint rechaza una release

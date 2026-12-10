@@ -67,6 +67,7 @@ test('Linux custody adapter sources, packaging and fixtures select their consume
   assert.deepEqual(classifyPaths(['scripts/platform/adoption/import-storage.mjs']), { ...none, core: true });
   assert.deepEqual(classifyPaths(['scripts/platform/adoption/checkpoint.mjs']), { ...none, core: true });
   assert.deepEqual(classifyPaths(['tests/isolation/custody-import.test.mjs']), { ...none, core: true });
+  assert.deepEqual(classifyPaths(['tests/isolation/custody-casefold.test.mjs']), { ...none, core: true });
   assert.deepEqual(classifyPaths(['tests/isolation/custody-adoption-checkpoint.mjs']), { ...none, core: true });
   assert.deepEqual(classifyPaths(['scripts/platform/adoption/managed-window.mjs']), { ...none, core: true });
   assert.deepEqual(classifyPaths(['tests/isolation/custody-adoption-window.mjs']), { ...none, core: true });
