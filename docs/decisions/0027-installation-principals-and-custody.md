@@ -957,8 +957,16 @@ staging con un registro válido y exige que el recibo valide. La importación nu
 retira el recibo: es la prueba de que el `storage` existente es el suyo, de modo
 que un corte en cualquier paso se reanuda con el mismo árbol y el mismo intento
 repetido es idempotente. Solo `acknowledgeImport()` lo retira, y el comando de
-adopción lo llama al final, al confirmar la transición completa. La recuperación
-sincroniza antes el padre del destino (`runtime_root`), como hace el adaptador.
+adopción (`scripts/platform/adoption/cli.mjs adopt`, que invoca
+`scripts/platform/adoption/adopt.mjs` sobre `/usr/lib/apollo/apollo-custody-linux`
+cuando `twoAccountProfileEnabled()` está habilitado) lo llama solo después de
+completar la importación, la regeneración del checkpoint en custodia y la
+certificación (`verifyInstallationUnits()`), dejando antes un registro durable
+`adoption-certified-<operation_id>.json` (`ctl:ctl`, `0600`) en `custody_root`
+ligado a `context_digest`, dispositivo/inodo de `storage` y huella SHA-256 del
+checkpoint para permitir reanudar de forma idempotente un corte entre
+certificación, reconocimiento y handoff sin perder la prueba de publicación. La
+recuperación sincroniza antes el padre del destino (`runtime_root`), como hace el adaptador.
 
 La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
 registra antes de crearlo: `restore-staging` (intento y `installation_id`) se

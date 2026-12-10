@@ -15,6 +15,7 @@ export const CONSOLE_KEYS = Object.freeze(['about_pre', 'about_rollback', 'obser
 export const UNIT_KEYS = Object.freeze([...SERVICE_KEYS, ...CONSOLE_KEYS]);
 
 const MESSAGES = Object.freeze({
+  runtime_invalid: 'Deployment runtime is invalid.',
   unit_invalid: 'Systemd profile input is invalid.',
   custody_locked: 'The custody lock of the installation is held.',
   custody_unavailable: 'The custody lock of the installation could not be acquired.',

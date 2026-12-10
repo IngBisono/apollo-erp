@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
 import { verifyAdoptionCheckpoint } from './custody-adoption-checkpoint.mjs';
+import { verifyAdoptionCli } from './custody-adoption-cli.mjs';
 import { verifyManagedAdoption } from './custody-adoption-window.mjs';
 import { verifyDeadline, verifyLingeringBackend, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
 import { verifyActivationRetry, verifyCandidateRootShape, verifyConcurrentActivation, verifyConsecutiveRestores,
@@ -70,7 +71,7 @@ function copyControl(inst, mode) {
   return binary;
 }
 
-export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption }) {
+export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption, adoptionCli }) {
   const binary = copyControl(inst, fx.mode);
   const d = inst.descriptor;
   const sharedIds = [inst.control.uid, inst.runtime.gid];
@@ -136,10 +137,14 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctl
       CREATE TABLE public.failed_jobs (id bigint);`);
     writeFileSync(controlFile, JSON.stringify({ host: '127.0.0.1', port, username: owner, password: secret, sslmode: 'disable' }));
     writeFileSync(inst.environment, `APP_KEY=base64:${appKey}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=${role}\nDB_SSLMODE=disable\n` +
-      (managedAdoption ? `DB_PASSWORD=${password()}\n` : ''));
+      ((managedAdoption || adoptionCli) ? `DB_PASSWORD=${password()}\n` : ''));
     writeFileSync(backupKey, randomBytes(32));
     writeFileSync(inst.neighbor, attachment);
 
+    if (adoptionCli) {
+      await verifyAdoptionCli({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port });
+      return;
+    }
     if (managedAdoption) {
       await verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port });
       return;

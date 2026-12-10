@@ -173,16 +173,22 @@ registro de publicación (dispositivo e inodo) y termina la limpieza. La
 importación nunca retira su prueba: deja el recibo
 `adoption-storage-<id>.imported` en custodia, y el reintento idempotente del
 mismo intento devuelve éxito sin tocar nada. Solo `acknowledgeImport()` retira
-el recibo, y el comando de adopción lo llama al final, cuando confirma la
-transición completa. La
+el recibo, y el comando de adopción (`node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>`)
+lo llama únicamente después de certificar principales, unidades y checkpoint y de
+persistir `adoption-certified-<operation_id>.json` en custodia. Si el proceso
+se corta tras certificar o durante el reconocimiento, el reintento con el mismo
+comando verifica `adoption-certified-<id>.json` junto con la identidad de
+`storage`, la huella del checkpoint y `verifyInstallationUnits()`, completa
+`acknowledgeImport()` sin reimportar `storage` y emite el handoff terminal. La
 regeneración escribe en custodia un checkpoint ligado a la release, al
-entorno y al vínculo SQL vigente. El checkpoint todavía requiere integración
+entorno y al vínculo SQL vigente (con exclusión de `LOGIN`, sesiones y
+correspondencia de `installation_binding`). El checkpoint todavía requiere integración
 con el rollback del perfil. El publicador de cachés conserva un directorio
 parcial bajo custodia, repite la verificación de huellas y reconoce un
 resultado íntegro después de un corte. Las huellas deben proceder del build
-protegido de la misma operación. Siguen pendientes ese build, la certificación
-de lanzadores y credenciales y el primer arranque integrado. El perfil sigue
-deshabilitado para despliegues.
+protegido de la misma operación. Siguen pendientes ese build, el rollback
+completo y el primer arranque integrado. El perfil sigue
+deshabilitado para despliegues (`twoAccountProfileEnabled() === false`).
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en
