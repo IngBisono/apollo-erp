@@ -196,7 +196,10 @@ jobs:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04
-    # Includes three local release builds and a real migration/rollback drill.
+    # Includes three local release builds and a real migration/rollback drill. The run of
+    # a91f705 spent 39.3 minutes before its last step; the custody steps (about 7 minutes)
+    # now run in the `custody` job, so the remainder is about 32 minutes plus the last
+    # step. The limit keeps a margin of more than 25% over that.
     timeout-minutes: 45
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
@@ -335,13 +338,8 @@ jobs:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04
-    # Linux principals, systemd units, native custody build, durable journal and adoption
-    # retirement/import/cache publication. Local test steps (Docker Desktop) take 14 min 43 s
-    # without checkout, toolchain, Core materialization or artifact upload; the hosted runner
-    # ran the same journal about 2.5x faster (#167 bd9b58e: 19 min 05 s local, 7 min 42 s for
-    # the whole hosted job). Pessimistic bound: 14.7 min of tests + about 4 min of setup, plus
-    # 25% margin = about 23.4 min.
-    timeout-minutes: 25
+    # The custody measurement and timeout calculation are recorded in ADR-0025.
+    timeout-minutes: 17
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
     steps:
@@ -401,12 +399,33 @@ jobs:
               APOLLO_CUSTODY_INJECTION="$injection" \
               "$(command -v node)" --test tests/isolation/custody-linux.test.mjs
           done
-          adoption_start=$SECONDS
-          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-sanitized/apollo-custody-linux" \
-            APOLLO_CUSTODY_INJECTION=1 "$(command -v node)" --test tests/isolation/custody-adoption-caches.test.mjs
-          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
-            "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs tests/isolation/custody-import.test.mjs tests/isolation/custody-adoption-caches.test.mjs
-          printf 'Adoption retirement, import and cache publication: %s s\n' "$((SECONDS - adoption_start))" >> "$GITHUB_STEP_SUMMARY"
+          retirement_start=$SECONDS
+          for release in apollo-custody-linux apollo-custody-sanitized; do
+            injection=0
+            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
+            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              APOLLO_CUSTODY_INJECTION="$injection" \
+              "$(command -v node)" --test tests/isolation/custody-retirement.test.mjs
+          done
+          printf 'Historical checkpoint retirement: %s s\n' "$((SECONDS - retirement_start))" >> "$GITHUB_STEP_SUMMARY"
+          import_start=$SECONDS
+          for release in apollo-custody-linux apollo-custody-sanitized; do
+            injection=0
+            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
+            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              APOLLO_CUSTODY_INJECTION="$injection" \
+              "$(command -v node)" --test tests/isolation/custody-import.test.mjs
+          done
+          printf 'Offline storage import: %s s\n' "$((SECONDS - import_start))" >> "$GITHUB_STEP_SUMMARY"
+          caches_start=$SECONDS
+          for release in apollo-custody-linux apollo-custody-sanitized; do
+            injection=0
+            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
+            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
+              APOLLO_CUSTODY_INJECTION="$injection" \
+              "$(command -v node)" --test tests/isolation/custody-adoption-caches.test.mjs
+          done
+          printf 'Offline cache publication: %s s\n' "$((SECONDS - caches_start))" >> "$GITHUB_STEP_SUMMARY"
           tar -C "$RUNNER_TEMP/apollo-custody-linux" -czf "$RUNNER_TEMP/custody-linux-x64.tar.gz" .
           printf 'Linux custody build, tests and packaging: %s s\n' "$((SECONDS - start))" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify durable custody journal and restore activation under systemd

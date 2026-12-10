@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { assertCheckout, assertCoreComposition } from '../../core/runtime.mjs';
 import { admissionState } from '../admission.mjs';
 import { bindOfflineBackupControl } from '../backup/control.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
@@ -55,6 +56,8 @@ export async function regenerateCustodyCheckpoint({ layout, binary, controlFile,
     assertRootPath(binary, undefined, { file: true });
     assertNoLegacyCheckpoints(layout.storageRoot);
     const release = verifyRelease(d.release_sha);
+    assertCheckout();
+    assertCoreComposition();
     const control = bindOfflineBackupControl({
       layout, controlFile, custodyBinary: binary,
       environment: { PATH: '/usr/bin:/bin', LC_ALL: 'C', APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)) },

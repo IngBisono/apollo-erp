@@ -34,6 +34,7 @@ const MESSAGES = Object.freeze({
   adoption_context_changed: 'The verified adoption context differs from the durable admission record. Keep admission closed and restore the verified descriptor, host attestation and runtime environment before retrying.',
   adoption_outcome_uncertain: 'Adoption outcome is uncertain. Keep both administrative fences in place and verify the custody record before resuming.',
   adoption_checkpoints_uncertain: 'Historical checkpoint retirement could not be certified.',
+  adoption_checkpoints_cross_mount: 'Runtime and quarantine are on different mounts. Use the new-tree adoption path.',
   adoption_storage_uncertain: 'Historical storage import could not be certified.',
   adoption_checkpoint_uncertain: 'The protected adoption checkpoint could not be certified.',
   result_invalid: 'Console result channel is invalid.',

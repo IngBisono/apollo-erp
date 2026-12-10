@@ -36,17 +36,19 @@ El catálogo Storybook (build y suite de navegador de las trece historias) midi�
 
 El simulacro de respaldo y restauración de Core reutiliza la imagen PostgreSQL 16 y crea tres contenedores desechables para probar la migración del origen y dos escenarios de recuperación. Medir su duración en Actions antes de ajustar la reserva y la previsión mensual.
 
-El job `custody` registra el tiempo de compilación GCC, pruebas de los ELF
-normal y sanitizado, empaquetado y recuperación SQL. Su condición de ejecución
-coincide con la de `core` y `ci-required` comprueba el resultado de ambos.
+El job `custody` registra el tiempo real de compilación GCC, pruebas de los
+ELF normal y sanitizado y empaquetado. El tiempo del fixture nativo se mide
+por separado de la recuperación SQL.
 
-El mismo paso mide por separado el retiro de checkpoints históricos, la
-importación a un árbol nuevo y la publicación offline de cachés. El fixture
-de publicación mide aproximadamente 2 s en el laboratorio local. El fixture
-anterior de retiro midió 1–9 s en
-Ubuntu 24.04 con systemd 255 como PID 1 y cuentas desechables. El paso
-del diario registra su propio tiempo e incluye el checkpoint de custodia
-con PostgreSQL. Se medirán ambos pasos sobre el commit exacto en Actions.
+El paso de compilación y pruebas del job `custody` mide por separado el
+retiro de checkpoints históricos. El fixture aislado midió 1–9 s en Ubuntu 24.04 con systemd 255 como PID 1 y
+cuentas desechables. La cifra excluye la compilación y la transición
+integrada con PostgreSQL. La primera medición de este fixture en Actions
+queda pendiente.
+
+El job también cronometra por separado la importación offline y la publicación
+de cachés con ambos ELF, la regeneración del checkpoint de adopción, la ventana
+administrada y el diario con PostgreSQL.
 
 El paso de principales de [ADR-0027](0027-installation-principals-and-custody.md)
 midió unos 3 s en un contenedor Debian con Node 22.23.3 y PHP 8.3.35 para dos
@@ -73,3 +75,39 @@ Para 60–80 aperturas o actualizaciones de PR, se reservan 245–319 min/mes si
 ## Consecuencias
 
 Los filtros rápidos locales preceden el push. La validación de integración se acredita con la ejecución hospedada de la revisión exacta. La primera PR debe demostrar que se reanudó la ejecución facturable y que pasa la composición remediada por ADR-0024. Activar Actions y el ruleset corresponde al orquestador. La aceptación de M1 sigue requiriendo CP3 y sus evidencias funcionales.
+
+## Enmienda: job `custody` separado de `core`
+
+La ejecución de a91f705 agotó los 40 min del job `core` antes de su último paso (39,3 min consumidos) tras sumarse las suites de custodia. Los pasos de principales Linux, unidades systemd, compilación y pruebas del adaptador nativo (GCC, ASan, UBSan) y diario de custodia (unos 7–8 min medidos en el runner: 20 s, 113 s, 25 s y 282 s) pasan al job `custody`, que corre en paralelo con `core`, con la misma condición y la misma materialización del núcleo fijado, y `timeout-minutes: 15` (duración medida más un margen superior al 25 %). `core` queda en unos 32 min más su último paso, con `timeout-minutes: 45`. `ci-required` incluye `custody` y falla si solo uno de los dos jobs se omite, de modo que `custody` no puede quedar fuera en silencio cuando `core` aplica.
+
+La integración del retiro de checkpoints (#169) midió 18 min 19 s en Docker
+Desktop, con Ubuntu 24.04, systemd 255 y PostgreSQL 16. El total incluye la
+preparación de Core y los pasos ejecutables del job. Excluye el aprovisionamiento
+de herramientas y las acciones de caché y de subida del artefacto. El diario
+consumió 14 min 43 s y el retiro, 7,1 s entre ambas variantes. Con la referencia
+de 19 min locales por 7,7 min hospedados, la proyección es
+18,32 × (7,7 / 19) ≈ 7,42 min. El total local superó el umbral de 12 min. El
+límite de `custody` sube a 17 min al añadir a los 15 min iniciales un margen
+del 25 % de la proyección y redondear al minuto superior.
+
+La integración de la importación offline y el checkpoint de adopción (#170)
+midió 24 min 13 s (1 453 s) en Docker Desktop con Ubuntu 24.04, systemd 255
+y PostgreSQL 16. Incluye la preparación local de Core, las pruebas y el
+empaquetado. La importación consumió 259 s entre ambos ELF, la regeneración
+del checkpoint 12 s y el diario 988 s. Con la misma equivalencia de 19 min
+locales por 7,7 min hospedados, la proyección es
+`((1453 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 17,27 min`. Los 4 min cubren
+la preparación del runner y el 25 % cubre la variación del job completo.
+El límite de `custody` sube de 17 a 18 min.
+
+### Límite de custodia tras integrar la PR #172
+
+El job integrado midió 23 min 17 s (1397 s) en Docker Desktop,
+con Ubuntu 24.04, systemd 255 y PostgreSQL 16. La medición incluye la
+preparación de Core, las pruebas, el empaquetado y su verificación local.
+Las herramientas ya estaban instaladas y la caché de Composer estaba disponible.
+La proyección usa la referencia de 19 min locales por 7,7 min hospedados,
+que sitúa los pasos medidos en 9,44 min hospedados. Se añaden 4 min
+para preparación del runner y un 25 % de margen sobre el total.
+`((1397 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 16,79 min`.
+El límite de `custody` se fija en **17 min**, redondeado al minuto superior.

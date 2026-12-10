@@ -27,7 +27,7 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "503e98a68ab392e55c2a85a28fa2db6e81f5103255243e0db68bbfa3931a7c88"
+        "value": "3d5184dc6090cbeaa9d8147b8344cfbfd985a50ed18dd63b7794170ad1b6f391"
       },
       {
         "name": "apollo:input:tools/api-contracts/package-lock.json",
@@ -35,7 +35,7 @@
       },
       {
         "name": "apollo:input:config/licensing-policy.json",
-        "value": "45283cd474d636951ec9090da8dbf071fdca1a7e81b2852bf00fc54606b3476d"
+        "value": "b797611bb5c42b3f568cb27a1fec8f223f8e5cd3e5e5e5304c85467a9689e39b"
       },
       {
         "name": "apollo:input:config/legal-source-pins.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "9c2c992eb4840ee805540cbddb33af9fa04111e6485e931bc9c8574a45e1f264"
+        "value": "daec5eaab8ccf5d91120a8dffbb0eee909e9fcc5e4b7707fca0ec526e4aec043"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -29334,8 +29334,8 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.9",
-      "bom-ref": "npm:minimatch@11.0.9",
+      "version": "11.0.10",
+      "bom-ref": "npm:minimatch@11.0.10",
       "licenses": [
         {
           "expression": "BlueOak-1.0.0"
@@ -29344,7 +29344,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz"
+          "url": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz"
         }
       ],
       "properties": [
@@ -29370,7 +29370,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q=="
+          "value": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw=="
         }
       ]
     },

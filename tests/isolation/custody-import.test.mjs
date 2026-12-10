@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
-  chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
-  statSync, symlinkSync, truncateSync, writeFileSync,
+  chmodSync, chownSync, closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync,
+  readFileSync, readSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,9 +11,12 @@ import { root } from '../../scripts/core/runtime.mjs';
 import { FILE_LIMIT, manifestBudget } from '../../scripts/platform/backup/archive.mjs';
 import { RESTORE_TREE_DIRECTORIES } from '../../scripts/platform/backup/custody-journal.mjs';
 
-test('offline new-tree import copies only validated attachments through the adapter', { timeout: 2_400_000 }, async () => {
+test('offline new-tree import copies only validated attachments through the adapter', { timeout: 2_400_000 }, async t => {
   assert.equal(process.getuid(), 0);
-  assert.ok(process.env.APOLLO_CUSTODY_BINARY);
+  const sourceBinary = process.env.APOLLO_CUSTODY_BINARY;
+  assert.ok(sourceBinary);
+  const injected = readFileSync(sourceBinary).includes('APOLLO_CUSTODY_INJECT');
+  assert.equal(injected, process.env.APOLLO_CUSTODY_INJECTION === '1', 'Injection points exist only in the sanitized test build');
   const directory = mkdtempSync('/var/lib/apollo-import-');
   chmodSync(directory, 0o755);
   const token = 'import' + directory.slice(-6).toLowerCase();
@@ -51,15 +54,22 @@ test('offline new-tree import copies only validated attachments through the adap
     // The adapter behind a recorder of the commands it receives, in a directory for control only.
     const traced = join(directory, 'adapter-traced');
     const traceFile = join(own(join(directory, 'trace')), 'commands');
-    cpSync(process.env.APOLLO_CUSTODY_BINARY, binary);
+    const injectFile = join(directory, 'inject');
+    cpSync(sourceBinary, binary);
+    // The fixture installs an adapter owned by root, regardless of who built it.
     chownSync(binary, 0, 0);
     writeFileSync(traceFile, '', { mode: 0o600 });
     chownSync(traceFile, control.uid, control.gid);
-    writeFileSync(traced, '#!/bin/sh\n/usr/bin/tee -a ' + traceFile + ' | exec ' + binary + ' "$@"\n');
+    writeFileSync(traced, [
+      '#!/bin/bash',
+      `if [ -r ${JSON.stringify(injectFile)} ]; then APOLLO_CUSTODY_INJECT=$(/bin/cat ${JSON.stringify(injectFile)}); export APOLLO_CUSTODY_INJECT; fi`,
+      'export ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1',
+      `exec ${JSON.stringify(binary)} "$@" < <(/usr/bin/tee -a ${JSON.stringify(traceFile)})`, '',
+    ].join('\n'));
     chmodSync(node, 0o755);
     chmodSync(binary, 0o755);
     chmodSync(traced, 0o755);
-    const commands = () => [...readFileSync(traceFile, 'latin1').matchAll(/(?:^|[\n}])(write|flush|sync|rename|remove)\t([^\n]*)/g)]
+    const commands = () => [...readFileSync(traceFile, 'latin1').matchAll(/(?:^|[\n}])(write|flush|sync|rename|remove|lookup|stat|dir)\t([^\n]*)/g)]
       .map(([, command, rest]) => [command, ...rest.split('\t')]);
     cpSync(join(root, 'scripts'), join(directory, 'scripts'), { recursive: true });
     const platform = join(directory, 'scripts/platform');
@@ -73,7 +83,7 @@ test('offline new-tree import copies only validated attachments through the adap
         about_rollback: 'about-rollback.service', observe: 'observe-report.service', observe_evaluate: 'observe-evaluate.service',
       }).map(([key, suffix]) => [key, 'apollo-' + token + (key === 'slice' ? '.' : '-') + suffix])),
     };
-    const invoke = (suffix = 1, timeout = 120_000, symbol = 'importLegacyStorage', adapter = binary) => spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e', `
+    const scriptFor = (suffix = 1, symbol = 'importLegacyStorage', adapter = binary) => `
       import { ${symbol} } from ${JSON.stringify(module)};
       import { withCustodyLock } from ${JSON.stringify(join(platform, 'custody-lock.mjs'))};
       import { closeAdmission, retainOfflineAdmission } from ${JSON.stringify(join(platform, 'admission.mjs'))};
@@ -90,7 +100,10 @@ test('offline new-tree import copies only validated attachments through the adap
         console.error(error.code);
         process.exitCode = 7;
       }
-    `], { encoding: 'utf8', timeout });
+    `;
+    const invoke = (suffix = 1, timeout = 120_000, symbol = 'importLegacyStorage', adapter = binary) =>
+      spawnSync('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e',
+        scriptFor(suffix, symbol, adapter)], { encoding: 'utf8', timeout });
     const storage = own(join(legacyRoot, 'storage'));
     const app = own(join(storage, 'app'));
     const privateData = own(join(app, 'private'));
@@ -231,8 +244,8 @@ test('offline new-tree import copies only validated attachments through the adap
     // The retry removes every interrupted staging with its record, by descriptors, and completes.
     assert.ok(existsSync(stage(3)) && statSync(stage(3) + '.record').isFile());
     // The controller stops right after the rename that publishes `storage`.
-    const cutAt = (point, suffix = 4) => mutate(`// Interruption point: ${point}.`, "throw new Error('cut');", () => {
-      const cut = invoke(suffix);
+    const cutAt = (point, suffix = 4, symbol = 'importLegacyStorage') => mutate(`// Interruption point: ${point}.`, "throw new Error('cut');", () => {
+      const cut = invoke(suffix, 120_000, symbol);
       assert.equal(cut.status, 7, cut.stderr);
       assert.equal(cut.stderr.trim(), 'adoption_storage_uncertain');
     });
@@ -329,6 +342,28 @@ test('offline new-tree import copies only validated attachments through the adap
     const acknowledged = invoke(6, 120_000, 'acknowledgeImport');
     assert.equal(acknowledged.status, 0, acknowledged.stderr);
     assert.ok(existsSync(receiptName), 'Another attempt cannot retire the receipt');
+    // An interruption after removing the receipt and before syncing custody leaves the
+    // removal non-durable; the retry must fsync custody before acknowledging.
+    cutAt('receipt removed', 4, 'acknowledgeImport');
+    assert.ok(!existsSync(receiptName));
+    writeFileSync(traceFile, '');
+    const ackAfterCut = invoke(4, 120_000, 'acknowledgeImport', traced);
+    assert.equal(ackAfterCut.status, 0, ackAfterCut.stderr);
+    assert.equal(ackAfterCut.stdout.trim(), 'import-acknowledged');
+    assert.deepEqual(readdirSync(custody), []);
+    assert.ok(commands().some(([command, parent]) => command === 'sync' && parent === '0'),
+      'Absent-receipt retry must fsync custody: ' + JSON.stringify(commands()));
+    mutate(
+      "        await session.sync(privateRoot.id);\n        return Object.freeze({ status: 'import-acknowledged' });",
+      "        return Object.freeze({ status: 'import-acknowledged' });",
+      () => {
+        writeFileSync(traceFile, '');
+        const bypass = invoke(4, 120_000, 'acknowledgeImport', traced);
+        assert.equal(bypass.status, 0, bypass.stderr);
+        assert.ok(!commands().some(([command, parent]) => command === 'sync' && parent === '0'),
+          'The mutation must omit the custody fsync');
+      },
+    );
     for (let repeat = 0; repeat < 2; repeat++) {
       const done = invoke(4, 120_000, 'acknowledgeImport');
       assert.equal(done.status, 0, done.stderr);
@@ -354,9 +389,123 @@ test('offline new-tree import copies only validated attachments through the adap
     // Runtime reaches the published storage through its group, but never the private staging.
     assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-r', sourcePath]).status, 0);
     assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-x', custody]).status, 1);
+    if (injected) {
+      // Emulate a Unicode casefolding filesystem resolving a checkpoints alias that JS did not
+      // classify as reserved, using the lookup-checkpoints rendezvous in the sanitized build.
+      rmSync(join(newRoot, 'storage'), { recursive: true });
+      rmSync(decoy, { recursive: true });
+      const variant = join(privateData, 'checkpoint\u017f');
+      const reserved = join(privateData, 'checkpoints');
+      const hooks = join(directory, 'hooks');
+      mkdirSync(hooks);
+      const prefix = join(hooks, 'lookup-checkpoints');
+      const [reached, resume] = ['.reached', '.resume'].map(suffix => prefix + suffix);
+      for (const bypass of [false, true]) {
+        own(variant);
+        writeFileSync(join(variant, 'secret'), 'legacy secret', { mode: 0o600 });
+        chownSync(join(variant, 'secret'), control.uid, control.gid);
+        for (const fifo of [reached, resume]) exec('/usr/bin/mkfifo', ['-m', '666', fifo]);
+        writeFileSync(injectFile, `lookup-checkpoints:${prefix}`, { mode: 0o644 });
+        writeFileSync(traceFile, '');
+        if (bypass) {
+          const changed = original.replaceAll(
+            'await canonicalComponentMatches(source, parent.id, entries, reservedComponent, requireImport);',
+            'await canonicalComponentMatches(source, parent.id, entries, reservedComponent, () => {});',
+          );
+          assert.notEqual(changed, original);
+          writeFileSync(module, changed);
+        }
+        const child = spawn('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e',
+          scriptFor('a', 'importLegacyStorage', traced)], { stdio: ['ignore', 'pipe', 'pipe'] });
+        const closed = once(child, 'close');
+        let diagnostic = '';
+        child.stderr.on('data', chunk => { diagnostic += chunk; });
+        const hookOptions = { gone: () => child.exitCode !== null, what: 'the canonical checkpoint lookup' };
+        try {
+          await awaitHook(reached, hookOptions);
+          renameSync(variant, reserved);
+          rmSync(reached);
+          await releaseHook(resume, hookOptions);
+          const [code] = await closed;
+          assert.equal(code, 7, diagnostic);
+          assert.equal(diagnostic.trim(), 'adoption_storage_uncertain');
+          assert.ok(!existsSync(join(newRoot, 'storage')), 'Nothing may be published when lookup finds an alias');
+          assert.ok(!existsSync(join(stage('a'), 'app/private/checkpoint\u017f')));
+          assert.ok(!existsSync(join(stage('a'), 'app/private/checkpoints')));
+          const trace = commands();
+          const lookupIndex = trace.findIndex(([command, , name]) => command === 'lookup' && name === 'checkpoints');
+          assert.ok(lookupIndex >= 0, JSON.stringify(trace));
+          const afterLookup = trace.slice(lookupIndex + 1);
+          if (!bypass) {
+            assert.ok(!afterLookup.some(([command]) => command === 'stat' || command === 'dir' || command === 'write'),
+              'Must abort before copying entries in private: ' + JSON.stringify(trace));
+            assert.ok(!existsSync(join(stage('a'), 'app/private/attachment.bin')));
+          } else {
+            assert.ok(afterLookup.some(([command]) => command === 'stat'),
+              'Bypassing the canonical guard must enter the copy loop: ' + JSON.stringify(trace));
+          }
+        } finally {
+          writeFileSync(module, original);
+          if (child.exitCode === null) spawnSync('/usr/bin/pkill', ['-KILL', '-u', ctl]);
+          await closed;
+          rmSync(injectFile, { force: true });
+          for (const fifo of [reached, resume]) rmSync(fifo, { force: true });
+          rmSync(variant, { recursive: true, force: true });
+          rmSync(reserved, { recursive: true, force: true });
+          rmSync(stage('a'), { recursive: true, force: true });
+          rmSync(`${stage('a')}.record`, { force: true });
+        }
+      }
+      t.diagnostic('Canonical lookup: guarded aborts at lookup with nothing copied or published; mutation enters copy loop');
+    }
   } finally {
     for (const user of users) exec('/usr/sbin/userdel', [user]);
     rmSync(admission, { recursive: true, force: true });
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function poll(attempt, { gone, deadline = 60_000, what }) {
+  const end = Date.now() + deadline;
+  for (;;) {
+    const result = attempt();
+    if (result !== undefined) return result;
+    if (gone()) throw new Error(`The adapter exited before ${what}`);
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
+    await pause(20);
+  }
+}
+
+async function awaitHook(fifo, options) {
+  const fd = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    await poll(() => {
+      try {
+        return readSync(fd, Buffer.alloc(1), 0, 1, null) === 1 ? true : undefined;
+      } catch (error) {
+        if (error.code === 'EAGAIN') return undefined;
+        throw error;
+      }
+    }, options);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function releaseHook(fifo, options) {
+  const fd = await poll(() => {
+    try {
+      return openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+    } catch (error) {
+      if (error.code === 'ENXIO') return undefined;
+      throw error;
+    }
+  }, options);
+  try {
+    writeSync(fd, 'x');
+  } finally {
+    closeSync(fd);
+  }
+}

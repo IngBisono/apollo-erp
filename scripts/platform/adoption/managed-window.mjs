@@ -152,6 +152,9 @@ async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
     await session.flush(custody.id, temporary, file.ino);
     await session.rename(custody.id, temporary, file.ino, custody.id, report);
     return expected;
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_outcome_uncertain');
   });
 }
 

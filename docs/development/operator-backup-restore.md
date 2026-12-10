@@ -157,7 +157,11 @@ regenerar los checkpoints en custodia desde una release verificada al adoptar
 el perfil Linux de dos cuentas. El paso interno de retiro requiere admisión
 offline y una raíz histórica todavía privada para control. Mueve los
 checkpoints por descriptores a una cuarentena privada separada de las
-raíces de runtime, custodia y respaldo. El material de cuarentena queda
+raíces de runtime, custodia y respaldo, comprobada por identidad de
+filesystem y relaciones de montaje (mount ID del objeto abierto), no por
+cadenas de ruta. El perfil de M1 exige que no haya ningún montaje, visible u
+oculto, bajo la cuarentena ni bajo esas raíces: se rechaza la disposición. Un reintento
+sincroniza siempre la cuarentena y los padres recorridos. El material de cuarentena queda
 excluido de rollback. Ante una colisión el adaptador conserva el destino y
 la admisión queda cerrada. El camino interno de árbol nuevo copia los adjuntos
 validados de `storage/app` a un candidato privado y publica `storage` por
@@ -198,11 +202,20 @@ escribe cuando el intento empieza a escribir en custodia. El intento registra
 primero `restore-staging` y después crea `restore-work` y `restore-candidate`.
 Si el controlador muere antes de publicar `restore-journal`, repetir la
 solicitud elimina ese staging (porque el registro prueba que es del intento
-interrumpido) y lo prepara de nuevo. Un `restore-work` o `restore-candidate`
+interrumpido) y lo prepara de nuevo. La limpieza usa una sesión propia del
+adaptador bajo el mismo bloqueo de custodia, de modo que libera los manejadores
+del candidato y la extracción abandonados antes de preparar el nuevo intento.
+Un `restore-work` o `restore-candidate`
 sin registro se rechaza. Al crear el respaldo, el control rechaza una ruta que
 no cabe en las anclas del restore (la ruta más los 23 bytes de
 `restore-work/extracted/` no puede superar el límite del adaptador), la profundidad que excede el
 límite en dos niveles y un árbol de más de 6633 directorios.
+
+Con las unidades detenidas y bajo el bloqueo de custodia, un intento nuevo
+comprueba que `storage/app` esté ausente o conserve el esqueleto vacío
+esperado. Si rechaza el destino, retira el marcador temporal que creó ese
+intento y el operador puede corregir el destino y elegir otro respaldo. El
+control vuelve a comprobar el destino antes del commit SQL al reanudar.
 
 El motivo `restore-offline` se persiste cuando el respaldo se abre (clave y
 manifiesto válidos); un respaldo que no abre limpia su staging y deja el
@@ -222,9 +235,17 @@ elimina `restore-journal`, `restore-published` y `restore-sql-committed`. La
 retirada es idempotente; repetir la activación de un restore ya retirado no
 hace nada y un restore nuevo termina una retirada interrumpida. Así, dos
 restores consecutivos sobre la misma instalación no requieren limpieza manual.
-La activación valida el formato del identificador antes de parar nada y, si la
-retirada ya está completa y la admisión está abierta (los servicios ya
-funcionan), repetirla es una operación nula que no para unidades. Si la
+La activación valida el formato del identificador y comprueba que coincida con
+el diario o con un registro de retirada de la instalación antes de cerrar la
+admisión. Si la retirada ya está completa y la admisión está abierta (los servicios ya
+funcionan), repetirla es una operación nula que no para unidades. Esa decisión
+se toma dentro de `runUnderExclusion` (opción `shortcut`), con el bloqueo de
+custodia ya tomado y antes de cerrar la admisión o parar nada: dos activaciones
+concurrentes del mismo restore no se intercalan, y la que espera (`lockWaitMs`)
+encuentra la retirada completa y no hace nada. El plano de control espera
+hasta unos cuatro segundos a que desaparezca de `pg_stat_activity` el backend
+de un proceso que acaba de terminar (única condición de la política que se
+resuelve sola); una conexión que sigue abierta sigue rechazando la operación. Si la
 retirada dejó la admisión cerrada, la activación conserva la recuperación. La
 raíz del candidato puede quedar `ctl:rt` `0700` entre el cambio de grupo y el de
 modo del adaptador; la limpieza del staging reconoce ese estado.

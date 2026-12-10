@@ -95,7 +95,7 @@ El job Core ejecuta estos controles desde la raíz con el PHP aprobado, Docker d
 ## Custodia Linux
 
 El job `custody` comparte el filtro de cambios de `core` y ejecuta sus propias
-pruebas con un límite de 25 minutos. Para el diario de custodia Linux, compilar con
+pruebas con el límite documentado en [ADR-0025](../decisions/0025-hosted-ci-with-budget-controls.md). Para el diario de custodia Linux, compilar con
 `bash scripts/platform/build-custody-linux.sh "$out/release"` en un host
 desechable. Ejecutar como root
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --custody-journal`.
@@ -107,14 +107,29 @@ fixture. El control comprueba la continuidad del recibo y del árbol tras
 tres cortes, backup con activación pendiente, activación y sensibilidad
 de los rechazos mediante mutaciones temporales en la copia.
 
-El retiro y la importación aislados se ejecutan como root en el paso de
-custodia Linux con el ELF normal, mediante
-`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-retirement.test.mjs tests/isolation/custody-import.test.mjs`.
-Las pruebas usan cuentas reales y una copia de trabajo para el control.
-Comprueban un escritor con un archivo abierto, un alias de nombre corto,
-rutas con mayúsculas y una colisión sin reemplazo. También comprueban que el
-retiro continúa tras el primer renombrado y que un candidato de importación
-interrumpido permanece privado. En el mismo entorno de systemd y PostgreSQL,
+El retiro aislado de checkpoints históricos se ejecuta como root en el
+paso de custodia Linux con las dos variantes del adaptador, mediante
+`APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-retirement.test.mjs`
+(`injection=1` solo con la variante `sanitized`).
+La prueba crea cuentas reales y una copia de trabajo para el control. Comprueba
+un escritor con un archivo abierto, un alias de nombre corto, variantes de
+mayúsculas en todos los niveles del prefijo reservado, una colisión sin
+reemplazo y la continuación tras el primer renombrado. Un envoltorio registra
+las órdenes del protocolo del adaptador: un reintento sin nada que mover debe
+sincronizar la cuarentena y cada padre recorrido, y la variante con inyección
+mata al adaptador entre `renameat2` y los `fsync`. Requiere privilegios de
+`mount`: las cuarentenas que son montajes `bind` de las raíces protegidas, o
+de un directorio interior, se rechazan antes de listar nada. El job `custody`
+recoge el tiempo de esta prueba por separado. La prueba integrada del diario con
+PostgreSQL sigue en el paso de systemd.
+
+La importación offline se ejecuta en el mismo job y con las dos variantes,
+mediante `APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-import.test.mjs`
+(`injection=1` solo con la variante `sanitized`).
+Comprueba el rechazo de escritores activos, alias históricos y equivalencias
+Unicode en la búsqueda canónica de `checkpoints`, la privacidad de una copia
+interrumpida y la durabilidad de la recuperación y confirmación del recibo.
+En el mismo entorno de systemd y PostgreSQL,
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --adoption-checkpoint`
 verifica que la regeneración offline del checkpoint rechaza una release
 modificada, un entorno inválido, LOGIN runtime y un vínculo ajeno.
@@ -122,8 +137,9 @@ El mismo laboratorio ejecuta `tests/isolation/units.mjs --managed-adoption` con
 el ELF normal. El fixture comprueba los cercos en la entrada y entre etapas,
 la conservación del marcador tras un rechazo y la reanudación bajo el lock.
 
-El publicador se prueba con el mismo ELF normal mediante
-`APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node --test tests/isolation/custody-adoption-caches.test.mjs`.
+El publicador offline se prueba con ambos ELF mediante
+`APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-adoption-caches.test.mjs`
+(`injection=1` solo con la variante `sanitized`).
 El fixture entrega cinco artefactos sintéticos con sus huellas, altera y retira
 archivos, ocupa el destino e inyecta cortes antes y después de publicar. El
 alcance del fixture termina en la publicación, con admisión todavía cerrada.
@@ -229,7 +245,7 @@ done
 node --test tests/isolation/custody-linux-provenance.test.mjs
 ```
 
-Core comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
+El job `custody` comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
 release con SBOM, SHA-256, flags y procedencia. El release solo declara la
 revisión del commit cuando `git status` está limpio en las rutas del adaptador
 y del build y `APOLLO_SOURCE_REVISION` o `GITHUB_SHA`, si existen, coinciden con

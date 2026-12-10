@@ -6,7 +6,7 @@ import { FILE_LIMIT, manifestBudget } from '../backup/archive.mjs';
 import { backupRelativePath, pathsOverlap } from '../backup/files.mjs';
 import { RESTORE_DEPTH_EXTRA, RESTORE_TREE_DIRECTORIES, restoreFits } from '../backup/custody-journal.mjs';
 import { ADAPTER_LIMITS, withCustodySession } from '../backup/custody-session.mjs';
-import { isLegacyCheckpointPath } from '../checkpoint-path.mjs';
+import { canonicalComponentMatches, isLegacyCheckpointPath } from '../checkpoint-path.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { assertNoLegacyWriters, assertRootPath } from '../systemd-client.mjs';
@@ -223,6 +223,7 @@ export async function acknowledgeImport({ descriptor, binary, operationId }, loc
         // Nothing of this attempt may remain either, under any reserved name (the staging, the
         // records and every temporary): a leftover means an unfinished import.
         requireImport(![...entries.keys()].some(name => parseStagingName(name)?.id === operationId));
+        await session.sync(privateRoot.id);
         return Object.freeze({ status: 'import-acknowledged' });
       }
       const proof = await readStagingRecord(session, privateRoot, control, descriptor, operationId, 'imported', `${base}.imported`, receipt);
@@ -236,6 +237,7 @@ export async function acknowledgeImport({ descriptor, binary, operationId }, loc
         if (entries.has(`${base}.${kind}`)) await session.remove(privateRoot.id, `${base}.${kind}`, entries.get(`${base}.${kind}`));
       }
       await session.remove(privateRoot.id, `${base}.imported`, receipt);
+      // Interruption point: receipt removed.
       await session.sync(privateRoot.id);
       return Object.freeze({ status: 'import-acknowledged' });
     });
@@ -279,6 +281,12 @@ async function copyDirectory(source, parent, path, destination, target, descript
   const { control, runtime } = descriptor.principals;
   requireLegacyEntry(parent, control);
   const entries = await source.list(parent.id);
+  const reservedComponent = path.toLowerCase() === 'storage/app'
+    ? 'private'
+    : path.toLowerCase() === 'storage/app/private' ? 'checkpoints' : undefined;
+  if (reservedComponent !== undefined) {
+    await canonicalComponentMatches(source, parent.id, entries, reservedComponent, requireImport);
+  }
   const names = new Set();
   for (const [name, inode] of entries) {
     const relative = `${path}/${name}`;
