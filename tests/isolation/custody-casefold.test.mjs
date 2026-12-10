@@ -232,14 +232,14 @@ test('ext4 casefold with chattr +F exercises intermediate and leaf guards withou
       );
     }
 
-    // 3. Import intermediate (`Private`) and leaf (`checkpoint\u017f`, `CheckPoints`) guards on ext4 casefold +F.
+    // 3. Import leaf guards (`checkpoint\u017f`, `CheckPoints`) under lowercase `private` on ext4 casefold +F.
     {
       const area = casefoldDir(join(mnt, 'import-area'), 0, 0, 0o755);
       const legacy = casefoldDir(join(area, 'legacy'));
       const newRoot = casefoldDir(join(area, 'runtime'), control.uid, runtimePrincipal.gid, 0o750);
       const custody = casefoldDir(join(area, 'custody'));
       const app = casefoldDir(join(casefoldDir(join(legacy, 'storage')), 'app'));
-      const priv = casefoldDir(join(app, 'Private'));
+      const priv = casefoldDir(join(app, 'private'));
       casefoldDir(join(app, 'public'));
       const attachment = join(priv, 'attachment.bin');
       writeFileSync(attachment, 'casefold-attachment', { mode: 0o600 });
@@ -263,13 +263,13 @@ test('ext4 casefold with chattr +F exercises intermediate and leaf guards withou
           const bypass = runImport(legacy, newRoot, custody, 2);
           assert.equal(bypass.status, 0, bypass.stderr);
           assert.equal(bypass.stdout.trim(), 'storage-imported-offline');
-          assert.ok(existsSync(join(newRoot, 'storage/app/Private/checkpoint\u017f/secret')));
+          assert.ok(existsSync(join(newRoot, 'storage/app/private/checkpoint\u017f/secret')));
           rmSync(join(newRoot, 'storage'), { recursive: true, force: true });
           for (const entry of readdirSync(custody)) rmSync(join(custody, entry), { recursive: true, force: true });
         },
       );
 
-      // Replacing the ambiguous alias with a known ASCII case spelling under Private succeeds and omits it.
+      // Replacing the ambiguous alias with a known ASCII case spelling under lowercase private succeeds and omits it.
       rmSync(alias, { recursive: true, force: true });
       const ascii = casefoldDir(join(priv, 'CheckPoints'));
       writeFileSync(join(ascii, 'decoy'), 'ignored', { mode: 0o600 });
@@ -277,8 +277,42 @@ test('ext4 casefold with chattr +F exercises intermediate and leaf guards withou
       const ok = runImport(legacy, newRoot, custody, 3);
       assert.equal(ok.status, 0, ok.stderr);
       assert.equal(ok.stdout.trim(), 'storage-imported-offline');
-      assert.equal(readFileSync(join(newRoot, 'storage/app/Private/attachment.bin'), 'utf8'), 'casefold-attachment');
-      assert.ok(!existsSync(join(newRoot, 'storage/app/Private/CheckPoints')));
+      assert.equal(readFileSync(join(newRoot, 'storage/app/private/attachment.bin'), 'utf8'), 'casefold-attachment');
+      assert.ok(!existsSync(join(newRoot, 'storage/app/private/CheckPoints')));
+    }
+
+    // 4. Import intermediate mixed-case spelling (`Private`) runs canonical lookup and aborts before publishing.
+    {
+      const area = casefoldDir(join(mnt, 'import-mixed'), 0, 0, 0o755);
+      const legacy = casefoldDir(join(area, 'legacy'));
+      const newRoot = casefoldDir(join(area, 'runtime'), control.uid, runtimePrincipal.gid, 0o750);
+      const custody = casefoldDir(join(area, 'custody'));
+      const app = casefoldDir(join(casefoldDir(join(legacy, 'storage')), 'app'));
+      const priv = casefoldDir(join(app, 'Private'));
+      casefoldDir(join(app, 'public'));
+      const attachment = join(priv, 'attachment.bin');
+      writeFileSync(attachment, 'mixed-case-attachment', { mode: 0o600 });
+      chownSync(attachment, control.uid, control.gid);
+
+      const rejected = runImport(legacy, newRoot, custody, 4);
+      assert.equal(rejected.status, 7, rejected.stderr);
+      assert.equal(rejected.stderr.trim(), 'adoption_storage_uncertain');
+      assert.match(readFileSync(trace, 'utf8'), /^lookup\t\d+\tprivate$/m);
+      assert.ok(!existsSync(join(newRoot, 'storage')));
+
+      mutate(
+        importModule,
+        "        for (const directory of ['private', 'public']) {",
+        "        for (const directory of ['Private', 'public']) {",
+        () => {
+          const bypass = runImport(legacy, newRoot, custody, 5);
+          assert.equal(bypass.status, 0, bypass.stderr);
+          assert.equal(bypass.stdout.trim(), 'storage-imported-offline');
+          assert.ok(existsSync(join(newRoot, 'storage/app/Private/attachment.bin')));
+          rmSync(join(newRoot, 'storage'), { recursive: true, force: true });
+          for (const entry of readdirSync(custody)) rmSync(join(custody, entry), { recursive: true, force: true });
+        },
+      );
     }
     t.diagnostic('ext4 casefold +F verified intermediate and leaf guards in retirement and import');
   } finally {
