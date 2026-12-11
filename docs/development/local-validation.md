@@ -269,14 +269,24 @@ done
 node --test tests/isolation/custody-linux-provenance.test.mjs
 ```
 
-El job `custody` comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
-release con SBOM, SHA-256, flags y procedencia. El release solo declara la
-revisión del commit cuando `git status` está limpio en las rutas del adaptador
-y del build y `APOLLO_SOURCE_REVISION` o `GITHUB_SHA`, si existen, coinciden con
-`HEAD`; si no, el manifiesto y el SBOM indican `unverified` y no nombran ningún
-commit. `APOLLO_REQUIRE_VERIFIED_SOURCE=1` hace fallar ese caso antes de
-compilar. La variante con ASan y UBSan se usa en pruebas y es la única que
-compila los puntos de inyección deterministas de las pruebas de carrera.
+En GitHub Actions, la validación de custodia se ejecuta dividida en tres jobs
+paralelos bajo `needs.changes.outputs.core == 'true'`: `custody-build`
+(principales, systemd, compilación única `release` con `APOLLO_REQUIRE_VERIFIED_SOURCE=1`
+y `sanitized`, suites nativas, publicación de ambos artefactos y digests SHA-256),
+`custody-journal` (consume el artefacto `release`, comprueba su hash SHA-256
+byte a byte con `sha256sum -c -` y ejecuta `units.mjs --custody-journal`) y
+`custody-adoption` (matriz `variant: [release, sanitized]`, comprueba el hash
+SHA-256 byte a byte del artefacto correspondiente y ejecuta checkpoint, ventana
+administrada, `--adoption-cli` para `--new-tree` e `--in-place` y primer arranque).
+El ELF de release solo declara la revisión del commit cuando `git status` está
+limpio en las rutas del adaptador y del build y `APOLLO_SOURCE_REVISION` o
+`GITHUB_SHA`, si existen, coinciden con `HEAD`; si no, el manifiesto y el SBOM
+indican `unverified` y no nombran ningún commit. `APOLLO_REQUIRE_VERIFIED_SOURCE=1`
+hace fallar ese caso antes de compilar. La variante con ASan y UBSan se usa en
+pruebas y es la única que compila los puntos de inyección deterministas de las
+pruebas de carrera. `ci-required` verifica la paridad de omisión con `core` para
+los tres jobs de custodia y falla si cualquiera falla, se cancela o se omite sin
+haberse omitido `core`.
 
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y

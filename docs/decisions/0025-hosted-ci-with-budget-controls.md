@@ -27,7 +27,9 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
 | `frontend` con E2E y catálogo Storybook | 3–6 min | 6 min |
 | `core` | 15–19 min históricos | 20 min de referencia. La suite de aislamiento de API, sesiones y colas midió 5 min 47 s (347,17 s) en Windows con Docker y PostgreSQL 16. Pendiente medir este alcance en Actions. |
-| `custody` | 22 min 02 s medidos en Actions (`3302213`) | 29 min de límite. Incluye principales, systemd, GCC, sanitizadores, adopción offline con ventana administrada, primer arranque real y diario. |
+| `custody-build` | ~5–8 min (`485 s` locales) | 15 min de límite. Principales, systemd, compilación única release (`APOLLO_REQUIRE_VERIFIED_SOURCE=1`) y sanitizada, suites nativas y empaquetado con digest SHA-256. |
+| `custody-journal` | ~14 min proyectados (`1 042 s` locales) | 20 min de límite. Descarga el artefacto release, verifica SHA-256 byte a byte y ejecuta `--custody-journal` con systemd y PostgreSQL 16. |
+| `custody-adoption` (`release` / `sanitized`) | ~12–13 min proyectados ADR-0025 / ~16–19 min hospedados (`~921 s` / `823 s` locales) | 25 min de límite por pierna. Matriz paralela que verifica SHA-256 del artefacto correspondiente y ejecuta `--adoption-checkpoint`, `--managed-adoption`, `--adoption-cli` (`new-tree` e `in-place`) y `--adoption-first-start`. |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
@@ -224,15 +226,8 @@ estimación base sin margen (`22,49 min`) y dejó casi 7 minutos libres frente a
 límite de **29 min** (75,98 % de uso). Por ello se mantiene el job `custody`
 único con `timeout-minutes: 29` y la fórmula actual como cota conservadora.
 
-**Opción futura de división (umbral > 80 % del límite).** Si futuros cambios
-llevan la duración hospedada de `custody` por encima del 80 % de su límite
-(`> 23 min 12 s` con 29 min), se dividirá en dos jobs paralelos bajo
-`needs.changes.outputs.core == 'true'`, ambos requeridos por `ci-required`:
-1. `custody-build-and-journal`: `setup-core`, compilación de ambos ELF
-   (`APOLLO_REQUIRE_VERIFIED_SOURCE=1` y `sanitized`), `principals`, `systemd`,
-   suites nativas (`custody-linux`, `retirement`, `import`, `casefold`,
-   `adoption-caches`), `--custody-journal` + PostgreSQL 16 y carga del artefacto
-   `custody-linux-x64-${{ github.sha }}`.
-2. `custody-adoption`: `setup-core`, PostgreSQL 16 y suites de transición
-   integrada (`--adoption-checkpoint`, `--managed-adoption`, `--adoption-cli`
-   con ambos ELF y `--adoption-first-start`).
+**Opción futura de división (umbral > 80 % del límite) — ejecutada tras `c486e03`.** En la ejecución hospedada de `c486e03`, el job `custody` superó el límite de 29 min (el paso 11 inició a las 14:50:32 y se cortó a las 15:14:51 tras 24 min 19 s habiendo ejecutado solo `--adoption-checkpoint`, `--managed-adoption` y `--adoption-cli` en release ~11 min y sanitizado ~12 min, sin llegar a `--adoption-first-start` ni `--custody-journal`). Con la incorporación de la adopción *in situ*, el job se divide definitivamente en tres jobs paralelos bajo `needs.changes.outputs.core == 'true'`, todos obligatorios en `ci-required` (que falla ante cualquier fallo, cancelación o discrepancia de omisión respecto a `core`):
+
+1. **`custody-build`** (`timeout-minutes: 15`): `setup-core`, `principals`, `systemd`, compilación única de release (`APOLLO_REQUIRE_VERIFIED_SOURCE=1`) y sanitizado, `custody-linux`, `retirement`, `import`, `casefold`, `adoption-caches`, carga de `custody-linux-x64-${{ github.sha }}` y `custody-linux-sanitized-x64-${{ github.sha }}`, y publicación de `outputs.release_sha256` / `outputs.sanitized_sha256`. Duración local medida ≈ 485 s (`8,08 min`): fórmula ADR-0025 `((8,08) × (7,7 / 19) + 4) × 1,25 = 9,09 min` → **15 min** con margen para `ubuntu-24.04` (~5–6 min reales observados para los pasos 1–10 en `c486e03`).
+2. **`custody-journal`** (`needs: [changes, custody-build]`, `timeout-minutes: 20`): `setup-core`, descarga y verificación SHA-256 byte a byte (`sha256sum -c -`) del ELF release, PostgreSQL 16 y `--custody-journal`. Duración local medida = `1 042 s` (`17,37 min`, ~`17,8 min` con `setup-core`): fórmula ADR-0025 `((17,8) × (7,7 / 19) + 4) × 1,25 = 14,02 min` → **20 min** redondeado con holgura operativa.
+3. **`custody-adoption`** (`needs: [changes, custody-build]`, `strategy.matrix.variant: [release, sanitized]`, `timeout-minutes: 25`): cada pierna descarga su artefacto y verifica byte a byte su digest SHA-256 contra `needs.custody-build.outputs`; `release` ejecuta `--adoption-checkpoint`, `--managed-adoption`, `--adoption-cli` (`new-tree` + `in-place`) y `--adoption-first-start`; `sanitized` ejecuta `--adoption-cli` (`APOLLO_CUSTODY_INJECTION=1`). Mediciones locales: pierna `release` ≈ `921 s` (`15,35 min`, `((15,8) × (7,7 / 19) + 4) × 1,25 = 13,00 min`), pierna `sanitized` = `823 s` (`13,72 min`, `((14,1) × (7,7 / 19) + 4) × 1,25 = 12,14 min`). Dado que en `c486e03` `--adoption-cli` hospedado tardó ~11 min + ~12 min por pierna (~1,3× respecto al contenedor local), se fija **`timeout-minutes: 25`** por pierna manteniendo cada ejecución bajo ~20 min hospedados con >5 min de margen.

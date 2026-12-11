@@ -334,12 +334,15 @@ jobs:
       - name: Verify dedicated API and queue traces with supervised incident recovery
         run: node scripts/verify-observability.mjs dedicated
 
-  custody:
+  custody-build:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04
-    # The custody measurement and timeout calculation are recorded in ADR-0025.
-    timeout-minutes: 29
+    # The custody measurements and calibrated timeout limits are recorded in ADR-0025.
+    timeout-minutes: 15
+    outputs:
+      release_sha256: ${{ steps.build.outputs.release_sha256 }}
+      sanitized_sha256: ${{ steps.build.outputs.sanitized_sha256 }}
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
     steps:
@@ -384,7 +387,8 @@ jobs:
           test "$(cat /proc/1/comm)" = systemd
           node --test tests/platform/systemd-profile.test.mjs
           sudo "$(command -v node)" tests/isolation/units.mjs
-      - name: Build and exercise Linux custody with GCC, ASan and UBSan
+      - name: Build, exercise and package Linux custody binaries (release and sanitized)
+        id: build
         run: |
           start=$SECONDS
           node --test tests/isolation/custody-linux-provenance.test.mjs
@@ -432,45 +436,203 @@ jobs:
               "$(command -v node)" --test tests/isolation/custody-adoption-caches.test.mjs
           done
           printf 'Offline cache publication: %s s\n' "$((SECONDS - caches_start))" >> "$GITHUB_STEP_SUMMARY"
+          release_sha256=$(sha256sum "$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" | awk '{print $1}')
+          sanitized_sha256=$(sha256sum "$RUNNER_TEMP/apollo-custody-sanitized/apollo-custody-linux" | awk '{print $1}')
+          test "${#release_sha256}" -eq 64
+          test "${#sanitized_sha256}" -eq 64
+          echo "release_sha256=$release_sha256" >> "$GITHUB_OUTPUT"
+          echo "sanitized_sha256=$sanitized_sha256" >> "$GITHUB_OUTPUT"
           tar -C "$RUNNER_TEMP/apollo-custody-linux" -czf "$RUNNER_TEMP/custody-linux-x64.tar.gz" .
+          tar -C "$RUNNER_TEMP/apollo-custody-sanitized" -czf "$RUNNER_TEMP/custody-linux-sanitized-x64.tar.gz" .
           printf 'Linux custody build, tests and packaging: %s s\n' "$((SECONDS - start))" >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify durable custody journal and restore activation under systemd
-        run: |
-          if [ ! -x /usr/lib/postgresql/16/bin/initdb ] || ! id postgres >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-16
-          fi
-          checkpoint_start=$SECONDS
-          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
-            "$(command -v node)" tests/isolation/units.mjs --adoption-checkpoint
-          printf 'Adoption checkpoint: %s s\n' "$((SECONDS - checkpoint_start))" >> "$GITHUB_STEP_SUMMARY"
-          window_start=$SECONDS
-          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
-            "$(command -v node)" tests/isolation/units.mjs --managed-adoption
-          printf 'Managed adoption window: %s s\n' "$((SECONDS - window_start))" >> "$GITHUB_STEP_SUMMARY"
-          adoption_start=$SECONDS
-          for release in apollo-custody-linux apollo-custody-sanitized; do
-            injection=0
-            if [ "$release" = apollo-custody-sanitized ]; then injection=1; fi
-            sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/$release/apollo-custody-linux" \
-              APOLLO_CUSTODY_INJECTION="$injection" \
-              "$(command -v node)" tests/isolation/units.mjs --adoption-cli
-          done
-          printf 'Managed adoption CLI: %s s\n' "$((SECONDS - adoption_start))" >> "$GITHUB_STEP_SUMMARY"
-          first_start=$SECONDS
-          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
-            "$(command -v node)" tests/isolation/units.mjs --adoption-first-start
-          printf 'Adoption first start: %s s\n' "$((SECONDS - first_start))" >> "$GITHUB_STEP_SUMMARY"
-          journal_start=$SECONDS
-          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
-            "$(command -v node)" tests/isolation/units.mjs --custody-journal
-          printf 'Custody journal and offline activation: %s s\n' "$((SECONDS - journal_start))" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verified Linux custody build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: custody-linux-x64-${{ github.sha }}
           path: ${{ runner.temp }}/custody-linux-x64.tar.gz
           if-no-files-found: error
+      - name: Upload verified sanitized Linux custody test build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: custody-linux-sanitized-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/custody-linux-sanitized-x64.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  custody-journal:
+    needs: [changes, custody-build]
+    if: success() && github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSER_CACHE_DIR: /home/runner/.cache/composer
+    steps:
+      - name: Checkout Apollo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/backoffice/package-lock.json
+            tools/api-contracts/package-lock.json
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3.35'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Prepare the approved lock for the Composer cache
+        run: node scripts/ci/prepare-core-cache.mjs
+      - name: Cache Composer distribution archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/core/composer.lock', 'patches/aureuserp/*.patch') }}
+      - name: Materialize pinned core
+        run: node scripts/setup-core.mjs
+      - name: Ensure PostgreSQL 16 and ACL tools are available
+        run: |
+          test "$(cat /proc/1/comm)" = systemd
+          missing=()
+          if ! command -v getfacl || ! command -v setfacl; then missing+=(acl); fi
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ] || ! id postgres >/dev/null 2>&1; then missing+=(postgresql-16); fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y "${missing[@]}"
+          fi
+      - name: Download verified release Linux custody binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: custody-linux-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/custody-download
+      - name: Extract and verify byte-for-byte ELF hash
+        env:
+          EXPECTED_SHA256: ${{ needs.custody-build.outputs.release_sha256 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/apollo-custody-linux"
+          tar -xzf "$RUNNER_TEMP/custody-download/custody-linux-x64.tar.gz" -C "$RUNNER_TEMP/apollo-custody-linux"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux"
+      - name: Verify durable custody journal and restore activation under systemd
+        run: |
+          journal_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
+            "$(command -v node)" tests/isolation/units.mjs --custody-journal
+          printf 'Custody journal and offline activation: %s s\n' "$((SECONDS - journal_start))" >> "$GITHUB_STEP_SUMMARY"
+
+  custody-adoption:
+    needs: [changes, custody-build]
+    if: success() && github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [release, sanitized]
+    env:
+      COMPOSER_CACHE_DIR: /home/runner/.cache/composer
+    steps:
+      - name: Checkout Apollo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/backoffice/package-lock.json
+            tools/api-contracts/package-lock.json
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3.35'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Prepare the approved lock for the Composer cache
+        run: node scripts/ci/prepare-core-cache.mjs
+      - name: Cache Composer distribution archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/core/composer.lock', 'patches/aureuserp/*.patch') }}
+      - name: Materialize pinned core
+        run: node scripts/setup-core.mjs
+      - name: Ensure PostgreSQL 16 and ACL tools are available
+        run: |
+          test "$(cat /proc/1/comm)" = systemd
+          missing=()
+          if ! command -v getfacl || ! command -v setfacl; then missing+=(acl); fi
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ] || ! id postgres >/dev/null 2>&1; then missing+=(postgresql-16); fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y "${missing[@]}"
+          fi
+      - name: Download verified release Linux custody binary
+        if: matrix.variant == 'release'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: custody-linux-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/custody-download
+      - name: Download verified sanitized Linux custody binary
+        if: matrix.variant == 'sanitized'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: custody-linux-sanitized-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/custody-download
+      - name: Extract and verify byte-for-byte ELF hash
+        env:
+          VARIANT: ${{ matrix.variant }}
+          EXPECTED_RELEASE_SHA256: ${{ needs.custody-build.outputs.release_sha256 }}
+          EXPECTED_SANITIZED_SHA256: ${{ needs.custody-build.outputs.sanitized_sha256 }}
+        run: |
+          if [ "$VARIANT" = release ]; then
+            archive="$RUNNER_TEMP/custody-download/custody-linux-x64.tar.gz"
+            expected="$EXPECTED_RELEASE_SHA256"
+          else
+            archive="$RUNNER_TEMP/custody-download/custody-linux-sanitized-x64.tar.gz"
+            expected="$EXPECTED_SANITIZED_SHA256"
+          fi
+          mkdir -p "$RUNNER_TEMP/apollo-custody-active"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/apollo-custody-active"
+          printf '%s  %s\n' "$expected" "$RUNNER_TEMP/apollo-custody-active/apollo-custody-linux" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/apollo-custody-active/apollo-custody-linux"
+      - name: Verify offline adoption checkpoint and managed window
+        if: matrix.variant == 'release'
+        run: |
+          checkpoint_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-active/apollo-custody-linux" \
+            "$(command -v node)" tests/isolation/units.mjs --adoption-checkpoint
+          printf 'Adoption checkpoint: %s s\n' "$((SECONDS - checkpoint_start))" >> "$GITHUB_STEP_SUMMARY"
+          window_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-active/apollo-custody-linux" \
+            "$(command -v node)" tests/isolation/units.mjs --managed-adoption
+          printf 'Managed adoption window: %s s\n' "$((SECONDS - window_start))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify integrated operator adoption CLI (new-tree and in-place)
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          injection=0
+          if [ "$VARIANT" = sanitized ]; then injection=1; fi
+          adoption_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-active/apollo-custody-linux" \
+            APOLLO_CUSTODY_INJECTION="$injection" \
+            "$(command -v node)" tests/isolation/units.mjs --adoption-cli
+          printf 'Managed adoption CLI (%s): %s s\n' "$VARIANT" "$((SECONDS - adoption_start))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify first start under real Linux principals and PostgreSQL 16
+        if: matrix.variant == 'release'
+        run: |
+          first_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-active/apollo-custody-linux" \
+            "$(command -v node)" tests/isolation/units.mjs --adoption-first-start
+          printf 'Adoption first start: %s s\n' "$((SECONDS - first_start))" >> "$GITHUB_STEP_SUMMARY"
 
   legal:
     needs: changes
@@ -525,7 +687,7 @@ jobs:
         run: node scripts/legal-inventory.mjs --verify-sources
 
   ci-required:
-    needs: [changes, baseline-linux, baseline-windows, frontend, core, custody, legal]
+    needs: [changes, baseline-linux, baseline-windows, frontend, core, custody-build, custody-journal, custody-adoption, legal]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -536,13 +698,18 @@ jobs:
           CI_DRAFT: ${{ github.event.pull_request.draft }}
           CI_RESULTS: ${{ join(needs.*.result, ' ') }}
           CI_CORE: ${{ needs.core.result }}
-          CI_CUSTODY: ${{ needs.custody.result }}
+          CI_CUSTODY_BUILD: ${{ needs.custody-build.result }}
+          CI_CUSTODY_JOURNAL: ${{ needs.custody-journal.result }}
+          CI_CUSTODY_ADOPTION: ${{ needs.custody-adoption.result }}
         run: |
-          # `custody` runs under the same condition as `core`: it cannot be skipped alone.
-          if [[ "$CI_CORE" == skipped && "$CI_CUSTODY" != skipped ]] || [[ "$CI_CORE" != skipped && "$CI_CUSTODY" == skipped ]]; then
-            echo "CI job result: core=$CI_CORE custody=$CI_CUSTODY"
-            exit 1
-          fi
+          # Every custody job (`custody-build`, `custody-journal`, `custody-adoption`)
+          # shares `core`'s condition: none may be skipped unless `core` is skipped.
+          for custody_result in "$CI_CUSTODY_BUILD" "$CI_CUSTODY_JOURNAL" "$CI_CUSTODY_ADOPTION"; do
+            if [[ "$CI_CORE" == skipped && "$custody_result" != skipped ]] || [[ "$CI_CORE" != skipped && "$custody_result" == skipped ]]; then
+              echo "CI job result: core=$CI_CORE custody-build=$CI_CUSTODY_BUILD custody-journal=$CI_CUSTODY_JOURNAL custody-adoption=$CI_CUSTODY_ADOPTION"
+              exit 1
+            fi
+          done
           if [[ "$CI_DRAFT" == true ]]; then
             echo "draft: CI no ejecutado"
             exit 1
