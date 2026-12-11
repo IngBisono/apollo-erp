@@ -8,8 +8,10 @@ import { buildInventory, cycloneDx, validateEmbeddedProvenance, verifySourceArch
 import { sha256 } from '../../scripts/legal/archives.mjs';
 
 test('Vite embedded wasm-feature-detect has versioned provenance and retained Apache notice', () => {
-  assert.equal(embeddedComponents.length, 1);
-  const { component, evidence } = embeddedComponents[0];
+  const viteEntry = embeddedComponents.find(({ component }) =>
+    component.id === 'embedded:wasm-feature-detect@1.10.1');
+  assert.ok(viteEntry, 'the Vite embedded component is registered');
+  const { component, evidence } = viteEntry;
   assert.equal(component.id, 'embedded:wasm-feature-detect@1.10.1');
   assert.equal(component.declaredLicense, 'Apache-2.0');
   assert.equal(component.sourceReference, 'v1.10.1');
@@ -17,7 +19,7 @@ test('Vite embedded wasm-feature-detect has versioned provenance and retained Ap
   assert.equal(component.distribution, evidence.distribution);
   assert.equal(component.integrity, evidence.integrity);
   assert.equal(evidence.sourceUrl,
-    'https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1');
+    'https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/d99a11e47c8380eda3f17c789591a89dcc083656');
   assert.match(evidence.sourceSha256, /^[a-f0-9]{64}$/);
 
   const notice = evidence.notices[0];
@@ -119,6 +121,21 @@ test('legal SBOM carries the reviewed embedded notice and corresponding source f
   assert.equal(properties['apollo:embedded-notices'], JSON.stringify(evidence.notices));
   assert.equal(properties['apollo:embedded-source-url'], evidence.sourceUrl);
   assert.equal(properties['apollo:embedded-source-sha256'], evidence.sourceSha256);
+});
+
+test('CycloneDX preserves blocked embedded notice findings without serializing malformed entries', () => {
+  const { component, evidence } = embeddedComponents[0];
+  const policy = { reviews: [], exceptions: [], metadataResolutions: [] };
+  for (const notices of [{ malformed: true }, [null, evidence.notices[0]]]) {
+    const inventory = buildInventory([component], { records: [{ ...evidence, notices }] }, policy, process.cwd());
+    assert.equal(inventory.components[0].decision, 'blocked');
+    assert.ok(inventory.findings.some(({ id }) => id === component.id));
+
+    const bom = cycloneDx(inventory, []);
+    const properties = Object.fromEntries(bom.components[0].properties.map(property => [property.name, property.value]));
+    assert.equal(properties['apollo:embedded-notices'], JSON.stringify(
+      Array.isArray(notices) ? [evidence.notices[0]] : []));
+  }
 });
 
 test('--verify-sources rejects missing or changed embedded source references and verifies bytes', async () => {

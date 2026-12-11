@@ -26,8 +26,8 @@ export const embeddedComponents = [
         file: 'docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt',
         sha256: '08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa',
       }],
-      sourceUrl: 'https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1',
-      sourceSha256: '42a52d1ac2608cb1cddb353f8fd65b7bad3343d8636c26fca8558e55934938e3',
+      sourceUrl: 'https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/d99a11e47c8380eda3f17c789591a89dcc083656',
+      sourceSha256: 'fe8ea839b8a41edf9684aece29fd71f3f5d605639510b3e1a7b5968400261b93',
     },
   },
 ];

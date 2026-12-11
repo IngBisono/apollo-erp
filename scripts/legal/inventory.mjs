@@ -76,7 +76,8 @@ export function buildInventory(items, evidence, policy, root) {
     if (errors.length) findings.push({ id: item.id, errors });
     const { directory, ...publicItem } = item;
     return { ...publicItem, declaredLicense, ...(effectiveLicense !== declaredLicense ? { effectiveLicense } : {}), selectedLicenses, decision: errors.length ? 'blocked' : 'permitted-for-local-development',
-      notices: record?.notices ?? [], sourceNotices: record?.sourceNotices ?? [],
+      notices: item.embeddedIn ? validatedEmbeddedNotices(root, record?.notices) : record?.notices ?? [],
+      sourceNotices: record?.sourceNotices ?? [],
       correspondingSource: record?.sourceUrl ? { url: record.sourceUrl, sha256: record.sourceSha256 } : undefined,
       modification: review?.modification ?? (item.id.startsWith('fragment:') ? 'modified' : 'unmodified'),
       modifiedFiles: record?.modifiedFiles ?? [], ...(record?.sourceFiles ? { sourceFiles: record.sourceFiles } : {}), obligations: obligations(selectedLicenses), errors };
@@ -165,6 +166,20 @@ function obligations(licenses) {
   return result;
 }
 
+function validatedEmbeddedNotices(root, notices) {
+  if (!Array.isArray(notices)) return [];
+  return notices.filter(notice => {
+    if (!notice || typeof notice.origin !== 'string' || !notice.origin.trim() ||
+        typeof notice.file !== 'string' || !notice.file.trim() || !/^[a-f0-9]{64}$/.test(notice.sha256 ?? '')) return false;
+    try {
+      retainedFile(root, { path: notice.file, sha256: notice.sha256 });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function cycloneDx(inventory, inputs) {
   return { bomFormat: 'CycloneDX', specVersion: '1.5', version: 1,
     metadata: { tools: [{ vendor: 'Apollo', name: 'legal-inventory', version: '1' }],
@@ -182,7 +197,10 @@ export function cycloneDx(inventory, inputs) {
         ...(item.embeddedIn ? [{ name: 'apollo:embedded-in', value: item.embeddedIn }] : []),
         ...(item.embeddedIn && item.sourceReference ? [{ name: 'apollo:source-reference', value: item.sourceReference }] : []),
         ...(item.embeddedIn ? [
-          { name: 'apollo:embedded-notices', value: JSON.stringify(item.notices.map(({ origin, file, sha256 }) => ({ origin, file, sha256 }))) },
+          { name: 'apollo:embedded-notices', value: JSON.stringify((Array.isArray(item.notices) ? item.notices : [])
+            .filter(notice => notice && typeof notice.origin === 'string' && notice.origin.trim() &&
+              typeof notice.file === 'string' && notice.file.trim() && /^[a-f0-9]{64}$/.test(notice.sha256 ?? ''))
+            .map(({ origin, file, sha256 }) => ({ origin, file, sha256 }))) },
           { name: 'apollo:embedded-source-url', value: item.correspondingSource?.url ?? '' },
           { name: 'apollo:embedded-source-sha256', value: item.correspondingSource?.sha256 ?? '' },
         ] : []),

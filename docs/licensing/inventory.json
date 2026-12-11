@@ -26518,8 +26518,8 @@
       ],
       "sourceNotices": [],
       "correspondingSource": {
-        "url": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1",
-        "sha256": "42a52d1ac2608cb1cddb353f8fd65b7bad3343d8636c26fca8558e55934938e3"
+        "url": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/d99a11e47c8380eda3f17c789591a89dcc083656",
+        "sha256": "fe8ea839b8a41edf9684aece29fd71f3f5d605639510b3e1a7b5968400261b93"
       },
       "modification": "unmodified",
       "modifiedFiles": [],
@@ -26558,7 +26558,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "77025974f885172b65d679cf9e199e5131f6e226b2402e8d58c8b9c2a7bcab4e"
+      "sha256": "e94c93024da4d622c534ba4c238d5bf7defb817f596ea4ff7b7066169d258bbf"
     },
     {
       "path": "scripts/legal/fragments.mjs",
@@ -26566,7 +26566,7 @@
     },
     {
       "path": "scripts/legal/embedded.mjs",
-      "sha256": "d3665a8ebfcea1cb5f1a14e4a12bc92621d0051e9243fc6bbaec6f7ecbe3cd50"
+      "sha256": "1d096305c8c13919d33a20b2c9ba01d23e9593f8a920c66030ed5fe695f72706"
     }
   ]
 }

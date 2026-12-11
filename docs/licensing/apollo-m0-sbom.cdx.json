@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "77025974f885172b65d679cf9e199e5131f6e226b2402e8d58c8b9c2a7bcab4e"
+        "value": "e94c93024da4d622c534ba4c238d5bf7defb817f596ea4ff7b7066169d258bbf"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -51,7 +51,7 @@
       },
       {
         "name": "apollo:input:scripts/legal/embedded.mjs",
-        "value": "d3665a8ebfcea1cb5f1a14e4a12bc92621d0051e9243fc6bbaec6f7ecbe3cd50"
+        "value": "1d096305c8c13919d33a20b2c9ba01d23e9593f8a920c66030ed5fe695f72706"
       }
     ]
   },
@@ -34645,7 +34645,7 @@
         },
         {
           "type": "other",
-          "url": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1",
+          "url": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/d99a11e47c8380eda3f17c789591a89dcc083656",
           "comment": "Corresponding unmodified source archive"
         }
       ],
@@ -34684,11 +34684,11 @@
         },
         {
           "name": "apollo:embedded-source-url",
-          "value": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1"
+          "value": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/d99a11e47c8380eda3f17c789591a89dcc083656"
         },
         {
           "name": "apollo:embedded-source-sha256",
-          "value": "42a52d1ac2608cb1cddb353f8fd65b7bad3343d8636c26fca8558e55934938e3"
+          "value": "fe8ea839b8a41edf9684aece29fd71f3f5d605639510b3e1a7b5968400261b93"
         },
         {
           "name": "apollo:distribution-integrity",
