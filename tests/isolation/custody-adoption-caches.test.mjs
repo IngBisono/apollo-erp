@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   chmodSync, chownSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   readdirSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { root } from '../../scripts/core/runtime.mjs';
+import { pin, root } from '../../scripts/core/runtime.mjs';
 import { EXECUTABLE_CACHES } from '../../scripts/platform/installation-principals.mjs';
+import { roleEnvironment } from '../../scripts/platform/systemd-profile.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -227,4 +228,102 @@ test('the custody adapter publishes a complete verified cache generation without
   assert.equal(readFileSync(publishedConfig, 'utf8'), 'changed after publication');
   writeFileSync(publishedConfig, originalBytes);
   accepted();
+});
+
+test('cache-build accepts sibling custody/runtime roots and rejects real custody leaks', { timeout: 60_000 }, t => {
+  const parent = mkdtempSync('/var/lib/apollo-sibling-');
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const custodyRoot = join(parent, 'site');
+  const runtimeRoot = join(parent, 'site-runtime');
+  const buildRoot = join(custodyRoot, 'build');
+  const buildStorage = join(buildRoot, 'storage');
+  const buildCache = join(buildRoot, 'bootstrap-cache');
+  const buildTmp = join(custodyRoot, 'tmp');
+  for (const dir of [
+    custodyRoot, runtimeRoot, join(runtimeRoot, 'environment'),
+    buildRoot, buildStorage, buildCache, buildTmp,
+    ...['app/private', 'app/public', 'framework/cache/data', 'framework/sessions', 'framework/views', 'logs']
+      .map(sub => join(buildStorage, sub)),
+  ]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  const envFile = join(runtimeRoot, 'environment', '.env.apollo');
+  const appKey = `base64:${randomBytes(32).toString('base64')}`;
+  writeFileSync(envFile, [
+    `APP_KEY=${appKey}`,
+    'DB_HOST=127.0.0.1',
+    'DB_PORT=5432',
+    'DB_USERNAME=sibling_rt',
+    'DB_PASSWORD=sibling-secret',
+    'DB_SSLMODE=disable',
+    '',
+  ].join('\n'), { mode: 0o600 });
+
+  const token = 'sibling1';
+  const descriptor = {
+    schema_version: 1,
+    operator_id: 'sibling',
+    installation_id: '12345678-0000-4000-8000-000000000010',
+    environment: 'local',
+    release_sha: 'a'.repeat(40),
+    core_revision: pin,
+    runtime_root: runtimeRoot,
+    database_name: 'apollo_sibling',
+    trusted_origin: 'http://127.0.0.1:8080',
+    cookie_name: 'apollo_sibling',
+    key_reference: 'keyref:sibling/app-v1',
+    custody_root: custodyRoot,
+    principals: {
+      control: { user: `${token}ctl`, uid: 61000, group: `${token}ctl`, gid: 61000 },
+      runtime: { user: `${token}rt`, uid: 61001, group: `${token}shared`, gid: 61001 },
+      shared_group: `${token}shared`,
+    },
+    units: Object.fromEntries(Object.entries({
+      slice: '.slice', http: '-http.service', worker: '-worker.service', about_pre: '-about-pre.service',
+      about_rollback: '-about-rollback.service', observe: '-observe-report.service', observe_evaluate: '-observe-evaluate.service',
+    }).map(([key, suffix]) => [key, `apollo-${token}${suffix}`])),
+  };
+  const host = {
+    schema_version: 1,
+    path: ['/usr/bin', '/bin'],
+    other_roots: [],
+    exec: Object.fromEntries(['http', 'worker', 'about_pre', 'about_rollback', 'observe', 'observe_evaluate']
+      .map(key => [key, ['/usr/bin/php']])),
+  };
+  const buildEnv = Object.fromEntries(roleEnvironment('cache-build', descriptor, host));
+  const built = spawnSync('/usr/bin/php', ['-d', 'display_errors=0', '-d', 'log_errors=0',
+    join(root, 'apps/apollo/cache-build.php'), 'build'], {
+    cwd: root, env: buildEnv, encoding: 'utf8', timeout: 60_000,
+  });
+  assert.equal(built.status, 0, built.stderr);
+  assert.equal(built.stdout, '');
+  assert.equal(built.stderr, '');
+  const configText = readFileSync(join(buildCache, 'config.php'), 'utf8');
+  assert.ok(configText.includes(join(runtimeRoot, 'storage/app/private')));
+
+  // Real custody leak inside config tree must still be rejected by RuntimeBootstrap::finalizeConfigArray.
+  const configLeakProbe = spawnSync('/usr/bin/php', ['-r', `
+    require ${JSON.stringify(join(root, 'apps/core/vendor/autoload.php'))};
+    $loader = require ${JSON.stringify(join(root, 'apps/core/vendor/autoload.php'))};
+    $loader->addPsr4('Apollo\\\\Platform\\\\', ${JSON.stringify(join(root, 'modules/Apollo/Platform/src'))});
+    $app = require ${JSON.stringify(join(root, 'apps/core/bootstrap/app.php'))};
+    $bootstrap = Apollo\\Platform\\Runtime\\RuntimeBootstrap::attachCacheBuild(
+      $app, getenv('APOLLO_RUNTIME_CONTEXT'), getenv('LARAVEL_STORAGE_PATH'), dirname(getenv('APP_CONFIG_CACHE'))
+    );
+    $bootstrap->loadEnvironment();
+    $config = require ${JSON.stringify(join(buildCache, 'config.php'))};
+    $configText = file_get_contents(${JSON.stringify(join(buildCache, 'config.php'))});
+    $accepted = $bootstrap->finalizeConfigArray($config, getenv('LARAVEL_STORAGE_PATH'));
+    if (($accepted['filesystems']['disks']['local']['root'] ?? '') !== ${JSON.stringify(join(runtimeRoot, 'storage/app/private'))}) exit(2);
+    if (Apollo\\Platform\\Runtime\\RuntimeBootstrap::containsPath($configText, ${JSON.stringify(custodyRoot)})) exit(3);
+    if (! Apollo\\Platform\\Runtime\\RuntimeBootstrap::containsPath(str_replace(${JSON.stringify(runtimeRoot)}, ${JSON.stringify(custodyRoot)}, $configText), ${JSON.stringify(custodyRoot)})) exit(4);
+    $config['leak'] = ${JSON.stringify(join(custodyRoot, 'secret'))};
+    try {
+      $bootstrap->finalizeConfigArray($config, getenv('LARAVEL_STORAGE_PATH'));
+      exit(5);
+    } catch (RuntimeException) {
+      exit(0);
+    }
+  `], { cwd: root, env: buildEnv, encoding: 'utf8' });
+  assert.equal(configLeakProbe.status, 0, configLeakProbe.stderr);
 });

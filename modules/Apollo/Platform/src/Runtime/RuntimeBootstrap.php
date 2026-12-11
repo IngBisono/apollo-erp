@@ -356,7 +356,8 @@ final class RuntimeBootstrap
         $buildParent = str_replace('\\', '/', dirname($buildStorage));
         $buildCustody = str_replace('\\', '/', dirname($buildParent));
         $runtimeRoot = str_replace('\\', '/', self::path($this->descriptor['runtime_root']));
-        $checkCustody = $buildCustody !== '' && ! str_starts_with($runtimeRoot, $buildCustody.'/');
+        $checkCustody = $buildCustody !== '' && $buildCustody !== '/' &&
+            $runtimeRoot !== $buildCustody && ! str_starts_with($runtimeRoot, $buildCustody.'/');
         $containsBuildPath = function (mixed $value) use (
             &$containsBuildPath,
             $normalizedBuild,
@@ -365,11 +366,9 @@ final class RuntimeBootstrap
             $checkCustody,
         ): bool {
             if (is_string($value)) {
-                $normalized = str_replace('\\', '/', $value);
-
-                return str_contains($normalized, $normalizedBuild) ||
-                    str_contains($normalized, $buildParent) ||
-                    ($checkCustody && str_contains($normalized, $buildCustody));
+                return self::containsPath($value, $normalizedBuild) ||
+                    self::containsPath($value, $buildParent) ||
+                    ($checkCustody && self::containsPath($value, $buildCustody));
             }
             if (is_array($value)) {
                 foreach ($value as $key => $item) {
@@ -654,6 +653,20 @@ final class RuntimeBootstrap
             self::path((string) realpath($path)) !== self::path($path)) {
             self::fail();
         }
+    }
+
+    public static function containsPath(string $haystack, string $needle): bool
+    {
+        $normalize = static fn (string $value): string => str_replace(['\\\\', '\\'], ['/', '/'], $value);
+        $normalizedNeedle = rtrim($normalize($needle), '/');
+        if ($normalizedNeedle === '') {
+            return false;
+        }
+        $normalizedHaystack = $normalize($haystack);
+        $flags = PHP_OS_FAMILY === 'Windows' ? 'iu' : 'u';
+        $pattern = '/(?<![\p{L}\p{N}._@+-])'.preg_quote($normalizedNeedle, '/').'(?![\p{L}\p{N}._@+-])/'.$flags;
+
+        return preg_match($pattern, $normalizedHaystack) === 1;
     }
 
     private static function path(string $path): string

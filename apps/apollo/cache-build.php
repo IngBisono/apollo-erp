@@ -104,8 +104,9 @@ try {
 
     $normalizedBuildRoot = str_replace('\\', '/', $buildRoot);
     $normalizedCustodyRoot = str_replace('\\', '/', dirname($buildRoot));
-    $runtimeRoot = json_decode($runtimeJson, true, 16, JSON_THROW_ON_ERROR)['runtime_root'] ?? '';
-    $checkCustody = $normalizedCustodyRoot !== '' && ! str_starts_with(str_replace('\\', '/', (string) $runtimeRoot), $normalizedCustodyRoot.'/');
+    $runtimeRoot = str_replace('\\', '/', (string) (json_decode($runtimeJson, true, 16, JSON_THROW_ON_ERROR)['runtime_root'] ?? ''));
+    $checkCustody = $normalizedCustodyRoot !== '' && $normalizedCustodyRoot !== '/' &&
+        $runtimeRoot !== $normalizedCustodyRoot && ! str_starts_with($runtimeRoot, $normalizedCustodyRoot.'/');
     foreach ($expected as $name) {
         $file = $cacheDirectory.DIRECTORY_SEPARATOR.$name;
         $info = lstat($file);
@@ -115,9 +116,8 @@ try {
             throw new RuntimeException('Invalid generated cache metadata.');
         }
         $bytes = file_get_contents($file);
-        $normalizedBytes = is_string($bytes) ? str_replace('\\', '/', $bytes) : '';
-        if (! is_string($bytes) || str_contains($normalizedBytes, $normalizedBuildRoot) ||
-            ($checkCustody && str_contains($normalizedBytes, $normalizedCustodyRoot))) {
+        if (! is_string($bytes) || RuntimeBootstrap::containsPath($bytes, $normalizedBuildRoot) ||
+            ($checkCustody && RuntimeBootstrap::containsPath($bytes, $normalizedCustodyRoot))) {
             throw new RuntimeException('Cache leaked private build path.');
         }
     }
