@@ -73,6 +73,12 @@ test('offline new-tree import copies only validated attachments through the adap
     const commands = () => [...readFileSync(traceFile, 'latin1').matchAll(/(?:^|[\n}])(write|flush|sync|rename|remove|lookup|stat|dir)\t([^\n]*)/g)]
       .map(([, command, rest]) => [command, ...rest.split('\t')]);
     cpSync(join(root, 'scripts'), join(directory, 'scripts'), { recursive: true });
+    mkdirSync(join(directory, 'modules/Apollo/Platform/src/Runtime'), { recursive: true, mode: 0o755 });
+    cpSync(
+      join(root, 'modules/Apollo/Platform/src/Runtime/RuntimeBootstrap.php'),
+      join(directory, 'modules/Apollo/Platform/src/Runtime/RuntimeBootstrap.php'),
+    );
+    chmodSync(join(directory, 'modules/Apollo/Platform/src/Runtime/RuntimeBootstrap.php'), 0o644);
     const platform = join(directory, 'scripts/platform');
     const module = join(platform, 'adoption/import-storage.mjs');
     const descriptor = {

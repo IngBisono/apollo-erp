@@ -12,6 +12,7 @@ import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { assertNoLegacyWriters, assertRootPath } from '../systemd-client.mjs';
 import { STAGING_RECORD_LIMIT, parseStagingName, parseStagingRecord } from '../installation-principals.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
+import { requiredStorageSubdirectories } from './runtime-directories.mjs';
 
 function requireImport(condition) {
   if (!condition) throw profileFailure('adoption_storage_uncertain');
@@ -371,7 +372,8 @@ export async function importLegacyStorage({ descriptor, binary, legacyRoot, lega
           requireImport(expected.has(directory));
           await destination.dir(output.id, directory, expected.get(directory));
         }
-        for (const path of ['framework/cache/data', 'framework/sessions', 'framework/views', 'logs']) {
+        for (const path of requiredStorageSubdirectories()) {
+          if (path === 'app/private' || path === 'app/public') continue;
           let parent = staged;
           for (const component of path.split('/')) {
             const existing = (await destination.list(parent.id)).get(component);

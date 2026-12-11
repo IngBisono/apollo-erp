@@ -531,6 +531,38 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       } finally {
         writeFileSync(inst.descriptorPath, savedDesc);
       }
+
+      // P2 preflight check (new-tree): missing required runtime directory or legacy storage subdir
+      // must fail preflight before closing admission or copying attachments.
+      const missingCacheOp = randomUUID();
+      resetTargetState(missingCacheOp);
+      const asideDataCache = join(d.runtime_root, 'fixture-data-cache-aside');
+      renameSync(dataCacheDir, asideDataCache);
+      try {
+        const rejectedMissingCache = runCli(missingCacheOp, legacyRoot);
+        assert.equal(rejectedMissingCache.status, 1, rejectedMissingCache.stderr);
+        assert.equal(rejectedMissingCache.stderr.trim(), 'layout_invalid');
+        assert.equal(existsSync(marker), false);
+        assert.equal(existsSync(storage), false);
+        assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${missingCacheOp}.json`)), false);
+      } finally {
+        renameSync(asideDataCache, dataCacheDir);
+      }
+
+      const missingLegacyPrivOp = randomUUID();
+      resetTargetState(missingLegacyPrivOp);
+      const asideLegacyPriv = join(legacyRoot, 'storage/app/fixture-private-aside');
+      renameSync(join(legacyRoot, 'storage/app/private'), asideLegacyPriv);
+      try {
+        const rejectedMissingLegacyPriv = runCli(missingLegacyPrivOp, legacyRoot);
+        assert.equal(rejectedMissingLegacyPriv.status, 1, rejectedMissingLegacyPriv.stderr);
+        assert.equal(rejectedMissingLegacyPriv.stderr.trim(), 'adoption_storage_uncertain');
+        assert.equal(existsSync(marker), false);
+        assert.equal(existsSync(storage), false);
+        assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${missingLegacyPrivOp}.json`)), false);
+      } finally {
+        renameSync(asideLegacyPriv, join(legacyRoot, 'storage/app/private'));
+      }
     }
 
     const assertAdopted = (opId, res, expectedInodes = {}) => {
@@ -2274,7 +2306,8 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       assert.equal(journal.permissions_journal !== null, expectPermJournal);
     };
 
-    // 9a-pre. In-place mode also rejects direct php -S host.json in preflight without retiring checkpoints or changing permissions.
+    // 9a-pre. In-place mode also rejects direct php -S host.json and missing required runtime
+    // directories (e.g. storage/framework/views) in preflight without retiring checkpoints or changing permissions.
     {
       const badInPlaceHttpOp = randomUUID();
       resetInPlaceRuntime(badInPlaceHttpOp);
@@ -2287,6 +2320,22 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
         assert.deepEqual(readdirSync(quarantineDir), []);
       });
+
+      const missingViewsOp = randomUUID();
+      resetInPlaceRuntime(missingViewsOp);
+      const viewsDir = join(storage, 'framework/views');
+      rmSync(viewsDir, { recursive: true });
+      const rejectedMissingViews = runInPlaceCli(missingViewsOp, quarantineDir, backupRoot);
+      assert.equal(rejectedMissingViews.status, 1, rejectedMissingViews.stderr);
+      assert.equal(rejectedMissingViews.stderr.trim(), 'adoption_storage_uncertain');
+      assert.equal(existsSync(marker), false, 'Missing storage/framework/views must not close admission');
+      assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700, 'Missing storage/framework/views must not alter runtime_root mode');
+      assert.equal(statSync(storage).mode & 0o777, 0o700, 'Missing storage/framework/views must not alter storage mode');
+      assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true,
+        'Missing storage/framework/views must not retire checkpoints');
+      assert.deepEqual(readdirSync(quarantineDir), []);
+      assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${missingViewsOp}.json`)), false);
+      assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${missingViewsOp}.json`)), false);
     }
 
     // 9a. Complete in-place adoption, idempotent terminal replay, and cross-mode rejection.

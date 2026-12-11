@@ -26,6 +26,19 @@ final class RuntimeBootstrap
 
     private const ENV_FIELDS = ['APP_KEY', 'DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD', 'DB_SSLMODE', 'APOLLO_LOCAL_SMTP_PORT'];
 
+    /** @var list<string> */
+    public const REQUIRED_RUNTIME_DIRECTORIES = [
+        'environment',
+        'cache',
+        'storage',
+        'storage/app/private',
+        'storage/app/public',
+        'storage/framework/cache/data',
+        'storage/framework/sessions',
+        'storage/framework/views',
+        'storage/logs',
+    ];
+
     /** @var array<string, string>|null */
     private ?array $credentials = null;
 
@@ -129,8 +142,10 @@ final class RuntimeBootstrap
         if (self::path(dirname($buildStorage)) !== self::path(dirname($cacheDirectory))) {
             self::fail();
         }
-        foreach (['app/private', 'app/public', 'framework/cache/data', 'framework/sessions', 'framework/views', 'logs'] as $part) {
-            $this->directory($buildStorage.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $part));
+        foreach (self::REQUIRED_RUNTIME_DIRECTORIES as $part) {
+            if (str_starts_with($part, 'storage/')) {
+                $this->directory($buildStorage.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, substr($part, 8)));
+            }
         }
         $app->useEnvironmentPath($this->file('environment'))->loadEnvironmentFrom('.env.apollo');
         $app->useStoragePath($buildStorage);
@@ -161,8 +176,7 @@ final class RuntimeBootstrap
         $root = $this->descriptor['runtime_root'];
         $this->directory($root);
         $this->assertDisjointFromCheckout($root);
-        foreach (['environment', 'cache', 'storage', 'storage/app/private', 'storage/app/public',
-            'storage/framework/cache/data', 'storage/framework/sessions', 'storage/framework/views', 'storage/logs'] as $part) {
+        foreach (self::REQUIRED_RUNTIME_DIRECTORIES as $part) {
             $this->directory($this->file($part));
         }
         $cacheRoot = $this->protectedCaches ? 'bootstrap-cache' : 'cache';

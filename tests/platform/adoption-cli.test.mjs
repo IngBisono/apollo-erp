@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
 import { adoptInstallation, assertSupportedHttpOrigin, expectedHttpLauncherArgv, verifyHttpLauncher } from '../../scripts/platform/adoption/adopt.mjs';
+import { readRequiredRuntimeDirectories, requiredStorageSubdirectories } from '../../scripts/platform/adoption/runtime-directories.mjs';
 import { parseAdoptionCliArgs, safeAdoptionErrorCode } from '../../scripts/platform/adoption/cli.mjs';
 import { rollbackAdoption } from '../../scripts/platform/adoption/rollback.mjs';
 import { twoAccountProfileEnabled } from '../../scripts/platform/runtime-launcher.mjs';
@@ -139,4 +140,20 @@ test('adoption CLI stays gated while twoAccountProfileEnabled() is false and val
     ),
     { code: 'unit_invalid' },
   );
+
+  assert.deepEqual(
+    readRequiredRuntimeDirectories(root),
+    [
+      'environment',
+      'cache',
+      'storage',
+      'storage/app/private',
+      'storage/app/public',
+      'storage/framework/cache/data',
+      'storage/framework/sessions',
+      'storage/framework/views',
+      'storage/logs',
+    ],
+  );
+  assert.ok(requiredStorageSubdirectories(root).includes('framework/views'));
 });

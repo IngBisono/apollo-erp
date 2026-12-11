@@ -10,6 +10,7 @@ import { assertNoLegacyCheckpoints } from '../installation-principals.mjs';
 import { assertRootPath } from '../systemd-client.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
 import { restoreTreeBudget } from './import-storage.mjs';
+import { readRequiredRuntimeDirectories } from './runtime-directories.mjs';
 
 export const PERMISSIONS_LIMIT = 8n * 1024n * 1024n;
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -87,10 +88,9 @@ export function parsePermissionsRecord(bytes, { descriptor: d, operationId, cont
     seen.add(entry.path);
   }
   if (parsed.entries[parsed.entries.length - 1].path !== '') return undefined;
-  if (!seen.has('environment') || !seen.has('environment/.env.apollo') ||
-    !seen.has('storage') || !seen.has('storage/app') ||
-    !seen.has('storage/app/private') || !seen.has('storage/app/public') ||
-    !seen.has('cache') || !seen.has('releases')) {
+  const requiredDirs = readRequiredRuntimeDirectories();
+  if (!seen.has('environment/.env.apollo') || !seen.has('storage/app') || !seen.has('releases') ||
+    !requiredDirs.every(dir => seen.has(dir))) {
     return undefined;
   }
   const storageEntry = parsed.entries.find(entry => entry.path === 'storage');
@@ -127,8 +127,6 @@ async function planSubtree(session, parentHandle, relPath, subtreeName, d, budge
     }
     if (subtreeName === 'storage') {
       if (childRel === 'storage/app') { requireInPlace(info.type === 'd'); state.hasApp = true; }
-      if (childRel === 'storage/app/private') { requireInPlace(info.type === 'd'); state.hasPrivate = true; }
-      if (childRel === 'storage/app/public') { requireInPlace(info.type === 'd'); state.hasPublic = true; }
       if (childRel.startsWith('storage/app/')) {
         if (info.type === 'd') requireInPlace(budget.directory(depth));
         else {
@@ -138,6 +136,7 @@ async function planSubtree(session, parentHandle, relPath, subtreeName, d, budge
       }
     }
     if (info.type === 'd') {
+      state.seenDirs.add(childRel);
       const childDir = await session.dir(parentHandle.id, name, ino);
       await planSubtree(session, childDir, childRel, subtreeName, d, budget, depth + 1, entries, state);
       entries.push({
@@ -175,7 +174,7 @@ async function buildPermissionsJournal(session, custody, runtime, d, operationId
 
   const entries = [];
   const budget = restoreTreeBudget(d);
-  const state = { hasEnvFile: false, hasApp: false, hasPrivate: false, hasPublic: false };
+  const state = { hasEnvFile: false, hasApp: false, seenDirs: new Set() };
   let storageInfo;
 
   for (const name of SUBTREE_NAMES) {
@@ -184,6 +183,7 @@ async function buildPermissionsJournal(session, custody, runtime, d, operationId
     const info = await session.stat(runtime.id, name, ino);
     requireInPlace(info.type === 'd' && info.uid === control.uid && info.gid === control.gid &&
       validLegacyMode('d', info.mode));
+    state.seenDirs.add(name);
     if (name === 'storage') storageInfo = info;
     const dirHandle = await session.dir(runtime.id, name, ino);
     await planSubtree(session, dirHandle, name, name, d, budget, 1, entries, state);
@@ -199,7 +199,9 @@ async function buildPermissionsJournal(session, custody, runtime, d, operationId
       to_mode: SUBTREES[name].dirMode,
     });
   }
-  requireInPlace(state.hasEnvFile && state.hasApp && state.hasPrivate && state.hasPublic && storageInfo !== undefined);
+  const requiredDirs = readRequiredRuntimeDirectories();
+  requireInPlace(state.hasEnvFile && state.hasApp &&
+    requiredDirs.every(dir => state.seenDirs.has(dir)) && storageInfo !== undefined);
 
   entries.push({
     path: '',
@@ -350,6 +352,70 @@ function verifyRuntimeTmpPrincipal(d) {
   const { runtime: rt } = d.principals;
   requireInPlace(info.isDirectory() && !info.isSymbolicLink() &&
     info.uid === rt.uid && info.gid === rt.gid && (info.mode & 0o7777) === 0o700);
+}
+
+async function openRelativeDirectory(session, rootDir, relPath, checkDir) {
+  let current = rootDir;
+  for (const component of relPath.split('/')) {
+    const ino = (await session.list(current.id)).get(component);
+    requireInPlace(ino !== undefined);
+    const info = await session.stat(current.id, component, ino);
+    checkDir(info);
+    current = await session.dir(current.id, component, ino);
+  }
+  return current;
+}
+
+export async function verifyInPlaceRuntimeDirectories({ descriptor: d, binary, operationId, contextDigest }, lock) {
+  try {
+    const fd = custodyLockDescriptor(lock, d);
+    requireInPlace(typeof operationId === 'string' && UUID_V4.test(operationId), 'unit_invalid');
+    for (const path of [d.custody_root, d.runtime_root]) {
+      assertPhysicalPath(path, 'directory');
+      assertRootPath(dirname(path));
+    }
+    assertPhysicalPath(binary, 'file');
+    assertRootPath(binary, undefined, { file: true });
+    verifyRuntimeTmpPrincipal(d);
+    const requiredDirs = readRequiredRuntimeDirectories();
+    const { control, runtime: rt } = d.principals;
+    await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+      const [custody, runtime] = session.roots;
+      requireInPlace(custody.uid === control.uid && custody.gid === control.gid && custody.mode === 0o700);
+      const custodyEntries = await session.list(custody.id);
+      const permIno = custodyEntries.get(`adoption-permissions-${operationId}.json`);
+      const runtimeEntries = await session.list(runtime.id);
+      if (permIno === undefined) {
+        requireInPlace(runtime.uid === control.uid && runtime.gid === control.gid && runtime.mode === 0o700);
+        requireInPlace(!runtimeEntries.has('bootstrap-cache'));
+        const checkLegacyDir = info => requireInPlace(
+          info.type === 'd' && info.uid === control.uid && info.gid === control.gid &&
+            validLegacyMode('d', info.mode),
+        );
+        for (const dirPath of [...requiredDirs, 'releases']) {
+          await openRelativeDirectory(session, runtime, dirPath, checkLegacyDir);
+        }
+        const envDir = await openRelativeDirectory(session, runtime, 'environment', checkLegacyDir);
+        const envIno = (await session.list(envDir.id)).get('.env.apollo');
+        requireInPlace(envIno !== undefined);
+        const envInfo = await session.stat(envDir.id, '.env.apollo', envIno);
+        requireInPlace(envInfo.type === 'f' && envInfo.uid === control.uid && envInfo.gid === control.gid &&
+          validLegacyMode('f', envInfo.mode));
+      } else {
+        requireInPlace(runtime.uid === control.uid &&
+          ((runtime.gid === control.gid && (runtime.mode === 0o700 || runtime.mode === 0o750)) ||
+            (runtime.gid === rt.gid && (runtime.mode === 0o700 || runtime.mode === 0o750))));
+        const raw = await readCustodyRecord(session, custody, `adoption-permissions-${operationId}.json`, permIno, PERMISSIONS_LIMIT);
+        requireInPlace(parsePermissionsRecord(raw, { descriptor: d, operationId, contextDigest }) !== undefined);
+        for (const dirPath of [...requiredDirs, 'releases']) {
+          await openRelativeDirectory(session, runtime, dirPath, info => requireInPlace(info.type === 'd'));
+        }
+      }
+    });
+  } catch (error) {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_storage_uncertain');
+  }
 }
 
 export async function transitionInPlacePermissions({ descriptor: d, binary, operationId, contextDigest }, lock) {

@@ -12,6 +12,7 @@ import { verifyRelease } from '../lifecycle/release.mjs';
 import { assertRootPath, readHostProfile } from '../systemd-client.mjs';
 import { isProfileError, profileFailure, roleEnvironment } from '../systemd-profile.mjs';
 import { verifyCachePublicationPin } from './publish-caches.mjs';
+import { requiredStorageSubdirectories } from './runtime-directories.mjs';
 
 const TARGET = 'bootstrap-cache';
 const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES));
@@ -20,14 +21,6 @@ const BYTE_LIMIT = 8n * 1024n * 1024n;
 const ENV_LIMIT = 65536n;
 const MANIFEST_LIMIT = 8192n;
 const PHP_BINARY = '/usr/bin/php';
-const STORAGE_SUBDIRS = Object.freeze([
-  'app/private',
-  'app/public',
-  'framework/cache/data',
-  'framework/sessions',
-  'framework/views',
-  'logs',
-]);
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -136,7 +129,7 @@ async function prepareBuildWorkspace(session, custody, control) {
   const build = await session.mkdir(custody.id, 'build', control.gid, 0o700);
   await session.mkdir(build.id, TARGET, control.gid, 0o700);
   const storage = await session.mkdir(build.id, 'storage', control.gid, 0o700);
-  for (const relative of STORAGE_SUBDIRS) {
+  for (const relative of requiredStorageSubdirectories(root, { code: 'adoption_cache_uncertain' })) {
     let parent = storage;
     for (const component of relative.split('/')) {
       const existing = (await session.list(parent.id)).get(component);

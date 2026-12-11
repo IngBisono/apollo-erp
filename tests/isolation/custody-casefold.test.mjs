@@ -78,6 +78,12 @@ test('ext4 casefold with chattr +F exercises intermediate and leaf guards withou
     cpSync(process.execPath, node);
     chmodSync(node, 0o755);
     cpSync(join(root, 'scripts'), join(dir, 'scripts'), { recursive: true });
+    mkdirSync(join(dir, 'modules/Apollo/Platform/src/Runtime'), { recursive: true, mode: 0o755 });
+    cpSync(
+      join(root, 'modules/Apollo/Platform/src/Runtime/RuntimeBootstrap.php'),
+      join(dir, 'modules/Apollo/Platform/src/Runtime/RuntimeBootstrap.php'),
+    );
+    chmodSync(join(dir, 'modules/Apollo/Platform/src/Runtime/RuntimeBootstrap.php'), 0o644);
 
     const casefoldDir = (path, uid = control.uid, gid = control.gid, mode = 0o700) => {
       mkdirSync(path, { mode });

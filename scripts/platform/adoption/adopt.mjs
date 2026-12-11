@@ -15,10 +15,11 @@ import { isProfileError, profileFailure } from '../systemd-profile.mjs';
 import { buildAdoptionCaches } from './build-caches.mjs';
 import { regenerateCustodyCheckpoint } from './checkpoint.mjs';
 import { acknowledgeImport, importLegacyStorage } from './import-storage.mjs';
-import { PERMISSIONS_LIMIT, parsePermissionsRecord, transitionInPlacePermissions } from './in-place.mjs';
+import { PERMISSIONS_LIMIT, parsePermissionsRecord, transitionInPlacePermissions, verifyInPlaceRuntimeDirectories } from './in-place.mjs';
 import { runManagedAdoption } from './managed-window.mjs';
 import { publishAdoptionCaches } from './publish-caches.mjs';
 import { retireLegacyCheckpoints } from './retire-checkpoints.mjs';
+import { readRequiredRuntimeDirectories } from './runtime-directories.mjs';
 
 export const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
 export const SUPPORTED_PHP_BINARY = '/usr/bin/php';
@@ -581,6 +582,67 @@ export function verifyHttpLauncher(descriptor, host, checkout = checkoutRoot) {
   assertPhysicalPath(join(checkout, 'apps/apollo/deployment-http.php'), 'file');
 }
 
+async function openRelativeRuntimeDir(session, rootDir, relPath) {
+  let current = rootDir;
+  for (const component of relPath.split('/')) {
+    const ino = (await session.list(current.id)).get(component);
+    requireAdoption(ino !== undefined, 'adoption_storage_uncertain');
+    const info = await session.stat(current.id, component, ino);
+    requireAdoption(info.type === 'd', 'adoption_storage_uncertain');
+    current = await session.dir(current.id, component, ino);
+  }
+  return current;
+}
+
+async function verifyNewTreeRuntimeDirectories({ descriptor: d, binary, legacyRoot, operationId }, lock) {
+  const fd = custodyLockDescriptor(lock, d);
+  const { control, runtime: rt } = d.principals;
+  const requiredDirs = readRequiredRuntimeDirectories();
+  const topNonStorageDirs = requiredDirs.filter(dir => dir !== 'storage' && !dir.startsWith('storage/'));
+  const storageDirs = requiredDirs.filter(dir => dir === 'storage' || dir.startsWith('storage/'));
+  const hasImportedStorage = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+    const [custody, runtime] = session.roots;
+    requireCustodyRoots(custody, runtime, d);
+    const custodyEntries = await session.list(custody.id);
+    const runtimeEntries = await session.list(runtime.id);
+    for (const dirPath of [...topNonStorageDirs, 'releases']) {
+      await openRelativeRuntimeDir(session, runtime, dirPath);
+    }
+    const storageIno = runtimeEntries.get('storage');
+    const storageProven = custodyEntries.has(`adoption-storage-${operationId}.published`) ||
+      custodyEntries.has(`adoption-storage-${operationId}.imported`) ||
+      custodyEntries.has(`adoption-certified-${operationId}.json`);
+    if (storageIno !== undefined) {
+      requireAdoption(storageProven, 'adoption_storage_uncertain');
+      for (const dirPath of storageDirs) {
+        const dir = await openRelativeRuntimeDir(session, runtime, dirPath);
+        requireAdoption(dir.uid === control.uid && dir.gid === rt.gid && dir.mode === 0o2770, 'adoption_storage_uncertain');
+      }
+      return true;
+    }
+    return false;
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_storage_uncertain');
+  });
+
+  if (!hasImportedStorage) {
+    await withCustodySession(binary, [legacyRoot], fd, async session => {
+      const [legacy] = session.roots;
+      requireAdoption(legacy.uid === control.uid && legacy.gid === control.gid && legacy.mode === 0o700,
+        'adoption_storage_uncertain');
+      for (const requiredLegacy of ['storage', 'storage/app', 'storage/app/private', 'storage/app/public']) {
+        const dir = await openRelativeRuntimeDir(session, legacy, requiredLegacy);
+        requireAdoption(dir.uid === control.uid && dir.gid === control.gid && !(dir.mode & 0o7022),
+          'adoption_storage_uncertain');
+      }
+    }).catch(error => {
+      if (isProfileError(error)) throw error;
+      throw profileFailure('adoption_storage_uncertain');
+    });
+  }
+}
+
 export function validateAdoptionInputs({
   descriptorFile,
   controlFile,
@@ -743,6 +805,11 @@ export async function adoptInstallation({
         quarantine,
         backupRoot,
       }, lock, contextDigest);
+      if (mode === 'in-place') {
+        await verifyInPlaceRuntimeDirectories({ descriptor: d, binary, operationId, contextDigest }, lock);
+      } else {
+        await verifyNewTreeRuntimeDirectories({ descriptor: d, binary, legacyRoot, operationId }, lock);
+      }
     },
     verifyPublished: (lock, contextDigest) => verifyCertifiedAdoption({
       descriptor: d,
