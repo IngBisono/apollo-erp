@@ -662,7 +662,8 @@ idempotente serializado bajo el bloqueo de custodia:
    par dispositivo/inode de `runtime_root/storage` (solo si queda acreditado por
    `.imported`, `.published` o `adoption-certified-<operation_id>.json` del
    mismo intento) y de `runtime_root/bootstrap-cache` (solo si queda acreditado
-   por `adoption-cache-build-<operation_id>.json` del mismo intento). Si existe
+   por `adoption-cache-build-<operation_id>.json` y el registro de dispositivo/inodo
+   `adoption-cache-<operation_id>.published` del mismo intento). Si existe
    un árbol sin prueba de propiedad para `<operation_id>`, o si la operación ya
    concluyó como `adopted-offline`, aborta cerrado sin borrar datos.
 2. **Restauración por etapa irreversible.**

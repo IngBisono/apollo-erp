@@ -119,7 +119,8 @@ devuelve `false`.
    Si la transición falla tras cerrar la admisión (`admission-closed`), `rollback`
    ejecuta bajo `runManagedAdoption` la verificación de propiedad de los árboles
    publicados (`.published`, `.imported` o `adoption-certified-<operation_id>.json`
-   para `storage`; `adoption-cache-build-<operation_id>.json` para
+   para `storage`; `adoption-cache-build-<operation_id>.json` más el pin de
+   dispositivo e inodo `adoption-cache-<operation_id>.published` para
    `bootstrap-cache`), graba `adoption-rollback-<operation_id>.json` en
    custodia antes de borrar, retira por descriptores `storage`, `bootstrap-cache`
    y los artefactos de custodia del intento (conservando `adoption-attempt-<id>.json`,

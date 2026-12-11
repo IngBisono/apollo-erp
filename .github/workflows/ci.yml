@@ -457,6 +457,10 @@ jobs:
               "$(command -v node)" tests/isolation/units.mjs --adoption-cli
           done
           printf 'Managed adoption CLI: %s s\n' "$((SECONDS - adoption_start))" >> "$GITHUB_STEP_SUMMARY"
+          first_start=$SECONDS
+          sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
+            "$(command -v node)" tests/isolation/units.mjs --adoption-first-start
+          printf 'Adoption first start: %s s\n' "$((SECONDS - first_start))" >> "$GITHUB_STEP_SUMMARY"
           journal_start=$SECONDS
           sudo env APOLLO_CUSTODY_BINARY="$RUNNER_TEMP/apollo-custody-linux/apollo-custody-linux" \
             "$(command -v node)" tests/isolation/units.mjs --custody-journal

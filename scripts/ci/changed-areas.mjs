@@ -24,7 +24,7 @@ const routes = [
   [/^(?:scripts\/platform\/(?:checkpoint-path|installation-principals|admission|custody-lock|systemd-profile|systemd-profile-input|systemd-client|render-systemd-profile)\.mjs|tests\/platform\/(?:principals|systemd-profile|adoption-cli)\.test\.mjs)$/, ['windows', 'core']],
   [/^tests\/platform\/[^/]+$/, ['windows']],
   // The custody job shares the Core selection condition, but owns these suites.
-  [/^(?:scripts\/platform\/adoption\/|tests\/isolation\/custody-(?:retirement\.test|import\.test|casefold\.test|adoption-checkpoint|adoption-window|adoption-cli|adoption-caches\.test)\.mjs$)/, ['core']],
+  [/^(?:scripts\/platform\/adoption\/|tests\/isolation\/custody-(?:retirement\.test|import\.test|casefold\.test|adoption-checkpoint|adoption-window|adoption-cli|adoption-first-start|adoption-caches\.test)\.mjs$)/, ['core']],
   [/^(?:scripts\/platform\/backup\/|tests\/platform\/backup\/|tests\/isolation\/custody-(?:journal\.mjs|linux\.test\.mjs)$)/, ['core']],
   [/^tests\/isolation\//, ['core']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],

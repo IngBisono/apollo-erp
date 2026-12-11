@@ -77,6 +77,7 @@ test('Linux custody adapter sources, packaging and fixtures select their consume
   assert.deepEqual(classifyPaths(['tests/platform/adoption-cli.test.mjs']), { ...none, core: true, windows: true });
   assert.deepEqual(classifyPaths(['scripts/platform/adoption/publish-caches.mjs']), { ...none, core: true });
   assert.deepEqual(classifyPaths(['tests/isolation/custody-adoption-caches.test.mjs']), { ...none, core: true });
+  assert.deepEqual(classifyPaths(['tests/isolation/custody-adoption-first-start.mjs']), { ...none, core: true });
 });
 
 test('a packaged notice change is not prose and selects Core and Legal', () => {

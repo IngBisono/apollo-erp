@@ -152,6 +152,14 @@ de Laravel (`apps/apollo/cache-build.php`), y el rollback por etapa con su
 diario durable (`adoption-rollback-<id>.json`), reanudación tras cortes sin
 repetir borrados, reintento limpio con un nuevo identificador y controles
 negativos.
+El primer arranque integrado tras la adopción (con unidades systemd reales,
+cuentas Linux `ctl` y `rt` y PostgreSQL 16) se valida con el ELF normal
+mediante
+`APOLLO_CUSTODY_BINARY="$out/apollo-custody-linux/apollo-custody-linux" node tests/isolation/units.mjs --adoption-first-start`
+(`tests/isolation/custody-adoption-first-start.mjs`: salud/sesión HTTP pública,
+trabajo en cola en el worker, rechazo `EACCES` sobre `custody_root` como `rt`,
+privilegios mínimos de PostgreSQL, reutilización sin regenerar de `bootstrap-cache`
+y reinicio de unidades).
 
 El publicador offline se prueba con ambos ELF mediante
 `APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-adoption-caches.test.mjs`

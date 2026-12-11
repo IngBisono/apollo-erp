@@ -194,15 +194,18 @@ cerrar la admisión, el operador revierte el intento con
 `node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>`:
 bajo el bloqueo de custodia verifica el intento y las pruebas de propiedad de
 `runtime_root/storage` (`.published`, `.imported` o `adoption-certified-<id>.json`)
-y `runtime_root/bootstrap-cache` (`adoption-cache-build-<id>.json`), persiste el
+y `runtime_root/bootstrap-cache` (`adoption-cache-build-<id>.json` más
+`adoption-cache-<id>.published`), persiste el
 diario `custody_root/adoption-rollback-<id>.json` (`0600`) antes de borrar, retira
 por descriptores los árboles publicados y los artefactos del intento en custodia
 (conservando `adoption-attempt-<id>.json`, `adoption-rollback-<id>.json` y
 `legacy_root` intacto, con el rol SQL aún en `NOLOGIN`), emite el recibo
 `rolled-back-offline` y reabre la admisión; un corte durante el rollback reanuda
 desde el diario sin repetir borrados y un nuevo intento requiere un `operation_id`
-nuevo. Sigue pendiente únicamente el primer arranque integrado y la habilitación
-final del perfil (`twoAccountProfileEnabled() === false`).
+nuevo. El primer arranque integrado con cuentas reales (`ctl` y `rt`) y
+PostgreSQL 16 quedó verificado en laboratorio (`units.mjs --adoption-first-start`);
+sigue pendiente únicamente la habilitación final del perfil
+(`twoAccountProfileEnabled() === false`).
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en
