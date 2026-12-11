@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertCheckout, assertCoreComposition } from '../../core/runtime.mjs';
 import { adoptionAdmission } from '../admission.mjs';
@@ -7,7 +7,7 @@ import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath, loadAdoptionDescriptor, loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
-import { EXECUTABLE_CACHES, parseStagingRecord } from '../installation-principals.mjs';
+import { assertNoLegacyCheckpoints, EXECUTABLE_CACHES, parseStagingRecord } from '../installation-principals.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
 import { twoAccountProfileEnabled } from '../runtime-launcher.mjs';
 import { assertRootPath, verifyInstallationUnits } from '../systemd-client.mjs';
@@ -15,8 +15,10 @@ import { isProfileError, profileFailure } from '../systemd-profile.mjs';
 import { buildAdoptionCaches } from './build-caches.mjs';
 import { regenerateCustodyCheckpoint } from './checkpoint.mjs';
 import { acknowledgeImport, importLegacyStorage } from './import-storage.mjs';
+import { PERMISSIONS_LIMIT, parsePermissionsRecord, transitionInPlacePermissions } from './in-place.mjs';
 import { runManagedAdoption } from './managed-window.mjs';
 import { publishAdoptionCaches } from './publish-caches.mjs';
+import { retireLegacyCheckpoints } from './retire-checkpoints.mjs';
 
 export const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
 
@@ -183,6 +185,7 @@ async function verifyCertificationRecord(
   d,
   entries,
   operationId,
+  mode,
   contextDigest,
   certIno,
   sourceFingerprint,
@@ -195,14 +198,36 @@ async function verifyCertificationRecord(
     cert && typeof cert === 'object' && cert.schema_version === 1 &&
       cert.installation_id === d.installation_id && cert.operation_id === operationId &&
       cert.status === 'certified-offline' && typeof cert.context_digest === 'string' &&
+      (cert.mode === undefined || cert.mode === 'new-tree' || cert.mode === 'in-place') &&
       typeof cert.storage_device === 'string' && typeof cert.storage_inode === 'string' &&
       typeof cert.checkpoint_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.checkpoint_sha256) &&
       typeof cert.cache_manifest_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.cache_manifest_sha256),
   );
   if (cert.context_digest !== contextDigest) return { errorCode: 'adoption_context_changed' };
+  const certMode = cert.mode ?? 'new-tree';
+  if (certMode !== mode) return { errorCode: 'adoption_outcome_uncertain' };
   const storageInfo = await inspectStorage(session, runtime, d);
   if (String(storageInfo.dev) !== cert.storage_device || String(storageInfo.ino) !== cert.storage_inode) {
     return { errorCode: 'adoption_storage_uncertain' };
+  }
+
+  if (mode === 'in-place') {
+    if (typeof cert.permissions_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(cert.permissions_sha256)) {
+      return { errorCode: 'adoption_storage_uncertain' };
+    }
+    const permName = `adoption-permissions-${operationId}.json`;
+    const permIno = entries.get(permName);
+    if (permIno === undefined) return { errorCode: 'adoption_storage_uncertain' };
+    const permBytes = await readPrivateFile(session, custody.id, permName, permIno, PERMISSIONS_LIMIT,
+      { code: 'adoption_storage_uncertain' });
+    if (sha256(permBytes) !== cert.permissions_sha256) return { errorCode: 'adoption_storage_uncertain' };
+    const parsedPerm = parsePermissionsRecord(permBytes, { descriptor: d, operationId, contextDigest });
+    if (parsedPerm === undefined || parsedPerm.storage.device !== cert.storage_device ||
+      parsedPerm.storage.inode !== cert.storage_inode) {
+      return { errorCode: 'adoption_storage_uncertain' };
+    }
+    try { assertNoLegacyCheckpoints(join(d.runtime_root, 'storage')); }
+    catch { return { errorCode: 'adoption_checkpoints_uncertain' }; }
   }
 
   const checkpointName = `adoption-checkpoint-${operationId}.json`;
@@ -225,7 +250,7 @@ async function verifyCertificationRecord(
   return {};
 }
 
-async function verifyCertifiedAdoption({ descriptor: d, binary, operationId, contextDigest }, lock) {
+async function verifyCertifiedAdoption({ descriptor: d, binary, operationId, mode, contextDigest }, lock) {
   const sourceFingerprint = verifyLiveRelease(d);
   const fd = custodyLockDescriptor(lock, d);
   const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
@@ -235,7 +260,7 @@ async function verifyCertifiedAdoption({ descriptor: d, binary, operationId, con
     const certIno = entries.get(`adoption-certified-${operationId}.json`);
     if (certIno === undefined) return { errorCode: 'adoption_outcome_uncertain' };
     return verifyCertificationRecord(
-      session, custody, runtime, d, entries, operationId, contextDigest, certIno, sourceFingerprint,
+      session, custody, runtime, d, entries, operationId, mode, contextDigest, certIno, sourceFingerprint,
     );
   }).catch(error => {
     if (isProfileError(error)) throw error;
@@ -244,11 +269,23 @@ async function verifyCertifiedAdoption({ descriptor: d, binary, operationId, con
   if (outcome.errorCode) throw profileFailure(outcome.errorCode);
 }
 
-async function prepareAttemptAndCertification({ descriptor: d, binary, operationId, legacyRoot, contextDigest }, lock) {
+function attemptMatches(parsed, { mode, legacyRoot, quarantine, backupRoot, contextDigest }) {
+  const attemptMode = parsed.mode ?? 'new-tree';
+  if (attemptMode !== mode || parsed.context_digest !== contextDigest) return false;
+  return mode === 'new-tree'
+    ? parsed.legacy_root === legacyRoot
+    : parsed.quarantine === quarantine && parsed.backup_root === backupRoot;
+}
+
+async function prepareAttemptAndCertification(
+  { descriptor: d, binary, operationId, mode, legacyRoot, quarantine, backupRoot, contextDigest },
+  lock,
+) {
   const fd = custodyLockDescriptor(lock, d);
-  const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
-    const [custody, runtime] = session.roots;
-    requireCustodyRoots(custody, runtime, d);
+  const { control } = d.principals;
+  const certLookup = await withCustodySession(binary, [d.custody_root], fd, async session => {
+    const [custody] = session.roots;
+    requireAdoption(custody.uid === control.uid && custody.gid === control.gid && custody.mode === 0o700);
 
     const attemptTarget = `adoption-attempt-${operationId}.json`;
     const attemptStage = `adoption-attempt-stage-${operationId}`;
@@ -256,7 +293,10 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
       schema_version: 1,
       installation_id: d.installation_id,
       operation_id: operationId,
-      legacy_root: legacyRoot,
+      mode,
+      ...(mode === 'new-tree'
+        ? { legacy_root: legacyRoot }
+        : { quarantine, backup_root: backupRoot }),
       context_digest: contextDigest,
     };
     const entries = await session.list(custody.id);
@@ -269,7 +309,7 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
         parsed && typeof parsed === 'object' && parsed.schema_version === 1 &&
           parsed.installation_id === d.installation_id && parsed.operation_id === operationId,
       );
-      if (parsed.legacy_root !== legacyRoot || parsed.context_digest !== contextDigest) {
+      if (!attemptMatches(parsed, { mode, legacyRoot, quarantine, backupRoot, contextDigest })) {
         return { errorCode: 'adoption_context_changed' };
       }
     }
@@ -285,14 +325,28 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
       }
       return { certified: false };
     }
+    return { checkCert: true, certIno };
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_outcome_uncertain');
+  });
+  if (certLookup.errorCode) throw profileFailure(certLookup.errorCode);
+  if (!certLookup.checkCert) return certLookup;
 
-    const sourceFingerprint = verifyLiveRelease(d);
+  const sourceFingerprint = verifyLiveRelease(d);
+  const certStage = `adoption-certified-stage-${operationId}`;
+  const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+    const [custody, runtime] = session.roots;
+    requireCustodyRoots(custody, runtime, d);
+    const entries = await session.list(custody.id);
+    const certIno = entries.get(`adoption-certified-${operationId}.json`);
+    if (certIno === undefined) return { errorCode: 'adoption_outcome_uncertain' };
     const certifiedCheck = await verifyCertificationRecord(
-      session, custody, runtime, d, entries, operationId, contextDigest, certIno, sourceFingerprint,
+      session, custody, runtime, d, entries, operationId, mode, contextDigest, certIno, sourceFingerprint,
     );
     if (certifiedCheck.errorCode) return certifiedCheck;
 
-    await session.flush(custody.id, certTarget, certIno);
+    await session.flush(custody.id, `adoption-certified-${operationId}.json`, certIno);
     const stagedCert = entries.get(certStage);
     if (stagedCert !== undefined) {
       await readPrivateFile(session, custody.id, certStage, stagedCert, RECORD_LIMIT, { minBytes: 0n });
@@ -308,7 +362,124 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
   return outcome;
 }
 
-async function recordAdoptionCertification({ descriptor: d, binary, operationId, contextDigest, requireReceipt }, lock) {
+async function retireInPlaceCheckpoints({ descriptor: d, binary, operationId, quarantine, backupRoot, legacyUids }, lock) {
+  const fd = custodyLockDescriptor(lock, d);
+  const { control } = d.principals;
+  const target = `adoption-checkpoints-retired-${operationId}.json`;
+  const temporary = `adoption-checkpoints-retired-stage-${operationId}`;
+  const expectedRetired = {
+    schema_version: 1,
+    installation_id: d.installation_id,
+    operation_id: operationId,
+    quarantine,
+    backup_root: backupRoot,
+  };
+  const alreadyRetired = await withCustodySession(binary, [d.custody_root], fd, async session => {
+    const [custody] = session.roots;
+    requireAdoption(custody.uid === control.uid && custody.gid === control.gid && custody.mode === 0o700,
+      'adoption_checkpoints_uncertain');
+    const entries = await session.list(custody.id);
+    const retiredIno = entries.get(target);
+    if (retiredIno === undefined) return false;
+    const raw = await readPrivateFile(session, custody.id, target, retiredIno, RECORD_LIMIT,
+      { code: 'adoption_checkpoints_uncertain' });
+    let parsed;
+    try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = undefined; }
+    requireAdoption(isDeepStrictEqual(parsed, expectedRetired), 'adoption_checkpoints_uncertain');
+    await session.flush(custody.id, target, retiredIno);
+    const stagedIno = entries.get(temporary);
+    if (stagedIno !== undefined) {
+      await readPrivateFile(session, custody.id, temporary, stagedIno, RECORD_LIMIT,
+        { code: 'adoption_checkpoints_uncertain', minBytes: 0n });
+      await session.remove(custody.id, temporary, stagedIno);
+    }
+    await session.sync(custody.id);
+    return true;
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_checkpoints_uncertain');
+  });
+  if (alreadyRetired) {
+    try { assertNoLegacyCheckpoints(join(d.runtime_root, 'storage')); }
+    catch { throw profileFailure('adoption_checkpoints_uncertain'); }
+    return Object.freeze({ status: 'checkpoints-retired', count: 0 });
+  }
+
+  const count = await retireLegacyCheckpoints({
+    descriptor: d,
+    binary,
+    quarantine,
+    backupRoot,
+    legacyUids,
+  }, lock);
+  await withCustodySession(binary, [d.custody_root], fd, async session => {
+    const [custody] = session.roots;
+    requireAdoption(custody.uid === control.uid && custody.gid === control.gid && custody.mode === 0o700,
+      'adoption_checkpoints_uncertain');
+    await writeAtomicRecord(session, custody, target, temporary, expectedRetired);
+    await session.sync(custody.id);
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_checkpoints_uncertain');
+  });
+  return Object.freeze({ status: 'checkpoints-retired', count });
+}
+
+async function acknowledgeInPlaceAdoption({ descriptor: d, binary, operationId, contextDigest }, lock) {
+  const fd = custodyLockDescriptor(lock, d);
+  const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+    const [custody, runtime] = session.roots;
+    requireCustodyRoots(custody, runtime, d);
+    const storageInfo = await inspectStorage(session, runtime, d);
+    const entries = await session.list(custody.id);
+
+    const permName = `adoption-permissions-${operationId}.json`;
+    const permIno = entries.get(permName);
+    if (permIno === undefined) return { errorCode: 'adoption_storage_uncertain' };
+    const permBytes = await readPrivateFile(session, custody.id, permName, permIno, PERMISSIONS_LIMIT,
+      { code: 'adoption_storage_uncertain' });
+    const parsedPerm = parsePermissionsRecord(permBytes, { descriptor: d, operationId, contextDigest });
+    if (parsedPerm === undefined || parsedPerm.storage.device !== String(storageInfo.dev) ||
+      parsedPerm.storage.inode !== String(storageInfo.ino)) {
+      return { errorCode: 'adoption_storage_uncertain' };
+    }
+
+    const certName = `adoption-certified-${operationId}.json`;
+    const certIno = entries.get(certName);
+    if (certIno === undefined) return { errorCode: 'adoption_outcome_uncertain' };
+    const certBytes = await readPrivateFile(session, custody.id, certName, certIno, RECORD_LIMIT);
+    let cert;
+    try { cert = JSON.parse(certBytes.toString('utf8')); } catch { cert = undefined; }
+    if (!cert || typeof cert !== 'object' || cert.mode !== 'in-place' ||
+      cert.permissions_sha256 !== sha256(permBytes)) {
+      return { errorCode: 'adoption_storage_uncertain' };
+    }
+
+    await session.sync(runtime.id);
+    const retiredTarget = `adoption-checkpoints-retired-${operationId}.json`;
+    const retiredStage = `adoption-checkpoints-retired-stage-${operationId}`;
+    const permStage = `adoption-permissions-stage-${operationId}`;
+    for (const [name, limit, code, minBytes] of [
+      [retiredTarget, RECORD_LIMIT, 'adoption_checkpoints_uncertain', 1n],
+      [retiredStage, RECORD_LIMIT, 'adoption_checkpoints_uncertain', 0n],
+      [permStage, PERMISSIONS_LIMIT, 'adoption_storage_uncertain', 0n],
+    ]) {
+      const ino = entries.get(name);
+      if (ino === undefined) continue;
+      await readPrivateFile(session, custody.id, name, ino, limit, { code, minBytes });
+      await session.remove(custody.id, name, ino);
+    }
+    await session.sync(custody.id);
+    return { status: 'in-place-acknowledged' };
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_outcome_uncertain');
+  });
+  if (outcome.errorCode) throw profileFailure(outcome.errorCode);
+  return Object.freeze(outcome);
+}
+
+async function recordAdoptionCertification({ descriptor: d, binary, operationId, mode, contextDigest, requireReceipt }, lock) {
   const fd = custodyLockDescriptor(lock, d);
   const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
     const [custody, runtime] = session.roots;
@@ -328,7 +499,20 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
     const manifestBytes = await readPrivateFile(session, custody.id, manifestName, manifestIno, CACHE_MANIFEST_LIMIT,
       { code: 'adoption_cache_uncertain' });
 
-    if (requireReceipt) {
+    let permissionsSha256;
+    if (mode === 'in-place') {
+      const permName = `adoption-permissions-${operationId}.json`;
+      const permIno = entries.get(permName);
+      if (permIno === undefined) return { errorCode: 'adoption_storage_uncertain' };
+      const permBytes = await readPrivateFile(session, custody.id, permName, permIno, PERMISSIONS_LIMIT,
+        { code: 'adoption_storage_uncertain' });
+      const parsedPerm = parsePermissionsRecord(permBytes, { descriptor: d, operationId, contextDigest });
+      if (parsedPerm === undefined || parsedPerm.storage.device !== String(storageInfo.dev) ||
+        parsedPerm.storage.inode !== String(storageInfo.ino)) {
+        return { errorCode: 'adoption_storage_uncertain' };
+      }
+      permissionsSha256 = sha256(permBytes);
+    } else if (requireReceipt) {
       const receiptName = `adoption-storage-${operationId}.imported`;
       const receiptIno = entries.get(receiptName);
       if (receiptIno === undefined) return { errorCode: 'adoption_storage_uncertain' };
@@ -349,10 +533,12 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
       schema_version: 1,
       installation_id: d.installation_id,
       operation_id: operationId,
+      mode,
       status: 'certified-offline',
       context_digest: contextDigest,
       storage_device: String(storageInfo.dev),
       storage_inode: String(storageInfo.ino),
+      ...(permissionsSha256 ? { permissions_sha256: permissionsSha256 } : {}),
       checkpoint_sha256: sha256(checkpointBytes),
       cache_manifest_sha256: sha256(manifestBytes),
     };
@@ -366,24 +552,47 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
   if (outcome.errorCode) throw profileFailure(outcome.errorCode);
 }
 
-export function validateAdoptionInputs({ descriptorFile, controlFile, operationId, legacyRoot, binary }) {
+export function validateAdoptionInputs({
+  descriptorFile,
+  controlFile,
+  operationId,
+  mode = 'new-tree',
+  legacyRoot,
+  quarantine,
+  backupRoot,
+  binary = CUSTODY_BINARY,
+}) {
   if (!twoAccountProfileEnabled()) throw profileFailure('runtime_invalid');
   requireAdoption(typeof operationId === 'string' && UUID_V4.test(operationId), 'unit_invalid');
+  requireAdoption(mode === 'new-tree' || mode === 'in-place', 'unit_invalid');
   const layout = loadAdoptionDescriptor(descriptorFile);
   const d = layout.descriptor;
   assertPhysicalPath(controlFile, 'file');
   requireAdoption(dirname(controlFile) === d.custody_root, 'adoption_sql_not_offline');
   assertPhysicalPath(binary, 'file');
   assertRootPath(binary, undefined, { file: true });
-  assertPhysicalPath(legacyRoot, 'directory');
-  assertRootPath(dirname(legacyRoot));
-  requireAdoption(![d.custody_root, d.runtime_root].some(path => pathsOverlap(legacyRoot, path)),
-    'adoption_storage_uncertain');
-  return layout;
+  if (mode === 'new-tree') {
+    requireAdoption(typeof legacyRoot === 'string' && legacyRoot.length > 0 &&
+      quarantine === undefined && backupRoot === undefined, 'unit_invalid');
+    assertPhysicalPath(legacyRoot, 'directory');
+    assertRootPath(dirname(legacyRoot));
+    requireAdoption(![d.custody_root, d.runtime_root].some(path => pathsOverlap(legacyRoot, path)),
+      'adoption_storage_uncertain');
+  } else {
+    requireAdoption(legacyRoot === undefined && typeof quarantine === 'string' && quarantine.length > 0 &&
+      typeof backupRoot === 'string' && backupRoot.length > 0, 'unit_invalid');
+    loadDeploymentDescriptor(descriptorFile);
+    assertPhysicalPath(quarantine, 'directory');
+    assertPhysicalPath(backupRoot, 'directory');
+    assertRootPath(dirname(quarantine));
+    requireAdoption(![d.runtime_root, d.custody_root, backupRoot].some(path => pathsOverlap(path, quarantine)),
+      'adoption_checkpoints_uncertain');
+  }
+  return { layout, mode };
 }
 
 export async function verifyAttemptBinding(
-  { descriptor: d, binary, operationId, legacyRoot },
+  { descriptor: d, binary, operationId, mode = 'new-tree', legacyRoot, quarantine, backupRoot },
   lock,
   contextDigest,
   { expectedStatus = 'adopted-offline' } = {},
@@ -416,7 +625,7 @@ export async function verifyAttemptBinding(
         parsed.installation_id !== d.installation_id || parsed.operation_id !== operationId) {
         return { errorCode: 'adoption_outcome_uncertain' };
       }
-      if (parsed.legacy_root !== legacyRoot || parsed.context_digest !== contextDigest) {
+      if (!attemptMatches(parsed, { mode, legacyRoot, quarantine, backupRoot, contextDigest })) {
         return { errorCode: 'adoption_context_changed' };
       }
     }
@@ -429,7 +638,7 @@ export async function verifyAttemptBinding(
         parsed.status !== 'rolling-back') {
         return { errorCode: 'adoption_outcome_uncertain' };
       }
-      if (parsed.legacy_root !== legacyRoot || parsed.context_digest !== contextDigest) {
+      if (!attemptMatches(parsed, { mode, legacyRoot, quarantine, backupRoot, contextDigest })) {
         return { errorCode: 'adoption_context_changed' };
       }
     }
@@ -463,10 +672,29 @@ export async function verifyAttemptBinding(
 }
 
 // Operator adoption entry point: executes the managed window over the real
-// transition (fences, offline storage import, checkpoint regeneration,
-// certification, import acknowledgement after certification, and handoff).
-export async function adoptInstallation({ descriptorFile, controlFile, operationId, legacyRoot, binary = CUSTODY_BINARY }) {
-  const layout = validateAdoptionInputs({ descriptorFile, controlFile, operationId, legacyRoot, binary });
+// transition (`new-tree` offline storage import OR `in-place` checkpoint
+// retirement + reversible permission transition, then checkpoint regeneration,
+// caches, certification, acknowledgement, and handoff).
+export async function adoptInstallation({
+  descriptorFile,
+  controlFile,
+  operationId,
+  mode = 'new-tree',
+  legacyRoot,
+  quarantine,
+  backupRoot,
+  binary = CUSTODY_BINARY,
+}) {
+  const { layout } = validateAdoptionInputs({
+    descriptorFile,
+    controlFile,
+    operationId,
+    mode,
+    legacyRoot,
+    quarantine,
+    backupRoot,
+    binary,
+  });
   const d = layout.descriptor;
 
   return runManagedAdoption({
@@ -478,12 +706,16 @@ export async function adoptInstallation({ descriptorFile, controlFile, operation
       descriptor: d,
       binary,
       operationId,
+      mode,
       legacyRoot,
+      quarantine,
+      backupRoot,
     }, lock, contextDigest),
     verifyPublished: (lock, contextDigest) => verifyCertifiedAdoption({
       descriptor: d,
       binary,
       operationId,
+      mode,
       contextDigest,
     }, lock),
   }, async (lock, evidence, runStage) => {
@@ -491,18 +723,38 @@ export async function adoptInstallation({ descriptorFile, controlFile, operation
       descriptor: d,
       binary,
       operationId,
+      mode,
       legacyRoot,
+      quarantine,
+      backupRoot,
       contextDigest: evidence.contextDigest,
     }, lock));
 
     if (!certified) {
-      await runStage(() => importLegacyStorage({
-        descriptor: d,
-        binary,
-        legacyRoot,
-        legacyUids: evidence.legacyUids,
-        operationId,
-      }, lock));
+      if (mode === 'in-place') {
+        await runStage(() => retireInPlaceCheckpoints({
+          descriptor: d,
+          binary,
+          operationId,
+          quarantine,
+          backupRoot,
+          legacyUids: evidence.legacyUids,
+        }, lock));
+        await runStage(() => transitionInPlacePermissions({
+          descriptor: d,
+          binary,
+          operationId,
+          contextDigest: evidence.contextDigest,
+        }, lock));
+      } else {
+        await runStage(() => importLegacyStorage({
+          descriptor: d,
+          binary,
+          legacyRoot,
+          legacyUids: evidence.legacyUids,
+          operationId,
+        }, lock));
+      }
     }
 
     await runStage(() => {
@@ -548,16 +800,26 @@ export async function adoptInstallation({ descriptorFile, controlFile, operation
         descriptor: completeLayout.descriptor,
         binary,
         operationId,
+        mode,
         contextDigest: evidence.contextDigest,
-        requireReceipt: !certified,
+        requireReceipt: !certified && mode === 'new-tree',
       }, lock);
     });
 
-    await runStage(() => acknowledgeImport({
-      descriptor: d,
-      binary,
-      operationId,
-    }, lock));
+    if (mode === 'in-place') {
+      await runStage(() => acknowledgeInPlaceAdoption({
+        descriptor: d,
+        binary,
+        operationId,
+        contextDigest: evidence.contextDigest,
+      }, lock));
+    } else {
+      await runStage(() => acknowledgeImport({
+        descriptor: d,
+        binary,
+        operationId,
+      }, lock));
+    }
 
     return 'adopted-offline';
   });

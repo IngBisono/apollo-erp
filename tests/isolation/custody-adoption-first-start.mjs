@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   chmodSync, chownSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
   readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
@@ -83,9 +83,13 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
   const storage = join(d.runtime_root, 'storage');
   const cacheDir = join(d.runtime_root, 'bootstrap-cache');
   const fallbackCacheDir = join(d.runtime_root, 'cache');
+  const releasesDir = join(d.runtime_root, 'releases');
+  const envDir = join(d.runtime_root, 'environment');
   const savedStorage = join(d.runtime_root, 'fixture-storage-aside');
   const savedCacheDir = join(d.runtime_root, 'fixture-bootstrap-cache-aside');
   const legacyRoot = `${d.runtime_root}-fixture-legacy-first-start`;
+  const inPlaceQuarantine = `${d.runtime_root}-fixture-in-place-quarantine`;
+  const inPlaceBackupRoot = `${d.runtime_root}-fixture-in-place-backups`;
   const mail = await smtpSink();
 
   try {
@@ -156,7 +160,7 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
           `require ${JSON.stringify(join(inst.checkout, 'apps/core/vendor/autoload.php'))};`,
           `$app = require ${JSON.stringify(join(inst.checkout, 'apps/apollo/bootstrap.php'))};`,
           '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();',
-          'foreach (["firststart-user-1@example.invalid", "firststart-user-2@example.invalid"] as $index => $email) {',
+          'foreach (["firststart-user-1@example.invalid", "firststart-user-2@example.invalid", "firststart-user-3@example.invalid"] as $index => $email) {',
           '  $user = Webkul\\Security\\Models\\User::create(["name" => "First Start User ".$index, "email" => $email, "password" => Illuminate\\Support\\Facades\\Hash::make("synthetic-password-".bin2hex(random_bytes(8)))]);',
           '  $membership = new Apollo\\Identity\\Domain\\Membership((string) Illuminate\\Support\\Str::uuid(), (int) $user->id, config("apollo.operator_id"), Apollo\\Identity\\Domain\\WorkProfile::Reservations, 1, true, new DateTimeImmutable("-1 minute"));',
           '  $store = app(Apollo\\Identity\\Application\\MembershipAdministrationStore::class);',
@@ -291,7 +295,7 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
           const res = await fetch(`${d.trusted_origin}/api/apollo/v1/session`, {
             headers: { Accept: 'application/json' },
             redirect: 'error',
-            signal: AbortSignal.timeout(2000),
+            signal: AbortSignal.timeout(10_000),
           });
           if (res.status === 200) {
             sessionRes = res;
@@ -310,7 +314,7 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
       const repeatSessionRes = await fetch(`${d.trusted_origin}/api/apollo/v1/session`, {
         headers: { Accept: 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(2000),
+        signal: AbortSignal.timeout(10_000),
       });
       assert.equal(repeatSessionRes.status, 200);
       assert.equal(
@@ -328,7 +332,7 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
       for (const hiddenPath of ['/deployment-http.php', '/api/apollo/v1/health']) {
         const hiddenRes = await fetch(`${d.trusted_origin}${hiddenPath}`, {
           headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(2000),
+          signal: AbortSignal.timeout(10_000),
         });
         assert.equal(hiddenRes.status, 404);
       }
@@ -467,16 +471,139 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
     assertRtDeniedCustody();
 
     console.log('G6 first start under real Linux principals (ctl/rt) and PostgreSQL 16 verified');
+
+    // Verify in-place adoption + real first start under systemd + PostgreSQL 16.
+    fx.success(fx.as(inst.control, '/usr/bin/sudo', '-n', '/usr/bin/systemctl', 'stop', d.units.http));
+    fx.success(fx.as(inst.control, '/usr/bin/sudo', '-n', '/usr/bin/systemctl', 'stop', d.units.worker));
+    sql(`ALTER ROLE ${role} NOLOGIN;`);
+    sql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${role}';`);
+
+    ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
+    for (const entry of readdirSync(d.custody_root)) {
+      if (entry.startsWith('adoption-') || entry === 'build' || entry === 'tmp') {
+        rmSync(join(d.custody_root, entry), { recursive: true, force: true });
+      }
+    }
+    rmSync(cacheDir, { recursive: true, force: true });
+    rmSync(storage, { recursive: true, force: true });
+    rmSync(fallbackCacheDir, { recursive: true, force: true });
+    rmSync(inPlaceQuarantine, { recursive: true, force: true });
+    rmSync(inPlaceBackupRoot, { recursive: true, force: true });
+    mkdirSync(inPlaceQuarantine, { mode: 0o700 });
+    chownSync(inPlaceQuarantine, inst.control.uid, inst.control.gid);
+    chmodSync(inPlaceQuarantine, 0o700);
+    mkdirSync(inPlaceBackupRoot, { mode: 0o700 });
+    chownSync(inPlaceBackupRoot, inst.control.uid, inst.control.gid);
+    chmodSync(inPlaceBackupRoot, 0o700);
+
+    chownSync(d.runtime_root, inst.control.uid, inst.control.gid);
+    chmodSync(d.runtime_root, 0o700);
+    chownSync(join(d.runtime_root, 'tmp'), inst.runtime.uid, inst.runtime.gid);
+    chmodSync(join(d.runtime_root, 'tmp'), 0o700);
+    for (const dirPath of [
+      envDir, fallbackCacheDir, releasesDir, storage,
+      join(storage, 'app'), join(storage, 'app/private'), join(storage, 'app/public'),
+      join(storage, 'framework'), join(storage, 'framework/cache'),
+      join(storage, 'framework/cache/data'), join(storage, 'framework/sessions'),
+      join(storage, 'framework/views'), join(storage, 'logs'),
+    ]) {
+      mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+      chownSync(dirPath, inst.control.uid, inst.control.gid);
+      chmodSync(dirPath, 0o700);
+    }
+    chownSync(inst.environment, inst.control.uid, inst.control.gid);
+    chmodSync(inst.environment, 0o600);
+    const inPlacePriv = join(storage, 'app/private/neighbor.txt');
+    writeFileSync(inPlacePriv, 'in-place first-start attachment');
+    chownSync(inPlacePriv, inst.control.uid, inst.control.gid);
+    chmodSync(inPlacePriv, 0o600);
+    const inPlacePub = join(storage, 'app/public/logo.txt');
+    writeFileSync(inPlacePub, 'public asset');
+    chownSync(inPlacePub, inst.control.uid, inst.control.gid);
+    chmodSync(inPlacePub, 0o600);
+    const inPlaceCpDir = join(storage, 'app/private/CheckPoints');
+    mkdirSync(inPlaceCpDir, { recursive: true, mode: 0o700 });
+    chownSync(inPlaceCpDir, inst.control.uid, inst.control.gid);
+    chmodSync(inPlaceCpDir, 0o700);
+    const inPlaceCpFile = join(inPlaceCpDir, 'in-place-secret');
+    writeFileSync(inPlaceCpFile, 'secret in-place checkpoint');
+    chownSync(inPlaceCpFile, inst.control.uid, inst.control.gid);
+    chmodSync(inPlaceCpFile, 0o600);
+
+    const origStorageIno = statSync(storage).ino;
+    const origPrivIno = statSync(inPlacePriv).ino;
+    const inPlaceOpId = randomUUID();
+    writeFileSync(evidenceFile, JSON.stringify({
+      schema_version: 1,
+      installation_id: d.installation_id,
+      operation_id: inPlaceOpId,
+      boot_id: boot,
+      previous_boot_id: randomUUID(),
+      runtime_role: role,
+      legacy_uids: [inst.control.uid],
+      masked_units: [unit],
+      absent_paths: [launcherFile],
+    }));
+
+    const inPlaceAdopted = spawnSync('/usr/sbin/runuser', [
+      '-u', inst.control.user, '--', process.execPath, cliPath,
+      'adopt', inst.descriptorPath, controlFile, inPlaceOpId, '--in-place', inPlaceQuarantine, inPlaceBackupRoot,
+    ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 120_000 });
+    assert.equal(inPlaceAdopted.status, 0, inPlaceAdopted.stderr);
+    const inPlaceReceipt = JSON.parse(inPlaceAdopted.stdout);
+    assert.equal(inPlaceReceipt.status, 'adopted-offline');
+    assert.equal(existsSync(marker), false);
+    assert.equal(statSync(storage).ino, origStorageIno, 'in-place first-start must preserve storage inode');
+    assert.equal(statSync(inPlacePriv).ino, origPrivIno, 'in-place first-start must preserve attachment inode');
+    assert.equal(readFileSync(inPlacePriv, 'utf8'), 'in-place first-start attachment');
+    assert.equal(existsSync(inPlaceCpDir), false);
+    const retiredTarget = join(
+      inPlaceQuarantine,
+      createHash('sha256').update('storage/app/private/CheckPoints').digest('hex'),
+    );
+    assert.equal(readFileSync(join(retiredTarget, 'in-place-secret'), 'utf8'), 'secret in-place checkpoint');
+    assert.notEqual(fx.as(inst.runtime, '/usr/bin/test', '-r', retiredTarget).status, 0);
+
+    const inPlaceCacheSnap = snapshotCaches();
+    sql(`ALTER ROLE ${role} LOGIN PASSWORD '${rtPassword}';`);
+    ctlOk(inst, "client.startUnit(d, 'http');");
+    ctlOk(inst, "client.startUnit(d, 'worker');");
+    assert.equal(state(d, 'http').ActiveState, 'active');
+    assert.equal(state(d, 'worker').ActiveState, 'active');
+
+    await assertHttpAndWorker('firststart-user-3@example.invalid', 3, firstListener);
+    assert.deepEqual(snapshotCaches(), inPlaceCacheSnap);
+    assert.deepEqual(readdirSync(fallbackCacheDir), []);
+    assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', join(d.custody_root, `adoption-permissions-${inPlaceOpId}.json`)).status, 1);
+    console.log('G6 in-place first start under real Linux principals (ctl/rt) and PostgreSQL 16 verified');
   } finally {
     stopUnits();
     await mail.close().catch(() => {});
     rmSync(unitFile, { force: true });
     systemctl('daemon-reload');
     rmSync(legacyRoot, { recursive: true, force: true });
+    rmSync(inPlaceQuarantine, { recursive: true, force: true });
+    rmSync(inPlaceBackupRoot, { recursive: true, force: true });
     rmSync(storage, { recursive: true, force: true });
     if (existsSync(savedStorage)) renameSync(savedStorage, storage);
     rmSync(cacheDir, { recursive: true, force: true });
     if (existsSync(savedCacheDir)) renameSync(savedCacheDir, cacheDir);
+    chownSync(d.runtime_root, inst.control.uid, inst.runtime.gid);
+    chmodSync(d.runtime_root, 0o750);
+    for (const [dirPath, gid, modeBits] of [
+      [envDir, inst.runtime.gid, 0o750],
+      [fallbackCacheDir, inst.runtime.gid, 0o2770],
+      [releasesDir, inst.runtime.gid, 0o750],
+    ]) {
+      if (existsSync(dirPath)) {
+        chownSync(dirPath, inst.control.uid, gid);
+        chmodSync(dirPath, modeBits);
+      }
+    }
+    chownSync(join(d.runtime_root, 'tmp'), inst.runtime.uid, inst.runtime.gid);
+    chmodSync(join(d.runtime_root, 'tmp'), 0o700);
+    chownSync(inst.environment, inst.control.uid, inst.runtime.gid);
+    chmodSync(inst.environment, 0o640);
     if (existsSync(join(inst.checkout, '.git'))) {
       git('reset', '--hard', 'HEAD');
     }

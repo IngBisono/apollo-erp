@@ -92,41 +92,59 @@ devuelve `false`.
 
    ```text
    node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> --new-tree <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> --in-place <quarantine-absoluto> <backup-root-absoluto>
    node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> --new-tree <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> --in-place <quarantine-absoluto> <backup-root-absoluto>
    ```
 
-   Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
+   El operador elige **árbol nuevo** (`<legacy-root-absoluto>` o `--new-tree`)
+   cuando provisiona un `runtime_root` limpio con `storage` ausente (o cuando
+   `runtime_root` es punto de montaje y la cuarentena está en otro sistema de
+   archivos), e **in situ** (`--in-place <quarantine-absoluto> <backup-root-absoluto>`)
+   cuando desea conservar el árbol `runtime_root/storage` existente y sus
+   inodos sin copiar adjuntos; este último exige `runtime_root` aún en
+   `ctl:ctl` `0700` con `tmp` en `rt:rt` `0700`, sin `bootstrap-cache`, y
+   `<quarantine-absoluto>` (`ctl:ctl` `0700`, padre root y en el mismo montaje
+   si hay checkpoints legados). Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
    `false`. Cuando está habilitado, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
-   bajo `runManagedAdoption` para: vincular `<legacy-root-absoluto>` y
-   `context_digest` al intento (`adoption-attempt-<operation_id>.json`),
-   importar `storage/app` sin reemplazar un destino existente
-   (`importLegacyStorage`), regenerar y verificar el checkpoint en custodia
-   (`regenerateCustodyCheckpoint`, validando release, composición Core,
-   entorno y vínculo SQL), generar y verificar en custodia las cinco cachés de
-   Laravel mediante `apps/apollo/cache-build.php` antes de publicar
-   `bootstrap-cache` (`buildAdoptionCaches` y `publishAdoptionCaches`),
-   certificar principales, unidades y propiedades (`verifyInstallationUnits`)
-   persistiendo `adoption-certified-<operation_id>.json` mientras el recibo
-   `.imported` sigue presente, retirar `.imported` mediante `acknowledgeImport()`
-   solo después de certificar, y publicar el handoff terminal
+   bajo `runManagedAdoption` para: vincular la modalidad elegida (`new-tree` o
+   `in-place`), sus rutas y `context_digest` al intento
+   (`adoption-attempt-<operation_id>.json`), ejecutar o bien la importación sin
+   reemplazo a un destino nuevo (`importLegacyStorage`) o bien el retiro de
+   checkpoints por descriptor a cuarentena (`retireLegacyCheckpoints` +
+   `adoption-checkpoints-retired-<operation_id>.json`) y la transición reversible
+   de permisos registrada en `adoption-permissions-<operation_id>.json`
+   (dejando el cambio de `runtime_root` a `0750` para el final), regenerar y
+   verificar el checkpoint en custodia (`regenerateCustodyCheckpoint`, validando
+   release, composición Core, entorno y vínculo SQL), generar y verificar en
+   custodia las cinco cachés de Laravel mediante `apps/apollo/cache-build.php`
+   antes de publicar `bootstrap-cache` (`buildAdoptionCaches` y
+   `publishAdoptionCaches`), certificar principales, unidades y propiedades
+   (`verifyInstallationUnits`) persistiendo `adoption-certified-<operation_id>.json`
+   junto con `.imported` o `permissions_sha256`, completar el reconocimiento
+   (`acknowledgeImport()` retirando `.imported`, o `acknowledgeInPlaceAdoption()`
+   retirando `adoption-checkpoints-retired-<operation_id>.json` y conservando el
+   diario de permisos), volver a verificar release, Core y huella viva de
+   fuentes frente al manifiesto certificado, y publicar el handoff terminal
    (`adoption-outcome-<operation_id>.json`) antes de levantar su marcador de
-   admisión. Si se interrumpe después de persistir la certificación (incluido
-   durante `acknowledgeImport()` antes del `fsync` de custodia), reanudar con
-   el mismo comando verifica la certificación, el manifiesto de cachés y el
-   checkpoint vigentes, completa el reconocimiento sin repetir la copia de
-   `storage` ni reconstruir cachés y publica el handoff sin efectos duplicados.
+   admisión. Ante un corte en cualquier frontera (incluido un staged de
+   checkpoint parcialmente escrito que sea prefijo exacto del esperado o un
+   cambio parcial `directory-group-applied` de permisos), reanudar con el mismo
+   comando e idéntica modalidad completa la transición sin repetir efectos.
 
    Si la transición falla tras cerrar la admisión (`admission-closed`), `rollback`
-   ejecuta bajo `runManagedAdoption` la verificación de propiedad de los árboles
-   publicados (`.published`, `.imported` o `adoption-certified-<operation_id>.json`
-   para `storage`; `adoption-cache-build-<operation_id>.json` más el pin de
-   dispositivo e inodo `adoption-cache-<operation_id>.published` para
-   `bootstrap-cache`), graba `adoption-rollback-<operation_id>.json` en
-   custodia antes de borrar, retira por descriptores `storage`, `bootstrap-cache`
-   y los artefactos de custodia del intento (conservando `adoption-attempt-<id>.json`,
-   `adoption-rollback-<id>.json` y `legacy_root` intacto), registra
+   ejecuta bajo `runManagedAdoption` la verificación de modalidad y propiedad de
+   los árboles publicados (o de `adoption-permissions-<operation_id>.json` en
+   `in-place`), graba `adoption-rollback-<operation_id>.json` en custodia antes de
+   modificar nada, retira por descriptores `storage` (solo en `new-tree`),
+   `bootstrap-cache` y los artefactos de custodia del intento; en `in-place`
+   conserva `storage`, restaura desde `adoption-permissions-<operation_id>.json`
+   los permisos legados (primero `runtime_root` y después los subárboles en
+   orden inverso) y excluye `<quarantine-absoluto>` del rollback; registra
    `rolled-back-offline` y reabre la admisión. Un rollback interrumpido se
-   reanuda con el mismo comando sin repetir borrados; un reintento posterior de
+   reanuda con el mismo comando sin repetir efectos; un reintento posterior de
    adopción requiere un `operation_id` nuevo.
 
 4. Una vez certificada la adopción, el administrador de PostgreSQL restituye

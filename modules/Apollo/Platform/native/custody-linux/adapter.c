@@ -451,6 +451,11 @@ static void entry_command(struct session *session, char **field, size_t count, s
         // Make the contents of a verified regular file durable. The caller syncs the parent.
         require(count == 4 && S_ISREG(info.st_mode), "flush arguments");
         sync_fd(child);
+    } else if (!strcmp(command, "metadata")) {
+        require(count == 6 && S_ISREG(info.st_mode) && info.st_uid == session->uid, "metadata arguments");
+        apply_metadata(child, info, session->uid, field[4], field[5]);
+        report(verify_entry(session, parent, name, path, child));
+        sync_fd(parent_fd);
     } else if (!strcmp(command, "rename") || !strcmp(command, "publish")) {
         bool sync = !strcmp(command, "rename");
         require(count == 6 && (sync || S_ISDIR(info.st_mode)), "rename arguments");
@@ -502,6 +507,14 @@ static bool command(struct session *session)
         } else if (!strcmp(field[0], "mount-id")) {
             require(count == 2, "mount-id arguments");
             report_mount_id(fd);
+        } else if (!strcmp(field[0], "dir-metadata")) {
+            require(count == 4, "dir-metadata arguments");
+            struct stat info = inspect(fd);
+            require(S_ISDIR(info.st_mode) && info.st_uid == session->uid, "directory owner");
+            apply_metadata(fd, info, session->uid, field[2], field[3]);
+            struct stat after = inspect(fd);
+            session->directories[parent].observed = after;
+            report(after);
         } else entry_command(session, field, count, parent, fd);
         close_fd(fd);
     }

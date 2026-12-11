@@ -647,50 +647,88 @@ recibo `schema_version: 1` que porte un campo `context_digest` se rechaza bajo l
 misma regla porque ese híbrido solo lo emitió un commit intermedio no fusionado
 de la PR #172 y nunca existió en la rama base ni en despliegues.
 
-#### Contrato mínimo de rollback de la adopción por etapa
+#### Contrato mínimo de rollback y elección entre los dos caminos de adopción
 
-La transición de adopción solo copia adjuntos validados desde `legacy_root`
-hacia `runtime_root` y mantiene `legacy_root` y los datos operativos previos sin
-modificar ni truncar durante la ventana offline. Ante un fallo tras cerrar la
+El operador dispone de dos modalidades explícitas e incompatibles entre sí para
+un mismo `operation_id`, vinculadas al intento en
+`custody_root/adoption-attempt-<operation_id>.json`:
+
+- **Árbol nuevo (`<legacy-root>` o `--new-tree <legacy-root>`):** copia adjuntos
+  validados desde `legacy_root` hacia un `storage` ausente en `runtime_root`
+  y mantiene `legacy_root` intacto sin modificar ni truncar durante la ventana
+  offline. Debe elegirse cuando el destino `runtime_root` se aprovisiona limpio
+  o separado del servidor previo, cuando `runtime_root` coincide con el punto
+  de montaje y la cuarentena queda en otro montaje, o cuando la instalación no
+  requiere conservar el árbol físico de `storage`.
+- **Adopción *in situ* (`--in-place <quarantine> <backup-root>`):** conserva el
+  árbol `runtime_root/storage` existente y sus inodos sin copiar adjuntos ni
+  duplicar archivos. Exige que `runtime_root` sea todavía `ctl:ctl` `0700` con
+  `tmp` ya aprovisionado por `root` como `rt:rt` `0700` y sin `bootstrap-cache`,
+  y que `<quarantine>` sea un directorio `ctl:ctl` `0700` bajo un padre `root` en
+  el mismo montaje cuando existan checkpoints históricos que retirar. Ejecuta,
+  bajo `runManagedAdoption`: retiro de checkpoints por descriptor hacia
+  `<quarantine>` (`retireLegacyCheckpoints` +
+  `adoption-checkpoints-retired-<id>.json`), diario previo de permisos
+  (`adoption-permissions-<id>.json`) seguido de la transición gradual hacia
+  `ctl:rt` (`environment`/`releases` `0750`/`0640`, `storage`/`cache`
+  `2770`/`0660`, y `runtime_root` `0750` al final), regeneración del checkpoint,
+  cachés protegidas en `bootstrap-cache`, certificación (`adoption-certified-<id>.json`
+  con `permissions_sha256`), reconocimiento (`acknowledgeInPlaceAdoption`, que
+  retira `adoption-checkpoints-retired-<id>.json` conservando el diario de
+  permisos para auditoría y rollback previo al arranque) y handoff terminal.
+
+Ante un fallo tras cerrar la
 admisión (`admission-closed` con `A<operation_id>P<context_digest>`), el
-comando `scripts/platform/adoption/cli.mjs rollback` ejecuta un retroceso
-idempotente serializado bajo el bloqueo de custodia:
+comando `scripts/platform/adoption/cli.mjs rollback` ejecuta con la misma
+modalidad y destinos un retroceso idempotente serializado bajo el bloqueo de
+custodia:
 
 1. **Verificación de propiedad y diario durable previo.** Antes de borrar ningún
-   directorio en `runtime_root`, `ctl` inspecciona la etapa alcanzada y fija en
-   `custody_root/adoption-rollback-<operation_id>.json` (`ctl:ctl`, `0600`) el
-   par dispositivo/inode de `runtime_root/storage` (solo si queda acreditado por
-   `.imported`, `.published` o `adoption-certified-<operation_id>.json` del
-   mismo intento) y de `runtime_root/bootstrap-cache` (solo si queda acreditado
-   por `adoption-cache-build-<operation_id>.json` y el registro de dispositivo/inodo
-   `adoption-cache-<operation_id>.published` del mismo intento). Si existe
-   un árbol sin prueba de propiedad para `<operation_id>`, o si la operación ya
-   concluyó como `adopted-offline`, aborta cerrado sin borrar datos.
+   directorio ni revertir permisos en `runtime_root`, `ctl` inspecciona la etapa
+   alcanzada y fija en `custody_root/adoption-rollback-<operation_id>.json`
+   (`ctl:ctl`, `0600`) el modo del intento (`new-tree` o `in-place`). En
+   `new-tree` registra dispositivo/inodo de `runtime_root/storage` (solo si queda
+   acreditado por `.imported`, `.published` o `adoption-certified-<operation_id>.json`
+   del mismo intento) y de `runtime_root/bootstrap-cache` (solo si queda
+   acreditado por `adoption-cache-build-<operation_id>.json` y el registro de
+   dispositivo/inodo `adoption-cache-<operation_id>.published`). En `in-place`
+   fija `storage: null` (nunca borra el `storage` vivo), comprueba cuando
+   existe `adoption-permissions-<operation_id>.json` que su inventario coincida
+   con dispositivo/inodo de `runtime_root/storage` y registra su huella SHA-256
+   en `permissions_journal`, o exige si el diario de permisos aún no existe que
+   `runtime_root` continúe `ctl:ctl` `0700` sin `bootstrap-cache`. Si existe un
+   árbol sin prueba de propiedad para `<operation_id>`, si se intenta revertir
+   con otra modalidad o argumentos distintos, o si la operación ya concluyó como
+   `adopted-offline`, aborta cerrado sin borrar datos.
 2. **Restauración por etapa irreversible.**
-   - *Importación publicada* (`.imported` o `.published` presente) o
-     *checkpoint*/*cachés publicadas*: retira por descriptores
-     `runtime_root/storage` y `runtime_root/bootstrap-cache` verificando
-     dispositivo/inode, propietario, grupo y modos antes de desvincular cada
-     entrada.
-   - *Certificación emitida* (`adoption-certified-<operation_id>.json`) o
-     *reconocimiento ejecutado* (`.imported` ya retirado antes del marcador
-     terminal): acepta `adoption-certified-<operation_id>.json` como prueba de
-     propiedad para retirar `runtime_root/storage` y `runtime_root/bootstrap-cache`
-     aunque `.imported` ya no exista.
-   - En todas las etapas retira únicamente los artefactos de custodia del intento
-     (`adoption-storage-<id>*`, `adoption-cache-<id>`, `adoption-checkpoint-<id>*`,
-     `adoption-cache-build-<id>*`, `adoption-certified-<id>*`, `build/` y
-     `tmp/`), conservando `adoption-attempt-<id>.json` y el diario
-     `adoption-rollback-<id>.json`.
+   - *Camino `new-tree`:* retira por descriptores `runtime_root/storage` y
+     `runtime_root/bootstrap-cache` verificando dispositivo/inodo, propietario,
+     grupo y modos antes de desvincular cada entrada, aceptando tanto
+     `.imported`/`.published` como `adoption-certified-<operation_id>.json`.
+   - *Camino `in-place`:* conserva `runtime_root/storage` intacto; si se
+     publicó `bootstrap-cache`, lo retira por descriptores; si existe
+     `permissions_journal`, revierte primero `runtime_root` y después los
+     subárboles y archivos en orden inverso a sus `uid/gid/mode` originales
+     registrados en `adoption-permissions-<operation_id>.json`, recuperando
+     estados intermedios tras un corte (`directory-group-applied`); y excluye
+     estrictamente `<quarantine>` del rollback (el material histórico retirado no
+     se devuelve a `storage` ni se elimina).
+   - En ambos caminos retira únicamente los artefactos de custodia del intento
+     (`adoption-storage-<id>*`, `adoption-checkpoints-retired-<id>*`,
+     `adoption-permissions-<id>*`, `adoption-cache-<id>`,
+     `adoption-checkpoint-<id>*`, `adoption-cache-build-<id>*`,
+     `adoption-certified-<id>*`, `build/` y `tmp/`), conservando
+     `adoption-attempt-<id>.json` y el diario `adoption-rollback-<id>.json`.
 3. **Diario terminal, reanudación y reintento.** Un corte durante el rollback
-   reanuda leyendo `adoption-rollback-<operation_id>.json` y omite los árboles
-   ya retirados sin repetir borrados. Al completar la limpieza, avanza el
-   marcador a `A<operation_id>R<context_digest>`, emite
+   reanuda leyendo `adoption-rollback-<operation_id>.json` y omite los árboles o
+   permisos ya restaurados sin repetir borrados. Al completar la limpieza, avanza
+   el marcador a `A<operation_id>R<context_digest>`, emite
    `adoption-outcome-<operation_id>.json` con estado `rolled-back-offline` (más
    los pasos `next_steps` para rehabilitar el perfil legado si el operador
    decide volver a él) y reabre `admission-closed`. Un nuevo intento de adopción
    requiere un `operation_id` nuevo y encuentra `runtime_root` y la admisión en
-   su estado limpio previo.
+   su estado previo consistente (salvo los checkpoints históricos ya separados
+   en cuarentena).
 
 Bajo esa exclusión se
 provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
@@ -1090,15 +1128,18 @@ privado inmutable por identificador. Si el archivo de preparación coincide
 con los datos vigentes, el reintento continúa el renombrado sin reemplazo.
 Si está incompleto o difiere, la instalación sigue offline.
 
-La publicación offline de cachés verifica las huellas de los cinco archivos
-del build protegido y prepara una generación privada bajo el mismo bloqueo
-de custodia. Verifica el contenido y los metadatos antes de sincronizar y
-renombrar el directorio completo sin reemplazo. Tras un corte, reconoce un
-destino idéntico o continúa la preparación privada. Una caché ausente o
-distinta impide completar la operación. La generación protegida que produce
-las huellas, el comando con diario y exclusión legada, el rollback y el
-primer arranque integrado siguen pendientes. El gate del perfil de dos
-cuentas permanece en `false`.
+Ambas modalidades de adopción (`--new-tree` e `--in-place`) comparten la ventana
+administrada, la regeneración del checkpoint y la publicación de cachés
+protegidas desde `apps/apollo/cache-build.php`, con el recibo certificado, el
+rollback por etapa y el primer arranque integrado cubiertos por las suites de
+aislamiento (`--adoption-cli` y `--adoption-first-start`). Antes de emitir o
+reusar el handoff `adopted-offline`, `adopt.mjs` vuelve a comprobar release,
+composición de Core y la huella viva de fuentes frente al manifiesto
+certificado; ante una divergencia conserva cerrada la admisión. Si un archivo
+staged del checkpoint queda parcialmente escrito dentro del intento, el
+reintento valida que su contenido sea prefijo exacto del registro esperado antes
+de reconstruirlo sin tocar el `storage` publicado. El gate del perfil de dos
+cuentas permanece en `false` hasta la habilitación final.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

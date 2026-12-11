@@ -354,19 +354,28 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
 
   const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', inst.checkout, ...args);
-  const runAdoptionCommand = (subcommand, opId, legacy) => spawnSync('/usr/sbin/runuser', [
+  const runAdoptionCommand = (subcommand, opId, ...targets) => spawnSync('/usr/sbin/runuser', [
     '-u', inst.control.user, '--', process.execPath, cliPath,
-    subcommand, inst.descriptorPath, controlFile, opId, legacy,
+    subcommand, inst.descriptorPath, controlFile, opId, ...targets,
   ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 120_000 });
   const runCli = (opId, legacy) => runAdoptionCommand('adopt', opId, legacy);
   const runRollbackCli = (opId, legacy) => runAdoptionCommand('rollback', opId, legacy);
+  const runInPlaceCli = (opId, quarantine, backup) =>
+    runAdoptionCommand('adopt', opId, '--in-place', quarantine, backup);
+  const runInPlaceRollbackCli = (opId, quarantine, backup) =>
+    runAdoptionCommand('rollback', opId, '--in-place', quarantine, backup);
 
   const storage = join(d.runtime_root, 'storage');
   const cacheDir = join(d.runtime_root, 'bootstrap-cache');
+  const dataCacheDir = join(d.runtime_root, 'cache');
+  const releasesDir = join(d.runtime_root, 'releases');
+  const envDir = join(d.runtime_root, 'environment');
   const savedStorage = join(d.runtime_root, 'fixture-storage-aside');
   const savedCacheDir = join(d.runtime_root, 'fixture-bootstrap-cache-aside');
   const legacyRoot = `${d.runtime_root}-fixture-legacy`;
   const legacyRootOther = `${d.runtime_root}-fixture-legacy-other`;
+  const quarantineDir = `${d.runtime_root}-fixture-quarantine`;
+  const backupRoot = `${d.runtime_root}-fixture-backups`;
 
   const mask = () => {
     symlinkSync('/dev/null', unitFile);
@@ -2018,6 +2027,459 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     assertRolledBack(foreignCacheOp, runRollbackCli(foreignCacheOp, legacyRoot),
       { expectStorage: true, expectCache: false });
     console.log('G5 integrated rollback, journal recovery, clean retry, and negative controls verified');
+
+    // 9. In-place adoption path: checkpoint retirement, reversible permission transition,
+    // certification, acknowledgement, boundary interruptions (G2), stage rollback (G5), and negative controls.
+    const checkpointQuarantineTarget = join(
+      quarantineDir,
+      createHash('sha256').update('storage/app/private/CheckPoints').digest('hex'),
+    );
+    const resetInPlaceRuntime = (opId, { withCheckpoints = true } = {}) => {
+      resetTargetState(opId);
+      rmSync(quarantineDir, { recursive: true, force: true });
+      rmSync(backupRoot, { recursive: true, force: true });
+      mkdirSync(quarantineDir, { mode: 0o700 });
+      chownSync(quarantineDir, inst.control.uid, inst.control.gid);
+      chmodSync(quarantineDir, 0o700);
+      mkdirSync(backupRoot, { mode: 0o700 });
+      chownSync(backupRoot, inst.control.uid, inst.control.gid);
+      chmodSync(backupRoot, 0o700);
+
+      chownSync(d.runtime_root, inst.control.uid, inst.control.gid);
+      chmodSync(d.runtime_root, 0o700);
+      chownSync(join(d.runtime_root, 'tmp'), inst.runtime.uid, inst.runtime.gid);
+      chmodSync(join(d.runtime_root, 'tmp'), 0o700);
+
+      for (const dirPath of [
+        envDir, dataCacheDir, releasesDir, storage,
+        join(storage, 'app'), join(storage, 'app/private'), join(storage, 'app/public'),
+        join(storage, 'framework'), join(storage, 'framework/cache'),
+        join(storage, 'framework/cache/data'), join(storage, 'framework/sessions'),
+        join(storage, 'framework/views'), join(storage, 'logs'),
+      ]) {
+        mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+        chownSync(dirPath, inst.control.uid, inst.control.gid);
+        chmodSync(dirPath, 0o700);
+      }
+      mkdirSync(join(storage, 'app/private/sub'), { recursive: true, mode: 0o750 });
+      chownSync(join(storage, 'app/private/sub'), inst.control.uid, inst.control.gid);
+      chmodSync(join(storage, 'app/private/sub'), 0o750);
+
+      writeFileSync(inst.environment, originalEnvironment);
+      chownSync(inst.environment, inst.control.uid, inst.control.gid);
+      chmodSync(inst.environment, 0o600);
+      const privFile = join(storage, 'app/private/neighbor.txt');
+      writeFileSync(privFile, 'in-place attachment');
+      chownSync(privFile, inst.control.uid, inst.control.gid);
+      chmodSync(privFile, 0o600);
+      const subFile = join(storage, 'app/private/sub/report.txt');
+      writeFileSync(subFile, 'in-place mode 0640');
+      chownSync(subFile, inst.control.uid, inst.control.gid);
+      chmodSync(subFile, 0o640);
+      const pubFile = join(storage, 'app/public/logo.txt');
+      writeFileSync(pubFile, 'in-place public');
+      chownSync(pubFile, inst.control.uid, inst.control.gid);
+      chmodSync(pubFile, 0o600);
+
+      if (withCheckpoints) {
+        const cpDir = join(storage, 'app/private/CheckPoints');
+        mkdirSync(cpDir, { recursive: true, mode: 0o700 });
+        chownSync(cpDir, inst.control.uid, inst.control.gid);
+        chmodSync(cpDir, 0o700);
+        const cpFile = join(cpDir, 'in-place-secret');
+        writeFileSync(cpFile, 'retired in-place secret');
+        chownSync(cpFile, inst.control.uid, inst.control.gid);
+        chmodSync(cpFile, 0o600);
+      }
+
+      return {
+        storageIno: statSync(storage).ino,
+        attachmentIno: statSync(privFile).ino,
+        subDirIno: statSync(join(storage, 'app/private/sub')).ino,
+        subFileIno: statSync(subFile).ino,
+        pubIno: statSync(pubFile).ino,
+      };
+    };
+
+    const assertInPlaceAdopted = (opId, res, origInodes) => {
+      assert.equal(res.status, 0, res.stderr);
+      const receipt = JSON.parse(res.stdout);
+      assert.equal(receipt.schema_version, 2);
+      assert.equal(receipt.status, 'adopted-offline');
+      assert.equal(receipt.installation_id, d.installation_id);
+      assert.equal(receipt.operation_id, opId);
+      assert.equal(receipt.release_sha, release);
+      assert.equal(existsSync(marker), false);
+
+      assert.equal(statSync(storage).ino, origInodes.storageIno, 'in-place must preserve storage inode');
+      assert.equal(statSync(join(storage, 'app/private/neighbor.txt')).ino, origInodes.attachmentIno,
+        'in-place must preserve attachment inode');
+      assert.equal(statSync(join(storage, 'app/private/sub')).ino, origInodes.subDirIno);
+      assert.equal(statSync(join(storage, 'app/private/sub/report.txt')).ino, origInodes.subFileIno);
+      assert.equal(readFileSync(join(storage, 'app/private/neighbor.txt'), 'utf8'), 'in-place attachment');
+      assert.equal(readFileSync(join(storage, 'app/private/sub/report.txt'), 'utf8'), 'in-place mode 0640');
+      assert.equal(readFileSync(join(storage, 'app/public/logo.txt'), 'utf8'), 'in-place public');
+
+      assert.equal(existsSync(join(storage, 'app/private/CheckPoints')), false);
+      assert.equal(existsSync(join(checkpointQuarantineTarget, 'in-place-secret')), true);
+      assert.equal(readFileSync(join(checkpointQuarantineTarget, 'in-place-secret'), 'utf8'), 'retired in-place secret');
+      assert.notEqual(fx.as(inst.runtime, '/usr/bin/test', '-r', checkpointQuarantineTarget).status, 0);
+
+      for (const [path, uid, gid, modeBits] of [
+        [d.runtime_root, inst.control.uid, inst.runtime.gid, 0o750],
+        [envDir, inst.control.uid, inst.runtime.gid, 0o750],
+        [inst.environment, inst.control.uid, inst.runtime.gid, 0o640],
+        [storage, inst.control.uid, inst.runtime.gid, 0o2770],
+        [join(storage, 'app/private/sub'), inst.control.uid, inst.runtime.gid, 0o2770],
+        [join(storage, 'app/private/neighbor.txt'), inst.control.uid, inst.runtime.gid, 0o660],
+        [join(storage, 'app/private/sub/report.txt'), inst.control.uid, inst.runtime.gid, 0o660],
+        [dataCacheDir, inst.control.uid, inst.runtime.gid, 0o2770],
+        [releasesDir, inst.control.uid, inst.runtime.gid, 0o750],
+        [join(d.runtime_root, 'tmp'), inst.runtime.uid, inst.runtime.gid, 0o700],
+        [cacheDir, inst.control.uid, inst.runtime.gid, 0o750],
+      ]) {
+        const st = statSync(path);
+        assert.equal(st.uid, uid, `uid mismatch on ${path}`);
+        assert.equal(st.gid, gid, `gid mismatch on ${path}`);
+        assert.equal(st.mode & 0o7777, modeBits, `mode mismatch on ${path}`);
+      }
+
+      const attempt = JSON.parse(readFileSync(join(d.custody_root, `adoption-attempt-${opId}.json`), 'utf8'));
+      assert.equal(attempt.mode, 'in-place');
+      assert.equal(attempt.quarantine, quarantineDir);
+      assert.equal(attempt.backup_root, backupRoot);
+      const cert = JSON.parse(readFileSync(join(d.custody_root, `adoption-certified-${opId}.json`), 'utf8'));
+      assert.equal(cert.mode, 'in-place');
+      assert.match(cert.permissions_sha256, /^[a-f0-9]{64}$/);
+      assert.equal(existsSync(join(d.custody_root, `adoption-checkpoints-retired-${opId}.json`)), false);
+      assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${opId}.json`)), true);
+      return receipt;
+    };
+
+    const assertInPlaceRolledBack = (opId, res, origInodes, { expectPermJournal = true, expectCache = false, expectQuarantine = true } = {}) => {
+      assert.equal(res.status, 0, res.stderr);
+      const receipt = JSON.parse(res.stdout);
+      assert.equal(receipt.schema_version, 2);
+      assert.equal(receipt.status, 'rolled-back-offline');
+      assert.equal(receipt.installation_id, d.installation_id);
+      assert.equal(receipt.operation_id, opId);
+      assert.equal(existsSync(marker), false);
+      assert.equal(existsSync(cacheDir), false);
+      assert.equal(existsSync(storage), true, 'in-place rollback must preserve storage');
+      assert.equal(statSync(storage).ino, origInodes.storageIno);
+      assert.equal(statSync(join(storage, 'app/private/neighbor.txt')).ino, origInodes.attachmentIno);
+      assert.equal(readFileSync(join(storage, 'app/private/neighbor.txt'), 'utf8'), 'in-place attachment');
+      assert.equal(readFileSync(join(storage, 'app/private/sub/report.txt'), 'utf8'), 'in-place mode 0640');
+
+      for (const [path, modeBits] of [
+        [d.runtime_root, 0o700],
+        [envDir, 0o700],
+        [inst.environment, 0o600],
+        [storage, 0o700],
+        [join(storage, 'app/private/sub'), 0o750],
+        [join(storage, 'app/private/neighbor.txt'), 0o600],
+        [join(storage, 'app/private/sub/report.txt'), 0o640],
+        [dataCacheDir, 0o700],
+        [releasesDir, 0o700],
+      ]) {
+        const st = statSync(path);
+        assert.equal(st.uid, inst.control.uid, `restored uid mismatch on ${path}`);
+        assert.equal(st.gid, inst.control.gid, `restored gid mismatch on ${path}`);
+        assert.equal(st.mode & 0o7777, modeBits, `restored mode mismatch on ${path}`);
+      }
+      assert.equal(statSync(join(d.runtime_root, 'tmp')).uid, inst.runtime.uid);
+      assert.equal(statSync(join(d.runtime_root, 'tmp')).mode & 0o7777, 0o700);
+
+      if (expectQuarantine) {
+        assert.equal(existsSync(join(checkpointQuarantineTarget, 'in-place-secret')), true,
+          'Quarantined checkpoints must be excluded from rollback');
+        assert.equal(existsSync(join(storage, 'app/private/CheckPoints')), false);
+      }
+      for (const artifact of [
+        `adoption-checkpoints-retired-${opId}.json`, `adoption-checkpoints-retired-stage-${opId}`,
+        `adoption-permissions-${opId}.json`, `adoption-permissions-stage-${opId}`,
+        `adoption-checkpoint-${opId}.json`, `adoption-cache-build-${opId}.json`,
+        `adoption-certified-${opId}.json`,
+      ]) {
+        assert.equal(existsSync(join(d.custody_root, artifact)), false, `Rollback must clean ${artifact}`);
+      }
+      const journal = JSON.parse(readFileSync(join(d.custody_root, `adoption-rollback-${opId}.json`), 'utf8'));
+      assert.equal(journal.mode, 'in-place');
+      assert.equal(journal.quarantine, quarantineDir);
+      assert.equal(journal.backup_root, backupRoot);
+      assert.equal(journal.storage, null);
+      assert.equal(journal.bootstrap_cache !== null, expectCache);
+      assert.equal(journal.permissions_journal !== null, expectPermJournal);
+    };
+
+    // 9a. Complete in-place adoption, idempotent terminal replay, and cross-mode rejection.
+    const inPlaceOp = randomUUID();
+    const inPlaceOrig = resetInPlaceRuntime(inPlaceOp);
+    const inPlaceReceipt = assertInPlaceAdopted(
+      inPlaceOp,
+      runInPlaceCli(inPlaceOp, quarantineDir, backupRoot),
+      inPlaceOrig,
+    );
+    const cacheInodesBeforeReplay = Object.fromEntries(CACHE_NAMES.map(name => [name, {
+      ino: Number(statSync(join(cacheDir, name), { bigint: true }).ino),
+      mtimeNs: statSync(join(cacheDir, name), { bigint: true }).mtimeNs,
+    }]));
+    forget();
+    const inPlaceReplay = runInPlaceCli(inPlaceOp, quarantineDir, backupRoot);
+    assert.equal(inPlaceReplay.status, 0, inPlaceReplay.stderr);
+    assert.deepEqual(JSON.parse(inPlaceReplay.stdout), inPlaceReceipt);
+    assert.equal(statSync(storage).ino, inPlaceOrig.storageIno);
+    for (const name of CACHE_NAMES) {
+      const st = statSync(join(cacheDir, name), { bigint: true });
+      assert.equal(Number(st.ino), cacheInodesBeforeReplay[name].ino);
+      assert.equal(st.mtimeNs, cacheInodesBeforeReplay[name].mtimeNs);
+    }
+    const crossModeAdopt = runCli(inPlaceOp, legacyRoot);
+    assert.equal(crossModeAdopt.status, 1);
+    assert.equal(crossModeAdopt.stderr.trim(), 'adoption_context_changed');
+    const otherBackupRoot = `${backupRoot}-other`;
+    rmSync(otherBackupRoot, { recursive: true, force: true });
+    mkdirSync(otherBackupRoot, { mode: 0o700 });
+    chownSync(otherBackupRoot, inst.control.uid, inst.control.gid);
+    try {
+      const crossArgsAdopt = runInPlaceCli(inPlaceOp, quarantineDir, otherBackupRoot);
+      assert.equal(crossArgsAdopt.status, 1);
+      assert.equal(crossArgsAdopt.stderr.trim(), 'adoption_context_changed');
+    } finally {
+      rmSync(otherBackupRoot, { recursive: true, force: true });
+    }
+
+    // Negative control: wrong tmp owner fails closed before permission journal / transition.
+    const badTmpOp = randomUUID();
+    resetInPlaceRuntime(badTmpOp);
+    chownSync(join(d.runtime_root, 'tmp'), inst.control.uid, inst.control.gid);
+    const badTmpRes = runInPlaceCli(badTmpOp, quarantineDir, backupRoot);
+    assert.equal(badTmpRes.status, 1);
+    assert.equal(badTmpRes.stderr.trim(), 'adoption_storage_uncertain');
+    assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+    chownSync(join(d.runtime_root, 'tmp'), inst.runtime.uid, inst.runtime.gid);
+
+    // 9b. G2 boundary interruptions for in-place adoption & idempotent resumption without repeating effects.
+    const exerciseInPlaceBoundary = ({ name, cut, inject, verifyMidState, assertResumeCommands }) => {
+      const opId = randomUUID();
+      const orig = resetInPlaceRuntime(opId);
+      if (inject) {
+        const cfg = typeof inject === 'function' ? inject(opId) : { spec: inject };
+        writeFileSync(injectFile, JSON.stringify(cfg), { mode: 0o600 });
+        chownSync(injectFile, inst.control.uid, inst.control.gid);
+      }
+      if (cut) {
+        writeFileSync(cutFile, JSON.stringify(cut), { mode: 0o600 });
+        chownSync(cutFile, inst.control.uid, inst.control.gid);
+      }
+      const interrupted = runInPlaceCli(opId, quarantineDir, backupRoot);
+      rmSync(injectFile, { force: true });
+      rmSync(cutFile, { force: true });
+      assert.equal(interrupted.status, 1, `Expected interrupted in-place adopt at ${name}`);
+      assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}P[a-f0-9]{64}$`));
+      if (verifyMidState) verifyMidState(opId, orig);
+      forget();
+      const resumed = runInPlaceCli(opId, quarantineDir, backupRoot);
+      assertInPlaceAdopted(opId, resumed, orig);
+      if (assertResumeCommands) assertResumeCommands(commands(), opId);
+    };
+
+    exerciseInPlaceBoundary({
+      name: 'in-place-after-retire-before-marker',
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-checkpoints-retired-stage-' },
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(checkpointQuarantineTarget, 'in-place-secret')), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoints-retired-${opId}.json`)), false);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+      },
+    });
+    exerciseInPlaceBoundary({
+      name: 'in-place-after-retired-marker',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-checkpoints-retired-stage-' },
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoints-retired-${opId}.json`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${opId}.json`)), false);
+      },
+      assertResumeCommands: cmds => {
+        assert.equal(cmds.some(c => c[0] === 'mount-id'), false,
+          'Resume after retired marker must not re-run checkpoint retirement');
+      },
+    });
+    exerciseInPlaceBoundary({
+      name: 'in-place-after-permissions-journal',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-permissions-stage-' },
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${opId}.json`)), true);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+      },
+    });
+    if (injected) {
+      exerciseInPlaceBoundary({
+        name: 'in-place-sanitized-directory-group-applied',
+        inject: opId => ({
+          spec: 'directory-group-applied:!',
+          requireFile: join(d.custody_root, `adoption-permissions-${opId}.json`),
+        }),
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${opId}.json`)), true);
+          assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+        },
+      });
+    }
+    exerciseInPlaceBoundary({
+      name: 'in-place-mid-permission-metadata',
+      cut: { when: 'after', pattern: '^metadata\\t' },
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${opId}.json`)), true);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+      },
+    });
+    exerciseInPlaceBoundary({
+      name: 'in-place-after-permissions-before-checkpoint',
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-checkpoint-stage-' },
+      verifyMidState: () => {
+        assert.equal(statSync(d.runtime_root).gid, inst.runtime.gid);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o750);
+      },
+      assertResumeCommands: cmds => {
+        assert.equal(cmds.some(c => c[0] === 'metadata' || c[0] === 'dir-metadata'), false,
+          'Resume after completed permission transition must not re-apply metadata');
+      },
+    });
+    exerciseInPlaceBoundary({
+      name: 'in-place-after-certification-before-ack',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-certified-stage-' },
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoints-retired-${opId}.json`)), true);
+      },
+      assertResumeCommands: cmds => {
+        assert.equal(cmds.some(c => c[0] === 'metadata' || c[0] === 'dir-metadata'), false);
+        assert.equal(cmds.some(c => c[0] === 'write' && String(c[3]).startsWith('adoption-cache-build-stage-')), false);
+      },
+    });
+    exerciseInPlaceBoundary({
+      name: 'in-place-after-ack-retired-removed',
+      cut: { when: 'after', pattern: '^remove\\t0\\tadoption-checkpoints-retired-.*\\.json\\t' },
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoints-retired-${opId}.json`)), false);
+        assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${opId}.json`)), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+      },
+    });
+
+    // 9c. G5 stage-by-stage rollback for in-place adoption & interrupted rollback resumption.
+    const pauseInPlaceAt = ({ opId, cut, inject }) => {
+      const orig = resetInPlaceRuntime(opId);
+      if (inject) {
+        const cfg = typeof inject === 'function' ? inject(opId) : { spec: inject };
+        writeFileSync(injectFile, JSON.stringify(cfg), { mode: 0o600 });
+        chownSync(injectFile, inst.control.uid, inst.control.gid);
+      }
+      if (cut) {
+        writeFileSync(cutFile, JSON.stringify(cut), { mode: 0o600 });
+        chownSync(cutFile, inst.control.uid, inst.control.gid);
+      }
+      const res = runInPlaceCli(opId, quarantineDir, backupRoot);
+      rmSync(injectFile, { force: true });
+      rmSync(cutFile, { force: true });
+      assert.equal(res.status, 1, 'Expected interrupted in-place adopt step');
+      assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}P[a-f0-9]{64}$`));
+      return orig;
+    };
+
+    // Rollback right after checkpoint retirement (no permission transition started yet)
+    const rbInPlaceRetiredOp = randomUUID();
+    const rbRetiredOrig = pauseInPlaceAt({
+      opId: rbInPlaceRetiredOp,
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-checkpoints-retired-stage-' },
+    });
+    const quarantineSecretIno = statSync(join(checkpointQuarantineTarget, 'in-place-secret')).ino;
+    assertInPlaceRolledBack(
+      rbInPlaceRetiredOp,
+      runInPlaceRollbackCli(rbInPlaceRetiredOp, quarantineDir, backupRoot),
+      rbRetiredOrig,
+      { expectPermJournal: false, expectCache: false, expectQuarantine: true },
+    );
+    assert.equal(statSync(join(checkpointQuarantineTarget, 'in-place-secret')).ino, quarantineSecretIno);
+
+    // Rollback from mid-permission transition
+    const rbInPlaceMidPermOp = randomUUID();
+    const rbMidOrig = pauseInPlaceAt({
+      opId: rbInPlaceMidPermOp,
+      ...(injected
+        ? {
+            inject: opId => ({
+              spec: 'directory-group-applied:!',
+              requireFile: join(d.custody_root, `adoption-permissions-${opId}.json`),
+            }),
+          }
+        : { cut: { when: 'after', pattern: '^dir-metadata\\t' } }),
+    });
+    assertInPlaceRolledBack(
+      rbInPlaceMidPermOp,
+      runInPlaceRollbackCli(rbInPlaceMidPermOp, quarantineDir, backupRoot),
+      rbMidOrig,
+      { expectPermJournal: true, expectCache: false, expectQuarantine: true },
+    );
+
+    // Rollback after full permission transition + caches + certification + ack, PLUS cross-mode rejection + interrupted rollback!
+    const rbInPlaceAckOp = randomUUID();
+    const rbAckOrig = pauseInPlaceAt({
+      opId: rbInPlaceAckOp,
+      cut: { when: 'after', pattern: '^remove\\t0\\tadoption-checkpoints-retired-.*\\.json\\t' },
+    });
+    const wrongModeRollback = runRollbackCli(rbInPlaceAckOp, legacyRoot);
+    assert.equal(wrongModeRollback.status, 1);
+    assert.equal(wrongModeRollback.stderr.trim(), 'adoption_context_changed');
+
+    if (injected) {
+      writeFileSync(injectFile, JSON.stringify({
+        spec: 'directory-group-applied:!',
+        requireFile: join(d.custody_root, `adoption-rollback-${rbInPlaceAckOp}.json`),
+      }), { mode: 0o600 });
+      chownSync(injectFile, inst.control.uid, inst.control.gid);
+    } else {
+      writeFileSync(cutFile, JSON.stringify({
+        when: 'after',
+        pattern: '^dir-metadata\\t',
+      }), { mode: 0o600 });
+      chownSync(cutFile, inst.control.uid, inst.control.gid);
+    }
+    const cutRbAck = runInPlaceRollbackCli(rbInPlaceAckOp, quarantineDir, backupRoot);
+    rmSync(injectFile, { force: true });
+    rmSync(cutFile, { force: true });
+    assert.equal(cutRbAck.status, 1);
+    assertInPlaceRolledBack(
+      rbInPlaceAckOp,
+      runInPlaceRollbackCli(rbInPlaceAckOp, quarantineDir, backupRoot),
+      rbAckOrig,
+      { expectPermJournal: true, expectCache: true, expectQuarantine: true },
+    );
+
+    // Interrupted rollback AFTER adoption-permissions removed during cleanup
+    const rbInPlaceCleanupOp = randomUUID();
+    const rbCleanupOrig = pauseInPlaceAt({
+      opId: rbInPlaceCleanupOp,
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-certified-stage-' },
+    });
+    writeFileSync(cutFile, JSON.stringify({
+      when: 'after',
+      pattern: `^remove\\t0\\tadoption-permissions-${rbInPlaceCleanupOp}\\.json\\t`,
+    }), { mode: 0o600 });
+    chownSync(cutFile, inst.control.uid, inst.control.gid);
+    const cutCleanupRb = runInPlaceRollbackCli(rbInPlaceCleanupOp, quarantineDir, backupRoot);
+    rmSync(cutFile, { force: true });
+    assert.equal(cutCleanupRb.status, 1);
+    assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${rbInPlaceCleanupOp}.json`)), false);
+    assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+    assertInPlaceRolledBack(
+      rbInPlaceCleanupOp,
+      runInPlaceRollbackCli(rbInPlaceCleanupOp, quarantineDir, backupRoot),
+      rbCleanupOrig,
+      { expectPermJournal: true, expectCache: true, expectQuarantine: true },
+    );
+    console.log('In-place adoption, G2 boundary resumption, G5 stage rollback, and negative controls verified');
   } finally {
     rmSync(injectFile, { force: true });
     rmSync(cutFile, { force: true });
@@ -2038,10 +2500,28 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     rmSync(traceDir, { recursive: true, force: true });
     rmSync(legacyRoot, { recursive: true, force: true });
     rmSync(legacyRootOther, { recursive: true, force: true });
+    rmSync(quarantineDir, { recursive: true, force: true });
+    rmSync(backupRoot, { recursive: true, force: true });
     rmSync(storage, { recursive: true, force: true });
     if (existsSync(savedStorage)) renameSync(savedStorage, storage);
     rmSync(cacheDir, { recursive: true, force: true });
     if (existsSync(savedCacheDir)) renameSync(savedCacheDir, cacheDir);
+    chownSync(d.runtime_root, inst.control.uid, inst.runtime.gid);
+    chmodSync(d.runtime_root, 0o750);
+    for (const [dirPath, gid, modeBits] of [
+      [envDir, inst.runtime.gid, 0o750],
+      [dataCacheDir, inst.runtime.gid, 0o2770],
+      [releasesDir, inst.runtime.gid, 0o750],
+    ]) {
+      if (existsSync(dirPath)) {
+        chownSync(dirPath, inst.control.uid, gid);
+        chmodSync(dirPath, modeBits);
+      }
+    }
+    chownSync(join(d.runtime_root, 'tmp'), inst.runtime.uid, inst.runtime.gid);
+    chmodSync(join(d.runtime_root, 'tmp'), 0o700);
+    chownSync(inst.environment, inst.control.uid, inst.runtime.gid);
+    chmodSync(inst.environment, 0o640);
     writeFileSync(inst.descriptorPath, originalDescriptor);
     writeFileSync(inst.environment, originalEnvironment);
     ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');

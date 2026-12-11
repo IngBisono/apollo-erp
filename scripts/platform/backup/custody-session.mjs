@@ -133,6 +133,14 @@ export async function withCustodySession(binary, anchors, lockFd, operation, { c
         return info;
       }),
       stat: timed(statistics),
+      metadata: timed((parent, name, ino, gid, mode) => response(['metadata', parent, name, ino, gid, mode], async () => metadata(await line()))),
+      dirMetadata: timed((id, gid, mode) => response(['dir-metadata', id, gid, mode], async () => {
+        const info = metadata(await line());
+        for (const [key, cached] of known) {
+          if (cached.id === id) known.set(key, { ...cached, ...info });
+        }
+        return info;
+      })),
       mkdir: timed(async (parent, name, gid, mode) => {
         const info = await response(['mkdir', parent, name, gid, mode], directory);
         known.set(handleKey(parent, name, info.ino), info);

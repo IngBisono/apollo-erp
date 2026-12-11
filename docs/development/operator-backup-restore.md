@@ -173,37 +173,47 @@ registro de publicación (dispositivo e inodo) y termina la limpieza. La
 importación nunca retira su prueba: deja el recibo
 `adoption-storage-<id>.imported` en custodia, y el reintento idempotente del
 mismo intento devuelve éxito sin tocar nada. Solo `acknowledgeImport()` retira
-el recibo, y el comando de adopción (`node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>`)
+el recibo, y el comando de adopción con árbol nuevo (`node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>` o `--new-tree <legacy-root-absoluto>`)
 lo llama únicamente después de certificar principales, unidades, checkpoint y
 cachés generadas por el build protegido (`apps/apollo/cache-build.php`) y de
-persistir `adoption-certified-<operation_id>.json` en custodia. Si el proceso
-se corta tras certificar o durante el reconocimiento, el reintento con el mismo
-comando verifica `adoption-certified-<id>.json` junto con la identidad de
-`storage`, la huella del checkpoint, el manifiesto de cachés
-(`adoption-cache-build-<id>.json`) y `verifyInstallationUnits()`, completa
-`acknowledgeImport()` sin reimportar `storage` ni reconstruir cachés y emite el
-handoff terminal. La regeneración escribe en custodia un checkpoint ligado a la
+persistir `adoption-certified-<operation_id>.json` en custodia. Cuando el
+operador necesita conservar el `storage` existente sin copiar adjuntos y
+cumple la separación de montajes con `runtime_root` todavía `ctl:ctl` `0700`
+y `tmp` ya aprovisionado como `rt:rt` `0700`, utiliza la modalidad *in situ*:
+`node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> --in-place <quarantine-absoluto> <backup-root-absoluto>`,
+que retira por handles cualquier subárbol histórico hacia `<quarantine-absoluto>`,
+graba el diario reversible `adoption-permissions-<id>.json` antes de aplicar
+los permisos `ctl:rt`, certifica con `permissions_sha256` y retira el marcador
+de retiro tras certificar. Si un proceso se corta tras certificar, durante el
+reconocimiento o antes de devolver `adopted-offline`, el reintento con el mismo
+comando verifica release, composición de Core y huella viva de fuentes contra
+`adoption-cache-build-<id>.json` además de checkpoint, cachés e identidad de
+`storage`, completa el reconocimiento sin repetir la transición previa y emite
+el handoff terminal. La regeneración escribe en custodia un checkpoint ligado a la
 release, al entorno y al vínculo SQL vigente (con exclusión de `LOGIN`, sesiones
-y correspondencia de `installation_binding`). El publicador de cachés conserva un
+y correspondencia de `installation_binding`); ante un archivo staged parcial
+que sea prefijo exacto del esperado, lo reconstruye sin tocar `storage`. El publicador de cachés conserva un
 directorio parcial bajo custodia, repite la verificación de huellas y reconoce un
 resultado íntegro después de un corte; el build protegido genera y valida los
 cinco artefactos (`config.php`, `packages.php`, `services.php`, `routes-v7.php`,
 `events.php`) bajo `ctl` y la adopción rechaza cualquier caché ausente, sobrante,
 alterada o generada para otra release o entorno. Si la transición falla tras
-cerrar la admisión, el operador revierte el intento con
-`node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>`:
+cerrar la admisión, el operador revierte el intento con la misma modalidad
+(`rollback ... <legacy-root-absoluto>`, `--new-tree` o `--in-place <quarantine-absoluto> <backup-root-absoluto>`):
 bajo el bloqueo de custodia verifica el intento y las pruebas de propiedad de
-`runtime_root/storage` (`.published`, `.imported` o `adoption-certified-<id>.json`)
+`runtime_root/storage` (o `adoption-permissions-<id>.json` en `in-place`)
 y `runtime_root/bootstrap-cache` (`adoption-cache-build-<id>.json` más
 `adoption-cache-<id>.published`), persiste el
-diario `custody_root/adoption-rollback-<id>.json` (`0600`) antes de borrar, retira
-por descriptores los árboles publicados y los artefactos del intento en custodia
-(conservando `adoption-attempt-<id>.json`, `adoption-rollback-<id>.json` y
-`legacy_root` intacto, con el rol SQL aún en `NOLOGIN`), emite el recibo
+diario `custody_root/adoption-rollback-<id>.json` (`0600`) antes de modificar nada, retira
+por descriptores `storage` (solo en `new-tree`), `bootstrap-cache` y los artefactos del intento en custodia
+(conservando `adoption-attempt-<id>.json`, `adoption-rollback-<id>.json` y, según
+la modalidad, `legacy_root` intacto o `storage` con sus permisos originales
+restaurados y `<quarantine-absoluto>` excluido del rollback), emite el recibo
 `rolled-back-offline` y reabre la admisión; un corte durante el rollback reanuda
-desde el diario sin repetir borrados y un nuevo intento requiere un `operation_id`
-nuevo. El primer arranque integrado con cuentas reales (`ctl` y `rt`) y
-PostgreSQL 16 quedó verificado en laboratorio (`units.mjs --adoption-first-start`);
+desde el diario sin repetir efectos y un nuevo intento requiere un `operation_id`
+nuevo. Ambas modalidades de adopción y su primer arranque integrado con cuentas
+reales (`ctl` y `rt`) y PostgreSQL 16 se verifican en laboratorio
+(`units.mjs --adoption-cli` y `--adoption-first-start`);
 sigue pendiente únicamente la habilitación final del perfil
 (`twoAccountProfileEnabled() === false`).
 El fixture de Linux ejerce respaldo, restauración y activación bajo
