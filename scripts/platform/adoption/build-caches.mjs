@@ -267,7 +267,7 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
       encoding: 'utf8',
       timeout: 120_000,
       maxBuffer: 256 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', fd],
     });
     requireBuild(!built.error && !built.signal && built.status === 0 && built.stdout === '' && built.stderr === '');
     requireBuild(verifyRelease(d.release_sha).fingerprint === release.fingerprint);

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  chmodSync, chownSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
-  readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
+import { chmodSync, chownSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, closeSync, constants,
+  readFileSync, readSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { once } from 'node:events';
 import { dirname, join } from 'node:path';
@@ -1200,6 +1199,106 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     assertAdopted(g4Op, runCli(g4Op, legacyRoot), { cacheFiles: g4CacheSnap });
     assert.equal(commands().some(([cmd, , target]) =>
       cmd === 'mkdir' && target === `adoption-cache-${g4Op}`), false);
+
+    // 7d. R172d-2: PHP child inherits the custody lock fd so killing the Node coordinator
+    // while PHP is alive keeps the lock held against retry and rollback until PHP exits.
+    {
+      const lockFifoDir = mkdtempSync('/var/tmp/apollo-php-lock-');
+      chownSync(lockFifoDir, inst.control.uid, inst.control.gid);
+      chmodSync(lockFifoDir, 0o700);
+      const readyFifo = join(lockFifoDir, 'ready.fifo');
+      const releaseFifo = join(lockFifoDir, 'release.fifo');
+      fx.admin('/usr/bin/mkfifo', '-m', '600', readyFifo);
+      fx.admin('/usr/bin/mkfifo', '-m', '600', releaseFifo);
+      chownSync(readyFifo, inst.control.uid, inst.control.gid);
+      chownSync(releaseFifo, inst.control.uid, inst.control.gid);
+      const cacheBuildPhpPath = join(inst.checkout, 'apps/apollo/cache-build.php');
+      const originalCacheBuildPhp = readFileSync(cacheBuildPhpPath, 'utf8');
+      const hookMarker = '$bootstrap = RuntimeBootstrap::attachCacheBuild($app, $runtimeJson, $buildStorage, $cacheDirectory);';
+      const hookedPhp = originalCacheBuildPhp.replace(
+        hookMarker,
+        `${hookMarker}\n    if ($mode === 'build' && file_exists(${JSON.stringify(readyFifo)}) && file_exists(${JSON.stringify(releaseFifo)})) {\n        file_put_contents(${JSON.stringify(readyFifo)}, 'x');\n        file_get_contents(${JSON.stringify(releaseFifo)});\n    }`,
+      );
+      assert.notEqual(hookedPhp, originalCacheBuildPhp);
+      let phpPid = null;
+      const readyFd = openSync(readyFifo, constants.O_RDONLY | constants.O_NONBLOCK);
+      try {
+        writeFileSync(cacheBuildPhpPath, hookedPhp);
+        fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+        git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+          'commit', '-am', 'Fixture PHP lock rendezvous');
+        const lockRelease = git('rev-parse', 'HEAD');
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: lockRelease }));
+        const lockOp = randomUUID();
+        resetTargetState(lockOp);
+
+        const coordinator = spawn('/usr/sbin/runuser', [
+          '-u', inst.control.user, '--', process.execPath, cliPath,
+          'adopt', inst.descriptorPath, controlFile, lockOp, legacyRoot,
+        ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const coordinatorClosed = once(coordinator, 'close');
+
+        const buf = Buffer.alloc(1);
+        let ready = false;
+        for (let i = 0; i < 600; i++) {
+          if (coordinator.exitCode !== null) break;
+          try {
+            if (readSync(readyFd, buf, 0, 1, null) === 1) { ready = true; break; }
+          } catch (error) {
+            if (error?.code !== 'EAGAIN') throw error;
+          }
+          await delay(50);
+        }
+        assert.equal(ready, true, 'PHP cache-build did not reach rendezvous');
+
+        const nodePids = spawnSync('/usr/bin/pgrep', ['-u', inst.control.user, '-f', lockOp], { encoding: 'utf8' })
+          .stdout.trim().split('\n').filter(Boolean).map(Number);
+        const phpPids = spawnSync('/usr/bin/pgrep', ['-u', inst.control.user, '-f', 'apps/apollo/cache-build.php'], { encoding: 'utf8' })
+          .stdout.trim().split('\n').filter(Boolean).map(Number);
+        assert.equal(nodePids.length, 1, `Expected 1 coordinator node pid, got ${JSON.stringify(nodePids)}`);
+        assert.equal(phpPids.length, 1, `Expected 1 cache-build php pid, got ${JSON.stringify(phpPids)}`);
+        const nodePid = nodePids[0];
+        phpPid = phpPids[0];
+        assert.notEqual(nodePid, phpPid);
+
+        process.kill(nodePid, 'SIGKILL');
+        await coordinatorClosed;
+
+        // PHP is still alive and must keep holding the custody lock until it finishes.
+        process.kill(phpPid, 0);
+        const retryLocked = runCli(lockOp, legacyRoot);
+        assert.equal(retryLocked.status, 1, 'Retry must fail while PHP still holds custody lock');
+        assert.equal(retryLocked.stderr.trim(), 'custody_locked');
+        const rollbackLocked = runRollbackCli(lockOp, legacyRoot);
+        assert.equal(rollbackLocked.status, 1, 'Rollback must fail while PHP still holds custody lock');
+        assert.equal(rollbackLocked.stderr.trim(), 'custody_locked');
+
+        // Release PHP and wait for it to exit; lock must then be free.
+        const releaseFd = openSync(releaseFifo, constants.O_WRONLY);
+        closeSync(releaseFd);
+        for (let i = 0; i < 300; i++) {
+          try { process.kill(phpPid, 0); } catch { break; }
+          await delay(50);
+        }
+        assert.throws(() => process.kill(phpPid, 0), { code: 'ESRCH' });
+        phpPid = null;
+        rmSync(lockFifoDir, { recursive: true, force: true });
+
+        const resumedAfterPhp = runCli(lockOp, legacyRoot);
+        assert.equal(resumedAfterPhp.status, 0, resumedAfterPhp.stderr);
+        assert.equal(JSON.parse(resumedAfterPhp.stdout).status, 'adopted-offline');
+        assert.equal(JSON.parse(resumedAfterPhp.stdout).release_sha, lockRelease);
+      } finally {
+        closeSync(readyFd);
+        if (phpPid !== null) {
+          try { process.kill(phpPid, 'SIGKILL'); } catch {}
+        }
+        rmSync(lockFifoDir, { recursive: true, force: true });
+        git('reset', '--hard', release);
+        fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release }));
+      }
+    }
     console.log('G4 protected Laravel cache build, verification, and idempotent resumption verified');
 
     // 8. G5 Integrated rollback from every irreversible stage, journal & admission recovery,
