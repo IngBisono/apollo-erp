@@ -186,3 +186,24 @@ adopción y rollback integrados `--adoption-cli` con ambos ELF (909 s) y diario
 4 min de preparación y 25 % de margen:
 `((2336 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 24,72 min`.
 El límite de `custody` sube a **25 min**, redondeado al minuto superior.
+
+### Recálculo tras R172d, G6 y G8 (primer arranque real y coherencia integrada) en la PR #172
+
+Al incorporar las seis correcciones de `R172d` (`cdc8187`..`d3297f3`, incluyendo
+la fijación de dispositivo/inodo en rollback, transmisión del descriptor de lock
+a PHP durante el build, durabilidad `sync` al reanudar publicación/borrados y
+límites de ruta por componentes) y añadir el primer arranque integrado con cuentas
+reales (`ctl`/`rt`), unidades systemd y PostgreSQL 16 (`tests/isolation/units.mjs --adoption-first-start`,
+commit `f329b47` enlazado en `c69f7b1`), el job completo midió **45 min 37 s
+(2 737 s)** en `apollo-custody-gates172f` desde un checkout limpio de `c69f7b1`
+(Ubuntu 24.04, systemd 255 PID 1, PostgreSQL 16.15, caché de Composer disponible
+y herramientas instaladas): 4 s de preparación de caché, 9 s de Core, 13 s de
+principales, 97 s de systemd, 357 s de adaptador y primitivas (8 s de retiro,
+317 s de importación, <1 s de `casefold` omitido por ausencia de `CONFIG_UNICODE`
+en el kernel local, 8 s de cachés y empaquetado verificado con cinco `SHA256SUMS`)
+y 2 257 s de checkpoint (19 s), ventana (59 s), adopción y rollback integrados
+`--adoption-cli` con ambos ELF (1 082 s), primer arranque integrado
+`--adoption-first-start` (70 s) y diario (1 027 s). Con la misma equivalencia
+de 19 min locales por 7,7 min hospedados, 4 min de preparación y 25 % de margen:
+`((2737 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 28,11 min`.
+El límite de `custody` sube a **29 min**, redondeado al minuto superior.

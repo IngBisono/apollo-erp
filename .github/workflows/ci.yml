@@ -339,7 +339,7 @@ jobs:
     if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04
     # The custody measurement and timeout calculation are recorded in ADR-0025.
-    timeout-minutes: 25
+    timeout-minutes: 29
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
     steps:
