@@ -21,7 +21,7 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
   Procedencia, utilidades transitivas y alcance en `docs/development/design-catalog.md`;
   textos completos, fuentes fijadas e integridades en el inventario legal.
 
-- Vite 8.3.5 y su actualización transitoria de Rolldown/OXC/PostCSS/Nanoid: MIT, sin modificar fuentes upstream. Procedencia y motivo en `docs/development/vite-security-update.md`; versiones e integridades en el lock y SBOM del frontend.
+- Vite 8.4.1: MIT, tooling de Node. Su artefacto embebe `wasm-feature-detect` 1.10.1, Apache-2.0, de [GoogleChromeLabs/wasm-feature-detect](https://github.com/GoogleChromeLabs/wasm-feature-detect/tree/v1.10.1). El aviso completo conservado dentro de la licencia de Vite está en [`docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt`](docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt); el inventario/SBOM legal registra ambos componentes y el anfitrión.
 
 - Atomic CRM `1c3155af107646c9a1d55ba4dcd284f69e2e8903`: MIT; copyright 2024-present, Francois Zaninotto, Marmelab. Adaptación de `src/components/ui/input.tsx` a `apps/backoffice/src/components/Input.tsx`.
 - Texto íntegro en `apps/backoffice/public/licenses/atomic-crm.txt`; procedencia y modificaciones en `docs/audits/atomic-frontend.md`.
@@ -39,7 +39,7 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
 - Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
 - Aviso conservado: `apps/core/LICENSE` tras instalar.
-- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Conserva CommonMark 2.10.3 y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1. El addendum del 2026-12-10 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Guzzle 7.17.4, Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2. El [inventario](docs/licensing/inventory.json) registra las distribuciones y los avisos MIT de los cinco paquetes y sus cuatro cambios transitivos.
+- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Fija CommonMark 2.10.9 (BSD-3-Clause) y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1. El addendum del 2026-12-10 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Guzzle 7.17.4, Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2. El [inventario](docs/licensing/inventory.json) registra las distribuciones y los avisos MIT de los cinco paquetes y sus cuatro cambios transitivos.
 - Procedencia y adopcion: `docs/audits/aureus-adoption.md`; no se copian fragmentos upstream a los modulos propios.
 
 ## Dependencias que requieren seguimiento de cumplimiento

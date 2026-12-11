@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "noticeSources": {
     "npm:storybook@10.6.9": { "repository": "storybookjs/storybook", "commit": "deb929b1e1a943a37da82946fa11b42b983d704e" },
+    "npm:storybook@10.6.10": { "repository": "storybookjs/storybook", "commit": "faf4fd8abe2ca638c7a3693bca7b666f404e2bcf" },
     "npm:oxc-resolver@11.21.2": { "repository": "oxc-project/oxc-resolver", "commit": "f4bd0eeaa6045b42f2ac6de3bd9a4102514082a4" },
     "npm:@napi-rs/wasm-runtime@1.2.5": { "repository": "napi-rs/napi-rs", "commit": "023a9f067af5d44c9a06c9a30b48fdd50ab18ac0" },
     "npm:@joshwooding/vite-plugin-react-docgen-typescript@0.7.0": { "repository": "joshwooding/vite-plugin-react-docgen-typescript", "commit": "ffd553bece174c3cda7b33268648ca2ff2f6b357" },
