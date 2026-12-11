@@ -186,12 +186,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/code-frame@7.29.7",
+      "bom-ref": "@babel/code-frame@7.29.17",
       "type": "library",
       "name": "@babel/code-frame",
-      "version": "7.29.7",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/code-frame@7.29.7",
+      "purl": "pkg:npm/%40babel/code-frame@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -205,13 +205,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/code-frame/-/code-frame-7.29.7.tgz"
+          "url": "https://registry.npmjs.org/@babel/code-frame/-/code-frame-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "02ea7b69439fa5b01483644e38937a230e5ff43301973bb4988926fe66a52d014dfd84203b8f300a3d0ac5adec10726f3d5160eec891faa4489f05dddaa8502b"
+          "content": "21d955a5c0dea03013b4dd9c7e69d59340385c92a1bbb4a5a46b926a2385764a34f580b5303d3b5a891651211dc39476a38a3c54e6d7d8bcd58905ba5579f390"
         }
       ],
       "licenses": [
@@ -223,12 +223,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/compat-data@7.29.7",
+      "bom-ref": "@babel/compat-data@7.29.17",
       "type": "library",
       "name": "@babel/compat-data",
-      "version": "7.29.7",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/compat-data@7.29.7",
+      "purl": "pkg:npm/%40babel/compat-data@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -242,13 +242,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/compat-data/-/compat-data-7.29.7.tgz"
+          "url": "https://registry.npmjs.org/@babel/compat-data/-/compat-data-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "968713910c8abf0204801cd5ae7f3af7779b73dec5d94f191e36d7c035c9e459f64c2a4dc1394a71a28b91d1e8a7973f89c38513baaded0f490b986728d6ba1a"
+          "content": "a42fc708d0759685d808b07d4bb14389e58a2625c7f0b25350616f5409beee15942818cbd3b11cbd5213347f4a957752fd34d26c28591d9098c7fc9a83a2db47"
         }
       ],
       "licenses": [
@@ -260,12 +260,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/core@7.29.16",
+      "bom-ref": "@babel/core@7.29.17",
       "type": "library",
       "name": "@babel/core",
-      "version": "7.29.16",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/core@7.29.16",
+      "purl": "pkg:npm/%40babel/core@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -279,13 +279,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/core/-/core-7.29.16.tgz"
+          "url": "https://registry.npmjs.org/@babel/core/-/core-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a8ae34a4e791781258ec1d095fa08221f6ae30b01ad0896fb95609f9a64160b549c263544efb10704bb4127f6154c98d8de494490630be98b52605e7e6298843"
+          "content": "74fe20d14a404cbbe2c0411be3a6c169e2f93325b7abb2f0a86a1a409be35c64bcb5da717242ed0d323d141c00e62a151e76284769d1a827f506694cc1b655e4"
         }
       ],
       "licenses": [
@@ -297,12 +297,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/generator@7.29.16",
+      "bom-ref": "@babel/generator@7.29.17",
       "type": "library",
       "name": "@babel/generator",
-      "version": "7.29.16",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/generator@7.29.16",
+      "purl": "pkg:npm/%40babel/generator@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -316,13 +316,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/generator/-/generator-7.29.16.tgz"
+          "url": "https://registry.npmjs.org/@babel/generator/-/generator-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c91b5d76dadc61d2c9b7497bd1a3fbbac6f662930735701d02f256da15dd91ae5ba11e2f28c4bf179053479b142e46e1b7dc4f93f10acdb63698273332eb59a9"
+          "content": "c633545483567b1eece14d2f1126306bc0a10819e6be1090ea790076784cf1660f9615ef53d0fd7cfbab3926102d5e05c1c35769c0e437f31620f347b1323638"
         }
       ],
       "licenses": [
@@ -334,12 +334,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helper-compilation-targets@7.29.13",
+      "bom-ref": "@babel/helper-compilation-targets@7.29.17",
       "type": "library",
       "name": "@babel/helper-compilation-targets",
-      "version": "7.29.13",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helper-compilation-targets@7.29.13",
+      "purl": "pkg:npm/%40babel/helper-compilation-targets@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -353,13 +353,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-compilation-targets/-/helper-compilation-targets-7.29.13.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-compilation-targets/-/helper-compilation-targets-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "f16c49e3f5667acde085a723f15389cb7356f1ec8788563fe2d854fcb481b81138ef4fa282347f8f5653367f1f57955d36b2f1ea25d4c22839dba51d3af7cfd3"
+          "content": "eae16a919b2d070d25491684affec736ea94447b9b5f806f9cdd056db2013456b9fe751c28ba79005b9b09c5256e293d988fd9b6ccf799d8e3a6aa05ddd56aac"
         }
       ],
       "licenses": [
@@ -408,12 +408,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helper-globals@7.29.7",
+      "bom-ref": "@babel/helper-globals@7.29.17",
       "type": "library",
       "name": "@babel/helper-globals",
-      "version": "7.29.7",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helper-globals@7.29.7",
+      "purl": "pkg:npm/%40babel/helper-globals@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -427,13 +427,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-globals/-/helper-globals-7.29.7.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-globals/-/helper-globals-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "de7415500b6f90a1fdcda85f5a0c3de8973fb853a68c0084d64433f3613696a5a61c1823cdb365b02db69ee4137da86659e42d4eae6743fe0d9ddd80d708f8cc"
+          "content": "49e414c05947f211f5be35260457aac31b7a36c8e9d3530a1193ad64f27cea5a40e0605d6ffa347528630be0307fbbfbe3ffbce0a20bd51889e133898fa814f8"
         }
       ],
       "licenses": [
@@ -445,12 +445,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helper-module-imports@7.29.7",
+      "bom-ref": "@babel/helper-module-imports@7.29.17",
       "type": "library",
       "name": "@babel/helper-module-imports",
-      "version": "7.29.7",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helper-module-imports@7.29.7",
+      "purl": "pkg:npm/%40babel/helper-module-imports@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -464,13 +464,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-module-imports/-/helper-module-imports-7.29.7.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-module-imports/-/helper-module-imports-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "7a31f0ad0418726f719d38af4a19f62033a5233227377e005ec92fabd42272f0ad133ab5573725bbfb4a17c26ad4283c246d862fafc49a382c093ee55dea44de"
+          "content": "6cbc647ef5041de59285b69d2939bb11f0c2928b17661e8f8d611af5b6220aea1bdb87349e6dfcf1aadad87cfa2a2b066977be5c2b22e95c9f24d4898de514c2"
         }
       ],
       "licenses": [
@@ -482,12 +482,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helper-module-transforms@7.29.16",
+      "bom-ref": "@babel/helper-module-transforms@7.29.17",
       "type": "library",
       "name": "@babel/helper-module-transforms",
-      "version": "7.29.16",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helper-module-transforms@7.29.16",
+      "purl": "pkg:npm/%40babel/helper-module-transforms@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -501,13 +501,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-module-transforms/-/helper-module-transforms-7.29.16.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-module-transforms/-/helper-module-transforms-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "8f3756f6744d2576cd01f71bb5f640ef9bdc40af1cfcf4678b034bd4a210ba48a9b6bc9be4994297e9f08b789d3928fad75b4c8226716fd3ee2a0d4523406f55"
+          "content": "798fe9018955ee90b96e23e65b433b7c3aafd43fa8a6a2342286ba3907a0d00577e3ae5bf0af20f48f5fbd9215d75bb7e5fee353aab9457625503ea4e102c2df"
         }
       ],
       "licenses": [
@@ -519,12 +519,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helper-string-parser@7.29.15",
+      "bom-ref": "@babel/helper-string-parser@7.29.17",
       "type": "library",
       "name": "@babel/helper-string-parser",
-      "version": "7.29.15",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helper-string-parser@7.29.15",
+      "purl": "pkg:npm/%40babel/helper-string-parser@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -538,13 +538,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-string-parser/-/helper-string-parser-7.29.15.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-string-parser/-/helper-string-parser-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "0b616e6a94362a1d4e9d51c0a0b8b9ac3dc6049f0239bf50eb4f53e871292ea681028e7ad0f0cfe4ec4113974223f87de753013bff9b094614e5267ef19955fb"
+          "content": "898e65bea1617e0317a78a38cd669db3836f4195e2cc1c730a80033ce80531c3309355de7c074125b73d8b5cbde1a7e5639ee5a248ce8d14dadc038e5bd47b05"
         }
       ],
       "licenses": [
@@ -556,12 +556,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helper-validator-identifier@7.29.7",
+      "bom-ref": "@babel/helper-validator-identifier@7.29.17",
       "type": "library",
       "name": "@babel/helper-validator-identifier",
-      "version": "7.29.7",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helper-validator-identifier@7.29.7",
+      "purl": "pkg:npm/%40babel/helper-validator-identifier@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -575,13 +575,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.7.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a9e8711a4463e7987f7dff0431a27e71887268a947231a980e7ebcdb0403ed1369f54ba3390b07a20dae4b4af6bf3af8a56fac5dff7435e79aca370d697ddf16"
+          "content": "006fa894b07eb5e2a1910d9660979a66a27034b8ed593cf5c1a4083ffb446084f3573a5d1cb3fb217c7673f6c7d894ec34282f5a592a742bfdd7171bf25ba5f1"
         }
       ],
       "licenses": [
@@ -593,12 +593,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helper-validator-option@7.29.7",
+      "bom-ref": "@babel/helper-validator-option@7.29.17",
       "type": "library",
       "name": "@babel/helper-validator-option",
-      "version": "7.29.7",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helper-validator-option@7.29.7",
+      "purl": "pkg:npm/%40babel/helper-validator-option@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -612,13 +612,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helper-validator-option/-/helper-validator-option-7.29.7.tgz"
+          "url": "https://registry.npmjs.org/@babel/helper-validator-option/-/helper-validator-option-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "37d644aeb0fec96e607820ed06a9cea31991f3eb4d2a21aec4a943a6e2717ecaa96b674571ec5ace218013faa81cb8830eb79534cba9c46992a0d972bec03783"
+          "content": "3ebf9b8df6dde136156b1d7a2b21d5c849539e27799db590590bc0fdd3e5112a0a559f01e1e4c0521a2aba0fe6b43f6158012021020ecaf8d404c23d1e376b1b"
         }
       ],
       "licenses": [
@@ -630,12 +630,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/helpers@7.29.16",
+      "bom-ref": "@babel/helpers@7.29.17",
       "type": "library",
       "name": "@babel/helpers",
-      "version": "7.29.16",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/helpers@7.29.16",
+      "purl": "pkg:npm/%40babel/helpers@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -649,13 +649,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/helpers/-/helpers-7.29.16.tgz"
+          "url": "https://registry.npmjs.org/@babel/helpers/-/helpers-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "24635bc84caf380bdc78b0d0a0ee9bff0fc76d6e8a5f7b1d5a0acf085700c877e17eca91a11375e2f7da1b7199f748367552bb5047bae608a8a6e95d7a29818e"
+          "content": "43b2d126322214088eb5f9150735dee28a75b50f1d5d8b11b1da232b32df1119dd9d7726cb29fd459201952273168d0edc2a2e5d5dd3bdbf001a895a0ebd4cec"
         }
       ],
       "licenses": [
@@ -667,12 +667,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/parser@7.29.15",
+      "bom-ref": "@babel/parser@7.29.17",
       "type": "library",
       "name": "@babel/parser",
-      "version": "7.29.15",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/parser@7.29.15",
+      "purl": "pkg:npm/%40babel/parser@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -686,13 +686,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/parser/-/parser-7.29.15.tgz"
+          "url": "https://registry.npmjs.org/@babel/parser/-/parser-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "469296ca2b07a0ff35b70b520a0984d36894d119cf72ad433796c111ba5478fae303d437c1786e7e7089aeb6b23e9a1989ea85877cf2650ab0b522b480671c44"
+          "content": "23ed28955a96326f5b8a640973fe41de39f59e2bcd0d7b6732d0d5b34ed7747cd92dc59ad8dfe69424cf980b1083de5070aa174ae143d98cf87f076da3293b0d"
         }
       ],
       "licenses": [
@@ -741,12 +741,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/template@7.29.7",
+      "bom-ref": "@babel/template@7.29.17",
       "type": "library",
       "name": "@babel/template",
-      "version": "7.29.7",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/template@7.29.7",
+      "purl": "pkg:npm/%40babel/template@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -760,13 +760,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/template/-/template-7.29.7.tgz"
+          "url": "https://registry.npmjs.org/@babel/template/-/template-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a6eabe19fdf9a08db815e375d4b92851016abfdbb035e5a9c57662fc98b7ad1228280cca9f145a67e1a48f4bca4bd6428931127e783537d2f23b25efa3e9be1a"
+          "content": "0f89ce2ca3b3201c27eff67bf21dd43c4c3314e6e63d54ee90127dfbadc18a380c55e2e3ea643bec525be98099e10068e958c093fca3e109e92aeb13701cbabc"
         }
       ],
       "licenses": [
@@ -778,12 +778,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/traverse@7.29.16",
+      "bom-ref": "@babel/traverse@7.29.17",
       "type": "library",
       "name": "@babel/traverse",
-      "version": "7.29.16",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/traverse@7.29.16",
+      "purl": "pkg:npm/%40babel/traverse@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -797,13 +797,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/traverse/-/traverse-7.29.16.tgz"
+          "url": "https://registry.npmjs.org/@babel/traverse/-/traverse-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "6b5e9a87d7532ce2d4ab904becd12527b91e79f83fdbbeaf81f4df1310dfd4f8b375d61ba2a4674170d3a2854f6f4540ac8aab29ef0a2e58219d3c65645119b5"
+          "content": "abe0a77d072635f0dd39401192df455ad751d073ce09cc90063d59ee5d923a91487d407f5c8ddd5d2d01e543a5656c100ae9fcd3156181cbf88a9eb0d76f2ef6"
         }
       ],
       "licenses": [
@@ -815,12 +815,12 @@
       ]
     },
     {
-      "bom-ref": "@babel/types@7.29.15",
+      "bom-ref": "@babel/types@7.29.17",
       "type": "library",
       "name": "@babel/types",
-      "version": "7.29.15",
+      "version": "7.29.17",
       "scope": "optional",
-      "purl": "pkg:npm/%40babel/types@7.29.15",
+      "purl": "pkg:npm/%40babel/types@7.29.17",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -834,13 +834,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@babel/types/-/types-7.29.15.tgz"
+          "url": "https://registry.npmjs.org/@babel/types/-/types-7.29.17.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "fd72a92836a42fffcb67ae9bab55ec64eb30baa788e4c66a3cb0eed7ca375dd914d5f349edb74fb7382773864d4be6c11875741491bc8e36fc4b0702de735541"
+          "content": "933a3795951b234800440e10be198e4c7fdac2cd92ad9f3cd040904488cf3d2add7c13346d90a48f553b50dd9f07418d7976b2a8288b5576b6fb58c0867dfbed"
         }
       ],
       "licenses": [
@@ -852,12 +852,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/biome@2.6.9",
+      "bom-ref": "@biomejs/biome@2.6.10",
       "type": "library",
       "name": "@biomejs/biome",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/biome@2.6.9",
+      "purl": "pkg:npm/%40biomejs/biome@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -871,13 +871,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/biome/-/biome-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/biome/-/biome-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "45e942043cd35eee03054f1cdf93f888cac33bcd125235b43a08c303b093d73dd470253921c9564d9d979cc7a52387eb40bfffc60d8ad8143102170e2b174f40"
+          "content": "7297641265629982943aef46b5a0d0b3b1c43cb927ab27c1ce504e35f908d3954647b5a42f4913750f45cbf765ed2ec3a3c2831377713bb049c78b5e590470a1"
         }
       ],
       "licenses": [
@@ -887,12 +887,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-android-arm64@2.6.9",
+      "bom-ref": "@biomejs/cli-android-arm64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-android-arm64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-android-arm64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-android-arm64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -906,13 +906,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-android-arm64/-/cli-android-arm64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-android-arm64/-/cli-android-arm64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ff7023e5a886f88cfcc8304925bfc6143b29b6bf4e364de7d7065420446e53ea555cc22c94168e9eb4d8248e505555d9f63138f789b2407888bc5ae340205879"
+          "content": "55278e89623a9c829fa949f04c4f4f200e69cf356dfc719e611f9747fb0a652d882ba3b0f17ac79d8af6d7f1bc82fe3da8ac89308546060ecb490fa16984cb11"
         }
       ],
       "licenses": [
@@ -922,12 +922,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-android-x64@2.6.9",
+      "bom-ref": "@biomejs/cli-android-x64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-android-x64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-android-x64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-android-x64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -941,13 +941,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-android-x64/-/cli-android-x64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-android-x64/-/cli-android-x64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "7ab8db5290fd2898734ec18763da12b49d5b4a2509d629145e076bd22385a0800c88aa96f86755744a80944caa89903a081885a9fd9f57e8340159778583ae62"
+          "content": "d9f0f3482917903dd074b3f729756b65df5963309fdd11787357c9f1e9d3741aa8f28b1de29c4480139575e99ae3939752a77611323dc4c0808f8fe376fd393f"
         }
       ],
       "licenses": [
@@ -957,12 +957,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-darwin-arm64@2.6.9",
+      "bom-ref": "@biomejs/cli-darwin-arm64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-darwin-arm64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-darwin-arm64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-darwin-arm64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -976,13 +976,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-arm64/-/cli-darwin-arm64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-arm64/-/cli-darwin-arm64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "7ceebbb34485fa528684d3d0ee35178b3d325c697fd509b75d3227ff81ddd99db3ddec1032ba2d5883157483f164080b25d42d44b04ece0b134734e5f7cd7258"
+          "content": "047433d838973ccf15e41f8c8f6729f7e26f6b588c5c045fde7a30ede0b2efc82d2b078a59386fa01c46c169d145a1ad0a155ab1988a6cec0a29fb227bcb6504"
         }
       ],
       "licenses": [
@@ -992,12 +992,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-darwin-x64@2.6.9",
+      "bom-ref": "@biomejs/cli-darwin-x64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-darwin-x64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-darwin-x64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-darwin-x64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1011,13 +1011,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "45d8d3dd9e9d2e58a2d31e84ae89dc4e9f63837f05331d91d5a79a694e016d9e3fff74c9da6036477f4a308ad96311dd1d771fbfd5f65798702a45e1834f30fe"
+          "content": "09b4efb16835bcee1dd4aaad8a4d7b46e45d90e92072a7cabcf7dd7d96b42f34a37b134daf827196abb44fcda1b45856c1f02934a0a6337073849053858fa3e5"
         }
       ],
       "licenses": [
@@ -1027,12 +1027,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-linux-arm64@2.6.9",
+      "bom-ref": "@biomejs/cli-linux-arm64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-linux-arm64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-linux-arm64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-linux-arm64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1046,13 +1046,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64/-/cli-linux-arm64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64/-/cli-linux-arm64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c7bdcea504ae40bbaf35fcd75848dfd262bde4dc652505f8786fe39ae4ab1963b3fbf8dc2d413837fdb5c81bb79f45fec1af1b27736c58dbe635a70b9f273609"
+          "content": "9a074339b53d7ac9c1e0b1c34de1d6e6b358f7b2f4727481860cf76959f7c4de39da439427c6837c40d5758c73ac42f8de27e43c51bc2185efac94bddf3f5595"
         }
       ],
       "licenses": [
@@ -1062,12 +1062,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-linux-arm64-musl@2.6.9",
+      "bom-ref": "@biomejs/cli-linux-arm64-musl@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-linux-arm64-musl",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-linux-arm64-musl@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-linux-arm64-musl@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1081,13 +1081,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "aa81b447932127c545a335456500b8d95dea088d532270e12ff61c3cf834a13cdfbf7bee8746435e3fb69cd6a1abc81ba0750cbfb316a468d10cb86941ab49f8"
+          "content": "ec54188b3473b7047710a1c1e4abd3e44b056aa9774118de6cecc8ef233cf7a2ade5d55af9b60da8af30117583fec49a42bd29f40723eb4c35d03c38ece49bfe"
         }
       ],
       "licenses": [
@@ -1097,12 +1097,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-linux-x64@2.6.9",
+      "bom-ref": "@biomejs/cli-linux-x64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-linux-x64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-linux-x64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-linux-x64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1116,13 +1116,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64/-/cli-linux-x64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64/-/cli-linux-x64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b95aea4b41c38d1cc5971f3c6697e6959bc9fb12304d4fb5d74bee9f3ad8bd94393aa5e5ff5ba031336f02ceb585e8c7ee387b89eaae289c1a81155aaeb61c49"
+          "content": "19c549f52263581310520c27f954301333799a52a4fd741194af81ba7bb6e45a2164eb6bf70b72808290492fbd0a15a86ae51b37fe18fe715396d9e0e5782144"
         }
       ],
       "licenses": [
@@ -1132,12 +1132,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-linux-x64-musl@2.6.9",
+      "bom-ref": "@biomejs/cli-linux-x64-musl@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-linux-x64-musl",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-linux-x64-musl@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-linux-x64-musl@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1151,13 +1151,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64-musl/-/cli-linux-x64-musl-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64-musl/-/cli-linux-x64-musl-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a3bdd29358426c63853ab0e5c6da47188b9b9cbc0c5ec713df6fae8ccc14caaf68d1fe289f13bb3b39f390581c6466f02b2d51de886ba0e92a6435ea8f5bb6f6"
+          "content": "b2dc3479a98e904d8325cdd6c2e0b5284068f4f18f984e9325fff56473577d1ec959882ca5f440f568a69851b536e6b641640ff7eb76ce79097d114a6a60cb1b"
         }
       ],
       "licenses": [
@@ -1167,12 +1167,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-win32-arm64@2.6.9",
+      "bom-ref": "@biomejs/cli-win32-arm64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-win32-arm64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-win32-arm64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-win32-arm64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1186,13 +1186,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "e32bcd1b89d0189b0903f3d3540b7c201157bd8ea15e4e14763b4f9537f84133088c7ef2b0ec017b0efc6ca4e1911bf57b24701f69862c8938940669f2d7c077"
+          "content": "166bf627141b4119b1eea48c159b25cf371055b42ae30a3ac1f5e6aa5d30f003faa1ae4414f0c3ba1d77d64886323766797cb1a5ce65d491a1593fad10eaa0b1"
         }
       ],
       "licenses": [
@@ -1202,12 +1202,12 @@
       ]
     },
     {
-      "bom-ref": "@biomejs/cli-win32-x64@2.6.9",
+      "bom-ref": "@biomejs/cli-win32-x64@2.6.10",
       "type": "library",
       "name": "@biomejs/cli-win32-x64",
-      "version": "2.6.9",
+      "version": "2.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40biomejs/cli-win32-x64@2.6.9",
+      "purl": "pkg:npm/%40biomejs/cli-win32-x64@2.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1221,13 +1221,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@biomejs/cli-win32-x64/-/cli-win32-x64-2.6.9.tgz"
+          "url": "https://registry.npmjs.org/@biomejs/cli-win32-x64/-/cli-win32-x64-2.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "9b06ab35ce06120e49927b116890f224316be242020fbb27b0633cc9814ea081e29925357a458d6dc678e100daebfdf47d4642f74efbc1b0695c4f1fa74ddaba"
+          "content": "271981ef159b309c5886e121ff71371ae572a74694d58cf0d9164317a22cb686ca025a57be1dc58c1c7517a83aeac113bea3ee07313a97608d196769b4820b3c"
         }
       ],
       "licenses": [
@@ -4493,12 +4493,12 @@
       ]
     },
     {
-      "bom-ref": "@playwright/test@1.65.1",
+      "bom-ref": "@playwright/test@1.65.2",
       "type": "library",
       "name": "@playwright/test",
-      "version": "1.65.1",
+      "version": "1.65.2",
       "scope": "optional",
-      "purl": "pkg:npm/%40playwright/test@1.65.1",
+      "purl": "pkg:npm/%40playwright/test@1.65.2",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4512,13 +4512,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@playwright/test/-/test-1.65.1.tgz"
+          "url": "https://registry.npmjs.org/@playwright/test/-/test-1.65.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "cbe3422119b62ef638b255155af1a1d67ba327c445fe1122b08b2ada6b543e07500b82fbd356eae61646321ae97978c00afc2f3bdb63e5d26a86f33a4cff656f"
+          "content": "6023624c73d708bed5dd23977e3016dbb59c9b086ab489efb126f3f1bcb59d1299ee7ebf1868197d7b44c7600b2ecfb252988ca6d3c5093f55e07b244d5c3c4e"
         }
       ],
       "licenses": [
@@ -5122,12 +5122,12 @@
       ]
     },
     {
-      "bom-ref": "@rolldown/pluginutils@1.0.1",
+      "bom-ref": "@rolldown/pluginutils@1.1.1",
       "type": "library",
       "name": "@rolldown/pluginutils",
-      "version": "1.0.1",
+      "version": "1.1.1",
       "scope": "optional",
-      "purl": "pkg:npm/%40rolldown/pluginutils@1.0.1",
+      "purl": "pkg:npm/%40rolldown/pluginutils@1.1.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5141,13 +5141,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.0.1.tgz"
+          "url": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.1.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "da3f5b1ade4987c863faf3ed8333ed97bda3d324711c0cae9a8a3a4cd7c08ec2c1d3852da52bcf6cf703701331cfb9fef42601d1cd46c501716118368e29aa1b"
+          "content": "825148243bcb343b49853f6aacc1562cf6ef4beb24c60b782f42bc122d98b6784fcac0099ec23b9f2c522712a3e000de297d0e2e30b89ed464c292cea12debc0"
         }
       ],
       "licenses": [
@@ -5307,12 +5307,12 @@
       ]
     },
     {
-      "bom-ref": "@storybook/react-vite@10.6.9",
+      "bom-ref": "@storybook/react-vite@10.6.10",
       "type": "library",
       "name": "@storybook/react-vite",
-      "version": "10.6.9",
+      "version": "10.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40storybook/react-vite@10.6.9",
+      "purl": "pkg:npm/%40storybook/react-vite@10.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5326,13 +5326,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/react-vite/-/react-vite-10.6.9.tgz"
+          "url": "https://registry.npmjs.org/@storybook/react-vite/-/react-vite-10.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "751a409fdc24a7293062307cfd28301861368f2e35ad43a252e3f6147b37991c5fb7926e0feabb56a0fa7f95edace8cf0dbfb75c20a9ee1746ae16e500e32b8c"
+          "content": "f5700e20db18095b5aef6947276cb9fa4a2a7bcbe8689ea3cdf56ce00ffc9eecb90cbb82c730bbad8f17a9c5fc807c37750cc049fbd27269b53d7c67029a0c3e"
         }
       ],
       "licenses": [
@@ -5344,12 +5344,12 @@
       ]
     },
     {
-      "bom-ref": "@storybook/builder-vite@10.6.9",
+      "bom-ref": "@storybook/builder-vite@10.6.10",
       "type": "library",
       "name": "@storybook/builder-vite",
-      "version": "10.6.9",
+      "version": "10.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40storybook/builder-vite@10.6.9",
+      "purl": "pkg:npm/%40storybook/builder-vite@10.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5363,13 +5363,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/builder-vite/-/builder-vite-10.6.9.tgz"
+          "url": "https://registry.npmjs.org/@storybook/builder-vite/-/builder-vite-10.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "66ed55805f4f09f04a691e9be4c3909e00dc212b1a683ff09ae0d314b4cf03635bd4de237e093a7740ca680a564ba410ec7721871444ca87387a277ad41f7e94"
+          "content": "e457ea2fa3d1d69aa7eab5bfe28f4e1a32a9a5f211e7a41f0df0a1be841c9b721bd938d2085337661359469147ca0162d600946fcb5704374cfcf362a11a5741"
         }
       ],
       "licenses": [
@@ -5381,12 +5381,12 @@
       ]
     },
     {
-      "bom-ref": "@storybook/react@10.6.9",
+      "bom-ref": "@storybook/react@10.6.10",
       "type": "library",
       "name": "@storybook/react",
-      "version": "10.6.9",
+      "version": "10.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40storybook/react@10.6.9",
+      "purl": "pkg:npm/%40storybook/react@10.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5400,13 +5400,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/react/-/react-10.6.9.tgz"
+          "url": "https://registry.npmjs.org/@storybook/react/-/react-10.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "00ebf953026bbb4b45683966515792e6d14cd229bc2e05bef5bad078c86402bae1bf9fa68697b9622e9ad8cd455cad13174eb28737cd4d1aacafe9ba1b9d52ce"
+          "content": "09f588618d8d8669afe81b4d8d597c420d86d8203753f629d787120992231c0db3847f6a5884333e33c08efcf05eb384e8405cc69644998dd7993223928d9671"
         }
       ],
       "licenses": [
@@ -5418,12 +5418,12 @@
       ]
     },
     {
-      "bom-ref": "@storybook/react-dom-shim@10.6.9",
+      "bom-ref": "@storybook/react-dom-shim@10.6.10",
       "type": "library",
       "name": "@storybook/react-dom-shim",
-      "version": "10.6.9",
+      "version": "10.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/%40storybook/react-dom-shim@10.6.9",
+      "purl": "pkg:npm/%40storybook/react-dom-shim@10.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5437,13 +5437,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@storybook/react-dom-shim/-/react-dom-shim-10.6.9.tgz"
+          "url": "https://registry.npmjs.org/@storybook/react-dom-shim/-/react-dom-shim-10.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "7282cbc11e951f97b21d45e511a48bbedc8e1933244ebf2ce92d4fb7f34874d8c6564d9a34ae262cd8f903560ff540feb19fb0fcc811f8981f9894554e62aff6"
+          "content": "462b767c58321f64dbf81b5f77e6d0e82c5e13909703364c2ecdfca378ad00fdf71726a81422f6ee7f5f084c68078871e1ce6e75893e392df821d298d96348ed"
         }
       ],
       "licenses": [
@@ -5603,12 +5603,12 @@
       ]
     },
     {
-      "bom-ref": "@testing-library/user-event@14.6.13",
+      "bom-ref": "@testing-library/user-event@14.6.14",
       "type": "library",
       "name": "@testing-library/user-event",
-      "version": "14.6.13",
+      "version": "14.6.14",
       "scope": "optional",
-      "purl": "pkg:npm/%40testing-library/user-event@14.6.13",
+      "purl": "pkg:npm/%40testing-library/user-event@14.6.14",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5622,13 +5622,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@testing-library/user-event/-/user-event-14.6.13.tgz"
+          "url": "https://registry.npmjs.org/@testing-library/user-event/-/user-event-14.6.14.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d8b5591a9b6e079ba7d42bbfbb7d68f5a7640b06ec513329e01e29d38c6ea48eeea1bbd322980a89d49d4a1a998917a8fe6426bd1f718e07604e081ee2801b60"
+          "content": "37622e247ac52dae2e1295733aa323c28149dba3cb8db1199d7fbca2068329170ac8a19be56be2656e08675cce4192732191a9074112906e104e3278562898b4"
         }
       ],
       "licenses": [
@@ -6894,12 +6894,12 @@
       ]
     },
     {
-      "bom-ref": "@vitejs/plugin-react@6.3.0",
+      "bom-ref": "@vitejs/plugin-react@6.3.1",
       "type": "library",
       "name": "@vitejs/plugin-react",
-      "version": "6.3.0",
+      "version": "6.3.1",
       "scope": "optional",
-      "purl": "pkg:npm/%40vitejs/plugin-react@6.3.0",
+      "purl": "pkg:npm/%40vitejs/plugin-react@6.3.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -6913,13 +6913,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-6.3.0.tgz"
+          "url": "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-6.3.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1fd13de79695bc3d85e333470b0e1e2196c87c5eb12a576587b30dbbe85253bc7043387ae6523f37e0895aa99f862d0f1230d722dfc7ed3ec9ff8c14eb72898b"
+          "content": "91873f99067c867a455cd25776b6e6ea451b2f26be57e439a375768f4ead47ee25552c98f4f831d1e070f9e61356c78d522318da1affdcf33f10754e60d2ae1f"
         }
       ],
       "licenses": [
@@ -7486,12 +7486,12 @@
       ]
     },
     {
-      "bom-ref": "baseline-browser-mapping@2.11.40",
+      "bom-ref": "baseline-browser-mapping@2.11.42",
       "type": "library",
       "name": "baseline-browser-mapping",
-      "version": "2.11.40",
+      "version": "2.11.42",
       "scope": "optional",
-      "purl": "pkg:npm/baseline-browser-mapping@2.11.40",
+      "purl": "pkg:npm/baseline-browser-mapping@2.11.42",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -7505,13 +7505,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.40.tgz"
+          "url": "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.42.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "58985a437916e7ee41a4e76e23ae1ec2fca4842c8afc81c71b98c22338af996da79183d1a30523b340db057638080af52cbacded01336462fdef6eda5c7f6c24"
+          "content": "cd96afcd6a0da3ae7ede072fe4041eb44810f3a45bb207b740f7b7c234058e5d43e3f998ceaade391e83904d1230c06a62bf79c3498b8beebdf95d1249e392b5"
         }
       ],
       "licenses": [
@@ -8333,12 +8333,12 @@
       ]
     },
     {
-      "bom-ref": "electron-to-chromium@1.5.495",
+      "bom-ref": "electron-to-chromium@1.5.500",
       "type": "library",
       "name": "electron-to-chromium",
-      "version": "1.5.495",
+      "version": "1.5.500",
       "scope": "optional",
-      "purl": "pkg:npm/electron-to-chromium@1.5.495",
+      "purl": "pkg:npm/electron-to-chromium@1.5.500",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8352,13 +8352,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/electron-to-chromium/-/electron-to-chromium-1.5.495.tgz"
+          "url": "https://registry.npmjs.org/electron-to-chromium/-/electron-to-chromium-1.5.500.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "759726b4d6c3239a1e4fdb8ff59f83ee1fc7e42d66bc17b00d32e0660a3d5a0c8f9aa3974add9c9a808af7d7af3f28143a7f65c97678c3411bf003eb9018ea04"
+          "content": "bdd23d2b9ff5900d6e5fe4ebce508b33ce88df9875c5327a8b4bfab9bb2e8cc517b82d95aaf0c798063891a276bcd0b52dbbde8eaff9188f7158c26baee09a67"
         }
       ],
       "licenses": [
@@ -9924,12 +9924,12 @@
       ]
     },
     {
-      "bom-ref": "lucide-react@1.84.0",
+      "bom-ref": "lucide-react@1.87.0",
       "type": "library",
       "name": "lucide-react",
-      "version": "1.84.0",
+      "version": "1.87.0",
       "scope": "required",
-      "purl": "pkg:npm/lucide-react@1.84.0",
+      "purl": "pkg:npm/lucide-react@1.87.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -9939,13 +9939,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.84.0.tgz"
+          "url": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.87.0.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "91320afd25713075bf77b8698e095eb9f44e377b3a8963afbfbc3d0bc01e1900d8338b43c96a79f3196d0c7ce587bfb1daec9d35ebebafb160880bf4fddca72c"
+          "content": "4a49c2661ef3de432b12580fa9c71e8c44ee4bc190c26ebd528212bbd5f27b25d9217755526ac1ba4bdb7c0b32f35270aeba23a22c999a7611a3fbb300122917"
         }
       ],
       "licenses": [
@@ -10327,12 +10327,12 @@
       ]
     },
     {
-      "bom-ref": "node-releases@2.0.66",
+      "bom-ref": "node-releases@2.0.67",
       "type": "library",
       "name": "node-releases",
-      "version": "2.0.66",
+      "version": "2.0.67",
       "scope": "optional",
-      "purl": "pkg:npm/node-releases@2.0.66",
+      "purl": "pkg:npm/node-releases@2.0.67",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -10346,13 +10346,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/node-releases/-/node-releases-2.0.66.tgz"
+          "url": "https://registry.npmjs.org/node-releases/-/node-releases-2.0.67.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b9231637dfd7b56cf1684d1df593477b4d0775aeb4dbc0171f75918d3b0aef59de88f09278be671920fd3174d05ffe90c7493b3a9d40cb28a7988530f5f073ae"
+          "content": "aa04994f7f288fe615e2ac8599d3d01064454113f597c6b4c1c70e102adcadd1a5f4a95d665097ac4cfbb8ebe24e188e591d4acaa89061e2eb7fb33dc518b56e"
         }
       ],
       "licenses": [
@@ -10837,12 +10837,12 @@
       ]
     },
     {
-      "bom-ref": "playwright@1.65.1",
+      "bom-ref": "playwright@1.65.2",
       "type": "library",
       "name": "playwright",
-      "version": "1.65.1",
+      "version": "1.65.2",
       "scope": "optional",
-      "purl": "pkg:npm/playwright@1.65.1",
+      "purl": "pkg:npm/playwright@1.65.2",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -10856,13 +10856,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz"
+          "url": "https://registry.npmjs.org/playwright/-/playwright-1.65.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "bc9d45ba83ab37038a1d421512f4adde34f52fec238c3a7087022cb4ab5fbd387c5c81b8146e1b205baf35d3318bcd4b19f02152051995e54568e2d8e1121453"
+          "content": "05f83d95f527aa49c5ce35abbf3d8631c925eb9e93598c031e247e4fc3102b557e4a9d43f8e0eec6972c9cc437d41607f8b0622acea45d13089deb2a3bc178d7"
         }
       ],
       "licenses": [
@@ -10874,12 +10874,12 @@
       ]
     },
     {
-      "bom-ref": "playwright-core@1.65.1",
+      "bom-ref": "playwright-core@1.65.2",
       "type": "library",
       "name": "playwright-core",
-      "version": "1.65.1",
+      "version": "1.65.2",
       "scope": "optional",
-      "purl": "pkg:npm/playwright-core@1.65.1",
+      "purl": "pkg:npm/playwright-core@1.65.2",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -10893,13 +10893,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz"
+          "url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "86a3e9cfb6e548c3f1595768784d728814b35ec2a254e77693e9230af994cb00f618f3b60ddf477dc5a7abd34dd061db3590c5819f497c116bf97e7f04ba34ab"
+          "content": "687bbd178e8cc7985af62881f952d931452d7b1dcf070e1a9bd307a6d734217689873fbee985ec1fde9e1324e1c02c0c90852207c4dd65cc17aa76f7c4a0f398"
         }
       ],
       "licenses": [
@@ -11676,12 +11676,12 @@
       ]
     },
     {
-      "bom-ref": "storybook@10.6.9",
+      "bom-ref": "storybook@10.6.10",
       "type": "library",
       "name": "storybook",
-      "version": "10.6.9",
+      "version": "10.6.10",
       "scope": "optional",
-      "purl": "pkg:npm/storybook@10.6.9",
+      "purl": "pkg:npm/storybook@10.6.10",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -11695,13 +11695,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/storybook/-/storybook-10.6.9.tgz"
+          "url": "https://registry.npmjs.org/storybook/-/storybook-10.6.10.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a07aca2ab0eaa6f220c28f3adf54a51d1ff6d2948e292b66e4f43e4b15d78d26a713ec67430bb46b3fa7ec66810a934a38eceb81f880f8c2fea364dcc0b010f6"
+          "content": "598c01b955db4b009ce2c1a517d50140ae4f523861323e887e9d0bb602a93f0bd513947f1bf1746742af9ee1f9a7129a79db39d8d796e93b8ed90bb845821da5"
         }
       ],
       "licenses": [
@@ -12564,12 +12564,12 @@
       ]
     },
     {
-      "bom-ref": "vite@8.4.0",
+      "bom-ref": "vite@8.4.1",
       "type": "library",
       "name": "vite",
-      "version": "8.4.0",
+      "version": "8.4.1",
       "scope": "optional",
-      "purl": "pkg:npm/vite@8.4.0",
+      "purl": "pkg:npm/vite@8.4.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -12583,13 +12583,13 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/vite/-/vite-8.4.0.tgz"
+          "url": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz"
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "5f69d4260fbd72eb65cf7873ab23baa7e593c24f47db9ec38f00047fd11061416b41b0c8b667ad69d8bd81899bfa5ed50f2e2bdd55cb52798b4f0b8f9b37a30f"
+          "content": "d9b97c9f7f8690a04a41047c0990beb7edcdbe358204d87d4b40db7eeee1afbf898de83bd6371993bb8a17a9a8f066578c8c2cf8d97a8e1bc07c750edf6d15b9"
         }
       ],
       "licenses": [
@@ -13012,24 +13012,24 @@
     {
       "ref": "@apollo/backoffice@0.1.0",
       "dependsOn": [
-        "lucide-react@1.84.0",
+        "lucide-react@1.87.0",
         "openapi-fetch@0.17.0",
         "react@19.3.1",
         "react-dom@19.3.1",
         "@axe-core/playwright@4.14.1",
-        "@biomejs/biome@2.6.9",
-        "@playwright/test@1.65.1",
-        "@storybook/react-vite@10.6.9",
+        "@biomejs/biome@2.6.10",
+        "@playwright/test@1.65.2",
+        "@storybook/react-vite@10.6.10",
         "@testing-library/react@16.3.3",
-        "@testing-library/user-event@14.6.13",
+        "@testing-library/user-event@14.6.14",
         "@types/node@22.20.7",
         "@types/react@19.3.3",
         "@types/react-dom@19.3.0",
-        "@vitejs/plugin-react@6.3.0",
+        "@vitejs/plugin-react@6.3.1",
         "jsdom@30.1.3",
-        "storybook@10.6.9",
+        "storybook@10.6.10",
         "typescript@7.0.2",
-        "vite@8.4.0",
+        "vite@8.4.1",
         "vitest@5.1.2"
       ]
     },
@@ -13059,34 +13059,34 @@
     {
       "ref": "@axe-core/playwright@4.14.1",
       "dependsOn": [
-        "playwright-core@1.65.1",
+        "playwright-core@1.65.2",
         "axe-core@4.14.1"
       ]
     },
     {
-      "ref": "@babel/code-frame@7.29.7",
+      "ref": "@babel/code-frame@7.29.17",
       "dependsOn": [
-        "@babel/helper-validator-identifier@7.29.7",
+        "@babel/helper-validator-identifier@7.29.17",
         "js-tokens@4.0.0",
         "picocolors@1.1.1"
       ]
     },
     {
-      "ref": "@babel/compat-data@7.29.7",
+      "ref": "@babel/compat-data@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "@babel/core@7.29.16",
+      "ref": "@babel/core@7.29.17",
       "dependsOn": [
-        "@babel/code-frame@7.29.7",
-        "@babel/generator@7.29.16",
-        "@babel/helper-compilation-targets@7.29.13",
-        "@babel/helper-module-transforms@7.29.16",
-        "@babel/helpers@7.29.16",
-        "@babel/parser@7.29.15",
-        "@babel/template@7.29.7",
-        "@babel/traverse@7.29.16",
-        "@babel/types@7.29.15",
+        "@babel/code-frame@7.29.17",
+        "@babel/generator@7.29.17",
+        "@babel/helper-compilation-targets@7.29.17",
+        "@babel/helper-module-transforms@7.29.17",
+        "@babel/helpers@7.29.17",
+        "@babel/parser@7.29.17",
+        "@babel/template@7.29.17",
+        "@babel/traverse@7.29.17",
+        "@babel/types@7.29.17",
         "@jridgewell/remapping@2.3.5",
         "convert-source-map@2.0.0",
         "debug@4.4.3",
@@ -13096,20 +13096,20 @@
       ]
     },
     {
-      "ref": "@babel/generator@7.29.16",
+      "ref": "@babel/generator@7.29.17",
       "dependsOn": [
-        "@babel/parser@7.29.15",
-        "@babel/types@7.29.15",
+        "@babel/parser@7.29.17",
+        "@babel/types@7.29.17",
         "@jridgewell/gen-mapping@0.3.13",
         "@jridgewell/trace-mapping@0.3.31",
         "jsesc@3.1.0"
       ]
     },
     {
-      "ref": "@babel/helper-compilation-targets@7.29.13",
+      "ref": "@babel/helper-compilation-targets@7.29.17",
       "dependsOn": [
-        "@babel/compat-data@7.29.7",
-        "@babel/helper-validator-option@7.29.7",
+        "@babel/compat-data@7.29.17",
+        "@babel/helper-validator-option@7.29.17",
         "browserslist@4.29.6",
         "lru-cache@5.1.1",
         "semver@6.3.2"
@@ -13122,48 +13122,48 @@
       ]
     },
     {
-      "ref": "@babel/helper-globals@7.29.7",
+      "ref": "@babel/helper-globals@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "@babel/helper-module-imports@7.29.7",
+      "ref": "@babel/helper-module-imports@7.29.17",
       "dependsOn": [
-        "@babel/traverse@7.29.16",
-        "@babel/types@7.29.15"
+        "@babel/traverse@7.29.17",
+        "@babel/types@7.29.17"
       ]
     },
     {
-      "ref": "@babel/helper-module-transforms@7.29.16",
+      "ref": "@babel/helper-module-transforms@7.29.17",
       "dependsOn": [
-        "@babel/core@7.29.16",
-        "@babel/helper-module-imports@7.29.7",
-        "@babel/helper-validator-identifier@7.29.7",
-        "@babel/traverse@7.29.16"
+        "@babel/core@7.29.17",
+        "@babel/helper-module-imports@7.29.17",
+        "@babel/helper-validator-identifier@7.29.17",
+        "@babel/traverse@7.29.17"
       ]
     },
     {
-      "ref": "@babel/helper-string-parser@7.29.15",
+      "ref": "@babel/helper-string-parser@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "@babel/helper-validator-identifier@7.29.7",
+      "ref": "@babel/helper-validator-identifier@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "@babel/helper-validator-option@7.29.7",
+      "ref": "@babel/helper-validator-option@7.29.17",
       "dependsOn": []
     },
     {
-      "ref": "@babel/helpers@7.29.16",
+      "ref": "@babel/helpers@7.29.17",
       "dependsOn": [
-        "@babel/template@7.29.7",
-        "@babel/types@7.29.15"
+        "@babel/template@7.29.17",
+        "@babel/types@7.29.17"
       ]
     },
     {
-      "ref": "@babel/parser@7.29.15",
+      "ref": "@babel/parser@7.29.17",
       "dependsOn": [
-        "@babel/types@7.29.15"
+        "@babel/types@7.29.17"
       ]
     },
     {
@@ -13171,85 +13171,85 @@
       "dependsOn": []
     },
     {
-      "ref": "@babel/template@7.29.7",
+      "ref": "@babel/template@7.29.17",
       "dependsOn": [
-        "@babel/code-frame@7.29.7",
-        "@babel/parser@7.29.15",
-        "@babel/types@7.29.15"
+        "@babel/code-frame@7.29.17",
+        "@babel/parser@7.29.17",
+        "@babel/types@7.29.17"
       ]
     },
     {
-      "ref": "@babel/traverse@7.29.16",
+      "ref": "@babel/traverse@7.29.17",
       "dependsOn": [
-        "@babel/code-frame@7.29.7",
-        "@babel/generator@7.29.16",
-        "@babel/helper-globals@7.29.7",
-        "@babel/parser@7.29.15",
-        "@babel/template@7.29.7",
-        "@babel/types@7.29.15",
+        "@babel/code-frame@7.29.17",
+        "@babel/generator@7.29.17",
+        "@babel/helper-globals@7.29.17",
+        "@babel/parser@7.29.17",
+        "@babel/template@7.29.17",
+        "@babel/types@7.29.17",
         "debug@4.4.3"
       ]
     },
     {
-      "ref": "@babel/types@7.29.15",
+      "ref": "@babel/types@7.29.17",
       "dependsOn": [
-        "@babel/helper-string-parser@7.29.15",
-        "@babel/helper-validator-identifier@7.29.7"
+        "@babel/helper-string-parser@7.29.17",
+        "@babel/helper-validator-identifier@7.29.17"
       ]
     },
     {
-      "ref": "@biomejs/biome@2.6.9",
+      "ref": "@biomejs/biome@2.6.10",
       "dependsOn": [
-        "@biomejs/cli-android-arm64@2.6.9",
-        "@biomejs/cli-android-x64@2.6.9",
-        "@biomejs/cli-darwin-arm64@2.6.9",
-        "@biomejs/cli-darwin-x64@2.6.9",
-        "@biomejs/cli-linux-arm64@2.6.9",
-        "@biomejs/cli-linux-arm64-musl@2.6.9",
-        "@biomejs/cli-linux-x64@2.6.9",
-        "@biomejs/cli-linux-x64-musl@2.6.9",
-        "@biomejs/cli-win32-arm64@2.6.9",
-        "@biomejs/cli-win32-x64@2.6.9"
+        "@biomejs/cli-android-arm64@2.6.10",
+        "@biomejs/cli-android-x64@2.6.10",
+        "@biomejs/cli-darwin-arm64@2.6.10",
+        "@biomejs/cli-darwin-x64@2.6.10",
+        "@biomejs/cli-linux-arm64@2.6.10",
+        "@biomejs/cli-linux-arm64-musl@2.6.10",
+        "@biomejs/cli-linux-x64@2.6.10",
+        "@biomejs/cli-linux-x64-musl@2.6.10",
+        "@biomejs/cli-win32-arm64@2.6.10",
+        "@biomejs/cli-win32-x64@2.6.10"
       ]
     },
     {
-      "ref": "@biomejs/cli-android-arm64@2.6.9",
+      "ref": "@biomejs/cli-android-arm64@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-android-x64@2.6.9",
+      "ref": "@biomejs/cli-android-x64@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-darwin-arm64@2.6.9",
+      "ref": "@biomejs/cli-darwin-arm64@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-darwin-x64@2.6.9",
+      "ref": "@biomejs/cli-darwin-x64@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-linux-arm64@2.6.9",
+      "ref": "@biomejs/cli-linux-arm64@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-linux-arm64-musl@2.6.9",
+      "ref": "@biomejs/cli-linux-arm64-musl@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-linux-x64@2.6.9",
+      "ref": "@biomejs/cli-linux-x64@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-linux-x64-musl@2.6.9",
+      "ref": "@biomejs/cli-linux-x64-musl@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-win32-arm64@2.6.9",
+      "ref": "@biomejs/cli-win32-arm64@2.6.10",
       "dependsOn": []
     },
     {
-      "ref": "@biomejs/cli-win32-x64@2.6.9",
+      "ref": "@biomejs/cli-win32-x64@2.6.10",
       "dependsOn": []
     },
     {
@@ -13428,7 +13428,7 @@
     {
       "ref": "@joshwooding/vite-plugin-react-docgen-typescript@0.7.0",
       "dependsOn": [
-        "vite@8.4.0",
+        "vite@8.4.1",
         "typescript@7.0.2",
         "glob@14.0.6",
         "react-docgen-typescript@2.4.0"
@@ -13659,9 +13659,9 @@
       "dependsOn": []
     },
     {
-      "ref": "@playwright/test@1.65.1",
+      "ref": "@playwright/test@1.65.2",
       "dependsOn": [
-        "playwright@1.65.1"
+        "playwright@1.65.2"
       ]
     },
     {
@@ -13731,7 +13731,7 @@
       "dependsOn": []
     },
     {
-      "ref": "@rolldown/pluginutils@1.0.1",
+      "ref": "@rolldown/pluginutils@1.1.1",
       "dependsOn": []
     },
     {
@@ -13757,17 +13757,17 @@
       ]
     },
     {
-      "ref": "@storybook/react-vite@10.6.9",
+      "ref": "@storybook/react-vite@10.6.10",
       "dependsOn": [
         "react@19.3.1",
         "react-dom@19.3.1",
-        "storybook@10.6.9",
-        "vite@8.4.0",
+        "storybook@10.6.10",
+        "vite@8.4.1",
         "typescript@7.0.2",
         "@joshwooding/vite-plugin-react-docgen-typescript@0.7.0",
         "@rollup/pluginutils@5.5.1",
-        "@storybook/builder-vite@10.6.9",
-        "@storybook/react@10.6.9",
+        "@storybook/builder-vite@10.6.10",
+        "@storybook/react@10.6.10",
         "empathic@2.1.0",
         "magic-string@1.4.5",
         "react-docgen@8.0.4",
@@ -13776,34 +13776,34 @@
       ]
     },
     {
-      "ref": "@storybook/builder-vite@10.6.9",
+      "ref": "@storybook/builder-vite@10.6.10",
       "dependsOn": [
-        "storybook@10.6.9",
-        "vite@8.4.0",
+        "storybook@10.6.10",
+        "vite@8.4.1",
         "ts-dedent@2.3.0"
       ]
     },
     {
-      "ref": "@storybook/react@10.6.9",
+      "ref": "@storybook/react@10.6.10",
       "dependsOn": [
         "react@19.3.1",
         "react-dom@19.3.1",
-        "storybook@10.6.9",
+        "storybook@10.6.10",
         "@types/react@19.3.3",
         "@types/react-dom@19.3.0",
         "typescript@7.0.2",
         "@storybook/global@5.0.0",
-        "@storybook/react-dom-shim@10.6.9",
+        "@storybook/react-dom-shim@10.6.10",
         "react-docgen@8.0.4",
         "react-docgen-typescript@2.4.0"
       ]
     },
     {
-      "ref": "@storybook/react-dom-shim@10.6.9",
+      "ref": "@storybook/react-dom-shim@10.6.10",
       "dependsOn": [
         "react@19.3.1",
         "react-dom@19.3.1",
-        "storybook@10.6.9",
+        "storybook@10.6.10",
         "@types/react@19.3.3",
         "@types/react-dom@19.3.0"
       ]
@@ -13811,7 +13811,7 @@
     {
       "ref": "@testing-library/dom@10.4.2",
       "dependsOn": [
-        "@babel/code-frame@7.29.7",
+        "@babel/code-frame@7.29.17",
         "@babel/runtime@7.29.7",
         "@types/aria-query@5.0.4",
         "aria-query@5.3.0",
@@ -13848,7 +13848,7 @@
       ]
     },
     {
-      "ref": "@testing-library/user-event@14.6.13",
+      "ref": "@testing-library/user-event@14.6.14",
       "dependsOn": [
         "@testing-library/dom@10.4.2"
       ]
@@ -13866,8 +13866,8 @@
     {
       "ref": "@types/babel__core@7.20.5",
       "dependsOn": [
-        "@babel/parser@7.29.15",
-        "@babel/types@7.29.15",
+        "@babel/parser@7.29.17",
+        "@babel/types@7.29.17",
         "@types/babel__generator@7.27.0",
         "@types/babel__template@7.4.4",
         "@types/babel__traverse@7.28.0"
@@ -13876,20 +13876,20 @@
     {
       "ref": "@types/babel__generator@7.27.0",
       "dependsOn": [
-        "@babel/types@7.29.15"
+        "@babel/types@7.29.17"
       ]
     },
     {
       "ref": "@types/babel__template@7.4.4",
       "dependsOn": [
-        "@babel/parser@7.29.15",
-        "@babel/types@7.29.15"
+        "@babel/parser@7.29.17",
+        "@babel/types@7.29.17"
       ]
     },
     {
       "ref": "@types/babel__traverse@7.28.0",
       "dependsOn": [
-        "@babel/types@7.29.15"
+        "@babel/types@7.29.17"
       ]
     },
     {
@@ -14014,10 +14014,10 @@
       "dependsOn": []
     },
     {
-      "ref": "@vitejs/plugin-react@6.3.0",
+      "ref": "@vitejs/plugin-react@6.3.1",
       "dependsOn": [
-        "vite@8.4.0",
-        "@rolldown/pluginutils@1.0.1"
+        "vite@8.4.1",
+        "@rolldown/pluginutils@1.1.1"
       ]
     },
     {
@@ -14049,7 +14049,7 @@
     {
       "ref": "@vitest/mocker@5.1.2",
       "dependsOn": [
-        "vite@8.4.0",
+        "vite@8.4.1",
         "@jridgewell/trace-mapping@0.3.31",
         "@vitest/spy@5.1.2",
         "estree-walker@3.0.3",
@@ -14111,7 +14111,7 @@
       "dependsOn": []
     },
     {
-      "ref": "baseline-browser-mapping@2.11.40",
+      "ref": "baseline-browser-mapping@2.11.42",
       "dependsOn": []
     },
     {
@@ -14129,10 +14129,10 @@
     {
       "ref": "browserslist@4.29.6",
       "dependsOn": [
-        "baseline-browser-mapping@2.11.40",
+        "baseline-browser-mapping@2.11.42",
         "caniuse-lite@1.0.30001829",
-        "electron-to-chromium@1.5.495",
-        "node-releases@2.0.66",
+        "electron-to-chromium@1.5.500",
+        "node-releases@2.0.67",
         "update-browserslist-db@1.4.0"
       ]
     },
@@ -14228,7 +14228,7 @@
       "dependsOn": []
     },
     {
-      "ref": "electron-to-chromium@1.5.495",
+      "ref": "electron-to-chromium@1.5.500",
       "dependsOn": []
     },
     {
@@ -14479,7 +14479,7 @@
       "dependsOn": []
     },
     {
-      "ref": "lucide-react@1.84.0",
+      "ref": "lucide-react@1.87.0",
       "dependsOn": [
         "react@19.3.1",
         "@types/react@19.3.3"
@@ -14531,7 +14531,7 @@
       "dependsOn": []
     },
     {
-      "ref": "node-releases@2.0.66",
+      "ref": "node-releases@2.0.67",
       "dependsOn": []
     },
     {
@@ -14641,13 +14641,13 @@
       "dependsOn": []
     },
     {
-      "ref": "playwright@1.65.1",
+      "ref": "playwright@1.65.2",
       "dependsOn": [
-        "playwright-core@1.65.1"
+        "playwright-core@1.65.2"
       ]
     },
     {
-      "ref": "playwright-core@1.65.1",
+      "ref": "playwright-core@1.65.2",
       "dependsOn": []
     },
     {
@@ -14677,9 +14677,9 @@
     {
       "ref": "react-docgen@8.0.4",
       "dependsOn": [
-        "@babel/core@7.29.16",
-        "@babel/traverse@7.29.16",
-        "@babel/types@7.29.15",
+        "@babel/core@7.29.17",
+        "@babel/traverse@7.29.17",
+        "@babel/types@7.29.17",
         "@types/babel__core@7.20.5",
         "@types/babel__traverse@7.28.0",
         "@types/doctrine@0.0.9",
@@ -14746,7 +14746,7 @@
       "ref": "rolldown@1.3.4",
       "dependsOn": [
         "@oxc-project/types@0.160.0",
-        "@rolldown/pluginutils@1.0.1",
+        "@rolldown/pluginutils@1.1.1",
         "@rolldown/binding-android-arm-eabi@1.3.4",
         "@rolldown/binding-android-arm64@1.3.4",
         "@rolldown/binding-darwin-arm64@1.3.4",
@@ -14796,14 +14796,14 @@
       "dependsOn": []
     },
     {
-      "ref": "storybook@10.6.9",
+      "ref": "storybook@10.6.10",
       "dependsOn": [
         "@types/react@19.3.3",
         "@storybook/global@5.0.0",
         "@storybook/icons@2.2.0",
         "@testing-library/dom@10.4.2",
         "@testing-library/jest-dom@6.9.1",
-        "@testing-library/user-event@14.6.13",
+        "@testing-library/user-event@14.6.14",
         "@vitest/expect@3.2.4",
         "@vitest/spy@3.2.4",
         "@webcontainer/env@1.1.1",
@@ -14953,7 +14953,7 @@
       ]
     },
     {
-      "ref": "vite@8.4.0",
+      "ref": "vite@8.4.1",
       "dependsOn": [
         "@types/node@22.20.7",
         "esbuild@0.28.2",
@@ -14969,7 +14969,7 @@
     {
       "ref": "vitest@5.1.2",
       "dependsOn": [
-        "vite@8.4.0",
+        "vite@8.4.1",
         "@types/node@22.20.7",
         "jsdom@30.1.3",
         "@types/chai@5.2.3",

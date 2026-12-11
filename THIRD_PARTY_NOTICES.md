@@ -21,7 +21,7 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
   Procedencia, utilidades transitivas y alcance en `docs/development/design-catalog.md`;
   textos completos, fuentes fijadas e integridades en el inventario legal.
 
-- Vite 8.3.5 y su actualización transitoria de Rolldown/OXC/PostCSS/Nanoid: MIT, sin modificar fuentes upstream. Procedencia y motivo en `docs/development/vite-security-update.md`; versiones e integridades en el lock y SBOM del frontend.
+- Vite 8.4.1: MIT, tooling de Node. Su artefacto embebe `wasm-feature-detect` 1.10.1, Apache-2.0, de [GoogleChromeLabs/wasm-feature-detect](https://github.com/GoogleChromeLabs/wasm-feature-detect/tree/v1.10.1). El aviso completo conservado dentro de la licencia de Vite está en [`docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt`](docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt); el inventario/SBOM legal registra ambos componentes y el anfitrión.
 
 - Atomic CRM `1c3155af107646c9a1d55ba4dcd284f69e2e8903`: MIT; copyright 2024-present, Francois Zaninotto, Marmelab. Adaptación de `src/components/ui/input.tsx` a `apps/backoffice/src/components/Input.tsx`.
 - Texto íntegro en `apps/backoffice/public/licenses/atomic-crm.txt`; procedencia y modificaciones en `docs/audits/atomic-frontend.md`.
