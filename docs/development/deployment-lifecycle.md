@@ -33,8 +33,10 @@ del build protegido, prepara el directorio completo en custodia y lo mueve
 por descriptor sin reemplazar un destino existente. La operación que reúne
 estos pasos debe certificar el retiro de lanzadores y credenciales legados,
 generar las cachés en el entorno protegido y comprobar el primer arranque.
-Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
-devuelve `false`.
+Acreditada la transición completa y su primer arranque integrado en laboratorio,
+`twoAccountProfileEnabled()` devuelve `true` y habilita la operación del perfil
+Linux de dos cuentas (sin abrir el lanzador legado `prepareDeployment()`, que
+sigue rechazando descriptores de custodia).
 
 ### Ventana administrada para la adopción Linux
 
@@ -107,8 +109,7 @@ devuelve `false`.
    inodos sin copiar adjuntos; este último exige `runtime_root` aún en
    `ctl:ctl` `0700` con `tmp` en `rt:rt` `0700`, sin `bootstrap-cache`, y
    `<quarantine-absoluto>` (`ctl:ctl` `0700`, padre root y en el mismo montaje
-   si hay checkpoints legados). Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
-   `false`. Cuando está habilitado, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
+   si hay checkpoints legados). Con `twoAccountProfileEnabled() === true`, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
    bajo `runManagedAdoption` para: vincular la modalidad elegida (`new-tree` o
    `in-place`), sus rutas y `context_digest` al intento
    (`adoption-attempt-<operation_id>.json`), ejecutar o bien la importación sin

@@ -1,6 +1,6 @@
 # ADR-0027: Principales por instalación y custodia del respaldo
 
-- Estado: decisión aprobada por el mantenedor el 2026-12-02; implementación incremental
+- Estado: decisión aprobada por el mantenedor el 2026-12-02; perfil Linux de dos cuentas habilitado (`twoAccountProfileEnabled() === true`)
 - Fecha: 2026-12-02
 - Decisor: mantenedor (Javier)
 - Referencia: issue #10 (brecha B4); complementa ADR-0003 y ADR-0015
@@ -145,11 +145,17 @@ Cualquier consola adicional que lea artefactos modificables por `rt` se ejecuta
 como `rt`, sin credenciales del control. La identidad y la lista fija de
 comandos se determinan antes de ejecutar PHP.
 
-Detalles del contrato en el incremento 1. El lanzador de cuenta única rechaza
-con `runtime_invalid` todo descriptor con `principals` y `custody_root`
-mediante la puerta explícita `twoAccountProfileEnabled()`, que devuelve
-`false`. Solo el incremento 3 puede habilitarla, tras el retiro por handles, la
-regeneración de checkpoints en custodia y la publicación de las cachés. En dos
+Detalles del contrato en el incremento 1 y habilitación final. El lanzador
+legado de cuenta única (`prepareDeployment()`) rechaza siempre con
+`runtime_invalid` todo descriptor con `principals` y `custody_root`, con
+independencia de `twoAccountProfileEnabled()`; los flujos de custodia
+(`adopt`, `rollback`, `prepareCustodyControl` y unidades systemd) emplean su
+propia ruta de preparación bajo la frontera de principales. Tras completar el
+incremento 3 (ambas modalidades `--new-tree` e `--in-place`, retiro por handles,
+regeneración de checkpoints en custodia, publicación de cachés protegidas,
+rollback por etapa y primer arranque real con cuentas `ctl`/`rt` y PostgreSQL 16),
+el perfil Linux de dos cuentas queda **habilitado**
+(`twoAccountProfileEnabled() === true`). En dos
 cuentas, `config:clear` lo ejecuta `ctl` sobre el destino fijo del árbol
 protegido y falla cerrado ante cualquier otro tipo de archivo o enlace. El
 modo protegido del bootstrap es alcanzable fijando `APOLLO_RUNTIME_CONTEXT` sin
@@ -1138,8 +1144,9 @@ composición de Core y la huella viva de fuentes frente al manifiesto
 certificado; ante una divergencia conserva cerrada la admisión. Si un archivo
 staged del checkpoint queda parcialmente escrito dentro del intento, el
 reintento valida que su contenido sea prefijo exacto del registro esperado antes
-de reconstruirlo sin tocar el `storage` publicado. El gate del perfil de dos
-cuentas permanece en `false` hasta la habilitación final.
+de reconstruirlo sin tocar el `storage` publicado. Con la evidencia completa
+acreditada en laboratorio, el perfil Linux de dos cuentas queda **habilitado**
+(`twoAccountProfileEnabled() === true`).
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |
