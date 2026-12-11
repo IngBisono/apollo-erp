@@ -27,7 +27,7 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `baseline-windows` | ≈1 min para plataforma, 10–15 min con PHP y Core | 2 min para plataforma, 20–30 min con PHP y Core |
 | `frontend` con E2E y catálogo Storybook | 3–6 min | 6 min |
 | `core` | 15–19 min históricos | 20 min de referencia. La suite de aislamiento de API, sesiones y colas midió 5 min 47 s (347,17 s) en Windows con Docker y PostgreSQL 16. Pendiente medir este alcance en Actions. |
-| `custody` | 8 min, referencia del alcance previo | 25 min de límite. Incluye principales, systemd, GCC, sanitizadores, adopción offline con ventana administrada y diario. |
+| `custody` | 22 min 02 s medidos en Actions (`3302213`) | 29 min de límite. Incluye principales, systemd, GCC, sanitizadores, adopción offline con ventana administrada, primer arranque real y diario. |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
@@ -207,3 +207,32 @@ y 2 257 s de checkpoint (19 s), ventana (59 s), adopción y rollback integrados
 de 19 min locales por 7,7 min hospedados, 4 min de preparación y 25 % de margen:
 `((2737 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 28,11 min`.
 El límite de `custody` sube a **29 min**, redondeado al minuto superior.
+
+### Calibración con mediciones hospedadas reales (`e3d9a6a` y `3302213`)
+
+Las ejecuciones hospedadas reales en `ubuntu-24.04` confirman que la fórmula de
+proyección sobre la medición local (`((local_min) × (7,7 / 19) + 4) × 1,25`)
+conserva un margen seguro y sobrestima ligeramente conforme crece el job:
+
+| Revisión | Local medido | Proyección con 25 % (límite) | Hospedado real | Uso del límite | Margen real |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `e3d9a6a` | 38 min 56 s | 24,72 min (25 min) | **20 min 43 s** | 82,87 % | 4 min 17 s |
+| `3302213` | 45 min 37 s | 28,11 min (29 min) | **22 min 02 s** (05:48:51 → 06:10:53 UTC) | 75,98 % | 6 min 58 s |
+
+En `3302213`, el tiempo hospedado real (`22,03 min`) quedó por debajo de la
+estimación base sin margen (`22,49 min`) y dejó casi 7 minutos libres frente al
+límite de **29 min** (75,98 % de uso). Por ello se mantiene el job `custody`
+único con `timeout-minutes: 29` y la fórmula actual como cota conservadora.
+
+**Opción futura de división (umbral > 80 % del límite).** Si futuros cambios
+llevan la duración hospedada de `custody` por encima del 80 % de su límite
+(`> 23 min 12 s` con 29 min), se dividirá en dos jobs paralelos bajo
+`needs.changes.outputs.core == 'true'`, ambos requeridos por `ci-required`:
+1. `custody-build-and-journal`: `setup-core`, compilación de ambos ELF
+   (`APOLLO_REQUIRE_VERIFIED_SOURCE=1` y `sanitized`), `principals`, `systemd`,
+   suites nativas (`custody-linux`, `retirement`, `import`, `casefold`,
+   `adoption-caches`), `--custody-journal` + PostgreSQL 16 y carga del artefacto
+   `custody-linux-x64-${{ github.sha }}`.
+2. `custody-adoption`: `setup-core`, PostgreSQL 16 y suites de transición
+   integrada (`--adoption-checkpoint`, `--managed-adoption`, `--adoption-cli`
+   con ambos ELF y `--adoption-first-start`).
