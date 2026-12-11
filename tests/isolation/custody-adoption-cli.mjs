@@ -1561,6 +1561,10 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       assertResumeCommands: cmds => {
         assert.equal(cmds.some(([cmd, dir, target]) => cmd === 'remove' && dir === '0' && target === 'storage'), false,
           'Resume must not attempt storage removal again');
+        const absentSyncCount = cmds.filter((entry, idx) =>
+          idx > 0 && cmds[idx - 1][0] === 'list' && cmds[idx - 1][1] === '0' &&
+          entry[0] === 'sync' && entry[1] === '0').length;
+        assert.equal(absentSyncCount, 1, 'Resume must sync runtime_root when storage is already absent');
       },
     });
     exerciseRollbackBoundary({
@@ -1574,8 +1578,37 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         assert.equal(cmds.some(([cmd, dir, target]) =>
           cmd === 'remove' && dir === '0' && (target === 'storage' || target === 'bootstrap-cache')), false,
           'Resume must not repeat storage or cache removal');
+        const absentSyncCount = cmds.filter((entry, idx) =>
+          idx > 0 && cmds[idx - 1][0] === 'list' && cmds[idx - 1][1] === '0' &&
+          entry[0] === 'sync' && entry[1] === '0').length;
+        assert.equal(absentSyncCount, 2, 'Resume must sync runtime_root for each absent journaled directory');
       },
     });
+    if (injected) {
+      const rbRemoveFifo = join(traceDir, 'hook-rb-remove');
+      exerciseRollbackBoundary({
+        name: 'sanitized-rollback-cache-remove-unlinked',
+        inject: () => ({
+          spec: `remove-unlinked:${rbRemoveFifo}`,
+          fifoPrefix: rbRemoveFifo,
+          armBeforePattern: '^remove\\t0\\tbootstrap-cache\\t',
+        }),
+        verifyMid: () => {
+          assert.equal(existsSync(storage), false);
+          assert.equal(existsSync(cacheDir), false);
+        },
+        assertResumeCommands: cmds => {
+          assert.equal(cmds.some(([cmd, dir, target]) =>
+            cmd === 'remove' && dir === '0' && (target === 'storage' || target === 'bootstrap-cache')), false,
+            'Resume must not repeat storage or cache removal');
+          const absentSyncCount = cmds.filter((entry, idx) =>
+            idx > 0 && cmds[idx - 1][0] === 'list' && cmds[idx - 1][1] === '0' &&
+            entry[0] === 'sync' && entry[1] === '0').length;
+          assert.equal(absentSyncCount, 2,
+            'Resume after remove-unlinked must sync runtime_root for each absent journaled directory');
+        },
+      });
+    }
     exerciseRollbackBoundary({
       name: 'between-rollback-cleanup-and-marker',
       cut: { afterPattern: '^remove\\t0\\tadoption-certified-.*\\.json\\t', when: 'after', pattern: '^sync\\t0$' },

@@ -197,7 +197,10 @@ async function removePublishedDirectory({ descriptor: d, binary, name, pin, shap
       return { errorCode: code };
     }
     const targetIno = (await session.list(runtime.id)).get(name);
-    if (targetIno === undefined) return {};
+    if (targetIno === undefined) {
+      await session.sync(runtime.id);
+      return {};
+    }
     const info = await session.stat(runtime.id, name, targetIno);
     if (info.type !== 'd' || info.uid !== control.uid || info.gid !== rt.gid || info.mode !== expectedMode ||
       String(info.dev) !== pin.device || String(info.ino) !== pin.inode) {
