@@ -301,6 +301,26 @@ test('cache-build accepts sibling custody/runtime roots and rejects real custody
   const configText = readFileSync(join(buildCache, 'config.php'), 'utf8');
   assert.ok(configText.includes(join(runtimeRoot, 'storage/app/private')));
 
+  // Standalone verify mode loads the protected environment without booting providers.
+  const verifiedValid = spawnSync('/usr/bin/php', ['-d', 'display_errors=0', '-d', 'log_errors=0',
+    join(root, 'apps/apollo/cache-build.php'), 'verify'], {
+    cwd: root, env: buildEnv, encoding: 'utf8', timeout: 60_000,
+  });
+  assert.equal(verifiedValid.status, 0, verifiedValid.stderr);
+  assert.equal(verifiedValid.stdout, '');
+  assert.equal(verifiedValid.stderr, '');
+
+  const leakedConfig = configText.replace(/\);\s*$/, `,'leak' => ${JSON.stringify(custodyRoot)});\n`);
+  assert.notEqual(leakedConfig, configText);
+  writeFileSync(join(buildCache, 'config.php'), leakedConfig, { mode: 0o600 });
+  const verifiedLeaked = spawnSync('/usr/bin/php', ['-d', 'display_errors=0', '-d', 'log_errors=0',
+    join(root, 'apps/apollo/cache-build.php'), 'verify'], {
+    cwd: root, env: buildEnv, encoding: 'utf8', timeout: 60_000,
+  });
+  assert.equal(verifiedLeaked.status, 1);
+  assert.equal(verifiedLeaked.stderr.trim(), 'Deployment cache build unavailable.');
+  writeFileSync(join(buildCache, 'config.php'), configText, { mode: 0o600 });
+
   // Real custody leak inside config tree must still be rejected by RuntimeBootstrap::finalizeConfigArray.
   const configLeakProbe = spawnSync('/usr/bin/php', ['-r', `
     require ${JSON.stringify(join(root, 'apps/core/vendor/autoload.php'))};

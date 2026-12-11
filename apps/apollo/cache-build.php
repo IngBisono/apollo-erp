@@ -87,6 +87,10 @@ try {
                 throw new RuntimeException('Cache permission normalization failed.');
             }
         }
+    } else {
+        // Standalone verify skips kernel bootstrap, so load the protected
+        // environment explicitly without booting providers.
+        $bootstrap->loadEnvironment();
     }
 
     clearstatcache(true);
