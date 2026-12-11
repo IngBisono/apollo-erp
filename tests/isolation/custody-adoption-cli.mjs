@@ -751,7 +751,42 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       },
     });
 
-    // 5d. Inside Stage 2 checkpoint (staged before rename) & After Stage 2 / Before Certification.
+    // 5d. Inside Stage 2 checkpoint (interrupted write / partial prefix / complete staged) & After Stage 2 / Before Certification.
+    if (injected) {
+      exerciseBoundary({
+        name: 'sanitized-empty-staged-checkpoint',
+        inject: opId => ({
+          spec: 'file-created:!',
+          requireFile: join(d.custody_root, `adoption-storage-${opId}.imported`),
+        }),
+        expectPublished: true,
+        verifyMidState: opId => {
+          const stagedCp = join(d.custody_root, `adoption-checkpoint-stage-${opId}`);
+          assert.equal(existsSync(stagedCp), true);
+          assert.equal(statSync(stagedCp).size, 0);
+          assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-${opId}.json`)), false);
+        },
+      });
+    }
+    exerciseBoundary({
+      name: 'inside-checkpoint-staged-partial-prefix',
+      cut: { when: 'after', pattern: '^write\\t0\\tadoption-checkpoint-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        const stagedCp = join(d.custody_root, `adoption-checkpoint-stage-${opId}`);
+        const full = readFileSync(stagedCp);
+        const nonPrefixOp = randomUUID();
+        writeFileSync(stagedCp, '{"wrong":true}', { mode: 0o600 });
+        chownSync(stagedCp, inst.control.uid, inst.control.gid);
+        const rejectedNonPrefix = runCli(opId, legacyRoot);
+        assert.equal(rejectedNonPrefix.status, 1, 'non-prefix staged checkpoint must fail closed');
+        assert.equal(rejectedNonPrefix.stderr.trim(), 'adoption_checkpoint_uncertain');
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-${opId}.json`)), false);
+        writeFileSync(stagedCp, full.subarray(0, 17), { mode: 0o600 });
+        chownSync(stagedCp, inst.control.uid, inst.control.gid);
+        assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-${nonPrefixOp}.json`)), false);
+      },
+    });
     exerciseBoundary({
       name: 'inside-checkpoint-staged',
       cut: { when: 'after', pattern: '^write\\t0\\tadoption-checkpoint-stage-' },

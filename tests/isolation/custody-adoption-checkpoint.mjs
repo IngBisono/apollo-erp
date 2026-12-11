@@ -196,12 +196,23 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: 
       assert.ok(!trace.some(([command]) => command === 'write' || command === 'rename'), JSON.stringify(trace));
     }
     assert.equal(statSync(evidence, { bigint: true }).ino, before.ino);
+    const storageBefore = statSync(inst.storage, { bigint: true }).ino;
     renameSync(evidence, staging);
-    writeFileSync(staging, '{');
+    writeFileSync(staging, '{bad');
     try {
-      rejected('Refuse a truncated checkpoint left in staging');
-      assert.equal(readFileSync(staging, 'utf8'), '{');
+      rejected('Refuse a non-prefix checkpoint left in staging');
+      assert.equal(readFileSync(staging, 'utf8'), '{bad');
     } finally { writeFileSync(staging, saved); }
+    for (const prefix of [Buffer.alloc(0), Buffer.from('{'), saved.subarray(0, 17)]) {
+      writeFileSync(staging, prefix);
+      forget();
+      assert.deepEqual(ctlOk(inst, invoke), answer);
+      assert.equal(statSync(inst.storage, { bigint: true }).ino, storageBefore);
+      assert.deepEqual(readFileSync(evidence), saved);
+      assert.ok(!existsSync(staging));
+      renameSync(evidence, staging);
+    }
+    writeFileSync(staging, saved);
     // A complete record staged before the interruption is flushed before its rename.
     forget();
     assert.deepEqual(ctlOk(inst, invoke), answer);
