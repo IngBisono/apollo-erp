@@ -163,3 +163,26 @@ kernel local, 17 s de cachés y empaquetado verificado) y 1 387 s de checkpoint
 7,7 min hospedados, 4 min de preparación y 25 % de margen:
 `((1844 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 20,57 min`.
 El límite de `custody` sube a **21 min**, redondeado al minuto superior.
+
+### Recálculo tras R172c, G4 y G5 (cachés Laravel y rollback) en la PR #172
+
+Al incorporar la recuperación de registros staged vacíos (`9d9ab27`), la
+validación de `legacy_root` previo a la reejecución de un handoff completado
+(`7ba31ce`), la generación y verificación protegida de las cinco cachés de
+Laravel mediante `apps/apollo/cache-build.php` (`eb1b4cf`) y el rollback por
+etapa con diario durable y reanudación (`79a5bfb`, más `b55cc19` para armar la
+inyección sanitizada tras publicar cachés) dentro de
+`tests/isolation/units.mjs --adoption-cli` sobre ambos ELF (release y
+sanitizado con `APOLLO_CUSTODY_INJECTION=1`), el job completo midió **38 min 56 s
+(2 336 s)** en `apollo-custody-gates172d` desde un checkout limpio de `b55cc19`
+(Ubuntu 24.04, systemd 255 PID 1, PostgreSQL 16.15, caché de Composer disponible
+y herramientas instaladas): 4 s de preparación de caché, 4 s de Core, 25 s de
+principales, 105 s de systemd, 301 s de adaptador y primitivas (8 s de retiro,
+267 s de importación, <1 s de `casefold` omitido por ausencia de
+`CONFIG_UNICODE` en el kernel local, 4 s de cachés y empaquetado con cinco
+`SHA256SUMS` verificados) y 1 897 s de checkpoint (18 s), ventana (34 s),
+adopción y rollback integrados `--adoption-cli` con ambos ELF (909 s) y diario
+(936 s). Con la misma equivalencia de 19 min locales por 7,7 min hospedados,
+4 min de preparación y 25 % de margen:
+`((2336 / 60) × (7,7 / 19) + 4) × 1,25 ≈ 24,72 min`.
+El límite de `custody` sube a **25 min**, redondeado al minuto superior.

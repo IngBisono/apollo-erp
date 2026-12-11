@@ -88,29 +88,45 @@ devuelve `false`.
    permite reanudar si confirma el mismo inventario. El importador valida
    el origen y el destino por separado.
 
-   El punto de entrada de operador para ejecutar esta transición es:
+   Los puntos de entrada de operador para ejecutar o revertir esta transición son:
 
    ```text
    node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>
    ```
 
-   El comando sigue bloqueado mientras `twoAccountProfileEnabled()` sea
-   `false`. Cuando está habilitado, usa `/usr/lib/apollo/apollo-custody-linux`
+   Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
+   `false`. Cuando está habilitado, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
    bajo `runManagedAdoption` para: vincular `<legacy-root-absoluto>` y
    `context_digest` al intento (`adoption-attempt-<operation_id>.json`),
    importar `storage/app` sin reemplazar un destino existente
    (`importLegacyStorage`), regenerar y verificar el checkpoint en custodia
    (`regenerateCustodyCheckpoint`, validando release, composición Core,
-   entorno y vínculo SQL), certificar principales, unidades y propiedades
-   (`verifyInstallationUnits`) persistiendo `adoption-certified-<operation_id>.json`
-   mientras el recibo `.imported` sigue presente, retirar `.imported`
-   mediante `acknowledgeImport()` solo después de certificar, y publicar el
-   handoff terminal (`adoption-outcome-<operation_id>.json`) antes de levantar
-   su marcador de admisión. Si se interrumpe después de persistir la
-   certificación (incluido durante `acknowledgeImport()` antes del `fsync`
-   de custodia), reanudar con el mismo comando verifica la certificación y
-   el checkpoint vigentes, completa el reconocimiento sin repetir la copia de
-   `storage` y publica el handoff sin efectos duplicados.
+   entorno y vínculo SQL), generar y verificar en custodia las cinco cachés de
+   Laravel mediante `apps/apollo/cache-build.php` antes de publicar
+   `bootstrap-cache` (`buildAdoptionCaches` y `publishAdoptionCaches`),
+   certificar principales, unidades y propiedades (`verifyInstallationUnits`)
+   persistiendo `adoption-certified-<operation_id>.json` mientras el recibo
+   `.imported` sigue presente, retirar `.imported` mediante `acknowledgeImport()`
+   solo después de certificar, y publicar el handoff terminal
+   (`adoption-outcome-<operation_id>.json`) antes de levantar su marcador de
+   admisión. Si se interrumpe después de persistir la certificación (incluido
+   durante `acknowledgeImport()` antes del `fsync` de custodia), reanudar con
+   el mismo comando verifica la certificación, el manifiesto de cachés y el
+   checkpoint vigentes, completa el reconocimiento sin repetir la copia de
+   `storage` ni reconstruir cachés y publica el handoff sin efectos duplicados.
+
+   Si la transición falla tras cerrar la admisión (`admission-closed`), `rollback`
+   ejecuta bajo `runManagedAdoption` la verificación de propiedad de los árboles
+   publicados (`.published`, `.imported` o `adoption-certified-<operation_id>.json`
+   para `storage`; `adoption-cache-build-<operation_id>.json` para
+   `bootstrap-cache`), graba `adoption-rollback-<operation_id>.json` en
+   custodia antes de borrar, retira por descriptores `storage`, `bootstrap-cache`
+   y los artefactos de custodia del intento (conservando `adoption-attempt-<id>.json`,
+   `adoption-rollback-<id>.json` y `legacy_root` intacto), registra
+   `rolled-back-offline` y reabre la admisión. Un rollback interrumpido se
+   reanuda con el mismo comando sin repetir borrados; un reintento posterior de
+   adopción requiere un `operation_id` nuevo.
 
 4. Una vez certificada la adopción, el administrador de PostgreSQL restituye
    LOGIN y el administrador del host inicia el perfil nuevo con las vías
