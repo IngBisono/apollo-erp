@@ -224,7 +224,7 @@ async function exerciseUnits() {
       const phpExec = (...args) => ['/usr/bin/php', '-d', 'display_errors=0', '-d', 'log_errors=0', ...args];
       planA.descriptor.trusted_origin = `http://127.0.0.1:${httpPort}`;
       planA.host.exec = {
-        http: phpExec('-S', `127.0.0.1:${httpPort}`, '-t', join(checkout, 'apps/apollo'), join(checkout, 'apps/apollo/deployment-router.php')),
+        http: phpExec(join(checkout, 'apps/apollo/deployment-http-server.php')),
         worker: phpExec(join(checkout, 'apps/apollo/deployment-worker.php')),
         about_pre: phpExec(join(checkout, 'apps/apollo/deployment-console.php'), 'apollo:about'),
         about_rollback: phpExec(join(checkout, 'apps/apollo/deployment-console.php'), 'apollo:about'),

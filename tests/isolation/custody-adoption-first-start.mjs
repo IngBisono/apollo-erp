@@ -284,6 +284,17 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
       if (previousListener !== null) {
         assert.notEqual(listenerId, previousListener, 'Restarted HTTP unit must run a fresh listener process');
       }
+      const repeatSessionRes = await fetch(`${d.trusted_origin}/api/apollo/v1/session`, {
+        headers: { Accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(2000),
+      });
+      assert.equal(repeatSessionRes.status, 200);
+      assert.equal(
+        repeatSessionRes.headers.get('X-Apollo-Listener'),
+        listenerId,
+        'Listener ID must stay stable across requests without a unit restart',
+      );
       const sessionBody = await sessionRes.json();
       assert.equal(sessionBody?.data?.authenticated, false);
       assert.ok(typeof sessionBody?.data?.csrf_token === 'string' && sessionBody.data.csrf_token.length > 0);
