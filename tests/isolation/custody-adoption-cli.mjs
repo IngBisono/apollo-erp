@@ -1341,6 +1341,110 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release }));
       }
     }
+
+    // 7e. Kill PHP after Laravel writes packages.php/services.php (mode 0700 under umask 0077)
+    // and before cache-build.php normalizes them to 0600: retry cleans up 0700 files in
+    // the verified build workspace while still rejecting non-private modes (e.g. 0644).
+    {
+      const normFifoDir = mkdtempSync('/var/tmp/apollo-php-0700-');
+      chownSync(normFifoDir, inst.control.uid, inst.control.gid);
+      chmodSync(normFifoDir, 0o700);
+      const readyFifo = join(normFifoDir, 'ready.fifo');
+      const releaseFifo = join(normFifoDir, 'release.fifo');
+      fx.admin('/usr/bin/mkfifo', '-m', '600', readyFifo);
+      fx.admin('/usr/bin/mkfifo', '-m', '600', releaseFifo);
+      chownSync(readyFifo, inst.control.uid, inst.control.gid);
+      chownSync(releaseFifo, inst.control.uid, inst.control.gid);
+      const cacheBuildPhpPath = join(inst.checkout, 'apps/apollo/cache-build.php');
+      const originalCacheBuildPhp = readFileSync(cacheBuildPhpPath, 'utf8');
+      const normMarker = 'foreach (ExecutableCache::FILES as $name) {';
+      const hookedPhp = originalCacheBuildPhp.replace(
+        normMarker,
+        `if (file_exists(${JSON.stringify(readyFifo)}) && file_exists(${JSON.stringify(releaseFifo)})) {\n            file_put_contents(${JSON.stringify(readyFifo)}, 'x');\n            file_get_contents(${JSON.stringify(releaseFifo)});\n        }\n        ${normMarker}`,
+      );
+      assert.notEqual(hookedPhp, originalCacheBuildPhp);
+      let phpPid = null;
+      const readyFd = openSync(readyFifo, constants.O_RDONLY | constants.O_NONBLOCK);
+      try {
+        writeFileSync(cacheBuildPhpPath, hookedPhp);
+        fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+        git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+          'commit', '-am', 'Fixture PHP pre-chmod rendezvous');
+        const preChmodRelease = git('rev-parse', 'HEAD');
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: preChmodRelease }));
+        const normOp = randomUUID();
+        resetTargetState(normOp);
+
+        const coordinator = spawn('/usr/sbin/runuser', [
+          '-u', inst.control.user, '--', process.execPath, cliPath,
+          'adopt', inst.descriptorPath, controlFile, normOp, legacyRoot,
+        ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'pipe'] });
+        let stderr = '';
+        coordinator.stderr.on('data', chunk => { stderr += chunk; });
+        const coordinatorClosed = once(coordinator, 'close');
+
+        const buf = Buffer.alloc(1);
+        let ready = false;
+        for (let i = 0; i < 600; i++) {
+          if (coordinator.exitCode !== null) break;
+          try {
+            if (readSync(readyFd, buf, 0, 1, null) === 1) { ready = true; break; }
+          } catch (error) {
+            if (error?.code !== 'EAGAIN') throw error;
+          }
+          await delay(50);
+        }
+        assert.equal(ready, true, 'PHP cache-build did not reach pre-chmod rendezvous');
+
+        const phpPids = spawnSync('/usr/bin/pgrep', ['-u', inst.control.user, '-f', 'apps/apollo/cache-build.php'], { encoding: 'utf8' })
+          .stdout.trim().split('\n').filter(Boolean).map(Number);
+        assert.equal(phpPids.length, 1, `Expected 1 cache-build php pid, got ${JSON.stringify(phpPids)}`);
+        phpPid = phpPids[0];
+
+        const packagesPath = join(d.custody_root, 'build/bootstrap-cache/packages.php');
+        const servicesPath = join(d.custody_root, 'build/bootstrap-cache/services.php');
+        assert.equal(statSync(packagesPath).mode & 0o777, 0o700);
+        assert.equal(statSync(servicesPath).mode & 0o777, 0o700);
+
+        process.kill(phpPid, 'SIGKILL');
+        const [code] = await coordinatorClosed;
+        phpPid = null;
+        assert.equal(code, 1);
+        assert.equal(stderr.trim(), 'adoption_cache_uncertain');
+        assert.equal(statSync(packagesPath).mode & 0o777, 0o700);
+        assert.equal(statSync(servicesPath).mode & 0o777, 0o700);
+        assert.equal(existsSync(cacheDir), false);
+
+        rmSync(normFifoDir, { recursive: true, force: true });
+
+        // Non-private file in build workspace must still fail closed.
+        const strayPublic = join(d.custody_root, 'build/bootstrap-cache/stray-public.php');
+        writeFileSync(strayPublic, '<?php return [];', { mode: 0o644 });
+        chownSync(strayPublic, inst.control.uid, inst.control.gid);
+        chmodSync(strayPublic, 0o644);
+        const rejectedNonPrivate = runCli(normOp, legacyRoot);
+        assert.equal(rejectedNonPrivate.status, 1);
+        assert.equal(rejectedNonPrivate.stderr.trim(), 'adoption_cache_uncertain');
+        rmSync(strayPublic, { force: true });
+
+        // Retry with the 0700 packages.php/services.php still present must clean up and complete.
+        const resumedNorm = runCli(normOp, legacyRoot);
+        assert.equal(resumedNorm.status, 0, resumedNorm.stderr);
+        assert.equal(JSON.parse(resumedNorm.stdout).status, 'adopted-offline');
+        assert.equal(JSON.parse(resumedNorm.stdout).release_sha, preChmodRelease);
+        assert.equal(statSync(join(cacheDir, 'packages.php')).mode & 0o777, 0o640);
+        assert.equal(statSync(join(cacheDir, 'services.php')).mode & 0o777, 0o640);
+      } finally {
+        closeSync(readyFd);
+        if (phpPid !== null) {
+          try { process.kill(phpPid, 'SIGKILL'); } catch {}
+        }
+        rmSync(normFifoDir, { recursive: true, force: true });
+        git('reset', '--hard', release);
+        fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release }));
+      }
+    }
     console.log('G4 protected Laravel cache build, verification, and idempotent resumption verified');
 
     // 8. G5 Integrated rollback from every irreversible stage, journal & admission recovery,

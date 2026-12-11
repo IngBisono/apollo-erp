@@ -113,8 +113,10 @@ async function removeOwnedPrivateTree(session, parentId, name, inode, control, d
   requireBuild(depth < 32);
   const info = await session.stat(parentId, name, inode);
   const isDir = info.type === 'd';
-  requireBuild(info.uid === control.uid && info.gid === control.gid &&
-    info.mode === (isDir ? 0o700 : 0o600));
+  // Laravel's Filesystem::replace() creates manifests with (0777 - umask), which
+  // leaves regular files at 0700 under umask 0077 if PHP is killed before chmod.
+  requireBuild((isDir || info.type === 'f') && info.uid === control.uid && info.gid === control.gid &&
+    (isDir ? info.mode === 0o700 : (info.mode === 0o600 || info.mode === 0o700)));
   if (isDir) {
     const dir = await session.dir(parentId, name, inode);
     for (const [childName, childIno] of await session.list(dir.id)) {
