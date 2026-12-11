@@ -12,12 +12,22 @@ try {
     if (PHP_SAPI !== 'cli-server' || getenv('APOLLO_RUNTIME_CONTEXT') === false) {
         throw new RuntimeException;
     }
+    $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
     $instance = getenv('APOLLO_HTTP_INSTANCE');
+    if ($instance === false && PHP_OS_FAMILY === 'Linux' && is_array($descriptor) &&
+        ! array_key_exists('release_sha', $descriptor)) {
+        // Two-account systemd units omit dynamic per-process state from ExecStart;
+        // generate and retain the listener instance inside this process (ADR-0027).
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3F) | 0x80);
+        $instance = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+        putenv('APOLLO_HTTP_INSTANCE='.$instance);
+    }
     if (! is_string($instance) || ! preg_match('/\A[a-f0-9-]{36}\z/', $instance)) {
         throw new RuntimeException;
     }
     header('X-Apollo-Listener: '.$instance);
-    $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
     $origin = $descriptor['trusted_origin'] ?? '';
     $host = parse_url($origin, PHP_URL_HOST);
     $port = parse_url($origin, PHP_URL_PORT);

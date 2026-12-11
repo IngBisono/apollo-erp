@@ -14,7 +14,7 @@ import { profilePaths } from '../../scripts/platform/systemd-profile.mjs';
 
 const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES).sort());
 
-function fixCheckoutPermissions(directory, uid, gid) {
+export function fixCheckoutPermissions(directory, uid, gid) {
   const visit = (path, gitTree) => {
     const info = lstatSync(path);
     chownSync(path, uid, gid);
@@ -38,7 +38,7 @@ function fixCheckoutPermissions(directory, uid, gid) {
   visit(directory, false);
 }
 
-function replaceSymlinksWithRegularCopies(directory, uid, gid) {
+export function replaceSymlinksWithRegularCopies(directory, uid, gid) {
   const visit = path => {
     const info = lstatSync(path);
     if (info.isSymbolicLink()) {
