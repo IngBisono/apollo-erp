@@ -1,6 +1,12 @@
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeSync } from 'node:fs';
 import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
 import { isProfileError, profileFailure, profilePaths } from './systemd-profile.mjs';
+
+const operationIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const adoptionStatuses = { A: 'adopted-offline', R: 'rolled-back-offline' };
+const digestPattern = /^[a-f0-9]{64}$/;
+const adoptionOwnerBytes = 37;
+const adoptionContextBytes = adoptionOwnerBytes + 1 + 64;
 
 // ADR-0027 "Marcador de admision". The marker is a regular `ctl:ctl` 0600 file
 // in a `ctl:ctl` 0750 directory below a root-owned parent, never a symlink.
@@ -44,6 +50,35 @@ export function admissionState(d) {
   return existing.size === 0 ? 'closed' : 'offline';
 }
 
+// The first byte reserves the marker for adoption, even after a short write.
+// An older or incomplete marker stays closed and cannot be claimed by a retry.
+export function adoptionAdmission(d, lock) {
+  assertCustodyLock(lock, d);
+  const existing = marker(d);
+  if (!existing?.size) return null;
+  let fd;
+  try {
+    fd = openSync(profilePaths(d).marker, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const current = fstatSync(fd);
+    if (current.dev !== existing.dev || current.ino !== existing.ino || current.size !== existing.size) {
+      throw profileFailure('admission_invalid');
+    }
+    const reason = Buffer.alloc(Math.min(existing.size, adoptionContextBytes + 1));
+    if (readSync(fd, reason, 0, reason.length, 0) !== reason.length) throw profileFailure('admission_invalid');
+    if (reason[0] !== 65) return null;
+    const contents = reason.toString('latin1');
+    const operationId = contents.slice(1, adoptionOwnerBytes);
+    if (!operationIdPattern.test(operationId)) return {};
+    if (reason.length === adoptionOwnerBytes) return { operationId };
+    const phase = contents[adoptionOwnerBytes];
+    const status = adoptionStatuses[phase];
+    const contextDigest = contents.slice(adoptionOwnerBytes + 1);
+    if (reason.length !== adoptionContextBytes || (!status && phase !== 'P') || !digestPattern.test(contextDigest)) return {};
+    return { operationId, status, contextDigest };
+  } catch { throw profileFailure('admission_invalid'); }
+  finally { if (fd !== undefined) closeSync(fd); }
+}
+
 // Idempotent. Requires the custody lock handle of this installation.
 export function closeAdmission(d, lock) {
   assertCustodyLock(lock, d);
@@ -70,6 +105,29 @@ export function closeAdmission(d, lock) {
 // A nonempty marker survives reconciliation with a negative journal verdict.
 // A short write also means closed, so an interruption cannot erase the reason.
 export function retainOfflineAdmission(d, lock) {
+  writeMarker(d, lock, 'restore-offline\n', 0);
+}
+
+export function retainAdoptionAdmission(d, lock, operationId, contextDigest) {
+  if (typeof operationId !== 'string' || !operationIdPattern.test(operationId) ||
+    typeof contextDigest !== 'string' || !digestPattern.test(contextDigest)) {
+    throw profileFailure('admission_invalid');
+  }
+  writeMarker(d, lock, `A${operationId}P${contextDigest}`, 0, 0);
+}
+
+export function recordAdoptionOutcome(d, lock, operationId, status, contextDigest) {
+  const adoption = adoptionAdmission(d, lock);
+  const entry = Object.entries(adoptionStatuses).find(([, outcome]) => outcome === status);
+  if (adoption?.operationId !== operationId || adoption.status !== undefined || !entry ||
+    adoption.contextDigest === undefined || adoption.contextDigest !== contextDigest) {
+    throw profileFailure('adoption_outcome_uncertain');
+  }
+  // A single byte advances the outcome without replacing the verified digest.
+  writeMarker(d, lock, entry[0], adoptionOwnerBytes, adoptionContextBytes);
+}
+
+function writeMarker(d, lock, contents, offset, requiredSize) {
   assertCustodyLock(lock, d);
   const previous = marker(d);
   if (!previous) throw profileFailure('admission_invalid');
@@ -78,11 +136,12 @@ export function retainOfflineAdmission(d, lock) {
     fd = openSync(profilePaths(d).marker, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = fstatSync(fd);
     if (!info.isFile() || info.dev !== previous.dev || info.ino !== previous.ino || info.nlink !== 1 ||
-        info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid) {
+        info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid ||
+        (requiredSize !== undefined && info.size !== requiredSize)) {
       throw profileFailure('admission_invalid');
     }
-    const reason = Buffer.from('restore-offline\n', 'utf8');
-    if (info.size === 0 && writeSync(fd, reason) !== reason.length) {
+    const bytes = Buffer.from(contents, 'utf8');
+    if (info.size === (requiredSize ?? offset) && writeSync(fd, bytes, 0, bytes.length, offset) !== bytes.length) {
       throw profileFailure('admission_invalid');
     }
     fsyncSync(fd);

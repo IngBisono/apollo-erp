@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { chmodSync, chownSync, lchownSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync,
   renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -206,14 +208,36 @@ async function exerciseUnits() {
   planA.host.exec.http[4] = planB.descriptor.runtime_root;
   planB.host.exec.http[4] = planA.descriptor.runtime_root;
   const adoptionCheckpoint = process.argv.includes('--adoption-checkpoint');
-  if (adoptionCheckpoint || process.argv.includes('--custody-journal')) {
+  const managedAdoption = process.argv.includes('--managed-adoption');
+  const adoptionCli = process.argv.includes('--adoption-cli');
+  const adoptionFirstStart = process.argv.includes('--adoption-first-start');
+  if (adoptionCheckpoint || managedAdoption || adoptionCli || adoptionFirstStart || process.argv.includes('--custody-journal')) {
     if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
     planA.host.other_roots = [];
-    planA.host.exec.http[4] = '/nonexistent';
-    planA.host.exec.worker[2] = 'idle';
+    if (adoptionFirstStart) {
+      const server = createServer().listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const httpPort = server.address().port;
+      server.close();
+      await once(server, 'close');
+      const checkout = join(dirname(planA.descriptor.runtime_root), 'release');
+      const phpExec = (...args) => ['/usr/bin/php', '-d', 'display_errors=0', '-d', 'log_errors=0', ...args];
+      planA.descriptor.trusted_origin = `http://127.0.0.1:${httpPort}`;
+      planA.host.exec = {
+        http: phpExec(join(checkout, 'apps/apollo/deployment-http-server.php')),
+        worker: phpExec(join(checkout, 'apps/apollo/deployment-worker.php')),
+        about_pre: phpExec(join(checkout, 'apps/apollo/deployment-console.php'), 'apollo:about'),
+        about_rollback: phpExec(join(checkout, 'apps/apollo/deployment-console.php'), 'apollo:about'),
+        observe: phpExec(join(checkout, 'apps/apollo/deployment-console.php'), 'apollo:observe'),
+        observe_evaluate: phpExec(join(checkout, 'apps/apollo/deployment-console.php'), 'apollo:observe', '--evaluate'),
+      };
+    } else {
+      planA.host.exec.http[4] = '/nonexistent';
+      planA.host.exec.worker[2] = 'idle';
+    }
     success(provision(planA));
     a = fx.installation(planA.token, planA);
-    await verifyCustodyJournal({ inst: a, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint });
+    await verifyCustodyJournal({ inst: a, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption, adoptionCli, adoptionFirstStart });
     return;
   }
   // Negative control first: a provisioner running from a tree that is not root-managed must refuse.

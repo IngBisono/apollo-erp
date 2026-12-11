@@ -69,7 +69,8 @@ try {
       rmSync(join(a.checkout, parent.split('/')[0] || name), { recursive: true, force: true });
     });
   }
-  // The two-account profile stays closed even when its principals verify.
+  // The legacy single-account launcher always rejects two-account descriptors,
+  // even when principals verify and regardless of twoAccountProfileEnabled().
   for (const call of ["prepareDeployment(process.argv[1])", "runDeploymentCommand(process.argv[1], 'apollo:about')"]) {
     success(a.verify());
     const result = a.launch(call);

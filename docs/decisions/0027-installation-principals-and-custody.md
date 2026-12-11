@@ -610,12 +610,127 @@ del filesystem y ocurre antes de extracción, importación SQL y publicación.
 Los checkpoints nuevos se generan únicamente en `custody_root`.
 
 Antes de habilitar el perfil, `ctl` comprueba que el almacenamiento de destino
-carece del subárbol reservado. Para una instalación anterior, primero se
-retiran del servicio los lanzadores viejos, sus credenciales de ejecución y
-todos los escritores del perfil anterior, incluidos los que quedaron fuera de
-los cgroups de las unidades. Se bloquean nuevos arranques y LOGIN SQL. Si no se puede
-demostrar la exclusión, se requiere una ventana con reinicio controlado y
-arranque previo deshabilitado, o se aborta la adopción. Bajo esa exclusión se
+carece del subárbol reservado. La adopción se hace en una ventana administrada.
+El administrador del host retira los lanzadores y credenciales legados,
+deshabilita el arranque previo y reinicia el host. El administrador de
+PostgreSQL mantiene el rol de la aplicación en `NOLOGIN` y sin sesiones.
+Al iniciar, al reanudar y antes de las etapas irreversibles, `ctl` comprueba
+bajo el bloqueo de custodia la constancia root vinculada al arranque vigente,
+el estado de las unidades, la ausencia de las rutas inventariadas, los UID en
+`/proc` incluidos los procesos fuera de cgroups, y el cerco SQL de la instalación.
+El comando conserva su marcador de admisión hasta certificar la adopción o
+completar el rollback. Cada administrador levanta su propio cerco al recibir
+el paso auditado de continuación.
+
+#### Ventana administrada y recibo de adopción
+
+El resultado terminal de la ventana administrada se registra en `custody_root`
+como `adoption-outcome-<operation_id>.json` (`ctl:ctl`, modo `0600`), preparado
+por archivo temporal `.staged` con `flush`, `renameat2(RENAME_NOREPLACE)` y
+sincronización del directorio. El formato vigente (`schema_version: 2`) incluye
+`schema_version`, `installation_id`, `operation_id`, `status` (`adopted-offline`
+o `rolled-back-offline`), `release_sha`, `environment_fingerprint`,
+`context_digest` (SHA-256 hexadecimal de 64 caracteres que vincula el descriptor,
+el inventario de la ventana administrada, el vínculo SQL y la huella del
+entorno) y `next_steps`.
+
+Los recibos del formato base (`schema_version: 1`, sin `context_digest`) no
+permiten verificar el contexto por sí mismos. Ante un recibo `schema_version: 1`
+(o un archivo `.staged` sin marcador), el controlador nunca crea un marcador de
+admisión nuevo ni altera el estado de la admisión: solo recupera el recibo si ya
+existe un marcador durable (`adoptionAdmission`) con estado terminal y
+`context_digest` coincidente; en cualquier otro caso (admisión abierta, marcador
+pendiente o estado discordante) aborta cerrado con diagnóstico accionable
+(`adoption_receipt_unverifiable` o `adoption_outcome_uncertain`) para que el
+operador verifique el recibo en custodia y los cercos antes de reintentar. Cualquier
+recibo `schema_version: 1` que porte un campo `context_digest` se rechaza bajo la
+misma regla porque ese híbrido solo lo emitió un commit intermedio no fusionado
+de la PR #172 y nunca existió en la rama base ni en despliegues.
+
+#### Contrato mínimo de rollback y elección entre los dos caminos de adopción
+
+El operador dispone de dos modalidades explícitas e incompatibles entre sí para
+un mismo `operation_id`, vinculadas al intento en
+`custody_root/adoption-attempt-<operation_id>.json`:
+
+- **Árbol nuevo (`<legacy-root>` o `--new-tree <legacy-root>`):** copia adjuntos
+  validados desde `legacy_root` hacia un `storage` ausente en `runtime_root`
+  y mantiene `legacy_root` intacto sin modificar ni truncar durante la ventana
+  offline. Debe elegirse cuando el destino `runtime_root` se aprovisiona limpio
+  o separado del servidor previo, cuando `runtime_root` coincide con el punto
+  de montaje y la cuarentena queda en otro montaje, o cuando la instalación no
+  requiere conservar el árbol físico de `storage`.
+- **Adopción *in situ* (`--in-place <quarantine> <backup-root>`):** conserva el
+  árbol `runtime_root/storage` existente y sus inodos sin copiar adjuntos ni
+  duplicar archivos. Exige que `runtime_root` sea todavía `ctl:ctl` `0700` con
+  `tmp` ya aprovisionado por `root` como `rt:rt` `0700` y sin `bootstrap-cache`,
+  y que `<quarantine>` sea un directorio `ctl:ctl` `0700` bajo un padre `root` en
+  el mismo montaje cuando existan checkpoints históricos que retirar. Ejecuta,
+  bajo `runManagedAdoption`: retiro de checkpoints por descriptor hacia
+  `<quarantine>` (`retireLegacyCheckpoints` +
+  `adoption-checkpoints-retired-<id>.json`), diario previo de permisos
+  (`adoption-permissions-<id>.json`) seguido de la transición gradual hacia
+  `ctl:rt` (`environment`/`releases` `0750`/`0640`, `storage`/`cache`
+  `2770`/`0660`, y `runtime_root` `0750` al final), regeneración del checkpoint,
+  cachés protegidas en `bootstrap-cache`, certificación (`adoption-certified-<id>.json`
+  con `permissions_sha256`), reconocimiento (`acknowledgeInPlaceAdoption`, que
+  retira `adoption-checkpoints-retired-<id>.json` conservando el diario de
+  permisos para auditoría y rollback previo al arranque) y handoff terminal.
+
+Ante un fallo tras cerrar la
+admisión (`admission-closed` con `A<operation_id>P<context_digest>`), el
+comando `scripts/platform/adoption/cli.mjs rollback` ejecuta con la misma
+modalidad y destinos un retroceso idempotente serializado bajo el bloqueo de
+custodia:
+
+1. **Verificación de propiedad y diario durable previo.** Antes de borrar ningún
+   directorio ni revertir permisos en `runtime_root`, `ctl` inspecciona la etapa
+   alcanzada y fija en `custody_root/adoption-rollback-<operation_id>.json`
+   (`ctl:ctl`, `0600`) el modo del intento (`new-tree` o `in-place`). En
+   `new-tree` registra dispositivo/inodo de `runtime_root/storage` (solo si queda
+   acreditado por `.imported`, `.published` o `adoption-certified-<operation_id>.json`
+   del mismo intento) y de `runtime_root/bootstrap-cache` (solo si queda
+   acreditado por `adoption-cache-build-<operation_id>.json` y el registro de
+   dispositivo/inodo `adoption-cache-<operation_id>.published`). En `in-place`
+   fija `storage: null` (nunca borra el `storage` vivo), comprueba cuando
+   existe `adoption-permissions-<operation_id>.json` que su inventario coincida
+   con dispositivo/inodo de `runtime_root/storage` y registra su huella SHA-256
+   en `permissions_journal`, o exige si el diario de permisos aún no existe que
+   `runtime_root` continúe `ctl:ctl` `0700` sin `bootstrap-cache`. Si existe un
+   árbol sin prueba de propiedad para `<operation_id>`, si se intenta revertir
+   con otra modalidad o argumentos distintos, o si la operación ya concluyó como
+   `adopted-offline`, aborta cerrado sin borrar datos.
+2. **Restauración por etapa irreversible.**
+   - *Camino `new-tree`:* retira por descriptores `runtime_root/storage` y
+     `runtime_root/bootstrap-cache` verificando dispositivo/inodo, propietario,
+     grupo y modos antes de desvincular cada entrada, aceptando tanto
+     `.imported`/`.published` como `adoption-certified-<operation_id>.json`.
+   - *Camino `in-place`:* conserva `runtime_root/storage` intacto; si se
+     publicó `bootstrap-cache`, lo retira por descriptores; si existe
+     `permissions_journal`, revierte primero `runtime_root` y después los
+     subárboles y archivos en orden inverso a sus `uid/gid/mode` originales
+     registrados en `adoption-permissions-<operation_id>.json`, recuperando
+     estados intermedios tras un corte (`directory-group-applied`); y excluye
+     estrictamente `<quarantine>` del rollback (el material histórico retirado no
+     se devuelve a `storage` ni se elimina).
+   - En ambos caminos retira únicamente los artefactos de custodia del intento
+     (`adoption-storage-<id>*`, `adoption-checkpoints-retired-<id>*`,
+     `adoption-permissions-<id>*`, `adoption-cache-<id>`,
+     `adoption-checkpoint-<id>*`, `adoption-cache-build-<id>*`,
+     `adoption-certified-<id>*`, `build/` y `tmp/`), conservando
+     `adoption-attempt-<id>.json` y el diario `adoption-rollback-<id>.json`.
+3. **Diario terminal, reanudación y reintento.** Un corte durante el rollback
+   reanuda leyendo `adoption-rollback-<operation_id>.json` y omite los árboles o
+   permisos ya restaurados sin repetir borrados. Al completar la limpieza, avanza
+   el marcador a `A<operation_id>R<context_digest>`, emite
+   `adoption-outcome-<operation_id>.json` con estado `rolled-back-offline` (más
+   los pasos `next_steps` para rehabilitar el perfil legado si el operador
+   decide volver a él) y reabre `admission-closed`. Un nuevo intento de adopción
+   requiere un `operation_id` nuevo y encuentra `runtime_root` y la admisión en
+   su estado previo consistente (salvo los checkpoints históricos ya separados
+   en cuarentena).
+
+Bajo esa exclusión se
 provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
 subárbol reservado, o se retira ese subárbol del árbol existente antes de
 habilitar el grupo compartido o conceder acceso a `rt`. El retiro por handles
@@ -928,8 +1043,16 @@ staging con un registro válido y exige que el recibo valide. La importación nu
 retira el recibo: es la prueba de que el `storage` existente es el suyo, de modo
 que un corte en cualquier paso se reanuda con el mismo árbol y el mismo intento
 repetido es idempotente. Solo `acknowledgeImport()` lo retira, y el comando de
-adopción lo llama al final, al confirmar la transición completa. La recuperación
-sincroniza antes el padre del destino (`runtime_root`), como hace el adaptador.
+adopción (`scripts/platform/adoption/cli.mjs adopt`, que invoca
+`scripts/platform/adoption/adopt.mjs` sobre `/usr/lib/apollo/apollo-custody-linux`
+cuando `twoAccountProfileEnabled()` está habilitado) lo llama solo después de
+completar la importación, la regeneración del checkpoint en custodia y la
+certificación (`verifyInstallationUnits()`), dejando antes un registro durable
+`adoption-certified-<operation_id>.json` (`ctl:ctl`, `0600`) en `custody_root`
+ligado a `context_digest`, dispositivo/inodo de `storage` y huella SHA-256 del
+checkpoint para permitir reanudar de forma idempotente un corte entre
+certificación, reconocimiento y handoff sin perder la prueba de publicación. La
+recuperación sincroniza antes el padre del destino (`runtime_root`), como hace el adaptador.
 
 La ronda de revisión de #167 añade tres contratos. La propiedad del staging se
 registra antes de crearlo: `restore-staging` (intento y `installation_id`) se
@@ -1003,11 +1126,20 @@ ligado al intento y el reintento falla offline. La regeneración bajo el
 bloqueo verifica release, entorno y vínculo SQL y conserva un registro
 privado inmutable por identificador. Si el archivo de preparación coincide
 con los datos vigentes, el reintento continúa el renombrado sin reemplazo.
-Si está incompleto o difiere, la instalación sigue offline. La publicación de cachés deberá
-completar el material de rollback. Quedan pendientes el comando de adopción
-con diario, la certificación de lanzadores y credenciales legados, la
-publicación de cachés y el primer arranque integrado. El gate del
-perfil de dos cuentas sigue en `false`.
+Si está incompleto o difiere, la instalación sigue offline.
+
+Ambas modalidades de adopción (`--new-tree` e `--in-place`) comparten la ventana
+administrada, la regeneración del checkpoint y la publicación de cachés
+protegidas desde `apps/apollo/cache-build.php`, con el recibo certificado, el
+rollback por etapa y el primer arranque integrado cubiertos por las suites de
+aislamiento (`--adoption-cli` y `--adoption-first-start`). Antes de emitir o
+reusar el handoff `adopted-offline`, `adopt.mjs` vuelve a comprobar release,
+composición de Core y la huella viva de fuentes frente al manifiesto
+certificado; ante una divergencia conserva cerrada la admisión. Si un archivo
+staged del checkpoint queda parcialmente escrito dentro del intento, el
+reintento valida que su contenido sea prefijo exacto del registro esperado antes
+de reconstruirlo sin tocar el `storage` publicado. El gate del perfil de dos
+cuentas permanece en `false` hasta la habilitación final.
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

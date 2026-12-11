@@ -53,6 +53,7 @@ static void require(bool valid, const char *operation)
 #ifdef APOLLO_CUSTODY_TEST_INJECTION
 // Test-only rendezvous, compiled out of release builds. APOLLO_CUSTODY_INJECT is "point:prefix". At the
 // named point, while those FIFOs exist, the process signals PREFIX.reached and waits on PREFIX.resume.
+// A prefix of ! simulates process loss at the injection point.
 static void inject(const char *point)
 {
     const char *cursor = getenv("APOLLO_CUSTODY_INJECT");
@@ -65,6 +66,7 @@ static void inject(const char *point)
     if (!cursor) return;
     const char *prefix = cursor + length + 1;
     const int prefix_length = (int)strcspn(prefix, ";");
+    if (prefix_length == 1 && *prefix == '!') _exit(86);
     const char *suffixes[] = {".reached", ".resume"};
     for (int i = 0; i < 2; ++i) {
         char name[256];
@@ -205,6 +207,39 @@ static void sync_fd(int fd)
     if (fsync(fd) < 0) fail("fsync");
 }
 
+static void report_mount_id(int fd)
+{
+    char path[64];
+    require(snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", fd) < (int)sizeof(path), "fdinfo path");
+    int info = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (info < 0) fail("open fdinfo");
+    FILE *stream = fdopen(info, "r");
+    if (!stream) fail("fdopen fdinfo");
+    char line[256];
+    bool found = false;
+    while (fgets(line, sizeof(line), stream)) {
+        size_t line_length = strlen(line);
+        if (line_length == sizeof(line) - 1 && line[line_length - 1] != '\n') {
+            int ch;
+            while ((ch = fgetc(stream)) != EOF && ch != '\n') {}
+            continue;
+        }
+        if (strncmp(line, "mnt_id:", 7) != 0) continue;
+        char *value = line + 7;
+        while (*value == ' ' || *value == '\t') ++value;
+        size_t len = strcspn(value, " \t\r\n");
+        require(len > 0 && (value[len] == '\n' || value[len] == '\0'), "mnt_id format");
+        value[len] = '\0';
+        uintmax_t id = number(value);
+        if (printf("%" PRIuMAX "\n", id) < 0) fail("report mount-id");
+        found = true;
+        break;
+    }
+    if (ferror(stream)) fail("read fdinfo");
+    if (fclose(stream) == EOF) fail("close fdinfo");
+    require(found, "mnt_id");
+}
+
 static void apply_metadata(int fd, struct stat before, uid_t uid, const char *group, const char *permissions)
 {
     uintmax_t value = number(group);
@@ -215,6 +250,7 @@ static void apply_metadata(int fd, struct stat before, uid_t uid, const char *gr
     require(S_ISDIR(before.st_mode) ? (value == 0700 || value == 0750 || value == 02770) :
                                     (value == 0600 || value == 0640 || value == 0660), "mode");
     if (fchown(fd, uid, gid) < 0) fail("fchown");
+    if (S_ISDIR(before.st_mode)) inject("directory-group-applied");
     if (fchmod(fd, mode) < 0) fail("fchmod");
     struct stat after = inspect(fd);
     require(after.st_dev == before.st_dev && after.st_ino == before.st_ino &&
@@ -313,6 +349,7 @@ static void create_entry(struct session *session, char **field, size_t parent, i
         // mkdirat has no resolution flags, so it can only act through the validated parent. Confirm the
         // new directory is where the anchored path says, and remove it if the parent moved meanwhile.
         if (mkdirat(parent_fd, name, 0700) < 0) fail("mkdirat");
+        inject("directory-created");
         fd = opened(parent_fd, name, O_RDONLY | O_DIRECTORY, 0);
         const struct stat made = inspect(fd);
         int found = open_anchored(anchor->root_fd, path, O_RDONLY | O_DIRECTORY, 0, false);
@@ -335,6 +372,7 @@ static void create_entry(struct session *session, char **field, size_t parent, i
         // Files are created from the pinned extraction root with the full relative path.
         fd = open_anchored(anchor->root_fd, path, O_WRONLY | O_CREAT | O_EXCL, 0600, false);
         if (fd < 0) fail("openat2 create");
+        inject("file-created");
     }
     struct stat info = verify_entry(session, parent, name, path, fd);
     require(directory == S_ISDIR(info.st_mode) && info.st_uid == session->uid &&
@@ -413,6 +451,11 @@ static void entry_command(struct session *session, char **field, size_t count, s
         // Make the contents of a verified regular file durable. The caller syncs the parent.
         require(count == 4 && S_ISREG(info.st_mode), "flush arguments");
         sync_fd(child);
+    } else if (!strcmp(command, "metadata")) {
+        require(count == 6 && S_ISREG(info.st_mode) && info.st_uid == session->uid, "metadata arguments");
+        apply_metadata(child, info, session->uid, field[4], field[5]);
+        report(verify_entry(session, parent, name, path, child));
+        sync_fd(parent_fd);
     } else if (!strcmp(command, "rename") || !strcmp(command, "publish")) {
         bool sync = !strcmp(command, "rename");
         require(count == 6 && (sync || S_ISDIR(info.st_mode)), "rename arguments");
@@ -420,6 +463,7 @@ static void entry_command(struct session *session, char **field, size_t count, s
     } else if (!strcmp(command, "remove")) {
         require(count == 4, "remove arguments");
         if (unlinkat(parent_fd, name, S_ISDIR(info.st_mode) ? AT_REMOVEDIR : 0) < 0) fail("unlinkat");
+        inject("remove-unlinked");
         sync_fd(parent_fd);
     } else {
         require(false, "unknown command");
@@ -460,6 +504,17 @@ static bool command(struct session *session)
         if (!strcmp(field[0], "sync")) {
             require(count == 2, "sync arguments");
             sync_fd(fd);
+        } else if (!strcmp(field[0], "mount-id")) {
+            require(count == 2, "mount-id arguments");
+            report_mount_id(fd);
+        } else if (!strcmp(field[0], "dir-metadata")) {
+            require(count == 4, "dir-metadata arguments");
+            struct stat info = inspect(fd);
+            require(S_ISDIR(info.st_mode) && info.st_uid == session->uid, "directory owner");
+            apply_metadata(fd, info, session->uid, field[2], field[3]);
+            struct stat after = inspect(fd);
+            session->directories[parent].observed = after;
+            report(after);
         } else entry_command(session, field, count, parent, fd);
         close_fd(fd);
     }
@@ -491,6 +546,7 @@ int main(int argc, char **argv)
         };
         report(info);
     }
+    inject("anchors-opened");
     if (puts("OK") == EOF || fflush(stdout) == EOF) fail("flush anchors");
     while (command(&session)) {}
     for (size_t i = 0; i < session.count; ++i) {

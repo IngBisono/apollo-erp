@@ -6,12 +6,11 @@ import { assertCheckout, assertCoreComposition, php, root } from '../../core/run
 import { prepareDeployment } from '../runtime-launcher.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
 import { ownChild } from '../lifecycle/owned-child.mjs';
-import { assertPhysicalPath } from '../deployment-descriptor.mjs';
+import { assertPhysicalPath, loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
 import { makeBackupIdentity } from './archive.mjs';
 import { backupFailure, ownedTree, pathsOverlap } from './files.mjs';
 import { assertBackupContext } from './context.mjs';
-import { assertRootPath, readHostProfile } from '../systemd-client.mjs';
-import { runtimeProjection } from '../systemd-profile.mjs';
+import { prepareCustodyControl } from '../systemd-client.mjs';
 
 const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
 
@@ -67,16 +66,14 @@ export async function waitForBackupControl(child, { output, cancellationDirector
 
 export function createBackupControl({ descriptorFile, controlFile, container }) {
   try {
-    const { layout, environment } = prepareDeployment(descriptorFile);
-    const custodyBinary = layout.descriptor.custody_root ? CUSTODY_BINARY : undefined;
-    let controlEnvironment = environment;
-    if (custodyBinary) {
-      assertRootPath(custodyBinary, undefined, { file: true });
-      const d = layout.descriptor;
-      const host = readHostProfile(d);
-      const temp = d.custody_root;
-      controlEnvironment = { PATH: host.path.join(':'), LC_ALL: 'C', TMP: temp, TEMP: temp, TMPDIR: temp,
-        APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)) };
+    const candidate = loadDeploymentDescriptor(descriptorFile);
+    let layout;
+    let controlEnvironment;
+    let custodyBinary;
+    if (candidate.descriptor.custody_root) {
+      ({ layout, environment: controlEnvironment, custodyBinary } = prepareCustodyControl(descriptorFile, { custodyBinary: CUSTODY_BINARY }));
+    } else {
+      ({ layout, environment: controlEnvironment } = prepareDeployment(descriptorFile));
     }
     verifyRelease(layout.descriptor.release_sha); assertCheckout(); assertCoreComposition();
     return bindOfflineBackupControl({ layout, environment: controlEnvironment, controlFile, container, custodyBinary });
@@ -84,7 +81,7 @@ export function createBackupControl({ descriptorFile, controlFile, container }) 
 }
 
 // Internal process binding. Entry points establish release and principal authority first.
-export function bindOfflineBackupControl({ layout, environment, controlFile, container, custodyBinary }) {
+export function bindOfflineBackupControl({ layout, environment, controlFile, container, custodyBinary, adoptionPrepublication = false }) {
   try {
     assertPhysicalPath(controlFile, 'file');
     const info = lstatSync(controlFile);
@@ -92,7 +89,7 @@ export function bindOfflineBackupControl({ layout, environment, controlFile, con
       info.nlink !== 1 || info.size > 16384 || (process.platform !== 'win32' && (info.mode & 0o077) !== 0) ||
       (container !== undefined && (typeof container !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)))) backupFailure();
     const run = async (operation, { archive, output, restoreId, snapshotId, publication } = {}) => {
-      assertBackupContext(layout);
+      assertBackupContext(layout, { allowMissingStorage: adoptionPrepublication && operation === 'inspect-adoption' });
       const cancellationDirectory = operation === 'restore' ? `${archive}.cancel` : undefined;
       const child = spawn(custodyBinary ? '/usr/bin/php' : php, ['-d', 'display_errors=0', '-d', 'log_errors=0',
         join(root, 'modules/Apollo/Platform/src/Runtime/backup-control.php'), operation, controlFile,

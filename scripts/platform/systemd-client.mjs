@@ -3,13 +3,15 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, read
 import { release } from 'node:os';
 import { dirname, posix } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { admissionState, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainOfflineAdmission } from './admission.mjs';
+import { adoptionAdmission, admissionState, assertAdmissionOpen, closeAdmission, openAdmission, reconcileAdmission, retainAdoptionAdmission,
+  retainOfflineAdmission } from './admission.mjs';
 import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
+import { twoAccountProfileEnabled } from './runtime-launcher.mjs';
 import {
-  CONSOLE_KEYS, RESULTS_PARENT, SERVICE_KEYS, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties, checkedDescriptor,
-  expandSyscallGroup, expectedProperties, isProfileError, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
-  renderSlice, renderUnit, sudoCommands, validateHost, verifyHostPaths,
+  CONSOLE_KEYS, RESULTS_PARENT, SERVICE_KEYS, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties,
+  checkedDescriptor, expandSyscallGroup, expectedProperties, isProfileError, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
+  renderSlice, renderUnit, runtimeProjection, sudoCommands, validateHost, verifyHostPaths,
 } from './systemd-profile.mjs';
 
 // ADR-0027: control-side client. It never signals processes. Starting and
@@ -260,6 +262,25 @@ export function runConsole(d, key, parse, ops = hostOperations) {
   } finally { if (fd !== undefined) closeSync(fd); }
 }
 
+export function prepareCustodyControl(descriptorFile, { custodyBinary = '/usr/lib/apollo/apollo-custody-linux', ops = hostOperations } = {}) {
+  if (!twoAccountProfileEnabled()) throw profileFailure('runtime_invalid');
+  const layout = verifyInstallationPrincipals(descriptorFile);
+  const d = layout.descriptor;
+  must(Boolean(d.custody_root), 'unit_invalid');
+  assertRootPath(custodyBinary, ops, { file: true });
+  const host = readHostProfile(d, ops);
+  const temp = d.custody_root;
+  const environment = Object.freeze({
+    PATH: host.path.join(':'),
+    LC_ALL: 'C',
+    TMP: temp,
+    TEMP: temp,
+    TMPDIR: temp,
+    APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)),
+  });
+  return Object.freeze({ layout, host, environment, custodyBinary });
+}
+
 export function verifyInstallationUnits(descriptorFile, ops = hostOperations) {
   const layout = verifyInstallationPrincipals(descriptorFile);
   const d = layout.descriptor;
@@ -431,7 +452,8 @@ export async function certifyStop(d, { ops = hostOperations, unitMs = UNIT_STOP_
 // it changed anything.
 // `closedHere` lets a caller release only its own marker on a read-only rejection.
 export async function runUnderExclusion(d, operation, {
-  lockWaitMs = 0, journalPending, verdictAfterStop, shortcut, keepClosed = false, recoverOffline = false, ...options
+  lockWaitMs = 0, journalPending, verdictAfterStop, shortcut, keepClosed = false, recoverOffline = false,
+  adoptionPreflight, adoptionOperationId, ...options
 } = {}) {
   if (journalPending !== undefined && typeof journalPending !== 'boolean' && typeof journalPending !== 'function') {
     throw profileFailure('unit_invalid');
@@ -440,8 +462,27 @@ export async function runUnderExclusion(d, operation, {
     typeof keepClosed !== 'boolean' || typeof recoverOffline !== 'boolean' ||
     (recoverOffline && journalPending !== undefined) ||
     (verdictAfterStop !== undefined && (typeof verdictAfterStop !== 'function' ||
-      journalPending !== undefined || recoverOffline))) throw profileFailure('unit_invalid');
+      journalPending !== undefined || recoverOffline)) ||
+    ((adoptionPreflight === undefined) !== (adoptionOperationId === undefined)) ||
+    (adoptionPreflight !== undefined && (typeof adoptionPreflight !== 'function' || shortcut !== undefined ||
+      journalPending !== undefined ||
+      verdictAfterStop !== undefined || keepClosed || recoverOffline))) throw profileFailure('unit_invalid');
   return withCustodyLock(d, async lock => {
+    const adoptionMarker = adoptionAdmission(d, lock);
+    if (adoptionPreflight !== undefined) {
+      if (admissionState(d) === 'offline' && !adoptionMarker) throw profileFailure('admission_closed');
+      if (adoptionMarker && adoptionMarker.operationId !== adoptionOperationId) throw profileFailure('admission_closed');
+      // Validate before even writing the marker or stopping the new units.
+      const { fence, contextDigest } = await adoptionPreflight(lock);
+      closeAdmission(d, lock);
+      if (!adoptionMarker) retainAdoptionAdmission(d, lock, adoptionOperationId, contextDigest);
+      await certifyStop(d, options);
+      const result = await operation(lock, fence);
+      await fence();
+      openAdmission(d, lock);
+      return result;
+    }
+    if (adoptionMarker) throw profileFailure('admission_closed');
     // `shortcut` decides under the lock, before admission is closed or anything is
     // stopped: a result other than undefined is returned as is. Concurrent retries of
     // an operation that already completed are therefore idempotent, because the

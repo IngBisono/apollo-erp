@@ -24,6 +24,7 @@ test('offline new-tree import copies only validated attachments through the adap
   const rt = token + 'rt';
   const admission = '/var/lib/apollo/' + token;
   const users = [];
+  const mounted = [];
   const exec = (file, args) => execFileSync(file, args, { encoding: 'utf8' }).trim();
   try {
     for (const user of [ctl, rt]) {
@@ -389,15 +390,97 @@ test('offline new-tree import copies only validated attachments through the adap
     // Runtime reaches the published storage through its group, but never the private staging.
     assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-r', sourcePath]).status, 0);
     assert.equal(spawnSync('/usr/sbin/runuser', ['-u', rt, '--', 'test', '-x', custody]).status, 1);
+
+    // An exact `storage/app/private/checkpoints` mountpoint in the legacy source is omitted
+    // without opening it (avoiding EXDEV), while non-exact spellings still run canonical lookup.
+    {
+      rmSync(join(newRoot, 'storage'), { recursive: true });
+      const mountSource = own(join(directory, 'mounted-checkpoints'));
+      const mountedSecret = join(mountSource, 'secret');
+      writeFileSync(mountedSecret, 'mounted-secret', { mode: 0o600 });
+      chownSync(mountedSecret, control.uid, control.gid);
+      const mountedCheckpoints = own(join(privateData, 'checkpoints'));
+      exec('/usr/bin/mount', ['--bind', mountSource, mountedCheckpoints]);
+      mounted.push(mountedCheckpoints);
+      try {
+        writeFileSync(traceFile, '');
+        const mountedResult = invoke('b', 120_000, 'importLegacyStorage', traced);
+        assert.equal(mountedResult.status, 0, mountedResult.stderr);
+        assert.equal(mountedResult.stdout.trim(), 'storage-imported-offline');
+        assert.deepEqual(readFileSync(sourcePath), payload);
+        assert.ok(!existsSync(join(newRoot, 'storage/app/private/checkpoints')));
+        assert.ok(!existsSync(join(newRoot, 'storage/app/private/CheckPoints')));
+        assert.ok(!commands().some(([command, , name]) => command === 'lookup' && name === 'checkpoints'),
+          'Exact checkpoints entry must be omitted without lookup: ' + JSON.stringify(commands()));
+        assert.equal(readFileSync(mountedSecret, 'utf8'), 'mounted-secret');
+      } finally {
+        exec('/usr/bin/umount', [mountedCheckpoints]);
+        mounted.splice(mounted.indexOf(mountedCheckpoints), 1);
+        rmSync(mountedCheckpoints, { recursive: true, force: true });
+        rmSync(mountSource, { recursive: true, force: true });
+        for (const entry of readdirSync(custody)) rmSync(join(custody, entry), { recursive: true, force: true });
+      }
+      rmSync(join(newRoot, 'storage'), { recursive: true });
+      writeFileSync(traceFile, '');
+      const mixedResult = invoke('c', 120_000, 'importLegacyStorage', traced);
+      assert.equal(mixedResult.status, 0, mixedResult.stderr);
+      assert.ok(commands().some(([command, , name]) => command === 'lookup' && name === 'checkpoints'),
+        'Mixed-case spelling must still run canonical lookup: ' + JSON.stringify(commands()));
+      for (const entry of readdirSync(custody)) rmSync(join(custody, entry), { recursive: true, force: true });
+    }
     if (injected) {
+      // Interruption between unlinkat and sync_fd in acknowledgeImport: the receipt
+      // is already unlinked without a durable parent fsync; retry must fsync custody.
+      rmSync(join(newRoot, 'storage'), { recursive: true });
+      const prep = invoke('d', 120_000, 'importLegacyStorage');
+      assert.equal(prep.status, 0, prep.stderr);
+      const receiptD = stage('d') + '.imported';
+      assert.ok(existsSync(receiptD));
+      const hooks = join(directory, 'hooks');
+      mkdirSync(hooks);
+      const removePrefix = join(hooks, 'remove-unlinked');
+      const [removeReached, removeResume] = ['.reached', '.resume'].map(suffix => removePrefix + suffix);
+      for (const fifo of [removeReached, removeResume]) exec('/usr/bin/mkfifo', ['-m', '666', fifo]);
+      writeFileSync(injectFile, `remove-unlinked:${removePrefix}`, { mode: 0o644 });
+      writeFileSync(traceFile, '');
+      const ackChild = spawn('/usr/sbin/runuser', ['-u', ctl, '--', node, '--input-type=module', '-e',
+        scriptFor('d', 'acknowledgeImport', traced)], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const ackClosed = once(ackChild, 'close');
+      let ackDiag = '';
+      ackChild.stderr.on('data', chunk => { ackDiag += chunk; });
+      try {
+        await awaitHook(removeReached, { gone: () => ackChild.exitCode !== null, what: 'the remove-unlinked hook' });
+        assert.ok(!existsSync(receiptD), 'unlinkat must already have removed the receipt');
+        assert.equal(ackChild.exitCode, null, 'adapter must pause before sync_fd');
+        assert.ok(commands().some(([command, parent, name]) => command === 'remove' && parent === '0' && name.endsWith('.imported')),
+          'Expected remove in trace before crash: ' + JSON.stringify(commands()));
+        assert.ok(!commands().some(([command, parent]) => command === 'sync' && parent === '0'),
+          'acknowledgeImport must not have issued session.sync before sync_fd: ' + JSON.stringify(commands()));
+        spawnSync('/usr/bin/pkill', ['-KILL', '-u', ctl, '-x', 'adapter']);
+        const [code] = await ackClosed;
+        assert.equal(code, 7, ackDiag);
+        assert.equal(ackDiag.trim(), 'adoption_storage_uncertain');
+      } finally {
+        if (ackChild.exitCode === null) spawnSync('/usr/bin/pkill', ['-KILL', '-u', ctl]);
+        await ackClosed;
+        rmSync(injectFile, { force: true });
+        for (const fifo of [removeReached, removeResume]) rmSync(fifo, { force: true });
+      }
+      writeFileSync(traceFile, '');
+      const ackRecovered = invoke('d', 120_000, 'acknowledgeImport', traced);
+      assert.equal(ackRecovered.status, 0, ackRecovered.stderr);
+      assert.equal(ackRecovered.stdout.trim(), 'import-acknowledged');
+      assert.deepEqual(readdirSync(custody), []);
+      assert.ok(commands().some(([command, parent]) => command === 'sync' && parent === '0'),
+        'Retry after remove-unlinked crash must fsync custody: ' + JSON.stringify(commands()));
+      t.diagnostic('Acknowledge durability: killed between unlinkat and sync_fd; retry issued sync 0 on custody');
+
       // Emulate a Unicode casefolding filesystem resolving a checkpoints alias that JS did not
       // classify as reserved, using the lookup-checkpoints rendezvous in the sanitized build.
       rmSync(join(newRoot, 'storage'), { recursive: true });
       rmSync(decoy, { recursive: true });
       const variant = join(privateData, 'checkpoint\u017f');
       const reserved = join(privateData, 'checkpoints');
-      const hooks = join(directory, 'hooks');
-      mkdirSync(hooks);
       const prefix = join(hooks, 'lookup-checkpoints');
       const [reached, resume] = ['.reached', '.resume'].map(suffix => prefix + suffix);
       for (const bypass of [false, true]) {
@@ -459,8 +542,10 @@ test('offline new-tree import copies only validated attachments through the adap
       t.diagnostic('Canonical lookup: guarded aborts at lookup with nothing copied or published; mutation enters copy loop');
     }
   } finally {
+    for (const target of mounted.reverse()) spawnSync('/usr/bin/umount', ['-l', target]);
     for (const user of users) exec('/usr/sbin/userdel', [user]);
     rmSync(admission, { recursive: true, force: true });
+    assert.ok(!readFileSync('/proc/self/mountinfo', 'utf8').includes(directory), 'A mount of the fixture is still attached');
     rmSync(directory, { recursive: true, force: true });
   }
 });

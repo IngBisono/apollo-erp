@@ -35,33 +35,7 @@ final class RuntimeBootstrap
     public static function attach(Application $app, string $json): void
     {
         try {
-            if (strlen($json) > 16384) {
-                self::fail();
-            }
-            $descriptor = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
-            if (! is_array($descriptor)) {
-                self::fail();
-            }
-            $keys = array_keys($descriptor);
-            $protectedCaches = PHP_OS_FAMILY === 'Linux' && ! array_key_exists('release_sha', $descriptor);
-            $fields = $protectedCaches ? self::PROJECTED_FIELDS : self::FIELDS;
-            $expected = $fields;
-            sort($keys);
-            sort($expected);
-            if ($keys !== $expected || $descriptor['schema_version'] !== 1) {
-                self::fail();
-            }
-            foreach ($fields as $field) {
-                if ($field !== 'schema_version' && (! is_string($descriptor[$field]) ||
-                    strlen($descriptor[$field]) < 1 || strlen($descriptor[$field]) > 4096 ||
-                    preg_match('/[\x00-\x1f\x7f]/', $descriptor[$field]))) {
-                    self::fail();
-                }
-            }
-            if (! in_array($descriptor['environment'], ['local', 'preview', 'staging'], true)) {
-                self::fail();
-            }
-            ksort($descriptor);
+            ['descriptor' => $descriptor, 'protectedCaches' => $protectedCaches] = self::parseDescriptor($json, false);
             $context = new self($descriptor, $protectedCaches);
             $context->configurePaths($app);
             $app->instance(self::class, $context);
@@ -76,17 +50,117 @@ final class RuntimeBootstrap
         }
     }
 
-    private function configurePaths(Application $app): void
+    public static function attachCacheBuild(Application $app, string $json, string $buildStorage, string $cacheDirectory): self
+    {
+        try {
+            ['descriptor' => $descriptor] = self::parseDescriptor($json, true);
+            $context = new self($descriptor, true);
+            $context->configureCacheBuildPaths($app, $buildStorage, $cacheDirectory);
+            $app->instance(self::class, $context);
+            $app->singleton(LoadEnvironmentVariables::class, RuntimeEnvironmentLoader::class);
+            $app->singleton(RegisterProviders::class, RuntimeRegisterProviders::class);
+            $app->afterBootstrapping(RegisterProviders::class, RuntimeCanonicalAuth::attach(...));
+            $app->afterBootstrapping(
+                LoadConfiguration::class,
+                fn (Application $application) => $context->prepareCacheBuildConfiguration($application, $buildStorage)
+            );
+
+            return $context;
+        } catch (Throwable) {
+            self::fail();
+        }
+    }
+
+    /** @return array{descriptor: array<string, mixed>, protectedCaches: bool} */
+    private static function parseDescriptor(string $json, bool $cacheBuild): array
+    {
+        if (strlen($json) > 16384) {
+            self::fail();
+        }
+        $descriptor = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+        if (! is_array($descriptor)) {
+            self::fail();
+        }
+        $keys = array_keys($descriptor);
+        $protectedCaches = $cacheBuild || (PHP_OS_FAMILY === 'Linux' && ! array_key_exists('release_sha', $descriptor));
+        $fields = $protectedCaches ? self::PROJECTED_FIELDS : self::FIELDS;
+        $expected = $fields;
+        sort($keys);
+        sort($expected);
+        if ($keys !== $expected || $descriptor['schema_version'] !== 1) {
+            self::fail();
+        }
+        foreach ($fields as $field) {
+            if ($field !== 'schema_version' && (! is_string($descriptor[$field]) ||
+                strlen($descriptor[$field]) < 1 || strlen($descriptor[$field]) > 4096 ||
+                preg_match('/[\x00-\x1f\x7f]/', $descriptor[$field]))) {
+                self::fail();
+            }
+        }
+        if (! in_array($descriptor['environment'], ['local', 'preview', 'staging'], true)) {
+            self::fail();
+        }
+        ksort($descriptor);
+
+        return ['descriptor' => $descriptor, 'protectedCaches' => $protectedCaches];
+    }
+
+    private function configureCacheBuildPaths(Application $app, string $buildStorage, string $cacheDirectory): void
     {
         $root = $this->descriptor['runtime_root'];
         $this->directory($root);
+        $this->assertDisjointFromCheckout($root);
+        $this->directory($this->file('environment'));
+        self::regularFile($this->file('environment/.env.apollo'));
+
+        $this->directory($buildStorage);
+        $this->directory($cacheDirectory);
+        $this->assertDisjointFromCheckout($buildStorage);
+        $this->assertDisjointFromCheckout($cacheDirectory);
+        $canonicalRoot = self::path($root);
+        foreach ([$buildStorage, $cacheDirectory] as $buildPath) {
+            $canonicalBuild = self::path($buildPath);
+            if ($canonicalBuild === $canonicalRoot ||
+                str_starts_with($canonicalBuild, $canonicalRoot.DIRECTORY_SEPARATOR) ||
+                str_starts_with($canonicalRoot, $canonicalBuild.DIRECTORY_SEPARATOR)) {
+                self::fail();
+            }
+        }
+        if (self::path(dirname($buildStorage)) !== self::path(dirname($cacheDirectory))) {
+            self::fail();
+        }
+        foreach (['app/private', 'app/public', 'framework/cache/data', 'framework/sessions', 'framework/views', 'logs'] as $part) {
+            $this->directory($buildStorage.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $part));
+        }
+        $app->useEnvironmentPath($this->file('environment'))->loadEnvironmentFrom('.env.apollo');
+        $app->useStoragePath($buildStorage);
+        if (PHP_OS_FAMILY === 'Windows') {
+            $app->addAbsoluteCachePathPrefix(substr($root, 0, 3));
+            $app->addAbsoluteCachePathPrefix(substr($cacheDirectory, 0, 3));
+        }
+        foreach (ExecutableCache::FILES as $method => $name) {
+            if (self::path($app->$method()) !== self::path($cacheDirectory.DIRECTORY_SEPARATOR.$name)) {
+                self::fail();
+            }
+        }
+    }
+
+    private function assertDisjointFromCheckout(string $directory): void
+    {
         $checkout = dirname(__DIR__, 5);
-        $canonical = self::path($root);
+        $canonical = self::path($directory);
         $code = self::path($checkout);
         if ($canonical === $code || str_starts_with($canonical, $code.DIRECTORY_SEPARATOR) ||
             str_starts_with($code, $canonical.DIRECTORY_SEPARATOR)) {
             self::fail();
         }
+    }
+
+    private function configurePaths(Application $app): void
+    {
+        $root = $this->descriptor['runtime_root'];
+        $this->directory($root);
+        $this->assertDisjointFromCheckout($root);
         foreach (['environment', 'cache', 'storage', 'storage/app/private', 'storage/app/public',
             'storage/framework/cache/data', 'storage/framework/sessions', 'storage/framework/views', 'storage/logs'] as $part) {
             $this->directory($this->file($part));
@@ -180,6 +254,257 @@ final class RuntimeBootstrap
         } catch (Throwable) {
             self::fail();
         }
+    }
+
+    private function prepareCacheBuildConfiguration(Application $app, string $buildStorage): void
+    {
+        $config = $app['config'];
+        if ($this->credentials === null || $app->make('config_loaded_from_cache')) {
+            self::fail();
+        }
+        $config->set('database.connections.pgsql.sslmode', $this->credentials['DB_SSLMODE']);
+        $connection = $config->get('database.connections.pgsql');
+        if (! is_array($connection)) {
+            self::fail();
+        }
+        $config->set('database.connections', ['pgsql' => $connection]);
+        $config->set('apollo_runtime', $this->descriptor);
+        $config->set('apollo.operator_id', $this->descriptor['operator_id']);
+        $config->set('apollo.frontend_origin', $this->descriptor['trusted_origin']);
+        $config->set('filesystems.links', []);
+        [$delivery, $smtp] = $this->localDeliverySettings();
+        $config->set('apollo.local_delivery', $delivery);
+        $config->set('mail.default', $delivery === null ? 'log' : 'smtp');
+        if ($smtp !== null) {
+            $config->set('mail.mailers.smtp', $smtp);
+            $config->set('mail.from', ['address' => 'apollo@example.invalid', 'name' => 'Apollo']);
+        }
+        $disks = $config->get('filesystems.disks');
+        if (is_array($disks)) {
+            foreach ($disks as $name => $disk) {
+                if (is_array($disk) && ! empty($disk['serve'])) {
+                    $config->set("filesystems.disks.{$name}", $this->rewriteStoragePaths($disk, $buildStorage));
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @return array<string, mixed>
+     */
+    private function rewriteStoragePaths(array $config, string $buildStorage): array
+    {
+        $normalizedBuild = str_replace('\\', '/', self::path($buildStorage));
+        $normalizedRuntimeStorage = str_replace('\\', '/', $this->file('storage'));
+        $normalizedBuildTemp = rtrim(str_replace('\\', '/', self::path(sys_get_temp_dir())), '/');
+        $expectedBuildTemp = dirname($normalizedBuild, 2).'/tmp';
+        $normalizedRuntimeTemp = str_replace('\\', '/', $this->file('tmp'));
+        $rewrite = function (mixed $value) use (
+            &$rewrite,
+            $normalizedBuild,
+            $normalizedRuntimeStorage,
+            $normalizedBuildTemp,
+            $expectedBuildTemp,
+            $normalizedRuntimeTemp,
+        ): mixed {
+            if (is_string($value)) {
+                $normalizedValue = str_replace('\\', '/', self::path($value));
+                if ($normalizedValue === $normalizedBuild || str_starts_with($normalizedValue, $normalizedBuild.'/')) {
+                    return $normalizedRuntimeStorage.substr($normalizedValue, strlen($normalizedBuild));
+                }
+                if ($normalizedBuildTemp === $expectedBuildTemp &&
+                    ($normalizedValue === $normalizedBuildTemp || str_starts_with($normalizedValue, $normalizedBuildTemp.'/'))) {
+                    return $normalizedRuntimeTemp.substr($normalizedValue, strlen($normalizedBuildTemp));
+                }
+
+                return $value;
+            }
+            if (is_array($value)) {
+                $updated = [];
+                foreach ($value as $key => $item) {
+                    $nextKey = is_string($key) ? $rewrite($key) : $key;
+                    $updated[$nextKey] = $rewrite($item);
+                }
+
+                return $updated;
+            }
+
+            return $value;
+        };
+
+        $final = $rewrite($config);
+        if (! is_array($final)) {
+            self::fail();
+        }
+
+        return $final;
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @return array<string, mixed>
+     */
+    public function finalizeConfigArray(array $config, string $buildStorage): array
+    {
+        if ($this->credentials === null) {
+            self::fail();
+        }
+        $normalizedBuild = str_replace('\\', '/', self::path($buildStorage));
+        $final = $this->rewriteStoragePaths($config, $buildStorage);
+        $this->assertConfigTree($final);
+        $buildParent = str_replace('\\', '/', dirname($buildStorage));
+        $buildCustody = str_replace('\\', '/', dirname($buildParent));
+        $runtimeRoot = str_replace('\\', '/', self::path($this->descriptor['runtime_root']));
+        $checkCustody = $buildCustody !== '' && $buildCustody !== '/' &&
+            $runtimeRoot !== $buildCustody && ! str_starts_with($runtimeRoot, $buildCustody.'/');
+        $containsBuildPath = function (mixed $value) use (
+            &$containsBuildPath,
+            $normalizedBuild,
+            $buildParent,
+            $buildCustody,
+            $checkCustody,
+        ): bool {
+            if (is_string($value)) {
+                return self::containsPath($value, $normalizedBuild) ||
+                    self::containsPath($value, $buildParent) ||
+                    ($checkCustody && self::containsPath($value, $buildCustody));
+            }
+            if (is_array($value)) {
+                foreach ($value as $key => $item) {
+                    if ((is_string($key) && $containsBuildPath($key)) || $containsBuildPath($item)) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        };
+        if ($containsBuildPath($final)) {
+            self::fail();
+        }
+
+        return $final;
+    }
+
+    /** @param array<string, mixed> $config */
+    public function assertCachedConfigArray(array $config): void
+    {
+        if (($config['apollo_runtime'] ?? null) !== $this->descriptor) {
+            self::fail();
+        }
+        $this->assertConfigTree($config);
+    }
+
+    /** @param array<string, mixed> $config */
+    private function assertConfigTree(array $config): void
+    {
+        if ($this->credentials === null) {
+            self::fail();
+        }
+        $get = static function (array $source, string $key): mixed {
+            $cursor = $source;
+            foreach (explode('.', $key) as $segment) {
+                if (! is_array($cursor) || ! array_key_exists($segment, $cursor)) {
+                    return null;
+                }
+                $cursor = $cursor[$segment];
+            }
+
+            return $cursor;
+        };
+        $expected = [
+            'app.env'                             => $this->descriptor['environment'], 'app.debug' => false,
+            'app.url'                             => $this->descriptor['trusted_origin'], 'app.key' => $this->credentials['APP_KEY'],
+            'app.cipher'                          => 'AES-256-CBC', 'app.previous_keys' => [], 'database.default' => 'pgsql',
+            'database.connections.pgsql.driver'   => 'pgsql',
+            'database.connections.pgsql.database' => $this->descriptor['database_name'],
+            'database.connections.pgsql.host'     => $this->credentials['DB_HOST'],
+            'database.connections.pgsql.port'     => $this->credentials['DB_PORT'],
+            'database.connections.pgsql.username' => $this->credentials['DB_USERNAME'],
+            'database.connections.pgsql.password' => $this->credentials['DB_PASSWORD'],
+            'database.connections.pgsql.sslmode'  => $this->credentials['DB_SSLMODE'],
+            'session.driver'                      => 'database', 'session.cookie' => $this->descriptor['cookie_name'],
+            'session.http_only'                   => true, 'session.same_site' => 'lax',
+            'session.secure'                      => str_starts_with($this->descriptor['trusted_origin'], 'https:'),
+            'cache.default'                       => 'database', 'queue.default' => 'database',
+            'apollo.operator_id'                  => $this->descriptor['operator_id'],
+            'apollo.frontend_origin'              => $this->descriptor['trusted_origin'],
+            'filesystems.links'                   => [],
+        ];
+        foreach ($expected as $name => $value) {
+            if ($get($config, $name) !== $value) {
+                self::fail();
+            }
+        }
+        $providers = $get($config, 'app.providers');
+        if (! is_array($providers) || array_intersect($providers, [
+            'App\\Providers\\Filament\\AdminPanelProvider',
+            'App\\Providers\\Filament\\CustomerPanelProvider',
+        ]) !== []) {
+            self::fail();
+        }
+        $connections = $get($config, 'database.connections');
+        $connection = is_array($connections) && array_keys($connections) === ['pgsql'] ? $connections['pgsql'] : null;
+        $keys = is_array($connection) ? array_keys($connection) : [];
+        $allowed = ['driver', 'url', 'host', 'port', 'database', 'username', 'password',
+            'charset', 'prefix', 'prefix_indexes', 'search_path', 'sslmode'];
+        sort($keys);
+        sort($allowed);
+        if ($keys !== $allowed || $connection['charset'] !== 'utf8' || $connection['prefix'] !== '' ||
+            $connection['prefix_indexes'] !== true || $connection['search_path'] !== 'public') {
+            self::fail();
+        }
+        foreach (['database.connections.pgsql.url', 'session.domain'] as $name) {
+            if (! in_array($get($config, $name), [null, ''], true)) {
+                self::fail();
+            }
+        }
+        foreach (['session.connection', 'queue.connections.database.connection',
+            'cache.stores.database.connection', 'cache.stores.database.lock_connection'] as $name) {
+            if (! in_array($get($config, $name), [null, 'pgsql'], true)) {
+                self::fail();
+            }
+        }
+        if ($get($config, 'cache.stores.database.driver') !== 'database' ||
+            $get($config, 'cache.stores.database.table') !== 'cache' ||
+            ! in_array($get($config, 'cache.stores.database.lock_table'), [null, 'cache_locks'], true)) {
+            self::fail();
+        }
+        foreach (['cache.stores.file.path' => 'storage/framework/cache/data',
+            'cache.stores.file.lock_path'  => 'storage/framework/cache/data',
+            'session.files'                => 'storage/framework/sessions', 'view.compiled' => 'storage/framework/views',
+            'filesystems.disks.local.root' => 'storage/app/private', 'filesystems.disks.public.root' => 'storage/app/public'] as $name => $part) {
+            if (self::path((string) $get($config, $name)) !== self::path($this->file($part))) {
+                self::fail();
+            }
+        }
+        [$delivery, $smtp] = $this->localDeliverySettings();
+        if ($get($config, 'apollo.local_delivery') !== $delivery ||
+            $get($config, 'mail.default') !== ($delivery === null ? 'log' : 'smtp') ||
+            ($smtp !== null && ($get($config, 'mail.mailers.smtp') !== $smtp ||
+                $get($config, 'mail.from') !== ['address' => 'apollo@example.invalid', 'name' => 'Apollo']))) {
+            self::fail();
+        }
+    }
+
+    /** @return array{0: array<string, mixed>|null, 1: array<string, mixed>|null} */
+    private function localDeliverySettings(): array
+    {
+        $port = $this->credentials['APOLLO_LOCAL_SMTP_PORT'] ?? null;
+        if ($port === null) {
+            return [null, null];
+        }
+        if (! preg_match('/\Ahttp:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\z/', $this->descriptor['trusted_origin'], $origin) ||
+            (int) $origin[1] > 65535) {
+            self::fail();
+        }
+        $delivery = ['origin' => $this->descriptor['trusted_origin'], 'smtp_host' => '127.0.0.1', 'smtp_port' => (int) $port];
+        $smtp = ['transport' => 'smtp', 'scheme' => 'smtp', 'url' => null, 'host' => '127.0.0.1',
+            'port'           => (int) $port, 'username' => null, 'password' => null, 'timeout' => 10,
+            'local_domain'   => 'localhost', 'auto_tls' => false, 'require_tls' => false, 'verify_peer' => true];
+
+        return [$delivery, $smtp];
     }
 
     private function guardConfiguration(Application $app): void
@@ -328,6 +653,25 @@ final class RuntimeBootstrap
             self::path((string) realpath($path)) !== self::path($path)) {
             self::fail();
         }
+    }
+
+    public static function containsPath(string $haystack, string $needle): bool
+    {
+        $normalize = static fn (string $value): string => str_replace(['\\\\', '\\'], ['/', '/'], $value);
+        $normalizedNeedle = rtrim($normalize($needle), '/');
+        if ($normalizedNeedle === '') {
+            return false;
+        }
+        $normalizedHaystack = $normalize($haystack);
+        $flags = PHP_OS_FAMILY === 'Windows' ? 'i' : '';
+        $utf8Pattern = '/(?<![\p{L}\p{N}._@+-])'.preg_quote($normalizedNeedle, '/').'(?![\p{L}\p{N}._@+-])/'.$flags.'u';
+        $matched = preg_match($utf8Pattern, $normalizedHaystack);
+        if ($matched === false && preg_last_error() === PREG_BAD_UTF8_ERROR) {
+            $bytePattern = '/(?<![A-Za-z0-9._@+-])'.preg_quote($normalizedNeedle, '/').'(?![A-Za-z0-9._@+-])/'.$flags;
+            $matched = preg_match($bytePattern, $normalizedHaystack);
+        }
+
+        return $matched !== 0;
     }
 
     private static function path(string $path): string

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { once } from 'node:events';
 import { root } from '../../scripts/core/runtime.mjs';
 import { profilePaths, runtimeProjection } from '../../scripts/platform/systemd-profile.mjs';
 import { verifyAdoptionCheckpoint } from './custody-adoption-checkpoint.mjs';
+import { verifyAdoptionCli } from './custody-adoption-cli.mjs';
+import { verifyAdoptionFirstStart } from './custody-adoption-first-start.mjs';
+import { verifyManagedAdoption } from './custody-adoption-window.mjs';
 import { verifyDeadline, verifyLingeringBackend, verifyOpenConnection, verifyPathBudget, verifyRejectedRequest } from './custody-journal-rounds.mjs';
 import { verifyActivationRetry, verifyCandidateRootShape, verifyConcurrentActivation, verifyConsecutiveRestores,
   verifyDestinationBeforeJournal, verifyIntermediateShape, verifyOrphanTemporary, verifyResumeBudget, verifyStagingRetry,
@@ -49,7 +52,7 @@ async function postgres(fx, inst, operation) {
 }
 
 function copyControl(inst, mode) {
-  for (const relative of ['scripts/platform/adoption/checkpoint.mjs', 'scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
+  for (const relative of ['scripts/platform/adoption', 'scripts/platform/backup', 'scripts/platform/lifecycle/owned-child.mjs',
     'modules/Apollo/Platform/src', 'modules/Apollo/Identity/src', 'apps/core/vendor',
     // The `files` of Composer's autoloader point outside vendor (plugins/*/helpers.php) when
     // the plugins are installed, as on the hosted runner. Without them the control plane
@@ -64,11 +67,12 @@ function copyControl(inst, mode) {
   const binary = join(dirname(inst.checkout), 'custody-adapter');
   assert.ok(process.env.APOLLO_CUSTODY_BINARY, 'Pass the compiled custody adapter');
   copyFileSync(process.env.APOLLO_CUSTODY_BINARY, binary);
+  chownSync(binary, 0, 0);
   chmodSync(binary, 0o755);
   return binary;
 }
 
-export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint }) {
+export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption, adoptionCli, adoptionFirstStart }) {
   const binary = copyControl(inst, fx.mode);
   const d = inst.descriptor;
   const sharedIds = [inst.control.uid, inst.runtime.gid];
@@ -124,19 +128,34 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctl
       .replaceAll(":'installation_id'", `'${d.installation_id}'`)
       .replaceAll(':"runtime_role"', role)
       .replaceAll(":'runtime_role'", `'${role}'`);
-    sql(`SET ROLE ${owner}; ${literalCopy}
+    sql(`SET ROLE ${owner}; ${literalCopy}` + (adoptionFirstStart ? '' : `
       CREATE TABLE public.sessions (id text); INSERT INTO public.sessions VALUES ('pre-restore');
       CREATE TABLE public.password_reset_tokens (id text);
       CREATE TABLE public.users (remember_token text, app_authentication_recovery_codes text);
       CREATE TABLE public.apollo_identity_mfa_recovery_states (revision int, pending boolean);
       CREATE TABLE public.apollo_identity_mfa_recovery_challenges (encrypted_secret text);
       CREATE TABLE public.jobs (id bigint, reserved_at bigint); INSERT INTO public.jobs VALUES (1, NULL);
-      CREATE TABLE public.failed_jobs (id bigint);`);
+      CREATE TABLE public.failed_jobs (id bigint);`));
+    const rtPassword = password();
     writeFileSync(controlFile, JSON.stringify({ host: '127.0.0.1', port, username: owner, password: secret, sslmode: 'disable' }));
-    writeFileSync(inst.environment, `APP_KEY=base64:${appKey}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=${role}\nDB_SSLMODE=disable\n`);
+    writeFileSync(inst.environment, `APP_KEY=base64:${appKey}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=${role}\nDB_SSLMODE=disable\n` +
+      ((managedAdoption || adoptionCli || adoptionFirstStart) ? `DB_PASSWORD=${rtPassword}\n` : ''));
     writeFileSync(backupKey, randomBytes(32));
     writeFileSync(inst.neighbor, attachment);
 
+    if (adoptionFirstStart) {
+      await verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state, binary, controlFile, sql, owner, role, port, rtPassword });
+      return;
+    }
+
+    if (adoptionCli) {
+      await verifyAdoptionCli({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port });
+      return;
+    }
+    if (managedAdoption) {
+      await verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port });
+      return;
+    }
     if (adoptionCheckpoint) {
       verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary, controlFile, sql, role });
       return;

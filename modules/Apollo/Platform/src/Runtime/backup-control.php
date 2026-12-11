@@ -104,7 +104,8 @@ try {
             NOT EXISTS (SELECT 1 FROM pg_database d CROSS JOIN LATERAL aclexplode(COALESCE(d.datacl, acldefault('d',d.datdba))) a
                 WHERE d.datname=current_database() AND a.privilege_type='CONNECT'
                     AND ((a.grantee<>d.datdba AND a.grantee<>r.oid) OR (a.grantee=r.oid AND a.is_grantable))) AS exclusive_access,
-            NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname=current_database() AND a.pid<>pg_backend_pid()) AS no_other_connections
+            NOT EXISTS (SELECT 1 FROM pg_stat_activity a
+                WHERE (a.datname=current_database() OR a.usename=r.rolname) AND a.pid<>pg_backend_pid()) AS no_other_connections
         FROM pg_roles r WHERE r.rolname = ?
         SQL);
     $policy->execute([$role]);
@@ -115,12 +116,15 @@ try {
     // stays open still rejects the operation.
     if (is_array($values) && $values['no_other_connections'] === false &&
         count(array_filter($values, static fn ($value) => $value === false)) === 1) {
-        $others = $connection->prepare('SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname=current_database() AND a.pid<>pg_backend_pid())');
+        $others = $connection->prepare(<<<'SQL'
+            SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity a
+                WHERE (a.datname=current_database() OR a.usename=?) AND a.pid<>pg_backend_pid())
+            SQL);
         for ($attempt = 0; $attempt < 40 && $values['no_other_connections'] === false; $attempt++) {
             // The activity view is read once per transaction unless the snapshot is dropped.
             $connection->query('SELECT pg_stat_clear_snapshot()')->closeCursor();
             usleep(100000);
-            $others->execute();
+            $others->execute([$role]);
             $values['no_other_connections'] = $others->fetchColumn();
             $others->closeCursor();
         }

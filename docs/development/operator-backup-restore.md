@@ -56,6 +56,36 @@ el formato JSON no altera su identidad. La comprobación no es atómica frente a
 un proceso con permiso de reemplazar archivos: la jerarquía debe permanecer
 protegida por el control plane. No certifica ACL ni autentica una release nueva.
 
+## Adopción con ventana administrada
+
+El administrador de PostgreSQL aplica `NOLOGIN` al rol dedicado y termina
+las sesiones, que sobreviven al cambio de atributo. Sustituye
+`apollo_runtime` por el rol de la instalación y ejecuta estas consultas
+con la cuenta administradora.
+
+```sql
+ALTER ROLE "apollo_runtime" NOLOGIN;
+SELECT pg_terminate_backend(pid)
+FROM pg_stat_activity
+WHERE usename = 'apollo_runtime' AND pid <> pg_backend_pid();
+SELECT rolcanlogin FROM pg_roles WHERE rolname = 'apollo_runtime';
+SELECT count(*) FROM pg_stat_activity WHERE usename = 'apollo_runtime';
+```
+
+Las dos últimas consultas deben devolver `false` y `0`. Conserva la
+restricción mientras la adopción se ejecuta o queda pendiente de reanudación.
+El control se conecta con su credencial privada existente y verifica el
+vínculo de instalación, la política de acceso y la ausencia de sesiones
+antes de iniciar, reanudar o atravesar una etapa irreversible.
+
+El administrador del host mantiene el
+[cerco de arranque](deployment-lifecycle.md#ventana-administrada-para-la-adopción-linux).
+Una vez que el resultado auditado indique adopción certificada o rollback
+completo, el administrador de PostgreSQL ejecuta
+`ALTER ROLE "<rol_aplicación>" LOGIN;` y comunica el restablecimiento al
+administrador del host. El comando de adopción solo levanta el marcador de
+admisión que controla.
+
 ## Activación offline
 
 1. Mantener el rol runtime en `NOLOGIN`, sin conexiones a la base y con HTTP
@@ -143,13 +173,49 @@ registro de publicación (dispositivo e inodo) y termina la limpieza. La
 importación nunca retira su prueba: deja el recibo
 `adoption-storage-<id>.imported` en custodia, y el reintento idempotente del
 mismo intento devuelve éxito sin tocar nada. Solo `acknowledgeImport()` retira
-el recibo, y el comando de adopción lo llama al final, cuando confirma la
-transición completa. La
-regeneración escribe en custodia un checkpoint ligado a la release, al
-entorno y al vínculo SQL vigente. El checkpoint todavía requiere integración
-con la publicación de cachés y el rollback del perfil. La certificación de
-lanzadores y credenciales y el primer arranque integrado también quedan
-pendientes. El perfil sigue deshabilitado para despliegues.
+el recibo, y el comando de adopción con árbol nuevo (`node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>` o `--new-tree <legacy-root-absoluto>`)
+lo llama únicamente después de certificar principales, unidades, checkpoint y
+cachés generadas por el build protegido (`apps/apollo/cache-build.php`) y de
+persistir `adoption-certified-<operation_id>.json` en custodia. Cuando el
+operador necesita conservar el `storage` existente sin copiar adjuntos y
+cumple la separación de montajes con `runtime_root` todavía `ctl:ctl` `0700`
+y `tmp` ya aprovisionado como `rt:rt` `0700`, utiliza la modalidad *in situ*:
+`node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> --in-place <quarantine-absoluto> <backup-root-absoluto>`,
+que retira por handles cualquier subárbol histórico hacia `<quarantine-absoluto>`,
+graba el diario reversible `adoption-permissions-<id>.json` antes de aplicar
+los permisos `ctl:rt`, certifica con `permissions_sha256` y retira el marcador
+de retiro tras certificar. Si un proceso se corta tras certificar, durante el
+reconocimiento o antes de devolver `adopted-offline`, el reintento con el mismo
+comando verifica release, composición de Core y huella viva de fuentes contra
+`adoption-cache-build-<id>.json` además de checkpoint, cachés e identidad de
+`storage`, completa el reconocimiento sin repetir la transición previa y emite
+el handoff terminal. La regeneración escribe en custodia un checkpoint ligado a la
+release, al entorno y al vínculo SQL vigente (con exclusión de `LOGIN`, sesiones
+y correspondencia de `installation_binding`); ante un archivo staged parcial
+que sea prefijo exacto del esperado, lo reconstruye sin tocar `storage`. El publicador de cachés conserva un
+directorio parcial bajo custodia, repite la verificación de huellas y reconoce un
+resultado íntegro después de un corte; el build protegido genera y valida los
+cinco artefactos (`config.php`, `packages.php`, `services.php`, `routes-v7.php`,
+`events.php`) bajo `ctl` y la adopción rechaza cualquier caché ausente, sobrante,
+alterada o generada para otra release o entorno. Si la transición falla tras
+cerrar la admisión, el operador revierte el intento con la misma modalidad
+(`rollback ... <legacy-root-absoluto>`, `--new-tree` o `--in-place <quarantine-absoluto> <backup-root-absoluto>`):
+bajo el bloqueo de custodia verifica el intento y las pruebas de propiedad de
+`runtime_root/storage` (o `adoption-permissions-<id>.json` en `in-place`)
+y `runtime_root/bootstrap-cache` (`adoption-cache-build-<id>.json` más
+`adoption-cache-<id>.published`), persiste el
+diario `custody_root/adoption-rollback-<id>.json` (`0600`) antes de modificar nada, retira
+por descriptores `storage` (solo en `new-tree`), `bootstrap-cache` y los artefactos del intento en custodia
+(conservando `adoption-attempt-<id>.json`, `adoption-rollback-<id>.json` y, según
+la modalidad, `legacy_root` intacto o `storage` con sus permisos originales
+restaurados y `<quarantine-absoluto>` excluido del rollback), emite el recibo
+`rolled-back-offline` y reabre la admisión; un corte durante el rollback reanuda
+desde el diario sin repetir efectos y un nuevo intento requiere un `operation_id`
+nuevo. Ambas modalidades de adopción y su primer arranque integrado con cuentas
+reales (`ctl` y `rt`) y PostgreSQL 16 se verifican en laboratorio
+(`units.mjs --adoption-cli` y `--adoption-first-start`);
+sigue pendiente únicamente la habilitación final del perfil
+(`twoAccountProfileEnabled() === false`).
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en

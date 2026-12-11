@@ -207,8 +207,11 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
     const data = await observe(session, app, dataPath);
     assert.deepEqual(await session.call(['flush', data, 'file', inode(target)]), []);
     assert.deepEqual(await session.call(['sync', data]), []);
+    const [mount] = await session.call(['mount-id', 0]);
+    assert.match(mount, /^\d+$/);
     await session.reject(['flush', data, 'file', inode(target) + 1n], /observed inode/);
     await (await open(final)).reject(['flush', 0, 'app', inode(appPath)], /flush arguments/);
+    await (await open(final)).reject(['mount-id', 0, 'extra'], /mount-id arguments/);
   });
 
   await t.test('abort extraction after a candidate parent is replaced', async () => {
@@ -292,6 +295,39 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
     let parent = 0;
     for (let i = 0; i < 12; ++i) [, parent] = await session.call(['mkdir', parent, String.fromCharCode(97 + i).repeat(255), shared, 0o2770]);
     await session.reject(['mkdir', parent, 'z'.repeat(255), shared, 0o2770], /path length/);
+  });
+
+  await t.test('dir-metadata and metadata update directory and file ownership/modes safely', async () => {
+    const metaRoot = make(join(base, 'meta-root'), 0o700);
+    const metaSub = make(join(metaRoot, 'sub'), 0o700);
+    const metaFile = join(metaSub, 'data.txt');
+    writeFileSync(metaFile, 'hello\n', { mode: 0o600 });
+    chownSync(metaFile, uid, gid);
+    const fileIno = inode(metaFile);
+    const subIno = inode(metaSub);
+
+    const session = await open(metaRoot);
+    const subId = await observe(session, 0, metaSub);
+    const [fileInfo] = await session.call(['metadata', subId, 'data.txt', fileIno, shared, 0o660]);
+    assert.match(fileInfo, new RegExp(`^f \\d+ ${fileIno} ${uid} ${shared} 432 6$`));
+    const [subInfo] = await session.call(['dir-metadata', subId, shared, 0o2770]);
+    assert.match(subInfo, new RegExp(`^d \\d+ ${subIno} ${uid} ${shared} 1528 `));
+    const [rootInfo] = await session.call(['dir-metadata', 0, shared, 0o750]);
+    assert.match(rootInfo, new RegExp(`^d \\d+ ${inode(metaRoot)} ${uid} ${shared} 488 `));
+    assert.equal(asRuntime('/bin/cat', metaFile), 'hello');
+    // Roll back through the same handles.
+    await session.call(['dir-metadata', 0, gid, 0o700]);
+    await session.call(['dir-metadata', subId, gid, 0o700]);
+    await session.call(['metadata', subId, 'data.txt', fileIno, gid, 0o600]);
+    await session.finish();
+    assert.throws(() => asRuntime('/bin/cat', metaFile), /Permission denied/);
+
+    await (await open(metaRoot)).reject(['dir-metadata', 0, shared, 0o777], /mode/);
+    const bad = await open(metaRoot);
+    const badSub = await observe(bad, 0, metaSub);
+    await bad.reject(['metadata', badSub, 'data.txt', fileIno + 1n, shared, 0o660], /observed inode/);
+    await (await open(metaRoot)).reject(['metadata', 0, 'sub', subIno, shared, 0o660], /metadata arguments/);
+    await (await open(metaRoot)).reject(['dir-metadata', 0, 'extra', shared, 0o750], /dir-metadata arguments/);
   });
 
   const injected = readFileSync(binary).includes('APOLLO_CUSTODY_INJECT');
@@ -405,6 +441,69 @@ test('native custody on Linux as real ctl and rt accounts', { timeout: 300_000 }
       renameSync(directory, directory + '-held');
       make(directory, 0o2770, shared);
     }, /directory (changed|identity)/));
+
+  await injection('remove pauses between unlinkat and sync_fd', async () => {
+    const hook = rendezvous('remove-unlinked');
+    const target = join(work, 'to-unlink');
+    writeFileSync(target, 'temp\n', { mode: 0o600 });
+    chownSync(target, uid, gid);
+    const session = await openWith(hook.spec, work);
+    hook.arm();
+    session.send(['remove', 0, 'to-unlink', inode(target)]);
+    try {
+      await hook.reached();
+      assert.equal(existsSync(target), false);
+      await hook.resume();
+      assert.deepEqual(await session.ready(), []);
+      await session.finish();
+    } finally { hook.disarm(); }
+  });
+
+  await injection('write pauses between file creation and payload copy', async () => {
+    const hook = rendezvous('file-created');
+    const target = join(work, 'empty-created');
+    const session = await openWith(hook.spec, work);
+    hook.arm();
+    session.send(['write', 0, 'empty-created', gid, 0o600, 4], 'data');
+    try {
+      await hook.reached();
+      assert.equal(statSync(target).size, 0);
+      assert.equal(statSync(target).mode & 0o777, 0o600);
+      await hook.resume();
+      const lines = await session.ready();
+      assert.equal(lines.length, 1);
+      assert.equal(readFileSync(target, 'utf8'), 'data');
+      await session.finish();
+    } finally {
+      hook.disarm();
+      rmSync(target, { force: true });
+    }
+  });
+
+  await injection('dir-metadata pauses between fchown and fchmod at directory-group-applied', async () => {
+    const hook = rendezvous('directory-group-applied');
+    const dirTarget = make(join(work, 'meta-pause'), 0o700);
+    const session = await openWith(hook.spec, work);
+    const id = await observe(session, 0, dirTarget);
+    hook.arm();
+    session.send(['dir-metadata', id, shared, 0o2770]);
+    try {
+      await hook.reached();
+      const mid = statSync(dirTarget);
+      assert.equal(mid.gid, shared);
+      assert.equal(mid.mode & 0o7777, 0o700);
+      await hook.resume();
+      const lines = await session.ready();
+      assert.equal(lines.length, 1);
+      const done = statSync(dirTarget);
+      assert.equal(done.gid, shared);
+      assert.equal(done.mode & 0o7777, 0o2770);
+      await session.finish();
+    } finally {
+      hook.disarm();
+      rmSync(dirTarget, { recursive: true, force: true });
+    }
+  });
 
   assert.deepEqual(metadata(decoy), decoyMetadata);
   assert.equal(readFileSync(decoy, 'utf8'), 'external\n');

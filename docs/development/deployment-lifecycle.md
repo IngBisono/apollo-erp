@@ -28,10 +28,137 @@ con dos principales. Los pasos internos de retiro por descriptores,
 importación de adjuntos a un árbol nuevo y regeneración del checkpoint se
 ejercen con cuentas Linux reales. El checkpoint registra la huella de la
 release, el entorno vigente y el vínculo PostgreSQL bajo admisión offline.
-La operación que reúne estos pasos debe certificar el retiro de lanzadores
-y credenciales legados, publicar las cachés y comprobar el primer arranque.
+El paso interno de publicación compara los cinco artefactos con las huellas
+del build protegido, prepara el directorio completo en custodia y lo mueve
+por descriptor sin reemplazar un destino existente. La operación que reúne
+estos pasos debe certificar el retiro de lanzadores y credenciales legados,
+generar las cachés en el entorno protegido y comprobar el primer arranque.
 Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
 devuelve `false`.
+
+### Ventana administrada para la adopción Linux
+
+1. El administrador del host inventaría todos los UID que ejecutan el perfil
+   anterior y sus vías de arranque y credenciales. Incluye servicios, timers,
+   sockets, unidades de usuario, cron, programadores externos, scripts y
+   credenciales de ejecución. Detiene y enmascara de forma persistente las
+   unidades de sistema legadas. Retira los archivos dedicados de cron, los
+   lanzadores y las credenciales. Para una entrada en un archivo compartido
+   o un crontab inaccesible a `ctl`, enmascara el programador que la ejecuta
+   durante la ventana y retira la entrada antes de rehabilitarlo. Revoca los
+   accesos que permitan volver a ejecutar el perfil anterior. La cuenta de
+   control conserva únicamente el acceso necesario para el intento.
+2. Guarda el valor de `/proc/sys/kernel/random/boot_id`, reinicia el host con
+   el arranque anterior deshabilitado y valida el inventario en el arranque
+   nuevo. Instala `/etc/apollo/<token>/adoption-window.json` como archivo
+   regular root:root, modo 0644, bajo un directorio protegido. No incluye
+   contraseñas ni contenido de credenciales. El documento contiene
+   `schema_version` (1), `installation_id`, `operation_id` (UUID del
+   intento), `previous_boot_id`, `boot_id`, `runtime_role` (rol SQL legado que se
+   mantiene en el perfil nuevo), `legacy_uids` (UID numéricos),
+   `masked_units` (nombres completos de unidades persistentes) y
+   `absent_paths` (rutas absolutas que `ctl` puede verificar como ausentes).
+   El administrador certifica el inventario completo, incluidos los puntos
+   de entrada fuera de systemd. Si alguna vía no se puede aislar o verificar,
+   no entrega la constancia.
+3. El administrador de PostgreSQL mantiene el rol de aplicación sin LOGIN
+   ni sesiones según el procedimiento de
+   [respaldo y restauración](operator-backup-restore.md#adopción-con-ventana-administrada).
+   Ambos administradores mantienen sus cercos entre reintentos. `ctl`
+   rechaza una constancia de otro intento o arranque, una unidad activa o
+   sin máscara persistente, una ruta presente o ilegible, cualquier proceso
+   de un UID legado salvo el propio proceso de control y una sonda SQL fallida.
+   Las cuentas legadas que sigan en NSS deben quedar con shell no interactiva
+   y sin linger. El administrador revoca por separado claves y accesos externos.
+   En un rechazo inicial no cierra la admisión. En un rechazo posterior
+   conserva el marcador y el progreso de la operación. Reanuda con el mismo
+   `operation_id`; una constancia de otro intento no puede tomar el marcador.
+   Si queda un marcador antiguo o incompleto sin ID o digest válido,
+   conserva los cercos y reconcilia el estado con los administradores
+   antes de abrir la admisión.
+   Para importar a un árbol nuevo, prepara el descriptor en custodia, el
+   entorno runtime protegido y la conexión de control antes de publicar
+   `storage`. Deja ese destino ausente. El descriptor, el entorno runtime y
+   el binding de PostgreSQL son las fuentes del contexto verificado antes
+   de importar. El controlador sincroniza su digest con el UUID del intento
+   en el marcador antes de la primera etapa. Vuelve a comprobar ese contexto
+   después de publicar y en cada reintento, incluso si la importación quedó
+   publicada y la adopción sigue pendiente. Si difiere, conserva tanto el
+   marcador como el recibo de importación. Una nueva constancia de arranque
+   permite reanudar si confirma el mismo inventario. El importador valida
+   el origen y el destino por separado.
+
+   Los puntos de entrada de operador para ejecutar o revertir esta transición son:
+
+   ```text
+   node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> --new-tree <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> --in-place <quarantine-absoluto> <backup-root-absoluto>
+   node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> --new-tree <legacy-root-absoluto>
+   node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> --in-place <quarantine-absoluto> <backup-root-absoluto>
+   ```
+
+   El operador elige **árbol nuevo** (`<legacy-root-absoluto>` o `--new-tree`)
+   cuando provisiona un `runtime_root` limpio con `storage` ausente (o cuando
+   `runtime_root` es punto de montaje y la cuarentena está en otro sistema de
+   archivos), e **in situ** (`--in-place <quarantine-absoluto> <backup-root-absoluto>`)
+   cuando desea conservar el árbol `runtime_root/storage` existente y sus
+   inodos sin copiar adjuntos; este último exige `runtime_root` aún en
+   `ctl:ctl` `0700` con `tmp` en `rt:rt` `0700`, sin `bootstrap-cache`, y
+   `<quarantine-absoluto>` (`ctl:ctl` `0700`, padre root y en el mismo montaje
+   si hay checkpoints legados). Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
+   `false`. Cuando está habilitado, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
+   bajo `runManagedAdoption` para: vincular la modalidad elegida (`new-tree` o
+   `in-place`), sus rutas y `context_digest` al intento
+   (`adoption-attempt-<operation_id>.json`), ejecutar o bien la importación sin
+   reemplazo a un destino nuevo (`importLegacyStorage`) o bien el retiro de
+   checkpoints por descriptor a cuarentena (`retireLegacyCheckpoints` +
+   `adoption-checkpoints-retired-<operation_id>.json`) y la transición reversible
+   de permisos registrada en `adoption-permissions-<operation_id>.json`
+   (dejando el cambio de `runtime_root` a `0750` para el final), regenerar y
+   verificar el checkpoint en custodia (`regenerateCustodyCheckpoint`, validando
+   release, composición Core, entorno y vínculo SQL), generar y verificar en
+   custodia las cinco cachés de Laravel mediante `apps/apollo/cache-build.php`
+   antes de publicar `bootstrap-cache` (`buildAdoptionCaches` y
+   `publishAdoptionCaches`), certificar principales, unidades y propiedades
+   (`verifyInstallationUnits`) persistiendo `adoption-certified-<operation_id>.json`
+   junto con `.imported` o `permissions_sha256`, completar el reconocimiento
+   (`acknowledgeImport()` retirando `.imported`, o `acknowledgeInPlaceAdoption()`
+   retirando `adoption-checkpoints-retired-<operation_id>.json` y conservando el
+   diario de permisos), volver a verificar release, Core y huella viva de
+   fuentes frente al manifiesto certificado, y publicar el handoff terminal
+   (`adoption-outcome-<operation_id>.json`) antes de levantar su marcador de
+   admisión. Ante un corte en cualquier frontera (incluido un staged de
+   checkpoint parcialmente escrito que sea prefijo exacto del esperado o un
+   cambio parcial `directory-group-applied` de permisos), reanudar con el mismo
+   comando e idéntica modalidad completa la transición sin repetir efectos.
+
+   Si la transición falla tras cerrar la admisión (`admission-closed`), `rollback`
+   ejecuta bajo `runManagedAdoption` la verificación de modalidad y propiedad de
+   los árboles publicados (o de `adoption-permissions-<operation_id>.json` en
+   `in-place`), graba `adoption-rollback-<operation_id>.json` en custodia antes de
+   modificar nada, retira por descriptores `storage` (solo en `new-tree`),
+   `bootstrap-cache` y los artefactos de custodia del intento; en `in-place`
+   conserva `storage`, restaura desde `adoption-permissions-<operation_id>.json`
+   los permisos legados (primero `runtime_root` y después los subárboles en
+   orden inverso) y excluye `<quarantine-absoluto>` del rollback; registra
+   `rolled-back-offline` y reabre la admisión. Un rollback interrumpido se
+   reanuda con el mismo comando sin repetir efectos; un reintento posterior de
+   adopción requiere un `operation_id` nuevo.
+
+4. Una vez certificada la adopción, el administrador de PostgreSQL restituye
+   LOGIN y el administrador del host inicia el perfil nuevo con las vías
+   legadas retiradas. Si el resultado auditado es rollback completo, el
+   administrador del host restituye las vías legadas verificadas y reanuda
+   el perfil anterior después de que PostgreSQL restituya LOGIN. El resultado
+   y los pasos siguientes constan en `adoption-outcome-<operation_id>.json`
+   dentro de custodia. Espera el resultado del comando y comprueba que se
+   levantó el marcador antes de actuar sobre ese registro. Si el proceso se
+   interrumpe mientras prepara el recibo, el reintento usa el resultado
+   terminal durable y vuelve a publicar el recibo sin repetir las etapas
+   si coincide el digest del contexto. Si cambió, la admisión queda cerrada
+   hasta recuperar el contexto verificado.
 
 ### Unidades systemd, `sudo` y admisión (incremento 2)
 

@@ -35,13 +35,13 @@ async function environmentFingerprint(session, runtime, descriptor) {
   return hash.digest('hex');
 }
 
-async function verifyCheckpoint(session, custody, name, inode, expected) {
+async function readCheckpoint(session, custody, name, inode, { minBytes = 1n } = {}) {
   const chunks = [];
   await session.read(custody.id, name, inode, info => {
     requireCheckpoint(info.uid === custody.uid && info.gid === custody.gid &&
-      info.mode === 0o600 && info.bytes > 0n && info.bytes <= 32768n);
+      info.mode === 0o600 && info.bytes >= minBytes && info.bytes <= 32768n);
   }, chunk => chunks.push(chunk));
-  requireCheckpoint(isDeepStrictEqual(JSON.parse(Buffer.concat(chunks).toString('utf8')), expected));
+  return Buffer.concat(chunks);
 }
 
 // Build from current verified inputs. A historical checkpoint is never an
@@ -76,21 +76,32 @@ export async function regenerateCustodyCheckpoint({ layout, binary, controlFile,
       const entries = await session.list(custody.id);
       const inode = entries.get(target);
       const staged = entries.get(temporary);
+      const bytes = Buffer.from(JSON.stringify(checkpoint), 'utf8');
+      requireCheckpoint(bytes.length <= 32768);
       // A retry cannot know whether an interrupted attempt flushed its file or the
       // rename, so every branch flushes the verified file before it is reported.
       if (inode !== undefined) {
         requireCheckpoint(staged === undefined);
-        await verifyCheckpoint(session, custody, target, inode, checkpoint);
+        const raw = await readCheckpoint(session, custody, target, inode);
+        let parsed;
+        try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = undefined; }
+        requireCheckpoint(isDeepStrictEqual(parsed, checkpoint));
         await session.flush(custody.id, target, inode);
         await session.sync(custody.id);
-      } else if (staged !== undefined) {
-        await verifyCheckpoint(session, custody, temporary, staged, checkpoint);
-        await session.flush(custody.id, temporary, staged);
-        // The rename flushes the parent directory.
-        await session.rename(custody.id, temporary, staged, custody.id, target);
       } else {
-        const bytes = Buffer.from(JSON.stringify(checkpoint));
-        requireCheckpoint(bytes.length <= 32768);
+        if (staged !== undefined) {
+          const raw = await readCheckpoint(session, custody, temporary, staged, { minBytes: 0n });
+          let parsed;
+          try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = undefined; }
+          if (raw.length > 0 && isDeepStrictEqual(parsed, checkpoint)) {
+            await session.flush(custody.id, temporary, staged);
+            // The rename flushes the parent directory.
+            await session.rename(custody.id, temporary, staged, custody.id, target);
+            return Object.freeze({ status: 'checkpoint-regenerated-offline', operation_id: operationId });
+          }
+          requireCheckpoint(raw.length < bytes.length && bytes.subarray(0, raw.length).equals(raw));
+          await session.remove(custody.id, temporary, staged);
+        }
         const file = await session.write(custody.id, temporary, custody.gid, 0o600, bytes.length, [bytes]);
         await session.flush(custody.id, temporary, file.ino);
         await session.rename(custody.id, temporary, file.ino, custody.id, target);

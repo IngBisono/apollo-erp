@@ -12,12 +12,12 @@ try {
     if (PHP_SAPI !== 'cli-server' || getenv('APOLLO_RUNTIME_CONTEXT') === false) {
         throw new RuntimeException;
     }
+    $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
     $instance = getenv('APOLLO_HTTP_INSTANCE');
     if (! is_string($instance) || ! preg_match('/\A[a-f0-9-]{36}\z/', $instance)) {
         throw new RuntimeException;
     }
     header('X-Apollo-Listener: '.$instance);
-    $descriptor = json_decode((string) getenv('APOLLO_RUNTIME_CONTEXT'), true, flags: JSON_THROW_ON_ERROR);
     $origin = $descriptor['trusted_origin'] ?? '';
     $host = parse_url($origin, PHP_URL_HOST);
     $port = parse_url($origin, PHP_URL_PORT);

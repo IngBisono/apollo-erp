@@ -92,7 +92,10 @@ Conservar E2E, accesibilidad, navegación por teclado, responsive y revisión vi
 
 El job Core ejecuta estos controles desde la raíz con el PHP aprobado, Docker del runner y bases sintéticas desechables.
 
-Para el diario de custodia Linux, compilar con
+## Custodia Linux
+
+El job `custody` comparte el filtro de cambios de `core` y ejecuta sus propias
+pruebas con el límite documentado en [ADR-0025](../decisions/0025-hosted-ci-with-budget-controls.md). Para el diario de custodia Linux, compilar con
 `bash scripts/platform/build-custody-linux.sh "$out/release"` en un host
 desechable. Ejecutar como root
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --custody-journal`.
@@ -126,10 +129,46 @@ mediante `APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUST
 Comprueba el rechazo de escritores activos, alias históricos y equivalencias
 Unicode en la búsqueda canónica de `checkpoints`, la privacidad de una copia
 interrumpida y la durabilidad de la recuperación y confirmación del recibo.
+La prueba `tests/isolation/custody-casefold.test.mjs` construye además un
+fixture ext4 real con `casefold` y `chattr +F` para las guardas de directorio
+intermedio y de hoja en retiro e importación cuando el kernel expone soporte
+(`CONFIG_UNICODE`); donde falta soporte, la prueba se omite con motivo visible
+en el informe TAP.
 En el mismo entorno de systemd y PostgreSQL,
 `APOLLO_CUSTODY_BINARY="$out/release/apollo-custody-linux" node tests/isolation/units.mjs --adoption-checkpoint`
-verifica que la regeneraci?n offline rechaza una release modificada,
-un entorno inv?lido, LOGIN runtime y un v?nculo ajeno.
+verifica que la regeneración offline del checkpoint rechaza una release
+modificada, un entorno inválido, LOGIN runtime y un vínculo ajeno.
+El mismo laboratorio ejecuta `tests/isolation/units.mjs --managed-adoption` con
+el ELF normal. El fixture comprueba los cercos en la entrada y entre etapas,
+la conservación del marcador tras un rechazo y la reanudación bajo el lock.
+La transición integrada mediante el punto de entrada de operador (`cli.mjs adopt`
+y `cli.mjs rollback`) se ejecuta con ambos ELF mediante
+`APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node tests/isolation/units.mjs --adoption-cli`
+(`injection=1` solo con la variante `sanitized`), ejercitando el recorrido real,
+la reanudación idempotente en cada frontera (incluidos los puntos de inyección
+nativos), el rechazo por deriva de release, entorno y vínculo SQL en el
+checkpoint integrado, la generación protegida y verificación de las cinco cachés
+de Laravel (`apps/apollo/cache-build.php`), y el rollback por etapa con su
+diario durable (`adoption-rollback-<id>.json`), reanudación tras cortes sin
+repetir borrados, reintento limpio con un nuevo identificador y controles
+negativos.
+El primer arranque integrado tras la adopción (con unidades systemd reales,
+cuentas Linux `ctl` y `rt` y PostgreSQL 16) se valida con el ELF normal
+mediante
+`APOLLO_CUSTODY_BINARY="$out/apollo-custody-linux/apollo-custody-linux" node tests/isolation/units.mjs --adoption-first-start`
+(`tests/isolation/custody-adoption-first-start.mjs`: salud/sesión HTTP pública,
+trabajo en cola en el worker, rechazo `EACCES` sobre `custody_root` como `rt`,
+privilegios mínimos de PostgreSQL, reutilización sin regenerar de `bootstrap-cache`
+y reinicio de unidades).
+
+El publicador offline se prueba con ambos ELF mediante
+`APOLLO_CUSTODY_BINARY="$out/$release/apollo-custody-linux" APOLLO_CUSTODY_INJECTION="$injection" node --test tests/isolation/custody-adoption-caches.test.mjs`
+(`injection=1` solo con la variante `sanitized`).
+El fixture entrega cinco artefactos sintéticos con sus huellas, altera y retira
+archivos, ocupa el destino e inyecta cortes antes y después de publicar. El
+alcance del fixture termina en la publicación, con admisión todavía cerrada.
+
+## Comandos de Core
 
 ```powershell
 node scripts/setup-core.mjs
@@ -230,14 +269,24 @@ done
 node --test tests/isolation/custody-linux-provenance.test.mjs
 ```
 
-El job `custody` comprueba el enlace, ejecuta las dos variantes y empaqueta el ELF de
-release con SBOM, SHA-256, flags y procedencia. El release solo declara la
-revisión del commit cuando `git status` está limpio en las rutas del adaptador
-y del build y `APOLLO_SOURCE_REVISION` o `GITHUB_SHA`, si existen, coinciden con
-`HEAD`; si no, el manifiesto y el SBOM indican `unverified` y no nombran ningún
-commit. `APOLLO_REQUIRE_VERIFIED_SOURCE=1` hace fallar ese caso antes de
-compilar. La variante con ASan y UBSan se usa en pruebas y es la única que
-compila los puntos de inyección deterministas de las pruebas de carrera.
+En GitHub Actions, la validación de custodia se ejecuta dividida en tres jobs
+paralelos bajo `needs.changes.outputs.core == 'true'`: `custody-build`
+(principales, systemd, compilación única `release` con `APOLLO_REQUIRE_VERIFIED_SOURCE=1`
+y `sanitized`, suites nativas, publicación de ambos artefactos y digests SHA-256),
+`custody-journal` (consume el artefacto `release`, comprueba su hash SHA-256
+byte a byte con `sha256sum -c -` y ejecuta `units.mjs --custody-journal`) y
+`custody-adoption` (matriz `variant: [release, sanitized]`, comprueba el hash
+SHA-256 byte a byte del artefacto correspondiente y ejecuta checkpoint, ventana
+administrada, `--adoption-cli` para `--new-tree` e `--in-place` y primer arranque).
+El ELF de release solo declara la revisión del commit cuando `git status` está
+limpio en las rutas del adaptador y del build y `APOLLO_SOURCE_REVISION` o
+`GITHUB_SHA`, si existen, coinciden con `HEAD`; si no, el manifiesto y el SBOM
+indican `unverified` y no nombran ningún commit. `APOLLO_REQUIRE_VERIFIED_SOURCE=1`
+hace fallar ese caso antes de compilar. La variante con ASan y UBSan se usa en
+pruebas y es la única que compila los puntos de inyección deterministas de las
+pruebas de carrera. `ci-required` verifica la paridad de omisión con `core` para
+los tres jobs de custodia y falla si cualquiera falla, se cancela o se omite sin
+haberse omitido `core`.
 
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y

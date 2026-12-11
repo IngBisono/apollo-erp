@@ -15,6 +15,7 @@ export const CONSOLE_KEYS = Object.freeze(['about_pre', 'about_rollback', 'obser
 export const UNIT_KEYS = Object.freeze([...SERVICE_KEYS, ...CONSOLE_KEYS]);
 
 const MESSAGES = Object.freeze({
+  runtime_invalid: 'Deployment runtime is invalid.',
   unit_invalid: 'Systemd profile input is invalid.',
   custody_locked: 'The custody lock of the installation is held.',
   custody_unavailable: 'The custody lock of the installation could not be acquired.',
@@ -27,11 +28,18 @@ const MESSAGES = Object.freeze({
   admission_closed: 'Admission is closed.',
   admission_invalid: 'Admission marker is invalid.',
   backup_stop_uncertain: 'Writer exclusion could not be certified.',
-  adoption_writers_active: 'Legacy writers are still active.',
+  adoption_writers_active: 'Legacy writers are still active. The host administrator must stop all processes of the legacy execution accounts.',
+  adoption_window_unverified: 'The host administrator must verify retired credentials and install current evidence of the controlled boot.',
+  adoption_launcher_active: 'The host administrator must mask the legacy services and timers and remove the inventoried launchers, cron entries and credentials.',
+  adoption_sql_not_offline: 'The PostgreSQL administrator must set the application role to NOLOGIN and drain its sessions. Verify the offline control connection and installation binding.',
+  adoption_context_changed: 'The verified adoption context or legacy source differs from the durable adoption record. Restore the verified descriptor, host attestation, legacy source and runtime environment without altering admission state before retrying.',
+  adoption_outcome_uncertain: 'Adoption outcome is uncertain. Keep both administrative fences in place and verify the custody record before resuming.',
+  adoption_receipt_unverifiable: 'Adoption receipt cannot be verified against a context digest or matching durable admission marker. Admission state was left unchanged; verify the custody receipt and administrative fences before retrying.',
   adoption_checkpoints_uncertain: 'Historical checkpoint retirement could not be certified.',
   adoption_checkpoints_cross_mount: 'Runtime and quarantine are on different mounts. Use the new-tree adoption path.',
   adoption_storage_uncertain: 'Historical storage import could not be certified.',
   adoption_checkpoint_uncertain: 'The protected adoption checkpoint could not be certified.',
+  adoption_cache_uncertain: 'Protected executable caches could not be verified. Keep admission closed and verify or roll back the adoption before retrying.',
   result_invalid: 'Console result channel is invalid.',
   installation_collision: 'Installation identity is already in use.',
 });
