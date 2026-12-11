@@ -62,8 +62,12 @@ paquete. Para cada componente confirmado, registra en `scripts/legal/embedded.mj
 el nombre, versión, licencia SPDX, origen, paquete anfitrión, distribución y
 integridad del anfitrión. Incluye evidencia manual con la URL de fuente fijada y su
 SHA-256, y enlaza el aviso conservado mediante su origen, ruta y SHA-256. El
-colector preserva esos registros; el inventario verifica los avisos y
-`--verify-sources` descarga la fuente permitida y contrasta su hash. No se agregan
+colector preserva esos registros; el inventario vuelve a resolver el anfitrión
+desde la ubicación exacta del lock y exige que coincidan nombre, versión, URL de
+distribución e integridad. Si falta o cambia el anfitrión, el componente queda
+bloqueado y debe revisarse de nuevo; la evidencia manual no sustituye ese cotejo.
+El inventario también verifica los avisos y `--verify-sources` descarga la fuente
+permitida y contrasta su hash. No se agregan
 entradas artificiales al lock ni se omiten controles. Tras cambiar este registro,
 ejecuta `node scripts/legal/collect-evidence.mjs`, `node scripts/legal-inventory.mjs
 --write`, `node scripts/legal-inventory.mjs --verify-sources` y

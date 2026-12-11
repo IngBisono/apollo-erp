@@ -1,6 +1,6 @@
 import { findReview, selectLicense } from './policy.mjs';
 import { sourceTreeHash, verifyNotices, retainedFile } from './evidence.mjs';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export function buildInventory(items, evidence, policy, root) {
@@ -21,6 +21,10 @@ export function buildInventory(items, evidence, policy, root) {
     const effectiveLicense = resolutions[0]?.license ?? declaredLicense;
     const review = findReview(item.id, policy.reviews);
     try {
+      if (item.embeddedIn) {
+        const hostError = validateEmbeddedHost(item, root);
+        if (hostError) throw new Error(hostError);
+      }
       if (!record || record.distribution !== item.distribution || record.integrity !== item.integrity ||
           record.declaredLicense !== item.declaredLicense) throw new Error('Missing/stale artifact evidence');
       if (item.sourceFiles && JSON.stringify(record.sourceFiles) !== JSON.stringify(item.sourceFiles)) {
@@ -70,6 +74,29 @@ export function buildInventory(items, evidence, policy, root) {
       modifiedFiles: record?.modifiedFiles ?? [], ...(record?.sourceFiles ? { sourceFiles: record.sourceFiles } : {}), obligations: obligations(selectedLicenses), errors };
   });
   return { schemaVersion: 1, scope: 'Initial locked inventory, not a commercial distribution certification', components, findings };
+}
+
+export function validateEmbeddedHost(item, root) {
+  const match = /^npm:(.+)@([^@]+)$/.exec(item.embeddedIn);
+  const location = item.locations?.length === 1 ? item.locations[0] : null;
+  const locationMatch = location && /^(.+\.json)#(.+)$/.exec(location);
+  if (!match || !locationMatch || !item.distribution || !item.integrity) {
+    return 'Re-review embedded component against locked host: host identity, lock location, distribution, or integrity is invalid';
+  }
+  const [, hostName, hostVersion] = match;
+  const [, lockPath, packagePath] = locationMatch;
+  try {
+    const lock = JSON.parse(readFileSync(resolve(root, lockPath), 'utf8'));
+    const host = lock.packages?.[packagePath];
+    if (!packagePath.endsWith(`node_modules/${hostName}`) || !host ||
+        (host.name && host.name !== hostName) || host.version !== hostVersion ||
+        host.resolved !== item.distribution || host.integrity !== item.integrity) {
+      return 'Re-review embedded component against locked host: host name, version, distribution, or integrity does not match the lock';
+    }
+  } catch {
+    return 'Re-review embedded component against locked host: host lock entry is unavailable or invalid';
+  }
+  return null;
 }
 
 function obligations(licenses) {
