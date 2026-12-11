@@ -62,6 +62,7 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
   cpSync(join(root, 'apps/apollo'), join(inst.checkout, 'apps/apollo'), { recursive: true });
   rmSync(join(inst.checkout, 'modules/Apollo'), { recursive: true, force: true });
   cpSync(join(root, 'modules/Apollo'), join(inst.checkout, 'modules/Apollo'), { recursive: true });
+  cpSync(join(root, 'scripts/platform/lifecycle'), join(inst.checkout, 'scripts/platform/lifecycle'), { recursive: true });
   cpSync(join(root, 'patches/aureuserp'), join(inst.checkout, 'patches/aureuserp'), { recursive: true });
   replaceSymlinksWithRegularCopies(join(coreDirectory, 'vendor'), inst.control.uid, inst.control.gid);
   fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
@@ -240,6 +241,28 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
     assert.equal(existsSync(marker), false);
     assert.equal(readFileSync(join(storage, 'app/private/neighbor.txt'), 'utf8'), 'legacy first-start attachment');
     assert.equal(existsSync(join(storage, 'app/private/CheckPoints')), false);
+
+    // Even with twoAccountProfileEnabled() enabled, the legacy single-account launcher and
+    // deployLocal() reject two-account descriptors before writing to storage or cache/,
+    // while custody-aware backup control uses its own systemd-bounded preparation path.
+    const launcherBoundary = spawnSync('/usr/sbin/runuser', [
+      '-u', inst.control.user, '--', process.execPath, '--input-type=module', '-e', `
+        import assert from 'node:assert/strict';
+        import { prepareDeployment, runDeploymentCommand, twoAccountProfileEnabled } from ${JSON.stringify(launcherPath)};
+        import { deployLocal } from ${JSON.stringify(join(inst.checkout, 'scripts/platform/lifecycle/deploy.mjs'))};
+        import { createBackupControl } from ${JSON.stringify(join(inst.checkout, 'scripts/platform/backup/control.mjs'))};
+        assert.equal(twoAccountProfileEnabled(), true);
+        assert.throws(() => prepareDeployment(process.argv[1]), { code: 'runtime_invalid' });
+        assert.throws(() => runDeploymentCommand(process.argv[1], 'apollo:about'), { code: 'runtime_invalid' });
+        await assert.rejects(() => deployLocal(process.argv[1], process.argv[2]), { code: 'deployment_failed' });
+        const control = createBackupControl({ descriptorFile: process.argv[1], controlFile: process.argv[2] });
+        assert.equal(await control.pendingActivation(), false);
+      `,
+      inst.descriptorPath, controlFile,
+    ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 60_000 });
+    assert.equal(launcherBoundary.status, 0, launcherBoundary.stderr);
+    assert.equal(existsSync(join(storage, 'app/private/releases')), false);
+    assert.deepEqual(readdirSync(fallbackCacheDir), []);
 
     // Snapshot G4 published cache directory and files before starting units as rt.
     const snapshotCaches = () => ({

@@ -29,9 +29,10 @@ function fail(code) {
 export function prepareDeployment(absoluteDescriptor, systemEnvironment = process.env) {
   try {
     const layout = verifyInstallationPrincipals(absoluteDescriptor);
-    // The single-account launcher must never run a two-account operation in the
-    // control process. Increment 3 of ADR-0027 alone may lift this gate.
-    if (layout.descriptor.custody_root && !twoAccountProfileEnabled()) fail('runtime_invalid');
+    // The single-account legacy launcher must never accept a two-account
+    // custody descriptor, regardless of twoAccountProfileEnabled(). Custody-aware
+    // callers use prepareCustodyControl() or systemd roleEnvironment().
+    if (layout.descriptor.custody_root) fail('runtime_invalid');
     const environment = {};
     // A host APP_KEY/DB_URL/cache override must never enter another deployment.
     // Copy only ordinary OS/toolchain data properties, not application settings.

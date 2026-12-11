@@ -7,10 +7,11 @@ import { adoptionAdmission, admissionState, assertAdmissionOpen, closeAdmission,
   retainOfflineAdmission } from './admission.mjs';
 import { withCustodyLock } from './custody-lock.mjs';
 import { verifyInstallationIdentity, verifyInstallationPrincipals } from './installation-principals.mjs';
+import { twoAccountProfileEnabled } from './runtime-launcher.mjs';
 import {
-  CONSOLE_KEYS, RESULTS_PARENT, SERVICE_KEYS, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties, checkedDescriptor,
-  expandSyscallGroup, expectedProperties, isProfileError, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
-  renderSlice, renderUnit, sudoCommands, validateHost, verifyHostPaths,
+  CONSOLE_KEYS, RESULTS_PARENT, SERVICE_KEYS, SUDOERS_DIRECTORY, SYSTEMCTL, SYSTEMD_MINIMUM_VERSION, UNIT_DIRECTORY, UNIT_KEYS, assertProperties,
+  checkedDescriptor, expandSyscallGroup, expectedProperties, isProfileError, parseShow, parseTimespan, profileFailure, profilePaths, renderHost,
+  renderSlice, renderUnit, runtimeProjection, sudoCommands, validateHost, verifyHostPaths,
 } from './systemd-profile.mjs';
 
 // ADR-0027: control-side client. It never signals processes. Starting and
@@ -259,6 +260,25 @@ export function runConsole(d, key, parse, ops = hostOperations) {
     if (isProfileError(error)) throw error;
     throw profileFailure('result_invalid');
   } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+export function prepareCustodyControl(descriptorFile, { custodyBinary = '/usr/lib/apollo/apollo-custody-linux', ops = hostOperations } = {}) {
+  if (!twoAccountProfileEnabled()) throw profileFailure('runtime_invalid');
+  const layout = verifyInstallationPrincipals(descriptorFile);
+  const d = layout.descriptor;
+  must(Boolean(d.custody_root), 'unit_invalid');
+  assertRootPath(custodyBinary, ops, { file: true });
+  const host = readHostProfile(d, ops);
+  const temp = d.custody_root;
+  const environment = Object.freeze({
+    PATH: host.path.join(':'),
+    LC_ALL: 'C',
+    TMP: temp,
+    TEMP: temp,
+    TMPDIR: temp,
+    APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)),
+  });
+  return Object.freeze({ layout, host, environment, custodyBinary });
 }
 
 export function verifyInstallationUnits(descriptorFile, ops = hostOperations) {

@@ -6,12 +6,11 @@ import { assertCheckout, assertCoreComposition, php, root } from '../../core/run
 import { prepareDeployment } from '../runtime-launcher.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
 import { ownChild } from '../lifecycle/owned-child.mjs';
-import { assertPhysicalPath } from '../deployment-descriptor.mjs';
+import { assertPhysicalPath, loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
 import { makeBackupIdentity } from './archive.mjs';
 import { backupFailure, ownedTree, pathsOverlap } from './files.mjs';
 import { assertBackupContext } from './context.mjs';
-import { assertRootPath, readHostProfile } from '../systemd-client.mjs';
-import { runtimeProjection } from '../systemd-profile.mjs';
+import { prepareCustodyControl } from '../systemd-client.mjs';
 
 const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
 
@@ -67,16 +66,14 @@ export async function waitForBackupControl(child, { output, cancellationDirector
 
 export function createBackupControl({ descriptorFile, controlFile, container }) {
   try {
-    const { layout, environment } = prepareDeployment(descriptorFile);
-    const custodyBinary = layout.descriptor.custody_root ? CUSTODY_BINARY : undefined;
-    let controlEnvironment = environment;
-    if (custodyBinary) {
-      assertRootPath(custodyBinary, undefined, { file: true });
-      const d = layout.descriptor;
-      const host = readHostProfile(d);
-      const temp = d.custody_root;
-      controlEnvironment = { PATH: host.path.join(':'), LC_ALL: 'C', TMP: temp, TEMP: temp, TMPDIR: temp,
-        APOLLO_RUNTIME_CONTEXT: JSON.stringify(runtimeProjection(d)) };
+    const candidate = loadDeploymentDescriptor(descriptorFile);
+    let layout;
+    let controlEnvironment;
+    let custodyBinary;
+    if (candidate.descriptor.custody_root) {
+      ({ layout, environment: controlEnvironment, custodyBinary } = prepareCustodyControl(descriptorFile, { custodyBinary: CUSTODY_BINARY }));
+    } else {
+      ({ layout, environment: controlEnvironment } = prepareDeployment(descriptorFile));
     }
     verifyRelease(layout.descriptor.release_sha); assertCheckout(); assertCoreComposition();
     return bindOfflineBackupControl({ layout, environment: controlEnvironment, controlFile, container, custodyBinary });

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { php, pin, root } from '../../scripts/core/runtime.mjs';
-import { prepareDeployment, runDeploymentCommand } from '../../scripts/platform/runtime-launcher.mjs';
+import { prepareDeployment, runDeploymentCommand, twoAccountProfileEnabled } from '../../scripts/platform/runtime-launcher.mjs';
+import { prepareCustodyControl } from '../../scripts/platform/systemd-client.mjs';
 
 function fixture(t, secure = true) {
   const parent = realpathSync(tmpdir());
@@ -83,6 +84,12 @@ test('allows nonsecure cookies only for the validated local HTTP profile', t => 
   const result = prepareDeployment(f.file, {});
   assert.equal(result.environment.SESSION_SECURE_COOKIE, 'false');
   assert.equal(result.environment.APP_URL, 'http://127.0.0.1:8080');
+});
+
+test('prepareCustodyControl stays closed for non-custody or disabled profiles', t => {
+  const f = fixture(t);
+  const expectedCode = twoAccountProfileEnabled() ? 'unit_invalid' : 'runtime_invalid';
+  assert.throws(() => prepareCustodyControl(f.file), { code: expectedCode });
 });
 
 test('RuntimeBootstrap::containsPath stays byte-safe across malformed UTF-8 bytes', () => {
