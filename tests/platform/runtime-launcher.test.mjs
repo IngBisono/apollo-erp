@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { pin } from '../../scripts/core/runtime.mjs';
+import { php, pin, root } from '../../scripts/core/runtime.mjs';
 import { prepareDeployment, runDeploymentCommand } from '../../scripts/platform/runtime-launcher.mjs';
 
 function fixture(t, secure = true) {
@@ -82,4 +83,18 @@ test('allows nonsecure cookies only for the validated local HTTP profile', t => 
   const result = prepareDeployment(f.file, {});
   assert.equal(result.environment.SESSION_SECURE_COOKIE, 'false');
   assert.equal(result.environment.APP_URL, 'http://127.0.0.1:8080');
+});
+
+test('RuntimeBootstrap::containsPath stays byte-safe across malformed UTF-8 bytes', () => {
+  const bootstrap = join(root, 'modules/Apollo/Platform/src/Runtime/RuntimeBootstrap.php');
+  const probe = spawnSync(php, ['-r', `
+    require ${JSON.stringify(bootstrap)};
+    use Apollo\\Platform\\Runtime\\RuntimeBootstrap;
+    if (RuntimeBootstrap::containsPath("runtime /var/lib/apollo/site-runtime/file.php", "/var/lib/apollo/site")) exit(2);
+    if (RuntimeBootstrap::containsPath("runtime /var/lib/apollo/site-runtime/file.php ".chr(255), "/var/lib/apollo/site")) exit(3);
+    if (! RuntimeBootstrap::containsPath("cache /var/lib/apollo/site/build/file.php", "/var/lib/apollo/site")) exit(4);
+    if (! RuntimeBootstrap::containsPath("cache /var/lib/apollo/site/build/file.php ".chr(255), "/var/lib/apollo/site")) exit(5);
+    if (! RuntimeBootstrap::containsPath("cache /var/lib/apollo/site".chr(255), "/var/lib/apollo/site")) exit(6);
+  `], { encoding: 'utf8' });
+  assert.equal(probe.status, 0, probe.stderr);
 });

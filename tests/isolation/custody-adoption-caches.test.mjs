@@ -321,6 +321,20 @@ test('cache-build accepts sibling custody/runtime roots and rejects real custody
   assert.equal(verifiedLeaked.stderr.trim(), 'Deployment cache build unavailable.');
   writeFileSync(join(buildCache, 'config.php'), configText, { mode: 0o600 });
 
+  const leakedMalformedUtf8 = Buffer.concat([
+    Buffer.from(configText.replace(/\);\s*$/, `,'leak' => ${JSON.stringify(custodyRoot)}, 'bad' => '`), 'utf8'),
+    Buffer.from([0xff]),
+    Buffer.from("');\n", 'utf8'),
+  ]);
+  writeFileSync(join(buildCache, 'config.php'), leakedMalformedUtf8, { mode: 0o600 });
+  const verifiedLeakedInvalidUtf8 = spawnSync('/usr/bin/php', ['-d', 'display_errors=0', '-d', 'log_errors=0',
+    join(root, 'apps/apollo/cache-build.php'), 'verify'], {
+    cwd: root, env: buildEnv, encoding: 'utf8', timeout: 60_000,
+  });
+  assert.equal(verifiedLeakedInvalidUtf8.status, 1);
+  assert.equal(verifiedLeakedInvalidUtf8.stderr.trim(), 'Deployment cache build unavailable.');
+  writeFileSync(join(buildCache, 'config.php'), configText, { mode: 0o600 });
+
   // Real custody leak inside config tree must still be rejected by RuntimeBootstrap::finalizeConfigArray.
   const configLeakProbe = spawnSync('/usr/bin/php', ['-r', `
     require ${JSON.stringify(join(root, 'apps/core/vendor/autoload.php'))};
@@ -336,7 +350,9 @@ test('cache-build accepts sibling custody/runtime roots and rejects real custody
     $accepted = $bootstrap->finalizeConfigArray($config, getenv('LARAVEL_STORAGE_PATH'));
     if (($accepted['filesystems']['disks']['local']['root'] ?? '') !== ${JSON.stringify(join(runtimeRoot, 'storage/app/private'))}) exit(2);
     if (Apollo\\Platform\\Runtime\\RuntimeBootstrap::containsPath($configText, ${JSON.stringify(custodyRoot)})) exit(3);
+    if (Apollo\\Platform\\Runtime\\RuntimeBootstrap::containsPath($configText.chr(255), ${JSON.stringify(custodyRoot)})) exit(3);
     if (! Apollo\\Platform\\Runtime\\RuntimeBootstrap::containsPath(str_replace(${JSON.stringify(runtimeRoot)}, ${JSON.stringify(custodyRoot)}, $configText), ${JSON.stringify(custodyRoot)})) exit(4);
+    if (! Apollo\\Platform\\Runtime\\RuntimeBootstrap::containsPath(str_replace(${JSON.stringify(runtimeRoot)}, ${JSON.stringify(custodyRoot)}, $configText).chr(255), ${JSON.stringify(custodyRoot)})) exit(4);
     $config['leak'] = ${JSON.stringify(join(custodyRoot, 'secret'))};
     try {
       $bootstrap->finalizeConfigArray($config, getenv('LARAVEL_STORAGE_PATH'));

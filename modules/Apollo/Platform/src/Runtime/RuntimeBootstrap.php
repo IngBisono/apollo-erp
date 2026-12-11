@@ -663,10 +663,15 @@ final class RuntimeBootstrap
             return false;
         }
         $normalizedHaystack = $normalize($haystack);
-        $flags = PHP_OS_FAMILY === 'Windows' ? 'iu' : 'u';
-        $pattern = '/(?<![\p{L}\p{N}._@+-])'.preg_quote($normalizedNeedle, '/').'(?![\p{L}\p{N}._@+-])/'.$flags;
+        $flags = PHP_OS_FAMILY === 'Windows' ? 'i' : '';
+        $utf8Pattern = '/(?<![\p{L}\p{N}._@+-])'.preg_quote($normalizedNeedle, '/').'(?![\p{L}\p{N}._@+-])/'.$flags.'u';
+        $matched = preg_match($utf8Pattern, $normalizedHaystack);
+        if ($matched === false && preg_last_error() === PREG_BAD_UTF8_ERROR) {
+            $bytePattern = '/(?<![A-Za-z0-9._@+-])'.preg_quote($normalizedNeedle, '/').'(?![A-Za-z0-9._@+-])/'.$flags;
+            $matched = preg_match($bytePattern, $normalizedHaystack);
+        }
 
-        return preg_match($pattern, $normalizedHaystack) === 1;
+        return $matched !== 0;
     }
 
     private static function path(string $path): string
