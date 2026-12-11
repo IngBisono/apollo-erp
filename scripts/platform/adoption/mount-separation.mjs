@@ -54,6 +54,12 @@ function chain(path, identity) {
   }
 }
 
+export function assertNoSubmounts(paths, mounts = hostMounts(), code = 'adoption_checkpoints_uncertain') {
+  for (const path of paths) {
+    if (mounts.some(mount => inside(path, mount.mountPoint))) throw profileFailure(code);
+  }
+}
+
 // Reject a quarantine that is, contains, is contained by, or is a mount alias of any
 // protected root. Identities come from the filesystem objects (device and inode of
 // the path and of every ancestor); the mount of each open object is identified by

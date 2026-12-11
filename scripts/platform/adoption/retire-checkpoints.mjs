@@ -30,7 +30,7 @@ async function spellings(session, parent, component) {
   return canonicalComponentMatches(session, parent.id, await entries(session, parent), component, requireRetirement);
 }
 
-async function historicalEntries(session, runtime) {
+export async function historicalEntries(session, runtime) {
   const found = [];
   const parents = new Map();
   const storages = await spellings(session, runtime, 'storage');

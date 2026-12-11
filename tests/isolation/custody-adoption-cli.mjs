@@ -563,6 +563,23 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       } finally {
         renameSync(asideLegacyPriv, join(legacyRoot, 'storage/app/private'));
       }
+
+      // P2 preflight check (new-tree): real cross-mount between custody_root and runtime_root
+      // must fail preflight before closing admission or importing storage (no EXDEV later).
+      const crossMountOp = randomUUID();
+      resetTargetState(crossMountOp);
+      fx.admin('/usr/bin/mount', '--bind', d.runtime_root, d.runtime_root);
+      try {
+        const rejectedCrossMount = runCli(crossMountOp, legacyRoot);
+        assert.equal(rejectedCrossMount.status, 1, rejectedCrossMount.stderr);
+        assert.equal(rejectedCrossMount.stderr.trim(), 'adoption_cross_mount');
+        assert.equal(existsSync(marker), false);
+        assert.equal(existsSync(storage), false);
+        assert.equal(existsSync(cacheDir), false);
+        assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${crossMountOp}.json`)), false);
+      } finally {
+        fx.admin('/usr/bin/umount', d.runtime_root);
+      }
     }
 
     const assertAdopted = (opId, res, expectedInodes = {}) => {
@@ -2336,6 +2353,53 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       assert.deepEqual(readdirSync(quarantineDir), []);
       assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${missingViewsOp}.json`)), false);
       assert.equal(existsSync(join(d.custody_root, `adoption-permissions-${missingViewsOp}.json`)), false);
+
+      // P2 preflight check (in-place): real cross-mount between custody_root and runtime_root,
+      // real submount under runtime_root, and cross-mount quarantine must all fail before closing admission,
+      // retiring checkpoints, or changing permissions.
+      const crossInPlaceOp = randomUUID();
+      resetInPlaceRuntime(crossInPlaceOp);
+      fx.admin('/usr/bin/mount', '--bind', d.runtime_root, d.runtime_root);
+      try {
+        const rejectedInPlaceMount = runInPlaceCli(crossInPlaceOp, quarantineDir, backupRoot);
+        assert.equal(rejectedInPlaceMount.status, 1, rejectedInPlaceMount.stderr);
+        assert.equal(rejectedInPlaceMount.stderr.trim(), 'adoption_cross_mount');
+        assert.equal(existsSync(marker), false);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+        assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
+        assert.deepEqual(readdirSync(quarantineDir), []);
+      } finally {
+        fx.admin('/usr/bin/umount', d.runtime_root);
+      }
+
+      const subMountOp = randomUUID();
+      resetInPlaceRuntime(subMountOp);
+      fx.admin('/usr/bin/mount', '--bind', storage, storage);
+      try {
+        const rejectedSubMount = runInPlaceCli(subMountOp, quarantineDir, backupRoot);
+        assert.equal(rejectedSubMount.status, 1, rejectedSubMount.stderr);
+        assert.equal(rejectedSubMount.stderr.trim(), 'adoption_cross_mount');
+        assert.equal(existsSync(marker), false);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+        assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
+      } finally {
+        fx.admin('/usr/bin/umount', storage);
+      }
+
+      const quarantineMountOp = randomUUID();
+      resetInPlaceRuntime(quarantineMountOp);
+      fx.admin('/usr/bin/mount', '--bind', quarantineDir, quarantineDir);
+      try {
+        const rejectedQuarantineMount = runInPlaceCli(quarantineMountOp, quarantineDir, backupRoot);
+        assert.equal(rejectedQuarantineMount.status, 1, rejectedQuarantineMount.stderr);
+        assert.equal(rejectedQuarantineMount.stderr.trim(), 'adoption_checkpoints_cross_mount');
+        assert.equal(existsSync(marker), false);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+        assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
+        assert.deepEqual(readdirSync(quarantineDir), []);
+      } finally {
+        fx.admin('/usr/bin/umount', quarantineDir);
+      }
     }
 
     // 9a. Complete in-place adoption, idempotent terminal replay, and cross-mode rejection.

@@ -101,11 +101,15 @@ devuelve `false`.
 
    El operador elige **árbol nuevo** (`<legacy-root-absoluto>` o `--new-tree`)
    cuando provisiona un `runtime_root` limpio con `storage` ausente (o cuando
-   `runtime_root` es punto de montaje y la cuarentena está en otro sistema de
-   archivos), e **in situ** (`--in-place <quarantine-absoluto> <backup-root-absoluto>`)
+   `runtime_root` y `custody_root` comparten montaje pero `<quarantine-absoluto>`
+   está en otro sistema de archivos), e **in situ** (`--in-place <quarantine-absoluto> <backup-root-absoluto>`)
    cuando desea conservar el árbol `runtime_root/storage` existente y sus
-   inodos sin copiar adjuntos; este último exige `runtime_root` aún en
-   `ctl:ctl` `0700` con `tmp` en `rt:rt` `0700`, sin `bootstrap-cache`, y
+   inodos sin copiar adjuntos; ambos caminos exigen que `custody_root` y
+   `runtime_root` residan en el mismo montaje Linux (sin submontajes bajo esas
+   raíces) porque `storage` y `bootstrap-cache` se publican desde custodia con
+   `renameat2(RENAME_NOREPLACE)`, y el camino *in situ* exige además `runtime_root` aún en
+   `ctl:ctl` `0700` con `tmp` en `rt:rt` `0700`, todos los directorios requeridos
+   de `storage` presentes, sin `bootstrap-cache`, y
    `<quarantine-absoluto>` (`ctl:ctl` `0700`, padre root y en el mismo montaje
    si hay checkpoints legados). Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
    `false`. Cuando está habilitado, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`

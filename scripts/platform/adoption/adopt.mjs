@@ -17,8 +17,9 @@ import { regenerateCustodyCheckpoint } from './checkpoint.mjs';
 import { acknowledgeImport, importLegacyStorage } from './import-storage.mjs';
 import { PERMISSIONS_LIMIT, parsePermissionsRecord, transitionInPlacePermissions, verifyInPlaceRuntimeDirectories } from './in-place.mjs';
 import { runManagedAdoption } from './managed-window.mjs';
+import { assertNoSubmounts, assertQuarantineSeparated, hostIdentity, hostMountId, hostMounts } from './mount-separation.mjs';
 import { publishAdoptionCaches } from './publish-caches.mjs';
-import { retireLegacyCheckpoints } from './retire-checkpoints.mjs';
+import { historicalEntries, retireLegacyCheckpoints } from './retire-checkpoints.mjs';
 import { readRequiredRuntimeDirectories } from './runtime-directories.mjs';
 
 export const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
@@ -643,6 +644,55 @@ async function verifyNewTreeRuntimeDirectories({ descriptor: d, binary, legacyRo
   }
 }
 
+async function verifyAdoptionMounts({ descriptor: d, binary, mode, quarantine, backupRoot, retiredCheckpointsPresent = false }, lock) {
+  const mounts = hostMounts();
+  try {
+    assertPhysicalPath(d.custody_root, 'directory');
+    assertPhysicalPath(d.runtime_root, 'directory');
+    assertNoSubmounts([d.custody_root, d.runtime_root], mounts, 'adoption_cross_mount');
+    const custodyMount = hostMountId(d.custody_root);
+    const runtimeMount = hostMountId(d.runtime_root);
+    if (custodyMount !== runtimeMount) {
+      throw profileFailure('adoption_cross_mount');
+    }
+  } catch (error) {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_cross_mount');
+  }
+
+  if (mode === 'in-place' && !retiredCheckpointsPresent) {
+    const fd = custodyLockDescriptor(lock, d);
+    try {
+      assertPhysicalPath(quarantine, 'directory');
+      assertPhysicalPath(backupRoot, 'directory');
+      const runtimeMount = hostMountId(d.runtime_root);
+      const retiredMount = hostMountId(quarantine);
+      assertQuarantineSeparated(quarantine, [d.runtime_root, d.custody_root, backupRoot], {
+        identity: hostIdentity,
+        mounts,
+        mountId: path => {
+          if (path === d.runtime_root) return runtimeMount;
+          if (path === quarantine) return retiredMount;
+          return hostMountId(path);
+        },
+      });
+      if (runtimeMount !== retiredMount) {
+        const hasHistorical = await withCustodySession(binary, [d.runtime_root], fd, async session => {
+          const [runtime] = session.roots;
+          const first = await historicalEntries(session, runtime);
+          return first.found.length > 0;
+        });
+        if (hasHistorical) {
+          throw profileFailure('adoption_checkpoints_cross_mount');
+        }
+      }
+    } catch (error) {
+      if (isProfileError(error)) throw error;
+      throw profileFailure('adoption_checkpoints_uncertain');
+    }
+  }
+}
+
 export function validateAdoptionInputs({
   descriptorFile,
   controlFile,
@@ -744,22 +794,24 @@ export async function verifyAttemptBinding(
       }
       if (parsed.status !== expectedStatus) return { errorCode: 'adoption_outcome_uncertain' };
     }
+    const retiredCheckpointsPresent = entries.has(`adoption-checkpoints-retired-${operationId}.json`);
     if (expectedStatus === 'rolled-back-offline') {
       const known = durable?.operationId === operationId ||
         attemptIno !== undefined || entries.has(`adoption-attempt-stage-${operationId}`) ||
         rollbackIno !== undefined || entries.has(rollbackStage) ||
         outcomeIno !== undefined || entries.has(`adoption-outcome-${operationId}.staged`);
       if (!known) return { errorCode: 'adoption_outcome_uncertain' };
-      return {};
+      return { retiredCheckpointsPresent };
     }
-    if (attemptIno !== undefined) return {};
+    if (attemptIno !== undefined) return { retiredCheckpointsPresent };
     const outcomePresent = outcomeIno !== undefined || entries.has(`adoption-outcome-${operationId}.staged`);
-    return outcomePresent ? { errorCode: 'adoption_outcome_uncertain' } : {};
+    return outcomePresent ? { errorCode: 'adoption_outcome_uncertain' } : { retiredCheckpointsPresent };
   }).catch(error => {
     if (isProfileError(error)) throw error;
     throw profileFailure('adoption_outcome_uncertain');
   });
   if (outcome.errorCode) throw profileFailure(outcome.errorCode);
+  return outcome;
 }
 
 // Operator adoption entry point: executes the managed window over the real
@@ -796,7 +848,7 @@ export async function adoptInstallation({
     operationId,
     verifyAttempt: async (lock, contextDigest) => {
       verifyHttpLauncher(d, readHostProfile(d));
-      await verifyAttemptBinding({
+      const { retiredCheckpointsPresent } = await verifyAttemptBinding({
         descriptor: d,
         binary,
         operationId,
@@ -805,6 +857,7 @@ export async function adoptInstallation({
         quarantine,
         backupRoot,
       }, lock, contextDigest);
+      await verifyAdoptionMounts({ descriptor: d, binary, mode, quarantine, backupRoot, retiredCheckpointsPresent }, lock);
       if (mode === 'in-place') {
         await verifyInPlaceRuntimeDirectories({ descriptor: d, binary, operationId, contextDigest }, lock);
       } else {

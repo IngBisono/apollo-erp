@@ -119,6 +119,7 @@ test('adoption CLI stays gated while twoAccountProfileEnabled() is false and val
   assert.equal(gatedInPlaceRollback.stderr.trim(), 'runtime_invalid');
 
   assert.equal(safeAdoptionErrorCode(profileFailure('adoption_sql_not_offline')), 'adoption_sql_not_offline');
+  assert.equal(safeAdoptionErrorCode(profileFailure('adoption_cross_mount')), 'adoption_cross_mount');
   assert.equal(safeAdoptionErrorCode(Object.assign(new Error('secret'), { code: 'principal_metadata' })), 'principal_metadata');
   assert.equal(safeAdoptionErrorCode(new Error('raw error with /secret/path')), 'adoption_unavailable');
 

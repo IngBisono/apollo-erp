@@ -657,15 +657,26 @@ un mismo `operation_id`, vinculadas al intento en
   validados desde `legacy_root` hacia un `storage` ausente en `runtime_root`
   y mantiene `legacy_root` intacto sin modificar ni truncar durante la ventana
   offline. Debe elegirse cuando el destino `runtime_root` se aprovisiona limpio
-  o separado del servidor previo, cuando `runtime_root` coincide con el punto
-  de montaje y la cuarentena queda en otro montaje, o cuando la instalación no
-  requiere conservar el árbol físico de `storage`.
+  o separado del servidor previo, cuando `runtime_root` y `custody_root`
+  comparten montaje pero `<quarantine>` queda en otro montaje, o cuando la
+  instalación no requiere conservar el árbol físico de `storage`. Exige que
+  `custody_root` y `runtime_root` residan en el mismo montaje Linux (sin
+  submontajes bajo ninguna de ambas raíces) porque tanto `storage` como
+  `bootstrap-cache` se publican desde custodia mediante
+  `renameat2(RENAME_NOREPLACE)`; esta compatibilidad se valida en el preflight
+  antes de cerrar la admisión.
 - **Adopción *in situ* (`--in-place <quarantine> <backup-root>`):** conserva el
   árbol `runtime_root/storage` existente y sus inodos sin copiar adjuntos ni
   duplicar archivos. Exige que `runtime_root` sea todavía `ctl:ctl` `0700` con
   `tmp` ya aprovisionado por `root` como `rt:rt` `0700` y sin `bootstrap-cache`,
-  y que `<quarantine>` sea un directorio `ctl:ctl` `0700` bajo un padre `root` en
-  el mismo montaje cuando existan checkpoints históricos que retirar. Ejecuta,
+  que `custody_root` y `runtime_root` residan en el mismo montaje Linux (sin
+  submontajes bajo las raíces protegidas) para publicar `bootstrap-cache` por
+  `renameat2`, y que `<quarantine>` sea un directorio `ctl:ctl` `0700` bajo un
+  padre `root` en el mismo montaje cuando existan checkpoints históricos que
+  retirar. Si `custody_root` y `runtime_root` están en montajes distintos,
+  cualquier submontaje bajo las raíces o `<quarantine>` incompatible se rechazan
+  en el preflight antes de cerrar la admisión, retirar checkpoints o alterar
+  permisos. Ejecuta,
   bajo `runManagedAdoption`: retiro de checkpoints por descriptor hacia
   `<quarantine>` (`retireLegacyCheckpoints` +
   `adoption-checkpoints-retired-<id>.json`), diario previo de permisos

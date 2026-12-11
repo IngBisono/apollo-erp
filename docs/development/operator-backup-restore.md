@@ -176,10 +176,14 @@ mismo intento devuelve éxito sin tocar nada. Solo `acknowledgeImport()` retira
 el recibo, y el comando de adopción con árbol nuevo (`node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>` o `--new-tree <legacy-root-absoluto>`)
 lo llama únicamente después de certificar principales, unidades, checkpoint y
 cachés generadas por el build protegido (`apps/apollo/cache-build.php`) y de
-persistir `adoption-certified-<operation_id>.json` en custodia. Cuando el
+persistir `adoption-certified-<operation_id>.json` en custodia. Ambos caminos de
+adopción exigen que `custody_root` y `runtime_root` residan en el mismo montaje
+Linux (sin submontajes bajo las raíces protegidas) para publicar `storage` y
+`bootstrap-cache` mediante `renameat2(RENAME_NOREPLACE)`, requisito que el
+preflight verifica antes de cerrar la admisión. Cuando el
 operador necesita conservar el `storage` existente sin copiar adjuntos y
-cumple la separación de montajes con `runtime_root` todavía `ctl:ctl` `0700`
-y `tmp` ya aprovisionado como `rt:rt` `0700`, utiliza la modalidad *in situ*:
+cumple la separación de montajes con `runtime_root` todavía `ctl:ctl` `0700`,
+todos los directorios requeridos presentes y `tmp` ya aprovisionado como `rt:rt` `0700`, utiliza la modalidad *in situ*:
 `node scripts/platform/adoption/cli.mjs adopt <descriptor-absoluto> <control-json-privado> <operation-id> --in-place <quarantine-absoluto> <backup-root-absoluto>`,
 que retira por handles cualquier subárbol histórico hacia `<quarantine-absoluto>`,
 graba el diario reversible `adoption-permissions-<id>.json` antes de aplicar
