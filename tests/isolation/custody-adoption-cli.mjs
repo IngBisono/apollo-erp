@@ -786,9 +786,9 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     if (injected) {
       exerciseBoundary({
         name: 'sanitized-empty-staged-certification',
-        inject: opId => ({
+        inject: () => ({
           spec: 'file-created:!',
-          requireFile: join(d.custody_root, `adoption-checkpoint-${opId}.json`),
+          requireFile: cacheDir,
         }),
         expectPublished: true,
         verifyMidState: opId => {
