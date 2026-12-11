@@ -212,11 +212,10 @@ restaurados y `<quarantine-absoluto>` excluido del rollback), emite el recibo
 `rolled-back-offline` y reabre la admisión; un corte durante el rollback reanuda
 desde el diario sin repetir efectos y un nuevo intento requiere un `operation_id`
 nuevo. Ambas modalidades de adopción y su primer arranque integrado con cuentas
-reales (`ctl` y `rt`) y PostgreSQL 16 quedan habilitadas en el perfil Linux de
-dos cuentas (`twoAccountProfileEnabled() === true`) tras su verificación completa
-en laboratorio (`units.mjs --adoption-cli` y `--adoption-first-start`), mientras
-que el lanzador legado de cuenta única (`prepareDeployment()`) continúa
-rechazando descriptores de custodia.
+reales (`ctl` y `rt`) y PostgreSQL 16 se verifican en laboratorio
+(`units.mjs --adoption-cli` y `--adoption-first-start`);
+sigue pendiente únicamente la habilitación final del perfil
+(`twoAccountProfileEnabled() === false`).
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en

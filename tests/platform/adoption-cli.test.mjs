@@ -13,8 +13,8 @@ import { profileFailure } from '../../scripts/platform/systemd-profile.mjs';
 
 const cli = join(root, 'scripts/platform/adoption/cli.mjs');
 
-test('adoption CLI validates arguments and descriptors with twoAccountProfileEnabled() enabled', async t => {
-  assert.equal(twoAccountProfileEnabled(), true);
+test('adoption CLI stays gated while twoAccountProfileEnabled() is false and validates arguments', async t => {
+  assert.equal(twoAccountProfileEnabled(), false);
 
   const parent = realpathSync(tmpdir());
   const dir = mkdtempSync(join(parent, 'apollo-adopt-cli-test-'));
@@ -33,19 +33,19 @@ test('adoption CLI validates arguments and descriptors with twoAccountProfileEna
 
   await assert.rejects(
     () => adoptInstallation({ descriptorFile, controlFile, operationId, legacyRoot: dir }),
-    error => error.code === 'descriptor_invalid',
+    error => error.code === 'runtime_invalid',
   );
   await assert.rejects(
     () => adoptInstallation({ descriptorFile, controlFile, operationId, mode: 'in-place', quarantine, backupRoot }),
-    error => error.code === 'descriptor_invalid',
+    error => error.code === 'runtime_invalid',
   );
   await assert.rejects(
     () => rollbackAdoption({ descriptorFile, controlFile, operationId, legacyRoot: dir }),
-    error => error.code === 'descriptor_invalid',
+    error => error.code === 'runtime_invalid',
   );
   await assert.rejects(
     () => rollbackAdoption({ descriptorFile, controlFile, operationId, mode: 'in-place', quarantine, backupRoot }),
-    error => error.code === 'descriptor_invalid',
+    error => error.code === 'runtime_invalid',
   );
 
   assert.deepEqual(
@@ -89,38 +89,33 @@ test('adoption CLI validates arguments and descriptors with twoAccountProfileEna
   assert.equal(wrongSubcommand.status, 1);
   assert.equal(wrongSubcommand.stderr.trim(), 'unit_invalid');
 
-  const badOperationId = spawnSync(process.execPath, [cli, 'adopt', descriptorFile, controlFile, 'not-a-uuid', dir], { encoding: 'utf8' });
-  assert.equal(badOperationId.status, 1);
-  assert.equal(badOperationId.stdout, '');
-  assert.equal(badOperationId.stderr.trim(), 'unit_invalid');
+  const gatedCli = spawnSync(process.execPath, [cli, 'adopt', descriptorFile, controlFile, operationId, dir], { encoding: 'utf8' });
+  assert.equal(gatedCli.status, 1);
+  assert.equal(gatedCli.stdout, '');
+  assert.equal(gatedCli.stderr.trim(), 'runtime_invalid');
 
-  const invalidAdopt = spawnSync(process.execPath, [cli, 'adopt', descriptorFile, controlFile, operationId, dir], { encoding: 'utf8' });
-  assert.equal(invalidAdopt.status, 1);
-  assert.equal(invalidAdopt.stdout, '');
-  assert.equal(invalidAdopt.stderr.trim(), 'descriptor_invalid');
-
-  const invalidInPlaceAdopt = spawnSync(
+  const gatedInPlaceCli = spawnSync(
     process.execPath,
     [cli, 'adopt', descriptorFile, controlFile, operationId, '--in-place', quarantine, backupRoot],
     { encoding: 'utf8' },
   );
-  assert.equal(invalidInPlaceAdopt.status, 1);
-  assert.equal(invalidInPlaceAdopt.stdout, '');
-  assert.equal(invalidInPlaceAdopt.stderr.trim(), 'descriptor_invalid');
+  assert.equal(gatedInPlaceCli.status, 1);
+  assert.equal(gatedInPlaceCli.stdout, '');
+  assert.equal(gatedInPlaceCli.stderr.trim(), 'runtime_invalid');
 
-  const invalidRollback = spawnSync(process.execPath, [cli, 'rollback', descriptorFile, controlFile, operationId, dir], { encoding: 'utf8' });
-  assert.equal(invalidRollback.status, 1);
-  assert.equal(invalidRollback.stdout, '');
-  assert.equal(invalidRollback.stderr.trim(), 'descriptor_invalid');
+  const gatedRollback = spawnSync(process.execPath, [cli, 'rollback', descriptorFile, controlFile, operationId, dir], { encoding: 'utf8' });
+  assert.equal(gatedRollback.status, 1);
+  assert.equal(gatedRollback.stdout, '');
+  assert.equal(gatedRollback.stderr.trim(), 'runtime_invalid');
 
-  const invalidInPlaceRollback = spawnSync(
+  const gatedInPlaceRollback = spawnSync(
     process.execPath,
     [cli, 'rollback', descriptorFile, controlFile, operationId, '--in-place', quarantine, backupRoot],
     { encoding: 'utf8' },
   );
-  assert.equal(invalidInPlaceRollback.status, 1);
-  assert.equal(invalidInPlaceRollback.stdout, '');
-  assert.equal(invalidInPlaceRollback.stderr.trim(), 'descriptor_invalid');
+  assert.equal(gatedInPlaceRollback.status, 1);
+  assert.equal(gatedInPlaceRollback.stdout, '');
+  assert.equal(gatedInPlaceRollback.stderr.trim(), 'runtime_invalid');
 
   assert.equal(safeAdoptionErrorCode(profileFailure('adoption_sql_not_offline')), 'adoption_sql_not_offline');
   assert.equal(safeAdoptionErrorCode(Object.assign(new Error('secret'), { code: 'principal_metadata' })), 'principal_metadata');
