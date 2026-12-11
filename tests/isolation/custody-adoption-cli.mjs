@@ -864,6 +864,81 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       },
     });
 
+    // 5g-bis. Terminal handoff shortcut must revalidate storage, bootstrap-cache, and certification
+    // without reimporting or rebuilding; missing/tampered caches fail closed with admission closed.
+    {
+      const termOp = randomUUID();
+      resetTargetState(termOp);
+      writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^write\\t0\\tadoption-outcome-.*\\.staged\\t' }),
+        { mode: 0o600 });
+      chownSync(cutFile, inst.control.uid, inst.control.gid);
+      const termCut = runCli(termOp, legacyRoot);
+      rmSync(cutFile, { force: true });
+      assert.notEqual(termCut.status, 0);
+      const expectedMarker = readFileSync(marker, 'utf8');
+      assert.match(expectedMarker, new RegExp(`^A${termOp}A[a-f0-9]{64}$`));
+      const termInodes = {
+        storage: statSync(storage).ino,
+        cacheDir: statSync(cacheDir).ino,
+        cacheFiles: snapshotCaches(),
+      };
+      const assertNoReimportOrRebuild = () => {
+        const cmds = commands();
+        assert.equal(cmds.some(([cmd, , target]) =>
+          cmd === 'mkdir' && (target === 'build' || target.startsWith('adoption-cache-') || target.startsWith('adoption-storage-'))), false);
+      };
+      const assertTerminalRejected = (code, label) => {
+        forget();
+        const res = runCli(termOp, legacyRoot);
+        assert.equal(res.status, 1, `${label}: expected exit 1`);
+        assert.equal(res.stderr.trim(), code, label);
+        assert.equal(readFileSync(marker, 'utf8'), expectedMarker, `${label}: admission must stay closed`);
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${termOp}.json`)), false, label);
+        assertNoReimportOrRebuild();
+      };
+
+      const savedTermCacheDir = join(d.runtime_root, 'fixture-term-cache-aside');
+      renameSync(cacheDir, savedTermCacheDir);
+      try { assertTerminalRejected('adoption_cache_uncertain', 'terminal shortcut missing bootstrap-cache'); }
+      finally { renameSync(savedTermCacheDir, cacheDir); }
+
+      const termRoutesPath = join(cacheDir, 'routes-v7.php');
+      const savedTermRoutes = readFileSync(termRoutesPath);
+      rmSync(termRoutesPath);
+      try { assertTerminalRejected('adoption_cache_uncertain', 'terminal shortcut missing routes-v7.php'); }
+      finally {
+        writeFileSync(termRoutesPath, savedTermRoutes, { mode: 0o640 });
+        chownSync(termRoutesPath, inst.control.uid, inst.runtime.gid);
+      }
+
+      const termConfigPath = join(cacheDir, 'config.php');
+      const savedTermConfig = readFileSync(termConfigPath);
+      writeFileSync(termConfigPath, '<?php return ["tampered" => true];', { mode: 0o640 });
+      chownSync(termConfigPath, inst.control.uid, inst.runtime.gid);
+      try { assertTerminalRejected('adoption_cache_uncertain', 'terminal shortcut tampered config.php'); }
+      finally {
+        writeFileSync(termConfigPath, savedTermConfig, { mode: 0o640 });
+        chownSync(termConfigPath, inst.control.uid, inst.runtime.gid);
+      }
+
+      const savedTermStorage = join(d.runtime_root, 'fixture-term-storage-aside');
+      renameSync(storage, savedTermStorage);
+      try { assertTerminalRejected('adoption_storage_uncertain', 'terminal shortcut missing storage'); }
+      finally { renameSync(savedTermStorage, storage); }
+
+      termInodes.cacheFiles['routes-v7.php'] = {
+        ino: Number(statSync(termRoutesPath, { bigint: true }).ino),
+        mtimeNs: statSync(termRoutesPath, { bigint: true }).mtimeNs,
+      };
+      termInodes.cacheFiles['config.php'] = {
+        ino: Number(statSync(termConfigPath, { bigint: true }).ino),
+        mtimeNs: statSync(termConfigPath, { bigint: true }).mtimeNs,
+      };
+      forget();
+      assertAdopted(termOp, runCli(termOp, legacyRoot), termInodes);
+      assertNoReimportOrRebuild();
+    }
+
     // 5h. Negative control: certification failure must NOT acknowledge or delete .imported.
     const certFailOp = randomUUID();
     resetTargetState(certFailOp);

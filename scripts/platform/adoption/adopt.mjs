@@ -147,6 +147,55 @@ async function verifyPublishedCaches(session, custody, runtime, d, entries, oper
   return undefined;
 }
 
+async function verifyCertificationRecord(session, custody, runtime, d, entries, operationId, contextDigest, certIno) {
+  const certTarget = `adoption-certified-${operationId}.json`;
+  const rawCert = await readPrivateFile(session, custody.id, certTarget, certIno, RECORD_LIMIT);
+  let cert;
+  try { cert = JSON.parse(rawCert.toString('utf8')); } catch { cert = undefined; }
+  requireAdoption(
+    cert && typeof cert === 'object' && cert.schema_version === 1 &&
+      cert.installation_id === d.installation_id && cert.operation_id === operationId &&
+      cert.status === 'certified-offline' && typeof cert.context_digest === 'string' &&
+      typeof cert.storage_device === 'string' && typeof cert.storage_inode === 'string' &&
+      typeof cert.checkpoint_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.checkpoint_sha256) &&
+      typeof cert.cache_manifest_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.cache_manifest_sha256),
+  );
+  if (cert.context_digest !== contextDigest) return { errorCode: 'adoption_context_changed' };
+  const storageInfo = await inspectStorage(session, runtime, d);
+  if (String(storageInfo.dev) !== cert.storage_device || String(storageInfo.ino) !== cert.storage_inode) {
+    return { errorCode: 'adoption_storage_uncertain' };
+  }
+
+  const checkpointName = `adoption-checkpoint-${operationId}.json`;
+  const checkpointIno = entries.get(checkpointName);
+  if (checkpointIno === undefined) return { errorCode: 'adoption_checkpoint_uncertain' };
+  const checkpointBytes = await readPrivateFile(session, custody.id, checkpointName, checkpointIno, CHECKPOINT_LIMIT,
+    { code: 'adoption_checkpoint_uncertain' });
+  if (sha256(checkpointBytes) !== cert.checkpoint_sha256) return { errorCode: 'adoption_checkpoint_uncertain' };
+
+  const cacheError = await verifyPublishedCaches(
+    session, custody, runtime, d, entries, operationId, cert.cache_manifest_sha256,
+  );
+  if (cacheError) return { errorCode: cacheError };
+  return {};
+}
+
+async function verifyCertifiedAdoption({ descriptor: d, binary, operationId, contextDigest }, lock) {
+  const fd = custodyLockDescriptor(lock, d);
+  const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+    const [custody, runtime] = session.roots;
+    requireCustodyRoots(custody, runtime, d);
+    const entries = await session.list(custody.id);
+    const certIno = entries.get(`adoption-certified-${operationId}.json`);
+    if (certIno === undefined) return { errorCode: 'adoption_outcome_uncertain' };
+    return verifyCertificationRecord(session, custody, runtime, d, entries, operationId, contextDigest, certIno);
+  }).catch(error => {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_outcome_uncertain');
+  });
+  if (outcome.errorCode) throw profileFailure(outcome.errorCode);
+}
+
 async function prepareAttemptAndCertification({ descriptor: d, binary, operationId, legacyRoot, contextDigest }, lock) {
   const fd = custodyLockDescriptor(lock, d);
   const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
@@ -189,34 +238,10 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
       return { certified: false };
     }
 
-    const rawCert = await readPrivateFile(session, custody.id, certTarget, certIno, RECORD_LIMIT);
-    let cert;
-    try { cert = JSON.parse(rawCert.toString('utf8')); } catch { cert = undefined; }
-    requireAdoption(
-      cert && typeof cert === 'object' && cert.schema_version === 1 &&
-        cert.installation_id === d.installation_id && cert.operation_id === operationId &&
-        cert.status === 'certified-offline' && typeof cert.context_digest === 'string' &&
-        typeof cert.storage_device === 'string' && typeof cert.storage_inode === 'string' &&
-        typeof cert.checkpoint_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.checkpoint_sha256) &&
-        typeof cert.cache_manifest_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.cache_manifest_sha256),
+    const certifiedCheck = await verifyCertificationRecord(
+      session, custody, runtime, d, entries, operationId, contextDigest, certIno,
     );
-    if (cert.context_digest !== contextDigest) return { errorCode: 'adoption_context_changed' };
-    const storageInfo = await inspectStorage(session, runtime, d);
-    if (String(storageInfo.dev) !== cert.storage_device || String(storageInfo.ino) !== cert.storage_inode) {
-      return { errorCode: 'adoption_storage_uncertain' };
-    }
-
-    const checkpointName = `adoption-checkpoint-${operationId}.json`;
-    const checkpointIno = entries.get(checkpointName);
-    if (checkpointIno === undefined) return { errorCode: 'adoption_checkpoint_uncertain' };
-    const checkpointBytes = await readPrivateFile(session, custody.id, checkpointName, checkpointIno, CHECKPOINT_LIMIT,
-      { code: 'adoption_checkpoint_uncertain' });
-    if (sha256(checkpointBytes) !== cert.checkpoint_sha256) return { errorCode: 'adoption_checkpoint_uncertain' };
-
-    const cacheError = await verifyPublishedCaches(
-      session, custody, runtime, d, entries, operationId, cert.cache_manifest_sha256,
-    );
-    if (cacheError) return { errorCode: cacheError };
+    if (certifiedCheck.errorCode) return certifiedCheck;
 
     await session.flush(custody.id, certTarget, certIno);
     const stagedCert = entries.get(certStage);
@@ -406,6 +431,12 @@ export async function adoptInstallation({ descriptorFile, controlFile, operation
       operationId,
       legacyRoot,
     }, lock, contextDigest),
+    verifyPublished: (lock, contextDigest) => verifyCertifiedAdoption({
+      descriptor: d,
+      binary,
+      operationId,
+      contextDigest,
+    }, lock),
   }, async (lock, evidence, runStage) => {
     const { certified } = await runStage(() => prepareAttemptAndCertification({
       descriptor: d,

@@ -289,6 +289,47 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
     }
     assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
     assert.equal(existsSync(marker), false);
+    const cacheDir = join(d.runtime_root, 'bootstrap-cache');
+    const savedCacheDir = join(d.runtime_root, 'fixture-cache-aside');
+    renameSync(cacheDir, savedCacheDir);
+    try {
+      ctlRejects(inst, invoke('process.exit(42);'), 'adoption_cache_uncertain', 'Completed retry requires published bootstrap-cache');
+      assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
+    } finally {
+      renameSync(savedCacheDir, cacheDir);
+    }
+    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    assert.equal(existsSync(marker), false);
+    const routesCache = join(cacheDir, 'routes-v7.php');
+    const savedRoutesCache = readFileSync(routesCache);
+    rmSync(routesCache);
+    try {
+      ctlRejects(inst, invoke('process.exit(42);'), 'adoption_cache_uncertain', 'Completed retry requires every executable cache file');
+      assert.equal(readFileSync(marker, 'utf8'), ownedMarker);
+    } finally {
+      writeFileSync(routesCache, savedRoutesCache, { mode: 0o640 });
+      chownSync(routesCache, inst.control.uid, inst.runtime.gid);
+    }
+    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    assert.equal(existsSync(marker), false);
+    ctlOk(inst, `return underLock(lock => {
+      admission.closeAdmission(d, lock);
+      admission.retainAdoptionAdmission(d, lock, ${JSON.stringify(operationId)}, ${JSON.stringify(terminalMarker.slice(-64))});
+      admission.recordAdoptionOutcome(d, lock, ${JSON.stringify(operationId)}, 'adopted-offline',
+        ${JSON.stringify(terminalMarker.slice(-64))});
+    });`);
+    renameSync(report, stagedReport);
+    rmSync(routesCache);
+    try {
+      ctlRejects(inst, invoke('process.exit(42);'), 'adoption_cache_uncertain', 'Interrupted terminal shortcut requires every executable cache file');
+      assert.equal(readFileSync(marker, 'utf8'), terminalMarker);
+    } finally {
+      writeFileSync(routesCache, savedRoutesCache, { mode: 0o640 });
+      chownSync(routesCache, inst.control.uid, inst.runtime.gid);
+    }
+    assert.deepEqual(ctlOk(inst, invoke('process.exit(42);')), completed);
+    assert.equal(existsSync(marker), false);
+    assert.equal(existsSync(stagedReport), false);
     writeFileSync(evidenceFile, JSON.stringify({ ...evidence, absent_paths: [launcherFile] }));
     try {
       ctlRejects(inst, invoke('process.exit(42);'), 'adoption_context_changed', 'Completed retry binds legacy inventory');

@@ -39,6 +39,7 @@ const MESSAGES = Object.freeze({
   adoption_checkpoints_cross_mount: 'Runtime and quarantine are on different mounts. Use the new-tree adoption path.',
   adoption_storage_uncertain: 'Historical storage import could not be certified.',
   adoption_checkpoint_uncertain: 'The protected adoption checkpoint could not be certified.',
+  adoption_cache_uncertain: 'Protected executable caches could not be verified. Keep admission closed and verify or roll back the adoption before retrying.',
   result_invalid: 'Console result channel is invalid.',
   installation_collision: 'Installation identity is already in use.',
 });

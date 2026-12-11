@@ -5,6 +5,7 @@ import { bindOfflineBackupControl } from '../backup/control.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { assertCustodyLock, custodyLockDescriptor } from '../custody-lock.mjs';
 import { loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
+import { EXECUTABLE_CACHES } from '../installation-principals.mjs';
 import { assertNoLegacyWriters, assertRootPath, hostOperations, readHostProfile, runUnderExclusion, systemdPreflight,
   verifyAssertions, verifySudoers, verifyUnitFiles, verifyUnitProperties } from '../systemd-client.mjs';
 import { isProfileError, parseShow, profileFailure, profilePaths, runtimeProjection, SYSTEMCTL } from '../systemd-profile.mjs';
@@ -223,10 +224,42 @@ async function terminalHandoff(d, binary, operationId, evidence, lock, status) {
   return result.receipt;
 }
 
+const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES));
+const CACHE_BYTE_LIMIT = 8n * 1024n * 1024n;
+
 // Only the verified adoption coordinator may supply an operation. Every stage
 // must use the fencing callback immediately before irreversible effects.
-export async function runManagedAdoption({ layout, binary, controlFile, operationId, verifyAttempt }, operation) {
+export async function runManagedAdoption({ layout, binary, controlFile, operationId, verifyAttempt, verifyPublished }, operation) {
   const d = layout.descriptor;
+  const requirePublishedLayout = async (lock, contextDigest) => {
+    try { loadDeploymentDescriptor(layout.descriptorFile); }
+    catch { throw profileFailure('adoption_storage_uncertain'); }
+    const fd = custodyLockDescriptor(lock, d);
+    const { control, runtime: rt } = d.principals;
+    await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+      const [custody, runtime] = session.roots;
+      requireFence(custody.uid === control.uid && custody.gid === control.gid && custody.mode === 0o700, 'adoption_cache_uncertain');
+      requireFence(runtime.uid === control.uid && runtime.gid === rt.gid && runtime.mode === 0o750, 'adoption_cache_uncertain');
+      const cacheIno = (await session.list(runtime.id)).get('bootstrap-cache');
+      requireFence(cacheIno !== undefined, 'adoption_cache_uncertain');
+      const cacheDir = await session.dir(runtime.id, 'bootstrap-cache', cacheIno);
+      requireFence(cacheDir.uid === control.uid && cacheDir.gid === rt.gid && cacheDir.mode === 0o750, 'adoption_cache_uncertain');
+      const entries = await session.list(cacheDir.id);
+      requireFence(entries.size === CACHE_NAMES.length && CACHE_NAMES.every(name => entries.has(name)), 'adoption_cache_uncertain');
+      for (const name of CACHE_NAMES) {
+        const info = await session.stat(cacheDir.id, name, entries.get(name));
+        requireFence(info.type === 'f' && info.uid === control.uid && info.gid === rt.gid && info.mode === 0o640 &&
+          info.bytes > 0n && info.bytes <= CACHE_BYTE_LIMIT, 'adoption_cache_uncertain');
+      }
+    }).catch(error => {
+      if (isProfileError(error)) throw error;
+      throw profileFailure('adoption_cache_uncertain');
+    });
+    if (verifyPublished !== undefined) {
+      if (typeof verifyPublished !== 'function') throw profileFailure('unit_invalid');
+      await verifyPublished(lock, contextDigest);
+    }
+  };
   const adoptionPreflight = async lock => {
     assertCustodyLock(lock, d);
     systemdPreflight();
@@ -240,7 +273,6 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     const fence = async () => {
       assertCustodyLock(lock, d);
       const durable = adoptionAdmission(d, lock);
-      if (durable?.status === 'adopted-offline') requirePublishedLayout();
       const profile = readHostProfile(d);
       verifyUnitFiles(d, profile);
       verifyUnitProperties(d, profile);
@@ -259,6 +291,7 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
         (durable.status !== undefined && durable.contextDigest === digestContext(d, host.fingerprint, sql)),
       'adoption_context_changed');
       requireFence(expected === undefined || expected === current);
+      if (durable?.status === 'adopted-offline') await requirePublishedLayout(lock, current);
       expected = current;
       return Object.freeze({ legacyUids: host.legacyUids, binding: sql.binding,
         environmentFingerprint: sql.environmentFingerprint, contextDigest: current });
@@ -273,16 +306,12 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     }
     return { fence, contextDigest: pinnedDigest };
   };
-  const requirePublishedLayout = () => {
-    try { loadDeploymentDescriptor(layout.descriptorFile); }
-    catch { throw profileFailure('adoption_storage_uncertain'); }
-  };
   return runUnderExclusion(d, async (lock, fence) => {
     const evidence = await fence();
     const durable = adoptionAdmission(d, lock);
     const previous = await terminalHandoff(d, binary, operationId, evidence, lock, durable?.status);
     if (previous) {
-      if (previous.status === 'adopted-offline') requirePublishedLayout();
+      if (previous.status === 'adopted-offline') await requirePublishedLayout(lock, evidence.contextDigest);
       return previous;
     }
     const status = await operation(lock, evidence, async stage => {
@@ -291,7 +320,7 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     });
     requireFence(terminalStatuses.includes(status), 'adoption_outcome_uncertain');
     await fence();
-    if (status === 'adopted-offline') requirePublishedLayout();
+    if (status === 'adopted-offline') await requirePublishedLayout(lock, evidence.contextDigest);
     // Keep the terminal decision durable before creating the variable-length receipt.
     recordAdoptionOutcome(d, lock, operationId, status, evidence.contextDigest);
     return terminalHandoff(d, binary, operationId, evidence, lock, status);
