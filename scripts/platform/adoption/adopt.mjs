@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { assertCheckout, assertCoreComposition } from '../../core/runtime.mjs';
 import { adoptionAdmission } from '../admission.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath, loadAdoptionDescriptor, loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
 import { EXECUTABLE_CACHES, parseStagingRecord } from '../installation-principals.mjs';
+import { verifyRelease } from '../lifecycle/release.mjs';
 import { twoAccountProfileEnabled } from '../runtime-launcher.mjs';
 import { assertRootPath, verifyInstallationUnits } from '../systemd-client.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
@@ -96,7 +98,30 @@ async function inspectStorage(session, runtime, d) {
   return info;
 }
 
-async function verifyPublishedCaches(session, custody, runtime, d, entries, operationId, expectedManifestSha) {
+function verifyLiveRelease(d) {
+  let release;
+  try {
+    release = verifyRelease(d.release_sha);
+    assertCheckout();
+    assertCoreComposition();
+  } catch (error) {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('adoption_cache_uncertain');
+  }
+  return release.fingerprint;
+}
+
+async function verifyPublishedCaches(
+  session,
+  custody,
+  runtime,
+  d,
+  entries,
+  operationId,
+  expectedManifestSha,
+  contextDigest,
+  sourceFingerprint,
+) {
   const { control, runtime: rt } = d.principals;
   const manifestName = `adoption-cache-build-${operationId}.json`;
   const manifestIno = entries.get(manifestName);
@@ -106,7 +131,11 @@ async function verifyPublishedCaches(session, custody, runtime, d, entries, oper
   if (sha256(manifestBytes) !== expectedManifestSha) return 'adoption_cache_uncertain';
   let parsed;
   try { parsed = JSON.parse(manifestBytes.toString('utf8')); } catch { parsed = undefined; }
-  if (!parsed || typeof parsed !== 'object' || !parsed.hashes || typeof parsed.hashes !== 'object' ||
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+    parsed.schema_version !== 1 || parsed.installation_id !== d.installation_id ||
+    parsed.operation_id !== operationId || parsed.release_sha !== d.release_sha ||
+    parsed.source_fingerprint !== sourceFingerprint || parsed.core_revision !== d.core_revision ||
+    parsed.context_digest !== contextDigest || !parsed.hashes || typeof parsed.hashes !== 'object' ||
     Array.isArray(parsed.hashes)) {
     return 'adoption_cache_uncertain';
   }
@@ -147,7 +176,17 @@ async function verifyPublishedCaches(session, custody, runtime, d, entries, oper
   return undefined;
 }
 
-async function verifyCertificationRecord(session, custody, runtime, d, entries, operationId, contextDigest, certIno) {
+async function verifyCertificationRecord(
+  session,
+  custody,
+  runtime,
+  d,
+  entries,
+  operationId,
+  contextDigest,
+  certIno,
+  sourceFingerprint,
+) {
   const certTarget = `adoption-certified-${operationId}.json`;
   const rawCert = await readPrivateFile(session, custody.id, certTarget, certIno, RECORD_LIMIT);
   let cert;
@@ -172,15 +211,22 @@ async function verifyCertificationRecord(session, custody, runtime, d, entries, 
   const checkpointBytes = await readPrivateFile(session, custody.id, checkpointName, checkpointIno, CHECKPOINT_LIMIT,
     { code: 'adoption_checkpoint_uncertain' });
   if (sha256(checkpointBytes) !== cert.checkpoint_sha256) return { errorCode: 'adoption_checkpoint_uncertain' };
+  let parsedCheckpoint;
+  try { parsedCheckpoint = JSON.parse(checkpointBytes.toString('utf8')); } catch { parsedCheckpoint = undefined; }
+  if (!parsedCheckpoint || typeof parsedCheckpoint !== 'object' ||
+    parsedCheckpoint.source_fingerprint !== sourceFingerprint) {
+    return { errorCode: 'adoption_cache_uncertain' };
+  }
 
   const cacheError = await verifyPublishedCaches(
-    session, custody, runtime, d, entries, operationId, cert.cache_manifest_sha256,
+    session, custody, runtime, d, entries, operationId, cert.cache_manifest_sha256, contextDigest, sourceFingerprint,
   );
   if (cacheError) return { errorCode: cacheError };
   return {};
 }
 
 async function verifyCertifiedAdoption({ descriptor: d, binary, operationId, contextDigest }, lock) {
+  const sourceFingerprint = verifyLiveRelease(d);
   const fd = custodyLockDescriptor(lock, d);
   const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
     const [custody, runtime] = session.roots;
@@ -188,7 +234,9 @@ async function verifyCertifiedAdoption({ descriptor: d, binary, operationId, con
     const entries = await session.list(custody.id);
     const certIno = entries.get(`adoption-certified-${operationId}.json`);
     if (certIno === undefined) return { errorCode: 'adoption_outcome_uncertain' };
-    return verifyCertificationRecord(session, custody, runtime, d, entries, operationId, contextDigest, certIno);
+    return verifyCertificationRecord(
+      session, custody, runtime, d, entries, operationId, contextDigest, certIno, sourceFingerprint,
+    );
   }).catch(error => {
     if (isProfileError(error)) throw error;
     throw profileFailure('adoption_outcome_uncertain');
@@ -238,8 +286,9 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
       return { certified: false };
     }
 
+    const sourceFingerprint = verifyLiveRelease(d);
     const certifiedCheck = await verifyCertificationRecord(
-      session, custody, runtime, d, entries, operationId, contextDigest, certIno,
+      session, custody, runtime, d, entries, operationId, contextDigest, certIno, sourceFingerprint,
     );
     if (certifiedCheck.errorCode) return certifiedCheck;
 

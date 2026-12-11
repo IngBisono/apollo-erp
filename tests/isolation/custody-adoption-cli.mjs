@@ -926,6 +926,61 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       try { assertTerminalRejected('adoption_storage_uncertain', 'terminal shortcut missing storage'); }
       finally { renameSync(savedTermStorage, storage); }
 
+      const termCoreGit = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/bin/sh', '-ec',
+        'umask 0022; exec /usr/bin/git "$@"', 'fixture', '-C', coreDirectory, ...args);
+      const termHttpEntry = join(inst.checkout, 'apps/apollo/deployment-http.php');
+      const savedTermHttpEntry = readFileSync(termHttpEntry, 'utf8');
+      writeFileSync(termHttpEntry, `${savedTermHttpEntry}\n// dirty terminal release drift\n`);
+      chownSync(termHttpEntry, inst.control.uid, inst.control.gid);
+      chmodSync(termHttpEntry, 0o644);
+      try { assertTerminalRejected('adoption_cache_uncertain', 'terminal shortcut dirty release checkout'); }
+      finally {
+        writeFileSync(termHttpEntry, savedTermHttpEntry);
+        chownSync(termHttpEntry, inst.control.uid, inst.control.gid);
+        chmodSync(termHttpEntry, 0o644);
+      }
+
+      termCoreGit('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+        'commit', '--allow-empty', '-qm', 'Wrong terminal Core revision');
+      try { assertTerminalRejected('adoption_cache_uncertain', 'terminal shortcut wrong Core revision'); }
+      finally { termCoreGit('reset', '--soft', pin); }
+
+      const termComposerPath = join(coreDirectory, 'composer.json');
+      const savedTermComposer = readFileSync(termComposerPath, 'utf8');
+      writeFileSync(termComposerPath, `${savedTermComposer}\n`);
+      chownSync(termComposerPath, inst.control.uid, inst.control.gid);
+      chmodSync(termComposerPath, 0o644);
+      try { assertTerminalRejected('adoption_cache_uncertain', 'terminal shortcut unapproved Core composition'); }
+      finally {
+        writeFileSync(termComposerPath, savedTermComposer);
+        chownSync(termComposerPath, inst.control.uid, inst.control.gid);
+        chmodSync(termComposerPath, 0o644);
+      }
+
+      const termManifestPath = join(d.custody_root, `adoption-cache-build-${termOp}.json`);
+      const termCertPath = join(d.custody_root, `adoption-certified-${termOp}.json`);
+      const savedTermManifest = readFileSync(termManifestPath);
+      const savedTermCert = readFileSync(termCertPath);
+      const forgedManifest = Buffer.from(JSON.stringify({
+        ...JSON.parse(savedTermManifest.toString('utf8')),
+        source_fingerprint: '0'.repeat(64),
+      }), 'utf8');
+      const forgedCert = Buffer.from(JSON.stringify({
+        ...JSON.parse(savedTermCert.toString('utf8')),
+        cache_manifest_sha256: createHash('sha256').update(forgedManifest).digest('hex'),
+      }), 'utf8');
+      writeFileSync(termManifestPath, forgedManifest, { mode: 0o600 });
+      chownSync(termManifestPath, inst.control.uid, inst.control.gid);
+      writeFileSync(termCertPath, forgedCert, { mode: 0o600 });
+      chownSync(termCertPath, inst.control.uid, inst.control.gid);
+      try { assertTerminalRejected('adoption_cache_uncertain', 'terminal shortcut source_fingerprint mismatch'); }
+      finally {
+        writeFileSync(termManifestPath, savedTermManifest, { mode: 0o600 });
+        chownSync(termManifestPath, inst.control.uid, inst.control.gid);
+        writeFileSync(termCertPath, savedTermCert, { mode: 0o600 });
+        chownSync(termCertPath, inst.control.uid, inst.control.gid);
+      }
+
       termInodes.cacheFiles['routes-v7.php'] = {
         ino: Number(statSync(termRoutesPath, { bigint: true }).ino),
         mtimeNs: statSync(termRoutesPath, { bigint: true }).mtimeNs,
@@ -935,8 +990,43 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         mtimeNs: statSync(termConfigPath, { bigint: true }).mtimeNs,
       };
       forget();
-      assertAdopted(termOp, runCli(termOp, legacyRoot), termInodes);
+      const termCompleted = assertAdopted(termOp, runCli(termOp, legacyRoot), termInodes);
       assertNoReimportOrRebuild();
+
+      // Completed terminal replay (admission open) must also fail closed and keep admission closed on release/Core drift.
+      writeFileSync(termHttpEntry, `${savedTermHttpEntry}\n// dirty completed replay drift\n`);
+      chownSync(termHttpEntry, inst.control.uid, inst.control.gid);
+      chmodSync(termHttpEntry, 0o644);
+      try {
+        forget();
+        const dirtyReplay = runCli(termOp, legacyRoot);
+        assert.equal(dirtyReplay.status, 1, 'completed replay dirty checkout: expected failure');
+        assert.equal(dirtyReplay.stderr.trim(), 'adoption_cache_uncertain');
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${termOp}P[a-f0-9]{64}$`));
+        assertNoReimportOrRebuild();
+      } finally {
+        writeFileSync(termHttpEntry, savedTermHttpEntry);
+        chownSync(termHttpEntry, inst.control.uid, inst.control.gid);
+        chmodSync(termHttpEntry, 0o644);
+      }
+      assert.deepEqual(assertAdopted(termOp, runCli(termOp, legacyRoot), termInodes), termCompleted);
+
+      writeFileSync(termComposerPath, `${savedTermComposer}\n`);
+      chownSync(termComposerPath, inst.control.uid, inst.control.gid);
+      chmodSync(termComposerPath, 0o644);
+      try {
+        forget();
+        const coreReplay = runCli(termOp, legacyRoot);
+        assert.equal(coreReplay.status, 1, 'completed replay Core drift: expected failure');
+        assert.equal(coreReplay.stderr.trim(), 'adoption_cache_uncertain');
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${termOp}P[a-f0-9]{64}$`));
+        assertNoReimportOrRebuild();
+      } finally {
+        writeFileSync(termComposerPath, savedTermComposer);
+        chownSync(termComposerPath, inst.control.uid, inst.control.gid);
+        chmodSync(termComposerPath, 0o644);
+      }
+      assert.deepEqual(assertAdopted(termOp, runCli(termOp, legacyRoot), termInodes), termCompleted);
     }
 
     // 5h. Negative control: certification failure must NOT acknowledge or delete .imported.
