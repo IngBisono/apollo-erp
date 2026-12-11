@@ -203,9 +203,9 @@ por descriptores los árboles publicados y los artefactos del intento en custodi
 `rolled-back-offline` y reabre la admisión; un corte durante el rollback reanuda
 desde el diario sin repetir borrados y un nuevo intento requiere un `operation_id`
 nuevo. El primer arranque integrado con cuentas reales (`ctl` y `rt`) y
-PostgreSQL 16 quedó verificado en laboratorio (`units.mjs --adoption-first-start`);
-sigue pendiente únicamente la habilitación final del perfil
-(`twoAccountProfileEnabled() === false`).
+PostgreSQL 16 quedó verificado en laboratorio (`units.mjs --adoption-first-start`)
+y el perfil Linux de dos cuentas está **habilitado**
+(`twoAccountProfileEnabled() === true`).
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en

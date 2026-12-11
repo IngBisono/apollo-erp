@@ -9,12 +9,11 @@ const SYSTEM_KEYS = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WI
   'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
 const COMMANDS = new Set(['apollo:about', 'config:cache', 'config:clear', 'apollo:observe', 'apollo:observe --evaluate']);
 
-// ADR-0027: only increment 3 may enable the two-account profile, after handle
-// based retirement of legacy writers, checkpoint regeneration in custody and
-// publication of the generated executable caches. Until then this launcher
-// fails closed for any descriptor with principals and a custody root.
+// ADR-0027: the two-account Linux profile is enabled after handle-based
+// retirement of legacy writers, checkpoint regeneration in custody, protected
+// cache publication, integrated rollback, and first-start verification.
 export function twoAccountProfileEnabled() {
-  return false;
+  return true;
 }
 
 function fail(code) {
