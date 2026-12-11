@@ -647,6 +647,50 @@ recibo `schema_version: 1` que porte un campo `context_digest` se rechaza bajo l
 misma regla porque ese híbrido solo lo emitió un commit intermedio no fusionado
 de la PR #172 y nunca existió en la rama base ni en despliegues.
 
+#### Contrato mínimo de rollback de la adopción por etapa
+
+La transición de adopción solo copia adjuntos validados desde `legacy_root`
+hacia `runtime_root` y mantiene `legacy_root` y los datos operativos previos sin
+modificar ni truncar durante la ventana offline. Ante un fallo tras cerrar la
+admisión (`admission-closed` con `A<operation_id>P<context_digest>`), el
+comando `scripts/platform/adoption/cli.mjs rollback` ejecuta un retroceso
+idempotente serializado bajo el bloqueo de custodia:
+
+1. **Verificación de propiedad y diario durable previo.** Antes de borrar ningún
+   directorio en `runtime_root`, `ctl` inspecciona la etapa alcanzada y fija en
+   `custody_root/adoption-rollback-<operation_id>.json` (`ctl:ctl`, `0600`) el
+   par dispositivo/inode de `runtime_root/storage` (solo si queda acreditado por
+   `.imported`, `.published` o `adoption-certified-<operation_id>.json` del
+   mismo intento) y de `runtime_root/bootstrap-cache` (solo si queda acreditado
+   por `adoption-cache-build-<operation_id>.json` del mismo intento). Si existe
+   un árbol sin prueba de propiedad para `<operation_id>`, o si la operación ya
+   concluyó como `adopted-offline`, aborta cerrado sin borrar datos.
+2. **Restauración por etapa irreversible.**
+   - *Importación publicada* (`.imported` o `.published` presente) o
+     *checkpoint*/*cachés publicadas*: retira por descriptores
+     `runtime_root/storage` y `runtime_root/bootstrap-cache` verificando
+     dispositivo/inode, propietario, grupo y modos antes de desvincular cada
+     entrada.
+   - *Certificación emitida* (`adoption-certified-<operation_id>.json`) o
+     *reconocimiento ejecutado* (`.imported` ya retirado antes del marcador
+     terminal): acepta `adoption-certified-<operation_id>.json` como prueba de
+     propiedad para retirar `runtime_root/storage` y `runtime_root/bootstrap-cache`
+     aunque `.imported` ya no exista.
+   - En todas las etapas retira únicamente los artefactos de custodia del intento
+     (`adoption-storage-<id>*`, `adoption-cache-<id>`, `adoption-checkpoint-<id>*`,
+     `adoption-cache-build-<id>*`, `adoption-certified-<id>*`, `build/` y
+     `tmp/`), conservando `adoption-attempt-<id>.json` y el diario
+     `adoption-rollback-<id>.json`.
+3. **Diario terminal, reanudación y reintento.** Un corte durante el rollback
+   reanuda leyendo `adoption-rollback-<operation_id>.json` y omite los árboles
+   ya retirados sin repetir borrados. Al completar la limpieza, avanza el
+   marcador a `A<operation_id>R<context_digest>`, emite
+   `adoption-outcome-<operation_id>.json` con estado `rolled-back-offline` (más
+   los pasos `next_steps` para rehabilitar el perfil legado si el operador
+   decide volver a él) y reabre `admission-closed`. Un nuevo intento de adopción
+   requiere un `operation_id` nuevo y encuentra `runtime_root` y la admisión en
+   su estado limpio previo.
+
 Bajo esa exclusión se
 provisiona un árbol nuevo y se incorporan solo datos validados ajenos al
 subárbol reservado, o se retira ese subárbol del árbol existente antes de

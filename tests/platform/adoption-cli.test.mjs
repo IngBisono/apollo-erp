@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
 import { adoptInstallation } from '../../scripts/platform/adoption/adopt.mjs';
 import { safeAdoptionErrorCode } from '../../scripts/platform/adoption/cli.mjs';
+import { rollbackAdoption } from '../../scripts/platform/adoption/rollback.mjs';
 import { twoAccountProfileEnabled } from '../../scripts/platform/runtime-launcher.mjs';
 import { profileFailure } from '../../scripts/platform/systemd-profile.mjs';
 
@@ -32,6 +33,10 @@ test('adoption CLI stays gated while twoAccountProfileEnabled() is false and val
     () => adoptInstallation({ descriptorFile, controlFile, operationId, legacyRoot: dir }),
     error => error.code === 'runtime_invalid',
   );
+  await assert.rejects(
+    () => rollbackAdoption({ descriptorFile, controlFile, operationId, legacyRoot: dir }),
+    error => error.code === 'runtime_invalid',
+  );
 
   const missingArgs = spawnSync(process.execPath, [cli, 'adopt'], { encoding: 'utf8' });
   assert.equal(missingArgs.status, 1);
@@ -45,6 +50,11 @@ test('adoption CLI stays gated while twoAccountProfileEnabled() is false and val
   assert.equal(gatedCli.status, 1);
   assert.equal(gatedCli.stdout, '');
   assert.equal(gatedCli.stderr.trim(), 'runtime_invalid');
+
+  const gatedRollback = spawnSync(process.execPath, [cli, 'rollback', descriptorFile, controlFile, operationId, dir], { encoding: 'utf8' });
+  assert.equal(gatedRollback.status, 1);
+  assert.equal(gatedRollback.stdout, '');
+  assert.equal(gatedRollback.stderr.trim(), 'runtime_invalid');
 
   assert.equal(safeAdoptionErrorCode(profileFailure('adoption_sql_not_offline')), 'adoption_sql_not_offline');
   assert.equal(safeAdoptionErrorCode(Object.assign(new Error('secret'), { code: 'principal_metadata' })), 'principal_metadata');

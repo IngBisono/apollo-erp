@@ -346,10 +346,12 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
 
   const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', inst.checkout, ...args);
-  const runCli = (opId, legacy) => spawnSync('/usr/sbin/runuser', [
+  const runAdoptionCommand = (subcommand, opId, legacy) => spawnSync('/usr/sbin/runuser', [
     '-u', inst.control.user, '--', process.execPath, cliPath,
-    'adopt', inst.descriptorPath, controlFile, opId, legacy,
+    subcommand, inst.descriptorPath, controlFile, opId, legacy,
   ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 120_000 });
+  const runCli = (opId, legacy) => runAdoptionCommand('adopt', opId, legacy);
+  const runRollbackCli = (opId, legacy) => runAdoptionCommand('rollback', opId, legacy);
 
   const storage = join(d.runtime_root, 'storage');
   const cacheDir = join(d.runtime_root, 'bootstrap-cache');
@@ -1199,6 +1201,314 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     assert.equal(commands().some(([cmd, , target]) =>
       cmd === 'mkdir' && target === `adoption-cache-${g4Op}`), false);
     console.log('G4 protected Laravel cache build, verification, and idempotent resumption verified');
+
+    // 8. G5 Integrated rollback from every irreversible stage, journal & admission recovery,
+    // interrupted rollback resumption without repeated deletes, clean retry, and negative controls.
+    const assertLegacyIntact = () => {
+      assert.equal(readFileSync(join(legacyRoot, 'storage/app/private/neighbor.txt'), 'utf8'), 'legacy attachment');
+      assert.equal(readFileSync(join(legacyRoot, 'storage/app/public/logo.txt'), 'utf8'), 'public asset');
+      assert.equal(readFileSync(join(legacyRoot, 'storage/app/private/CheckPoints/legacy-secret'), 'utf8'),
+        'secret checkpoint');
+    };
+    const assertRolledBack = (opId, res, { expectedJournalIno, expectStorage = true, expectCache = true } = {}) => {
+      assert.equal(res.status, 0, res.stderr);
+      const receipt = JSON.parse(res.stdout);
+      assert.equal(receipt.schema_version, 2);
+      assert.equal(receipt.status, 'rolled-back-offline');
+      assert.equal(receipt.installation_id, d.installation_id);
+      assert.equal(receipt.operation_id, opId);
+      assert.equal(receipt.release_sha, release);
+      assert.match(receipt.context_digest, /^[a-f0-9]{64}$/);
+      assert.equal(existsSync(marker), false, 'Admission must reopen after completed rollback');
+      assert.equal(existsSync(storage), false, 'Published runtime storage must be removed by rollback');
+      assert.equal(existsSync(cacheDir), false, 'Published bootstrap-cache must be removed by rollback');
+      assert.equal(existsSync(join(d.custody_root, 'build')), false);
+      assert.equal(existsSync(join(d.custody_root, 'tmp')), false);
+      for (const prefix of [
+        `adoption-storage-${opId}`, `adoption-cache-${opId}`,
+        `adoption-checkpoint-${opId}.json`, `adoption-checkpoint-stage-${opId}`,
+        `adoption-cache-build-${opId}.json`, `adoption-cache-build-stage-${opId}`,
+        `adoption-certified-${opId}.json`, `adoption-certified-stage-${opId}`,
+      ]) {
+        assert.equal(existsSync(join(d.custody_root, prefix)), false, `Rollback must clean ${prefix}`);
+      }
+      const journalFile = join(d.custody_root, `adoption-rollback-${opId}.json`);
+      const outcomeFile = join(d.custody_root, `adoption-outcome-${opId}.json`);
+      for (const file of [journalFile, outcomeFile]) {
+        assert.equal(existsSync(file), true);
+        assert.equal(statSync(file).mode & 0o777, 0o600);
+        assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', file).status, 1);
+      }
+      const journal = JSON.parse(readFileSync(journalFile, 'utf8'));
+      assert.equal(journal.status, 'rolling-back');
+      assert.equal(journal.legacy_root, legacyRoot);
+      assert.equal(journal.context_digest, receipt.context_digest);
+      assert.equal(journal.storage !== null, expectStorage);
+      assert.equal(journal.bootstrap_cache !== null, expectCache);
+      if (expectedJournalIno !== undefined) assert.equal(statSync(journalFile).ino, expectedJournalIno);
+      assert.deepEqual(JSON.parse(readFileSync(outcomeFile, 'utf8')), receipt);
+      assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
+      assertLegacyIntact();
+      return receipt;
+    };
+
+    const pauseAdoptAt = ({ opId, cut, inject }) => {
+      resetTargetState(opId);
+      if (inject) {
+        const cfg = typeof inject === 'function' ? inject(opId) : { spec: inject };
+        writeFileSync(injectFile, JSON.stringify(cfg), { mode: 0o600 });
+        chownSync(injectFile, inst.control.uid, inst.control.gid);
+      }
+      if (cut) {
+        writeFileSync(cutFile, JSON.stringify(cut), { mode: 0o600 });
+        chownSync(cutFile, inst.control.uid, inst.control.gid);
+      }
+      const res = runCli(opId, legacyRoot);
+      rmSync(injectFile, { force: true });
+      rmSync(cutFile, { force: true });
+      assert.equal(res.status, 1, 'Expected interrupted adopt step');
+      assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}P[a-f0-9]{64}$`));
+    };
+
+    // 8a. Rollback from each irreversible stage restores prior clean state and records the journal.
+    const rbImportedOp = randomUUID();
+    pauseAdoptAt({
+      opId: rbImportedOp,
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-checkpoint-stage-' },
+    });
+    assert.equal(existsSync(join(d.custody_root, `adoption-storage-${rbImportedOp}.imported`)), true);
+    assert.equal(existsSync(storage), true);
+    assert.equal(existsSync(cacheDir), false);
+    assertRolledBack(rbImportedOp, runRollbackCli(rbImportedOp, legacyRoot),
+      { expectStorage: true, expectCache: false });
+
+    const rbCheckpointCachesOp = randomUUID();
+    pauseAdoptAt({
+      opId: rbCheckpointCachesOp,
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-cache-.*\\t1\\tbootstrap-cache$' },
+    });
+    assert.equal(existsSync(join(d.custody_root, `adoption-checkpoint-${rbCheckpointCachesOp}.json`)), true);
+    assert.equal(existsSync(cacheDir), true);
+    assertRolledBack(rbCheckpointCachesOp, runRollbackCli(rbCheckpointCachesOp, legacyRoot),
+      { expectStorage: true, expectCache: true });
+
+    const rbCertifiedOp = randomUUID();
+    pauseAdoptAt({
+      opId: rbCertifiedOp,
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-certified-stage-' },
+    });
+    assert.equal(existsSync(join(d.custody_root, `adoption-certified-${rbCertifiedOp}.json`)), true);
+    assert.equal(existsSync(join(d.custody_root, `adoption-storage-${rbCertifiedOp}.imported`)), true);
+    assertRolledBack(rbCertifiedOp, runRollbackCli(rbCertifiedOp, legacyRoot),
+      { expectStorage: true, expectCache: true });
+
+    const rbAckedOp = randomUUID();
+    pauseAdoptAt({
+      opId: rbAckedOp,
+      ...(injected
+        ? {
+            inject: opId => ({
+              spec: 'remove-unlinked:!',
+              requireFile: join(d.custody_root, `adoption-certified-${opId}.json`),
+            }),
+          }
+        : { cut: { when: 'after', pattern: '^remove\\t0\\tadoption-storage-.*\\.imported\\t' } }),
+    });
+    assert.equal(existsSync(join(d.custody_root, `adoption-storage-${rbAckedOp}.imported`)), false);
+    assert.equal(existsSync(join(d.custody_root, `adoption-certified-${rbAckedOp}.json`)), true);
+    const rbAckedReceipt = assertRolledBack(rbAckedOp, runRollbackCli(rbAckedOp, legacyRoot),
+      { expectStorage: true, expectCache: true });
+
+    // Idempotent repeat of completed rollback and rejection of forward adopt on the rolled-back ID.
+    forget();
+    assert.deepEqual(assertRolledBack(rbAckedOp, runRollbackCli(rbAckedOp, legacyRoot),
+      { expectStorage: true, expectCache: true }), rbAckedReceipt);
+    assert.equal(commands().some(([cmd]) => cmd === 'write' || cmd === 'rename' || cmd === 'remove'), false);
+
+    const readoptRolledBack = runCli(rbAckedOp, legacyRoot);
+    assert.equal(readoptRolledBack.status, 1);
+    assert.equal(readoptRolledBack.stderr.trim(), 'adoption_outcome_uncertain');
+    assert.equal(existsSync(marker), false);
+
+    // 8b. Subsequent retry with a fresh operation ID starts clean and succeeds.
+    const retryAfterRollbackOp = randomUUID();
+    writeFileSync(evidenceFile, JSON.stringify({
+      schema_version: 1,
+      installation_id: d.installation_id,
+      operation_id: retryAfterRollbackOp,
+      boot_id: boot,
+      previous_boot_id: randomUUID(),
+      runtime_role: role,
+      legacy_uids: [inst.control.uid],
+      masked_units: [unit],
+      absent_paths: [launcherFile],
+    }));
+    const retryReceipt = assertAdopted(retryAfterRollbackOp, runCli(retryAfterRollbackOp, legacyRoot));
+    // Re-running rollback on a completed adopted-offline ID must fail closed without touching admission or storage.
+    const rollbackCompletedOp = runRollbackCli(retryAfterRollbackOp, legacyRoot);
+    assert.equal(rollbackCompletedOp.status, 1);
+    assert.equal(rollbackCompletedOp.stderr.trim(), 'adoption_outcome_uncertain');
+    assert.equal(existsSync(marker), false);
+    assert.equal(existsSync(storage), true);
+    assert.deepEqual(assertAdopted(retryAfterRollbackOp, runCli(retryAfterRollbackOp, legacyRoot)), retryReceipt);
+
+    // 8c. Interrupted rollback resumes cleanly without repeating deletions.
+    const exerciseRollbackBoundary = ({ name, cut, inject, verifyMid, assertResumeCommands }) => {
+      const rbOp = randomUUID();
+      pauseAdoptAt({
+        opId: rbOp,
+        cut: { when: 'after', pattern: '^rename\\t0\\tadoption-certified-stage-' },
+      });
+      if (inject) {
+        const cfg = typeof inject === 'function' ? inject(rbOp) : { spec: inject };
+        writeFileSync(injectFile, JSON.stringify(cfg), { mode: 0o600 });
+        chownSync(injectFile, inst.control.uid, inst.control.gid);
+      }
+      if (cut) {
+        writeFileSync(cutFile, JSON.stringify(cut), { mode: 0o600 });
+        chownSync(cutFile, inst.control.uid, inst.control.gid);
+      }
+      forget();
+      const interrupted = runRollbackCli(rbOp, legacyRoot);
+      rmSync(injectFile, { force: true });
+      rmSync(cutFile, { force: true });
+      assert.equal(interrupted.status, 1, `${name}: expected cut failure`);
+      assert.equal(existsSync(marker), true, `${name}: admission must stay closed during rollback`);
+      const journalPath = join(d.custody_root, `adoption-rollback-${rbOp}.json`);
+      const expectedJournalIno = existsSync(journalPath) ? statSync(journalPath).ino : undefined;
+      if (verifyMid) verifyMid(rbOp);
+
+      forget();
+      const resumed = runRollbackCli(rbOp, legacyRoot);
+      assertRolledBack(rbOp, resumed, { expectedJournalIno, expectStorage: true, expectCache: true });
+      if (expectedJournalIno !== undefined) {
+        assert.equal(commands().some(([cmd, , fileName]) =>
+          cmd === 'write' && fileName === `adoption-rollback-stage-${rbOp}`), false,
+          `${name}: resume must not rewrite rollback journal`);
+      }
+      if (assertResumeCommands) assertResumeCommands(commands(), rbOp);
+    };
+
+    if (injected) {
+      exerciseRollbackBoundary({
+        name: 'sanitized-rollback-empty-staged-journal',
+        inject: 'file-created:!',
+        verifyMid: rbOp => {
+          const staged = join(d.custody_root, `adoption-rollback-stage-${rbOp}`);
+          assert.equal(existsSync(staged), true);
+          assert.equal(statSync(staged).size, 0);
+          assert.equal(existsSync(join(d.custody_root, `adoption-rollback-${rbOp}.json`)), false);
+        },
+      });
+    }
+    exerciseRollbackBoundary({
+      name: 'after-rollback-journal',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-rollback-stage-' },
+      verifyMid: () => {
+        assert.equal(existsSync(storage), true);
+        assert.equal(existsSync(cacheDir), true);
+      },
+    });
+    exerciseRollbackBoundary({
+      name: 'after-rollback-storage-removed',
+      cut: { when: 'after', pattern: '^remove\\t0\\tstorage\\t' },
+      verifyMid: () => {
+        assert.equal(existsSync(storage), false);
+        assert.equal(existsSync(cacheDir), true);
+      },
+      assertResumeCommands: cmds => {
+        assert.equal(cmds.some(([cmd, dir, target]) => cmd === 'remove' && dir === '0' && target === 'storage'), false,
+          'Resume must not attempt storage removal again');
+      },
+    });
+    exerciseRollbackBoundary({
+      name: 'after-rollback-caches-removed',
+      cut: { when: 'after', pattern: '^remove\\t0\\tbootstrap-cache\\t' },
+      verifyMid: () => {
+        assert.equal(existsSync(storage), false);
+        assert.equal(existsSync(cacheDir), false);
+      },
+      assertResumeCommands: cmds => {
+        assert.equal(cmds.some(([cmd, dir, target]) =>
+          cmd === 'remove' && dir === '0' && (target === 'storage' || target === 'bootstrap-cache')), false,
+          'Resume must not repeat storage or cache removal');
+      },
+    });
+    exerciseRollbackBoundary({
+      name: 'between-rollback-cleanup-and-marker',
+      cut: { afterPattern: '^remove\\t0\\tadoption-certified-.*\\.json\\t', when: 'after', pattern: '^sync\\t0$' },
+      verifyMid: rbOp => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-certified-${rbOp}.json`)), false);
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${rbOp}P[a-f0-9]{64}$`));
+      },
+      assertResumeCommands: cmds => {
+        assert.equal(cmds.some(([cmd]) => cmd === 'remove'), false);
+      },
+    });
+    exerciseRollbackBoundary({
+      name: 'after-rollback-terminal-marker',
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-outcome-' },
+      verifyMid: rbOp => {
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${rbOp}R[a-f0-9]{64}$`));
+        assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${rbOp}.json`)), false);
+      },
+      assertResumeCommands: cmds => {
+        assert.equal(cmds.some(([cmd]) => cmd === 'remove'), false);
+      },
+    });
+
+    // 8d. Rollback negative controls: wrong origin, unknown operation ID, and unowned storage abort closed.
+    const wrongOriginRbOp = randomUUID();
+    pauseAdoptAt({
+      opId: wrongOriginRbOp,
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-checkpoint-stage-' },
+    });
+    const wrongOriginRb = runRollbackCli(wrongOriginRbOp, legacyRootOther);
+    assert.equal(wrongOriginRb.status, 1);
+    assert.equal(wrongOriginRb.stderr.trim(), 'adoption_context_changed');
+    assert.equal(existsSync(storage), true);
+    assertRolledBack(wrongOriginRbOp, runRollbackCli(wrongOriginRbOp, legacyRoot),
+      { expectStorage: true, expectCache: false });
+
+    const unknownRbOp = randomUUID();
+    writeFileSync(evidenceFile, JSON.stringify({
+      schema_version: 1,
+      installation_id: d.installation_id,
+      operation_id: unknownRbOp,
+      boot_id: boot,
+      previous_boot_id: randomUUID(),
+      runtime_role: role,
+      legacy_uids: [inst.control.uid],
+      masked_units: [unit],
+      absent_paths: [launcherFile],
+    }));
+    const unknownRb = runRollbackCli(unknownRbOp, legacyRoot);
+    assert.equal(unknownRb.status, 1);
+    assert.equal(unknownRb.stderr.trim(), 'adoption_outcome_uncertain');
+
+    const unownedOp = randomUUID();
+    resetTargetState(unownedOp);
+    mkdirSync(storage, { mode: 0o2770 });
+    chownSync(storage, inst.control.uid, inst.runtime.gid);
+    chmodSync(storage, 0o2770);
+    const unownedChild = join(storage, 'foreign.txt');
+    writeFileSync(unownedChild, 'foreign data', { mode: 0o660 });
+    chownSync(unownedChild, inst.control.uid, inst.runtime.gid);
+    const unownedBeforeRb = runRollbackCli(unownedOp, legacyRoot);
+    assert.equal(unownedBeforeRb.status, 1);
+    assert.equal(unownedBeforeRb.stderr.trim(), 'adoption_outcome_uncertain');
+    // Even if admission was paused at attempt for unownedOp, unowned storage rejects with adoption_storage_uncertain.
+    pauseAdoptAt({ opId: unownedOp, cut: { when: 'after', pattern: '^rename\\t0\\tadoption-attempt-stage-' } });
+    mkdirSync(storage, { mode: 0o2770 });
+    chownSync(storage, inst.control.uid, inst.runtime.gid);
+    chmodSync(storage, 0o2770);
+    writeFileSync(unownedChild, 'foreign data', { mode: 0o660 });
+    chownSync(unownedChild, inst.control.uid, inst.runtime.gid);
+    const unownedWithPendingRb = runRollbackCli(unownedOp, legacyRoot);
+    assert.equal(unownedWithPendingRb.status, 1);
+    assert.equal(unownedWithPendingRb.stderr.trim(), 'adoption_storage_uncertain');
+    assert.equal(readFileSync(unownedChild, 'utf8'), 'foreign data');
+    console.log('G5 integrated rollback, journal recovery, clean retry, and negative controls verified');
   } finally {
     rmSync(injectFile, { force: true });
     rmSync(cutFile, { force: true });

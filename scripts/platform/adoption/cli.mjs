@@ -1,5 +1,6 @@
 import { isProfileError } from '../systemd-profile.mjs';
 import { adoptInstallation } from './adopt.mjs';
+import { rollbackAdoption } from './rollback.mjs';
 
 const SAFE_ERROR_NAMES = new Set([
   'DeploymentDescriptorError',
@@ -19,12 +20,17 @@ export function safeAdoptionErrorCode(error) {
 
 if (import.meta.main) {
   try {
-    if (process.argv.length !== 7 || process.argv[2] !== 'adopt') {
+    if (process.argv.length !== 7 || (process.argv[2] !== 'adopt' && process.argv[2] !== 'rollback')) {
       console.error('unit_invalid');
       process.exitCode = 1;
     } else {
-      const [, , , descriptorFile, controlFile, operationId, legacyRoot] = process.argv;
-      const receipt = await adoptInstallation({ descriptorFile, controlFile, operationId, legacyRoot });
+      const [, , command, descriptorFile, controlFile, operationId, legacyRoot] = process.argv;
+      const receipt = await (command === 'adopt' ? adoptInstallation : rollbackAdoption)({
+        descriptorFile,
+        controlFile,
+        operationId,
+        legacyRoot,
+      });
       console.log(JSON.stringify(receipt));
       process.exitCode = 0;
     }

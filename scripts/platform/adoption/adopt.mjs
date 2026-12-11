@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { adoptionAdmission } from '../admission.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
@@ -17,26 +18,26 @@ import { publishAdoptionCaches } from './publish-caches.mjs';
 
 export const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
 
-const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-const RECORD_LIMIT = 4096n;
-const CACHE_MANIFEST_LIMIT = 8192n;
+export const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+export const RECORD_LIMIT = 4096n;
+export const CACHE_MANIFEST_LIMIT = 8192n;
 const CACHE_BYTE_LIMIT = 8n * 1024n * 1024n;
-const CHECKPOINT_LIMIT = 32768n;
+export const CHECKPOINT_LIMIT = 32768n;
 const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES));
 
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-function requireAdoption(condition, code = 'adoption_outcome_uncertain') {
+export function requireAdoption(condition, code = 'adoption_outcome_uncertain') {
   if (!condition) throw profileFailure(code);
 }
 
-function requireCustodyRoots(custody, runtime, d) {
+export function requireCustodyRoots(custody, runtime, d) {
   const { control, runtime: rt } = d.principals;
   requireAdoption(custody.uid === control.uid && custody.gid === control.gid && custody.mode === 0o700);
   requireAdoption(runtime.uid === control.uid && runtime.gid === rt.gid && runtime.mode === 0o750);
 }
 
-async function readPrivateFile(session, parentId, name, inode, limit, { code = 'adoption_outcome_uncertain', minBytes = 1n } = {}) {
+export async function readPrivateFile(session, parentId, name, inode, limit, { code = 'adoption_outcome_uncertain', minBytes = 1n } = {}) {
   const { uid, gid } = session.roots[0];
   const check = info => requireAdoption(
     info.type === 'f' && info.uid === uid && info.gid === gid && info.mode === 0o600 &&
@@ -49,7 +50,7 @@ async function readPrivateFile(session, parentId, name, inode, limit, { code = '
   return Buffer.concat(chunks);
 }
 
-async function writeAtomicRecord(session, custody, target, temporary, expected) {
+export async function writeAtomicRecord(session, custody, target, temporary, expected) {
   const entries = await session.list(custody.id);
   const existing = entries.get(target);
   const staged = entries.get(temporary);
@@ -291,7 +292,32 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
   if (outcome.errorCode) throw profileFailure(outcome.errorCode);
 }
 
-async function verifyAttemptBinding({ descriptor: d, binary, operationId, legacyRoot }, lock, contextDigest) {
+export function validateAdoptionInputs({ descriptorFile, controlFile, operationId, legacyRoot, binary }) {
+  if (!twoAccountProfileEnabled()) throw profileFailure('runtime_invalid');
+  requireAdoption(typeof operationId === 'string' && UUID_V4.test(operationId), 'unit_invalid');
+  const layout = loadAdoptionDescriptor(descriptorFile);
+  const d = layout.descriptor;
+  assertPhysicalPath(controlFile, 'file');
+  requireAdoption(dirname(controlFile) === d.custody_root, 'adoption_sql_not_offline');
+  assertPhysicalPath(binary, 'file');
+  assertRootPath(binary, undefined, { file: true });
+  assertPhysicalPath(legacyRoot, 'directory');
+  assertRootPath(dirname(legacyRoot));
+  requireAdoption(![d.custody_root, d.runtime_root].some(path => pathsOverlap(legacyRoot, path)),
+    'adoption_storage_uncertain');
+  return layout;
+}
+
+export async function verifyAttemptBinding(
+  { descriptor: d, binary, operationId, legacyRoot },
+  lock,
+  contextDigest,
+  { expectedStatus = 'adopted-offline' } = {},
+) {
+  const durable = adoptionAdmission(d, lock);
+  if (durable?.status !== undefined && durable.status !== expectedStatus) {
+    throw profileFailure('adoption_outcome_uncertain');
+  }
   const fd = custodyLockDescriptor(lock, d);
   const outcome = await withCustodySession(binary, [d.custody_root], fd, async session => {
     const [custody] = session.roots;
@@ -300,6 +326,12 @@ async function verifyAttemptBinding({ descriptor: d, binary, operationId, legacy
       return { errorCode: 'adoption_outcome_uncertain' };
     }
     const entries = await session.list(custody.id);
+    const rollbackTarget = `adoption-rollback-${operationId}.json`;
+    const rollbackStage = `adoption-rollback-stage-${operationId}`;
+    const rollbackIno = entries.get(rollbackTarget);
+    if (expectedStatus === 'adopted-offline' && (rollbackIno !== undefined || entries.has(rollbackStage))) {
+      return { errorCode: 'adoption_outcome_uncertain' };
+    }
     const attemptTarget = `adoption-attempt-${operationId}.json`;
     const attemptIno = entries.get(attemptTarget);
     if (attemptIno !== undefined) {
@@ -313,10 +345,41 @@ async function verifyAttemptBinding({ descriptor: d, binary, operationId, legacy
       if (parsed.legacy_root !== legacyRoot || parsed.context_digest !== contextDigest) {
         return { errorCode: 'adoption_context_changed' };
       }
+    }
+    if (rollbackIno !== undefined) {
+      const raw = await readPrivateFile(session, custody.id, rollbackTarget, rollbackIno, RECORD_LIMIT);
+      let parsed;
+      try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = undefined; }
+      if (!parsed || typeof parsed !== 'object' || parsed.schema_version !== 1 ||
+        parsed.installation_id !== d.installation_id || parsed.operation_id !== operationId ||
+        parsed.status !== 'rolling-back') {
+        return { errorCode: 'adoption_outcome_uncertain' };
+      }
+      if (parsed.legacy_root !== legacyRoot || parsed.context_digest !== contextDigest) {
+        return { errorCode: 'adoption_context_changed' };
+      }
+    }
+    const outcomeIno = entries.get(`adoption-outcome-${operationId}.json`);
+    if (outcomeIno !== undefined) {
+      const raw = await readPrivateFile(session, custody.id, `adoption-outcome-${operationId}.json`, outcomeIno, RECORD_LIMIT);
+      let parsed;
+      try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = undefined; }
+      if (!parsed || typeof parsed !== 'object' ||
+        parsed.installation_id !== d.installation_id || parsed.operation_id !== operationId) {
+        return { errorCode: 'adoption_outcome_uncertain' };
+      }
+      if (parsed.status !== expectedStatus) return { errorCode: 'adoption_outcome_uncertain' };
+    }
+    if (expectedStatus === 'rolled-back-offline') {
+      const known = durable?.operationId === operationId ||
+        attemptIno !== undefined || entries.has(`adoption-attempt-stage-${operationId}`) ||
+        rollbackIno !== undefined || entries.has(rollbackStage) ||
+        outcomeIno !== undefined || entries.has(`adoption-outcome-${operationId}.staged`);
+      if (!known) return { errorCode: 'adoption_outcome_uncertain' };
       return {};
     }
-    const outcomePresent = entries.has(`adoption-outcome-${operationId}.json`) ||
-      entries.has(`adoption-outcome-${operationId}.staged`);
+    if (attemptIno !== undefined) return {};
+    const outcomePresent = outcomeIno !== undefined || entries.has(`adoption-outcome-${operationId}.staged`);
     return outcomePresent ? { errorCode: 'adoption_outcome_uncertain' } : {};
   }).catch(error => {
     if (isProfileError(error)) throw error;
@@ -329,18 +392,8 @@ async function verifyAttemptBinding({ descriptor: d, binary, operationId, legacy
 // transition (fences, offline storage import, checkpoint regeneration,
 // certification, import acknowledgement after certification, and handoff).
 export async function adoptInstallation({ descriptorFile, controlFile, operationId, legacyRoot, binary = CUSTODY_BINARY }) {
-  if (!twoAccountProfileEnabled()) throw profileFailure('runtime_invalid');
-  requireAdoption(typeof operationId === 'string' && UUID_V4.test(operationId), 'unit_invalid');
-  const layout = loadAdoptionDescriptor(descriptorFile);
+  const layout = validateAdoptionInputs({ descriptorFile, controlFile, operationId, legacyRoot, binary });
   const d = layout.descriptor;
-  assertPhysicalPath(controlFile, 'file');
-  requireAdoption(dirname(controlFile) === d.custody_root, 'adoption_sql_not_offline');
-  assertPhysicalPath(binary, 'file');
-  assertRootPath(binary, undefined, { file: true });
-  assertPhysicalPath(legacyRoot, 'directory');
-  assertRootPath(dirname(legacyRoot));
-  requireAdoption(![d.custody_root, d.runtime_root].some(path => pathsOverlap(legacyRoot, path)),
-    'adoption_storage_uncertain');
 
   return runManagedAdoption({
     layout,
