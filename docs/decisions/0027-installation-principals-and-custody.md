@@ -1,6 +1,6 @@
 # ADR-0027: Principales por instalación y custodia del respaldo
 
-- Estado: decisión aprobada por el mantenedor el 2026-12-02; implementación incremental
+- Estado: decisión aprobada por el mantenedor el 2026-12-02; perfil Linux de dos cuentas habilitado (`twoAccountProfileEnabled() === true`)
 - Fecha: 2026-12-02
 - Decisor: mantenedor (Javier)
 - Referencia: issue #10 (brecha B4); complementa ADR-0003 y ADR-0015
@@ -145,16 +145,18 @@ Cualquier consola adicional que lea artefactos modificables por `rt` se ejecuta
 como `rt`, sin credenciales del control. La identidad y la lista fija de
 comandos se determinan antes de ejecutar PHP.
 
-Detalles del contrato en el incremento 1. El lanzador de cuenta única rechaza
-con `runtime_invalid` todo descriptor con `principals` y `custody_root`
-mediante la puerta explícita `twoAccountProfileEnabled()`, que devuelve
-`false`. Solo el incremento 3 puede habilitarla, tras el retiro por handles, la
-regeneración de checkpoints en custodia y la publicación de las cachés. En dos
-cuentas, `config:clear` lo ejecuta `ctl` sobre el destino fijo del árbol
-protegido y falla cerrado ante cualquier otro tipo de archivo o enlace. El
-modo protegido del bootstrap es alcanzable fijando `APOLLO_RUNTIME_CONTEXT` sin
-`release_sha`, pero solo es más estricto: exige las cinco cachés protegidas y
-sus rutas exactas.
+Detalles del contrato en el incremento 1 y habilitación final. Inicialmente,
+el lanzador de cuenta única rechazaba con `runtime_invalid` todo descriptor
+con `principals` y `custody_root` mediante la puerta explícita
+`twoAccountProfileEnabled()` en `false`. Tras completar el incremento 3 (retiro
+por handles, regeneración de checkpoints en custodia, publicación de cachés
+protegidas, rollback por etapa y primer arranque real con cuentas `ctl`/`rt` y
+PostgreSQL 16), el perfil Linux de dos cuentas queda **habilitado**
+(`twoAccountProfileEnabled() === true`). En dos cuentas, `config:clear` lo
+ejecuta `ctl` sobre el destino fijo del árbol protegido y falla cerrado ante
+cualquier otro tipo de archivo o enlace. El modo protegido del bootstrap es
+alcanzable fijando `APOLLO_RUNTIME_CONTEXT` sin `release_sha`, pero solo es más
+estricto: exige las cinco cachés protegidas y sus rutas exactas.
 
 Detalles del contrato en el incremento 2. La implementación en un systemd 255
 real (Ubuntu 24.04) obligó a tres precisiones que este ADR no preveía. Se
@@ -1097,8 +1099,9 @@ renombrar el directorio completo sin reemplazo. Tras un corte, reconoce un
 destino idéntico o continúa la preparación privada. Una caché ausente o
 distinta impide completar la operación. La generación protegida que produce
 las huellas, el comando con diario y exclusión legada, el rollback y el
-primer arranque integrado siguen pendientes. El gate del perfil de dos
-cuentas permanece en `false`.
+primer arranque integrado quedaron verificados en laboratorio; con esa
+evidencia acreditada, el perfil Linux de dos cuentas queda **habilitado**
+(`twoAccountProfileEnabled() === true`).
 
 | Orden | Entrega y dependencia | Esfuerzo relativo |
 | --- | --- | --- |

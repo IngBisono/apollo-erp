@@ -67,8 +67,6 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
   fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
 
   const cliPath = join(inst.checkout, 'scripts/platform/adoption/cli.mjs');
-  const launcherPath = join(inst.checkout, 'scripts/platform/runtime-launcher.mjs');
-  const originalLauncher = readFileSync(launcherPath, 'utf8');
   const originalDescriptor = readFileSync(inst.descriptorPath);
   const originalEnvironment = readFileSync(inst.environment, 'utf8');
 
@@ -208,15 +206,10 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
       }
     }
 
-    // Commit the base checkout and enable twoAccountProfileEnabled() ONLY in this fixture copy.
+    // Commit the real checkout directly (twoAccountProfileEnabled() is enabled).
     git('init', '-q');
     git('add', 'apps/apollo', 'scripts', 'modules', 'patches');
-    git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture base release');
-    const enabledLauncher = originalLauncher.replace('return false;', 'return true;');
-    assert.notEqual(enabledLauncher, originalLauncher);
-    writeFileSync(launcherPath, enabledLauncher);
-    fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
-    git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-am', 'Fixture G6 adoption release');
+    git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture G6 adoption release');
     const release = git('rev-parse', 'HEAD');
     writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release }));
 
@@ -457,7 +450,6 @@ export async function verifyAdoptionFirstStart({ inst, fx, ctlOk, startAs, state
     if (existsSync(join(inst.checkout, '.git'))) {
       git('reset', '--hard', 'HEAD');
     }
-    writeFileSync(launcherPath, originalLauncher);
     fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
     writeFileSync(inst.descriptorPath, originalDescriptor);
     writeFileSync(inst.environment, originalEnvironment);
