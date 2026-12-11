@@ -34679,6 +34679,18 @@
           "value": "v1.10.1"
         },
         {
+          "name": "apollo:embedded-notices",
+          "value": "[{\"origin\":\"https://registry.npmjs.org/vite/-/vite-8.4.1.tgz#package/LICENSE.md#wasm-feature-detect\",\"file\":\"docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt\",\"sha256\":\"08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa\"}]"
+        },
+        {
+          "name": "apollo:embedded-source-url",
+          "value": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1"
+        },
+        {
+          "name": "apollo:embedded-source-sha256",
+          "value": "42a52d1ac2608cb1cddb353f8fd65b7bad3343d8636c26fca8558e55934938e3"
+        },
+        {
           "name": "apollo:distribution-integrity",
           "value": "sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ=="
         }

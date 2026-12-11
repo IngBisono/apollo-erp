@@ -2,6 +2,10 @@ import { findReview, selectLicense } from './policy.mjs';
 import { sourceTreeHash, verifyNotices, retainedFile } from './evidence.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { sha256 } from './archives.mjs';
+import { embeddedComponents } from './embedded.mjs';
+
+const reviewedEmbedded = new Map(embeddedComponents.map(entry => [entry.component.id, entry]));
 
 export function buildInventory(items, evidence, policy, root) {
   const records = new Map(evidence.records.map(record => [record.id, record]));
@@ -21,6 +25,10 @@ export function buildInventory(items, evidence, policy, root) {
     const effectiveLicense = resolutions[0]?.license ?? declaredLicense;
     const review = findReview(item.id, policy.reviews);
     try {
+      if (item.embeddedIn || reviewedEmbedded.has(item.id)) {
+        const provenanceError = validateEmbeddedProvenance(item, record, reviewedEmbedded.get(item.id));
+        if (provenanceError) throw new Error(provenanceError);
+      }
       if (item.embeddedIn) {
         const hostError = validateEmbeddedHost(item, root);
         if (hostError) throw new Error(hostError);
@@ -76,6 +84,53 @@ export function buildInventory(items, evidence, policy, root) {
   return { schemaVersion: 1, scope: 'Initial locked inventory, not a commercial distribution certification', components, findings };
 }
 
+export function validateEmbeddedProvenance(item, record, reviewed) {
+  const failure = 'Re-review embedded component: generated provenance is absent or differs from embedded.mjs';
+  if (!reviewed) return failure;
+  const { component, evidence } = reviewed;
+  const sameNotices = (left, right) => Array.isArray(left) && Array.isArray(right) &&
+    JSON.stringify(left.map(({ origin, file, sha256 }) => ({ origin, file, sha256 }))) ===
+    JSON.stringify(right.map(({ origin, file, sha256 }) => ({ origin, file, sha256 })));
+  const reviewedNoticeIsComplete = evidence?.notices?.length > 0 && evidence.notices.every(notice =>
+    notice.origin?.trim() && notice.file?.trim() && /^[a-f0-9]{64}$/.test(notice.sha256 ?? ''));
+  if (item.id !== component.id || item.name !== component.name || item.version !== component.version ||
+      item.declaredLicense !== component.declaredLicense || item.embeddedIn !== component.embeddedIn ||
+      !Array.isArray(item.locations) || JSON.stringify(item.locations) !== JSON.stringify(component.locations) ||
+      !component.name?.trim() || !component.version?.trim() || !component.declaredLicense?.trim() ||
+      !component.embeddedIn?.trim() || !component.locations?.length || !reviewedNoticeIsComplete ||
+      !evidence.sourceUrl?.trim() || !/^[a-f0-9]{64}$/.test(evidence.sourceSha256 ?? '') ||
+      !sameNotices(record?.notices, evidence.notices) || record?.sourceUrl !== evidence.sourceUrl ||
+      record?.sourceSha256 !== evidence.sourceSha256) return failure;
+  return null;
+}
+
+export function assertEmbeddedSourceEvidence(records) {
+  for (const { component, evidence: reviewed } of embeddedComponents) {
+    const generated = records.find(record => record.id === component.id);
+    if (!generated?.sourceUrl || !generated?.sourceSha256) {
+      throw new Error(`Re-review embedded component: source file reference absent (${component.id})`);
+    }
+    if (generated.sourceUrl !== reviewed.sourceUrl) {
+      throw new Error(`Re-review embedded component: source URL differs (${component.id})`);
+    }
+    if (generated.sourceSha256 !== reviewed.sourceSha256) {
+      throw new Error(`Re-review embedded component: source SHA-256 differs (${component.id})`);
+    }
+  }
+}
+
+export async function verifySourceArchives(records, loadArchive, hashBytes = sha256) {
+  assertEmbeddedSourceEvidence(records);
+  const seen = new Set();
+  for (const record of records.filter(item => item.sourceUrl)) {
+    if (seen.has(record.sourceUrl)) continue;
+    const bytes = await loadArchive(record.sourceUrl);
+    if (hashBytes(bytes) !== record.sourceSha256) throw new Error(`Source archive changed: ${record.id}`);
+    seen.add(record.sourceUrl);
+  }
+  return seen.size;
+}
+
 export function validateEmbeddedHost(item, root) {
   const match = /^npm:(.+)@([^@]+)$/.exec(item.embeddedIn);
   const location = item.locations?.length === 1 ? item.locations[0] : null;
@@ -126,6 +181,11 @@ export function cycloneDx(inventory, inputs) {
         { name: 'apollo:lock-locations', value: JSON.stringify(item.locations) },
         ...(item.embeddedIn ? [{ name: 'apollo:embedded-in', value: item.embeddedIn }] : []),
         ...(item.embeddedIn && item.sourceReference ? [{ name: 'apollo:source-reference', value: item.sourceReference }] : []),
+        ...(item.embeddedIn ? [
+          { name: 'apollo:embedded-notices', value: JSON.stringify(item.notices.map(({ origin, file, sha256 }) => ({ origin, file, sha256 }))) },
+          { name: 'apollo:embedded-source-url', value: item.correspondingSource?.url ?? '' },
+          { name: 'apollo:embedded-source-sha256', value: item.correspondingSource?.sha256 ?? '' },
+        ] : []),
         ...(item.integrity ? [{ name: 'apollo:distribution-integrity', value: item.integrity }] : []),
       ] })),
   };
