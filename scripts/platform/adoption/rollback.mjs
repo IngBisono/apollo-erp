@@ -15,6 +15,7 @@ import {
   writeAtomicRecord,
 } from './adopt.mjs';
 import { runManagedAdoption } from './managed-window.mjs';
+import { verifyCachePublicationPin } from './publish-caches.mjs';
 
 const CACHE_NAMES = new Set(Object.values(EXECUTABLE_CACHES));
 
@@ -77,7 +78,7 @@ async function provePublishedStorage(session, custody, d, entries, operationId, 
   );
 }
 
-async function provePublishedCaches(session, custody, d, entries, operationId, contextDigest) {
+async function provePublishedCaches(session, custody, d, entries, operationId, cacheInfo, contextDigest) {
   const manifestName = `adoption-cache-build-${operationId}.json`;
   const manifestIno = entries.get(manifestName);
   if (manifestIno === undefined) return false;
@@ -85,11 +86,14 @@ async function provePublishedCaches(session, custody, d, entries, operationId, c
     { code: 'adoption_cache_uncertain' });
   let parsed;
   try { parsed = JSON.parse(raw.toString('utf8')); } catch { parsed = undefined; }
-  return Boolean(
+  if (!(
     parsed && typeof parsed === 'object' && parsed.schema_version === 1 &&
     parsed.installation_id === d.installation_id && parsed.operation_id === operationId &&
-    parsed.context_digest === contextDigest,
-  );
+    parsed.context_digest === contextDigest
+  )) {
+    return false;
+  }
+  return verifyCachePublicationPin(session, custody, d, entries, operationId, cacheInfo);
 }
 
 async function prepareRollbackJournal({ descriptor: d, binary, operationId, legacyRoot, contextDigest }, lock) {
@@ -157,7 +161,7 @@ async function prepareRollbackJournal({ descriptor: d, binary, operationId, lega
       if (info.type !== 'd' || info.uid !== control.uid || info.gid !== rt.gid || info.mode !== 0o750) {
         return { errorCode: 'adoption_cache_uncertain' };
       }
-      const proven = await provePublishedCaches(session, custody, d, custodyEntries, operationId, contextDigest);
+      const proven = await provePublishedCaches(session, custody, d, custodyEntries, operationId, info, contextDigest);
       if (!proven) return { errorCode: 'adoption_cache_uncertain' };
       cachePin = { device: String(info.dev), inode: String(info.ino) };
     }
@@ -262,6 +266,8 @@ async function cleanupCustodyArtifacts({ descriptor: d, binary, operationId }, l
       [`adoption-checkpoint-stage-${operationId}`, CHECKPOINT_LIMIT, 'adoption_checkpoint_uncertain', 0n],
       [`adoption-cache-build-${operationId}.json`, CACHE_MANIFEST_LIMIT, 'adoption_cache_uncertain', 1n],
       [`adoption-cache-build-stage-${operationId}`, CACHE_MANIFEST_LIMIT, 'adoption_cache_uncertain', 0n],
+      [`adoption-cache-${operationId}.published`, BigInt(STAGING_RECORD_LIMIT), 'adoption_cache_uncertain', 1n],
+      [`adoption-cache-${operationId}.published-stage`, BigInt(STAGING_RECORD_LIMIT), 'adoption_cache_uncertain', 0n],
       [`adoption-certified-${operationId}.json`, RECORD_LIMIT, 'adoption_outcome_uncertain', 1n],
       [`adoption-certified-stage-${operationId}`, RECORD_LIMIT, 'adoption_outcome_uncertain', 0n],
       [`adoption-attempt-stage-${operationId}`, RECORD_LIMIT, 'adoption_outcome_uncertain', 0n],

@@ -11,6 +11,7 @@ import { EXECUTABLE_CACHES } from '../installation-principals.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
 import { assertRootPath, readHostProfile } from '../systemd-client.mjs';
 import { isProfileError, profileFailure, roleEnvironment } from '../systemd-profile.mjs';
+import { verifyCachePublicationPin } from './publish-caches.mjs';
 
 const TARGET = 'bootstrap-cache';
 const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES));
@@ -212,6 +213,7 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
 
         if (publishedIno !== undefined) {
           const publishedDir = await session.dir(runtime.id, TARGET, publishedIno);
+          requireBuild(await verifyCachePublicationPin(session, custody, d, custodyEntries, operationId, publishedDir, { flush: true }));
           await verifyCacheSet(session, publishedDir, control, rt.gid, 0o750, 0o640, parsed.hashes, { flush: true });
         } else {
           const buildIno = custodyEntries.get('build');

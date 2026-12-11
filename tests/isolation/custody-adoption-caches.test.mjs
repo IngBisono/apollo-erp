@@ -143,6 +143,7 @@ test('the custody adapter publishes a complete verified cache generation without
     assert.equal(readFileSync(join(destination, 'config.php'), 'utf8'), 'manipulated');
   });
   renameSync(destination, join(custody, 'mutation-result'));
+  rmSync(join(custody, `adoption-cache-${operationId}.published`), { force: true });
   setSource('config.php', originalBytes);
 
   makeDirectory(destination, 0o750, runtime.gid);
@@ -187,6 +188,7 @@ test('the custody adapter publishes a complete verified cache generation without
         assert.equal(existsSync(candidate), false);
         assert.equal(hash(readFileSync(join(destination, 'config.php'))), expected['config.php']);
         rmSync(destination, { recursive: true });
+        rmSync(join(custody, `adoption-cache-${operationId}.published`), { force: true });
       }
     } finally {
       writeFileSync(session, originalSession);

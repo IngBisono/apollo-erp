@@ -10,9 +10,71 @@ import { isProfileError, profileFailure } from '../systemd-profile.mjs';
 
 const TARGET = 'bootstrap-cache';
 const INCOMPLETE = '.writing';
+const CACHE_PIN_LIMIT = 4096;
 const caches = Object.values(EXECUTABLE_CACHES);
 const byteLimit = 8n * 1024n * 1024n;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+export function parseCachePublicationRecord(bytes, { installationId, operationId }) {
+  if (!Buffer.isBuffer(bytes) || bytes.length < 2 || bytes.length > CACHE_PIN_LIMIT) return undefined;
+  let parsed;
+  try { parsed = JSON.parse(bytes.toString('utf8')); } catch { return undefined; }
+  const keys = ['device', 'inode', 'installation_id', 'operation_id', 'schema_version', 'state'];
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+    Object.keys(parsed).sort().join() !== keys.sort().join() ||
+    parsed.schema_version !== 1 || parsed.state !== 'published' ||
+    parsed.installation_id !== installationId || parsed.operation_id !== operationId ||
+    typeof parsed.device !== 'string' || !/^\d{1,20}$/.test(parsed.device) ||
+    typeof parsed.inode !== 'string' || !/^[1-9]\d{0,19}$/.test(parsed.inode)) {
+    return undefined;
+  }
+  return parsed;
+}
+
+export async function verifyCachePublicationPin(
+  session,
+  custody,
+  d,
+  custodyEntries,
+  operationId,
+  cacheInfo,
+  { flush = false } = {},
+) {
+  const { control } = d.principals;
+  const pubName = `adoption-cache-${operationId}.published`;
+  const pubIno = custodyEntries.get(pubName);
+  if (pubIno === undefined) return false;
+  const check = info => requireCache(
+    info.type === 'f' && info.uid === control.uid && info.gid === control.gid &&
+      info.mode === 0o600 && info.bytes >= 2n && info.bytes <= BigInt(CACHE_PIN_LIMIT),
+  );
+  try {
+    check(await session.stat(custody.id, pubName, pubIno));
+  } catch {
+    return false;
+  }
+  const chunks = [];
+  await session.read(custody.id, pubName, pubIno, check, chunk => chunks.push(Buffer.from(chunk)));
+  const parsed = parseCachePublicationRecord(Buffer.concat(chunks), {
+    installationId: d.installation_id,
+    operationId,
+  });
+  if (parsed === undefined || parsed.device !== String(cacheInfo.dev) || parsed.inode !== String(cacheInfo.ino)) {
+    return false;
+  }
+  if (flush) {
+    await session.flush(custody.id, pubName, pubIno);
+    const pubStage = `${pubName}-stage`;
+    const stageIno = custodyEntries.get(pubStage);
+    if (stageIno !== undefined) {
+      const stageInfo = await session.stat(custody.id, pubStage, stageIno);
+      requireCache(stageInfo.type === 'f' && stageInfo.uid === control.uid && stageInfo.gid === control.gid &&
+        stageInfo.mode === 0o600 && stageInfo.bytes <= BigInt(CACHE_PIN_LIMIT));
+      await session.remove(custody.id, pubStage, stageIno);
+    }
+  }
+  return true;
+}
 
 function requireCache(condition) {
   if (!condition) throw profileFailure('adoption_cache_uncertain');
@@ -89,6 +151,8 @@ export async function publishAdoptionCaches({ descriptor: d, binary, operationId
         requireCache(staged === undefined);
         const result = await session.dir(root.id, TARGET, published);
         requireMetadata(result, 'd', control.uid, runtime.gid, 0o750);
+        const custodyEntries = await session.list(custody.id);
+        requireCache(await verifyCachePublicationPin(session, custody, d, custodyEntries, operationId, result, { flush: true }));
         await verifyComplete(session, result, expected, 0o640, { flush: true });
         await session.sync(result.id);
         await session.sync(root.id);
@@ -134,6 +198,36 @@ export async function publishAdoptionCaches({ descriptor: d, binary, operationId
       }
       await verifyComplete(session, target, expected, 0o640, { flush: true });
       await session.sync(target.id);
+      // Pin the staged cache directory's device/inode before publishing it so
+      // rollback never claims a foreign bootstrap-cache directory.
+      const custodyEntries = await session.list(custody.id);
+      const pubName = `adoption-cache-${operationId}.published`;
+      const pubStage = `${pubName}-stage`;
+      const existingPub = custodyEntries.get(pubName);
+      if (existingPub !== undefined) {
+        requireCache(await verifyCachePublicationPin(session, custody, d, custodyEntries, operationId, target, { flush: true }));
+        await session.sync(custody.id);
+      } else {
+        const existingStage = custodyEntries.get(pubStage);
+        if (existingStage !== undefined) {
+          const info = await session.stat(custody.id, pubStage, existingStage);
+          requireCache(info.type === 'f' && info.uid === control.uid && info.gid === control.gid &&
+            info.mode === 0o600 && info.bytes <= BigInt(CACHE_PIN_LIMIT));
+          await session.remove(custody.id, pubStage, existingStage);
+        }
+        const pinPayload = Buffer.from(JSON.stringify({
+          schema_version: 1,
+          installation_id: d.installation_id,
+          operation_id: operationId,
+          state: 'published',
+          device: String(target.dev),
+          inode: String(target.ino),
+        }), 'utf8');
+        requireCache(pinPayload.length <= CACHE_PIN_LIMIT);
+        const pinFile = await session.write(custody.id, pubStage, control.gid, 0o600, pinPayload.length, [pinPayload]);
+        await session.flush(custody.id, pubStage, pinFile.ino);
+        await session.rename(custody.id, pubStage, pinFile.ino, custody.id, pubName);
+      }
       await session.rename(custody.id, candidate, target.ino, root.id, TARGET);
     });
     return Object.freeze({ status: 'caches-published-offline', operation_id: operationId });

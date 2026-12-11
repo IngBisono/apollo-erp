@@ -1228,6 +1228,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         `adoption-storage-${opId}`, `adoption-cache-${opId}`,
         `adoption-checkpoint-${opId}.json`, `adoption-checkpoint-stage-${opId}`,
         `adoption-cache-build-${opId}.json`, `adoption-cache-build-stage-${opId}`,
+        `adoption-cache-${opId}.published`, `adoption-cache-${opId}.published-stage`,
         `adoption-certified-${opId}.json`, `adoption-certified-stage-${opId}`,
       ]) {
         assert.equal(existsSync(join(d.custody_root, prefix)), false, `Rollback must clean ${prefix}`);
@@ -1508,6 +1509,36 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     assert.equal(unownedWithPendingRb.status, 1);
     assert.equal(unownedWithPendingRb.stderr.trim(), 'adoption_storage_uncertain');
     assert.equal(readFileSync(unownedChild, 'utf8'), 'foreign data');
+
+    // Foreign bootstrap-cache provisioned between cache manifest build and publication
+    // must survive rollback and force rollback to fail closed without deleting it.
+    const foreignCacheOp = randomUUID();
+    pauseAdoptAt({
+      opId: foreignCacheOp,
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-cache-build-stage-' },
+    });
+    assert.equal(existsSync(join(d.custody_root, `adoption-cache-build-${foreignCacheOp}.json`)), true);
+    assert.equal(existsSync(join(d.custody_root, `adoption-cache-${foreignCacheOp}.published`)), false);
+    assert.equal(existsSync(cacheDir), false);
+    mkdirSync(cacheDir, { mode: 0o750 });
+    chownSync(cacheDir, inst.control.uid, inst.runtime.gid);
+    chmodSync(cacheDir, 0o750);
+    const foreignCacheFile = join(cacheDir, 'foreign.php');
+    writeFileSync(foreignCacheFile, '<?php return "foreign";', { mode: 0o640 });
+    chownSync(foreignCacheFile, inst.control.uid, inst.runtime.gid);
+    const foreignCacheIno = statSync(cacheDir).ino;
+    const foreignCacheFileIno = statSync(foreignCacheFile).ino;
+    const foreignCacheRb = runRollbackCli(foreignCacheOp, legacyRoot);
+    assert.equal(foreignCacheRb.status, 1, foreignCacheRb.stderr);
+    assert.equal(foreignCacheRb.stderr.trim(), 'adoption_cache_uncertain');
+    assert.equal(existsSync(cacheDir), true, 'Foreign bootstrap-cache must survive rejected rollback');
+    assert.equal(statSync(cacheDir).ino, foreignCacheIno);
+    assert.equal(statSync(foreignCacheFile).ino, foreignCacheFileIno);
+    assert.equal(readFileSync(foreignCacheFile, 'utf8'), '<?php return "foreign";');
+    assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${foreignCacheOp}P[a-f0-9]{64}$`));
+    rmSync(cacheDir, { recursive: true, force: true });
+    assertRolledBack(foreignCacheOp, runRollbackCli(foreignCacheOp, legacyRoot),
+      { expectStorage: true, expectCache: false });
     console.log('G5 integrated rollback, journal recovery, clean retry, and negative controls verified');
   } finally {
     rmSync(injectFile, { force: true });
