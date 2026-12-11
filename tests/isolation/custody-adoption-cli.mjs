@@ -10,7 +10,10 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pin, root } from '../../scripts/core/runtime.mjs';
 import { CUSTODY_BINARY } from '../../scripts/platform/adoption/adopt.mjs';
+import { EXECUTABLE_CACHES } from '../../scripts/platform/installation-principals.mjs';
 import { profilePaths } from '../../scripts/platform/systemd-profile.mjs';
+
+const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES).sort());
 
 function fixCheckoutPermissions(directory, uid, gid) {
   const visit = (path, gitTree) => {
@@ -323,10 +326,14 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     .map(line => line.split('\t'));
   const forget = () => writeFileSync(traceFile, '');
 
-  // Prepare the fixture checkout with Core + Git + clean permissions so verifyInstallationUnits passes.
+  // Prepare the fixture checkout with Core + Apollo + Git + clean permissions so verifyInstallationUnits and cache-build pass.
   const coreDirectory = join(inst.checkout, 'apps/core');
   rmSync(coreDirectory, { recursive: true, force: true });
   cpSync(join(root, 'apps/core'), coreDirectory, { recursive: true });
+  rmSync(join(inst.checkout, 'apps/apollo'), { recursive: true, force: true });
+  cpSync(join(root, 'apps/apollo'), join(inst.checkout, 'apps/apollo'), { recursive: true });
+  rmSync(join(inst.checkout, 'modules/Apollo'), { recursive: true, force: true });
+  cpSync(join(root, 'modules/Apollo'), join(inst.checkout, 'modules/Apollo'), { recursive: true });
   cpSync(join(root, 'patches/aureuserp'), join(inst.checkout, 'patches/aureuserp'), { recursive: true });
   replaceSymlinksWithRegularCopies(join(coreDirectory, 'vendor'), inst.control.uid, inst.control.gid);
   fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
@@ -345,7 +352,9 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
   ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 120_000 });
 
   const storage = join(d.runtime_root, 'storage');
+  const cacheDir = join(d.runtime_root, 'bootstrap-cache');
   const savedStorage = join(d.runtime_root, 'fixture-storage-aside');
+  const savedCacheDir = join(d.runtime_root, 'fixture-bootstrap-cache-aside');
   const legacyRoot = `${d.runtime_root}-fixture-legacy`;
   const legacyRootOther = `${d.runtime_root}-fixture-legacy-other`;
 
@@ -358,7 +367,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
   try {
     mask();
     git('init', '-q');
-    git('add', 'scripts', 'modules', 'patches');
+    git('add', 'apps/apollo', 'scripts', 'modules', 'patches');
     git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture base release');
     const gatedRelease = git('rev-parse', 'HEAD');
     writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: gatedRelease }));
@@ -385,9 +394,12 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       rmSync(cutFile, { force: true });
       rmSync(injectFile, { force: true });
       rmSync(storage, { recursive: true, force: true });
+      rmSync(cacheDir, { recursive: true, force: true });
       ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
       for (const entry of readdirSync(d.custody_root)) {
-        if (entry.startsWith('adoption-')) rmSync(join(d.custody_root, entry), { recursive: true, force: true });
+        if (entry.startsWith('adoption-') || entry === 'build' || entry === 'tmp') {
+          rmSync(join(d.custody_root, entry), { recursive: true, force: true });
+        }
       }
       writeFileSync(evidenceFile, JSON.stringify({
         schema_version: 1,
@@ -403,6 +415,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     };
 
     renameSync(storage, savedStorage);
+    if (existsSync(cacheDir)) renameSync(cacheDir, savedCacheDir);
     populateLegacy();
     populateLegacy(legacyRootOther, 'other legacy attachment');
 
@@ -455,11 +468,35 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       assert.equal(existsSync(join(storage, 'app/private/CheckPoints')), false);
       assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
       const checkpointFile = join(d.custody_root, `adoption-checkpoint-${opId}.json`);
+      const cacheManifestFile = join(d.custody_root, `adoption-cache-build-${opId}.json`);
       const certifiedFile = join(d.custody_root, `adoption-certified-${opId}.json`);
       const outcomeFile = join(d.custody_root, `adoption-outcome-${opId}.json`);
-      for (const file of [checkpointFile, certifiedFile, outcomeFile]) {
+      for (const file of [checkpointFile, cacheManifestFile, certifiedFile, outcomeFile]) {
         assert.equal(statSync(file).mode & 0o777, 0o600);
         assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', file).status, 1);
+      }
+      const cacheDirStat = statSync(cacheDir);
+      assert.equal(cacheDirStat.uid, inst.control.uid);
+      assert.equal(cacheDirStat.gid, inst.runtime.gid);
+      assert.equal(cacheDirStat.mode & 0o777, 0o750);
+      assert.deepEqual(readdirSync(cacheDir).sort(), CACHE_NAMES);
+      const cacheManifest = JSON.parse(readFileSync(cacheManifestFile, 'utf8'));
+      assert.equal(cacheManifest.release_sha, release);
+      assert.equal(cacheManifest.core_revision, d.core_revision);
+      for (const name of CACHE_NAMES) {
+        const filePath = join(cacheDir, name);
+        const st = statSync(filePath, { bigint: true });
+        assert.equal(Number(st.uid), inst.control.uid);
+        assert.equal(Number(st.gid), inst.runtime.gid);
+        assert.equal(Number(st.mode & 0o777n), 0o640);
+        assert.ok(st.size > 0n);
+        assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-r', filePath).status, 0);
+        assert.equal(fx.as(inst.runtime, '/usr/bin/test', '-w', filePath).status, 1);
+        assert.equal(createHash('sha256').update(readFileSync(filePath)).digest('hex'), cacheManifest.hashes[name]);
+        if (expectedInodes.cacheFiles?.[name] !== undefined) {
+          assert.equal(Number(st.ino), expectedInodes.cacheFiles[name].ino);
+          assert.equal(st.mtimeNs, expectedInodes.cacheFiles[name].mtimeNs);
+        }
       }
       assert.deepEqual(JSON.parse(readFileSync(outcomeFile, 'utf8')), receipt);
       assert.equal(sql(`SELECT rolcanlogin FROM pg_roles WHERE rolname = '${role}'`).trim(), 'f');
@@ -468,6 +505,10 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         assert.equal(statSync(join(storage, 'app/private/neighbor.txt')).ino, expectedInodes.attachment);
       }
       if (expectedInodes.checkpoint !== undefined) assert.equal(statSync(checkpointFile).ino, expectedInodes.checkpoint);
+      if (expectedInodes.cacheManifest !== undefined) {
+        assert.equal(statSync(cacheManifestFile).ino, expectedInodes.cacheManifest);
+      }
+      if (expectedInodes.cacheDir !== undefined) assert.equal(cacheDirStat.ino, expectedInodes.cacheDir);
       if (expectedInodes.certified !== undefined) assert.equal(statSync(certifiedFile).ino, expectedInodes.certified);
       if (expectedInodes.outcome !== undefined) assert.equal(statSync(outcomeFile).ino, expectedInodes.outcome);
       return receipt;
@@ -478,12 +519,20 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     const res1 = runCli(op1, legacyRoot);
     const receipt1 = assertAdopted(op1, res1);
     const checkpointFile1 = join(d.custody_root, `adoption-checkpoint-${op1}.json`);
+    const cacheManifestFile1 = join(d.custody_root, `adoption-cache-build-${op1}.json`);
     const certifiedFile1 = join(d.custody_root, `adoption-certified-${op1}.json`);
     const outcomeFile1 = join(d.custody_root, `adoption-outcome-${op1}.json`);
+    const snapshotCaches = () => Object.fromEntries(CACHE_NAMES.map(name => {
+      const st = statSync(join(cacheDir, name), { bigint: true });
+      return [name, { ino: Number(st.ino), mtimeNs: st.mtimeNs }];
+    }));
     const inodes1 = {
       storage: statSync(storage).ino,
       attachment: statSync(join(storage, 'app/private/neighbor.txt')).ino,
       checkpoint: statSync(checkpointFile1).ino,
+      cacheManifest: statSync(cacheManifestFile1).ino,
+      cacheDir: statSync(cacheDir).ino,
+      cacheFiles: snapshotCaches(),
       certified: statSync(certifiedFile1).ino,
       outcome: statSync(outcomeFile1).ino,
     };
@@ -533,6 +582,19 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       }
       const cpPath = join(d.custody_root, `adoption-checkpoint-${opId}.json`);
       if (existsSync(cpPath)) observedInodes.checkpoint = statSync(cpPath).ino;
+      const manifestPath = join(d.custody_root, `adoption-cache-build-${opId}.json`);
+      if (existsSync(manifestPath)) observedInodes.cacheManifest = statSync(manifestPath).ino;
+      const buildCachePath = join(d.custody_root, 'build/bootstrap-cache');
+      const buildCacheSnapshot = existsSync(manifestPath) && existsSync(buildCachePath)
+        ? Object.fromEntries(CACHE_NAMES.filter(n => existsSync(join(buildCachePath, n))).map(n => {
+            const st = statSync(join(buildCachePath, n), { bigint: true });
+            return [n, { ino: Number(st.ino), mtimeNs: st.mtimeNs }];
+          }))
+        : undefined;
+      if (existsSync(cacheDir)) {
+        observedInodes.cacheDir = statSync(cacheDir).ino;
+        observedInodes.cacheFiles = snapshotCaches();
+      }
       const certPath = join(d.custody_root, `adoption-certified-${opId}.json`);
       if (existsSync(certPath)) observedInodes.certified = statSync(certPath).ino;
       if (verifyMidState) verifyMidState(opId);
@@ -549,6 +611,27 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         assert.equal(commands().some(([cmd, , fileName]) =>
           cmd === 'write' && fileName === `adoption-checkpoint-stage-${opId}`), false,
           `${name}: resume must not rewrite checkpoint`);
+      }
+      if (observedInodes.cacheManifest !== undefined) {
+        assert.equal(commands().some(([cmd, , fileName]) =>
+          cmd === 'write' && fileName === `adoption-cache-build-stage-${opId}`), false,
+          `${name}: resume must not rebuild cache manifest`);
+        if (buildCacheSnapshot && Object.keys(buildCacheSnapshot).length === CACHE_NAMES.length && existsSync(buildCachePath)) {
+          for (const cacheName of CACHE_NAMES) {
+            const st = statSync(join(buildCachePath, cacheName), { bigint: true });
+            assert.equal(Number(st.ino), buildCacheSnapshot[cacheName].ino,
+              `${name}: resume must not regenerate ${cacheName}`);
+            assert.equal(st.mtimeNs, buildCacheSnapshot[cacheName].mtimeNs,
+              `${name}: resume must not modify ${cacheName}`);
+          }
+        }
+      }
+      if (observedInodes.cacheDir !== undefined) {
+        assert.equal(commands().some(([cmd, , target]) =>
+          (cmd === 'mkdir' && (target === `adoption-cache-${opId}` || target === 'bootstrap-cache')) ||
+          (cmd === 'write' && (target === '.writing' || CACHE_NAMES.includes(target))) ||
+          (cmd === 'rename' && target === `adoption-cache-${opId}`)), false,
+          `${name}: resume must not republish caches`);
       }
       if (observedInodes.certified !== undefined) {
         assert.equal(commands().some(([cmd, , fileName]) =>
@@ -773,8 +856,8 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     // 5h. Negative control: certification failure must NOT acknowledge or delete .imported.
     const certFailOp = randomUUID();
     resetTargetState(certFailOp);
-    const cacheDecoy = join(d.runtime_root, 'bootstrap-cache/decoy.php');
-    writeFileSync(cacheDecoy, '<?php return [];', { mode: 0o600 });
+    const cacheDecoy = join(d.custody_root, 'decoy');
+    writeFileSync(cacheDecoy, 'decoy', { mode: 0o644 });
     chownSync(cacheDecoy, inst.control.uid, inst.control.gid);
     try {
       const failedCert = runCli(certFailOp, legacyRoot);
@@ -924,6 +1007,198 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     assert.equal(savedCp.binding.installation_id, d.installation_id);
     assert.equal(savedCp.environment_fingerprint, createHash('sha256').update(g3Env).digest('hex'));
     console.log('G3 integrated checkpoint drift checks and clean resumption verified');
+
+    // 7. G4 Protected Laravel cache build, verification, idempotence, and negative checks.
+    // 7a. Verify generated PHP caches semantically under the runtime account without leaks.
+    const semanticCheck = fx.as(
+      inst.runtime,
+      '/usr/bin/php',
+      '-r',
+      [
+        '$dir = $argv[1]; $custody = $argv[2]; $storageRoot = $argv[3];',
+        '$config = require $dir."/config.php";',
+        '$packages = require $dir."/packages.php";',
+        '$services = require $dir."/services.php";',
+        '$events = require $dir."/events.php";',
+        'if (!is_array($config) || !is_array($packages) || !is_array($services) || !is_array($events)) exit(2);',
+        'if (($config["view"]["compiled"] ?? null) !== $storageRoot."/framework/views") exit(3);',
+        'if (($config["filesystems"]["disks"]["local"]["root"] ?? null) !== $storageRoot."/app/private") exit(4);',
+        'if (str_contains(file_get_contents($dir."/config.php"), $custody)) exit(5);',
+        'foreach (($services["providers"] ?? []) as $provider) { if (str_contains($provider, "AdminPanelProvider") || str_contains($provider, "CustomerPanelProvider")) exit(6); }',
+        '$routes = file_get_contents($dir."/routes-v7.php");',
+        'if (!str_contains($routes, "SessionController@show")) exit(7);',
+      ].join(' '),
+      cacheDir,
+      d.custody_root,
+      storage,
+    );
+    assert.equal(semanticCheck.status, 0, semanticCheck.stderr);
+
+    // 7b. Interruptions around cache build & publish must resume cleanly without regeneration or republication.
+    exerciseBoundary({
+      name: 'before-cache-build-manifest',
+      cut: { when: 'before', pattern: '^write\\t0\\tadoption-cache-build-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-cache-build-${opId}.json`)), false);
+        assert.equal(existsSync(cacheDir), false);
+      },
+    });
+    exerciseBoundary({
+      name: 'between-cache-build-and-publish',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-cache-build-stage-' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(join(d.custody_root, `adoption-cache-build-${opId}.json`)), true);
+        assert.equal(existsSync(join(d.custody_root, 'build/bootstrap-cache/config.php')), true);
+        assert.equal(existsSync(cacheDir), false);
+      },
+    });
+    if (injected) {
+      exerciseBoundary({
+        name: 'sanitized-cache-publish-directory-created',
+        inject: opId => ({
+          spec: 'directory-created:!',
+          requireFile: join(d.custody_root, `adoption-cache-build-${opId}.json`),
+        }),
+        expectPublished: true,
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-cache-${opId}`)), true);
+          assert.equal(existsSync(cacheDir), false);
+        },
+      });
+    } else {
+      exerciseBoundary({
+        name: 'inside-cache-publish-staged-file',
+        cut: { when: 'after', pattern: '^write\\t\\d+\\t\\.writing\\t' },
+        expectPublished: true,
+        verifyMidState: opId => {
+          assert.equal(existsSync(join(d.custody_root, `adoption-cache-${opId}`)), true);
+          assert.equal(existsSync(cacheDir), false);
+        },
+      });
+    }
+    exerciseBoundary({
+      name: 'between-cache-publish-and-cert',
+      cut: { when: 'after', pattern: '^rename\\t0\\tadoption-cache-.*\\t1\\tbootstrap-cache$' },
+      expectPublished: true,
+      verifyMidState: opId => {
+        assert.equal(existsSync(cacheDir), true);
+        assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), false);
+      },
+    });
+
+    // 7c. Negative G4 tests: missing, extra, altered, wrong-release, or wrong-environment caches abort closed.
+    const g4Op = randomUUID();
+    resetTargetState(g4Op);
+    writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t0\\tadoption-cache-build-stage-' }),
+      { mode: 0o600 });
+    chownSync(cutFile, inst.control.uid, inst.control.gid);
+    const g4PrePubCut = runCli(g4Op, legacyRoot);
+    rmSync(cutFile, { force: true });
+    assert.equal(g4PrePubCut.status, 1);
+
+    const g4BuildDir = join(d.custody_root, 'build/bootstrap-cache');
+    const g4ManifestPath = join(d.custody_root, `adoption-cache-build-${g4Op}.json`);
+    const savedG4Manifest = readFileSync(g4ManifestPath);
+    const assertPrePublishRejected = label => {
+      const res = runCli(g4Op, legacyRoot);
+      assert.equal(res.status, 1, `${label}: expected failure`);
+      assert.equal(res.stderr.trim(), 'adoption_cache_uncertain', label);
+      assert.equal(existsSync(cacheDir), false, `${label}: must not publish bootstrap-cache`);
+      assert.equal(existsSync(join(d.custody_root, `adoption-certified-${g4Op}.json`)), false, label);
+    };
+
+    const savedEvents = readFileSync(join(g4BuildDir, 'events.php'));
+    rmSync(join(g4BuildDir, 'events.php'));
+    try { assertPrePublishRejected('missing built cache'); }
+    finally {
+      writeFileSync(join(g4BuildDir, 'events.php'), savedEvents, { mode: 0o600 });
+      chownSync(join(g4BuildDir, 'events.php'), inst.control.uid, inst.control.gid);
+    }
+
+    const extraBuilt = join(g4BuildDir, 'extra.php');
+    writeFileSync(extraBuilt, '<?php return [];', { mode: 0o600 });
+    chownSync(extraBuilt, inst.control.uid, inst.control.gid);
+    try { assertPrePublishRejected('extra built cache'); }
+    finally { rmSync(extraBuilt, { force: true }); }
+
+    const savedConfig = readFileSync(join(g4BuildDir, 'config.php'));
+    writeFileSync(join(g4BuildDir, 'config.php'), '<?php return ["tampered" => true];', { mode: 0o600 });
+    chownSync(join(g4BuildDir, 'config.php'), inst.control.uid, inst.control.gid);
+    try { assertPrePublishRejected('altered built cache'); }
+    finally {
+      writeFileSync(join(g4BuildDir, 'config.php'), savedConfig, { mode: 0o600 });
+      chownSync(join(g4BuildDir, 'config.php'), inst.control.uid, inst.control.gid);
+    }
+
+    const parsedG4Manifest = JSON.parse(savedG4Manifest.toString('utf8'));
+    writeFileSync(g4ManifestPath, JSON.stringify({ ...parsedG4Manifest, release_sha: gatedRelease }), { mode: 0o600 });
+    chownSync(g4ManifestPath, inst.control.uid, inst.control.gid);
+    try { assertPrePublishRejected('cache built for another release'); }
+    finally {
+      writeFileSync(g4ManifestPath, savedG4Manifest, { mode: 0o600 });
+      chownSync(g4ManifestPath, inst.control.uid, inst.control.gid);
+    }
+
+    writeFileSync(g4ManifestPath, JSON.stringify({ ...parsedG4Manifest, environment_fingerprint: '0'.repeat(64) }),
+      { mode: 0o600 });
+    chownSync(g4ManifestPath, inst.control.uid, inst.control.gid);
+    try { assertPrePublishRejected('cache built for another environment'); }
+    finally {
+      writeFileSync(g4ManifestPath, savedG4Manifest, { mode: 0o600 });
+      chownSync(g4ManifestPath, inst.control.uid, inst.control.gid);
+    }
+
+    // Advance g4Op past publish (cut before certification) and verify post-publish tamper detection.
+    writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t0\\tadoption-cache-.*\\t1\\tbootstrap-cache$' }),
+      { mode: 0o600 });
+    chownSync(cutFile, inst.control.uid, inst.control.gid);
+    const g4PostPubCut = runCli(g4Op, legacyRoot);
+    rmSync(cutFile, { force: true });
+    assert.equal(g4PostPubCut.status, 1);
+    assert.equal(existsSync(cacheDir), true);
+    const g4CacheSnap = snapshotCaches();
+    const assertPostPublishRejected = label => {
+      const res = runCli(g4Op, legacyRoot);
+      assert.equal(res.status, 1, `${label}: expected failure`);
+      assert.equal(res.stderr.trim(), 'adoption_cache_uncertain', label);
+      assert.equal(existsSync(join(d.custody_root, `adoption-certified-${g4Op}.json`)), false, label);
+      assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${g4Op}.json`)), false, label);
+    };
+
+    const savedPubRoutes = readFileSync(join(cacheDir, 'routes-v7.php'));
+    rmSync(join(cacheDir, 'routes-v7.php'));
+    try { assertPostPublishRejected('missing published cache'); }
+    finally {
+      writeFileSync(join(cacheDir, 'routes-v7.php'), savedPubRoutes, { mode: 0o640 });
+      chownSync(join(cacheDir, 'routes-v7.php'), inst.control.uid, inst.runtime.gid);
+    }
+
+    const extraPub = join(cacheDir, 'extra.php');
+    writeFileSync(extraPub, '<?php return [];', { mode: 0o640 });
+    chownSync(extraPub, inst.control.uid, inst.runtime.gid);
+    try { assertPostPublishRejected('extra published cache'); }
+    finally { rmSync(extraPub, { force: true }); }
+
+    writeFileSync(join(cacheDir, 'routes-v7.php'), '<?php // tampered', { mode: 0o640 });
+    chownSync(join(cacheDir, 'routes-v7.php'), inst.control.uid, inst.runtime.gid);
+    try { assertPostPublishRejected('altered published cache'); }
+    finally {
+      writeFileSync(join(cacheDir, 'routes-v7.php'), savedPubRoutes, { mode: 0o640 });
+      chownSync(join(cacheDir, 'routes-v7.php'), inst.control.uid, inst.runtime.gid);
+    }
+
+    // Restoring untouched files preserves original file inodes/mtimes; snapshot updated mtimeNs for routes-v7.php.
+    g4CacheSnap['routes-v7.php'] = {
+      ino: Number(statSync(join(cacheDir, 'routes-v7.php'), { bigint: true }).ino),
+      mtimeNs: statSync(join(cacheDir, 'routes-v7.php'), { bigint: true }).mtimeNs,
+    };
+    forget();
+    assertAdopted(g4Op, runCli(g4Op, legacyRoot), { cacheFiles: g4CacheSnap });
+    assert.equal(commands().some(([cmd, , target]) =>
+      cmd === 'mkdir' && target === `adoption-cache-${g4Op}`), false);
+    console.log('G4 protected Laravel cache build, verification, and idempotent resumption verified');
   } finally {
     rmSync(injectFile, { force: true });
     rmSync(cutFile, { force: true });
@@ -946,6 +1221,8 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     rmSync(legacyRootOther, { recursive: true, force: true });
     rmSync(storage, { recursive: true, force: true });
     if (existsSync(savedStorage)) renameSync(savedStorage, storage);
+    rmSync(cacheDir, { recursive: true, force: true });
+    if (existsSync(savedCacheDir)) renameSync(savedCacheDir, cacheDir);
     writeFileSync(inst.descriptorPath, originalDescriptor);
     writeFileSync(inst.environment, originalEnvironment);
     ctlOk(inst, 'return underLock(lock => admission.openAdmission(d, lock));');

@@ -5,19 +5,24 @@ import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath, loadAdoptionDescriptor, loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
-import { parseStagingRecord } from '../installation-principals.mjs';
+import { EXECUTABLE_CACHES, parseStagingRecord } from '../installation-principals.mjs';
 import { twoAccountProfileEnabled } from '../runtime-launcher.mjs';
 import { assertRootPath, verifyInstallationUnits } from '../systemd-client.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
+import { buildAdoptionCaches } from './build-caches.mjs';
 import { regenerateCustodyCheckpoint } from './checkpoint.mjs';
 import { acknowledgeImport, importLegacyStorage } from './import-storage.mjs';
 import { runManagedAdoption } from './managed-window.mjs';
+import { publishAdoptionCaches } from './publish-caches.mjs';
 
 export const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
 
 const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const RECORD_LIMIT = 4096n;
+const CACHE_MANIFEST_LIMIT = 8192n;
+const CACHE_BYTE_LIMIT = 8n * 1024n * 1024n;
 const CHECKPOINT_LIMIT = 32768n;
+const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES));
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -90,9 +95,60 @@ async function inspectStorage(session, runtime, d) {
   return info;
 }
 
+async function verifyPublishedCaches(session, custody, runtime, d, entries, operationId, expectedManifestSha) {
+  const { control, runtime: rt } = d.principals;
+  const manifestName = `adoption-cache-build-${operationId}.json`;
+  const manifestIno = entries.get(manifestName);
+  if (manifestIno === undefined) return 'adoption_cache_uncertain';
+  const manifestBytes = await readPrivateFile(session, custody.id, manifestName, manifestIno, CACHE_MANIFEST_LIMIT,
+    { code: 'adoption_cache_uncertain' });
+  if (sha256(manifestBytes) !== expectedManifestSha) return 'adoption_cache_uncertain';
+  let parsed;
+  try { parsed = JSON.parse(manifestBytes.toString('utf8')); } catch { parsed = undefined; }
+  if (!parsed || typeof parsed !== 'object' || !parsed.hashes || typeof parsed.hashes !== 'object' ||
+    Array.isArray(parsed.hashes)) {
+    return 'adoption_cache_uncertain';
+  }
+  const hashKeys = Object.keys(parsed.hashes).sort();
+  const expectedKeys = [...CACHE_NAMES].sort();
+  if (hashKeys.length !== expectedKeys.length ||
+    !hashKeys.every((key, index) => key === expectedKeys[index] && /^[a-f0-9]{64}$/.test(parsed.hashes[key]))) {
+    return 'adoption_cache_uncertain';
+  }
+
+  const cacheIno = (await session.list(runtime.id)).get('bootstrap-cache');
+  if (cacheIno === undefined) return 'adoption_cache_uncertain';
+  const cacheDir = await session.dir(runtime.id, 'bootstrap-cache', cacheIno);
+  if (cacheDir.uid !== control.uid || cacheDir.gid !== rt.gid || cacheDir.mode !== 0o750) {
+    return 'adoption_cache_uncertain';
+  }
+  const cacheEntries = await session.list(cacheDir.id);
+  if (cacheEntries.size !== CACHE_NAMES.length || !CACHE_NAMES.every(name => cacheEntries.has(name))) {
+    return 'adoption_cache_uncertain';
+  }
+  for (const name of CACHE_NAMES) {
+    const fileIno = cacheEntries.get(name);
+    const check = info => requireAdoption(
+      info.type === 'f' && info.uid === control.uid && info.gid === rt.gid && info.mode === 0o640 &&
+        info.bytes > 0n && info.bytes <= CACHE_BYTE_LIMIT,
+      'adoption_cache_uncertain',
+    );
+    try { check(await session.stat(cacheDir.id, name, fileIno)); }
+    catch { return 'adoption_cache_uncertain'; }
+    const chunks = [];
+    try { await session.read(cacheDir.id, name, fileIno, check, chunk => chunks.push(Buffer.from(chunk))); }
+    catch { return 'adoption_cache_uncertain'; }
+    if (sha256(Buffer.concat(chunks)) !== parsed.hashes[name]) return 'adoption_cache_uncertain';
+    await session.flush(cacheDir.id, name, fileIno);
+  }
+  await session.flush(custody.id, manifestName, manifestIno);
+  await session.sync(cacheDir.id);
+  return undefined;
+}
+
 async function prepareAttemptAndCertification({ descriptor: d, binary, operationId, legacyRoot, contextDigest }, lock) {
   const fd = custodyLockDescriptor(lock, d);
-  return withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+  const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
     const [custody, runtime] = session.roots;
     requireCustodyRoots(custody, runtime, d);
 
@@ -115,8 +171,9 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
         parsed && typeof parsed === 'object' && parsed.schema_version === 1 &&
           parsed.installation_id === d.installation_id && parsed.operation_id === operationId,
       );
-      requireAdoption(parsed.legacy_root === legacyRoot && parsed.context_digest === contextDigest,
-        'adoption_context_changed');
+      if (parsed.legacy_root !== legacyRoot || parsed.context_digest !== contextDigest) {
+        return { errorCode: 'adoption_context_changed' };
+      }
     }
     await writeAtomicRecord(session, custody, attemptTarget, attemptStage, expectedAttempt);
 
@@ -139,19 +196,26 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
         cert.installation_id === d.installation_id && cert.operation_id === operationId &&
         cert.status === 'certified-offline' && typeof cert.context_digest === 'string' &&
         typeof cert.storage_device === 'string' && typeof cert.storage_inode === 'string' &&
-        typeof cert.checkpoint_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.checkpoint_sha256),
+        typeof cert.checkpoint_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.checkpoint_sha256) &&
+        typeof cert.cache_manifest_sha256 === 'string' && /^[a-f0-9]{64}$/.test(cert.cache_manifest_sha256),
     );
-    requireAdoption(cert.context_digest === contextDigest, 'adoption_context_changed');
+    if (cert.context_digest !== contextDigest) return { errorCode: 'adoption_context_changed' };
     const storageInfo = await inspectStorage(session, runtime, d);
-    requireAdoption(String(storageInfo.dev) === cert.storage_device && String(storageInfo.ino) === cert.storage_inode,
-      'adoption_storage_uncertain');
+    if (String(storageInfo.dev) !== cert.storage_device || String(storageInfo.ino) !== cert.storage_inode) {
+      return { errorCode: 'adoption_storage_uncertain' };
+    }
 
     const checkpointName = `adoption-checkpoint-${operationId}.json`;
     const checkpointIno = entries.get(checkpointName);
-    requireAdoption(checkpointIno !== undefined, 'adoption_checkpoint_uncertain');
+    if (checkpointIno === undefined) return { errorCode: 'adoption_checkpoint_uncertain' };
     const checkpointBytes = await readPrivateFile(session, custody.id, checkpointName, checkpointIno, CHECKPOINT_LIMIT,
       { code: 'adoption_checkpoint_uncertain' });
-    requireAdoption(sha256(checkpointBytes) === cert.checkpoint_sha256, 'adoption_checkpoint_uncertain');
+    if (sha256(checkpointBytes) !== cert.checkpoint_sha256) return { errorCode: 'adoption_checkpoint_uncertain' };
+
+    const cacheError = await verifyPublishedCaches(
+      session, custody, runtime, d, entries, operationId, cert.cache_manifest_sha256,
+    );
+    if (cacheError) return { errorCode: cacheError };
 
     await session.flush(custody.id, certTarget, certIno);
     const stagedCert = entries.get(certStage);
@@ -165,11 +229,13 @@ async function prepareAttemptAndCertification({ descriptor: d, binary, operation
     if (isProfileError(error)) throw error;
     throw profileFailure('adoption_outcome_uncertain');
   });
+  if (outcome.errorCode) throw profileFailure(outcome.errorCode);
+  return outcome;
 }
 
 async function recordAdoptionCertification({ descriptor: d, binary, operationId, contextDigest, requireReceipt }, lock) {
   const fd = custodyLockDescriptor(lock, d);
-  return withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
+  const outcome = await withCustodySession(binary, [d.custody_root, d.runtime_root], fd, async session => {
     const [custody, runtime] = session.roots;
     requireCustodyRoots(custody, runtime, d);
     const storageInfo = await inspectStorage(session, runtime, d);
@@ -177,14 +243,20 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
 
     const checkpointName = `adoption-checkpoint-${operationId}.json`;
     const checkpointIno = entries.get(checkpointName);
-    requireAdoption(checkpointIno !== undefined, 'adoption_checkpoint_uncertain');
+    if (checkpointIno === undefined) return { errorCode: 'adoption_checkpoint_uncertain' };
     const checkpointBytes = await readPrivateFile(session, custody.id, checkpointName, checkpointIno, CHECKPOINT_LIMIT,
       { code: 'adoption_checkpoint_uncertain' });
+
+    const manifestName = `adoption-cache-build-${operationId}.json`;
+    const manifestIno = entries.get(manifestName);
+    if (manifestIno === undefined) return { errorCode: 'adoption_cache_uncertain' };
+    const manifestBytes = await readPrivateFile(session, custody.id, manifestName, manifestIno, CACHE_MANIFEST_LIMIT,
+      { code: 'adoption_cache_uncertain' });
 
     if (requireReceipt) {
       const receiptName = `adoption-storage-${operationId}.imported`;
       const receiptIno = entries.get(receiptName);
-      requireAdoption(receiptIno !== undefined, 'adoption_storage_uncertain');
+      if (receiptIno === undefined) return { errorCode: 'adoption_storage_uncertain' };
       const receiptBytes = await readPrivateFile(session, custody.id, receiptName, receiptIno, RECORD_LIMIT,
         { code: 'adoption_storage_uncertain' });
       const proof = parseStagingRecord(receiptBytes, {
@@ -192,8 +264,10 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
         id: operationId,
         state: 'imported',
       });
-      requireAdoption(proof !== undefined && proof.device === String(storageInfo.dev) &&
-        proof.inode === String(storageInfo.ino), 'adoption_storage_uncertain');
+      if (proof === undefined || proof.device !== String(storageInfo.dev) ||
+        proof.inode !== String(storageInfo.ino)) {
+        return { errorCode: 'adoption_storage_uncertain' };
+      }
     }
 
     const expectedCert = {
@@ -205,13 +279,16 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
       storage_device: String(storageInfo.dev),
       storage_inode: String(storageInfo.ino),
       checkpoint_sha256: sha256(checkpointBytes),
+      cache_manifest_sha256: sha256(manifestBytes),
     };
     await writeAtomicRecord(session, custody, `adoption-certified-${operationId}.json`,
       `adoption-certified-stage-${operationId}`, expectedCert);
+    return {};
   }).catch(error => {
     if (isProfileError(error)) throw error;
     throw profileFailure('adoption_outcome_uncertain');
   });
+  if (outcome.errorCode) throw profileFailure(outcome.errorCode);
 }
 
 async function verifyAttemptBinding({ descriptor: d, binary, operationId, legacyRoot }, lock, contextDigest) {
@@ -306,6 +383,28 @@ export async function adoptInstallation({ descriptorFile, controlFile, operation
         operationId,
       }, lock);
     });
+
+    const cacheBuild = await runStage(() => {
+      let completeLayout;
+      try { completeLayout = loadDeploymentDescriptor(layout.descriptorFile); }
+      catch { throw profileFailure('adoption_cache_uncertain'); }
+      return buildAdoptionCaches({
+        layout: completeLayout,
+        binary,
+        controlFile,
+        operationId,
+        contextDigest: evidence.contextDigest,
+      }, lock);
+    });
+
+    if (cacheBuild.status !== 'caches-verified-published') {
+      await runStage(() => publishAdoptionCaches({
+        descriptor: d,
+        binary,
+        operationId,
+        expected: cacheBuild.hashes,
+      }, lock));
+    }
 
     await runStage(async () => {
       let completeLayout;
