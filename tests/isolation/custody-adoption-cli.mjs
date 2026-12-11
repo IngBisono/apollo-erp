@@ -65,12 +65,14 @@ import { appendFileSync, closeSync, constants, existsSync, openSync, readFileSyn
 const [,, realAdapter, traceFile, injectFile, cutFile, ...anchorArgs] = process.argv;
 let injectSpec = '';
 let injectArmPattern = null;
+let injectArmBeforePattern = null;
 let injectPrefix = null;
 if (existsSync(injectFile)) {
   const cfg = JSON.parse(readFileSync(injectFile, 'utf8'));
   if (!cfg.requireFile || existsSync(cfg.requireFile)) {
     injectSpec = cfg.spec;
     injectArmPattern = cfg.armPattern ?? null;
+    injectArmBeforePattern = cfg.armBeforePattern ?? null;
     injectPrefix = cfg.fifoPrefix ?? null;
   }
 }
@@ -202,6 +204,31 @@ process.stdout.write(banner);
 
 let armed = cutSpec ? !cutSpec.afterPattern : false;
 const matches = (pattern, text) => pattern ? new RegExp(pattern).test(text) : false;
+const armFifos = () => {
+  for (const suffix of ['.reached', '.resume']) {
+    rmSync(injectPrefix + suffix, { force: true });
+    spawnSync('/usr/bin/mkfifo', ['-m', '666', injectPrefix + suffix]);
+  }
+  const reachedFd = openSync(injectPrefix + '.reached', constants.O_RDONLY | constants.O_NONBLOCK);
+  const killer = setInterval(() => {
+    try {
+      if (readSync(reachedFd, Buffer.alloc(1), 0, 1, null) === 1) {
+        clearInterval(killer);
+        closeSync(reachedFd);
+        child.kill('SIGKILL');
+        for (const suffix of ['.reached', '.resume']) rmSync(injectPrefix + suffix, { force: true });
+        rmSync(injectFile, { force: true });
+        process.exit(86);
+      }
+    } catch (error) {
+      if (error?.code !== 'EAGAIN') {
+        clearInterval(killer);
+        try { closeSync(reachedFd); } catch {}
+      }
+    }
+  }, 10);
+  killer.unref();
+};
 
 for (;;) {
   const cmdLine = await readInLine();
@@ -214,6 +241,10 @@ for (;;) {
     rmSync(cutFile, { force: true });
     child.kill('SIGKILL');
     process.exit(86);
+  }
+  if (injectArmBeforePattern && injectPrefix && matches(injectArmBeforePattern, cmdTrimmed)) {
+    injectArmBeforePattern = null;
+    armFifos();
   }
   child.stdin.write(cmdLine);
   if (fields[0] === 'write' && fields.length === 6) {
@@ -233,29 +264,7 @@ for (;;) {
   }
   if (injectArmPattern && injectPrefix && matches(injectArmPattern, cmdTrimmed)) {
     injectArmPattern = null;
-    for (const suffix of ['.reached', '.resume']) {
-      rmSync(injectPrefix + suffix, { force: true });
-      spawnSync('/usr/bin/mkfifo', ['-m', '666', injectPrefix + suffix]);
-    }
-    const reachedFd = openSync(injectPrefix + '.reached', constants.O_RDONLY | constants.O_NONBLOCK);
-    const killer = setInterval(() => {
-      try {
-        if (readSync(reachedFd, Buffer.alloc(1), 0, 1, null) === 1) {
-          clearInterval(killer);
-          closeSync(reachedFd);
-          child.kill('SIGKILL');
-          for (const suffix of ['.reached', '.resume']) rmSync(injectPrefix + suffix, { force: true });
-          rmSync(injectFile, { force: true });
-          process.exit(86);
-        }
-      } catch (error) {
-        if (error?.code !== 'EAGAIN') {
-          clearInterval(killer);
-          try { closeSync(reachedFd); } catch {}
-        }
-      }
-    }, 10);
-    killer.unref();
+    armFifos();
   }
   process.stdout.write(response);
 }
@@ -557,7 +566,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     console.log('G1 operator CLI transition and idempotent resume verified');
 
     // 5. G2 Boundary Interruptions & Resumption without duplicate effects.
-    const exerciseBoundary = ({ name, cut, inject, expectPublished, verifyMidState }) => {
+    const exerciseBoundary = ({ name, cut, inject, expectPublished, verifyMidState, assertResumeCommands }) => {
       const opId = randomUUID();
       resetTargetState(opId);
       if (inject) {
@@ -643,6 +652,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         readdirSync(d.custody_root).filter(entry => entry.startsWith(`adoption-outcome-${opId}`)),
         [`adoption-outcome-${opId}.json`],
       );
+      if (assertResumeCommands) assertResumeCommands(commands(), opId);
       return receipt;
     };
 
@@ -1079,6 +1089,37 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         },
       });
     }
+    const assertCacheResumeSynced = (cmds, opId) => {
+      const cacheDirIdx = cmds.findIndex(([cmd, parent, target]) =>
+        cmd === 'dir' && parent === '1' && target === 'bootstrap-cache');
+      assert.notEqual(cacheDirIdx, -1, 'Expected build-caches resume to open published bootstrap-cache');
+      const manifestFlushIdx = cmds.findIndex(([cmd, parent, target], idx) =>
+        idx > cacheDirIdx && cmd === 'flush' && parent === '0' && target === `adoption-cache-build-${opId}.json`);
+      assert.notEqual(manifestFlushIdx, -1, 'Expected build-caches resume to flush cache manifest');
+      const withinBuildVerify = cmds.slice(cacheDirIdx, manifestFlushIdx);
+      assert.equal(withinBuildVerify.some(([cmd, dir]) => cmd === 'sync' && dir === '3'), true,
+        'Expected build-caches resume to sync published bootstrap-cache dir');
+      assert.equal(withinBuildVerify.some(([cmd, dir]) => cmd === 'sync' && dir === '1'), true,
+        'Expected build-caches resume to sync runtime_root parent');
+    };
+    if (injected) {
+      const cacheRenameFifo = join(traceDir, 'hook-cache-rename');
+      exerciseBoundary({
+        name: 'sanitized-cache-publish-rename-moved',
+        inject: opId => ({
+          spec: `rename-moved:${cacheRenameFifo}`,
+          fifoPrefix: cacheRenameFifo,
+          armBeforePattern: '^rename\\t0\\tadoption-cache-.*\\t1\\tbootstrap-cache$',
+          requireFile: join(d.custody_root, `adoption-cache-build-${opId}.json`),
+        }),
+        expectPublished: true,
+        verifyMidState: opId => {
+          assert.equal(existsSync(cacheDir), true);
+          assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), false);
+        },
+        assertResumeCommands: assertCacheResumeSynced,
+      });
+    }
     exerciseBoundary({
       name: 'between-cache-publish-and-cert',
       cut: { when: 'after', pattern: '^rename\\t0\\tadoption-cache-.*\\t1\\tbootstrap-cache$' },
@@ -1087,6 +1128,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         assert.equal(existsSync(cacheDir), true);
         assert.equal(existsSync(join(d.custody_root, `adoption-certified-${opId}.json`)), false);
       },
+      assertResumeCommands: assertCacheResumeSynced,
     });
 
     // 7c. Negative G4 tests: missing, extra, altered, wrong-release, or wrong-environment caches abort closed.

@@ -215,6 +215,8 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
           const publishedDir = await session.dir(runtime.id, TARGET, publishedIno);
           requireBuild(await verifyCachePublicationPin(session, custody, d, custodyEntries, operationId, publishedDir, { flush: true }));
           await verifyCacheSet(session, publishedDir, control, rt.gid, 0o750, 0o640, parsed.hashes, { flush: true });
+          await session.sync(publishedDir.id);
+          await session.sync(runtime.id);
         } else {
           const buildIno = custodyEntries.get('build');
           requireBuild(buildIno !== undefined);
