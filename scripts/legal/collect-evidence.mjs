@@ -5,6 +5,7 @@ import { archive, archiveFiles, archiveText, archiveTreeHash, sha256 } from './a
 import { core, root } from '../core/runtime.mjs';
 import { sourceTreeHash } from './evidence.mjs';
 import { reusedFragments } from './fragments.mjs';
+import { embeddedComponents } from './embedded.mjs';
 
 const pins = json(resolve(root, 'config/legal-source-pins.json'));
 const items = components();
@@ -127,5 +128,6 @@ for (const { component, noticeFile, sourceFiles } of reusedFragments) {
     ...(sourceFiles ? { sourceFiles } : {}),
     modifiedFiles: component.locations.map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) })) });
 }
+records.push(...embeddedComponents.map(({ evidence }) => evidence));
 writeFileSync(resolve(root, 'docs/licensing/notice-evidence.json'), JSON.stringify({ schemaVersion: 1, records }, null, 2) + '\n');
 console.log(`Notice evidence collected for ${records.length} components; this does not approve licenses.`);

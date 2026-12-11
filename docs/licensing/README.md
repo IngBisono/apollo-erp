@@ -11,8 +11,8 @@ shadcn seleccionado mediante 21st. No equivale a certificar una distribución co
   inmutables y huellas de bibliotecas copyleft sin modificar.
 - `texts/`: avisos íntegros, deduplicados por SHA-256; Git no cambia sus bytes.
 - `inventory.json`: ledger por versión, licencia elegida, avisos, obligaciones y hallazgos.
-- `apollo-m0-sbom.cdx.json`: inventario CycloneDX 1.5 de componentes y ubicaciones en locks.
-  No afirma inventariar cada biblioteca embebida en ejecutables de terceros.
+- `apollo-m0-sbom.cdx.json`: inventario CycloneDX 1.5 de componentes en locks y de
+  componentes embebidos que tengan un registro manual explícito.
 - `config/licensing-policy.json`: revisiones exactas por versión, excepciones permisivas
   acotadas y una resolución de metadatos de Tailwind basada en su archivo verificado por SRI.
 
@@ -54,6 +54,21 @@ registran secretos. Los textos de paquetes binarios que omiten aviso se recupera
 de su paquete canónico **de la misma versión**, verificado con el SRI del lock.
 Filament v5.8.3 usa el aviso del commit fijado de su monorepo; saxes 6.0.0 usa LICENSE
 de su tag fijado. La procedencia específica permanece en cada registro.
+
+### Componentes embebidos fuera del lock
+
+El lock no representa por separado código de terceros incluido dentro de otro
+paquete. Para cada componente confirmado, registra en `scripts/legal/embedded.mjs`
+el nombre, versión, licencia SPDX, origen, paquete anfitrión, distribución y
+integridad del anfitrión. Incluye evidencia manual con la URL de fuente fijada y su
+SHA-256, y enlaza el aviso conservado mediante su origen, ruta y SHA-256. El
+colector preserva esos registros; el inventario verifica los avisos y
+`--verify-sources` descarga la fuente permitida y contrasta su hash. No se agregan
+entradas artificiales al lock ni se omiten controles. Tras cambiar este registro,
+ejecuta `node scripts/legal/collect-evidence.mjs`, `node scripts/legal-inventory.mjs
+--write`, `node scripts/legal-inventory.mjs --verify-sources` y
+`node scripts/frontend-sbom.mjs --check`. El SBOM legal incluye estas entradas
+manuales; el SBOM frontend sigue representando estrictamente su grafo bloqueado.
 
 ## Exclusión móvil aprobada
 

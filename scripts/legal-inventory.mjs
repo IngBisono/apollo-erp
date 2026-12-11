@@ -5,6 +5,7 @@ import { components, json, lockPaths } from './legal/graphs.mjs';
 import { sha256, archive } from './legal/archives.mjs';
 import { buildInventory, cycloneDx } from './legal/inventory.mjs';
 import { reusedFragments } from './legal/fragments.mjs';
+import { embeddedComponents } from './legal/embedded.mjs';
 import { assertCheckout, assertCoreComposition, root } from './core/runtime.mjs';
 
 if (!['--write', '--check', '--verify-sources'].includes(process.argv[2])) throw new Error('Use --write, --check or --verify-sources');
@@ -13,7 +14,9 @@ const evidence = json(resolve(root, 'docs/licensing/notice-evidence.json'));
 const policy = json(resolve(root, 'config/licensing-policy.json'));
 const items = components();
 items.push(...reusedFragments.map(({ component, sourceFiles }) => ({ ...component, ...(sourceFiles ? { sourceFiles } : {}) })));
+items.push(...embeddedComponents.map(({ component }) => component));
 const inputs = [...lockPaths, 'config/licensing-policy.json', 'config/legal-source-pins.json', 'docs/licensing/notice-evidence.json', 'scripts/legal/fragments.mjs']
+  .concat('scripts/legal/embedded.mjs')
   .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 const inventory = { ...buildInventory(items, evidence, policy, root), inputs };
 const outputs = [

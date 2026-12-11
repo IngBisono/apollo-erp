@@ -43,11 +43,15 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "7bdcbdf688309970d6e1133bdc536244b765276405de99c9288c41d0dd03cb90"
+        "value": "77025974f885172b65d679cf9e199e5131f6e226b2402e8d58c8b9c2a7bcab4e"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
         "value": "dfe25d64ab3f0c09f23593a5901ed6f2019f4e557e219168422d6bac19cd8504"
+      },
+      {
+        "name": "apollo:input:scripts/legal/embedded.mjs",
+        "value": "d3665a8ebfcea1cb5f1a14e4a12bc92621d0051e9243fc6bbaec6f7ecbe3cd50"
       }
     ]
   },
@@ -34617,6 +34621,66 @@
         {
           "name": "apollo:lock-locations",
           "value": "[\"apps/backoffice/src/components/Spinner.tsx\"]"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "wasm-feature-detect",
+      "version": "1.10.1",
+      "bom-ref": "embedded:wasm-feature-detect@1.10.1",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/GoogleChromeLabs/wasm-feature-detect"
+        },
+        {
+          "type": "other",
+          "url": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1",
+          "comment": "Corresponding unmodified source archive"
+        }
+      ],
+      "properties": [
+        {
+          "name": "apollo:decision",
+          "value": "permitted-for-local-development"
+        },
+        {
+          "name": "apollo:selected-licenses",
+          "value": "Apache-2.0"
+        },
+        {
+          "name": "apollo:scope",
+          "value": "tooling"
+        },
+        {
+          "name": "apollo:direct",
+          "value": "false"
+        },
+        {
+          "name": "apollo:lock-locations",
+          "value": "[\"apps/backoffice/package-lock.json#node_modules/vite\"]"
+        },
+        {
+          "name": "apollo:embedded-in",
+          "value": "npm:vite@8.4.1"
+        },
+        {
+          "name": "apollo:source-reference",
+          "value": "v1.10.1"
+        },
+        {
+          "name": "apollo:distribution-integrity",
+          "value": "sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ=="
         }
       ]
     }

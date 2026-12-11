@@ -97,6 +97,8 @@ export function cycloneDx(inventory, inputs) {
         { name: 'apollo:decision', value: item.decision }, { name: 'apollo:selected-licenses', value: item.selectedLicenses.join(' AND ') },
         { name: 'apollo:scope', value: item.scope }, { name: 'apollo:direct', value: String(item.direct) },
         { name: 'apollo:lock-locations', value: JSON.stringify(item.locations) },
+        ...(item.embeddedIn ? [{ name: 'apollo:embedded-in', value: item.embeddedIn }] : []),
+        ...(item.embeddedIn && item.sourceReference ? [{ name: 'apollo:source-reference', value: item.sourceReference }] : []),
         ...(item.integrity ? [{ name: 'apollo:distribution-integrity', value: item.integrity }] : []),
       ] })),
   };

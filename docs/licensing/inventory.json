@@ -26489,6 +26489,45 @@
         "Retain applicable copyright, license and notice texts with any redistribution."
       ],
       "errors": []
+    },
+    {
+      "id": "embedded:wasm-feature-detect@1.10.1",
+      "name": "wasm-feature-detect",
+      "version": "1.10.1",
+      "declaredLicense": "Apache-2.0",
+      "scope": "tooling",
+      "direct": false,
+      "locations": [
+        "apps/backoffice/package-lock.json#node_modules/vite"
+      ],
+      "distribution": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz",
+      "integrity": "sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ==",
+      "sourceUrl": "https://github.com/GoogleChromeLabs/wasm-feature-detect",
+      "sourceReference": "v1.10.1",
+      "embeddedIn": "npm:vite@8.4.1",
+      "selectedLicenses": [
+        "Apache-2.0"
+      ],
+      "decision": "permitted-for-local-development",
+      "notices": [
+        {
+          "origin": "https://registry.npmjs.org/vite/-/vite-8.4.1.tgz#package/LICENSE.md#wasm-feature-detect",
+          "file": "docs/licensing/texts/08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa.txt",
+          "sha256": "08e33b877348f46a921426e3defcc97d010e720a20e21ebf008ce5d655d1e7aa"
+        }
+      ],
+      "sourceNotices": [],
+      "correspondingSource": {
+        "url": "https://codeload.github.com/GoogleChromeLabs/wasm-feature-detect/tar.gz/refs/tags/v1.10.1",
+        "sha256": "42a52d1ac2608cb1cddb353f8fd65b7bad3343d8636c26fca8558e55934938e3"
+      },
+      "modification": "unmodified",
+      "modifiedFiles": [],
+      "obligations": [
+        "Retain applicable copyright, license and notice texts with any redistribution.",
+        "Preserve applicable NOTICE and mark modified files; observe patent/trademark conditions."
+      ],
+      "errors": []
     }
   ],
   "findings": [],
@@ -26519,11 +26558,15 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "7bdcbdf688309970d6e1133bdc536244b765276405de99c9288c41d0dd03cb90"
+      "sha256": "77025974f885172b65d679cf9e199e5131f6e226b2402e8d58c8b9c2a7bcab4e"
     },
     {
       "path": "scripts/legal/fragments.mjs",
       "sha256": "dfe25d64ab3f0c09f23593a5901ed6f2019f4e557e219168422d6bac19cd8504"
+    },
+    {
+      "path": "scripts/legal/embedded.mjs",
+      "sha256": "d3665a8ebfcea1cb5f1a14e4a12bc92621d0051e9243fc6bbaec6f7ecbe3cd50"
     }
   ]
 }
