@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pin, root } from '../../scripts/core/runtime.mjs';
 import { CUSTODY_BINARY } from '../../scripts/platform/adoption/adopt.mjs';
 import { EXECUTABLE_CACHES } from '../../scripts/platform/installation-principals.mjs';
-import { profilePaths } from '../../scripts/platform/systemd-profile.mjs';
+import { profilePaths, renderHost, renderUnit } from '../../scripts/platform/systemd-profile.mjs';
 
 const CACHE_NAMES = Object.freeze(Object.values(EXECUTABLE_CACHES).sort());
 
@@ -472,6 +472,67 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       rmSync(launcherFile, { force: true });
     }
 
+    const withModifiedHttpLauncher = (httpArgv, fn) => {
+      const hostFile = profilePaths(d).host;
+      const httpUnitFile = join('/etc/systemd/system', d.units.http);
+      const originalHostText = readFileSync(hostFile, 'utf8');
+      const originalHttpUnit = readFileSync(httpUnitFile, 'utf8');
+      const originalHost = JSON.parse(originalHostText);
+      const modifiedHost = {
+        ...originalHost,
+        exec: { ...originalHost.exec, http: httpArgv },
+      };
+      writeFileSync(hostFile, renderHost(modifiedHost), { mode: 0o600 });
+      writeFileSync(httpUnitFile, renderUnit(d, modifiedHost, 'http'), { mode: 0o644 });
+      systemctl('daemon-reload');
+      try {
+        fn();
+      } finally {
+        writeFileSync(hostFile, originalHostText, { mode: 0o600 });
+        writeFileSync(httpUnitFile, originalHttpUnit, { mode: 0o644 });
+        systemctl('daemon-reload');
+      }
+    };
+
+    const directRouterHttpArgv = [
+      '/usr/bin/php',
+      '-d', 'display_errors=0',
+      '-d', 'log_errors=0',
+      '-S', new URL(d.trusted_origin).host,
+      '-t', join(inst.checkout, 'apps/apollo'),
+      join(inst.checkout, 'apps/apollo/deployment-router.php'),
+    ];
+
+    // 3b. P1 preflight check: host.json launching php -S directly with deployment-router.php
+    // or using an unsupported trusted_origin must fail preflight before touching admission or storage.
+    {
+      const directRouterOp = randomUUID();
+      resetTargetState(directRouterOp);
+      withModifiedHttpLauncher(directRouterHttpArgv, () => {
+        const rejectedNewTree = runCli(directRouterOp, legacyRoot);
+        assert.equal(rejectedNewTree.status, 1, rejectedNewTree.stderr);
+        assert.equal(rejectedNewTree.stderr.trim(), 'unit_invalid');
+        assert.equal(existsSync(marker), false, 'Direct php -S must not close admission');
+        assert.equal(existsSync(storage), false, 'Direct php -S must not publish storage');
+        assert.equal(existsSync(cacheDir), false, 'Direct php -S must not publish caches');
+        assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${directRouterOp}.json`)), false);
+      });
+
+      const badOriginOp = randomUUID();
+      resetTargetState(badOriginOp);
+      const savedDesc = readFileSync(inst.descriptorPath);
+      try {
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release, trusted_origin: 'http://localhost:8080' }));
+        const rejectedOrigin = runCli(badOriginOp, legacyRoot);
+        assert.equal(rejectedOrigin.status, 1, rejectedOrigin.stderr);
+        assert.equal(rejectedOrigin.stderr.trim(), 'unit_invalid');
+        assert.equal(existsSync(marker), false);
+        assert.equal(existsSync(storage), false);
+      } finally {
+        writeFileSync(inst.descriptorPath, savedDesc);
+      }
+    }
+
     const assertAdopted = (opId, res, expectedInodes = {}) => {
       assert.equal(res.status, 0, res.stderr);
       const receipt = JSON.parse(res.stdout);
@@ -534,6 +595,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     };
 
     // 4. G1 Full Real Transition via CLI + Idempotent Resume.
+    resetTargetState(op1);
     forget();
     const res1 = runCli(op1, legacyRoot);
     const receipt1 = assertAdopted(op1, res1);
@@ -2211,6 +2273,21 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       assert.equal(journal.bootstrap_cache !== null, expectCache);
       assert.equal(journal.permissions_journal !== null, expectPermJournal);
     };
+
+    // 9a-pre. In-place mode also rejects direct php -S host.json in preflight without retiring checkpoints or changing permissions.
+    {
+      const badInPlaceHttpOp = randomUUID();
+      resetInPlaceRuntime(badInPlaceHttpOp);
+      withModifiedHttpLauncher(directRouterHttpArgv, () => {
+        const rejectedInPlace = runInPlaceCli(badInPlaceHttpOp, quarantineDir, backupRoot);
+        assert.equal(rejectedInPlace.status, 1, rejectedInPlace.stderr);
+        assert.equal(rejectedInPlace.stderr.trim(), 'unit_invalid');
+        assert.equal(existsSync(marker), false);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+        assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
+        assert.deepEqual(readdirSync(quarantineDir), []);
+      });
+    }
 
     // 9a. Complete in-place adoption, idempotent terminal replay, and cross-mode rejection.
     const inPlaceOp = randomUUID();

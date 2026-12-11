@@ -214,7 +214,7 @@ async function exerciseUnits() {
   if (adoptionCheckpoint || managedAdoption || adoptionCli || adoptionFirstStart || process.argv.includes('--custody-journal')) {
     if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
     planA.host.other_roots = [];
-    if (adoptionFirstStart) {
+    if (adoptionFirstStart || adoptionCli) {
       const server = createServer().listen(0, '127.0.0.1');
       await once(server, 'listening');
       const httpPort = server.address().port;

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { assertCheckout, assertCoreComposition } from '../../core/runtime.mjs';
+import { assertCheckout, assertCoreComposition, root as checkoutRoot } from '../../core/runtime.mjs';
 import { adoptionAdmission } from '../admission.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
@@ -10,7 +10,7 @@ import { assertPhysicalPath, loadAdoptionDescriptor, loadDeploymentDescriptor } 
 import { assertNoLegacyCheckpoints, EXECUTABLE_CACHES, parseStagingRecord } from '../installation-principals.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
 import { twoAccountProfileEnabled } from '../runtime-launcher.mjs';
-import { assertRootPath, verifyInstallationUnits } from '../systemd-client.mjs';
+import { assertRootPath, readHostProfile, verifyInstallationUnits } from '../systemd-client.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
 import { buildAdoptionCaches } from './build-caches.mjs';
 import { regenerateCustodyCheckpoint } from './checkpoint.mjs';
@@ -21,6 +21,8 @@ import { publishAdoptionCaches } from './publish-caches.mjs';
 import { retireLegacyCheckpoints } from './retire-checkpoints.mjs';
 
 export const CUSTODY_BINARY = '/usr/lib/apollo/apollo-custody-linux';
+export const SUPPORTED_PHP_BINARY = '/usr/bin/php';
+const HTTP_ORIGIN_PATTERN = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/;
 
 export const UUID_V4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export const RECORD_LIMIT = 4096n;
@@ -552,6 +554,33 @@ async function recordAdoptionCertification({ descriptor: d, binary, operationId,
   if (outcome.errorCode) throw profileFailure(outcome.errorCode);
 }
 
+export function assertSupportedHttpOrigin(descriptor) {
+  const match = typeof descriptor?.trusted_origin === 'string'
+    ? HTTP_ORIGIN_PATTERN.exec(descriptor.trusted_origin)
+    : null;
+  const port = match ? Number(match[1]) : 0;
+  requireAdoption(Boolean(match) && Number.isInteger(port) && port >= 1 && port <= 65535, 'unit_invalid');
+  return port;
+}
+
+export function expectedHttpLauncherArgv(checkout = checkoutRoot) {
+  return [
+    SUPPORTED_PHP_BINARY,
+    '-d', 'display_errors=0',
+    '-d', 'log_errors=0',
+    join(checkout, 'apps/apollo/deployment-http-server.php'),
+  ];
+}
+
+export function verifyHttpLauncher(descriptor, host, checkout = checkoutRoot) {
+  assertSupportedHttpOrigin(descriptor);
+  const expected = expectedHttpLauncherArgv(checkout);
+  assertPhysicalPath(expected[expected.length - 1], 'file');
+  requireAdoption(isDeepStrictEqual(host?.exec?.http, expected), 'unit_invalid');
+  assertPhysicalPath(join(checkout, 'apps/apollo/deployment-router.php'), 'file');
+  assertPhysicalPath(join(checkout, 'apps/apollo/deployment-http.php'), 'file');
+}
+
 export function validateAdoptionInputs({
   descriptorFile,
   controlFile,
@@ -696,21 +725,25 @@ export async function adoptInstallation({
     binary,
   });
   const d = layout.descriptor;
+  assertSupportedHttpOrigin(d);
 
   return runManagedAdoption({
     layout,
     binary,
     controlFile,
     operationId,
-    verifyAttempt: (lock, contextDigest) => verifyAttemptBinding({
-      descriptor: d,
-      binary,
-      operationId,
-      mode,
-      legacyRoot,
-      quarantine,
-      backupRoot,
-    }, lock, contextDigest),
+    verifyAttempt: async (lock, contextDigest) => {
+      verifyHttpLauncher(d, readHostProfile(d));
+      await verifyAttemptBinding({
+        descriptor: d,
+        binary,
+        operationId,
+        mode,
+        legacyRoot,
+        quarantine,
+        backupRoot,
+      }, lock, contextDigest);
+    },
     verifyPublished: (lock, contextDigest) => verifyCertifiedAdoption({
       descriptor: d,
       binary,

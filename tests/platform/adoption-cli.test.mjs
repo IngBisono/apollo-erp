@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
-import { adoptInstallation } from '../../scripts/platform/adoption/adopt.mjs';
+import { adoptInstallation, assertSupportedHttpOrigin, expectedHttpLauncherArgv, verifyHttpLauncher } from '../../scripts/platform/adoption/adopt.mjs';
 import { parseAdoptionCliArgs, safeAdoptionErrorCode } from '../../scripts/platform/adoption/cli.mjs';
 import { rollbackAdoption } from '../../scripts/platform/adoption/rollback.mjs';
 import { twoAccountProfileEnabled } from '../../scripts/platform/runtime-launcher.mjs';
@@ -120,4 +120,23 @@ test('adoption CLI stays gated while twoAccountProfileEnabled() is false and val
   assert.equal(safeAdoptionErrorCode(profileFailure('adoption_sql_not_offline')), 'adoption_sql_not_offline');
   assert.equal(safeAdoptionErrorCode(Object.assign(new Error('secret'), { code: 'principal_metadata' })), 'principal_metadata');
   assert.equal(safeAdoptionErrorCode(new Error('raw error with /secret/path')), 'adoption_unavailable');
+
+  assert.equal(assertSupportedHttpOrigin({ trusted_origin: 'http://127.0.0.1:8080' }), 8080);
+  for (const origin of ['http://localhost:8080', 'https://apollo.example.invalid', 'http://127.0.0.1', 'http://[::1]:8080']) {
+    assert.throws(() => assertSupportedHttpOrigin({ trusted_origin: origin }), { code: 'unit_invalid' });
+  }
+  const validHost = { exec: { http: expectedHttpLauncherArgv(root) } };
+  assert.doesNotThrow(() => verifyHttpLauncher({ trusted_origin: 'http://127.0.0.1:8080' }, validHost, root));
+  assert.throws(
+    () => verifyHttpLauncher(
+      { trusted_origin: 'http://127.0.0.1:8080' },
+      {
+        exec: {
+          http: ['/usr/bin/php', '-d', 'display_errors=0', '-d', 'log_errors=0', '-S', '127.0.0.1:8080', '-t', join(root, 'apps/apollo'), join(root, 'apps/apollo/deployment-router.php')],
+        },
+      },
+      root,
+    ),
+    { code: 'unit_invalid' },
+  );
 });
