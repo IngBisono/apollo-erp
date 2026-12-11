@@ -33,10 +33,8 @@ del build protegido, prepara el directorio completo en custodia y lo mueve
 por descriptor sin reemplazar un destino existente. La operación que reúne
 estos pasos debe certificar el retiro de lanzadores y credenciales legados,
 generar las cachés en el entorno protegido y comprobar el primer arranque.
-Tras acreditar la transición completa y los cercos reales, `twoAccountProfileEnabled()`
-está **habilitado** (`true`) para el perfil Linux de dos cuentas. El lanzador
-legado de cuenta única sigue rechazando siempre los descriptores de dos
-cuentas; la operación de custodia usa su preparación dedicada.
+Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
+devuelve `false`.
 
 ### Ventana administrada para la adopción Linux
 
@@ -97,8 +95,8 @@ cuentas; la operación de custodia usa su preparación dedicada.
    node scripts/platform/adoption/cli.mjs rollback <descriptor-absoluto> <control-json-privado> <operation-id> <legacy-root-absoluto>
    ```
 
-   Ambos comandos requieren `twoAccountProfileEnabled() === true` (habilitado).
-   En ejecución, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
+   Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
+   `false`. Cuando está habilitado, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
    bajo `runManagedAdoption` para: vincular `<legacy-root-absoluto>` y
    `context_digest` al intento (`adoption-attempt-<operation_id>.json`),
    importar `storage/app` sin reemplazar un destino existente
