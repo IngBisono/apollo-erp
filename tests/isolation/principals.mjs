@@ -69,14 +69,13 @@ try {
       rmSync(join(a.checkout, parent.split('/')[0] || name), { recursive: true, force: true });
     });
   }
-  // With the two-account profile enabled, verified principals pass prepareDeployment without leaking principals.
-  success(a.verify());
-  const prepared = JSON.parse(success(a.launch('console.log(JSON.stringify(prepareDeployment(process.argv[1])))')));
-  assert.equal(prepared.environment.DB_DATABASE, `apollo_${a.descriptor.operator_id}`);
-  assert.equal('principals' in JSON.parse(prepared.environment.APOLLO_RUNTIME_CONTEXT), false);
-  const uncomposed = a.launch("runDeploymentCommand(process.argv[1], 'apollo:about')");
-  assert.equal(uncomposed.status, 7, uncomposed.stderr);
-  assert.equal(uncomposed.stderr.trim(), 'runtime_command_failed');
+  // The two-account profile stays closed even when its principals verify.
+  for (const call of ["prepareDeployment(process.argv[1])", "runDeploymentCommand(process.argv[1], 'apollo:about')"]) {
+    success(a.verify());
+    const result = a.launch(call);
+    assert.equal(result.status, 7, call + ': ' + result.stderr);
+    assert.equal(result.stderr.trim(), 'runtime_invalid');
+  }
   rejectMutation(a, 'principal_metadata', () => chownSync(a.caches[0], a.runtime.uid, a.runtime.gid),
     () => chownSync(a.caches[0], a.control.uid, a.runtime.gid));
   rejectMutation(a, 'principal_acl', () => admin('/usr/bin/setfacl', '-n', '-m', `u:${b.runtime.uid}:r-x`, a.runtime_root),
