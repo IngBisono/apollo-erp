@@ -68,6 +68,7 @@ let injectSpec = '';
 let injectArmPattern = null;
 let injectArmBeforePattern = null;
 let injectPrefix = null;
+let injectDirectory = null;
 if (existsSync(injectFile)) {
   const cfg = JSON.parse(readFileSync(injectFile, 'utf8'));
   if (!cfg.requireFile || existsSync(cfg.requireFile)) {
@@ -75,6 +76,7 @@ if (existsSync(injectFile)) {
     injectArmPattern = cfg.armPattern ?? null;
     injectArmBeforePattern = cfg.armBeforePattern ?? null;
     injectPrefix = cfg.fifoPrefix ?? null;
+    injectDirectory = cfg.directory ?? null;
   }
 }
 let cutSpec = null;
@@ -204,6 +206,7 @@ if (!banner) process.exit(1);
 process.stdout.write(banner);
 
 let armed = cutSpec ? !cutSpec.afterPattern : false;
+let targetDirectoryId = null;
 const matches = (pattern, text) => pattern ? new RegExp(pattern).test(text) : false;
 const armFifos = () => {
   for (const suffix of ['.reached', '.resume']) {
@@ -247,6 +250,10 @@ for (;;) {
     injectArmBeforePattern = null;
     armFifos();
   }
+  if (targetDirectoryId !== null && fields[0] === 'dir-metadata' && fields[1] === targetDirectoryId) {
+    targetDirectoryId = null;
+    armFifos();
+  }
   child.stdin.write(cmdLine);
   if (fields[0] === 'write' && fields.length === 6) {
     const payload = await readInBytes(Number(fields[5]));
@@ -255,6 +262,9 @@ for (;;) {
   }
   const response = await forwardResponse(fields[0] === 'read');
   if (!response) break;
+  if (injectDirectory && fields[0] === 'dir' && fields[1] === '0' && fields[2] === injectDirectory) {
+    targetDirectoryId = response.toString('utf8').split('\\n')[1];
+  }
   if (armed && cutSpec?.when === 'after' && matches(cutSpec.pattern, cmdTrimmed)) {
     rmSync(cutFile, { force: true });
     child.kill('SIGKILL');
@@ -2434,7 +2444,9 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       return receipt;
     };
 
-    const assertInPlaceRolledBack = (opId, res, origInodes, { expectPermJournal = true, expectCache = false, expectQuarantine = true } = {}) => {
+    const assertInPlaceRolledBack = (opId, res, origInodes, {
+      expectPermJournal = true, expectCache = false, expectQuarantine = true, storageMode = 0o700,
+    } = {}) => {
       assert.equal(res.status, 0, res.stderr);
       const receipt = JSON.parse(res.stdout);
       assert.equal(receipt.schema_version, 2);
@@ -2453,7 +2465,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         [d.runtime_root, 0o700],
         [envDir, 0o700],
         [inst.environment, 0o600],
-        [storage, 0o700],
+        [storage, storageMode],
         [join(storage, 'app/private/sub'), 0o750],
         [join(storage, 'app/private/neighbor.txt'), 0o600],
         [join(storage, 'app/private/sub/report.txt'), 0o640],
@@ -2773,8 +2785,9 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     });
 
     // 9c. G5 stage-by-stage rollback for in-place adoption & interrupted rollback resumption.
-    const pauseInPlaceAt = ({ opId, cut, inject }) => {
+    const pauseInPlaceAt = ({ opId, cut, inject, storageMode = 0o700 }) => {
       const orig = resetInPlaceRuntime(opId);
+      chmodSync(storage, storageMode);
       if (inject) {
         const cfg = typeof inject === 'function' ? inject(opId) : { spec: inject };
         writeFileSync(injectFile, JSON.stringify(cfg), { mode: 0o600 });
@@ -2826,6 +2839,41 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       rbMidOrig,
       { expectPermJournal: true, expectCache: false, expectQuarantine: true },
     );
+
+    const rbStorageOp = randomUUID();
+    const fifoPrefix = join(traceDir, 'storage-group');
+    const rbStorageOrig = pauseInPlaceAt({
+      opId: rbStorageOp,
+      storageMode: 0o750,
+      ...(injected ? {
+        inject: opId => ({
+          spec: `directory-group-applied:${fifoPrefix}`,
+          fifoPrefix,
+          directory: 'storage',
+          requireFile: join(d.custody_root, `adoption-permissions-${opId}.json`),
+        }),
+      } : { cut: { when: 'after', pattern: '^rename\\t0\\tadoption-permissions-stage-' } }),
+    });
+    // The release adapter has no injection hooks. Replay the same journaled
+    // metadata state on the fixture without altering its inode or contents.
+    if (!injected) chownSync(storage, inst.control.uid, inst.runtime.gid);
+    assert.equal(statSync(storage).gid, inst.runtime.gid);
+    assert.equal(statSync(storage).mode & 0o7777, 0o750);
+    assert.equal(statSync(storage).ino, rbStorageOrig.storageIno);
+
+    const storageRollbackJournal = join(d.custody_root, `adoption-rollback-${rbStorageOp}.json`);
+    writeFileSync(cutFile, JSON.stringify({
+      when: 'after', pattern: `^rename\\t0\\tadoption-rollback-stage-${rbStorageOp}\\t`,
+    }), { mode: 0o600 });
+    chownSync(cutFile, inst.control.uid, inst.control.gid);
+    const cutStorageRollback = runInPlaceRollbackCli(rbStorageOp, quarantineDir, backupRoot);
+    rmSync(cutFile, { force: true });
+    assert.equal(cutStorageRollback.status, 1);
+    assert.equal(existsSync(storageRollbackJournal), true, cutStorageRollback.stderr);
+    assert.equal(statSync(storage).gid, inst.runtime.gid);
+    assertInPlaceRolledBack(rbStorageOp, runInPlaceRollbackCli(rbStorageOp, quarantineDir, backupRoot),
+      rbStorageOrig, { storageMode: 0o750 });
+    console.log('In-place rollback recovered journaled storage group/mode interruption before and after its rollback journal');
 
     // Rollback after full permission transition + caches + certification + ack, PLUS cross-mode rejection + interrupted rollback!
     const rbInPlaceAckOp = randomUUID();

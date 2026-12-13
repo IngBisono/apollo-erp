@@ -15,7 +15,9 @@ import {
   verifyAttemptBinding,
   writeAtomicRecord,
 } from './adopt.mjs';
-import { PERMISSIONS_LIMIT, parsePermissionsRecord, restoreInPlacePermissions } from './in-place.mjs';
+import {
+  PERMISSIONS_LIMIT, matchesTransitionState, parsePermissionsRecord, restoreInPlacePermissions,
+} from './in-place.mjs';
 import { runManagedAdoption } from './managed-window.mjs';
 import { verifyCachePublicationPin } from './publish-caches.mjs';
 
@@ -55,10 +57,14 @@ function allowedInPlaceRuntime(runtime, control, rt) {
       (runtime.gid === rt.gid && (runtime.mode === 0o700 || runtime.mode === 0o750)));
 }
 
-function allowedInPlaceStorage(info, control, rt) {
-  return info.type === 'd' && info.uid === control.uid &&
-    ((info.gid === control.gid && (info.mode === 0o700 || info.mode === 0o750)) ||
-      (info.gid === rt.gid && (info.mode === 0o700 || info.mode === 0o2770)));
+function legacyInPlaceStorage(info, control) {
+  return info.type === 'd' && info.uid === control.uid && info.gid === control.gid &&
+    (info.mode === 0o700 || info.mode === 0o750);
+}
+
+function matchesStorageJournal(info, journal) {
+  return journal !== undefined &&
+    matchesTransitionState(info, journal.entries.find(entry => entry.path === 'storage'), 'backward');
 }
 
 async function removeOwnedTree(session, parentId, name, inode, shapes, code, depth = 0) {
@@ -154,25 +160,19 @@ async function prepareRollbackJournal(
       if (mode === 'in-place') {
         if (storageIno === undefined) return { errorCode: 'adoption_storage_uncertain' };
         const storageInfo = await session.stat(runtime.id, 'storage', storageIno);
-        if (!allowedInPlaceStorage(storageInfo, control, rt)) return { errorCode: 'adoption_storage_uncertain' };
-        if (parsed.permissions_journal !== null) {
-          const permName = `adoption-permissions-${operationId}.json`;
-          const permIno = custodyEntries.get(permName);
-          if (permIno !== undefined) {
-            if (parsed.permissions_journal.target !== permName) return { errorCode: 'adoption_storage_uncertain' };
-            const permBytes = await readPrivateFile(session, custody.id, permName, permIno, PERMISSIONS_LIMIT,
-              { code: 'adoption_storage_uncertain' });
-            const parsedPerm = parsePermissionsRecord(permBytes, { descriptor: d, operationId, contextDigest });
-            if (parsedPerm === undefined || sha256(permBytes) !== parsed.permissions_journal.sha256 ||
-              String(storageInfo.dev) !== parsedPerm.storage.device ||
-              String(storageInfo.ino) !== parsedPerm.storage.inode) {
-              return { errorCode: 'adoption_storage_uncertain' };
-            }
-          } else if (runtime.gid !== control.gid || runtime.mode !== 0o700 ||
-            storageInfo.gid !== control.gid || (storageInfo.mode !== 0o700 && storageInfo.mode !== 0o750) ||
-            cacheIno !== undefined) {
+        const permName = `adoption-permissions-${operationId}.json`;
+        const permIno = custodyEntries.get(permName);
+        if (permIno !== undefined) {
+          if (parsed.permissions_journal?.target !== permName) return { errorCode: 'adoption_storage_uncertain' };
+          const permBytes = await readPrivateFile(session, custody.id, permName, permIno, PERMISSIONS_LIMIT,
+            { code: 'adoption_storage_uncertain' });
+          const parsedPerm = parsePermissionsRecord(permBytes, { descriptor: d, operationId, contextDigest });
+          if (sha256(permBytes) !== parsed.permissions_journal.sha256 || !matchesStorageJournal(storageInfo, parsedPerm)) {
             return { errorCode: 'adoption_storage_uncertain' };
           }
+        } else if (runtime.gid !== control.gid || runtime.mode !== 0o700 ||
+          !legacyInPlaceStorage(storageInfo, control) || cacheIno !== undefined) {
+          return { errorCode: 'adoption_storage_uncertain' };
         }
       } else if (storageIno !== undefined) {
         const info = await session.stat(runtime.id, 'storage', storageIno);
@@ -211,17 +211,14 @@ async function prepareRollbackJournal(
       const permIno = custodyEntries.get(permName);
       if (permIno === undefined) {
         if (runtime.gid !== control.gid || runtime.mode !== 0o700 ||
-          storageInfo.type !== 'd' || storageInfo.uid !== control.uid || storageInfo.gid !== control.gid ||
-          (storageInfo.mode !== 0o700 && storageInfo.mode !== 0o750) || cacheIno !== undefined) {
+          !legacyInPlaceStorage(storageInfo, control) || cacheIno !== undefined) {
           return { errorCode: 'adoption_storage_uncertain' };
         }
       } else {
-        if (!allowedInPlaceStorage(storageInfo, control, rt)) return { errorCode: 'adoption_storage_uncertain' };
         const permBytes = await readPrivateFile(session, custody.id, permName, permIno, PERMISSIONS_LIMIT,
           { code: 'adoption_storage_uncertain' });
         const parsedPerm = parsePermissionsRecord(permBytes, { descriptor: d, operationId, contextDigest });
-        if (parsedPerm === undefined || String(storageInfo.dev) !== parsedPerm.storage.device ||
-          String(storageInfo.ino) !== parsedPerm.storage.inode) {
+        if (!matchesStorageJournal(storageInfo, parsedPerm)) {
           return { errorCode: 'adoption_storage_uncertain' };
         }
         permissionsJournal = { target: permName, sha256: sha256(permBytes) };

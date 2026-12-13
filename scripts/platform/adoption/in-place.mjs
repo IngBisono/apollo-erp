@@ -250,7 +250,7 @@ async function buildPermissionsJournal(session, custody, runtime, d, operationId
   return journal;
 }
 
-function matchesTransitionState(info, entry, direction) {
+export function matchesTransitionState(info, entry, direction) {
   return (
     String(info.dev) === entry.dev &&
     String(info.ino) === entry.ino &&
