@@ -29,10 +29,10 @@ function fixture(t) {
   return { descriptor, file, directory, runtime };
 }
 
-test('the legacy fixture remains single-account and the reservation is checked before enabling two accounts', t => {
+test('the legacy fixture remains single-account and the two-account Linux profile is enabled', t => {
   const { descriptor, file, runtime } = fixture(t);
   assert.deepEqual(verifyInstallationPrincipals(file).descriptor, descriptor);
-  assert.equal(twoAccountProfileEnabled(), false);
+  assert.equal(twoAccountProfileEnabled(), true);
   const { environment } = prepareDeployment(file, {});
   assert.equal(environment.APP_CONFIG_CACHE, join(runtime, 'cache', 'config.php'));
   const storage = join(runtime, 'storage');
