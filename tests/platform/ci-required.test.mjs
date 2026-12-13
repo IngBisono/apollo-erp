@@ -81,6 +81,16 @@ test('split custody workflow wires custody-build, custody-journal, and custody-a
   );
 });
 
+test('both custody artifacts cover the full failed-job rerun window', () => {
+  const buildJob = jobSection('custody-build');
+  for (const artifact of ['custody-linux-x64', 'custody-linux-sanitized-x64']) {
+    const upload = buildJob.split('\n      - ').find(step => step.includes(`name: ${artifact}-`));
+    assert.ok(upload, `Missing upload for ${artifact}`);
+    assert.match(upload, /retention-days: (?:[3-8][0-9]|90)\s*(?:\r?\n|$)/,
+      `${artifact} must survive a partial rerun through day 30`);
+  }
+});
+
 test('ci-required script rejects failure, cancellation, draft, or unexpected skip across split custody jobs', () => {
   const bash = findBash();
   assert.ok(bash, 'Bash is required to exercise ci-required workflow logic');
