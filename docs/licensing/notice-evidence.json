@@ -1171,8 +1171,8 @@
       ]
     },
     {
-      "id": "composer:laravel/pint@v1.29.3",
-      "distribution": "https://api.github.com/repos/laravel/pint/zipball/da1d1111a6aa2e082d2a388b194afe1ba0a05d14",
+      "id": "composer:laravel/pint@v1.32.2",
+      "distribution": "https://api.github.com/repos/laravel/pint/zipball/35f43b86c3aa960b3167ad147ff8308fb30766c4",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1447,8 +1447,8 @@
       ]
     },
     {
-      "id": "composer:masterminds/html5@2.11.0",
-      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7",
+      "id": "composer:masterminds/html5@2.12.0",
+      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
       "declaredLicense": "(MIT)",
       "notices": [
         {

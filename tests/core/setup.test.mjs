@@ -20,10 +20,11 @@ const previousPatchHashes = {
   '6ac9ee3': '777a781a2ba69abe8f6744198a847ac23c8d274f4260d5142c5bce86bdbb85d5',
   '4c1b526': 'e3ce69d56588fe31b8cc34c046b5ce06f3bac9863f8c20995add39d41b446f24',
   d39a61e: '0d88aa5c14b4bc9f5355567e1009ac7f39237c0fcbeb61f04fecec7f6ac84249',
+  '904b3a4': '5112ed45f6894343e09eef47186267a94c1ad904ab25df05c7d57d2a37a3ae63',
 };
 
 // Compositions from c30250f onwards already contain the published Filament v5.12.1 assets.
-const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e']);
+const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4']);
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const repeater = 'public/js/filament/forms/components/repeater.js';
@@ -112,7 +113,7 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
@@ -533,6 +534,12 @@ test('pins the patched Composer graph from the 2026-12-10 ADR-0028 addendum', ()
 test('pins the minimum CommonMark patch in the ADR-0028 addendum', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   assert.equal(packages.find(item => item.name === 'league/commonmark')?.version, '2.10.9');
+});
+
+test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
+  const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  assert.equal(lock['packages-dev'].find(item => item.name === 'laravel/pint')?.version, 'v1.32.2');
+  assert.equal(lock.packages.find(item => item.name === 'masterminds/html5')?.version, '2.12.0');
 });
 
 test('rejects a missing dedicated checkout', () => {

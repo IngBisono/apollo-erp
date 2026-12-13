@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "41acaaac8109d512efcd3a1b28758fd3bbc7fec0703d2bc0de2e5881dc8c437a"
+        "value": "8febe9250b80e9bf0396d6c9fe5ab6832a1232399c16f21288620d01d207b31d"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "e94c93024da4d622c534ba4c238d5bf7defb817f596ea4ff7b7066169d258bbf"
+        "value": "400be24a2bab186f8f9a028558075d4f3f8dd644e173d37f66cfe016bfc67fdb"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -4040,8 +4040,8 @@
     {
       "type": "library",
       "name": "laravel/pint",
-      "version": "v1.29.3",
-      "bom-ref": "composer:laravel/pint@v1.29.3",
+      "version": "v1.32.2",
+      "bom-ref": "composer:laravel/pint@v1.32.2",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -4050,7 +4050,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/laravel/pint/zipball/da1d1111a6aa2e082d2a388b194afe1ba0a05d14"
+          "url": "https://api.github.com/repos/laravel/pint/zipball/35f43b86c3aa960b3167ad147ff8308fb30766c4"
         },
         {
           "type": "vcs",
@@ -5029,8 +5029,8 @@
     {
       "type": "library",
       "name": "masterminds/html5",
-      "version": "2.11.0",
-      "bom-ref": "composer:masterminds/html5@2.11.0",
+      "version": "2.12.0",
+      "bom-ref": "composer:masterminds/html5@2.12.0",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -5039,7 +5039,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7"
+          "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b"
         },
         {
           "type": "vcs",
