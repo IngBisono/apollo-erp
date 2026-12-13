@@ -3,18 +3,18 @@ import { existsSync, lstatSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { assertCheckout, assertCoreComposition, root as checkoutRoot } from '../../core/runtime.mjs';
+import { root as checkoutRoot } from '../../core/runtime.mjs';
 import { adoptionAdmission } from '../admission.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath, loadAdoptionDescriptor, loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
 import { assertNoLegacyCheckpoints, auditPaths, EXECUTABLE_CACHES, parseStagingRecord, verifyInstallationIdentity } from '../installation-principals.mjs';
-import { verifyRelease } from '../lifecycle/release.mjs';
 import { twoAccountProfileEnabled } from '../runtime-launcher.mjs';
 import { assertRootPath, readHostProfile, verifyInstallationUnits, verifyResultChannel } from '../systemd-client.mjs';
-import { ADMISSION_PARENT, isProfileError, profileFailure, UNIT_KEYS, visibleToUnits } from '../systemd-profile.mjs';
+import { isProfileError, profileFailure, UNIT_KEYS, visibleToUnits } from '../systemd-profile.mjs';
 import { buildAdoptionCaches, verifyExecutablePath } from './build-caches.mjs';
+import { verifyLiveRelease } from './checkout.mjs';
 import { regenerateCustodyCheckpoint } from './checkpoint.mjs';
 import { acknowledgeImport, importLegacyStorage } from './import-storage.mjs';
 import { PERMISSIONS_LIMIT, parsePermissionsRecord, transitionInPlacePermissions, verifyInPlaceRuntimeDirectories } from './in-place.mjs';
@@ -104,19 +104,6 @@ async function inspectStorage(session, runtime, d) {
   requireAdoption(info.type === 'd' && info.uid === control.uid && info.gid === rt.gid && info.mode === 0o2770,
     'adoption_storage_uncertain');
   return info;
-}
-
-function verifyLiveRelease(d, errorCode = 'adoption_cache_uncertain') {
-  let release;
-  try {
-    release = verifyRelease(d.release_sha);
-    assertCheckout();
-    assertCoreComposition();
-  } catch (error) {
-    if (isProfileError(error)) throw error;
-    throw profileFailure(errorCode);
-  }
-  return release.fingerprint;
 }
 
 async function verifyPublishedCaches(
@@ -624,42 +611,6 @@ function verifyRuntimeHostAndLaunchers(descriptor, host, checkout = checkoutRoot
   return port;
 }
 
-function assertAncestorsTraversableByRuntime(targetPath, { runtime }) {
-  for (let parent = dirname(targetPath); ; parent = dirname(parent)) {
-    const info = lstatSync(parent);
-    const traversable = (info.mode & 0o001) !== 0 ||
-      (info.gid === runtime.gid && (info.mode & 0o010) !== 0) ||
-      (info.uid === runtime.uid && (info.mode & 0o100) !== 0);
-    if (!traversable) {
-      const error = new Error('Installation principal policy rejected the layout.');
-      error.code = 'principal_ancestor';
-      throw error;
-    }
-    if (parent === dirname(parent)) break;
-  }
-}
-
-function verifyCheckoutAndAdmission(descriptor, checkout = checkoutRoot) {
-  const { control, runtime } = descriptor.principals;
-  const { ancestors, metadata, tree, verifyAcls } = auditPaths(control);
-  const admission = join(ADMISSION_PARENT, descriptor.units.slice.slice('apollo-'.length, -'.slice'.length));
-  for (const path of [descriptor.runtime_root, checkout, admission]) {
-    assertPhysicalPath(path, 'directory');
-    ancestors(path);
-  }
-  assertAncestorsTraversableByRuntime(descriptor.runtime_root, { runtime });
-  assertAncestorsTraversableByRuntime(checkout, { runtime });
-  metadata(ADMISSION_PARENT, { users: [0], group: 0, directory: 0o755 }, 'directory');
-  metadata(admission, { users: [control.uid], group: control.gid, directory: 0o750 }, 'directory');
-  const checkoutPolicy = { users: [control.uid], group: control.gid, directory: 0o755, file: 0o644, executable: 0o755 };
-  const gitPolicy = { ...checkoutPolicy, readOnlyFile: 0o444 };
-  tree(checkout, checkoutPolicy, new Map([
-    [join(checkout, '.git'), gitPolicy],
-    [join(checkout, 'apps/core/.git'), gitPolicy],
-  ]));
-  verifyAcls();
-}
-
 function verifyPreAdoptionNewTreeLayout(descriptor) {
   requireAdoption(!existsSync(join(descriptor.runtime_root, 'storage')), 'adoption_storage_uncertain');
   requireAdoption(!existsSync(join(descriptor.runtime_root, 'bootstrap-cache')), 'adoption_cache_uncertain');
@@ -981,8 +932,6 @@ export async function adoptInstallation({
         if (!attemptStarted) verifyPreAdoptionNewTreeLayout(d);
       }
       if (!terminalOutcome) {
-        verifyLiveRelease(d, 'adoption_checkpoint_uncertain');
-        verifyCheckoutAndAdmission(d);
         await assertHttpPortAvailable(port);
       }
     },

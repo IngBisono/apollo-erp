@@ -285,7 +285,22 @@ const [code] = await new Promise(resolve => child.on('close', (...args) => resol
 process.exit(code ?? 1);
 `;
 
-export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary, controlFile, sql, role, port }) {
+export function prepareAdoptionCheckout(inst) {
+  // Prepare the fixture checkout with Core + Apollo + Git + clean permissions so verifyInstallationUnits and cache-build pass.
+  const coreDirectory = join(inst.checkout, 'apps/core');
+  rmSync(coreDirectory, { recursive: true, force: true });
+  cpSync(join(root, 'apps/core'), coreDirectory, { recursive: true });
+  rmSync(join(inst.checkout, 'apps/apollo'), { recursive: true, force: true });
+  cpSync(join(root, 'apps/apollo'), join(inst.checkout, 'apps/apollo'), { recursive: true });
+  rmSync(join(inst.checkout, 'modules/Apollo'), { recursive: true, force: true });
+  cpSync(join(root, 'modules/Apollo'), join(inst.checkout, 'modules/Apollo'), { recursive: true });
+  cpSync(join(root, 'patches/aureuserp'), join(inst.checkout, 'patches/aureuserp'), { recursive: true });
+  replaceSymlinksWithRegularCopies(join(coreDirectory, 'vendor'), inst.control.uid, inst.control.gid);
+  fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+  return coreDirectory;
+}
+
+export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: sourceBinary, controlFile, sql, role, port }) {
   const d = inst.descriptor;
   const { hostDirectory, marker } = profilePaths(d);
   const evidenceFile = join(hostDirectory, 'adoption-window.json');
@@ -345,17 +360,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     .map(line => line.split('\t'));
   const forget = () => writeFileSync(traceFile, '');
 
-  // Prepare the fixture checkout with Core + Apollo + Git + clean permissions so verifyInstallationUnits and cache-build pass.
-  const coreDirectory = join(inst.checkout, 'apps/core');
-  rmSync(coreDirectory, { recursive: true, force: true });
-  cpSync(join(root, 'apps/core'), coreDirectory, { recursive: true });
-  rmSync(join(inst.checkout, 'apps/apollo'), { recursive: true, force: true });
-  cpSync(join(root, 'apps/apollo'), join(inst.checkout, 'apps/apollo'), { recursive: true });
-  rmSync(join(inst.checkout, 'modules/Apollo'), { recursive: true, force: true });
-  cpSync(join(root, 'modules/Apollo'), join(inst.checkout, 'modules/Apollo'), { recursive: true });
-  cpSync(join(root, 'patches/aureuserp'), join(inst.checkout, 'patches/aureuserp'), { recursive: true });
-  replaceSymlinksWithRegularCopies(join(coreDirectory, 'vendor'), inst.control.uid, inst.control.gid);
-  fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+  const coreDirectory = prepareAdoptionCheckout(inst);
 
   const cliPath = join(inst.checkout, 'scripts/platform/adoption/cli.mjs');
   const launcherPath = join(inst.checkout, 'scripts/platform/runtime-launcher.mjs');
@@ -482,6 +487,53 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
     } finally {
       rmSync(launcherFile, { force: true });
     }
+
+    // Observe an attempted probe through a credential-free double. Even the
+    // positive control cannot run PHP or connect to the test database.
+    const probeMarker = join(traceDir, 'sql-probe');
+    const probeModule = join(inst.checkout, 'scripts/platform/backup/control.mjs');
+    const phpFile = join(inst.checkout, 'apps/apollo/deployment-http.php');
+    const phpBytes = readFileSync(phpFile);
+    const guardedEntry = (entry, operationId) => `
+      const { registerHooks } = await import('node:module');
+      const { pathToFileURL } = await import('node:url');
+      const probeModule = pathToFileURL(${JSON.stringify(probeModule)}).href;
+      registerHooks({ load(url, context, nextLoad) {
+        if (url !== probeModule) return nextLoad(url, context);
+        return { format: 'module', shortCircuit: true, source: ${JSON.stringify(
+          "import { writeFileSync } from 'node:fs'; export function bindOfflineBackupControl() { " +
+          `return { inspectAdoption() { writeFileSync(${JSON.stringify(probeMarker)}, 'called'); ` +
+          "throw new Error('fixture probe'); } }; }",
+        )} };
+      } });
+      const { ${entry} } = await import(${JSON.stringify(join(inst.checkout, 'scripts/platform/adoption',
+        entry === 'adoptInstallation' ? 'adopt.mjs' : 'rollback.mjs'))});
+      return ${entry}(${JSON.stringify({ descriptorFile: inst.descriptorPath, controlFile, operationId, legacyRoot })});
+    `;
+    for (const entry of ['adoptInstallation', 'rollbackAdoption']) {
+      const opId = randomUUID();
+      resetTargetState(opId);
+      const invoke = guardedEntry(entry, opId);
+      ctlRejects(inst, invoke, 'adoption_sql_not_offline', `${entry}: clean checkout reaches probe double`);
+      assert.equal(readFileSync(probeMarker, 'utf8'), 'called');
+      rmSync(probeMarker);
+      chownSync(phpFile, inst.runtime.uid, inst.runtime.gid);
+      try {
+        ctlRejects(inst, invoke, 'principal_metadata', `${entry}: runtime-writable checkout before probe`);
+        assert.equal(existsSync(probeMarker), false);
+      } finally {
+        chownSync(phpFile, inst.control.uid, inst.control.gid);
+      }
+      writeFileSync(phpFile, Buffer.concat([phpBytes, Buffer.from('\n// Fixture release drift\n')]));
+      try {
+        ctlRejects(inst, invoke, 'adoption_checkpoint_uncertain', `${entry}: dirty release before probe`);
+        assert.equal(existsSync(probeMarker), false);
+        assert.equal(existsSync(marker), false);
+      } finally {
+        writeFileSync(phpFile, phpBytes);
+      }
+    }
+    console.log('Adopt and rollback reject checkout drift before the SQL probe');
 
     const withModifiedHost = (mutateHost, unitKeys, fn) => {
       const hostFile = profilePaths(d).host;

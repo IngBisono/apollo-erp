@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, chownSync, cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, chownSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { pin, root } from '../../scripts/core/runtime.mjs';
+import { pin } from '../../scripts/core/runtime.mjs';
+import { prepareAdoptionCheckout } from './custody-adoption-cli.mjs';
 
 export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: adapter, controlFile, sql, role }) {
   // The real adapter behind a recorder of the commands it receives. The wrapper is
@@ -24,17 +25,12 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: 
   const forget = () => writeFileSync(traceFile, '');
   const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', inst.checkout, ...args);
-  const coreDirectory = join(inst.checkout, 'apps/core');
+  const coreDirectory = prepareAdoptionCheckout(inst);
   const coreGit = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', coreDirectory, ...args);
-  rmSync(coreDirectory, { recursive: true, force: true });
-  cpSync(join(root, 'apps/core'), coreDirectory, { recursive: true });
-  cpSync(join(root, 'patches/aureuserp'), join(inst.checkout, 'patches/aureuserp'), { recursive: true });
-  fx.admin('/bin/chown', '-R', `${inst.control.uid}:${inst.control.gid}`,
-    coreDirectory, join(inst.checkout, 'patches'), join(inst.checkout, 'scripts/platform/adoption'));
   git('init', '-q');
   // Use the copies of production scripts and modules that actually execute.
-  git('add', 'scripts', 'modules', 'patches');
+  git('add', 'apps/apollo', 'scripts', 'modules', 'patches');
   git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture release');
   const release = git('rev-parse', 'HEAD');
   const descriptor = readFileSync(inst.descriptorPath);

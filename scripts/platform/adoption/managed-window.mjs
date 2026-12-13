@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
-import { adoptionAdmission, recordAdoptionOutcome } from '../admission.mjs';
+import { adoptionAdmission, closeAdmission, recordAdoptionOutcome, retainAdoptionAdmission } from '../admission.mjs';
 import { bindOfflineBackupControl } from '../backup/control.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { assertCustodyLock, custodyLockDescriptor } from '../custody-lock.mjs';
@@ -9,6 +9,7 @@ import { EXECUTABLE_CACHES } from '../installation-principals.mjs';
 import { assertNoLegacyWriters, assertRootPath, hostOperations, readHostProfile, runUnderExclusion, systemdPreflight,
   verifyAssertions, verifySudoers, verifyUnitFiles, verifyUnitProperties } from '../systemd-client.mjs';
 import { isProfileError, parseShow, profileFailure, profilePaths, runtimeProjection, SYSTEMCTL } from '../systemd-profile.mjs';
+import { verifyCheckoutAndAdmission, verifyLiveRelease } from './checkout.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const fields = 'absent_paths,boot_id,installation_id,legacy_uids,masked_units,operation_id,previous_boot_id,runtime_role,schema_version';
@@ -141,7 +142,7 @@ async function readOutcomeEntry(session, custody, control, operationId) {
   return { report, temporary, recorded, staged, name, inode, bytes: Buffer.concat(chunks).toString('utf8') };
 }
 
-async function receiptContextDigest(d, binary, operationId, lock) {
+async function verifiedReceipt(d, binary, operationId, lock) {
   const fd = custodyLockDescriptor(lock, d);
   const outcome = await withCustodySession(binary, [d.custody_root], fd, async session => {
     const [custody] = session.roots;
@@ -153,14 +154,14 @@ async function receiptContextDigest(d, binary, operationId, lock) {
     let parsed;
     try { parsed = JSON.parse(entry.bytes); }
     catch { return { kind: 'unverifiable' }; }
-    if (validSchema2Receipt(parsed, d, operationId)) return { kind: 'verified', contextDigest: parsed.context_digest };
+    if (validSchema2Receipt(parsed, d, operationId)) return { kind: 'verified', receipt: parsed };
     return { kind: 'unverifiable' };
   }).catch(error => {
     if (isProfileError(error)) throw error;
     throw profileFailure('adoption_outcome_uncertain');
   });
   if (outcome.kind === 'absent') return undefined;
-  if (outcome.kind === 'verified') return outcome.contextDigest;
+  if (outcome.kind === 'verified') return outcome.receipt;
   throw profileFailure('adoption_receipt_unverifiable');
 }
 
@@ -278,6 +279,26 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
       verifyUnitProperties(d, profile);
       verifyAssertions(d);
       const host = hostFence(d, operationId);
+      if (expected === undefined) {
+        // Git and PHP both consume checkout files. Establish ownership and
+        // ACLs before Git, then establish source integrity before PHP.
+        try {
+          verifyCheckoutAndAdmission(d);
+          verifyLiveRelease(d, durable?.status === 'adopted-offline'
+            ? 'adoption_cache_uncertain' : 'adoption_checkpoint_uncertain');
+        } catch (error) {
+          if (!durable) {
+            const receipt = await verifiedReceipt(d, binary, operationId, lock);
+            if (receipt?.status === 'adopted-offline') {
+              // Replay after a successful adoption still closes admission on drift.
+              closeAdmission(d, lock);
+              retainAdoptionAdmission(d, lock, operationId, receipt.context_digest);
+              throw profileFailure('adoption_cache_uncertain');
+            }
+          }
+          throw error;
+        }
+      }
       let sql;
       try { sql = await control.inspectAdoption(); }
       catch { throw profileFailure('adoption_sql_not_offline'); }
@@ -299,7 +320,7 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     const { contextDigest } = await fence();
     const pinnedDigest = adoptionAdmission(d, lock)
       ? contextDigest
-      : await receiptContextDigest(d, binary, operationId, lock) ?? contextDigest;
+      : (await verifiedReceipt(d, binary, operationId, lock))?.context_digest ?? contextDigest;
     if (verifyAttempt !== undefined) {
       if (typeof verifyAttempt !== 'function') throw profileFailure('unit_invalid');
       await verifyAttempt(lock, pinnedDigest);

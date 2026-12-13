@@ -11,6 +11,7 @@ import { verifyRelease } from '../lifecycle/release.mjs';
 import { assertNoLegacyCheckpoints } from '../installation-principals.mjs';
 import { assertRootPath } from '../systemd-client.mjs';
 import { isProfileError, profileFailure, runtimeProjection } from '../systemd-profile.mjs';
+import { verifyCheckoutAndAdmission } from './checkout.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
@@ -55,6 +56,7 @@ export async function regenerateCustodyCheckpoint({ layout, binary, controlFile,
     assertPhysicalPath(binary, 'file');
     assertRootPath(binary, undefined, { file: true });
     assertNoLegacyCheckpoints(layout.storageRoot);
+    verifyCheckoutAndAdmission(d);
     const release = verifyRelease(d.release_sha);
     assertCheckout();
     assertCoreComposition();

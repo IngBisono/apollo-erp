@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { loadAdoptionDescriptor, loadDeploymentDescriptor } from '../../scripts/platform/deployment-descriptor.mjs';
 import { profilePaths } from '../../scripts/platform/systemd-profile.mjs';
+import { prepareAdoptionCheckout } from './custody-adoption-cli.mjs';
 
 async function observed(predicate) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -76,7 +77,15 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
     console.log(`${label}: exit 7 (${code}), no changes`);
   };
   const setLogin = state => sql(`ALTER ROLE ${role} ${state}`);
+  const originalDescriptor = readFileSync(inst.descriptorPath);
   try {
+    prepareAdoptionCheckout(inst);
+    const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
+      '-C', inst.checkout, ...args);
+    git('init', '-q');
+    git('add', 'apps/apollo', 'scripts', 'modules', 'patches');
+    git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture release');
+    writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: git('rev-parse', 'HEAD') }));
     mask();
     writeFileSync(evidenceFile, JSON.stringify({ ...evidence, boot_id: evidence.previous_boot_id }));
     rejected('adoption_window_unverified', 'Stale boot ID');
@@ -412,6 +421,7 @@ export async function verifyManagedAdoption({ inst, fx, ctl, ctlOk, ctlRejects, 
   } finally {
     const result = ctl(inst, 'return underLock(lock => admission.openAdmission(d, lock));');
     assert.equal(result.status, 0, result.stderr);
+    writeFileSync(inst.descriptorPath, originalDescriptor);
     rmSync(unitFile, { force: true });
     systemctl('daemon-reload');
   }
