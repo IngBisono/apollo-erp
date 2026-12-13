@@ -5,6 +5,7 @@ import { chmodSync, chownSync, copyFileSync, cpSync, existsSync, lstatSync, mkdi
   readFileSync, readSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pin, root } from '../../scripts/core/runtime.mjs';
@@ -472,27 +473,35 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
       rmSync(launcherFile, { force: true });
     }
 
-    const withModifiedHttpLauncher = (httpArgv, fn) => {
+    const withModifiedHost = (mutateHost, unitKeys, fn) => {
       const hostFile = profilePaths(d).host;
-      const httpUnitFile = join('/etc/systemd/system', d.units.http);
       const originalHostText = readFileSync(hostFile, 'utf8');
-      const originalHttpUnit = readFileSync(httpUnitFile, 'utf8');
       const originalHost = JSON.parse(originalHostText);
-      const modifiedHost = {
-        ...originalHost,
-        exec: { ...originalHost.exec, http: httpArgv },
-      };
+      const savedUnits = unitKeys.map(key => {
+        const file = join('/etc/systemd/system', d.units[key]);
+        return [key, file, readFileSync(file, 'utf8')];
+      });
+      const modifiedHost = mutateHost(structuredClone(originalHost));
       writeFileSync(hostFile, renderHost(modifiedHost), { mode: 0o600 });
-      writeFileSync(httpUnitFile, renderUnit(d, modifiedHost, 'http'), { mode: 0o644 });
+      for (const [key, file] of savedUnits) {
+        writeFileSync(file, renderUnit(d, modifiedHost, key), { mode: 0o644 });
+      }
       systemctl('daemon-reload');
       try {
         fn();
       } finally {
         writeFileSync(hostFile, originalHostText, { mode: 0o600 });
-        writeFileSync(httpUnitFile, originalHttpUnit, { mode: 0o644 });
+        for (const [, file, originalText] of savedUnits) {
+          writeFileSync(file, originalText, { mode: 0o644 });
+        }
         systemctl('daemon-reload');
       }
     };
+    const withModifiedHttpLauncher = (httpArgv, fn) => withModifiedHost(
+      host => ({ ...host, exec: { ...host.exec, http: httpArgv } }),
+      ['http'],
+      fn,
+    );
 
     const directRouterHttpArgv = [
       '/usr/bin/php',
@@ -579,6 +588,164 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         assert.equal(existsSync(join(d.custody_root, `adoption-attempt-${crossMountOp}.json`)), false);
       } finally {
         fx.admin('/usr/bin/umount', d.runtime_root);
+      }
+
+      // Paso 3 preflight audit checks (new-tree): worker/console launchers, other_roots overlap,
+      // result channel, live release cleanliness, runtime ancestor traversal + checkout modes,
+      // pre-adoption new-tree layout, SQL schema/binding privileges, and occupied HTTP port.
+      withModifiedHost(
+        host => ({ ...host, exec: { ...host.exec, worker: ['/usr/bin/php', '-d', 'display_errors=0', '-d', 'log_errors=0', join(inst.checkout, 'apps/apollo/deployment-router.php')] } }),
+        ['worker'],
+        () => {
+          const opId = randomUUID();
+          resetTargetState(opId);
+          const res = runCli(opId, legacyRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'unit_invalid');
+          assert.equal(existsSync(marker), false);
+          assert.equal(existsSync(storage), false);
+        },
+      );
+      withModifiedHost(
+        host => ({ ...host, exec: { ...host.exec, observe: ['/usr/bin/php', '-d', 'display_errors=0', '-d', 'log_errors=0', join(inst.checkout, 'apps/apollo/deployment-console.php'), 'migrate'] } }),
+        ['observe'],
+        () => {
+          const opId = randomUUID();
+          resetTargetState(opId);
+          const res = runCli(opId, legacyRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'unit_invalid');
+          assert.equal(existsSync(marker), false);
+        },
+      );
+      withModifiedHost(
+        host => ({ ...host, other_roots: [d.runtime_root] }),
+        ['http', 'worker', 'about_pre', 'about_rollback', 'observe', 'observe_evaluate'],
+        () => {
+          const opId = randomUUID();
+          resetTargetState(opId);
+          const res = runCli(opId, legacyRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'unit_properties');
+          assert.equal(existsSync(marker), false);
+        },
+      );
+      const resultsDir = profilePaths(d).results;
+      chmodSync(resultsDir, 0o755);
+      try {
+        const opId = randomUUID();
+        resetTargetState(opId);
+        const res = runCli(opId, legacyRoot);
+        assert.equal(res.status, 1, res.stderr);
+        assert.equal(res.stderr.trim(), 'result_invalid');
+        assert.equal(existsSync(marker), false);
+      } finally {
+        chmodSync(resultsDir, 0o750);
+      }
+      const workerScript = join(inst.checkout, 'apps/apollo/deployment-worker.php');
+      const savedWorkerScript = readFileSync(workerScript, 'utf8');
+      writeFileSync(workerScript, `${savedWorkerScript}\n// dirty preflight\n`);
+      chownSync(workerScript, inst.control.uid, inst.control.gid);
+      chmodSync(workerScript, 0o644);
+      try {
+        const opId = randomUUID();
+        resetTargetState(opId);
+        const res = runCli(opId, legacyRoot);
+        assert.equal(res.status, 1, res.stderr);
+        assert.equal(res.stderr.trim(), 'adoption_checkpoint_uncertain');
+        assert.equal(existsSync(marker), false);
+        assert.equal(existsSync(storage), false);
+      } finally {
+        writeFileSync(workerScript, savedWorkerScript);
+        chownSync(workerScript, inst.control.uid, inst.control.gid);
+        chmodSync(workerScript, 0o644);
+      }
+      chmodSync(workerScript, 0o600);
+      try {
+        const opId = randomUUID();
+        resetTargetState(opId);
+        const res = runCli(opId, legacyRoot);
+        assert.equal(res.status, 1, res.stderr);
+        assert.equal(res.stderr.trim(), 'principal_metadata');
+        assert.equal(existsSync(marker), false);
+      } finally {
+        chmodSync(workerScript, 0o644);
+      }
+      const checkoutParent = dirname(inst.checkout);
+      const savedParentStat = statSync(checkoutParent);
+      chownSync(checkoutParent, 0, inst.control.gid);
+      chmodSync(checkoutParent, 0o710);
+      try {
+        const opId = randomUUID();
+        resetTargetState(opId);
+        const res = runCli(opId, legacyRoot);
+        assert.equal(res.status, 1, res.stderr);
+        assert.equal(res.stderr.trim(), 'principal_ancestor');
+        assert.equal(existsSync(marker), false);
+      } finally {
+        chownSync(checkoutParent, savedParentStat.uid, savedParentStat.gid);
+        chmodSync(checkoutParent, savedParentStat.mode & 0o7777);
+      }
+      {
+        const opId = randomUUID();
+        resetTargetState(opId);
+        chownSync(join(d.runtime_root, 'tmp'), inst.control.uid, inst.control.gid);
+        try {
+          const res = runCli(opId, legacyRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'principal_metadata');
+          assert.equal(existsSync(marker), false);
+          assert.equal(existsSync(storage), false);
+        } finally {
+          chownSync(join(d.runtime_root, 'tmp'), inst.runtime.uid, inst.runtime.gid);
+        }
+      }
+      {
+        const opId = randomUUID();
+        resetTargetState(opId);
+        mkdirSync(cacheDir, { mode: 0o750 });
+        try {
+          const res = runCli(opId, legacyRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'adoption_cache_uncertain');
+          assert.equal(existsSync(marker), false);
+        } finally {
+          rmSync(cacheDir, { recursive: true, force: true });
+        }
+      }
+      for (const [grantSql, revokeSql] of [
+        [`GRANT CREATE ON SCHEMA public TO ${role};`, `REVOKE CREATE ON SCHEMA public FROM ${role};`],
+        [`REVOKE SELECT ON apollo_platform.installation_binding FROM ${role};`, `GRANT SELECT ON apollo_platform.installation_binding TO ${role};`],
+        [`GRANT INSERT ON apollo_platform.installation_binding TO ${role};`, `REVOKE INSERT ON apollo_platform.installation_binding FROM ${role};`],
+      ]) {
+        sql(grantSql);
+        try {
+          const opId = randomUUID();
+          resetTargetState(opId);
+          const res = runCli(opId, legacyRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'adoption_sql_not_offline');
+          assert.equal(existsSync(marker), false);
+          assert.equal(existsSync(storage), false);
+        } finally {
+          sql(revokeSql);
+        }
+      }
+      {
+        const httpPort = Number(new URL(d.trusted_origin).port);
+        const blocker = createServer();
+        await new Promise(resolve => blocker.listen({ host: '127.0.0.1', port: httpPort, exclusive: true }, resolve));
+        try {
+          const opId = randomUUID();
+          resetTargetState(opId);
+          const res = runCli(opId, legacyRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'adoption_port_unavailable');
+          assert.equal(existsSync(marker), false);
+          assert.equal(existsSync(storage), false);
+        } finally {
+          await new Promise(resolve => blocker.close(resolve));
+        }
       }
     }
 
@@ -2399,6 +2566,53 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, binary: sourceBinary,
         assert.deepEqual(readdirSync(quarantineDir), []);
       } finally {
         fx.admin('/usr/bin/umount', quarantineDir);
+      }
+
+      // Paso 3 preflight checks (in-place): invalid worker launcher, SQL binding policy violation,
+      // and occupied HTTP port must all fail before closing admission, retiring checkpoints, or altering permissions.
+      withModifiedHost(
+        host => ({ ...host, exec: { ...host.exec, worker: ['/usr/bin/php', '-d', 'display_errors=0', '-d', 'log_errors=0', join(inst.checkout, 'apps/apollo/deployment-router.php')] } }),
+        ['worker'],
+        () => {
+          const opId = randomUUID();
+          resetInPlaceRuntime(opId);
+          const res = runInPlaceCli(opId, quarantineDir, backupRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'unit_invalid');
+          assert.equal(existsSync(marker), false);
+          assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+          assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
+        },
+      );
+      sql(`GRANT CREATE ON SCHEMA public TO ${role};`);
+      try {
+        const opId = randomUUID();
+        resetInPlaceRuntime(opId);
+        const res = runInPlaceCli(opId, quarantineDir, backupRoot);
+        assert.equal(res.status, 1, res.stderr);
+        assert.equal(res.stderr.trim(), 'adoption_sql_not_offline');
+        assert.equal(existsSync(marker), false);
+        assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+        assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
+      } finally {
+        sql(`REVOKE CREATE ON SCHEMA public FROM ${role};`);
+      }
+      {
+        const httpPort = Number(new URL(d.trusted_origin).port);
+        const blocker = createServer();
+        await new Promise(resolve => blocker.listen({ host: '127.0.0.1', port: httpPort, exclusive: true }, resolve));
+        try {
+          const opId = randomUUID();
+          resetInPlaceRuntime(opId);
+          const res = runInPlaceCli(opId, quarantineDir, backupRoot);
+          assert.equal(res.status, 1, res.stderr);
+          assert.equal(res.stderr.trim(), 'adoption_port_unavailable');
+          assert.equal(existsSync(marker), false);
+          assert.equal(statSync(d.runtime_root).mode & 0o777, 0o700);
+          assert.equal(existsSync(join(storage, 'app/private/CheckPoints/in-place-secret')), true);
+        } finally {
+          await new Promise(resolve => blocker.close(resolve));
+        }
       }
     }
 

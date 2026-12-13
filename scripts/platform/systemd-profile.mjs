@@ -38,6 +38,7 @@ const MESSAGES = Object.freeze({
   adoption_checkpoints_uncertain: 'Historical checkpoint retirement could not be certified.',
   adoption_checkpoints_cross_mount: 'Runtime and quarantine are on different mounts. Use the new-tree adoption path.',
   adoption_cross_mount: 'Custody and runtime roots must reside on the same filesystem mount.',
+  adoption_port_unavailable: 'Deployment HTTP loopback port is already in use or unavailable.',
   adoption_storage_uncertain: 'Historical storage import could not be certified.',
   adoption_checkpoint_uncertain: 'The protected adoption checkpoint could not be certified.',
   adoption_cache_uncertain: 'Protected executable caches could not be verified. Keep admission closed and verify or roll back the adoption before retrying.',
@@ -80,7 +81,7 @@ function absolute(value) {
 // ProtectHome=yes hides these trees and ReadWritePaths= cannot expose a path
 // nested in them again. Reject such roots and executables before anything is
 // installed instead of weakening the sandbox.
-function visibleToUnits(path) {
+export function visibleToUnits(path) {
   require(!/^\/(?:home|root|run\/user)(?:\/|$)/.test(path), 'runtime_root_hidden');
 }
 

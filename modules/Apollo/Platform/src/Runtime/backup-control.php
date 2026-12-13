@@ -159,6 +159,34 @@ try {
         if ($pendingRestore) {
             throw new RuntimeException;
         }
+        $schemaPolicy = $connection->prepare(<<<'SQL'
+            SELECT NOT pg_catalog.has_schema_privilege(r.oid, 'public', 'CREATE') AS no_public_create,
+                NOT pg_catalog.has_schema_privilege(r.oid, 'apollo_platform', 'CREATE') AS no_binding_create,
+                pg_catalog.has_schema_privilege(r.oid, 'apollo_platform', 'USAGE') AS binding_usage
+            FROM pg_catalog.pg_roles r WHERE r.rolname = ?
+            SQL);
+        $schemaPolicy->execute([$role]);
+        $schemaValues = $schemaPolicy->fetch(PDO::FETCH_ASSOC);
+        if ($schemaValues !== ['no_public_create' => true, 'no_binding_create' => true, 'binding_usage' => true]) {
+            throw new RuntimeException;
+        }
+        $bindingTable = $connection->prepare(<<<'SQL'
+            SELECT c.relkind = 'r' AND c.relowner <> r.oid AS protected_table,
+                pg_catalog.has_table_privilege(r.oid, c.oid, 'SELECT') AS binding_select,
+                NOT pg_catalog.has_table_privilege(r.oid, c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                    AND NOT pg_catalog.has_any_column_privilege(r.oid, c.oid, 'INSERT,UPDATE,REFERENCES') AS read_only,
+                (pg_catalog.to_regclass('apollo_platform.restore_activations') IS NULL OR
+                    pg_catalog.has_column_privilege(r.oid, pg_catalog.to_regclass('apollo_platform.restore_activations'), 'activated_at', 'SELECT')) AS restore_select
+            FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_catalog.pg_roles r ON r.rolname = ?
+            WHERE n.nspname = 'apollo_platform' AND c.relname = 'installation_binding'
+            SQL);
+        $bindingTable->execute([$role]);
+        $tableValues = $bindingTable->fetch(PDO::FETCH_ASSOC);
+        if ($tableValues !== ['protected_table' => true, 'binding_select' => true, 'read_only' => true, 'restore_select' => true]) {
+            throw new RuntimeException;
+        }
         echo json_encode(['runtime_role' => $role, 'app_key_fingerprint' => $keyFingerprint,
             'environment_fingerprint'    => $adoption['fingerprint']], JSON_THROW_ON_ERROR);
     } elseif (in_array($operation, ['inspect-source', 'inspect-target'], true)) {

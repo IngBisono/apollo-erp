@@ -30,7 +30,7 @@ function requireBuild(condition, code = 'adoption_cache_uncertain') {
 
 // Verify the PHP binary and every link/ancestor remain root-owned and non-writable
 // by group or others, matching verifyHostPaths semantics for distribution symlinks.
-function verifyExecutablePath(targetPath) {
+export function verifyExecutablePath(targetPath) {
   try {
     const rootInfo = lstatSync('/');
     requireBuild(rootInfo.isDirectory() && rootInfo.uid === 0 && !(rootInfo.mode & 0o022), 'unit_authority');

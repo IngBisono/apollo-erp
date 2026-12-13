@@ -97,7 +97,7 @@ export function verifyInstallationIdentity(principals) {
   verifyControlProcess(principals);
 }
 
-function auditPaths(control) {
+export function auditPaths(control) {
   const aclPaths = new Set();
   function ancestors(path) {
     for (let parent = dirname(path); ; parent = dirname(parent)) {

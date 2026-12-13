@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { existsSync, lstatSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertCheckout, assertCoreComposition, root as checkoutRoot } from '../../core/runtime.mjs';
@@ -7,12 +9,12 @@ import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
 import { assertPhysicalPath, loadAdoptionDescriptor, loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
-import { assertNoLegacyCheckpoints, EXECUTABLE_CACHES, parseStagingRecord } from '../installation-principals.mjs';
+import { assertNoLegacyCheckpoints, auditPaths, EXECUTABLE_CACHES, parseStagingRecord, verifyInstallationIdentity } from '../installation-principals.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
 import { twoAccountProfileEnabled } from '../runtime-launcher.mjs';
-import { assertRootPath, readHostProfile, verifyInstallationUnits } from '../systemd-client.mjs';
-import { isProfileError, profileFailure } from '../systemd-profile.mjs';
-import { buildAdoptionCaches } from './build-caches.mjs';
+import { assertRootPath, readHostProfile, verifyInstallationUnits, verifyResultChannel } from '../systemd-client.mjs';
+import { ADMISSION_PARENT, isProfileError, profileFailure, UNIT_KEYS, visibleToUnits } from '../systemd-profile.mjs';
+import { buildAdoptionCaches, verifyExecutablePath } from './build-caches.mjs';
 import { regenerateCustodyCheckpoint } from './checkpoint.mjs';
 import { acknowledgeImport, importLegacyStorage } from './import-storage.mjs';
 import { PERMISSIONS_LIMIT, parsePermissionsRecord, transitionInPlacePermissions, verifyInPlaceRuntimeDirectories } from './in-place.mjs';
@@ -104,7 +106,7 @@ async function inspectStorage(session, runtime, d) {
   return info;
 }
 
-function verifyLiveRelease(d) {
+function verifyLiveRelease(d, errorCode = 'adoption_cache_uncertain') {
   let release;
   try {
     release = verifyRelease(d.release_sha);
@@ -112,7 +114,7 @@ function verifyLiveRelease(d) {
     assertCoreComposition();
   } catch (error) {
     if (isProfileError(error)) throw error;
-    throw profileFailure('adoption_cache_uncertain');
+    throw profileFailure(errorCode);
   }
   return release.fingerprint;
 }
@@ -574,13 +576,121 @@ export function expectedHttpLauncherArgv(checkout = checkoutRoot) {
   ];
 }
 
+export function expectedHostExecMap(checkout = checkoutRoot) {
+  const phpPrefix = [SUPPORTED_PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0'];
+  const consoleScript = join(checkout, 'apps/apollo/deployment-console.php');
+  return {
+    http: [...phpPrefix, join(checkout, 'apps/apollo/deployment-http-server.php')],
+    worker: [...phpPrefix, join(checkout, 'apps/apollo/deployment-worker.php')],
+    about_pre: [...phpPrefix, consoleScript, 'apollo:about'],
+    about_rollback: [...phpPrefix, consoleScript, 'apollo:about'],
+    observe: [...phpPrefix, consoleScript, 'apollo:observe'],
+    observe_evaluate: [...phpPrefix, consoleScript, 'apollo:observe', '--evaluate'],
+  };
+}
+
 export function verifyHttpLauncher(descriptor, host, checkout = checkoutRoot) {
-  assertSupportedHttpOrigin(descriptor);
+  const port = assertSupportedHttpOrigin(descriptor);
   const expected = expectedHttpLauncherArgv(checkout);
   assertPhysicalPath(expected[expected.length - 1], 'file');
   requireAdoption(isDeepStrictEqual(host?.exec?.http, expected), 'unit_invalid');
   assertPhysicalPath(join(checkout, 'apps/apollo/deployment-router.php'), 'file');
   assertPhysicalPath(join(checkout, 'apps/apollo/deployment-http.php'), 'file');
+  return port;
+}
+
+function verifyRuntimeHostAndLaunchers(descriptor, host, checkout = checkoutRoot) {
+  const port = verifyHttpLauncher(descriptor, host, checkout);
+  visibleToUnits(checkout);
+  requireAdoption(!pathsOverlap(descriptor.runtime_root, checkout), 'layout_overlap');
+  requireAdoption(
+    !(host?.other_roots ?? []).some(other => pathsOverlap(other, descriptor.runtime_root) || pathsOverlap(other, checkout)),
+    'unit_properties',
+  );
+  const expectedExec = expectedHostExecMap(checkout);
+  for (const key of UNIT_KEYS) {
+    requireAdoption(isDeepStrictEqual(host?.exec?.[key], expectedExec[key]), 'unit_invalid');
+  }
+  for (const rel of [
+    'apps/apollo/deployment-worker.php',
+    'apps/apollo/deployment-console.php',
+    'apps/apollo/bootstrap.php',
+    'apps/apollo/cache-build.php',
+  ]) {
+    assertPhysicalPath(join(checkout, rel), 'file');
+  }
+  verifyExecutablePath(SUPPORTED_PHP_BINARY);
+  verifyResultChannel(descriptor);
+  return port;
+}
+
+function assertAncestorsTraversableByRuntime(targetPath, { runtime }) {
+  for (let parent = dirname(targetPath); ; parent = dirname(parent)) {
+    const info = lstatSync(parent);
+    const traversable = (info.mode & 0o001) !== 0 ||
+      (info.gid === runtime.gid && (info.mode & 0o010) !== 0) ||
+      (info.uid === runtime.uid && (info.mode & 0o100) !== 0);
+    if (!traversable) {
+      const error = new Error('Installation principal policy rejected the layout.');
+      error.code = 'principal_ancestor';
+      throw error;
+    }
+    if (parent === dirname(parent)) break;
+  }
+}
+
+function verifyCheckoutAndAdmission(descriptor, checkout = checkoutRoot) {
+  const { control, runtime } = descriptor.principals;
+  const { ancestors, metadata, tree, verifyAcls } = auditPaths(control);
+  const admission = join(ADMISSION_PARENT, descriptor.units.slice.slice('apollo-'.length, -'.slice'.length));
+  for (const path of [descriptor.runtime_root, checkout, admission]) {
+    assertPhysicalPath(path, 'directory');
+    ancestors(path);
+  }
+  assertAncestorsTraversableByRuntime(descriptor.runtime_root, { runtime });
+  assertAncestorsTraversableByRuntime(checkout, { runtime });
+  metadata(ADMISSION_PARENT, { users: [0], group: 0, directory: 0o755 }, 'directory');
+  metadata(admission, { users: [control.uid], group: control.gid, directory: 0o750 }, 'directory');
+  const checkoutPolicy = { users: [control.uid], group: control.gid, directory: 0o755, file: 0o644, executable: 0o755 };
+  const gitPolicy = { ...checkoutPolicy, readOnlyFile: 0o444 };
+  tree(checkout, checkoutPolicy, new Map([
+    [join(checkout, '.git'), gitPolicy],
+    [join(checkout, 'apps/core/.git'), gitPolicy],
+  ]));
+  verifyAcls();
+}
+
+function verifyPreAdoptionNewTreeLayout(descriptor) {
+  requireAdoption(!existsSync(join(descriptor.runtime_root, 'storage')), 'adoption_storage_uncertain');
+  requireAdoption(!existsSync(join(descriptor.runtime_root, 'bootstrap-cache')), 'adoption_cache_uncertain');
+  const { control, runtime } = descriptor.principals;
+  const { metadata, tree, verifyAcls } = auditPaths(control);
+  const protectedPolicy = { users: [control.uid], group: runtime.gid, directory: 0o750, file: 0o640 };
+  const sharedPolicy = { users: [control.uid, runtime.uid], group: runtime.gid, directory: 0o2770, file: 0o660 };
+  metadata(descriptor.runtime_root, protectedPolicy, 'directory');
+  tree(join(descriptor.runtime_root, 'environment'), protectedPolicy);
+  metadata(join(descriptor.runtime_root, 'environment/.env.apollo'), protectedPolicy, 'file');
+  metadata(join(descriptor.runtime_root, 'cache'), { ...sharedPolicy, users: [control.uid] }, 'directory');
+  tree(join(descriptor.runtime_root, 'cache'), sharedPolicy);
+  tree(join(descriptor.runtime_root, 'releases'), protectedPolicy);
+  metadata(join(descriptor.runtime_root, 'tmp'), { users: [runtime.uid], group: runtime.gid, directory: 0o700 }, 'directory');
+  verifyAcls();
+}
+
+async function assertHttpPortAvailable(port) {
+  await new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', () => {
+      try { server.close(); } catch {}
+      reject(profileFailure('adoption_port_unavailable'));
+    });
+    server.listen({ host: '127.0.0.1', port, exclusive: true }, () => {
+      server.close(closeError => {
+        if (closeError) reject(profileFailure('adoption_port_unavailable'));
+        else resolve();
+      });
+    });
+  });
 }
 
 async function openRelativeRuntimeDir(session, rootDir, relPath) {
@@ -650,6 +760,7 @@ async function verifyAdoptionMounts({ descriptor: d, binary, mode, quarantine, b
     assertPhysicalPath(d.custody_root, 'directory');
     assertPhysicalPath(d.runtime_root, 'directory');
     assertNoSubmounts([d.custody_root, d.runtime_root], mounts, 'adoption_cross_mount');
+    assertNoSubmounts([checkoutRoot], mounts, 'unit_authority');
     const custodyMount = hostMountId(d.custody_root);
     const runtimeMount = hostMountId(d.runtime_root);
     if (custodyMount !== runtimeMount) {
@@ -795,17 +906,21 @@ export async function verifyAttemptBinding(
       if (parsed.status !== expectedStatus) return { errorCode: 'adoption_outcome_uncertain' };
     }
     const retiredCheckpointsPresent = entries.has(`adoption-checkpoints-retired-${operationId}.json`);
+    const attemptStarted = Boolean(durable) || attemptIno !== undefined || outcomeIno !== undefined;
+    const terminalOutcome = durable?.status === 'adopted-offline' || outcomeIno !== undefined;
     if (expectedStatus === 'rolled-back-offline') {
       const known = durable?.operationId === operationId ||
         attemptIno !== undefined || entries.has(`adoption-attempt-stage-${operationId}`) ||
         rollbackIno !== undefined || entries.has(rollbackStage) ||
         outcomeIno !== undefined || entries.has(`adoption-outcome-${operationId}.staged`);
       if (!known) return { errorCode: 'adoption_outcome_uncertain' };
-      return { retiredCheckpointsPresent };
+      return { retiredCheckpointsPresent, attemptStarted, terminalOutcome };
     }
-    if (attemptIno !== undefined) return { retiredCheckpointsPresent };
+    if (attemptIno !== undefined) return { retiredCheckpointsPresent, attemptStarted, terminalOutcome };
     const outcomePresent = outcomeIno !== undefined || entries.has(`adoption-outcome-${operationId}.staged`);
-    return outcomePresent ? { errorCode: 'adoption_outcome_uncertain' } : { retiredCheckpointsPresent };
+    return outcomePresent
+      ? { errorCode: 'adoption_outcome_uncertain' }
+      : { retiredCheckpointsPresent, attemptStarted, terminalOutcome };
   }).catch(error => {
     if (isProfileError(error)) throw error;
     throw profileFailure('adoption_outcome_uncertain');
@@ -847,8 +962,9 @@ export async function adoptInstallation({
     controlFile,
     operationId,
     verifyAttempt: async (lock, contextDigest) => {
-      verifyHttpLauncher(d, readHostProfile(d));
-      const { retiredCheckpointsPresent } = await verifyAttemptBinding({
+      const port = verifyRuntimeHostAndLaunchers(d, readHostProfile(d));
+      verifyInstallationIdentity(d.principals);
+      const { retiredCheckpointsPresent, attemptStarted, terminalOutcome } = await verifyAttemptBinding({
         descriptor: d,
         binary,
         operationId,
@@ -862,6 +978,12 @@ export async function adoptInstallation({
         await verifyInPlaceRuntimeDirectories({ descriptor: d, binary, operationId, contextDigest }, lock);
       } else {
         await verifyNewTreeRuntimeDirectories({ descriptor: d, binary, legacyRoot, operationId }, lock);
+        if (!attemptStarted) verifyPreAdoptionNewTreeLayout(d);
+      }
+      if (!terminalOutcome) {
+        verifyLiveRelease(d, 'adoption_checkpoint_uncertain');
+        verifyCheckoutAndAdmission(d);
+        await assertHttpPortAvailable(port);
       }
     },
     verifyPublished: (lock, contextDigest) => verifyCertifiedAdoption({

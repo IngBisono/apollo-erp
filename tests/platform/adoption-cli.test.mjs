@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { root } from '../../scripts/core/runtime.mjs';
-import { adoptInstallation, assertSupportedHttpOrigin, expectedHttpLauncherArgv, verifyHttpLauncher } from '../../scripts/platform/adoption/adopt.mjs';
+import { adoptInstallation, assertSupportedHttpOrigin, expectedHostExecMap, expectedHttpLauncherArgv, verifyHttpLauncher } from '../../scripts/platform/adoption/adopt.mjs';
 import { readRequiredRuntimeDirectories, requiredStorageSubdirectories } from '../../scripts/platform/adoption/runtime-directories.mjs';
 import { parseAdoptionCliArgs, safeAdoptionErrorCode } from '../../scripts/platform/adoption/cli.mjs';
 import { rollbackAdoption } from '../../scripts/platform/adoption/rollback.mjs';
 import { twoAccountProfileEnabled } from '../../scripts/platform/runtime-launcher.mjs';
-import { profileFailure } from '../../scripts/platform/systemd-profile.mjs';
+import { profileFailure, visibleToUnits } from '../../scripts/platform/systemd-profile.mjs';
 
 const cli = join(root, 'scripts/platform/adoption/cli.mjs');
 
@@ -120,8 +120,14 @@ test('adoption CLI stays gated while twoAccountProfileEnabled() is false and val
 
   assert.equal(safeAdoptionErrorCode(profileFailure('adoption_sql_not_offline')), 'adoption_sql_not_offline');
   assert.equal(safeAdoptionErrorCode(profileFailure('adoption_cross_mount')), 'adoption_cross_mount');
+  assert.equal(safeAdoptionErrorCode(profileFailure('adoption_port_unavailable')), 'adoption_port_unavailable');
   assert.equal(safeAdoptionErrorCode(Object.assign(new Error('secret'), { code: 'principal_metadata' })), 'principal_metadata');
   assert.equal(safeAdoptionErrorCode(new Error('raw error with /secret/path')), 'adoption_unavailable');
+
+  assert.throws(() => visibleToUnits('/home/ctl/release'), { code: 'runtime_root_hidden' });
+  const expectedMap = expectedHostExecMap(root);
+  assert.deepEqual(expectedMap.worker.slice(-1), [join(root, 'apps/apollo/deployment-worker.php')]);
+  assert.deepEqual(expectedMap.observe_evaluate.slice(-3), [join(root, 'apps/apollo/deployment-console.php'), 'apollo:observe', '--evaluate']);
 
   assert.equal(assertSupportedHttpOrigin({ trusted_origin: 'http://127.0.0.1:8080' }), 8080);
   for (const origin of ['http://localhost:8080', 'https://apollo.example.invalid', 'http://127.0.0.1', 'http://[::1]:8080']) {
