@@ -72,9 +72,21 @@ test('split custody workflow wires custody-build, custody-journal, and custody-a
     assert.match(body, /sha256sum -c -/, `${name} must verify ELF SHA-256 against custody-build outputs`);
   }
 
-  assert.match(adoptionJob, /variant:\s*\[release,\s*sanitized\]/);
+  const legs = [...adoptionJob.matchAll(/- \{ variant: (release|sanitized), path: (new-tree|in-place), minutes: \d+ \}/g)]
+    .map(([, variant, path]) => `${variant}/${path}`);
+  assert.deepEqual(legs.sort(), ['release/in-place', 'release/new-tree', 'sanitized/in-place', 'sanitized/new-tree']);
+  assert.match(adoptionJob, /fail-fast: false/);
+  assert.doesNotMatch(adoptionJob, /continue-on-error:/);
+  assert.match(adoptionJob, /"--adoption-cli=\$ADOPTION_PATH"/);
+  for (const step of ['Verify offline adoption checkpoint and managed window',
+    'Verify first start under real Linux principals and PostgreSQL 16']) {
+    const body = adoptionJob.split('\n      - ').find(part => part.includes(`name: ${step}`));
+    assert.ok(body, `Missing ${step}`);
+    assert.match(body, /if: matrix\.variant == 'release' && matrix\.path == 'in-place'/);
+  }
 
   const ciRequiredBlock = extractCiRequiredBlock();
+  assert.match(ciRequiredBlock, /CI_CUSTODY_ADOPTION: \$\{\{ needs\.custody-adoption\.result \}\}/);
   assert.match(
     ciRequiredBlock,
     /needs:\s*\[changes,\s*baseline-linux,\s*baseline-windows,\s*frontend,\s*core,\s*custody-build,\s*custody-journal,\s*custody-adoption,\s*legal\]/,

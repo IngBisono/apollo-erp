@@ -72,7 +72,7 @@ function copyControl(inst, mode) {
   return binary;
 }
 
-export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption, adoptionCli, adoptionFirstStart }) {
+export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption, adoptionPath, adoptionFirstStart }) {
   const binary = copyControl(inst, fx.mode);
   const d = inst.descriptor;
   const sharedIds = [inst.control.uid, inst.runtime.gid];
@@ -139,7 +139,7 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctl
     const rtPassword = password();
     writeFileSync(controlFile, JSON.stringify({ host: '127.0.0.1', port, username: owner, password: secret, sslmode: 'disable' }));
     writeFileSync(inst.environment, `APP_KEY=base64:${appKey}\nDB_HOST=127.0.0.1\nDB_PORT=${port}\nDB_USERNAME=${role}\nDB_SSLMODE=disable\n` +
-      ((managedAdoption || adoptionCli || adoptionFirstStart) ? `DB_PASSWORD=${rtPassword}\n` : ''));
+      ((managedAdoption || adoptionPath !== null || adoptionFirstStart) ? `DB_PASSWORD=${rtPassword}\n` : ''));
     writeFileSync(backupKey, randomBytes(32));
     writeFileSync(inst.neighbor, attachment);
 
@@ -148,8 +148,8 @@ export async function verifyCustodyJournal({ inst, fx, ctl, ctlAsync, ctlOk, ctl
       return;
     }
 
-    if (adoptionCli) {
-      await verifyAdoptionCli({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port });
+    if (adoptionPath !== null) {
+      await verifyAdoptionCli({ inst, fx, ctl, ctlOk, ctlRejects, binary, controlFile, sql, role, port, adoptionPath });
       return;
     }
     if (managedAdoption) {

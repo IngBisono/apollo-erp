@@ -13,6 +13,12 @@ import { CONSOLE_KEYS, UNIT_KEYS, profilePaths, renderSudoers, roleEnvironment }
 import { createFixture, descriptorFor } from './principals-fixture.mjs';
 import { verifyCustodyJournal } from './custody-journal.mjs';
 
+const adoptionFlags = process.argv.slice(2).filter(arg => /^--adoption-cli(?:=|$)/.test(arg));
+assert.ok(adoptionFlags.length <= 1, 'Choose only one adoption CLI path');
+const adoptionPath = adoptionFlags[0]?.split('=').slice(1).join('=') ?? null;
+assert.ok(adoptionPath === null || adoptionFlags[0] === '--adoption-cli' ||
+  ['new-tree', 'in-place'].includes(adoptionPath), 'Expected --adoption-cli[=new-tree|in-place]');
+
 // ADR-0027 increment 2 on a real systemd (PID 1) with sudo: provisioner, fixed
 // units, exact sudoers, admission marker and stop certification.
 assert.equal(process.platform, 'linux');
@@ -209,7 +215,7 @@ async function exerciseUnits() {
   planB.host.exec.http[4] = planA.descriptor.runtime_root;
   const adoptionCheckpoint = process.argv.includes('--adoption-checkpoint');
   const managedAdoption = process.argv.includes('--managed-adoption');
-  const adoptionCli = process.argv.includes('--adoption-cli');
+  const adoptionCli = adoptionPath !== null;
   const adoptionFirstStart = process.argv.includes('--adoption-first-start');
   if (adoptionCheckpoint || managedAdoption || adoptionCli || adoptionFirstStart || process.argv.includes('--custody-journal')) {
     if (existsSync('/etc/cron.deny')) { renameSync('/etc/cron.deny', cronAside); cronAsideUsed = true; }
@@ -237,7 +243,7 @@ async function exerciseUnits() {
     }
     success(provision(planA));
     a = fx.installation(planA.token, planA);
-    await verifyCustodyJournal({ inst: a, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption, adoptionCli, adoptionFirstStart });
+    await verifyCustodyJournal({ inst: a, fx, ctl, ctlAsync, ctlOk, ctlRejects, startAs, state, adoptionCheckpoint, managedAdoption, adoptionPath, adoptionFirstStart });
     return;
   }
   // Negative control first: a provisioner running from a tree that is not root-managed must refuse.

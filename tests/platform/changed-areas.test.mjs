@@ -120,6 +120,13 @@ test('workflows, setup, composition and locks select every suite, as does full d
   assert.deepEqual(classifyPaths([], { full: true }), all);
 });
 
+test('adoption partition inputs select Core and all custody legs', () => {
+  for (const path of ['tests/isolation/units.mjs', 'tests/isolation/custody-journal.mjs',
+    'tests/isolation/custody-adoption-cli.mjs', 'scripts/platform/adoption/checkout.mjs']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});
+
 test('owner recovery delivery, executor and fixtures select Windows with PHP and Core', () => {
   for (const path of [
     'modules/Apollo/Platform/src/OwnerDelivery/OwnerRecoveryDelivery.php',

@@ -275,9 +275,17 @@ paralelos bajo `needs.changes.outputs.core == 'true'`: `custody-build`
 y `sanitized`, suites nativas, publicación de ambos artefactos y digests SHA-256),
 `custody-journal` (consume el artefacto `release`, comprueba su hash SHA-256
 byte a byte con `sha256sum -c -` y ejecuta `units.mjs --custody-journal`) y
-`custody-adoption` (matriz `variant: [release, sanitized]`, comprueba el hash
-SHA-256 byte a byte del artefacto correspondiente y ejecuta checkpoint, ventana
-administrada, `--adoption-cli` para `--new-tree` e `--in-place` y primer arranque).
+`custody-adoption` (cuatro piernas por variante `release` / `sanitized` y
+camino `new-tree` / `in-place`). Cada pierna verifica el digest del ELF y
+ejecuta `units.mjs --adoption-cli=new-tree` o `units.mjs --adoption-cli=in-place`.
+El selector sin valor ejecuta ambos caminos. ?rbol nuevo cubre G1?G5 y el
+camino in situ conserva sus preflights, interrupciones y rollback. La pierna
+`release, in-place` tambi?n ejecuta `--adoption-checkpoint`,
+`--managed-adoption` y `--adoption-first-start` (G6 de ambos caminos). La
+variante sanitizada activa la inyecci?n en los dos caminos de la CLI.
+Los l?mites de la matriz son 30 min para ?rbol nuevo, 17 min para release
+in situ y 14 min para sanitizado in situ. Las bases hospedadas, reservas y
+c?lculo est?n en [ADR-0025](../decisions/0025-hosted-ci-with-budget-controls.md#partici?n-de-adopci?n-tras-52804f2).
 El ELF de release solo declara la revisión del commit cuando `git status` está
 limpio en las rutas del adaptador y del build y `APOLLO_SOURCE_REVISION` o
 `GITHUB_SHA`, si existen, coinciden con `HEAD`; si no, el manifiesto y el SBOM
@@ -285,8 +293,8 @@ indican `unverified` y no nombran ningún commit. `APOLLO_REQUIRE_VERIFIED_SOURC
 hace fallar ese caso antes de compilar. La variante con ASan y UBSan se usa en
 pruebas y es la única que compila los puntos de inyección deterministas de las
 pruebas de carrera. `ci-required` verifica la paridad de omisión con `core` para
-los tres jobs de custodia y falla si cualquiera falla, se cancela o se omite sin
-haberse omitido `core`.
+los jobs de custodia, incluidas las cuatro piernas de adopci?n. Falla si una
+pierna falla, se cancela o se omite cuando aplica `core`.
 
 Para cambios de respaldo, restauración o activación, ejecutar antes del push
 `node --test tests/platform/backup/*.test.mjs` y

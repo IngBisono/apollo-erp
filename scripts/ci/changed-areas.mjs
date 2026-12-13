@@ -25,7 +25,7 @@ const routes = [
   [/^tests\/platform\/[^/]+$/, ['windows']],
   // The split custody jobs (`custody-build`, `custody-journal`, `custody-adoption`)
   // share the Core selection condition and own these suites.
-  [/^(?:scripts\/platform\/adoption\/|tests\/isolation\/custody-(?:retirement\.test|import\.test|casefold\.test|adoption-checkpoint|adoption-window|adoption-cli|adoption-first-start|adoption-caches\.test)\.mjs$)/, ['core']],
+  [/^(?:scripts\/platform\/adoption\/|tests\/isolation\/(?:units|custody-(?:retirement\.test|import\.test|casefold\.test|adoption-checkpoint|adoption-window|adoption-cli|adoption-first-start|adoption-caches\.test))\.mjs$)/, ['core']],
   [/^(?:scripts\/platform\/backup\/|tests\/platform\/backup\/|tests\/isolation\/custody-(?:journal\.mjs|linux\.test\.mjs)$)/, ['core']],
   [/^tests\/isolation\//, ['core']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],
