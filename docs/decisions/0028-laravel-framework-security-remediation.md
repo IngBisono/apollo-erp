@@ -143,3 +143,14 @@ El instalador admite el árbol previo exacto
 y comprueba la transición y la segunda ejecución. El inventario, el SBOM y
 la evidencia legal registran las distribuciones y los avisos MIT de ambas
 versiones. Seguimiento en el issue #13.
+
+## Seguimiento R178 — compatibilidad Windows de Pint
+
+La revisión R178 reprodujo que Pint `v1.32.2` falla en una shell Windows normal
+con `View [summary] not found` durante `node scripts/verify-core.mjs quality`.
+Se fija `laravel/pint` en `v1.32.3`, que conserva la corrección del aviso
+PKSA-dsy9-9bhh-pkx6 y corrige la resolución de vistas del PHAR en Windows
+(commit upstream `bdc60704d2ca060a19d81049195adb72bcad253c`). El lock, la
+composición, el inventario, el SBOM y la evidencia de avisos se regeneran para
+esa versión. La aceptación requiere `quality` en PowerShell sin variables de
+agente heredadas, además del audit sin exclusiones.

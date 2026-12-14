@@ -91,7 +91,7 @@ Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
 ### Addendum 2026-12-13 — Pint y HTML5
 
 El addendum de [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md)
-fija `laravel/pint` en `v1.32.2` y `masterminds/html5` en `2.12.0`.
+fija `laravel/pint` en `v1.32.3` y `masterminds/html5` en `2.12.0`.
 `node scripts/setup-core.mjs` actualiza la composición aprobada de `904b3a4`.
 Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
 `node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
@@ -132,3 +132,11 @@ Build de React, navegador, accesibilidad y pruebas E2E de usuarios pertenecen
 al siguiente corte. Antes de exposición real deben cerrarse identidad/MFA/API,
 aislamiento, auditoría transaccional y cumplimiento legal de dependencias.
 Véase la [matriz de adopción](../audits/aureus-adoption.md).
+
+### Seguimiento R178 — Pint en Windows
+
+La revisión R178 observó que `v1.32.2` falla en PowerShell normal con
+`View [summary] not found` al ejecutar `node scripts/verify-core.mjs quality`.
+La composición fija `v1.32.3`, que conserva el arreglo de seguridad y corrige
+la resolución de vistas del PHAR en Windows. La comprobación de calidad debe
+correrse en Windows con las variables de agente eliminadas del entorno.

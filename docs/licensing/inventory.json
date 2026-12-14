@@ -3050,9 +3050,9 @@
       "errors": []
     },
     {
-      "id": "composer:laravel/pint@v1.32.2",
+      "id": "composer:laravel/pint@v1.32.3",
       "name": "laravel/pint",
-      "version": "v1.32.2",
+      "version": "v1.32.3",
       "declaredLicense": "(MIT)",
       "scope": "tooling",
       "direct": true,
@@ -3060,8 +3060,8 @@
         "apps/core/composer.lock#packages-dev/laravel/pint"
       ],
       "sourceUrl": "https://github.com/laravel/pint.git",
-      "sourceReference": "35f43b86c3aa960b3167ad147ff8308fb30766c4",
-      "distribution": "https://api.github.com/repos/laravel/pint/zipball/35f43b86c3aa960b3167ad147ff8308fb30766c4",
+      "sourceReference": "1cf8e0320bed4b3c6e51df92039a5636c3887728",
+      "distribution": "https://api.github.com/repos/laravel/pint/zipball/1cf8e0320bed4b3c6e51df92039a5636c3887728",
       "selectedLicenses": [
         "MIT"
       ],
@@ -26534,7 +26534,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "8febe9250b80e9bf0396d6c9fe5ab6832a1232399c16f21288620d01d207b31d"
+      "sha256": "0e82e6e614dfdcaf1300fe9aa82263ecdde51b1975b739ae073bbeb7b41fef18"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -26558,7 +26558,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "400be24a2bab186f8f9a028558075d4f3f8dd644e173d37f66cfe016bfc67fdb"
+      "sha256": "82d1a0a63aefc8644e7a543dbaef4de1667f16b56d10068d7d0f456c62be8392"
     },
     {
       "path": "scripts/legal/fragments.mjs",

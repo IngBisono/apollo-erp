@@ -1171,8 +1171,8 @@
       ]
     },
     {
-      "id": "composer:laravel/pint@v1.32.2",
-      "distribution": "https://api.github.com/repos/laravel/pint/zipball/35f43b86c3aa960b3167ad147ff8308fb30766c4",
+      "id": "composer:laravel/pint@v1.32.3",
+      "distribution": "https://api.github.com/repos/laravel/pint/zipball/1cf8e0320bed4b3c6e51df92039a5636c3887728",
       "declaredLicense": "(MIT)",
       "notices": [
         {

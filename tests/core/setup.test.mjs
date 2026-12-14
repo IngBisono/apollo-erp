@@ -538,7 +538,7 @@ test('pins the minimum CommonMark patch in the ADR-0028 addendum', () => {
 
 test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
-  assert.equal(lock['packages-dev'].find(item => item.name === 'laravel/pint')?.version, 'v1.32.2');
+  assert.equal(lock['packages-dev'].find(item => item.name === 'laravel/pint')?.version, 'v1.32.3');
   assert.equal(lock.packages.find(item => item.name === 'masterminds/html5')?.version, '2.12.0');
 });
 
