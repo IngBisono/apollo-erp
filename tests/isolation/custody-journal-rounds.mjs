@@ -29,10 +29,10 @@ export async function mutateAsync(path, from, to, body) {
   try { return await body(); } finally { writeFileSync(path, original); }
 }
 
-const untilReady = (predicate, description) => until(predicate, description);
+const untilReady = (predicate, description, maxAttempts) => until(predicate, description, maxAttempts);
 
-export async function until(predicate, description) {
-  for (let attempt = 0; attempt < 300; attempt += 1) {
+export async function until(predicate, description, maxAttempts = 300) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     if (predicate()) return;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
@@ -134,15 +134,18 @@ export async function verifyLingeringBackend(lab) {
   // The control plane waits inside its transaction, between statements, while it polls.
   const polling = "state = 'idle in transaction'";
   const activity = () => sql(`SELECT pid, usename, state, wait_event, left(query, 90) FROM pg_stat_activity WHERE datname = current_database()`);
-  const until = async (predicate, description) => {
-    try { await untilReady(predicate, description); } catch (error) { console.error(activity()); throw error; }
+  const until = async (predicate, description, maxAttempts) => {
+    try { await untilReady(predicate, description, maxAttempts); } catch (error) { console.error(activity()); throw error; }
   };
+  // The lab first has to stop the units and start the control process.
+  // Allow for that startup without changing the SQL polling deadline.
+  const controlStartupAttempts = 900;
 
   let child = lingering();
   await until(() => sessions(sleeping) === 1, 'the lingering session');
   let ended; const began = Date.now();
   const waiting = lab.ctlAsync(inst, backupCode(lab, archive)).then(result => { ended = result; return result; });
-  await until(() => ended !== undefined || sessions(polling) >= 1, 'the control plane to poll for the session');
+  await until(() => ended !== undefined || sessions(polling) >= 1, 'the control plane to poll for the session', controlStartupAttempts);
   assert.equal(ended, undefined, `The control plane ended before it polled (${Date.now() - began} ms): ${JSON.stringify(ended)}`);
   end();
   const done = await waiting;
@@ -158,7 +161,7 @@ export async function verifyLingeringBackend(lab) {
   await mutateAsync(php, 'SELECT pg_stat_clear_snapshot()', 'SELECT 1 /* pg_stat_clear_snapshot */', async () => {
     let early;
     const stale = lab.ctlAsync(inst, backupCode(lab, archive)).then(result => { early = result; return result; });
-    await until(() => early !== undefined || sessions(polling) >= 1, 'the control plane to poll for the session');
+    await until(() => early !== undefined || sessions(polling) >= 1, 'the control plane to poll for the session', controlStartupAttempts);
     assert.equal(early, undefined, `The control plane ended before it polled: ${JSON.stringify(early)}`);
     end();
     const rejected = await stale;

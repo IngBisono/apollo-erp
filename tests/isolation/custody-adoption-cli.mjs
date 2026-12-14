@@ -370,10 +370,19 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
 
   const git = (...args) => fx.admin('/usr/sbin/runuser', '-u', inst.control.user, '--', '/usr/bin/git',
     '-C', inst.checkout, ...args);
-  const runAdoptionCommand = (subcommand, opId, ...targets) => spawnSync('/usr/sbin/runuser', [
-    '-u', inst.control.user, '--', process.execPath, cliPath,
-    subcommand, inst.descriptorPath, controlFile, opId, ...targets,
-  ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 120_000 });
+  const runAdoptionCommand = (subcommand, opId, ...targets) => {
+    const result = spawnSync('/usr/sbin/runuser', [
+      '-u', inst.control.user, '--', process.execPath, cliPath,
+      subcommand, inst.descriptorPath, controlFile, opId, ...targets,
+    ], {
+      encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+      // The PHP cache build alone can use 120 s. Reserve time for the
+      // checkout audit, storage work and teardown before killing the fixture.
+      timeout: 240_000,
+    });
+    assert.ifError(result.error);
+    return result;
+  };
   const runCli = (opId, legacy) => runAdoptionCommand('adopt', opId, legacy);
   const runRollbackCli = (opId, legacy) => runAdoptionCommand('rollback', opId, legacy);
   const runInPlaceCli = (opId, quarantine, backup) =>
@@ -1900,20 +1909,26 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         chownSync(normFifoDir, inst.control.uid, inst.control.gid);
         chmodSync(normFifoDir, 0o700);
         const readyFifo = join(normFifoDir, 'ready.fifo');
-        const releaseFifo = join(normFifoDir, 'release.fifo');
+        const releaseFile = join(normFifoDir, 'release');
         fx.admin('/usr/bin/mkfifo', '-m', '600', readyFifo);
-        fx.admin('/usr/bin/mkfifo', '-m', '600', releaseFifo);
         chownSync(readyFifo, inst.control.uid, inst.control.gid);
-        chownSync(releaseFifo, inst.control.uid, inst.control.gid);
         const cacheBuildPhpPath = join(inst.checkout, 'apps/apollo/cache-build.php');
         const originalCacheBuildPhp = readFileSync(cacheBuildPhpPath, 'utf8');
         const normMarker = 'foreach (ExecutableCache::FILES as $name) {';
         const hookedPhp = originalCacheBuildPhp.replace(
           normMarker,
-          `if (file_exists(${JSON.stringify(readyFifo)}) && file_exists(${JSON.stringify(releaseFifo)})) {\n            file_put_contents(${JSON.stringify(readyFifo)}, 'x');\n            file_get_contents(${JSON.stringify(releaseFifo)});\n        }\n        ${normMarker}`,
+          `if (file_exists(${JSON.stringify(readyFifo)})) {
+            file_put_contents(${JSON.stringify(readyFifo)}, 'x');
+            while (!file_exists(${JSON.stringify(releaseFile)})) {
+                usleep(50000);
+                clearstatcache();
+            }
+        }
+        ${normMarker}`,
         );
         assert.notEqual(hookedPhp, originalCacheBuildPhp);
         let phpPid = null;
+        let coordinatorClosed;
         const readyFd = openSync(readyFifo, constants.O_RDONLY | constants.O_NONBLOCK);
         try {
           writeFileSync(cacheBuildPhpPath, hookedPhp);
@@ -1931,12 +1946,14 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'pipe'] });
           let stderr = '';
           coordinator.stderr.on('data', chunk => { stderr += chunk; });
-          const coordinatorClosed = once(coordinator, 'close');
+          coordinatorClosed = once(coordinator, 'close');
 
           const buf = Buffer.alloc(1);
           let ready = false;
-          for (let i = 0; i < 600; i++) {
-            if (coordinator.exitCode !== null) break;
+          // Adoption audits the protected checkout and imports storage before
+          // PHP can signal. Allow that work to finish on a contended runner.
+          const deadline = performance.now() + 90_000;
+          while (performance.now() < deadline && coordinator.exitCode === null && coordinator.signalCode === null) {
             try {
               if (readSync(readyFd, buf, 0, 1, null) === 1) { ready = true; break; }
             } catch (error) {
@@ -1944,7 +1961,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
             }
             await delay(50);
           }
-          assert.equal(ready, true, 'PHP cache-build did not reach pre-chmod rendezvous');
+          assert.ok(ready, `PHP cache-build did not reach pre-chmod rendezvous: ${stderr.trim() || 'no coordinator diagnostic'}`);
 
           const phpPids = spawnSync('/usr/bin/pgrep', ['-u', inst.control.user, '-f', 'apps/apollo/cache-build.php'], { encoding: 'utf8' })
             .stdout.trim().split('\n').filter(Boolean).map(Number);
@@ -1985,10 +2002,16 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           assert.equal(statSync(join(cacheDir, 'packages.php')).mode & 0o777, 0o640);
           assert.equal(statSync(join(cacheDir, 'services.php')).mode & 0o777, 0o640);
         } finally {
-          closeSync(readyFd);
+          // On timeout the child may still reach the hook. A regular file
+          // lets it finish even when nobody is waiting on the release signal.
           if (phpPid !== null) {
             try { process.kill(phpPid, 'SIGKILL'); } catch {}
           }
+          if (coordinatorClosed && existsSync(normFifoDir)) {
+            writeFileSync(releaseFile, '');
+            await coordinatorClosed;
+          }
+          closeSync(readyFd);
           rmSync(normFifoDir, { recursive: true, force: true });
           git('reset', '--hard', release);
           fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);

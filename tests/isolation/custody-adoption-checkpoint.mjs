@@ -210,17 +210,18 @@ export function verifyAdoptionCheckpoint({ inst, fx, ctlOk, ctlRejects, binary: 
     }
     writeFileSync(staging, saved);
     // A complete record staged before the interruption is flushed before its rename.
+    const stagedInode = statSync(staging, { bigint: true }).ino;
     forget();
     assert.deepEqual(ctlOk(inst, invoke), answer);
     {
       const trace = commands();
-      const flush = flushed(trace, stageName, before.ino);
+      const flush = flushed(trace, stageName, stagedInode);
       const renamed = trace.findIndex(([command, , name, , , target]) =>
         command === 'rename' && name === stageName && target === finalName);
       assert.ok(flush >= 0 && renamed > flush && !trace.some(([command]) => command === 'write'),
         'A staged checkpoint is flushed before its rename: ' + JSON.stringify(trace));
     }
-    assert.equal(statSync(evidence, { bigint: true }).ino, before.ino);
+    assert.equal(statSync(evidence, { bigint: true }).ino, stagedInode);
     assert.ok(!existsSync(staging));
     const modified = Buffer.from(JSON.stringify({ ...checkpoint, environment_fingerprint: 'f'.repeat(64) }));
     writeFileSync(evidence, modified);
