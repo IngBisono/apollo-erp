@@ -53,7 +53,7 @@ foreach (WorkProfile::cases() as $profile) {
         }
         $tested++;
     }
-    foreach ([['active' => false], ['packageVersion' => 2], ['operatorId' => 'operator-b'],
+    foreach ([['active' => false], ['packageVersion'                                          => 2], ['operatorId' => 'operator-b'],
         ['startsAt'                                  => $now->modify('+1 second')], ['endsAt' => $now]] as $overrides) {
         fails(fn () => $authorization->requireCurrent(member($profile, $overrides), 'operator-a', $now), AccessDenied::class);
     }

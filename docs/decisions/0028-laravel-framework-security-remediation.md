@@ -118,3 +118,39 @@ de `d39a61e`, respaldado por `tests/core/fixtures/composition-d39a61e.patch`,
 el parche de assets vigente y una prueba de transición e idempotencia. El
 inventario, el SBOM y la evidencia legal registran la procedencia y el aviso
 BSD-3-Clause de `2.10.9`. Seguimiento en el issue #13.
+
+## Addendum 2026-12-13 — Avisos de Pint y HTML5
+
+El audit del job `core` reprodujo en `904b3a4` los tres avisos de la
+PR #172 sobre `laravel/pint` v1.29.3 y `masterminds/html5` 2.11.0.
+
+| Aviso | Severidad | Versiones afectadas | Primera versión parcheada |
+| --- | --- | --- | --- |
+| [PKSA-dsy9-9bhh-pkx6](https://github.com/laravel/pint/security/advisories/GHSA-x3fj-vxgr-g763) | Media | `<1.32.2` | `v1.32.2` |
+| [PKSA-cnsr-z4mf-dxg5](https://github.com/Masterminds/html5-php/security/advisories/GHSA-pj59-fvjc-74pp) | Media | `<=2.11.0` | `2.12.0` |
+| [PKSA-hwqc-tm2g-7g35](https://github.com/Masterminds/html5-php/security/advisories/GHSA-6c7p-58mg-f5jv) | Media | `<=2.11.0` | `2.12.0` |
+
+Pint es una dependencia directa de desarrollo (`packages-dev`) y HTML5
+es una dependencia transitiva de ejecución (`packages`). Ambas pertenecen a
+`apps/core/composer.lock`, materializado por el parche de composición de
+AureusERP. Composer actualiza solo esos dos paquetes mediante
+`update laravel/pint:1.32.2 masterminds/html5:2.12.0 --minimal-changes`.
+El audit exige cero avisos sin exclusiones.
+
+El instalador admite el árbol previo exacto
+`7a568c913743b4bc2693e3ac2942d2ebc3c796cc` de `904b3a4`. La prueba combina
+`tests/core/fixtures/composition-904b3a4.patch` con el parche de assets vigente
+y comprueba la transición y la segunda ejecución. El inventario, el SBOM y
+la evidencia legal registran las distribuciones y los avisos MIT de ambas
+versiones. Seguimiento en el issue #13.
+
+## Seguimiento R178 — compatibilidad Windows de Pint
+
+La revisión R178 reprodujo que Pint `v1.32.2` falla en una shell Windows normal
+con `View [summary] not found` durante `node scripts/verify-core.mjs quality`.
+Se fija `laravel/pint` en `v1.32.3`, que conserva la corrección del aviso
+PKSA-dsy9-9bhh-pkx6 y corrige la resolución de vistas del PHAR en Windows
+(commit upstream `bdc60704d2ca060a19d81049195adb72bcad253c`). El lock, la
+composición, el inventario, el SBOM y la evidencia de avisos se regeneran para
+esa versión. La aceptación requiere `quality` en PowerShell sin variables de
+agente heredadas, además del audit sin exclusiones.

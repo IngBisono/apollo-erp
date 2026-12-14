@@ -3050,9 +3050,9 @@
       "errors": []
     },
     {
-      "id": "composer:laravel/pint@v1.29.3",
+      "id": "composer:laravel/pint@v1.32.3",
       "name": "laravel/pint",
-      "version": "v1.29.3",
+      "version": "v1.32.3",
       "declaredLicense": "(MIT)",
       "scope": "tooling",
       "direct": true,
@@ -3060,8 +3060,8 @@
         "apps/core/composer.lock#packages-dev/laravel/pint"
       ],
       "sourceUrl": "https://github.com/laravel/pint.git",
-      "sourceReference": "da1d1111a6aa2e082d2a388b194afe1ba0a05d14",
-      "distribution": "https://api.github.com/repos/laravel/pint/zipball/da1d1111a6aa2e082d2a388b194afe1ba0a05d14",
+      "sourceReference": "1cf8e0320bed4b3c6e51df92039a5636c3887728",
+      "distribution": "https://api.github.com/repos/laravel/pint/zipball/1cf8e0320bed4b3c6e51df92039a5636c3887728",
       "selectedLicenses": [
         "MIT"
       ],
@@ -3786,9 +3786,9 @@
       "errors": []
     },
     {
-      "id": "composer:masterminds/html5@2.11.0",
+      "id": "composer:masterminds/html5@2.12.0",
       "name": "masterminds/html5",
-      "version": "2.11.0",
+      "version": "2.12.0",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -3796,8 +3796,8 @@
         "apps/core/composer.lock#packages/masterminds/html5"
       ],
       "sourceUrl": "https://github.com/Masterminds/html5-php.git",
-      "sourceReference": "a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7",
-      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/a1e7a2f88ee13635d86fc61cfbdf2306a76ddfc7",
+      "sourceReference": "15e16663bd6f512352209d0e3a789c0a691c0d9b",
+      "distribution": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
       "selectedLicenses": [
         "MIT"
       ],
@@ -26534,7 +26534,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "41acaaac8109d512efcd3a1b28758fd3bbc7fec0703d2bc0de2e5881dc8c437a"
+      "sha256": "0e82e6e614dfdcaf1300fe9aa82263ecdde51b1975b739ae073bbeb7b41fef18"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -26558,7 +26558,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "e94c93024da4d622c534ba4c238d5bf7defb817f596ea4ff7b7066169d258bbf"
+      "sha256": "82d1a0a63aefc8644e7a543dbaef4de1667f16b56d10068d7d0f456c62be8392"
     },
     {
       "path": "scripts/legal/fragments.mjs",
