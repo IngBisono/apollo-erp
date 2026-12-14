@@ -283,9 +283,9 @@ camino in situ conserva sus preflights, interrupciones y rollback. La pierna
 `release, in-place` también ejecuta `--adoption-checkpoint`,
 `--managed-adoption` y `--adoption-first-start` (G6 de ambos caminos). La
 variante sanitizada activa la inyección en los dos caminos de la CLI.
-Los límites de árbol nuevo e in situ son 30 y 22 min en release, y 36 y 14
-min en sanitizado. Las bases hospedadas, reservas y
-cálculo están en [ADR-0025](../decisions/0025-hosted-ci-with-budget-controls.md#partición-de-adopción-tras-52804f2).
+Los límites de árbol nuevo e in situ son 37 y 22 min en release, y 36 y 14
+min en sanitizado. Las mediciones hospedadas y el cálculo con reservas
+están en [ADR-0025](../decisions/0025-hosted-ci-with-budget-controls.md#partición-de-adopción-tras-52804f2).
 El ELF de release solo declara la revisión del commit cuando `git status` está
 limpio en las rutas del adaptador y del build y `APOLLO_SOURCE_REVISION` o
 `GITHUB_SHA`, si existen, coinciden con `HEAD`; si no, el manifiesto y el SBOM

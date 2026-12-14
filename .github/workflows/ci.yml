@@ -536,7 +536,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: release, path: new-tree, minutes: 30 }
+          - { variant: release, path: new-tree, minutes: 37 }
           - { variant: release, path: in-place, minutes: 22 }
           - { variant: sanitized, path: new-tree, minutes: 36 }
           - { variant: sanitized, path: in-place, minutes: 14 }
