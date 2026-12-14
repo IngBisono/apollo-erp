@@ -160,7 +160,7 @@ fails(fn () => $access->authorize($admin->id, 'operator-a', $branchMembership, C
 $access->authorize($admin->id, 'operator-a', $branchMembership, Capability::FinanceView,
     new ResourceScope('operator-a', 'branch-a'), $now);
 
-foreach ([['active' => false], ['package_version' => 99], ['profile' => 'super_admin'],
+foreach ([['active' => false], ['package_version'                                                      => 99], ['profile' => 'super_admin'],
     ['starts_at'                                  => gmdate('Y-m-d H:i:s', time() + 3600)], ['ends_at' => gmdate('Y-m-d H:i:s', time() - 1)]] as $override) {
     $id = membership($admin, 'administrator', $override);
     [$status] = identityResponse($kernel, '/context', $admin, $id);

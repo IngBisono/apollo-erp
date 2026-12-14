@@ -154,7 +154,7 @@ try {
     $recoveryStage = 'owner receipt reconciliation and cross actor controls';
     check($ownerCase->authorize($ownerCommand) === [...$ownerReceipt, 'authorization_token' => null, 'replayed' => true], 'Owner replay cannot reveal or regenerate token');
     check(ownerPersistenceSnapshot($ownerTarget) == $ownerAfter, 'Replay leaves factors, sessions, grant and audit unchanged');
-    foreach ([['principalId' => 'unix:1002'], ['installationId' => '88888888-8888-4888-8888-888888888888'],
+    foreach ([['principalId' => 'unix:1002'], ['installationId'                                               => '88888888-8888-4888-8888-888888888888'],
         ['operatorId'                                           => 'operator-owner-other'], ['ownerReference' => 'DIFFERENT-OWNER']] as $change) {
         $ownerAuthority->actor = ownerPersistenceActor($change);
         fails(fn () => $ownerCase->authorize($ownerCommand), MembershipConflict::class);
@@ -177,7 +177,7 @@ try {
     }
 
     $recoveryStage = 'owner eligibility negative controls';
-    foreach ([['active' => false], ['branch_id' => 'branch-a'], ['profile' => 'finance'], ['package_version' => 99],
+    foreach ([['active' => false], ['branch_id'                                            => 'branch-a'], ['profile' => 'finance'], ['package_version' => 99],
         ['starts_at'                            => gmdate('c', time() + 3600)], ['ends_at' => gmdate('c', time() - 1)]] as $change) {
         $membershipBefore = (array) DB::table('apollo_identity_memberships')->where('id', $ownerMembershipId)->sole();
         try {
@@ -270,9 +270,9 @@ try {
     });
 
     $recoveryStage = 'owner actor schema invariants';
-    foreach ([['actor_kind' => 'unknown'], ['actor_kind' => 'http_administrator'], ['actor_user_id' => $ownerTarget->id],
+    foreach ([['actor_kind' => 'unknown'], ['actor_kind'                                               => 'http_administrator'], ['actor_user_id' => $ownerTarget->id],
         ['actor_membership_id'                           => $ownerMembershipId], ['owner_principal_id' => null], ['owner_principal_id' => 'unverified'],
-        ['owner_reference'                               => null], ['owner_reference' => ''], ['owner_reference' => "forged\nreference"], ['owner_installation_id' => null]] as $change) {
+        ['owner_reference'                               => null], ['owner_reference'                  => ''], ['owner_reference' => "forged\nreference"], ['owner_installation_id' => null]] as $change) {
         fails(fn () => DB::transaction(fn () => DB::table('apollo_identity_mfa_recovery_grants')->where('operation_id', $ownerCommand->operationId)->update($change)), QueryException::class);
     }
     $httpOwnerTarget = ownerPersistenceTarget('reservations');
@@ -293,7 +293,7 @@ try {
 
         return [];
     });
-    foreach ([['actor_user_id' => null], ['actor_membership_id' => null], ['owner_principal_id' => $ownerActor->principalId],
+    foreach ([['actor_user_id' => null], ['actor_membership_id'                                                           => null], ['owner_principal_id' => $ownerActor->principalId],
         ['owner_reference'                                      => $ownerActor->ownerReference], ['owner_installation_id' => $ownerActor->installationId]] as $change) {
         fails(fn () => DB::transaction(fn () => DB::table('apollo_identity_mfa_recovery_grants')->where('operation_id', $httpOwnerCommand->operationId)->update($change)), QueryException::class);
     }

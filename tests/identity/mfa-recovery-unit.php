@@ -23,8 +23,8 @@ foreach ([
     check($command->fingerprint('operator-a') !== $altered->fingerprint('operator-a'), 'Changed command cannot replay');
 }
 check($command->fingerprint('operator-a') !== $command->fingerprint('operator-b'), 'Operator-bound command');
-foreach ([['operationId' => 'invalid'], ['targetUserId' => 0], ['expectedRevision' => -1],
-    ['expectedRevision'                                 => 2147483647], ['reason' => ''], ['reason' => " \n"], ['reason' => str_repeat('x', 2001)], ['reason' => "verified\0reference"],
+foreach ([['operationId' => 'invalid'], ['targetUserId'                              => 0], ['expectedRevision' => -1],
+    ['expectedRevision'                                 => 2147483647], ['reason'    => ''], ['reason' => " \n"], ['reason' => str_repeat('x', 2001)], ['reason' => "verified\0reference"],
     ['evidenceReference'                                => ''], ['evidenceReference' => str_repeat('x', 201)], ['evidenceReference' => "record\nforged"]] as $change) {
     fails(fn () => new MfaRecoveryAuthorization(...array_replace([
         'operationId' => $command->operationId, 'targetUserId' => 11, 'expectedRevision' => 0,
@@ -33,7 +33,7 @@ foreach ([['operationId' => 'invalid'], ['targetUserId' => 0], ['expectedRevisio
 }
 $admin = member(WorkProfile::Administrator, ['startsAt' => $instant->modify('-1 hour')]);
 $command->requireAllowed($admin, 'operator-a', $instant);
-foreach ([['userId' => 11], ['branchId' => 'branch-a'], ['active' => false], ['operatorId' => 'operator-b'],
+foreach ([['userId' => 11], ['branchId'                                              => 'branch-a'], ['active' => false], ['operatorId' => 'operator-b'],
     ['startsAt'                         => $instant->modify('+1 second')], ['endsAt' => $instant]] as $change) {
     fails(fn () => $command->requireAllowed(member(WorkProfile::Administrator,
         ['startsAt' => $instant->modify('-1 hour'), ...$change]), 'operator-a', $instant), AccessDenied::class);
@@ -48,8 +48,8 @@ $grant->requireUsable($token, 11, 'operator-a', 1, $instant);
 $grant->requireUsable($token, 11, 'operator-a', 1, $instant->modify('+599 seconds'));
 check($grant->expiresAt == $instant->modify('+600 seconds'), 'Ten-minute TTL');
 check(! str_contains(json_encode($grant, JSON_THROW_ON_ERROR), $token), 'Grant holds no plaintext token');
-foreach ([['token' => bin2hex(random_bytes(32))], ['targetUserId' => 12], ['operatorId' => 'operator-b'],
-    ['revision'                                                   => 2], ['now' => $instant->modify('-1 second')], ['now' => $instant->modify('+600 seconds')],
+foreach ([['token' => bin2hex(random_bytes(32))], ['targetUserId'                  => 12], ['operatorId' => 'operator-b'],
+    ['revision'                                                   => 2], ['now'    => $instant->modify('-1 second')], ['now' => $instant->modify('+600 seconds')],
     ['token'                                                      => ''], ['token' => str_repeat('A', 64)], ['token' => str_repeat('x', 64)]] as $change) {
     fails(fn () => $grant->requireUsable(...array_replace([
         'token' => $token, 'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'now' => $instant,
@@ -60,7 +60,7 @@ check($consumed->consumedAt == $instant->modify('+1 second'), 'Consumption creat
 check($grant->consumedAt === null, 'Previous snapshot remains immutable');
 fails(fn () => $consumed->requireUsable($token, 11, 'operator-a', 1, $instant->modify('+2 seconds')), AccessDenied::class);
 fails(fn () => $consumed->consume($token, 11, 'operator-a', 1, $instant->modify('+2 seconds')), AccessDenied::class);
-foreach ([['targetUserId' => 0], ['operatorId' => ''], ['revision' => 0], ['revision' => 2147483648],
+foreach ([['targetUserId' => 0], ['operatorId'                  => ''], ['revision' => 0], ['revision' => 2147483648],
     ['token'                                   => ''], ['token' => str_repeat('x', 64)]] as $change) {
     fails(fn () => MfaRecoveryGrant::issue(...array_replace([
         'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'token' => $token, 'now' => $instant,
@@ -83,7 +83,7 @@ $preciseGrant = MfaRecoveryGrant::issue(11, 'operator-a', 1, $token, $precise);
 check($preciseGrant->expiresAt->format('u') === '123456', 'TTL retains instant precision');
 fails(fn () => new MfaRecoveryGrant(11, 'operator-a', 1, $grant->tokenHash, $precise,
     new DateTimeImmutable('2026-10-11T16:10:00Z')), InvalidArgumentException::class);
-foreach ([['tokenHash' => 'invalid'], ['expiresAt' => $instant->modify('+599 seconds')],
+foreach ([['tokenHash' => 'invalid'], ['expiresAt'                                                  => $instant->modify('+599 seconds')],
     ['consumedAt'                                  => $instant->modify('-1 second')], ['consumedAt' => $instant->modify('+600 seconds')]] as $change) {
     fails(fn () => new MfaRecoveryGrant(...array_replace([
         'targetUserId' => 11, 'operatorId' => 'operator-a', 'revision' => 1, 'tokenHash' => $grant->tokenHash,

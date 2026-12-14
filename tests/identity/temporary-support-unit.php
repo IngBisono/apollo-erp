@@ -14,7 +14,7 @@ $supportNow = new DateTimeImmutable('2026-10-05T12:00:00Z');
 $supportMember = member(WorkProfile::TechnicalSupport, ['userId' => 11]);
 check($supportMember->requiresMfa(), 'Temporary support always requires MFA');
 check($supportMember->capabilities() === [Capability::TechnicalDiagnosticsView], 'No implicit business or administrative authority');
-foreach ([['endsAt' => null], ['supportTicket' => null], ['supportTicket' => ''],
+foreach ([['endsAt' => null], ['supportTicket'                                  => null], ['supportTicket' => ''],
     ['supportTicket'                           => "CASE-1\n"], ['supportTicket' => str_repeat('x', 121)],
     ['additionalPackage'                       => AdditionalPackage::ReservationPaymentsV1]] as $invalid) {
     fails(fn () => member(WorkProfile::TechnicalSupport, $invalid), InvalidArgumentException::class);
