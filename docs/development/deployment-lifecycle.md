@@ -33,8 +33,10 @@ del build protegido, prepara el directorio completo en custodia y lo mueve
 por descriptor sin reemplazar un destino existente. La operación que reúne
 estos pasos debe certificar el retiro de lanzadores y credenciales legados,
 generar las cachés en el entorno protegido y comprobar el primer arranque.
-Hasta acreditar la transición completa, `twoAccountProfileEnabled()`
-devuelve `false`.
+Acreditada la transición completa y su primer arranque integrado en laboratorio,
+`twoAccountProfileEnabled()` devuelve `true` y habilita la operación del perfil
+Linux de dos cuentas (sin abrir el lanzador legado `prepareDeployment()`, que
+sigue rechazando descriptores de custodia).
 
 ### Ventana administrada para la adopción Linux
 
@@ -111,8 +113,8 @@ devuelve `false`.
    `ctl:ctl` `0700` con `tmp` en `rt:rt` `0700`, todos los directorios requeridos
    de `storage` presentes, sin `bootstrap-cache`, y
    `<quarantine-absoluto>` (`ctl:ctl` `0700`, padre root y en el mismo montaje
-   si hay checkpoints legados). Ambos comandos siguen bloqueados mientras `twoAccountProfileEnabled()` sea
-   `false`. Cuando está habilitado, `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
+   si hay checkpoints legados). Con `twoAccountProfileEnabled()` habilitado
+   (`true`), `adopt` usa `/usr/lib/apollo/apollo-custody-linux`
    bajo `runManagedAdoption` para: vincular la modalidad elegida (`new-tree` o
    `in-place`), sus rutas y `context_digest` al intento
    (`adoption-attempt-<operation_id>.json`), ejecutar o bien la importación sin
@@ -170,9 +172,11 @@ El artefacto `custody-linux-x64-<SHA>` de Core corresponde al checkout probado.
 Incluye el ELF con enlace dinámico, `SHA256SUMS`, SBOM y evidencia de build.
 El destino soportado para esta entrega es Ubuntu 24.04 x64 con systemd 255 o
 superior, kernel 5.15 o superior y las primitivas verificadas del filesystem.
-El binario corre con la cuenta de control y sus permisos ordinarios. El
-perfil de dos cuentas permanece deshabilitado hasta integrar y probar la
-transición desde el perfil anterior y la publicación de cachés.
+El binario corre con la cuenta de control y sus permisos ordinarios. Con la
+transición completa desde el perfil anterior, la publicación de cachés y el
+primer arranque integrados en laboratorio, el perfil Linux de dos cuentas queda
+habilitado (`twoAccountProfileEnabled() === true`), manteniendo cerrado el
+lanzador legado `prepareDeployment()` para descriptores de custodia.
 
 Un cierre conservado por `keepClosed` registra un motivo persistente en el
 marcador. La reconciliación conserva ese marcador aunque falte el veredicto
