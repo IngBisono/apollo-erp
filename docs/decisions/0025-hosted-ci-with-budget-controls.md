@@ -29,7 +29,7 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `core` | 15–19 min históricos | 20 min de referencia. La suite de aislamiento de API, sesiones y colas midió 5 min 47 s (347,17 s) en Windows con Docker y PostgreSQL 16. Pendiente medir este alcance en Actions. |
 | `custody-build` | ~5–8 min (`485 s` locales) | 15 min de límite. Principales, systemd, compilación única release (`APOLLO_REQUIRE_VERIFIED_SOURCE=1`) y sanitizada, suites nativas y empaquetado con digest SHA-256. |
 | `custody-journal` | ~14 min proyectados (`1 042 s` locales) | 20 min de límite. Descarga el artefacto release, verifica SHA-256 byte a byte y ejecuta `--custody-journal` con systemd y PostgreSQL 16. |
-| `custody-adoption` (cuatro piernas) | 17:42 / 18:03 para ?rbol nuevo y 7:45 / 4:51 para el camino in situ, seg?n los pasos hospedados de `52804f2` y el primer arranque presupuestado | Matriz por variante ELF y camino, con l?mites de 30, 17, 30 y 14 min. Cada pierna verifica el SHA-256 del ELF. La pierna release in situ incluye el checkpoint, la ventana y el primer arranque de ambos caminos. |
+| `custody-adoption` (cuatro piernas) | 16:23 / 24:12 para árbol nuevo y 13:22 / 5:34 para el camino in situ, medidos en `af5479f` | Matriz por variante ELF y camino. Límites release de 30 / 22 min y sanitizado de 36 / 14 min. Cada pierna verifica el SHA-256 del ELF. La pierna release in situ incluye el checkpoint, la ventana y el primer arranque de ambos caminos. |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
@@ -238,35 +238,30 @@ Un reintento parcial reutiliza los resultados de `custody-build` si ese job
 ya pasó. La descarga conserva el nombre ligado al SHA y cada consumidor
 vuelve a comprobar el digest del ELF.
 
-### Partici?n de adopci?n tras `52804f2`
+### Partición de adopción tras `52804f2`
 
-La pierna release consumi? los 25 min asignados durante el primer arranque y la
-sanitizada termin? en 22:40. Los tiempos de fase del [CI de `52804f2`](https://github.com/IngBisono/apollo-erp/actions/runs/49152962389)
-permiten calcular por separado G1?G5 para ?rbol nuevo y la transici?n con sus
+La pierna release consumió los 25 min asignados durante el primer arranque y la
+sanitizada terminó en 22:40. Los tiempos de fase del [CI de `52804f2`](https://github.com/IngBisono/apollo-erp/actions/runs/49152962389)
+permiten calcular por separado G1–G5 para árbol nuevo y la transición con sus
 negativos, interrupciones y rollback para el camino in situ. La variante release
 conserva checkpoint, ventana administrada y G6 (primer arranque de ambos caminos);
-la variante sanitizada conserva las pruebas de CLI con inyecci?n para ambos caminos.
+la variante sanitizada conserva las pruebas de CLI con inyección para ambos caminos.
 
-Para recalibrar, la medici?n directa de las fases en `ubuntu-24.04` reemplaza
-la conversi?n hist?rica `local_min ? (7,7 / 19)`. A la base hospedada se a?aden
-los 4 min de preparaci?n de la f?rmula y una reserva por el nuevo preflight
-de checkout, los casos de rollback y la preparaci?n independiente. Se aplica el
-factor `1,25` y se redondea al minuto superior. La cota previa al factor queda
-por debajo del 80 % en los cuatro casos.
+La [primera matriz hospedada, en `af5479f`](https://github.com/IngBisono/apollo-erp/actions/runs/49176351505),
+incluye los preflights y las regresiones de R172i. Para cada pierna se toma
+la mayor duración entre la medición directa del job en `ubuntu-24.04` y
+la estimación inicial con reserva para R172i. La medición hospedada sustituye
+el término histórico `local_min × (7,7 / 19)`. El límite es
+`ceil((base_min + 4) × 1,25)`, con los 4 min reservados para variación
+del runner y preparación. Incluso con esa reserva, cada pierna queda por
+debajo del 80 % de su límite.
 
-| Pierna de `custody-adoption` | Base hospedada | Reserva por cambios | Cota con preparaci?n | L?mite | Uso proyectado |
+| Pierna de `custody-adoption` | Estimación inicial con reserva | Job hospedado | Base + 4 min | Límite | Uso con reserva |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `release, new-tree` | 17:42 | 1:45 | 23:27 | 30 min | 78,2 % |
-| `release, in-place` | 7:45 | 1:15 | 13:00 | 17 min | 76,5 % |
-| `sanitized, new-tree` | 18:03 | 1:45 | 23:48 | 30 min | 79,3 % |
-| `sanitized, in-place` | 4:51 | 1:55 | 10:46 | 14 min | 76,9 % |
-
-Las bases incluyen los 25 s observados de preparaci?n, salvo el tramo
-sanitizado de ?rbol nuevo, que ya los incorpora en su intervalo de job. La
-base release in situ incluye 1:11 de checkpoint y ventana y 1:26 presupuestados
-para el primer arranque. Los 4 min de la f?rmula cubren variaci?n del runner
-y arranque independiente. La calibraci?n se contrasta con los tiempos de cada
-pierna tras publicarla.
+| `release, new-tree` | 19:27 | 16:23 | 23:27 | 30 min | 78,2 % |
+| `release, in-place` | 9:00 | 13:22 | 17:22 | 22 min | 78,9 % |
+| `sanitized, new-tree` | 19:48 | 24:12 | 28:12 | 36 min | 78,3 % |
+| `sanitized, in-place` | 6:46 | 5:34 | 10:46 | 14 min | 76,9 % |
 
 `ci-required` depende del resultado agregado de las cuatro piernas de
 `custody-adoption`. La matriz ejecuta todas las combinaciones cuando aplica
