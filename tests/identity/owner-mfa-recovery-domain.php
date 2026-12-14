@@ -205,14 +205,14 @@ function ownerCase(): array
     return [new OwnerMfaRecovery($authority, $store, $store), $store, $authority];
 }
 
-foreach ([['operatorId' => 'Bad operator'], ['operatorId' => ''], ['installationId' => 'invalid'],
+foreach ([['operatorId' => 'Bad operator'], ['operatorId'                                                            => ''], ['installationId' => 'invalid'],
     ['installationId'                                     => 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA'], ['principalId' => 'owner'],
-    ['principalId'                                        => 'unix:-1'], ['principalId' => 'unix:01'], ['principalId' => 'unix:4294967296'],
-    ['principalId'                                        => 'windows:owner'], ['principalId' => 'windows:S-1-5-4294967296'],
-    ['principalId'                                        => 'windows:S-1-281474976710656-1'], ['principalId' => 'windows:S-1-5-01'],
-    ['principalId'                                        => "unix:1\n"], ['ownerReference' => ''], ['ownerReference' => ' padded'],
-    ['ownerReference'                                     => str_repeat('x', 201)], ['ownerReference' => "record\0private"],
-    ['ownerReference'                                     => str_repeat('é', 101)], ['ownerReference' => "record\x7f"],
+    ['principalId'                                        => 'unix:-1'], ['principalId'                              => 'unix:01'], ['principalId' => 'unix:4294967296'],
+    ['principalId'                                        => 'windows:owner'], ['principalId'                        => 'windows:S-1-5-4294967296'],
+    ['principalId'                                        => 'windows:S-1-281474976710656-1'], ['principalId'        => 'windows:S-1-5-01'],
+    ['principalId'                                        => "unix:1\n"], ['ownerReference'                          => ''], ['ownerReference' => ' padded'],
+    ['ownerReference'                                     => str_repeat('x', 201)], ['ownerReference'                => "record\0private"],
+    ['ownerReference'                                     => str_repeat('é', 101)], ['ownerReference'                => "record\x7f"],
     ['ownerReference'                                     => "record\nforged"]] as $invalid) {
     fails(fn () => ownerActor($invalid), InvalidArgumentException::class);
 }
@@ -266,7 +266,7 @@ foreach ([['reason' => 'Different intent'], ['evidenceReference' => 'DIFFERENT']
     fails(fn () => $case->authorize(ownerCommand($change)), MembershipConflict::class);
     check($store->snapshot() === $snapshot, 'Changed replay leaves all data intact');
 }
-foreach ([['principalId' => 'unix:1002'], ['ownerReference' => 'OTHER-OWNER'],
+foreach ([['principalId' => 'unix:1002'], ['ownerReference'                                                           => 'OTHER-OWNER'],
     ['installationId'                                       => '33333333-3333-4333-8333-333333333333'], ['operatorId' => 'operator-b']] as $change) {
     $authority->actor = ownerActor($change);
     fails(fn () => $case->authorize($command), MembershipConflict::class);

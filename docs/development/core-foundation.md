@@ -32,8 +32,8 @@ registrar Barcode. Repetir el instalador es seguro para un checkout aprobado.
 
 Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
-v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1) o
-`d39a61e` (CommonMark 2.10.3), ejecuta de nuevo
+v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
+`d39a61e` (CommonMark 2.10.3) o `904b3a4` (Pint v1.29.3 y HTML5 2.11.0), ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
 contenido. Si coincide con un árbol histórico aprobado, aplica la transición
@@ -88,6 +88,14 @@ fija `league/commonmark` en `2.10.9` para cerrar los tres avisos de Packagist.
 Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
 `node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
 
+### Addendum 2026-12-13 — Pint y HTML5
+
+El addendum de [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md)
+fija `laravel/pint` en `v1.32.3` y `masterminds/html5` en `2.12.0`.
+`node scripts/setup-core.mjs` actualiza la composición aprobada de `904b3a4`.
+Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
+`node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
+
 ## Verificación
 
 Las pruebas de actualización leen los parches históricos desde
@@ -124,3 +132,11 @@ Build de React, navegador, accesibilidad y pruebas E2E de usuarios pertenecen
 al siguiente corte. Antes de exposición real deben cerrarse identidad/MFA/API,
 aislamiento, auditoría transaccional y cumplimiento legal de dependencias.
 Véase la [matriz de adopción](../audits/aureus-adoption.md).
+
+### Seguimiento R178 — Pint en Windows
+
+La revisión R178 observó que `v1.32.2` falla en PowerShell normal con
+`View [summary] not found` al ejecutar `node scripts/verify-core.mjs quality`.
+La composición fija `v1.32.3`, que conserva el arreglo de seguridad y corrige
+la resolución de vistas del PHAR en Windows. La comprobación de calidad debe
+correrse en Windows con las variables de agente eliminadas del entorno.
