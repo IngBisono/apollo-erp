@@ -142,10 +142,24 @@ function discardMarkerStage(path, previous, control) {
   // admission directory is recoverable. It is never an admission decision.
   const staged = markerStage(path, previous);
   const info = inspect(staged, control);
-  if (!info) return staged;
+  if (!info) return { staged, removed: false };
   if (info.size > adoptionContextBytes) throw profileFailure('admission_invalid');
   unlinkSync(staged);
-  return staged;
+  return { staged, removed: true };
+}
+
+export function reconcileAdoptionMarkerStage(d, lock) {
+  assertCustodyLock(lock, d);
+  const paths = profilePaths(d);
+  const { control } = d.principals;
+  const adoption = adoptionAdmission(d, lock);
+  if (!adoption?.contextDigest) throw profileFailure('admission_invalid');
+  const previous = marker(d);
+  if (!previous) throw profileFailure('admission_invalid');
+  const { removed } = discardMarkerStage(paths.marker, previous, control);
+  if (!removed) return false;
+  syncDirectory(paths.admission);
+  return true;
 }
 
 function replaceMarker(d, lock, contents, requiredSize, { retainExisting = false } = {}) {
@@ -161,7 +175,7 @@ function replaceMarker(d, lock, contents, requiredSize, { retainExisting = false
   if (previous.size !== requiredSize) throw profileFailure('admission_invalid');
   let fd;
   try {
-    const staged = discardMarkerStage(paths.marker, previous, control);
+    const { staged } = discardMarkerStage(paths.marker, previous, control);
     fd = openSync(staged, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
     const info = fstatSync(fd);
     if (!info.isFile() || info.nlink !== 1 || info.uid !== control.uid || info.gid !== control.gid ||

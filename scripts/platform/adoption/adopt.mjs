@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { root as checkoutRoot } from '../../core/runtime.mjs';
-import { adoptionAdmission } from '../admission.mjs';
+import { adoptionAdmission, reconcileAdoptionMarkerStage } from '../admission.mjs';
 import { withCustodySession } from '../backup/custody-session.mjs';
 import { pathsOverlap } from '../backup/files.mjs';
 import { custodyLockDescriptor } from '../custody-lock.mjs';
@@ -1020,6 +1020,7 @@ export async function adoptInstallation({
       let completeLayout;
       try { completeLayout = loadDeploymentDescriptor(layout.descriptorFile); }
       catch { throw profileFailure('adoption_storage_uncertain'); }
+      reconcileAdoptionMarkerStage(completeLayout.descriptor, lock);
       verifyInstallationUnits(completeLayout.descriptorFile);
       await recordAdoptionCertification({
         descriptor: completeLayout.descriptor,

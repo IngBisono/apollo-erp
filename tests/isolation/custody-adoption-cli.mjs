@@ -1301,7 +1301,76 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         });
       }
 
-      // 5g. Between acknowledgeImport and recordAdoptionOutcome, between recordAdoptionOutcome and terminalHandoff, and staged handoff.
+      // 5g. Between acknowledgeImport and recordAdoptionOutcome, between recordAdoptionOutcome and terminalHandoff, staged handoff,
+      // and a cut while staging the terminal outcome marker before renameSync.
+      {
+        const termCutOp = randomUUID();
+        resetTargetState(termCutOp);
+        const hook = join(traceDir, 'cut-terminal-rename.mjs');
+        writeFileSync(hook, [
+          "import fs from 'node:fs';",
+          "import { syncBuiltinESMExports } from 'node:module';",
+          'const origRename = fs.renameSync;',
+          'fs.renameSync = (from, to) => {',
+          "  if (typeof to === 'string' && to.endsWith('/admission-closed') && from.includes('.staged-') &&",
+          "      /^A[a-f0-9-]{36}[AR][a-f0-9]{64}$/.test(fs.readFileSync(from, 'utf8'))) {",
+          "    throw new Error('simulated cut before terminal marker rename');",
+          '  }',
+          '  return origRename(from, to);',
+          '};',
+          'syncBuiltinESMExports();',
+        ].join('\n'), { mode: 0o644 });
+        chownSync(hook, inst.control.uid, inst.control.gid);
+        let cutRes;
+        try {
+          cutRes = spawnSync('/usr/sbin/runuser', [
+            '-u', inst.control.user, '--', process.execPath, cliPath,
+            'adopt', inst.descriptorPath, controlFile, termCutOp, legacyRoot,
+          ], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', NODE_OPTIONS: `--import ${hook}` }, timeout: 240_000 });
+        } finally {
+          rmSync(hook, { force: true });
+        }
+        assert.equal(cutRes.status, 1);
+        assert.equal(cutRes.stderr.trim(), 'admission_invalid');
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${termCutOp}P[a-f0-9]{64}$`));
+        const markerStat = statSync(marker);
+        const exactStageName = `admission-closed.staged-${markerStat.dev}-${markerStat.ino}`;
+        const exactStagePath = join(dirname(marker), exactStageName);
+        assert.deepEqual(readdirSync(dirname(marker)).sort(), ['admission-closed', exactStageName].sort());
+
+        chmodSync(exactStagePath, 0o644);
+        try {
+          const rejectedMode = runCli(termCutOp, legacyRoot);
+          assert.equal(rejectedMode.status, 1);
+          assert.equal(rejectedMode.stderr.trim(), 'admission_invalid');
+          assert.equal(existsSync(exactStagePath), true, 'stage with invalid mode must be preserved');
+        } finally {
+          chmodSync(exactStagePath, 0o600);
+        }
+
+        const checkpointPathCut = join(d.custody_root, `adoption-checkpoint-${termCutOp}.json`);
+        const cacheManifestCut = join(d.custody_root, `adoption-cache-build-${termCutOp}.json`);
+        const certifiedCut = join(d.custody_root, `adoption-certified-${termCutOp}.json`);
+        const expectedCutInodes = {
+          storage: statSync(storage).ino,
+          attachment: statSync(join(storage, 'app/private/neighbor.txt')).ino,
+          checkpoint: statSync(checkpointPathCut).ino,
+          cacheManifest: statSync(cacheManifestCut).ino,
+          cacheDir: statSync(cacheDir).ino,
+          cacheFiles: snapshotCaches(),
+          certified: statSync(certifiedCut).ino,
+        };
+        forget();
+        const resumed = runCli(termCutOp, legacyRoot);
+        assertAdopted(termCutOp, resumed, expectedCutInodes);
+        assert.deepEqual(readdirSync(dirname(marker)), []);
+        assert.equal(commands().some(([cmd, , target]) =>
+          cmd === 'mkdir' && (target === `adoption-storage-${termCutOp}` || target === `adoption-cache-${termCutOp}` ||
+            target.startsWith('adoption-build-'))), false);
+        assert.equal(commands().some(([cmd, , fileName]) =>
+          cmd === 'write' && [`adoption-checkpoint-stage-${termCutOp}`, `adoption-cache-build-stage-${termCutOp}`,
+            `adoption-certified-stage-${termCutOp}`].includes(fileName)), false);
+      }
       exerciseBoundary({
         name: 'between-ack-and-terminal-marker',
         cut: { afterPattern: '^remove\\t0\\tadoption-storage-.*\\.imported\\t', when: 'after', pattern: '^sync\\t0$' },
@@ -1310,6 +1379,17 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           assert.equal(existsSync(join(d.custody_root, `adoption-storage-${opId}.imported`)), false);
           assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}P[a-f0-9]{64}$`));
           assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+          const foreignStagePath = join(dirname(marker), 'admission-closed.staged-0-0');
+          writeFileSync(foreignStagePath, 'foreign', { mode: 0o600 });
+          chownSync(foreignStagePath, inst.control.uid, inst.control.gid);
+          try {
+            const rejectedForeign = runCli(opId, legacyRoot);
+            assert.equal(rejectedForeign.status, 1);
+            assert.equal(rejectedForeign.stderr.trim(), 'principal_metadata');
+            assert.equal(existsSync(foreignStagePath), true, 'unmatched stage name must be preserved');
+          } finally {
+            rmSync(foreignStagePath, { force: true });
+          }
         },
       });
       exerciseBoundary({
