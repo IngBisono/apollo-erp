@@ -10545,14 +10545,14 @@
       ]
     },
     {
-      "id": "npm:semver@7.8.5",
-      "distribution": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+      "id": "npm:semver@7.8.6",
+      "distribution": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
       "declaredLicense": "ISC",
       "packageLicense": "ISC",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz#package/LICENSE",
           "file": "docs/licensing/texts/4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b.txt",
           "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
         }

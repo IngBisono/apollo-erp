@@ -24359,17 +24359,17 @@
       "errors": []
     },
     {
-      "id": "npm:semver@7.8.5",
+      "id": "npm:semver@7.8.6",
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "declaredLicense": "ISC",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/storybook/node_modules/semver"
       ],
-      "distribution": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+      "distribution": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
       "dormant": false,
       "selectedLicenses": [
         "ISC"
@@ -24377,7 +24377,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz#package/LICENSE",
           "file": "docs/licensing/texts/4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b.txt",
           "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
         }
@@ -26542,7 +26542,7 @@
     },
     {
       "path": "apps/backoffice/package-lock.json",
-      "sha256": "eb1aa3b8f568fcc922a8b491d1764c500d6c523328dc8056835ff9740a1c555b"
+      "sha256": "fadefdccb8693a91367a1a488d900cfc75193cce141778ae0070023b2f030d7a"
     },
     {
       "path": "tools/api-contracts/package-lock.json",
@@ -26558,7 +26558,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "82d1a0a63aefc8644e7a543dbaef4de1667f16b56d10068d7d0f456c62be8392"
+      "sha256": "916d3d83346db7e193c3a4c331d001b141759c2772fdb06ffa498f3459649d69"
     },
     {
       "path": "scripts/legal/fragments.mjs",
