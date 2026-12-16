@@ -54,11 +54,12 @@ export function admissionState(d) {
 // a retry owns the marker or that no adoption stages have run.
 export function adoptionAdmission(d, lock) {
   assertCustodyLock(lock, d);
+  const paths = profilePaths(d);
   const existing = marker(d);
   if (!existing?.size) return null;
   let fd;
   try {
-    fd = openSync(profilePaths(d).marker, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = openSync(paths.marker, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const current = fstatSync(fd);
     if (current.dev !== existing.dev || current.ino !== existing.ino || current.size !== existing.size) {
       throw profileFailure('admission_invalid');
@@ -69,11 +70,15 @@ export function adoptionAdmission(d, lock) {
     const contents = reason.toString('latin1');
     const operationId = contents.slice(1, adoptionOwnerBytes);
     if (!operationIdPattern.test(operationId)) return {};
-    if (reason.length === adoptionOwnerBytes) return { operationId };
+    if (reason.length === adoptionOwnerBytes) {
+      syncDirectory(paths.admission);
+      return { operationId };
+    }
     const phase = contents[adoptionOwnerBytes];
     const status = adoptionStatuses[phase];
     const contextDigest = contents.slice(adoptionOwnerBytes + 1);
     if (reason.length !== adoptionContextBytes || (!status && phase !== 'P') || !digestPattern.test(contextDigest)) return {};
+    syncDirectory(paths.admission);
     return { operationId, status, contextDigest };
   } catch { throw profileFailure('admission_invalid'); }
   finally { if (fd !== undefined) closeSync(fd); }
@@ -85,7 +90,10 @@ export function closeAdmission(d, lock) {
   const paths = profilePaths(d);
   const { control } = d.principals;
   directory(paths, control);
-  if (inspect(paths.marker, control)) return false;
+  if (inspect(paths.marker, control)) {
+    syncDirectory(paths.admission);
+    return false;
+  }
   let fd;
   try {
     fd = openSync(paths.marker, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
@@ -146,7 +154,10 @@ function replaceMarker(d, lock, contents, requiredSize, { retainExisting = false
   const { control } = d.principals;
   const previous = marker(d);
   if (!previous) throw profileFailure('admission_invalid');
-  if (retainExisting && previous.size !== 0) return;
+  if (retainExisting && previous.size !== 0) {
+    syncDirectory(paths.admission);
+    return;
+  }
   if (previous.size !== requiredSize) throw profileFailure('admission_invalid');
   let fd;
   try {
@@ -176,8 +187,16 @@ function replaceMarker(d, lock, contents, requiredSize, { retainExisting = false
 }
 
 function syncDirectory(path) {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-  try { fsyncSync(fd); } finally { closeSync(fd); }
+  let fd;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    fsyncSync(fd);
+  } catch (error) {
+    if (isProfileError(error)) throw error;
+    throw profileFailure('admission_invalid');
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 export function openAdmission(d, lock) {
