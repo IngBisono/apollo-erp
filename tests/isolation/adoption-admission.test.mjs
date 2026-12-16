@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chownSync, chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chownSync, chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 test('an interrupted adoption marker write leaves the empty admission recoverable',
   { skip: process.platform !== 'linux' || process.getuid() !== 0 }, t => {
@@ -11,6 +13,10 @@ test('an interrupted adoption marker write leaves the empty admission recoverabl
     const admission = `/var/lib/apollo/${token}`;
     const custody = mkdtempSync('/var/tmp/apollo-admission-test-');
     t.after(() => rmSync(custody, { recursive: true }));
+    const support = mkdtempSync('/var/tmp/apollo-admission-scripts-');
+    t.after(() => rmSync(support, { recursive: true }));
+    chmodSync(support, 0o755);
+    cpSync(new URL('../../scripts', import.meta.url), join(support, 'scripts'), { recursive: true });
     mkdirSync('/var/lib/apollo', { recursive: true, mode: 0o755 });
     mkdirSync(admission, { mode: 0o750 });
     t.after(() => rmSync(admission, { recursive: true }));
@@ -35,8 +41,8 @@ test('an interrupted adoption marker write leaves the empty admission recoverabl
       import assert from 'node:assert/strict';
       import fs from 'node:fs';
       import { syncBuiltinESMExports } from 'node:module';
-      import * as admission from ${JSON.stringify(new URL('../../scripts/platform/admission.mjs', import.meta.url).href)};
-      import { acquireCustodyLock } from ${JSON.stringify(new URL('../../scripts/platform/custody-lock.mjs', import.meta.url).href)};
+      import * as admission from ${JSON.stringify(pathToFileURL(join(support, 'scripts/platform/admission.mjs')).href)};
+      import { acquireCustodyLock } from ${JSON.stringify(pathToFileURL(join(support, 'scripts/platform/custody-lock.mjs')).href)};
       const d = ${JSON.stringify(d)};
       const id = d.installation_id;
       const digest = 'a'.repeat(64);
