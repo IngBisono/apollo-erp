@@ -226,9 +226,8 @@ artefactos en `custody/build/bootstrap-cache`), el controlador nuevo rechaza
 continuar sin modificar `runtime_root` ni borrar `custody/build` o `custody/tmp`.
 Ambas modalidades de adopción y su primer arranque integrado con cuentas
 reales (`ctl` y `rt`) y PostgreSQL 16 se verifican en laboratorio
-(`units.mjs --adoption-cli` y `--adoption-first-start`);
-sigue pendiente únicamente la habilitación final del perfil
-(`twoAccountProfileEnabled() === false`).
+(`units.mjs --adoption-cli` y `--adoption-first-start`), con el perfil Linux de
+dos cuentas ya habilitado (`twoAccountProfileEnabled() === true`).
 El fixture de Linux ejerce respaldo, restauración y activación bajo
 `runUnderExclusion`, con el adaptador nativo y las cuentas reales `ctl` y `rt`.
 La ruta de despliegue espera el binario verificado en
