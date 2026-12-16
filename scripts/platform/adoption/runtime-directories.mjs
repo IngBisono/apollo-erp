@@ -27,6 +27,9 @@ export function readRequiredRuntimeDirectories(checkout = checkoutRoot, { code =
       maxBuffer: 64 * 1024,
     },
   );
+  if (result.error?.code === 'ENOENT' || result.error?.code === 'EACCES') {
+    throw profileFailure('adoption_php_unavailable');
+  }
   if (result.error || result.signal || result.status !== 0 || result.stderr !== '') {
     throw profileFailure(code);
   }

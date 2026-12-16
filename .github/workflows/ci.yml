@@ -77,6 +77,12 @@ jobs:
         run: node scripts/verify-planning-baseline.mjs
       - name: Verify documentation coherence
         run: node scripts/verify-documentation-coherence.mjs
+      - name: Set up PHP for platform runtime probes
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3.36'
+          tools: none
+          coverage: none
       - name: Verify dedicated deployment descriptor and filesystem boundaries
         run: node --test tests/platform/*.test.mjs
       - name: Test GitHub tracker verifier
@@ -105,19 +111,18 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+      - name: Set up PHP for platform runtime probes and the Windows policy adapter
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3.36'
+          extensions: ${{ needs.changes.outputs.owner_policy == 'true' && 'bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip' || '' }}
+          # Composer comes only from the SHA-256-verified PHAR downloaded in the next step.
+          tools: none
+          coverage: none
       - name: Verify Windows drive paths, junctions, devices and case boundaries
         env:
           APOLLO_OWNER_FIXTURE_TRACE: '1'
         run: node --test tests/platform/*.test.mjs
-      - name: Set up PHP for the real Windows policy adapter
-        if: needs.changes.outputs.owner_policy == 'true'
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with:
-          php-version: '8.3.36'
-          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, sodium, zip
-          # Composer comes only from the SHA-256-verified PHAR downloaded in the next step.
-          tools: none
-          coverage: none
       - name: Materialize the pinned core on Windows
         if: needs.changes.outputs.owner_policy == 'true'
         shell: pwsh

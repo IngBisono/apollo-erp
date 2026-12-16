@@ -40,6 +40,7 @@ const MESSAGES = Object.freeze({
   adoption_cross_mount: 'Custody and runtime roots must reside on the same filesystem mount.',
   adoption_port_unavailable: 'Deployment HTTP loopback port is already in use or unavailable.',
   adoption_storage_uncertain: 'Historical storage import could not be certified.',
+  adoption_php_unavailable: 'The PHP executable required to read the runtime directory contract is unavailable.',
   adoption_checkpoint_uncertain: 'The protected adoption checkpoint could not be certified.',
   adoption_cache_uncertain: 'Protected executable caches could not be verified. Keep admission closed and verify or roll back the adoption before retrying.',
   result_invalid: 'Console result channel is invalid.',

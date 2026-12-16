@@ -34,6 +34,14 @@ Los siguientes grupos documentan los controles de `.github/workflows/ci.yml`. Se
 
 El job base Linux ejecuta estos controles. El job Windows ejecuta la suite de plataforma para rutas que afectan filesystem, descriptor, lanzador o políticas nativas, además de los cambios compartidos que activan todos los jobs.
 
+Los dos jobs preparan PHP antes de ejecutar `tests/platform/*.test.mjs`.
+La suite comprueba el contrato de directorios de `RuntimeBootstrap` y su
+comparación de rutas sobre bytes UTF-8 inválidos. En Windows, pon `php.exe`
+en `PATH` o configura `APOLLO_PHP` con su ruta. En Linux, el lector del
+contrato usa `/usr/bin/php` y la prueba de rutas usa `APOLLO_PHP` o `php`.
+Si falta el ejecutable, la sonda de directorios devuelve
+`adoption_php_unavailable` y la de rutas informa el error de arranque de PHP.
+
 Cuando el diff selecciona `owner_policy`, Windows prepara PHP y la composición Core, ejecuta `node scripts/verify-local-owner-policy.mjs unit` y `node scripts/verify-local-owner-policy.mjs host`, y comprueba la entrega privada con `node --test tests/identity/owner-recovery-windows-delivery.test.mjs`. El filtro cubre la política y la recuperación del propietario, incluidos sus contratos, autoridad MFA, ejecutor, entrega, adaptadores nativos, scripts y pruebas. Los cambios compartidos que activan todos los jobs y el despacho completo también activan estos pasos. La reserva con PHP es de 10–15 minutos de Windows (20–30 minutos Linux equivalentes) y se revisará con las primeras mediciones de recuperación en Actions. La suite de plataforma por sí sola suele tardar alrededor de un minuto.
 
 ```powershell

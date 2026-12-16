@@ -103,5 +103,6 @@ test('RuntimeBootstrap::containsPath stays byte-safe across malformed UTF-8 byte
     if (! RuntimeBootstrap::containsPath("cache /var/lib/apollo/site/build/file.php ".chr(255), "/var/lib/apollo/site")) exit(5);
     if (! RuntimeBootstrap::containsPath("cache /var/lib/apollo/site".chr(255), "/var/lib/apollo/site")) exit(6);
   `], { encoding: 'utf8' });
+  assert.ifError(probe.error);
   assert.equal(probe.status, 0, probe.stderr);
 });
