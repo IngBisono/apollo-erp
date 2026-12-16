@@ -4027,9 +4027,9 @@
       "errors": []
     },
     {
-      "id": "composer:nette/php-generator@v4.2.2",
+      "id": "composer:nette/php-generator@v4.2.5",
       "name": "nette/php-generator",
-      "version": "v4.2.2",
+      "version": "v4.2.5",
       "declaredLicense": "(BSD-3-Clause) OR (GPL-2.0-only) OR (GPL-3.0-only)",
       "scope": "runtime",
       "direct": false,
@@ -4037,8 +4037,8 @@
         "apps/core/composer.lock#packages/nette/php-generator"
       ],
       "sourceUrl": "https://github.com/nette/php-generator.git",
-      "sourceReference": "0d7060926f5c3e8c488b9b9ced42d857f12a34b5",
-      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/0d7060926f5c3e8c488b9b9ced42d857f12a34b5",
+      "sourceReference": "b12e0c7a10124c8695dc5bb5d5714403df62567b",
+      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/b12e0c7a10124c8695dc5bb5d5714403df62567b",
       "selectedLicenses": [
         "BSD-3-Clause"
       ],
@@ -6495,9 +6495,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/error-handler@v7.4.17",
+      "id": "composer:symfony/error-handler@v7.4.27",
       "name": "symfony/error-handler",
-      "version": "v7.4.17",
+      "version": "v7.4.27",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -6505,8 +6505,8 @@
         "apps/core/composer.lock#packages/symfony/error-handler"
       ],
       "sourceUrl": "https://github.com/symfony/error-handler.git",
-      "sourceReference": "8373921e231e190a88e2ad526951bbaa791576fa",
-      "distribution": "https://api.github.com/repos/symfony/error-handler/zipball/8373921e231e190a88e2ad526951bbaa791576fa",
+      "sourceReference": "8f4b1a67cce4706fe90e591caaeaf3982697d90b",
+      "distribution": "https://api.github.com/repos/symfony/error-handler/zipball/8f4b1a67cce4706fe90e591caaeaf3982697d90b",
       "selectedLicenses": [
         "MIT"
       ],
@@ -6623,9 +6623,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/html-sanitizer@v7.4.24",
+      "id": "composer:symfony/html-sanitizer@v7.4.27",
       "name": "symfony/html-sanitizer",
-      "version": "v7.4.24",
+      "version": "v7.4.27",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -6633,8 +6633,8 @@
         "apps/core/composer.lock#packages/symfony/html-sanitizer"
       ],
       "sourceUrl": "https://github.com/symfony/html-sanitizer.git",
-      "sourceReference": "039fc79ded9961cc4d9dd8bc6f871ebb8402d68c",
-      "distribution": "https://api.github.com/repos/symfony/html-sanitizer/zipball/039fc79ded9961cc4d9dd8bc6f871ebb8402d68c",
+      "sourceReference": "7d07cc70e551171e48a9d74bdfaabdf823b0c6a0",
+      "distribution": "https://api.github.com/repos/symfony/html-sanitizer/zipball/7d07cc70e551171e48a9d74bdfaabdf823b0c6a0",
       "selectedLicenses": [
         "MIT"
       ],
@@ -6655,9 +6655,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/http-foundation@v7.4.24",
+      "id": "composer:symfony/http-foundation@v7.4.27",
       "name": "symfony/http-foundation",
-      "version": "v7.4.24",
+      "version": "v7.4.27",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -6665,8 +6665,8 @@
         "apps/core/composer.lock#packages/symfony/http-foundation"
       ],
       "sourceUrl": "https://github.com/symfony/http-foundation.git",
-      "sourceReference": "3b6540d9640f5f717c0bac5192748925e81f4533",
-      "distribution": "https://api.github.com/repos/symfony/http-foundation/zipball/3b6540d9640f5f717c0bac5192748925e81f4533",
+      "sourceReference": "fd087d43a4f723090e3675bb20bed43bd0e9c702",
+      "distribution": "https://api.github.com/repos/symfony/http-foundation/zipball/fd087d43a4f723090e3675bb20bed43bd0e9c702",
       "selectedLicenses": [
         "MIT"
       ],
@@ -6687,9 +6687,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/http-kernel@v7.4.24",
+      "id": "composer:symfony/http-kernel@v7.4.27",
       "name": "symfony/http-kernel",
-      "version": "v7.4.24",
+      "version": "v7.4.27",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -6697,8 +6697,8 @@
         "apps/core/composer.lock#packages/symfony/http-kernel"
       ],
       "sourceUrl": "https://github.com/symfony/http-kernel.git",
-      "sourceReference": "20d99a1a03c36fa1d16b47dd77dc148d2f9f8d82",
-      "distribution": "https://api.github.com/repos/symfony/http-kernel/zipball/20d99a1a03c36fa1d16b47dd77dc148d2f9f8d82",
+      "sourceReference": "1e54aa00c01d804e6ce25be087a71313c75c76f0",
+      "distribution": "https://api.github.com/repos/symfony/http-kernel/zipball/1e54aa00c01d804e6ce25be087a71313c75c76f0",
       "selectedLicenses": [
         "MIT"
       ],
@@ -6719,9 +6719,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/mailer@v7.4.24",
+      "id": "composer:symfony/mailer@v7.4.27",
       "name": "symfony/mailer",
-      "version": "v7.4.24",
+      "version": "v7.4.27",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -6729,8 +6729,8 @@
         "apps/core/composer.lock#packages/symfony/mailer"
       ],
       "sourceUrl": "https://github.com/symfony/mailer.git",
-      "sourceReference": "19470de2526c9d5cdb136c5574e504024f523882",
-      "distribution": "https://api.github.com/repos/symfony/mailer/zipball/19470de2526c9d5cdb136c5574e504024f523882",
+      "sourceReference": "e3d9a05f226a1359a1b711f5dd886572b058e5e5",
+      "distribution": "https://api.github.com/repos/symfony/mailer/zipball/e3d9a05f226a1359a1b711f5dd886572b058e5e5",
       "selectedLicenses": [
         "MIT"
       ],
@@ -6751,9 +6751,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/mime@v7.4.22",
+      "id": "composer:symfony/mime@v7.4.27",
       "name": "symfony/mime",
-      "version": "v7.4.22",
+      "version": "v7.4.27",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -6761,8 +6761,8 @@
         "apps/core/composer.lock#packages/symfony/mime"
       ],
       "sourceUrl": "https://github.com/symfony/mime.git",
-      "sourceReference": "94a4c017435bc515f5ac80421a2c555fb9ca3676",
-      "distribution": "https://api.github.com/repos/symfony/mime/zipball/94a4c017435bc515f5ac80421a2c555fb9ca3676",
+      "sourceReference": "002f430e3b99a6295979f32ea5b9c735d77ebcb9",
+      "distribution": "https://api.github.com/repos/symfony/mime/zipball/002f430e3b99a6295979f32ea5b9c735d77ebcb9",
       "selectedLicenses": [
         "MIT"
       ],
@@ -7199,9 +7199,9 @@
       "errors": []
     },
     {
-      "id": "composer:symfony/routing@v7.4.24",
+      "id": "composer:symfony/routing@v7.4.27",
       "name": "symfony/routing",
-      "version": "v7.4.24",
+      "version": "v7.4.27",
       "declaredLicense": "(MIT)",
       "scope": "runtime",
       "direct": false,
@@ -7209,8 +7209,8 @@
         "apps/core/composer.lock#packages/symfony/routing"
       ],
       "sourceUrl": "https://github.com/symfony/routing.git",
-      "sourceReference": "63fd985c6afe7ac69f89fb90a72715ca20cddc08",
-      "distribution": "https://api.github.com/repos/symfony/routing/zipball/63fd985c6afe7ac69f89fb90a72715ca20cddc08",
+      "sourceReference": "5ee3c5828c1ed99e1b2e44b8baff96072d7ac1d1",
+      "distribution": "https://api.github.com/repos/symfony/routing/zipball/5ee3c5828c1ed99e1b2e44b8baff96072d7ac1d1",
       "selectedLicenses": [
         "MIT"
       ],
@@ -7647,18 +7647,18 @@
       "errors": []
     },
     {
-      "id": "composer:vlucas/phpdotenv@v5.7.0",
+      "id": "composer:vlucas/phpdotenv@v5.8.1",
       "name": "vlucas/phpdotenv",
-      "version": "v5.7.0",
+      "version": "v5.8.1",
       "declaredLicense": "(BSD-3-Clause)",
       "scope": "runtime",
       "direct": false,
       "locations": [
         "apps/core/composer.lock#packages/vlucas/phpdotenv"
       ],
-      "sourceUrl": "https://github.com/vlucas/phpdotenv.git",
-      "sourceReference": "301c07936b16d88628b126b01d082ba153cf4c40",
-      "distribution": "https://api.github.com/repos/vlucas/phpdotenv/zipball/301c07936b16d88628b126b01d082ba153cf4c40",
+      "sourceUrl": "https://github.com/phpdotenv/phpdotenv.git",
+      "sourceReference": "ba37876e98122ca15151247ce1187d20ee8bf4e0",
+      "distribution": "https://api.github.com/repos/phpdotenv/phpdotenv/zipball/ba37876e98122ca15151247ce1187d20ee8bf4e0",
       "selectedLicenses": [
         "BSD-3-Clause"
       ],
@@ -26534,7 +26534,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "0e82e6e614dfdcaf1300fe9aa82263ecdde51b1975b739ae073bbeb7b41fef18"
+      "sha256": "0cfb7f92558000dd692d788f73d29cd2ef0072e466c94f3668f8b60377d1982b"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -26558,7 +26558,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "916d3d83346db7e193c3a4c331d001b141759c2772fdb06ffa498f3459649d69"
+      "sha256": "b6602143713f0ea60e56e97ef1a719891730c5ed81916aef72f8e572b9f0a68c"
     },
     {
       "path": "scripts/legal/fragments.mjs",

@@ -63,7 +63,7 @@ integradas ni cierre de M1.
 
 Los tres componentes son código propio de Apollo. `FormField` consume la adaptación
 Atomic existente sin modificarla. Se conservan sus avisos y las fuentes del sistema
-no se redistribuyen. Storybook y `@storybook/react-vite` 10.6.3 son herramientas de
+no se redistribuyen. Storybook y `@storybook/react-vite` 10.6.10 son herramientas de
 desarrollo MIT fijadas en el lock, separadas del bundle de producción.
 
 El ledger incluye el grafo completo de herramientas. Los paquetes que omiten
@@ -101,11 +101,11 @@ documenta por separado las pantallas pendientes de integrar.
 
 Fuentes: [React/Vite en Storybook](https://storybook.js.org/docs/get-started/frameworks/react-vite),
 [telemetría](https://storybook.js.org/docs/configure/telemetry),
-[MIT de la revisión fijada](https://github.com/storybookjs/storybook/blob/9b4e295a7f994b6496cb1fdd50b436dd64925cca/LICENSE),
+[MIT de la revisión fijada](https://github.com/storybookjs/storybook/blob/faf4fd8abe2ca638c7a3693bca7b666f404e2bcf/LICENSE),
 [Blue Oak 1.0.0](https://blueoakcouncil.org/license/1.0.0),
 [datos caniuse-lite](https://github.com/browserslist/caniuse-lite/blob/main/LICENSE).
 Avisos de Undici: [SRI](https://github.com/advisories/GHSA-f72v-6w45-q472),
 [EventSource](https://github.com/advisories/GHSA-4qv8-2p9j-2685),
 [content-encodings](https://github.com/advisories/GHSA-xjj6-f33q-929c).
 
-Storybook 10.6.3 se conserva. Para cerrar GHSA-3g3m-2fjr-6pw4 (glob ≤ 14.0.1) y GHSA-g3hv-75wg-m249 (minimatch < 11.0.1), `apps/backoffice/package.json` fija con un `override` acotado a `@joshwooding/vite-plugin-react-docgen-typescript` la versión `glob@14.0.6`, que resuelve `minimatch@11`. npm solo proponía rebajar Storybook a 8.5.3. Los paquetes conservan la licencia BlueOak-1.0.0, y el lock, el SBOM y el inventario se regeneraron sin otras subidas. Fuentes: [aviso glob](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4), [aviso minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249). El 1 de diciembre de 2026 el override pasó a `glob@14.0.6` para cerrar [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c). El 5 de diciembre de 2026 el lock resolvió `minimatch@11.0.10` (sin cambiar el override) para cerrar [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w). El 16 de diciembre de 2026 se resolvió `semver@7.8.6` en el lock de Storybook para cerrar [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+La remediación inicial conservó Storybook 10.6.3. Para cerrar GHSA-3g3m-2fjr-6pw4 (glob ≤ 14.0.1) y GHSA-g3hv-75wg-m249 (minimatch < 11.0.1), `apps/backoffice/package.json` fija con un `override` acotado a `@joshwooding/vite-plugin-react-docgen-typescript` la versión `glob@14.0.6`, que resuelve `minimatch@11`. npm solo proponía rebajar Storybook a 8.5.3. Los paquetes conservan la licencia BlueOak-1.0.0, y el lock, el SBOM y el inventario se regeneraron sin otras subidas. Fuentes: [aviso glob](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4), [aviso minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249). El 1 de diciembre de 2026 el override pasó a `glob@14.0.6` para cerrar [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c). El 5 de diciembre de 2026 el lock resolvió `minimatch@11.0.10` (sin cambiar el override) para cerrar [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w). El 16 de diciembre de 2026 se resolvió `semver@7.8.6` en el lock de Storybook para cerrar [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
