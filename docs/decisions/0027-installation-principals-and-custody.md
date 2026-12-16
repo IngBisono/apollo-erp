@@ -660,6 +660,18 @@ caminos, se vuelve a aplicar la auditoría de principales, permisos, ACL y
 unidades de la certificación inicial. La admisión permanece cerrada si
 la auditoría falla, incluso cuando los inodos y las cachés siguen intactos.
 
+Los intentos de adopción pendientes (`admission-closed` con
+`A<operation_id>P<context_digest>` o artefactos intermedios en custodia, incluido
+un manifiesto `adoption-cache-build-<operation_id>.json` anterior con árboles
+en `custody/build/bootstrap-cache` y `custody/tmp` sin descriptor
+`adoption-build-<operation_id>.json`) **no admiten reanudación ni rollback
+entre versiones**. Todo intento pendiente debe completarse (`adopted-offline`) o
+revertirse (`rolled-back-offline`) con el checkout y descriptor de la release
+fijada que lo inició antes de actualizar la release o cambiar `release_sha`. El
+controlador nuevo rechaza continuar un intento pendiente de otra release o sin
+pin de workspace (`adoption_context_changed` o `adoption_cache_uncertain`) sin
+modificar `runtime_root` ni eliminar `custody/build` y `custody/tmp`.
+
 #### Contrato mínimo de rollback y elección entre los dos caminos de adopción
 
 El operador dispone de dos modalidades explícitas e incompatibles entre sí para
@@ -961,6 +973,22 @@ sincronización de la prueba.
   separadas reales en Windows también quedan fuera de M1.
 - Fuera de este ADR: comando público de respaldo, rotación de claves y
   unidades de producción. La activación offline pertenece a la PR #154.
+- **Actualización con intento pendiente:** la adopción no soporta reanudación ni
+  transición automática entre versiones. Un intento pendiente debe cerrarse
+  (completado o revertido) con la release que lo inició antes de actualizar; si
+  no se hace, el controlador actualizado lo rechaza sin alterar `runtime_root`
+  ni borrar árboles de versiones previas (`custody/build` o `custody/tmp`).
+- **Identidad del staging de custodia (seguimiento, fuera de esta PR):** en
+  `import-storage.mjs` y `rollback.mjs`, los cortes del flujo normal ya escriben
+  y sincronizan `adoption-storage-<operation_id>.record` antes de crear
+  `adoption-storage-<operation_id>`. Sin embargo, la verificación de propiedad
+  acredita el nombre, formato, instalación, intento y tamaño de la `.record` sin
+  fijar dispositivo e inodo del directorio staging (`adoption-storage-<id>` ni
+  el temporal `adoption-cache-<id>` previo a su publicación), de modo que una
+  sustitución manual dentro de custodia conservando nombre y registro anterior
+  no se distingue por inodo. Queda pendiente como seguimiento fijar dispositivo
+  e inodo en un registro de asignación previo (como hace `build-workspace.mjs`) y
+  conservar sin borrar cualquier objeto sin pin válido.
 
 ## Plan de implementación y coste
 

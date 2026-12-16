@@ -1682,6 +1682,27 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         chmodSync(composerJson, 0o644);
       }
 
+      // Upgrading to a new release while an attempt is still pending must be refused
+      // (both adopt and rollback) without modifying runtime or custody; the operator
+      // must finish or roll back with the original pinned release first.
+      git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test',
+        'commit', '--allow-empty', '-qm', 'Candidate upgrade release');
+      const upgradedRelease = git('rev-parse', 'HEAD');
+      writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: upgradedRelease }));
+      try {
+        assertDriftAborted('adoption_context_changed', 'Upgraded release with pending attempt (adopt)');
+        const rejectedUpgradeRollback = runRollbackCli(g3Op, legacyRoot);
+        assert.equal(rejectedUpgradeRollback.status, 1);
+        assert.equal(rejectedUpgradeRollback.stderr.trim(), 'adoption_context_changed');
+        assert.equal(statSync(storage).ino, g3StorageIno);
+        assert.equal(existsSync(g3Receipt), true);
+        assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${g3Op}P[a-f0-9]{64}$`));
+      } finally {
+        git('reset', '--soft', release);
+        fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
+        writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release }));
+      }
+
       // 6b. Environment drift: unsupported key and DB_PASSWORD change.
       const g3Env = readFileSync(inst.environment, 'utf8');
       writeFileSync(inst.environment, `${g3Env}APP_DEBUG=true\n`);
@@ -1780,6 +1801,63 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           assert.equal(existsSync(cacheDir), false);
         },
       });
+      {
+        const legacyPendingOp = randomUUID();
+        resetTargetState(legacyPendingOp);
+        writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t\\d+\\tadoption-cache-build-stage-' }),
+          { mode: 0o600 });
+        chownSync(cutFile, inst.control.uid, inst.control.gid);
+        const cutLegacy = runCli(legacyPendingOp, legacyRoot);
+        rmSync(cutFile, { force: true });
+        assert.notEqual(cutLegacy.status, 0);
+
+        const wsName = buildWorkspaceName(legacyPendingOp);
+        const wsPath = join(d.custody_root, wsName);
+        const wsPinPath = join(d.custody_root, `${wsName}.json`);
+        const legacyBuildDir = join(d.custody_root, 'build');
+        const legacyBuildCacheDir = join(legacyBuildDir, 'bootstrap-cache');
+        const legacyTmpDir = join(d.custody_root, 'tmp');
+        mkdirSync(legacyBuildDir, { mode: 0o700 });
+        chownSync(legacyBuildDir, inst.control.uid, inst.control.gid);
+        renameSync(join(wsPath, 'bootstrap-cache'), legacyBuildCacheDir);
+        if (existsSync(join(wsPath, 'tmp'))) renameSync(join(wsPath, 'tmp'), legacyTmpDir);
+        else {
+          mkdirSync(legacyTmpDir, { mode: 0o700 });
+          chownSync(legacyTmpDir, inst.control.uid, inst.control.gid);
+        }
+        rmSync(wsPath, { recursive: true, force: true });
+        rmSync(wsPinPath, { force: true });
+
+        const legacyConfig = join(legacyBuildCacheDir, 'config.php');
+        const legacyTmpNote = join(legacyTmpDir, 'legacy-pending-note');
+        writeFileSync(legacyTmpNote, 'legacy build temp', { mode: 0o600 });
+        chownSync(legacyTmpNote, inst.control.uid, inst.control.gid);
+
+        const beforeLegacy = {
+          marker: readFileSync(marker, 'utf8'),
+          storageIno: statSync(storage).ino,
+          manifestIno: statSync(join(d.custody_root, `adoption-cache-build-${legacyPendingOp}.json`)).ino,
+          buildCacheIno: statSync(legacyBuildCacheDir).ino,
+          buildConfigIno: statSync(legacyConfig).ino,
+          tmpIno: statSync(legacyTmpDir).ino,
+          tmpNoteIno: statSync(legacyTmpNote).ino,
+        };
+        const rejectedLegacyResume = runCli(legacyPendingOp, legacyRoot);
+        assert.equal(rejectedLegacyResume.status, 1, 'updated controller must refuse pre-workspace pending build');
+        assert.equal(rejectedLegacyResume.stderr.trim(), 'adoption_cache_uncertain');
+        assert.equal(existsSync(cacheDir), false);
+        assert.equal(existsSync(wsPath), false);
+        assert.equal(existsSync(wsPinPath), false);
+        assert.equal(readFileSync(marker, 'utf8'), beforeLegacy.marker);
+        assert.equal(statSync(storage).ino, beforeLegacy.storageIno);
+        assert.equal(statSync(join(d.custody_root, `adoption-cache-build-${legacyPendingOp}.json`)).ino, beforeLegacy.manifestIno);
+        assert.equal(statSync(legacyBuildCacheDir).ino, beforeLegacy.buildCacheIno);
+        assert.equal(statSync(legacyConfig).ino, beforeLegacy.buildConfigIno);
+        assert.equal(statSync(legacyTmpDir).ino, beforeLegacy.tmpIno);
+        assert.equal(statSync(legacyTmpNote).ino, beforeLegacy.tmpNoteIno);
+        assert.equal(readFileSync(legacyTmpNote, 'utf8'), 'legacy build temp');
+        resetTargetState(legacyPendingOp);
+      }
       if (injected) {
         exerciseBoundary({
           name: 'sanitized-cache-publish-directory-created',

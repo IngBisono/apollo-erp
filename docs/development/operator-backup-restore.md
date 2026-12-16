@@ -215,7 +215,16 @@ la modalidad, `legacy_root` intacto o `storage` con sus permisos originales
 restaurados y `<quarantine-absoluto>` excluido del rollback), emite el recibo
 `rolled-back-offline` y reabre la admisión; un corte durante el rollback reanuda
 desde el diario sin repetir efectos y un nuevo intento requiere un `operation_id`
-nuevo. Ambas modalidades de adopción y su primer arranque integrado con cuentas
+nuevo. Antes de actualizar el checkout o cambiar el `release_sha` del descriptor
+a una release nueva, el operador debe verificar que no quede ningún intento de
+adopción pendiente (`admission-closed` ausente): todo intento pendiente debe
+completarse (`adopted-offline`) o revertirse (`rolled-back-offline`) con la
+misma release fijada que lo inició. No existe reanudación entre versiones; si
+se intenta actualizar con un intento pendiente o con un manifiesto de versión
+anterior sin pin de workspace `adoption-build-<id>.json` (por ejemplo con
+artefactos en `custody/build/bootstrap-cache`), el controlador nuevo rechaza
+continuar sin modificar `runtime_root` ni borrar `custody/build` o `custody/tmp`.
+Ambas modalidades de adopción y su primer arranque integrado con cuentas
 reales (`ctl` y `rt`) y PostgreSQL 16 se verifican en laboratorio
 (`units.mjs --adoption-cli` y `--adoption-first-start`);
 sigue pendiente únicamente la habilitación final del perfil
