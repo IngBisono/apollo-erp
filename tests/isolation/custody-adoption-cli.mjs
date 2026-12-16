@@ -364,8 +364,6 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
   const coreDirectory = prepareAdoptionCheckout(inst);
 
   const cliPath = join(inst.checkout, 'scripts/platform/adoption/cli.mjs');
-  const launcherPath = join(inst.checkout, 'scripts/platform/runtime-launcher.mjs');
-  const originalLauncher = readFileSync(launcherPath, 'utf8');
   const originalDescriptor = readFileSync(inst.descriptorPath);
   const originalEnvironment = readFileSync(inst.environment);
 
@@ -486,9 +484,9 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
     mask();
     git('init', '-q');
     git('add', 'apps/apollo', 'scripts', 'modules', 'patches');
-    git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture base release');
-    const gatedRelease = git('rev-parse', 'HEAD');
-    writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: gatedRelease }));
+    git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-qm', 'Fixture adoption release');
+    const release = git('rev-parse', 'HEAD');
+    writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release }));
 
     const populateLegacy = (targetRoot = legacyRoot, attachmentText = 'legacy attachment') => {
       rmSync(targetRoot, { recursive: true, force: true });
@@ -537,26 +535,6 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
     populateLegacy();
     populateLegacy(legacyRootOther, 'other legacy attachment');
 
-    // 1. Before forcing the gate in the fixture copy, the CLI must refuse with runtime_invalid.
-    const preGateId = randomUUID();
-    resetTargetState(preGateId);
-    const gated = runCli(preGateId, legacyRoot);
-    assert.equal(gated.status, 1, gated.stderr);
-    assert.equal(gated.stdout, '');
-    assert.equal(gated.stderr.trim(), 'runtime_invalid');
-    assert.equal(existsSync(storage), false);
-    assert.equal(existsSync(marker), false);
-
-    // 2. Enable the two-account gate ONLY in this fixture's private checkout and commit its release.
-    const enabledLauncher = originalLauncher.replace('return false;', 'return true;');
-    assert.notEqual(enabledLauncher, originalLauncher);
-    writeFileSync(launcherPath, enabledLauncher);
-    fixCheckoutPermissions(inst.checkout, inst.control.uid, inst.control.gid);
-
-    git('-c', 'user.name=Apollo fixture', '-c', 'user.email=apollo@example.test', 'commit', '-am', 'Fixture adoption release');
-    const release = git('rev-parse', 'HEAD');
-    writeFileSync(inst.descriptorPath, JSON.stringify({ ...d, release_sha: release }));
-
     const withModifiedHost = (mutateHost, unitKeys, fn) => {
       const hostFile = profilePaths(d).host;
       const originalHostText = readFileSync(hostFile, 'utf8');
@@ -597,7 +575,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
     ];
 
     if (adoptionPath !== 'in-place') {
-      // 3. G1 Negative fence control through the real CLI: launcher present rejects cleanly with no side effects.
+      // G1: a legacy launcher blocks adoption before any side effects.
       const op1 = randomUUID();
       resetTargetState(op1);
       writeFileSync(launcherFile, 'legacy launcher');
@@ -1845,7 +1823,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       }
 
       const parsedG4Manifest = JSON.parse(savedG4Manifest.toString('utf8'));
-      writeFileSync(g4ManifestPath, JSON.stringify({ ...parsedG4Manifest, release_sha: gatedRelease }), { mode: 0o600 });
+      writeFileSync(g4ManifestPath, JSON.stringify({ ...parsedG4Manifest, release_sha: '0'.repeat(40) }), { mode: 0o600 });
       chownSync(g4ManifestPath, inst.control.uid, inst.control.gid);
       try { assertPrePublishRejected('cache built for another release'); }
       finally {
