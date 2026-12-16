@@ -29,7 +29,7 @@ La unidad interna es un minuto Linux equivalente. Se reserva el doble para Windo
 | `core` | 15–19 min históricos | 20 min de referencia. La suite de aislamiento de API, sesiones y colas midió 5 min 47 s (347,17 s) en Windows con Docker y PostgreSQL 16. Pendiente medir este alcance en Actions. |
 | `custody-build` | ~5–8 min (`485 s` locales) | 15 min de límite. Principales, systemd, compilación única release (`APOLLO_REQUIRE_VERIFIED_SOURCE=1`) y sanitizada, suites nativas y empaquetado con digest SHA-256. |
 | `custody-journal` | ~14 min proyectados (`1 042 s` locales) | 20 min de límite. Descarga el artefacto release, verifica SHA-256 byte a byte y ejecuta `--custody-journal` con systemd y PostgreSQL 16. |
-| `custody-adoption` (cuatro piernas) | Máximos de 24:54 / 24:12 para árbol nuevo y 13:22 / 5:34 para el camino in situ | Matriz por variante ELF y camino. Límites release de 37 / 22 min y sanitizado de 36 / 14 min. Cada pierna verifica el SHA-256 del ELF. La pierna release in situ incluye el checkpoint, la ventana y el primer arranque de ambos caminos. |
+| `custody-adoption` (cuatro piernas) | Máximos de 24:54 / 28:32 para árbol nuevo y 13:22 / 7:57 para el camino in situ | Matriz por variante ELF y camino. Límites release de 37 / 22 min y sanitizado de 41 / 15 min. Cada pierna verifica el SHA-256 del ELF. La pierna release in situ incluye el checkpoint, la ventana y el primer arranque de ambos caminos. |
 | `legal` | 1–2 min | 2 min |
 | `ci-required` | <1 min | 1 min |
 | `composer-audit` | 2–4 min | 4 min, 16–20 min/mes |
@@ -254,15 +254,16 @@ la mayor duración entre ambas mediciones del job en `ubuntu-24.04` y
 la estimación inicial con reserva para R172i. La medición hospedada sustituye
 el término histórico `local_min × (7,7 / 19)`. El límite es
 `ceil((base_min + 4) × 1,25)`, con los 4 min reservados para variación
-del runner y preparación. Incluso con esa reserva, cada pierna queda por
-debajo del 80 % de su límite.
+del runner y preparación. La calibración incorpora también las mediciones de
+[`7ad7fbe`](https://github.com/IngBisono/apollo-erp/actions/runs/49199293331)
+y [`3d9e327`](https://github.com/IngBisono/apollo-erp/actions/runs/49211963997).
 
-| Pierna de `custody-adoption` | Estimación inicial con reserva | `af5479f` | `1de4afb` | Base + 4 min | Límite | Uso con reserva |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `release, new-tree` | 19:27 | 16:23 | 24:54 | 28:54 | 37 min | 78,1 % |
-| `release, in-place` | 9:00 | 13:22 | 8:49 | 17:22 | 22 min | 78,9 % |
-| `sanitized, new-tree` | 19:48 | 24:12 | 20:38 | 28:12 | 36 min | 78,3 % |
-| `sanitized, in-place` | 6:46 | 5:34 | 5:28 | 10:46 | 14 min | 76,9 % |
+| Pierna de `custody-adoption` | Estimación inicial con reserva | `af5479f` | `1de4afb` | `7ad7fbe` | `3d9e327` | Base + 4 min | Límite | Uso con reserva |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `release, new-tree` | 19:27 | 16:23 | 24:54 | 19:51 | 16:16 | 28:54 | 37 min | 78,1 % |
+| `release, in-place` | 9:00 | 13:22 | 8:49 | 11:44 | 12:09 | 17:22 | 22 min | 78,9 % |
+| `sanitized, new-tree` | 19:48 | 24:12 | 20:38 | 28:32 | 28:18 | 32:32 | 41 min | 79,3 % |
+| `sanitized, in-place` | 6:46 | 5:34 | 5:28 | 7:57 | 5:30 | 11:57 | 15 min | 79,7 % |
 
 `ci-required` depende del resultado agregado de las cuatro piernas de
 `custody-adoption`. La matriz ejecuta todas las combinaciones cuando aplica

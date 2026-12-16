@@ -544,8 +544,8 @@ jobs:
         include:
           - { variant: release, path: new-tree, minutes: 37 }
           - { variant: release, path: in-place, minutes: 22 }
-          - { variant: sanitized, path: new-tree, minutes: 36 }
-          - { variant: sanitized, path: in-place, minutes: 14 }
+          - { variant: sanitized, path: new-tree, minutes: 41 }
+          - { variant: sanitized, path: in-place, minutes: 15 }
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
     steps:
