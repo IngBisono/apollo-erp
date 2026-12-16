@@ -2209,9 +2209,34 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       assert.equal(existsSync(storage), true);
       assert.equal(existsSync(cacheDir), false);
       const assertForeignBuildIntact = seedForeignBuildDirectories();
+      // Unpinned adoption-storage-<id> without .record must fail closed and remain intact.
+      const strayStorageStage = join(d.custody_root, `adoption-storage-${rbImportedOp}`);
+      const strayStorageNote = join(strayStorageStage, 'operator-note');
+      mkdirSync(strayStorageStage, { mode: 0o700 });
+      chownSync(strayStorageStage, inst.control.uid, inst.control.gid);
+      writeFileSync(strayStorageNote, 'keep-stray-storage', { mode: 0o600 });
+      chownSync(strayStorageNote, inst.control.uid, inst.control.gid);
+      const strayStorageIno = statSync(strayStorageStage).ino;
+      const strayStorageFail = runRollbackCli(rbImportedOp, legacyRoot);
+      assert.equal(strayStorageFail.status, 1);
+      assert.equal(strayStorageFail.stderr.trim(), 'adoption_storage_uncertain');
+      assert.equal(readFileSync(strayStorageNote, 'utf8'), 'keep-stray-storage');
+      assert.equal(statSync(strayStorageStage).ino, strayStorageIno);
+      rmSync(strayStorageStage, { recursive: true, force: true });
       assertRolledBack(rbImportedOp, runRollbackCli(rbImportedOp, legacyRoot),
         { expectStorage: true, expectCache: false });
       assertForeignBuildIntact();
+
+      // Rollback after interrupted import staging (with valid .record) removes owned staging.
+      const rbStagedImportOp = randomUUID();
+      pauseAdoptAt({
+        opId: rbStagedImportOp,
+        cut: { when: 'after', pattern: '^mkdir\\t0\\tadoption-storage-' },
+      });
+      assert.equal(existsSync(join(d.custody_root, `adoption-storage-${rbStagedImportOp}`)), true);
+      assert.equal(existsSync(join(d.custody_root, `adoption-storage-${rbStagedImportOp}.record`)), true);
+      assertRolledBack(rbStagedImportOp, runRollbackCli(rbStagedImportOp, legacyRoot),
+        { expectStorage: false, expectCache: false });
 
       const rbCheckpointCachesOp = randomUUID();
       pauseAdoptAt({

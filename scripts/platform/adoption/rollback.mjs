@@ -335,6 +335,16 @@ async function cleanupCustodyArtifacts({ descriptor: d, binary, operationId, con
     for (const [name, shapes, code] of directoryTargets) {
       const ino = entries.get(name);
       if (ino === undefined) continue;
+      if (name === `adoption-storage-${operationId}`) {
+        const recordName = `${name}.record`;
+        const recordIno = entries.get(recordName);
+        if (recordIno === undefined) return { errorCode: code };
+        const rawRecord = await readPrivateFile(session, custody.id, recordName, recordIno, BigInt(STAGING_RECORD_LIMIT),
+          { code });
+        if (parseStagingRecord(rawRecord, { installationId: d.installation_id, id: operationId, state: 'staging' }) === undefined) {
+          return { errorCode: code };
+        }
+      }
       try {
         await removeOwnedTree(session, custody.id, name, ino, shapes, code);
       } catch (error) {
