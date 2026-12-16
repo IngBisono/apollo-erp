@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync, readSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { acquireCustodyLock, assertCustodyLock } from './custody-lock.mjs';
 import { isProfileError, profileFailure, profilePaths } from './systemd-profile.mjs';
 
@@ -50,8 +50,8 @@ export function admissionState(d) {
   return existing.size === 0 ? 'closed' : 'offline';
 }
 
-// The first byte reserves the marker for adoption, even after a short write.
-// An older or incomplete marker stays closed and cannot be claimed by a retry.
+// A prefix from the old in-place writer stays closed. It cannot establish that
+// a retry owns the marker or that no adoption stages have run.
 export function adoptionAdmission(d, lock) {
   assertCustodyLock(lock, d);
   const existing = marker(d);
@@ -103,9 +103,8 @@ export function closeAdmission(d, lock) {
 }
 
 // A nonempty marker survives reconciliation with a negative journal verdict.
-// A short write also means closed, so an interruption cannot erase the reason.
 export function retainOfflineAdmission(d, lock) {
-  writeMarker(d, lock, 'restore-offline\n', 0);
+  replaceMarker(d, lock, 'restore-offline\n', 0, { retainExisting: true });
 }
 
 export function retainAdoptionAdmission(d, lock, operationId, contextDigest) {
@@ -113,7 +112,7 @@ export function retainAdoptionAdmission(d, lock, operationId, contextDigest) {
     typeof contextDigest !== 'string' || !digestPattern.test(contextDigest)) {
     throw profileFailure('admission_invalid');
   }
-  writeMarker(d, lock, `A${operationId}P${contextDigest}`, 0, 0);
+  replaceMarker(d, lock, `A${operationId}P${contextDigest}`, 0);
 }
 
 export function recordAdoptionOutcome(d, lock, operationId, status, contextDigest) {
@@ -123,28 +122,54 @@ export function recordAdoptionOutcome(d, lock, operationId, status, contextDiges
     adoption.contextDigest === undefined || adoption.contextDigest !== contextDigest) {
     throw profileFailure('adoption_outcome_uncertain');
   }
-  // A single byte advances the outcome without replacing the verified digest.
-  writeMarker(d, lock, entry[0], adoptionOwnerBytes, adoptionContextBytes);
+  replaceMarker(d, lock, `A${operationId}${entry[0]}${contextDigest}`, adoptionContextBytes);
 }
 
-function writeMarker(d, lock, contents, offset, requiredSize) {
+function markerStage(path, previous) {
+  return `${path}.staged-${previous.dev}-${previous.ino}`;
+}
+
+function discardMarkerStage(path, previous, control) {
+  // Only the reserved staging name bound to this marker in the private
+  // admission directory is recoverable. It is never an admission decision.
+  const staged = markerStage(path, previous);
+  const info = inspect(staged, control);
+  if (!info) return staged;
+  if (info.size > adoptionContextBytes) throw profileFailure('admission_invalid');
+  unlinkSync(staged);
+  return staged;
+}
+
+function replaceMarker(d, lock, contents, requiredSize, { retainExisting = false } = {}) {
   assertCustodyLock(lock, d);
+  const paths = profilePaths(d);
+  const { control } = d.principals;
   const previous = marker(d);
   if (!previous) throw profileFailure('admission_invalid');
+  if (retainExisting && previous.size !== 0) return;
+  if (previous.size !== requiredSize) throw profileFailure('admission_invalid');
   let fd;
   try {
-    fd = openSync(profilePaths(d).marker, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const staged = discardMarkerStage(paths.marker, previous, control);
+    fd = openSync(staged, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
     const info = fstatSync(fd);
-    if (!info.isFile() || info.dev !== previous.dev || info.ino !== previous.ino || info.nlink !== 1 ||
-        info.mode !== previous.mode || info.uid !== previous.uid || info.gid !== previous.gid ||
-        (requiredSize !== undefined && info.size !== requiredSize)) {
+    if (!info.isFile() || info.nlink !== 1 || info.uid !== control.uid || info.gid !== control.gid ||
+        (info.mode & 0o7777) !== 0o600) {
       throw profileFailure('admission_invalid');
     }
     const bytes = Buffer.from(contents, 'utf8');
-    if (info.size === (requiredSize ?? offset) && writeSync(fd, bytes, 0, bytes.length, offset) !== bytes.length) {
+    if (writeSync(fd, bytes, 0, bytes.length, 0) !== bytes.length) {
       throw profileFailure('admission_invalid');
     }
     fsyncSync(fd);
+    const current = marker(d);
+    const stage = inspect(staged, control);
+    if (current?.dev !== previous.dev || current.ino !== previous.ino || current.size !== requiredSize ||
+        stage?.dev !== info.dev || stage.ino !== info.ino || stage.size !== bytes.length) {
+      throw profileFailure('admission_invalid');
+    }
+    renameSync(staged, paths.marker);
+    syncDirectory(paths.admission);
   } catch {
     throw profileFailure('admission_invalid');
   } finally { if (fd !== undefined) closeSync(fd); }
@@ -159,7 +184,9 @@ export function openAdmission(d, lock) {
   assertCustodyLock(lock, d);
   const paths = profilePaths(d);
   directory(paths, d.principals.control);
-  if (!inspect(paths.marker, d.principals.control)) return false;
+  const previous = inspect(paths.marker, d.principals.control);
+  if (!previous) return false;
+  discardMarkerStage(paths.marker, previous, d.principals.control);
   unlinkSync(paths.marker);
   syncDirectory(paths.admission);
   return true;

@@ -386,6 +386,7 @@ jobs:
         run: |
           test "$(cat /proc/1/comm)" = systemd
           node --test tests/platform/systemd-profile.test.mjs
+          sudo "$(command -v node)" --test tests/isolation/adoption-admission.test.mjs
           sudo "$(command -v node)" tests/isolation/units.mjs
       - name: Build, exercise and package Linux custody binaries (release and sanitized)
         id: build

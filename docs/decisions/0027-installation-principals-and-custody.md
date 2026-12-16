@@ -624,6 +624,14 @@ el paso auditado de continuación.
 
 #### Ventana administrada y recibo de adopción
 
+Antes de la primera etapa, un marcador vacío puede continuar bajo el bloqueo
+después de repetir el preflight. Para publicar el contexto o el resultado
+terminal, el controlador sincroniza un temporal privado vinculado al inodo
+del marcador, lo sustituye con rename y sincroniza el directorio. Tras un
+corte previo al rename, el reintento descarta ese temporal bajo el mismo
+bloqueo y vuelve a comprobar el estado durable. Un marcador canónico
+incompleto de origen incierto conserva la admisión cerrada.
+
 El resultado terminal de la ventana administrada se registra en `custody_root`
 como `adoption-outcome-<operation_id>.json` (`ctl:ctl`, modo `0600`), preparado
 por archivo temporal `.staged` con `flush`, `renameat2(RENAME_NOREPLACE)` y
