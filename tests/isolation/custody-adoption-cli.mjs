@@ -2208,7 +2208,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       assert.equal(existsSync(join(d.custody_root, `adoption-storage-${rbImportedOp}.imported`)), true);
       assert.equal(existsSync(storage), true);
       assert.equal(existsSync(cacheDir), false);
-      const assertForeignBuildIntact = seedForeignBuildDirectories();
+      const assertForeignBuildIntactRollback = seedForeignBuildDirectories();
       // Unpinned adoption-storage-<id> without .record must fail closed and remain intact.
       const strayStorageStage = join(d.custody_root, `adoption-storage-${rbImportedOp}`);
       const strayStorageNote = join(strayStorageStage, 'operator-note');
@@ -2225,7 +2225,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       rmSync(strayStorageStage, { recursive: true, force: true });
       assertRolledBack(rbImportedOp, runRollbackCli(rbImportedOp, legacyRoot),
         { expectStorage: true, expectCache: false });
-      assertForeignBuildIntact();
+      assertForeignBuildIntactRollback();
 
       // Rollback after interrupted import staging (with valid .record) removes owned staging.
       const rbStagedImportOp = randomUUID();
