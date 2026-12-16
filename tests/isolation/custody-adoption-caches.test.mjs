@@ -8,6 +8,7 @@ import {
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pin, root } from '../../scripts/core/runtime.mjs';
+import { buildWorkspaceName } from '../../scripts/platform/adoption/build-workspace.mjs';
 import { EXECUTABLE_CACHES } from '../../scripts/platform/installation-principals.mjs';
 import { roleEnvironment } from '../../scripts/platform/systemd-profile.mjs';
 
@@ -50,8 +51,15 @@ test('the custody adapter publishes a complete verified cache generation without
   }
   const runtimeRoot = makeDirectory(join(directory, 'runtime'), 0o750, runtime.gid);
   const custody = makeDirectory(join(directory, 'custody'), 0o700);
-  const build = makeDirectory(join(custody, 'build'), 0o700);
-  const source = makeDirectory(join(build, 'bootstrap-cache'), 0o700);
+  const foreignBuild = makeDirectory(join(custody, 'build'), 0o700);
+  const foreignNote = join(foreignBuild, 'operator-note');
+  writeFileSync(foreignNote, 'keep-foreign-build', { mode: 0o600 });
+  chownSync(foreignNote, control.uid, control.gid);
+  const operationId = '2b71c792-ccf6-4cee-88b7-0309821628aa';
+  const contextDigest = 'c'.repeat(64);
+  const workspaceName = buildWorkspaceName(operationId);
+  const build = join(custody, workspaceName);
+  const source = join(build, 'bootstrap-cache');
   const destination = join(runtimeRoot, 'bootstrap-cache');
   mkdirSync('/var/lib/apollo', { recursive: true, mode: 0o755 });
   makeDirectory(admission, 0o750);
@@ -66,7 +74,6 @@ test('the custody adapter publishes a complete verified cache generation without
   cpSync(join(root, 'scripts'), join(directory, 'scripts'), { recursive: true });
   const script = (...parts) => join(directory, 'scripts/platform', ...parts);
   const module = script('adoption', 'publish-caches.mjs');
-  const operationId = '2b71c792-ccf6-4cee-88b7-0309821628aa';
   const candidate = join(custody, 'adoption-cache-' + operationId);
   const descriptor = {
     schema_version: 1, operator_id: 'cachefixture', installation_id: '12345678-0000-4000-8000-000000000000',
@@ -77,6 +84,20 @@ test('the custody adapter publishes a complete verified cache generation without
       about_rollback: '-about-rollback.service', observe: '-observe-report.service', observe_evaluate: '-observe-evaluate.service',
     }).map(([key, suffix]) => [key, 'apollo-' + token + suffix])),
   };
+  const initWorkspace = run(ctl, node, '--input-type=module', '-e', `
+    import { withCustodySession } from ${JSON.stringify(script('backup', 'custody-session.mjs'))};
+    import { custodyLockDescriptor, withCustodyLock } from ${JSON.stringify(script('custody-lock.mjs'))};
+    import { openBuildWorkspace } from ${JSON.stringify(script('adoption', 'build-workspace.mjs'))};
+    const descriptor = ${JSON.stringify(descriptor)};
+    await withCustodyLock(descriptor, lock => withCustodySession(${JSON.stringify(adapter)}, [descriptor.custody_root],
+      custodyLockDescriptor(lock, descriptor), async session => {
+        const ws = await openBuildWorkspace(session, session.roots[0], descriptor, ${JSON.stringify(operationId)},
+          ${JSON.stringify(contextDigest)}, { create: true });
+        await session.mkdir(ws.directory.id, 'bootstrap-cache', descriptor.principals.control.gid, 0o700);
+        await session.sync(ws.directory.id);
+      }));
+  `);
+  assert.equal(initWorkspace.status, 0, initWorkspace.error?.message ?? initWorkspace.stderr);
   const files = Object.values(EXECUTABLE_CACHES);
   const expected = {};
   const setSource = (name, bytes) => {
@@ -101,7 +122,7 @@ test('the custody adapter publishes a complete verified cache generation without
           closeAdmission(descriptor, lock);
           retainOfflineAdmission(descriptor, lock);
         }
-        return publishAdoptionCaches({ ...${JSON.stringify({ binary: adapter, operationId, expected })}, descriptor }, lock);
+        return publishAdoptionCaches({ ...${JSON.stringify({ binary: adapter, operationId, expected, contextDigest })}, descriptor }, lock);
       });
     } catch (error) {
       console.error(error.code);
@@ -228,6 +249,7 @@ test('the custody adapter publishes a complete verified cache generation without
   assert.equal(readFileSync(publishedConfig, 'utf8'), 'changed after publication');
   writeFileSync(publishedConfig, originalBytes);
   accepted();
+  assert.equal(readFileSync(foreignNote, 'utf8'), 'keep-foreign-build');
 });
 
 test('cache-build accepts sibling custody/runtime roots and rejects real custody leaks', { timeout: 60_000 }, t => {
@@ -235,10 +257,11 @@ test('cache-build accepts sibling custody/runtime roots and rejects real custody
   t.after(() => rmSync(parent, { recursive: true, force: true }));
   const custodyRoot = join(parent, 'site');
   const runtimeRoot = join(parent, 'site-runtime');
-  const buildRoot = join(custodyRoot, 'build');
+  const workspaceName = buildWorkspaceName('2b71c792-ccf6-4cee-88b7-0309821628aa');
+  const buildRoot = join(custodyRoot, workspaceName);
   const buildStorage = join(buildRoot, 'storage');
   const buildCache = join(buildRoot, 'bootstrap-cache');
-  const buildTmp = join(custodyRoot, 'tmp');
+  const buildTmp = join(buildRoot, 'tmp');
   for (const dir of [
     custodyRoot, runtimeRoot, join(runtimeRoot, 'environment'),
     buildRoot, buildStorage, buildCache, buildTmp,
@@ -290,7 +313,7 @@ test('cache-build accepts sibling custody/runtime roots and rejects real custody
     exec: Object.fromEntries(['http', 'worker', 'about_pre', 'about_rollback', 'observe', 'observe_evaluate']
       .map(key => [key, ['/usr/bin/php']])),
   };
-  const buildEnv = Object.fromEntries(roleEnvironment('cache-build', descriptor, host));
+  const buildEnv = Object.fromEntries(roleEnvironment('cache-build', descriptor, host, workspaceName));
   const built = spawnSync('/usr/bin/php', ['-d', 'display_errors=0', '-d', 'log_errors=0',
     join(root, 'apps/apollo/cache-build.php'), 'build'], {
     cwd: root, env: buildEnv, encoding: 'utf8', timeout: 60_000,

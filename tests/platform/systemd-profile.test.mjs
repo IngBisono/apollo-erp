@@ -118,14 +118,16 @@ test('the runtime environment is a closed projection with protected cache paths'
   assert.equal(env.LC_ALL, 'C');
   assert.deepEqual([env.TEMP, env.TMP, env.TMPDIR], Array(3).fill('/srv/apollo/a/runtime/tmp'));
   assert(!('APOLLO_HTTP_INSTANCE' in env), 'The listener instance is generated inside the process');
-  const build = Object.fromEntries(roleEnvironment('cache-build', d, host()));
+  const workspaceName = 'adoption-build-12345678-0000-4000-8000-000000000000';
+  const build = Object.fromEntries(roleEnvironment('cache-build', d, host(), workspaceName));
   assert.deepEqual(Object.keys(build), Object.keys(env));
   for (const [key, value] of Object.entries(build)) {
     if (/CACHE$|STORAGE_PATH|^TEMP$|^TMP$|^TMPDIR$/.test(key) && key !== 'CACHE_STORE') {
-      assert(value.startsWith('/srv/apollo/a/custody/'), `${key} must stay in protected work storage`);
+      assert(value.startsWith(`/srv/apollo/a/custody/${workspaceName}/`), `${key} must stay in protected work storage`);
     }
     assert(!value.includes('/srv/apollo/a/runtime/cache'));
   }
+  assert.throws(() => roleEnvironment('cache-build', d, host()), { code: 'unit_invalid' });
   assert.throws(() => roleEnvironment('other', d, host()), { code: 'unit_invalid' });
 });
 

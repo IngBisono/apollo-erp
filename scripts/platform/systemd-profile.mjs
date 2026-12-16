@@ -213,16 +213,17 @@ function applicationEnvironment(d, host, { storage, caches, temp }) {
 // `cache-build` is the control generation of the executable caches. It reads
 // only protected code and writes only private work storage under custody, so
 // nothing from the data trees of `rt` is ever loaded.
-export function roleEnvironment(role, d, host) {
+export function roleEnvironment(role, d, host, workspaceName) {
   const paths = profilePaths(d);
   validateHost(host);
   if (role === 'runtime') {
     return applicationEnvironment(d, host, { storage: paths.storage, caches: paths.bootstrap, temp: paths.tmp });
   }
-  require(role === 'cache-build');
-  const work = posix.join(d.custody_root, 'build');
+  require(role === 'cache-build' && typeof workspaceName === 'string' &&
+    /^adoption-build-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(workspaceName));
+  const work = posix.join(d.custody_root, workspaceName);
   return applicationEnvironment(d, host, { storage: posix.join(work, 'storage'),
-    caches: posix.join(work, 'bootstrap-cache'), temp: posix.join(d.custody_root, 'tmp') });
+    caches: posix.join(work, 'bootstrap-cache'), temp: posix.join(work, 'tmp') });
 }
 
 function runtimeCommand(d, host, key) {

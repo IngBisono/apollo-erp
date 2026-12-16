@@ -11,6 +11,7 @@ import { EXECUTABLE_CACHES } from '../installation-principals.mjs';
 import { verifyRelease } from '../lifecycle/release.mjs';
 import { assertRootPath, readHostProfile } from '../systemd-client.mjs';
 import { isProfileError, profileFailure, roleEnvironment } from '../systemd-profile.mjs';
+import { buildWorkspaceName, openBuildWorkspace, removeBuildTree } from './build-workspace.mjs';
 import { verifyCachePublicationPin } from './publish-caches.mjs';
 import { requiredStorageSubdirectories } from './runtime-directories.mjs';
 
@@ -102,31 +103,13 @@ async function verifyCacheSet(session, directory, control, expectedGid, expected
   return hashes;
 }
 
-async function removeOwnedPrivateTree(session, parentId, name, inode, control, depth = 0) {
-  requireBuild(depth < 32);
-  const info = await session.stat(parentId, name, inode);
-  const isDir = info.type === 'd';
-  // Laravel's Filesystem::replace() creates manifests with (0777 - umask), which
-  // leaves regular files at 0700 under umask 0077 if PHP is killed before chmod.
-  requireBuild((isDir || info.type === 'f') && info.uid === control.uid && info.gid === control.gid &&
-    (isDir ? info.mode === 0o700 : (info.mode === 0o600 || info.mode === 0o700)));
-  if (isDir) {
-    const dir = await session.dir(parentId, name, inode);
-    for (const [childName, childIno] of await session.list(dir.id)) {
-      await removeOwnedPrivateTree(session, dir.id, childName, childIno, control, depth + 1);
-    }
+async function prepareBuildWorkspace(session, build, principals, manifestStage) {
+  const { control } = principals;
+  for (const [name, inode] of await session.list(build.id)) {
+    requireBuild([TARGET, 'storage', 'tmp', manifestStage].includes(name));
+    await removeBuildTree(session, build, name, inode, principals);
   }
-  await session.remove(parentId, name, inode);
-}
-
-async function prepareBuildWorkspace(session, custody, control) {
-  const entries = await session.list(custody.id);
-  for (const dirName of ['build', 'tmp']) {
-    const ino = entries.get(dirName);
-    if (ino !== undefined) await removeOwnedPrivateTree(session, custody.id, dirName, ino, control);
-  }
-  await session.mkdir(custody.id, 'tmp', control.gid, 0o700);
-  const build = await session.mkdir(custody.id, 'build', control.gid, 0o700);
+  await session.mkdir(build.id, 'tmp', control.gid, 0o700);
   await session.mkdir(build.id, TARGET, control.gid, 0o700);
   const storage = await session.mkdir(build.id, 'storage', control.gid, 0o700);
   for (const relative of requiredStorageSubdirectories(root, { code: 'adoption_cache_uncertain' })) {
@@ -138,7 +121,7 @@ async function prepareBuildWorkspace(session, custody, control) {
         : await session.dir(parent.id, component, existing);
     }
   }
-  await session.sync(custody.id);
+  await session.sync(build.id);
 }
 
 function validManifestShape(parsed, d, operationId) {
@@ -190,7 +173,6 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
       const custodyEntries = await session.list(custody.id);
       const runtimeEntries = await session.list(runtime.id);
       const manifestIno = custodyEntries.get(manifestName);
-      const stagedIno = custodyEntries.get(manifestStage);
       const publishedIno = runtimeEntries.get(TARGET);
 
       if (manifestIno !== undefined) {
@@ -213,10 +195,9 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
           await session.sync(publishedDir.id);
           await session.sync(runtime.id);
         } else {
-          const buildIno = custodyEntries.get('build');
-          requireBuild(buildIno !== undefined);
-          const buildDir = await session.dir(custody.id, 'build', buildIno);
-          requireBuild(buildDir.uid === control.uid && buildDir.gid === control.gid && buildDir.mode === 0o700);
+          const workspace = await openBuildWorkspace(session, custody, d, operationId, contextDigest);
+          requireBuild(workspace?.directory !== undefined);
+          const buildDir = workspace.directory;
           const sourceIno = (await session.list(buildDir.id)).get(TARGET);
           requireBuild(sourceIno !== undefined);
           const sourceDir = await session.dir(buildDir.id, TARGET, sourceIno);
@@ -224,12 +205,6 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
         }
 
         await session.flush(custody.id, manifestName, manifestIno);
-        if (stagedIno !== undefined) {
-          const info = await session.stat(custody.id, manifestStage, stagedIno);
-          requireBuild(info.type === 'f' && info.uid === control.uid && info.gid === control.gid &&
-            info.mode === 0o600 && info.bytes <= MANIFEST_LIMIT);
-          await session.remove(custody.id, manifestStage, stagedIno);
-        }
         await session.sync(custody.id);
         return {
           status: publishedIno !== undefined ? 'caches-verified-published' : 'caches-verified-build',
@@ -238,13 +213,8 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
       }
 
       requireBuild(publishedIno === undefined);
-      if (stagedIno !== undefined) {
-        const info = await session.stat(custody.id, manifestStage, stagedIno);
-        requireBuild(info.type === 'f' && info.uid === control.uid && info.gid === control.gid &&
-          info.mode === 0o600 && info.bytes <= MANIFEST_LIMIT);
-        await session.remove(custody.id, manifestStage, stagedIno);
-      }
-      await prepareBuildWorkspace(session, custody, control);
+      const workspace = await openBuildWorkspace(session, custody, d, operationId, contextDigest, { create: true });
+      await prepareBuildWorkspace(session, workspace.directory, d.principals, manifestStage);
       return { status: 'needs-build', envFingerprint };
     });
 
@@ -256,7 +226,7 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
       });
     }
 
-    const buildEnv = Object.fromEntries(roleEnvironment('cache-build', d, host));
+    const buildEnv = Object.fromEntries(roleEnvironment('cache-build', d, host, buildWorkspaceName(operationId)));
     const built = spawnSync(PHP_BINARY, ['-d', 'display_errors=0', '-d', 'log_errors=0',
       join(root, 'apps/apollo/cache-build.php'), 'build'], {
       cwd: root,
@@ -277,11 +247,9 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
       requireBuild(runtime.uid === control.uid && runtime.gid === rt.gid && runtime.mode === 0o750);
       requireBuild(await readEnvironmentFingerprint(session, runtime, d) === phase1.envFingerprint);
 
-      const custodyEntries = await session.list(custody.id);
-      const buildIno = custodyEntries.get('build');
-      requireBuild(buildIno !== undefined);
-      const buildDir = await session.dir(custody.id, 'build', buildIno);
-      requireBuild(buildDir.uid === control.uid && buildDir.gid === control.gid && buildDir.mode === 0o700);
+      const workspace = await openBuildWorkspace(session, custody, d, operationId, contextDigest);
+      requireBuild(workspace?.directory !== undefined);
+      const buildDir = workspace.directory;
       const buildEntries = await session.list(buildDir.id);
       const sourceIno = buildEntries.get(TARGET);
       requireBuild(sourceIno !== undefined);
@@ -291,11 +259,11 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
 
       const buildStorageIno = buildEntries.get('storage');
       if (buildStorageIno !== undefined) {
-        await removeOwnedPrivateTree(session, buildDir.id, 'storage', buildStorageIno, control);
+        await removeBuildTree(session, buildDir, 'storage', buildStorageIno, d.principals);
       }
-      const tmpIno = custodyEntries.get('tmp');
+      const tmpIno = buildEntries.get('tmp');
       if (tmpIno !== undefined) {
-        await removeOwnedPrivateTree(session, custody.id, 'tmp', tmpIno, control);
+        await removeBuildTree(session, buildDir, 'tmp', tmpIno, d.principals);
       }
       await session.sync(buildDir.id);
 
@@ -312,9 +280,9 @@ export async function buildAdoptionCaches({ layout, binary, controlFile, operati
       };
       const payload = Buffer.from(JSON.stringify(manifest), 'utf8');
       requireBuild(BigInt(payload.length) <= MANIFEST_LIMIT);
-      const staged = await session.write(custody.id, manifestStage, control.gid, 0o600, payload.length, [payload]);
-      await session.flush(custody.id, manifestStage, staged.ino);
-      await session.rename(custody.id, manifestStage, staged.ino, custody.id, manifestName);
+      const staged = await session.write(buildDir.id, manifestStage, control.gid, 0o600, payload.length, [payload]);
+      await session.flush(buildDir.id, manifestStage, staged.ino);
+      await session.rename(buildDir.id, manifestStage, staged.ino, custody.id, manifestName);
       return computedHashes;
     });
 

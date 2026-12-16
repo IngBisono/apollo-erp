@@ -19,6 +19,7 @@ import {
   PERMISSIONS_LIMIT, matchesTransitionState, parsePermissionsRecord, restoreInPlacePermissions,
 } from './in-place.mjs';
 import { runManagedAdoption } from './managed-window.mjs';
+import { cleanupBuildWorkspace } from './build-workspace.mjs';
 import { verifyCachePublicationPin } from './publish-caches.mjs';
 
 const CACHE_NAMES = new Set(Object.values(EXECUTABLE_CACHES));
@@ -308,7 +309,7 @@ async function removePublishedDirectory(
   if (result.errorCode) throw profileFailure(result.errorCode);
 }
 
-async function cleanupCustodyArtifacts({ descriptor: d, binary, operationId }, lock) {
+async function cleanupCustodyArtifacts({ descriptor: d, binary, operationId, contextDigest }, lock) {
   const fd = custodyLockDescriptor(lock, d);
   const result = await withCustodySession(binary, [d.custody_root], fd, async session => {
     const [custody] = session.roots;
@@ -326,15 +327,10 @@ async function cleanupCustodyArtifacts({ descriptor: d, binary, operationId }, l
       { users: [control.uid], gid: rt.gid, directories: [0o750, 0o700], files: [0o640, 0o600] },
       { users: [control.uid], gid: control.gid, directories: [0o700], files: [0o600] },
     ];
-    const privateBuildShapes = [
-      { users: [control.uid], gid: control.gid, directories: [0o700], files: [0o600, 0o700] },
-    ];
 
     const directoryTargets = [
       [`adoption-storage-${operationId}`, storageShapes, 'adoption_storage_uncertain'],
       [`adoption-cache-${operationId}`, cacheStageShapes, 'adoption_cache_uncertain'],
-      ['build', privateBuildShapes, 'adoption_cache_uncertain'],
-      ['tmp', privateBuildShapes, 'adoption_cache_uncertain'],
     ];
     for (const [name, shapes, code] of directoryTargets) {
       const ino = entries.get(name);
@@ -345,6 +341,7 @@ async function cleanupCustodyArtifacts({ descriptor: d, binary, operationId }, l
         return { errorCode: isProfileError(error) ? error.code : code };
       }
     }
+    await cleanupBuildWorkspace(session, custody, d, operationId, contextDigest);
 
     const fileTargets = [
       [`adoption-storage-${operationId}.record`, BigInt(STAGING_RECORD_LIMIT), 'adoption_storage_uncertain', 1n],
@@ -484,6 +481,7 @@ export async function rollbackAdoption({
       descriptor: d,
       binary,
       operationId,
+      contextDigest: evidence.contextDigest,
     }, lock));
 
     return 'rolled-back-offline';

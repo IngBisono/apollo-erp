@@ -7,6 +7,7 @@ import { assertPhysicalPath } from '../deployment-descriptor.mjs';
 import { EXECUTABLE_CACHES } from '../installation-principals.mjs';
 import { assertRootPath } from '../systemd-client.mjs';
 import { isProfileError, profileFailure } from '../systemd-profile.mjs';
+import { openBuildWorkspace } from './build-workspace.mjs';
 
 const TARGET = 'bootstrap-cache';
 const INCOMPLETE = '.writing';
@@ -118,17 +119,17 @@ async function verifyComplete(session, directory, expected, mode, { flush = fals
 // Internal publication step. Expected hashes must come from the verified build
 // in this custody operation, never from scanning the candidate or destination.
 // Callers must maintain the host and SQL fences through first start.
-export async function publishAdoptionCaches({ descriptor: d, binary, operationId, expected }, lock) {
+export async function publishAdoptionCaches({ descriptor: d, binary, operationId, expected, contextDigest }, lock) {
   try {
     const fd = custodyLockDescriptor(lock, d);
     requireCache(admissionState(d) === 'offline' && typeof operationId === 'string' &&
-      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(operationId));
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(operationId) &&
+      typeof contextDigest === 'string' && /^[a-f0-9]{64}$/.test(contextDigest));
     requireCache(expected && Object.keys(expected).length === caches.length &&
       caches.every(name => Object.hasOwn(expected, name) && typeof expected[name] === 'string' &&
         /^[a-f0-9]{64}$/.test(expected[name])));
     const { control, runtime } = d.principals;
-    const build = join(d.custody_root, 'build', TARGET);
-    for (const path of [d.custody_root, d.runtime_root, build]) assertPhysicalPath(path, 'directory');
+    for (const path of [d.custody_root, d.runtime_root]) assertPhysicalPath(path, 'directory');
     assertRootPath(dirname(d.custody_root));
     assertRootPath(dirname(d.runtime_root));
     assertPhysicalPath(binary, 'file');
@@ -138,9 +139,12 @@ export async function publishAdoptionCaches({ descriptor: d, binary, operationId
       requireMetadata(custody, 'd', control.uid, control.gid, 0o700);
       requireMetadata(root, 'd', control.uid, runtime.gid, 0o750);
 
-      const work = await session.dir(custody.id, 'build', (await session.list(custody.id)).get('build'));
-      requireMetadata(work, 'd', control.uid, control.gid, 0o700);
-      const source = await session.dir(work.id, TARGET, (await session.list(work.id)).get(TARGET));
+      const workspace = await openBuildWorkspace(session, custody, d, operationId, contextDigest);
+      requireCache(workspace?.directory !== undefined);
+      const work = workspace.directory;
+      const sourceIno = (await session.list(work.id)).get(TARGET);
+      requireCache(sourceIno !== undefined);
+      const source = await session.dir(work.id, TARGET, sourceIno);
       requireMetadata(source, 'd', control.uid, control.gid, 0o700);
       const files = await verifyComplete(session, source, expected, 0o600);
 

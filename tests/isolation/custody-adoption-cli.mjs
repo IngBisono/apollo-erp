@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pin, root } from '../../scripts/core/runtime.mjs';
 import { CUSTODY_BINARY } from '../../scripts/platform/adoption/adopt.mjs';
+import { buildWorkspaceName } from '../../scripts/platform/adoption/build-workspace.mjs';
 import { EXECUTABLE_CACHES } from '../../scripts/platform/installation-principals.mjs';
 import { profilePaths, renderHost, renderUnit } from '../../scripts/platform/systemd-profile.mjs';
 
@@ -443,6 +444,26 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
     assert.equal(recovered.status, 0, recovered.stderr);
     assert.deepEqual(JSON.parse(recovered.stdout), expectedReceipt);
     assert.equal(existsSync(marker), false);
+  };
+  const seedForeignBuildDirectories = () => {
+    const payload = 'unrelated custody data';
+    const entries = ['build', 'tmp'].map(name => {
+      const directory = join(d.custody_root, name);
+      const file = join(directory, 'operator-note');
+      mkdirSync(directory, { mode: 0o700 });
+      chownSync(directory, inst.control.uid, inst.control.gid);
+      writeFileSync(file, payload, { mode: 0o600 });
+      chownSync(file, inst.control.uid, inst.control.gid);
+      return { directory, file, dirInode: statSync(directory).ino, fileInode: statSync(file).ino };
+    });
+    return () => {
+      for (const { directory, file, dirInode, fileInode } of entries) {
+        assert.ok(existsSync(file), `adoption deleted unrelated custody data at ${directory}`);
+        assert.equal(readFileSync(file, 'utf8'), payload);
+        assert.equal(statSync(file).ino, fileInode);
+        assert.equal(statSync(directory).ino, dirInode);
+      }
+    };
   };
   const cacheDir = join(d.runtime_root, 'bootstrap-cache');
   const dataCacheDir = join(d.runtime_root, 'cache');
@@ -1006,7 +1027,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         if (existsSync(cpPath)) observedInodes.checkpoint = statSync(cpPath).ino;
         const manifestPath = join(d.custody_root, `adoption-cache-build-${opId}.json`);
         if (existsSync(manifestPath)) observedInodes.cacheManifest = statSync(manifestPath).ino;
-        const buildCachePath = join(d.custody_root, 'build/bootstrap-cache');
+        const buildCachePath = join(d.custody_root, buildWorkspaceName(opId), 'bootstrap-cache');
         const buildCacheSnapshot = existsSync(manifestPath) && existsSync(buildCachePath)
           ? Object.fromEntries(CACHE_NAMES.filter(n => existsSync(join(buildCachePath, n))).map(n => {
               const st = statSync(join(buildCachePath, n), { bigint: true });
@@ -1333,7 +1354,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         const assertNoReimportOrRebuild = () => {
           const cmds = commands();
           assert.equal(cmds.some(([cmd, , target]) =>
-            cmd === 'mkdir' && (target === 'build' || target.startsWith('adoption-cache-') || target.startsWith('adoption-storage-'))), false);
+            cmd === 'mkdir' && (target === 'build' || target.startsWith('adoption-build-') || target.startsWith('adoption-cache-') || target.startsWith('adoption-storage-'))), false);
         };
         const assertTerminalRejected = (code, label) => {
           forget();
@@ -1662,7 +1683,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       // 7b. Interruptions around cache build & publish must resume cleanly without regeneration or republication.
       exerciseBoundary({
         name: 'before-cache-build-manifest',
-        cut: { when: 'before', pattern: '^write\\t0\\tadoption-cache-build-stage-' },
+        cut: { when: 'before', pattern: '^write\\t\\d+\\tadoption-cache-build-stage-' },
         expectPublished: true,
         verifyMidState: opId => {
           assert.equal(existsSync(join(d.custody_root, `adoption-cache-build-${opId}.json`)), false);
@@ -1671,11 +1692,11 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       });
       exerciseBoundary({
         name: 'between-cache-build-and-publish',
-        cut: { when: 'after', pattern: '^rename\\t0\\tadoption-cache-build-stage-' },
+        cut: { when: 'after', pattern: '^rename\\t\\d+\\tadoption-cache-build-stage-' },
         expectPublished: true,
         verifyMidState: opId => {
           assert.equal(existsSync(join(d.custody_root, `adoption-cache-build-${opId}.json`)), true);
-          assert.equal(existsSync(join(d.custody_root, 'build/bootstrap-cache/config.php')), true);
+          assert.equal(existsSync(join(d.custody_root, buildWorkspaceName(opId), 'bootstrap-cache/config.php')), true);
           assert.equal(existsSync(cacheDir), false);
         },
       });
@@ -1748,15 +1769,49 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       // 7c. Negative G4 tests: missing, extra, altered, wrong-release, or wrong-environment caches abort closed.
       const g4Op = randomUUID();
       resetTargetState(g4Op);
-      writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t0\\tadoption-cache-build-stage-' }),
+      const assertForeignBuildIntact = seedForeignBuildDirectories();
+      writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t\\d+\\tadoption-cache-build-stage-' }),
         { mode: 0o600 });
       chownSync(cutFile, inst.control.uid, inst.control.gid);
       const g4PrePubCut = runCli(g4Op, legacyRoot);
       rmSync(cutFile, { force: true });
       assert.equal(g4PrePubCut.status, 1);
 
-      const g4BuildDir = join(d.custody_root, 'build/bootstrap-cache');
+      const g4BuildDir = join(d.custody_root, buildWorkspaceName(g4Op), 'bootstrap-cache');
       const g4ManifestPath = join(d.custody_root, `adoption-cache-build-${g4Op}.json`);
+      assertForeignBuildIntact();
+      // An unpinned collision on adoption-build-<id> must fail closed without touching it.
+      const unpinnedOp = randomUUID();
+      resetTargetState(unpinnedOp);
+      const unpinnedDir = join(d.custody_root, buildWorkspaceName(unpinnedOp));
+      const unpinnedNote = join(unpinnedDir, 'foreign-collision');
+      mkdirSync(unpinnedDir, { mode: 0o700 });
+      chownSync(unpinnedDir, inst.control.uid, inst.control.gid);
+      writeFileSync(unpinnedNote, 'do not delete', { mode: 0o600 });
+      chownSync(unpinnedNote, inst.control.uid, inst.control.gid);
+      const unpinnedDirIno = statSync(unpinnedDir).ino;
+      const unpinnedNoteIno = statSync(unpinnedNote).ino;
+      const unpinnedBuildRes = runCli(unpinnedOp, legacyRoot);
+      assert.equal(unpinnedBuildRes.status, 1);
+      assert.equal(unpinnedBuildRes.stderr.trim(), 'adoption_cache_uncertain');
+      assert.equal(readFileSync(unpinnedNote, 'utf8'), 'do not delete');
+      assert.equal(statSync(unpinnedNote).ino, unpinnedNoteIno);
+      assert.equal(statSync(unpinnedDir).ino, unpinnedDirIno);
+      const unpinnedRbRes = runRollbackCli(unpinnedOp, legacyRoot);
+      assert.equal(unpinnedRbRes.status, 0, unpinnedRbRes.stderr);
+      assert.equal(readFileSync(unpinnedNote, 'utf8'), 'do not delete');
+      assert.equal(statSync(unpinnedNote).ino, unpinnedNoteIno);
+      assert.equal(statSync(unpinnedDir).ino, unpinnedDirIno);
+      rmSync(unpinnedDir, { recursive: true, force: true });
+      resetTargetState(g4Op);
+      const assertForeignBuildIntact2 = seedForeignBuildDirectories();
+      writeFileSync(cutFile, JSON.stringify({ when: 'after', pattern: '^rename\\t\\d+\\tadoption-cache-build-stage-' }),
+        { mode: 0o600 });
+      chownSync(cutFile, inst.control.uid, inst.control.gid);
+      const g4PrePubCut2 = runCli(g4Op, legacyRoot);
+      rmSync(cutFile, { force: true });
+      assert.equal(g4PrePubCut2.status, 1);
+      assertForeignBuildIntact2();
       const savedG4Manifest = readFileSync(g4ManifestPath);
       const assertPrePublishRejected = label => {
         const res = runCli(g4Op, legacyRoot);
@@ -2023,8 +2078,8 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           assert.equal(phpPids.length, 1, `Expected 1 cache-build php pid, got ${JSON.stringify(phpPids)}`);
           phpPid = phpPids[0];
 
-          const packagesPath = join(d.custody_root, 'build/bootstrap-cache/packages.php');
-          const servicesPath = join(d.custody_root, 'build/bootstrap-cache/services.php');
+          const packagesPath = join(d.custody_root, buildWorkspaceName(normOp), 'bootstrap-cache/packages.php');
+          const servicesPath = join(d.custody_root, buildWorkspaceName(normOp), 'bootstrap-cache/services.php');
           assert.equal(statSync(packagesPath).mode & 0o777, 0o700);
           assert.equal(statSync(servicesPath).mode & 0o777, 0o700);
 
@@ -2040,7 +2095,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           rmSync(normFifoDir, { recursive: true, force: true });
 
           // Non-private file in build workspace must still fail closed.
-          const strayPublic = join(d.custody_root, 'build/bootstrap-cache/stray-public.php');
+          const strayPublic = join(d.custody_root, buildWorkspaceName(normOp), 'bootstrap-cache/stray-public.php');
           writeFileSync(strayPublic, '<?php return [];', { mode: 0o644 });
           chownSync(strayPublic, inst.control.uid, inst.control.gid);
           chmodSync(strayPublic, 0o644);
@@ -2095,8 +2150,8 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         assert.equal(existsSync(marker), false, 'Admission must reopen after completed rollback');
         assert.equal(existsSync(storage), false, 'Published runtime storage must be removed by rollback');
         assert.equal(existsSync(cacheDir), false, 'Published bootstrap-cache must be removed by rollback');
-        assert.equal(existsSync(join(d.custody_root, 'build')), false);
-        assert.equal(existsSync(join(d.custody_root, 'tmp')), false);
+        assert.equal(existsSync(join(d.custody_root, buildWorkspaceName(opId))), false);
+        assert.equal(existsSync(join(d.custody_root, `${buildWorkspaceName(opId)}.json`)), false);
         for (const prefix of [
           `adoption-storage-${opId}`, `adoption-cache-${opId}`,
           `adoption-checkpoint-${opId}.json`, `adoption-checkpoint-stage-${opId}`,
@@ -2153,8 +2208,10 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       assert.equal(existsSync(join(d.custody_root, `adoption-storage-${rbImportedOp}.imported`)), true);
       assert.equal(existsSync(storage), true);
       assert.equal(existsSync(cacheDir), false);
+      const assertForeignBuildIntact = seedForeignBuildDirectories();
       assertRolledBack(rbImportedOp, runRollbackCli(rbImportedOp, legacyRoot),
         { expectStorage: true, expectCache: false });
+      assertForeignBuildIntact();
 
       const rbCheckpointCachesOp = randomUUID();
       pauseAdoptAt({
@@ -2421,7 +2478,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       const foreignCacheOp = randomUUID();
       pauseAdoptAt({
         opId: foreignCacheOp,
-        cut: { when: 'after', pattern: '^rename\\t0\\tadoption-cache-build-stage-' },
+        cut: { when: 'after', pattern: '^rename\\t\\d+\\tadoption-cache-build-stage-' },
       });
       assert.equal(existsSync(join(d.custody_root, `adoption-cache-build-${foreignCacheOp}.json`)), true);
       assert.equal(existsSync(join(d.custody_root, `adoption-cache-${foreignCacheOp}.published`)), false);
@@ -2622,6 +2679,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           `adoption-checkpoints-retired-${opId}.json`, `adoption-checkpoints-retired-stage-${opId}`,
           `adoption-permissions-${opId}.json`, `adoption-permissions-stage-${opId}`,
           `adoption-checkpoint-${opId}.json`, `adoption-cache-build-${opId}.json`,
+          buildWorkspaceName(opId), `${buildWorkspaceName(opId)}.json`,
           `adoption-certified-${opId}.json`,
         ]) {
           assert.equal(existsSync(join(d.custody_root, artifact)), false, `Rollback must clean ${artifact}`);
@@ -2951,12 +3009,14 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         cut: { when: 'after', pattern: '^rename\\t0\\tadoption-checkpoints-retired-stage-' },
       });
       const quarantineSecretIno = statSync(join(checkpointQuarantineTarget, 'in-place-secret')).ino;
+      const assertForeignBuildIntact = seedForeignBuildDirectories();
       assertInPlaceRolledBack(
         rbInPlaceRetiredOp,
         runInPlaceRollbackCli(rbInPlaceRetiredOp, quarantineDir, backupRoot),
         rbRetiredOrig,
         { expectPermJournal: false, expectCache: false, expectQuarantine: true },
       );
+      assertForeignBuildIntact();
       assert.equal(statSync(join(checkpointQuarantineTarget, 'in-place-secret')).ino, quarantineSecretIno);
 
       // Rollback from mid-permission transition

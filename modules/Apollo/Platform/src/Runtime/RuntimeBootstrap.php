@@ -312,7 +312,7 @@ final class RuntimeBootstrap
         $normalizedBuild = str_replace('\\', '/', self::path($buildStorage));
         $normalizedRuntimeStorage = str_replace('\\', '/', $this->file('storage'));
         $normalizedBuildTemp = rtrim(str_replace('\\', '/', self::path(sys_get_temp_dir())), '/');
-        $expectedBuildTemp = dirname($normalizedBuild, 2).'/tmp';
+        $expectedBuildTemp = dirname($normalizedBuild).'/tmp';
         $normalizedRuntimeTemp = str_replace('\\', '/', $this->file('tmp'));
         $rewrite = function (mixed $value) use (
             &$rewrite,

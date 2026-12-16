@@ -1012,6 +1012,7 @@ export async function adoptInstallation({
         binary,
         operationId,
         expected: cacheBuild.hashes,
+        contextDigest: evidence.contextDigest,
       }, lock));
     }
 
