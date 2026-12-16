@@ -391,6 +391,59 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
     runAdoptionCommand('rollback', opId, '--in-place', quarantine, backup);
 
   const storage = join(d.runtime_root, 'storage');
+  const cutTerminalHandoff = run => {
+    writeFileSync(cutFile, JSON.stringify({ when: 'before', pattern: '^write\\t0\\tadoption-outcome-' }), { mode: 0o600 });
+    chownSync(cutFile, inst.control.uid, inst.control.gid);
+    try { return run(); } finally { rmSync(cutFile, { force: true }); }
+  };
+  const assertTerminalRejectsRuntimeDrift = (
+    opId,
+    run,
+    path = join(storage, 'framework/views'),
+    aclPath = join(storage, 'framework/views'),
+  ) => {
+    const before = statSync(path);
+    const closed = readFileSync(marker, 'utf8');
+    assert.match(closed, new RegExp(`^A${opId}A[a-f0-9]{64}$`));
+    chmodSync(path, 0o700);
+    try {
+      assert.equal(statSync(path).ino, before.ino);
+      const rejected = run();
+      assert.equal(rejected.status, 1, `terminal replay accepted inaccessible ${path}`);
+      assert.equal(rejected.stderr.trim(), 'principal_metadata');
+      assert.equal(readFileSync(marker, 'utf8'), closed);
+      assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+    } finally { chmodSync(path, before.mode & 0o7777); }
+    assert.equal(statSync(path).ino, before.ino);
+    const aclBefore = statSync(aclPath);
+    fx.admin('/usr/bin/setfacl', '-m', `u:${inst.runtime.user}:rwx`, aclPath);
+    try {
+      assert.equal(statSync(aclPath).ino, aclBefore.ino);
+      const rejectedAcl = run();
+      assert.equal(rejectedAcl.status, 1, `terminal replay accepted unexpected ACL on ${aclPath}`);
+      assert.equal(rejectedAcl.stderr.trim(), 'principal_acl');
+      assert.equal(readFileSync(marker, 'utf8'), closed);
+      assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+    } finally { fx.admin('/usr/bin/setfacl', '-b', aclPath); }
+    assert.equal(statSync(aclPath).ino, aclBefore.ino);
+  };
+  const assertCompletedReplayRejectsRuntimeDrift = (opId, run, path, expectedReceipt) => {
+    const before = statSync(path);
+    assert.equal(existsSync(marker), false);
+    chmodSync(path, 0o700);
+    try {
+      assert.equal(statSync(path).ino, before.ino);
+      const rejected = run();
+      assert.equal(rejected.status, 1, `completed replay accepted inaccessible ${path}`);
+      assert.equal(rejected.stderr.trim(), 'principal_metadata');
+      assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}P[a-f0-9]{64}$`));
+    } finally { chmodSync(path, before.mode & 0o7777); }
+    assert.equal(statSync(path).ino, before.ino);
+    const recovered = run();
+    assert.equal(recovered.status, 0, recovered.stderr);
+    assert.deepEqual(JSON.parse(recovered.stdout), expectedReceipt);
+    assert.equal(existsSync(marker), false);
+  };
   const cacheDir = join(d.runtime_root, 'bootstrap-cache');
   const dataCacheDir = join(d.runtime_root, 'cache');
   const releasesDir = join(d.runtime_root, 'releases');
@@ -1245,6 +1298,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
         verifyMidState: opId => {
           assert.match(readFileSync(marker, 'utf8'), new RegExp(`^A${opId}A[a-f0-9]{64}$`));
           assert.equal(existsSync(join(d.custody_root, `adoption-outcome-${opId}.json`)), false);
+          assertTerminalRejectsRuntimeDrift(opId, () => runCli(opId, legacyRoot), dataCacheDir);
         },
       });
       exerciseBoundary({
@@ -1421,6 +1475,7 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
           chmodSync(termComposerPath, 0o644);
         }
         assert.deepEqual(assertAdopted(termOp, runCli(termOp, legacyRoot), termInodes), termCompleted);
+        assertCompletedReplayRejectsRuntimeDrift(termOp, () => runCli(termOp, legacyRoot), dataCacheDir, termCompleted);
       }
 
       // 5h. Negative control: certification failure must NOT acknowledge or delete .imported.
@@ -2709,11 +2764,17 @@ export async function verifyAdoptionCli({ inst, fx, ctlOk, ctlRejects, binary: s
       // 9a. Complete in-place adoption, idempotent terminal replay, and cross-mode rejection.
       const inPlaceOp = randomUUID();
       const inPlaceOrig = resetInPlaceRuntime(inPlaceOp);
+      const runInPlace = () => runInPlaceCli(inPlaceOp, quarantineDir, backupRoot);
+      const terminalCut = cutTerminalHandoff(runInPlace);
+      assert.equal(terminalCut.status, 1, terminalCut.stderr);
+      assert.ok(existsSync(marker), terminalCut.stderr);
+      assertTerminalRejectsRuntimeDrift(inPlaceOp, runInPlace);
       const inPlaceReceipt = assertInPlaceAdopted(
         inPlaceOp,
-        runInPlaceCli(inPlaceOp, quarantineDir, backupRoot),
+        runInPlace(),
         inPlaceOrig,
       );
+      assertCompletedReplayRejectsRuntimeDrift(inPlaceOp, runInPlace, join(storage, 'framework/views'), inPlaceReceipt);
       const cacheInodesBeforeReplay = Object.fromEntries(CACHE_NAMES.map(name => [name, {
         ino: Number(statSync(join(cacheDir, name), { bigint: true }).ino),
         mtimeNs: statSync(join(cacheDir, name), { bigint: true }).mtimeNs,

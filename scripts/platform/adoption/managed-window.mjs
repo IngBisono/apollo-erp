@@ -7,7 +7,7 @@ import { assertCustodyLock, custodyLockDescriptor } from '../custody-lock.mjs';
 import { loadDeploymentDescriptor } from '../deployment-descriptor.mjs';
 import { EXECUTABLE_CACHES } from '../installation-principals.mjs';
 import { assertNoLegacyWriters, assertRootPath, hostOperations, readHostProfile, runUnderExclusion, systemdPreflight,
-  verifyAssertions, verifySudoers, verifyUnitFiles, verifyUnitProperties } from '../systemd-client.mjs';
+  verifyAssertions, verifyInstallationUnits, verifySudoers, verifyUnitFiles, verifyUnitProperties } from '../systemd-client.mjs';
 import { isProfileError, parseShow, profileFailure, profilePaths, runtimeProjection, SYSTEMCTL } from '../systemd-profile.mjs';
 import { verifyCheckoutAndAdmission, verifyLiveRelease } from './checkout.mjs';
 
@@ -259,6 +259,10 @@ export async function runManagedAdoption({ layout, binary, controlFile, operatio
     if (verifyPublished !== undefined) {
       if (typeof verifyPublished !== 'function') throw profileFailure('unit_invalid');
       await verifyPublished(lock, contextDigest);
+      // The certified inode and cache hashes do not establish current runtime
+      // permissions. Reapply the full principal, mode and ACL audit before
+      // emitting a receipt or reopening admission.
+      verifyInstallationUnits(layout.descriptorFile);
     }
   };
   const adoptionPreflight = async lock => {

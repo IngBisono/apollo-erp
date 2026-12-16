@@ -655,6 +655,11 @@ recibo `schema_version: 1` que porte un campo `context_digest` se rechaza bajo l
 misma regla porque ese híbrido solo lo emitió un commit intermedio no fusionado
 de la PR #172 y nunca existió en la rama base ni en despliegues.
 
+Al recuperar un resultado `adopted-offline` de cualquiera de los dos
+caminos, se vuelve a aplicar la auditoría de principales, permisos, ACL y
+unidades de la certificación inicial. La admisión permanece cerrada si
+la auditoría falla, incluso cuando los inodos y las cachés siguen intactos.
+
 #### Contrato mínimo de rollback y elección entre los dos caminos de adopción
 
 El operador dispone de dos modalidades explícitas e incompatibles entre sí para
