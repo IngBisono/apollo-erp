@@ -483,18 +483,12 @@ test('pins the corrected Filament family and preserves password reauthentication
   }
 });
 
-test('preserves the Core dependency pins from ADR-0024 that ADR-0026 did not revise', () => {
+test('preserves the Core dependency pins from ADR-0024 that later addenda did not revise', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const expectedVersions = {
     'laravel/prompts': 'v0.3.25',
     'league/csv': '9.28.1',
     'phpoffice/phpspreadsheet': '1.30.7',
-    'symfony/html-sanitizer': 'v7.4.24',
-    'symfony/http-foundation': 'v7.4.24',
-    'symfony/http-kernel': 'v7.4.24',
-    'symfony/mailer': 'v7.4.24',
-    'symfony/mime': 'v7.4.22',
-    'symfony/routing': 'v7.4.24',
     'symfony/yaml': 'v7.4.23',
   };
   for (const [name, expected] of Object.entries(expectedVersions)) {
