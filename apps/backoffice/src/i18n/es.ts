@@ -165,13 +165,18 @@ export const es = {
   catalog: {
     eyebrow: "CONFIGURACIÓN / CATÁLOGO",
     heading: "Catálogo operativo",
-    subtitle: "Zonas y lugares operativos para traslados y excursiones.",
+    subtitle: "Zonas, lugares, agencias y proveedores operativos para traslados y excursiones.",
     tabsLabel: "Apartados del catálogo",
     readOnlyNotice:
       "Tu perfil tiene acceso de solo lectura al catálogo. Para crear o modificar registros se requiere el permiso de gestión de configuración.",
+    tabAccessDeniedTitle: "No tienes permiso para ver este apartado",
+    tabAccessDeniedDescription:
+      "Tu perfil activo no incluye permisos de lectura para esta pestaña del catálogo.",
     tabs: {
       zonas: "Zonas",
       lugares: "Lugares",
+      agencias: "Agencias",
+      proveedores: "Proveedores",
     },
     statuses: {
       all: "Todos",
@@ -181,6 +186,12 @@ export const es = {
     actions: {
       createZone: "Nueva zona",
       createPlace: "Nuevo lugar",
+      createAgency: "Nueva agencia",
+      createContact: "Nuevo contacto",
+      createSupplier: "Nuevo proveedor",
+      importAction: "Importar",
+      contacts: "Contactos",
+      backToAgencies: "Volver a agencias",
       edit: "Editar",
       assignZone: "Asignar zona",
       activate: "Activar",
@@ -191,6 +202,9 @@ export const es = {
       saveZoneAssignment: "Guardar asignación de zona",
       closeHistory: "Cerrar historial",
       openExisting: "Abrir registro existente",
+      useExistingPartner: "Usar el registro existente",
+      searchInList: "Buscar en el listado",
+      goToZones: "Ir a Zonas",
       retry: "Reintentar",
       dismiss: "Cerrar",
     },
@@ -373,11 +387,315 @@ export const es = {
       actorUser: (userId: number) => `Usuario #${userId}`,
       createdEntry: "Registro inicial creado",
       noFieldDiff: "Revisión confirmada sin cambios visibles en los campos mostrados.",
+      canonicalFields: {
+        name: "nombre",
+        tax_id: "RNC",
+        email: "correo",
+        phone: "teléfono",
+      },
+      canonicalChangedList: (fields: string) => `Cambió: ${fields}`,
       valueActive: "Activa",
       valueInactive: "Inactiva",
       valueEmpty: "Vacío",
       fieldChange: (label: string, from: string, to: string) => `${label}: ${from} → ${to}`,
       fieldInitial: (label: string, value: string) => `${label}: ${value}`,
+    },
+    parties: {
+      searchPlaceholder: "Buscar por nombre…",
+      duplicateTitle: "Ya existe un registro con el mismo nombre o RNC",
+      duplicateDescription:
+        "Coincide el nombre o el RNC con un registro ya guardado en AureusERP. Si eliges usarlo, se conservarán los datos guardados en AureusERP y se descartarán los que escribiste.",
+      duplicateAlreadyInListTitle: "Este registro ya está en este listado",
+      duplicateAlreadyInListDescription:
+        "Ya existe un perfil asociado a esa entidad en este listado. Si la coincidencia fue por RNC con otro nombre, buscar por el nombre que escribiste podría no encontrarlo: prueba buscarlo por su nombre guardado o revisa el listado completo.",
+      editDuplicateTitle: "Ya existe otro registro con el mismo nombre o RNC",
+      editDuplicateTitleWithoutTaxId: "Ya existe otro registro con el mismo nombre",
+      editDuplicateDescription:
+        "No se guardó ningún cambio. Cambia el nombre o el RNC por valores distintos, o cancela para conservar los datos actuales.",
+      editDuplicateDescriptionWithoutTaxId:
+        "No se guardó ningún cambio. Cambia el nombre por uno distinto, o cancela para conservar los datos actuales.",
+      archivedBadge: "Archivado en AureusERP",
+      unavailableBadge: "No disponible",
+      archivedExplanation: "Este registro está archivado en AureusERP. Solo puedes desactivarlo.",
+      unavailableExplanation:
+        "Este registro no está disponible en AureusERP. Solo puedes desactivarlo.",
+      partnerMissingVersionNotice:
+        "No se pudo verificar la versión actual en AureusERP para editar estos datos; solo puedes modificar la configuración operativa.",
+      postSaveFetchFailed:
+        "Los cambios se guardaron correctamente, pero no se pudo recargar la ficha al momento. Si no ves los datos actualizados, reintenta cargar el listado.",
+      taxIdFormatOnlyNotice: (name: string) =>
+        `No se aplicaron cambios en "${name}": el sistema conserva el formato original del RNC (guiones y mayúsculas).`,
+      noChangesNotice: (name: string) => `No hubo cambios que guardar en "${name}".`,
+      nameRequired: "El nombre es obligatorio.",
+      emailInvalid: "Indica un correo electrónico válido o deja el campo vacío.",
+      phoneInvalid:
+        "El teléfono solo admite números, espacios, +, -, paréntesis, puntos y # (máx. 40 caracteres).",
+      taxIdInvalid:
+        "El RNC solo admite letras, números, espacios, puntos y guiones, empezando por letra o dígito.",
+      serviceRequired: "Selecciona al menos un servicio ofrecido (transporte o excursión).",
+      nameLabel: "Nombre",
+      nameHint: "Nombre visible para operaciones y facturación (máx. 160 caracteres).",
+      taxIdLabel: "RNC",
+      taxIdHint:
+        "Identificación fiscal o tributaria (opcional). Cambiar solo guiones o mayúsculas en un RNC existente conserva el formato original.",
+      emailLabel: "Correo electrónico",
+      emailHint: "Opcional.",
+      phoneLabel: "Teléfono",
+      phoneHint: "Opcional.",
+      emptyText: "Sin especificar",
+      policies: {
+        required: "Obligatoria",
+        optional: "Opcional",
+        unused: "No utilizada",
+      },
+      services: {
+        transport: "Transporte",
+        excursion: "Excursión",
+      },
+      fields: {
+        name: "Nombre",
+        tax_id: "RNC",
+        email: "Correo",
+        phone: "Teléfono",
+        reference_policy: "Política de referencia",
+        services: "Servicios",
+        active: "Estado",
+      },
+    },
+    agencies: {
+      tableTitle: "Listado de agencias",
+      tableCaption: "Agencias operativas vinculadas a AureusERP",
+      loadingTitle: "Cargando agencias…",
+      emptyTitle: "Aún no hay agencias registradas",
+      emptyDescription: "Registra agencias compradoras o vincula una existente en AureusERP.",
+      emptyFilteredTitle: "No hay agencias que coincidan con los filtros",
+      emptyFilteredDescription: "Prueba limpiando el filtro de nombre, política o estado.",
+      errorTitle: "No se pudieron cargar las agencias",
+      createHeading: "Nueva agencia",
+      editHeading: (name: string) => `Editar agencia: ${name}`,
+      statusActive: "Activa",
+      statusInactive: "Inactiva",
+      statusFilterAll: "Todas",
+      statusFilterActive: "Activas",
+      statusFilterInactive: "Inactivas",
+      policyFilterLabel: "Política de referencia",
+      policyFilterAll: "Todas las políticas",
+      policyLabel: "Política de referencia",
+      policyHint:
+        "Define si se exige una referencia externa al crear reservaciones de esta agencia.",
+      activeCheckboxLabel: "Agencia activa para operaciones",
+      createdNotice: (name: string) => `Agencia "${name}" registrada correctamente.`,
+      updatedNotice: (name: string) => `Agencia "${name}" actualizada correctamente.`,
+      reloadedNotice: (name: string) => `Se cargó la última versión de "${name}".`,
+      confirmToggleTitle: (active: boolean) => (active ? "Desactivar agencia" : "Activar agencia"),
+      confirmToggleDescription: (name: string, active: boolean) =>
+        active
+          ? `¿Confirmas que deseas desactivar "${name}"? Sus contactos figurarán como no disponibles y no podrán crearse nuevos mientras permanezca inactiva.`
+          : `¿Confirmas que deseas volver a activar "${name}"?`,
+      confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+      columns: {
+        name: "Nombre / RNC",
+        contact: "Contacto",
+        policy: "Referencia",
+        status: "Estado",
+        actions: "Acciones",
+      },
+    },
+    contacts: {
+      sectionTitle: (agencyName: string) => `Contactos de ${agencyName}`,
+      tableTitle: "Listado de contactos",
+      tableCaption: "Personas de contacto asociadas a la agencia seleccionada",
+      loadingTitle: "Cargando contactos…",
+      emptyTitle: "Esta agencia aún no tiene contactos registrados",
+      emptyDescription:
+        "Registra las personas de contacto operativas o comerciales de esta agencia.",
+      emptyFilteredTitle: "No hay contactos que coincidan con los filtros",
+      emptyFilteredDescription: "Prueba cambiando el nombre buscado o el estado.",
+      errorTitle: "No se pudieron cargar los contactos",
+      agencyInactiveNotice:
+        "Esta agencia no está disponible en este momento; sus contactos aparecen como no disponibles y no se pueden crear nuevos ni editarlos.",
+      createHeading: "Nuevo contacto",
+      editHeading: (name: string) => `Editar contacto: ${name}`,
+      statusActive: "Activo",
+      statusInactive: "Inactivo",
+      activeCheckboxLabel: "Contacto activo para esta agencia",
+      createdNotice: (name: string) => `Contacto "${name}" registrado correctamente.`,
+      updatedNotice: (name: string) => `Contacto "${name}" actualizado correctamente.`,
+      reloadedNotice: (name: string) => `Se cargó la última versión de "${name}".`,
+      confirmToggleTitle: (active: boolean) =>
+        active ? "Desactivar contacto" : "Activar contacto",
+      confirmToggleDescription: (name: string, active: boolean) =>
+        active
+          ? `¿Confirmas que deseas desactivar a "${name}"?`
+          : `¿Confirmas que deseas volver a activar a "${name}"?`,
+      confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+      columns: {
+        name: "Nombre",
+        contact: "Correo y teléfono",
+        status: "Estado",
+        actions: "Acciones",
+      },
+    },
+    suppliers: {
+      tableTitle: "Listado de proveedores",
+      tableCaption: "Proveedores operativos de transporte o excursiones",
+      loadingTitle: "Cargando proveedores…",
+      emptyTitle: "Aún no hay proveedores registrados",
+      emptyDescription: "Registra proveedores de transporte o excursiones para operaciones.",
+      emptyFilteredTitle: "No hay proveedores que coincidan con los filtros",
+      emptyFilteredDescription: "Prueba limpiando el filtro de nombre, servicio o estado.",
+      errorTitle: "No se pudieron cargar los proveedores",
+      createHeading: "Nuevo proveedor",
+      editHeading: (name: string) => `Editar proveedor: ${name}`,
+      statusActive: "Activo",
+      statusInactive: "Inactivo",
+      serviceFilterLabel: "Servicio",
+      serviceFilterAll: "Todos los servicios",
+      servicesLabel: "Servicios que ofrece",
+      servicesHint: "Marca al menos uno: transporte, excursión o ambos.",
+      activeCheckboxLabel: "Proveedor activo para asignaciones operativas",
+      createdNotice: (name: string) => `Proveedor "${name}" registrado correctamente.`,
+      updatedNotice: (name: string) => `Proveedor "${name}" actualizado correctamente.`,
+      reloadedNotice: (name: string) => `Se cargó la última versión de "${name}".`,
+      confirmToggleTitle: (active: boolean) =>
+        active ? "Desactivar proveedor" : "Activar proveedor",
+      confirmToggleDescription: (name: string, active: boolean) =>
+        active
+          ? `¿Confirmas que deseas desactivar a "${name}"?`
+          : `¿Confirmas que deseas volver a activar a "${name}"?`,
+      confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+      columns: {
+        name: "Nombre / RNC",
+        contact: "Contacto",
+        services: "Servicios",
+        status: "Estado",
+        actions: "Acciones",
+      },
+    },
+    import: {
+      heading: (kindLabel: string) => `Importar ${kindLabel} desde Excel o CSV`,
+      subtitle:
+        "Pega filas copiadas desde Excel o selecciona un archivo .csv. Revisa la vista previa antes de enviar.",
+      pasteLabel: "Pegar celdas de Excel o contenido CSV",
+      pasteHint:
+        "Admite tabulador, coma o punto y coma, comillas y UTF-8 o Windows-1252. Máximo 1 MB y 1000 filas.",
+      fileLabel: "O elegir archivo .csv",
+      copyHeaders: "Copiar encabezados",
+      headersCopied: "Encabezados copiados al portapapeles.",
+      copyUnavailable: "No se pudo copiar automáticamente; puedes seleccionarlos manualmente.",
+      headersHint: (headersText: string) => `Columnas esperadas: ${headersText}`,
+      placesZoneTodayHint: "Si indicas una zona, se asignará vigente desde hoy.",
+      previewHeading: "Vista previa antes de enviar",
+      ignoredColumns: (cols: string) => `Columnas ignoradas: ${cols}`,
+      missingHeadersError: (cols: string) => `Faltan columnas obligatorias: ${cols}`,
+      extraCellsError: "La fila tiene más celdas que columnas.",
+      parseErrors: {
+        too_large: "El archivo o texto pegado supera el límite de 1 MB.",
+        empty: "Pega filas con encabezados y al menos una fila de datos, o elige un archivo .csv.",
+        too_many_rows: "La importación admite un máximo de 1000 filas de datos.",
+        unclosed_quote: "Hay comillas sin cerrar en los datos importados.",
+        invalid_file_type:
+          "Solo se admiten archivos .csv; para copiar desde Excel, pega las celdas en el cuadro de texto.",
+        utf16_unsupported:
+          "El archivo usa codificación UTF-16 (no compatible). Guárdalo como CSV UTF-8 o pega las celdas desde Excel.",
+      },
+      summary: {
+        total: (count: number) => `Total: ${count}`,
+        ready: (count: number) => `Listas: ${count}`,
+        errors: (count: number) => `Con error: ${count}`,
+        duplicatesInFile: (count: number) => `Repetidas en archivo: ${count}`,
+        created: (count: number) => `Creadas: ${count}`,
+        existing: (count: number) => `Ya existían: ${count}`,
+        needsReview: (count: number) => `Por revisar: ${count}`,
+        unconfirmed: (count: number) => `Sin confirmar: ${count}`,
+        stopped: (count: number) => `Detenidas: ${count}`,
+      },
+      columns: {
+        row: "Fila",
+        summary: "Registro",
+        status: "Estado",
+        action: "Acción",
+      },
+      rowStatuses: {
+        ready: "Lista para importar",
+        error: "Con error",
+        duplicate_in_file: "Repetida en archivo",
+        running: "Importando…",
+        created: "Creada",
+        existing: "Ya existía",
+        needs_review: "Por revisar",
+        unconfirmed: "Sin confirmar",
+        server_error: "Rechazada",
+        stopped: "Detenida",
+      },
+      runImport: (count: number) => `Importar válidas (${count})`,
+      stopImport: "Detener",
+      retryRow: "Reintentar",
+      retryZonesDirectory: "Reintentar carga de zonas",
+      copyPending: "Copiar filas pendientes",
+      pendingCopied: "Filas pendientes copiadas con su motivo para corregir en Excel.",
+      closePanel: "Cerrar importación",
+      progressLabel: (done: number, total: number) => `Procesadas ${done} de ${total}`,
+      waitingRateLimit: (seconds: number) =>
+        `Límite temporal de envíos alcanzado: esperando ${seconds} s antes de continuar…`,
+      rateLimitHaltedReason: "Límite temporal de envíos agotado tras varios reintentos.",
+      rateLimitHaltedNotice:
+        "Se alcanzó el límite temporal del servidor tras varios reintentos. La importación se detuvo en esta fila para no saturar; espera unos segundos y pulsa Importar para reanudar.",
+      zonesWaitingNotice:
+        "Cargando el directorio completo de zonas activas; la vista previa se recalculará al terminar.",
+      zonesErrorNotice:
+        "No se pudo cargar el directorio de zonas activas. Las filas que asignan zona no se pueden validar ni importar todavía.",
+      zonesTruncatedNotice:
+        "El directorio de zonas supera el máximo consultado y está incompleto. No es posible validar ni importar filas que asignan zona.",
+      stoppedNotice:
+        "Importación detenida. Puedes reanudar las filas detenidas, copiar las pendientes o cerrar el panel.",
+      authHaltedNotice:
+        "Importación detenida por pérdida de sesión o permisos. Vuelve a iniciar sesión o verifica tu perfil.",
+      finishedNotice:
+        "Importación finalizada. Revisa el resumen de filas creadas, ya existentes y pendientes.",
+      duplicateInFileReason: (firstLine: number) => `Repetida en la fila ${firstLine} del archivo`,
+      reasonsHeader: "Motivo",
+      reviewReasons: {
+        partyNeedsManualLink: (kindLabel: string, entityName: string) =>
+          `Existe en AureusERP con ese nombre o RNC, pero no aparece en el listado de ${kindLabel} como "${entityName}". Dala de alta a mano desde el formulario usando "Usar el registro existente".`,
+        partyCheckFailed:
+          "No se pudo comprobar en el listado si esta empresa ya existe aquí; revísala o créala manualmente.",
+        zoneConflict: (code: string, name: string) =>
+          `Choca con la zona existente "${code} · ${name}". Revisa si es el mismo registro o corrige el archivo.`,
+        placeConflict: (name: string, typeLabel: string, iata?: string | null) =>
+          `Choca con el lugar existente "${name}" (${typeLabel}${iata ? ` · IATA ${iata}` : ""}). Revisa si es el mismo registro o corrige el archivo.`,
+        duplicateCheckFailed: (detail: string) =>
+          `No se pudo verificar el registro existente (${detail}). Revísalo antes de reintentar.`,
+        duplicateCheckAborted: "Importación detenida antes de confirmar si el registro ya existía.",
+      },
+      validation: {
+        zoneCodeRequired: "El código de zona es obligatorio.",
+        zoneCodeInvalid:
+          "El código solo admite letras mayúsculas, números, guion o guion bajo (máx. 32).",
+        zoneNameTooLong: "El nombre supera los 160 caracteres.",
+        placeTypeRequired: "El tipo de lugar es obligatorio.",
+        placeTypeInvalid: (raw: string) =>
+          `Tipo no reconocido "${raw}". Usa aeropuerto, puerto, hotel o punto de interés.`,
+        placeHubNoZone: "Los aeropuertos y puertos no admiten asignación de zona.",
+        placeIataNonAirport: "El código IATA solo se admite para aeropuertos.",
+        placeZoneLoading: "Esperando la carga completa del directorio de zonas activas…",
+        placeZoneLoadError: "No se pudo cargar el directorio de zonas activas.",
+        placeZoneDirectoryTruncated:
+          "El directorio de zonas está incompleto; no se puede validar esta zona.",
+        placeZoneNotFound: (raw: string) => `Zona activa no encontrada: "${raw}".`,
+        placeZoneAmbiguous: (raw: string) =>
+          `Zona ambigua "${raw}": coincide con más de una zona activa.`,
+        policyInvalid: (raw: string) =>
+          `Política no reconocida "${raw}". Usa obligatoria, opcional o no utilizada.`,
+        serviceInvalid: (raw: string) =>
+          `Servicio no reconocido "${raw}". Usa transporte o excursión.`,
+      },
+      kinds: {
+        zones: "zonas",
+        places: "lugares",
+        agencies: "agencias",
+        suppliers: "proveedores",
+      },
     },
   },
 } as const;

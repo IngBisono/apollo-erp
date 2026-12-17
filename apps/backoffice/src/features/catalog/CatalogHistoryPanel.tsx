@@ -3,14 +3,23 @@ import { History, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CatalogApi, CatalogPlaceChange, CatalogZoneChange } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
+import type {
+  PartiesApi,
+  PartyAgencyChange,
+  PartyContactChange,
+  PartySupplierChange,
+} from "../../api/parties-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { es } from "../../i18n/es";
 import {
+  formatAgencyChangeSummary,
   formatCatalogActorLabel,
   formatCatalogInstant,
+  formatContactChangeSummary,
   formatPlaceChangeSummary,
+  formatSupplierChangeSummary,
   formatZoneChangeSummary,
 } from "./catalog-format";
 
@@ -180,6 +189,84 @@ export function PlaceHistoryPanel({
       fetchPage={(page, signal) => catalogApi.getPlaceHistory(membership, placeId, page, signal)}
       formatEntryChanges={(entry) => formatPlaceChangeSummary(entry, resolveZoneName)}
       resolveActorName={resolveActorName}
+      onClose={onClose}
+    />
+  );
+}
+
+export function AgencyHistoryPanel({
+  partiesApi,
+  membership,
+  agencyId,
+  agencyName,
+  onClose,
+}: {
+  partiesApi: PartiesApi;
+  membership: Membership;
+  agencyId: string;
+  agencyName: string;
+  onClose: () => void;
+}) {
+  return (
+    <CatalogHistoryPanel<PartyAgencyChange>
+      recordName={agencyName}
+      queryKeyPrefix={scopedQueryKey(membership, "catalog", "agency-history", agencyId)}
+      fetchPage={(page, signal) => partiesApi.getAgencyHistory(membership, agencyId, page, signal)}
+      formatEntryChanges={formatAgencyChangeSummary}
+      onClose={onClose}
+    />
+  );
+}
+
+export function ContactHistoryPanel({
+  partiesApi,
+  membership,
+  agencyId,
+  contactId,
+  contactName,
+  onClose,
+}: {
+  partiesApi: PartiesApi;
+  membership: Membership;
+  agencyId: string;
+  contactId: string;
+  contactName: string;
+  onClose: () => void;
+}) {
+  return (
+    <CatalogHistoryPanel<PartyContactChange>
+      recordName={contactName}
+      queryKeyPrefix={scopedQueryKey(membership, "catalog", "contact-history", agencyId, contactId)}
+      fetchPage={(page, signal) =>
+        partiesApi.getContactHistory(membership, agencyId, contactId, page, signal)
+      }
+      formatEntryChanges={formatContactChangeSummary}
+      onClose={onClose}
+    />
+  );
+}
+
+export function SupplierHistoryPanel({
+  partiesApi,
+  membership,
+  supplierId,
+  supplierName,
+  onClose,
+}: {
+  partiesApi: PartiesApi;
+  membership: Membership;
+  supplierId: string;
+  supplierName: string;
+  onClose: () => void;
+}) {
+  return (
+    <CatalogHistoryPanel<PartySupplierChange>
+      recordName={supplierName}
+      queryKeyPrefix={scopedQueryKey(membership, "catalog", "supplier-history", supplierId)}
+      fetchPage={(page, signal) =>
+        partiesApi.getSupplierHistory(membership, supplierId, page, signal)
+      }
+      formatEntryChanges={formatSupplierChangeSummary}
       onClose={onClose}
     />
   );

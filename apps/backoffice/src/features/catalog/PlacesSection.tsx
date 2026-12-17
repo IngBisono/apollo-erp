@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, History, MapPinned, Pencil, Plus, Power } from "lucide-react";
+import { Building2, History, MapPinned, Pencil, Plus, Power, Upload } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type CatalogApi,
@@ -37,6 +37,8 @@ import {
   useCatalogActivationToggle,
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
+import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createPlaceDuplicateVerifier } from "./import/duplicate-verifiers";
 import { ZonePicker } from "./ZonePicker";
 
 type PlaceFormValues = {
@@ -601,7 +603,6 @@ function PlaceZoneAssignmentPanel({
         },
       ]}
       onReloadRecord={onReloadPlace}
-      onOpenExisting={async () => {}}
     >
       {({ disabling }) => (
         <fieldset disabled={disabling}>
@@ -725,8 +726,10 @@ export function PlacesSection({
   const [historyPlace, setHistoryPlace] = useState<CatalogPlace | null>(null);
   const [notice, setNotice] = useState("");
   const [formDirty, setFormDirty] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty = panelState.mode !== "closed" && formDirty;
+  const isDirty = (panelState.mode !== "closed" && formDirty) || (importOpen && importDirty);
   const unsaved = useUnsavedChangesRegistry("catalog-places", isDirty);
   const blocker = useCatalogUnsavedBlocker(isDirty);
 
@@ -841,11 +844,23 @@ export function PlacesSection({
     setNotice(es.catalog.places.reloadedNotice(fresh.name));
   }
 
-  async function handleOpenExisting(existingId: string) {
+  async function openExistingPlace(existingId: string) {
     const existing = await catalogApi.getPlace(membership, existingId);
     setFormDirty(false);
     setPanelState({ mode: "edit", place: existing, reloadSeq: 1 });
     setNotice("");
+  }
+
+  async function handleOpenExisting(existingId: string) {
+    if (panelState.mode === "edit") {
+      unsaved.requestLeaveConfirmation(() => {
+        void openExistingPlace(existingId).catch((error) => {
+          setNotice(error instanceof Error ? error.message : es.catalog.places.errorTitle);
+        });
+      });
+      return;
+    }
+    await openExistingPlace(existingId);
   }
 
   const zoneFilterOptions = useMemo(() => {
@@ -986,6 +1001,8 @@ export function PlacesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
                     setPanelState({ mode: "edit", place: row, reloadSeq: 0 });
                   })
                 }
@@ -998,6 +1015,8 @@ export function PlacesSection({
                   onClick={() =>
                     unsaved.requestLeaveConfirmation(() => {
                       setNotice("");
+                      setImportDirty(false);
+                      setImportOpen(false);
                       setPanelState({ mode: "assign_zone", place: row, reloadSeq: 0 });
                     })
                   }
@@ -1073,6 +1092,41 @@ export function PlacesSection({
         <p className="error" role="alert">
           {toggle.errorMessage}
         </p>
+      )}
+
+      {importOpen && canWrite && (
+        <CatalogImportPanel
+          kind="places"
+          zoneDirectoryState={{
+            zones: zonesDirectoryQuery.data?.zones ?? [],
+            status: zonesDirectoryQuery.isPending
+              ? "loading"
+              : zonesDirectoryQuery.isError
+                ? "error"
+                : "ready",
+            truncated: zonesDirectoryQuery.data?.truncated ?? false,
+            onRetry: () => {
+              void zonesDirectoryQuery.refetch();
+            },
+          }}
+          executeCreate={(payload, operationId, signal) =>
+            catalogApi.createPlace(
+              membership,
+              csrfToken,
+              { ...payload, operation_id: operationId },
+              signal,
+            )
+          }
+          verifyDuplicate={createPlaceDuplicateVerifier(catalogApi, membership)}
+          onAnyCreated={() => void invalidatePlacesCache()}
+          onDirtyChange={setImportDirty}
+          onRequestClose={() =>
+            unsaved.requestLeaveConfirmation(() => {
+              setImportDirty(false);
+              setImportOpen(false);
+            })
+          }
+        />
       )}
 
       {(panelState.mode === "create" || panelState.mode === "edit") && canWrite && (
@@ -1174,18 +1228,35 @@ export function PlacesSection({
         onRetry={() => void placesQuery.refetch()}
         toolbarActions={
           canWrite ? (
-            <Button
-              variant="primary"
-              onClick={() =>
-                unsaved.requestLeaveConfirmation(() => {
-                  setNotice("");
-                  setPanelState({ mode: "create", instanceKey: crypto.randomUUID() });
-                })
-              }
-            >
-              <Plus aria-hidden="true" />
-              {es.catalog.actions.createPlace}
-            </Button>
+            <div className="actions">
+              <Button
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setFormDirty(false);
+                    setPanelState({ mode: "closed" });
+                    setImportOpen(true);
+                  })
+                }
+              >
+                <Upload aria-hidden="true" />
+                {es.catalog.actions.importAction}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
+                    setPanelState({ mode: "create", instanceKey: crypto.randomUUID() });
+                  })
+                }
+              >
+                <Plus aria-hidden="true" />
+                {es.catalog.actions.createPlace}
+              </Button>
+            </div>
           ) : undefined
         }
         pagination={

@@ -4,7 +4,7 @@ export type UrlListFilters = {
   page: number;
 };
 
-export type CatalogTab = "zonas" | "lugares";
+export type CatalogTab = "zonas" | "lugares" | "agencias" | "proveedores";
 
 export type CatalogUrlSearch = {
   tab: CatalogTab;
@@ -12,6 +12,8 @@ export type CatalogUrlSearch = {
   status: "all" | "active" | "inactive";
   type: "all" | "airport" | "seaport" | "lodging" | "point_of_interest";
   zone_id: string;
+  reference_policy: "all" | "required" | "optional" | "unused";
+  service: "all" | "transport" | "excursion";
   page: number;
 };
 
@@ -21,11 +23,15 @@ export const defaultCatalogUrlSearch: CatalogUrlSearch = {
   status: "all",
   type: "all",
   zone_id: "all",
+  reference_policy: "all",
+  service: "all",
   page: 1,
 };
 
 const UUID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const CATALOG_PLACE_TYPES = ["airport", "seaport", "lodging", "point_of_interest"] as const;
+const PARTY_POLICIES = ["required", "optional", "unused"] as const;
+const PARTY_SERVICES = ["transport", "excursion"] as const;
 
 export const defaultUrlListFilters: UrlListFilters = {
   q: "",
@@ -86,13 +92,22 @@ export function parseCatalogUrlSearch(
 
   const base = parseUrlListFilters(search);
   const rawTab = (get("tab") ?? "").trim();
-  const tab: CatalogTab = rawTab === "lugares" ? "lugares" : "zonas";
+  const tab: CatalogTab =
+    rawTab === "lugares" || rawTab === "agencias" || rawTab === "proveedores" ? rawTab : "zonas";
   const rawType = (get("type") ?? "").trim();
   const type = (CATALOG_PLACE_TYPES as readonly string[]).includes(rawType)
     ? (rawType as CatalogUrlSearch["type"])
     : "all";
   const rawZoneId = (get("zone_id") ?? "").trim();
   const zone_id = UUID_RE.test(rawZoneId) ? rawZoneId : "all";
+  const rawPolicy = (get("reference_policy") ?? "").trim();
+  const reference_policy = (PARTY_POLICIES as readonly string[]).includes(rawPolicy)
+    ? (rawPolicy as CatalogUrlSearch["reference_policy"])
+    : "all";
+  const rawService = (get("service") ?? "").trim();
+  const service = (PARTY_SERVICES as readonly string[]).includes(rawService)
+    ? (rawService as CatalogUrlSearch["service"])
+    : "all";
 
   return {
     tab,
@@ -100,6 +115,8 @@ export function parseCatalogUrlSearch(
     status: base.status as CatalogUrlSearch["status"],
     type,
     zone_id,
+    reference_policy,
+    service,
     page: base.page,
   };
 }
@@ -122,6 +139,12 @@ export function serializeCatalogUrlSearch(
   }
   if (search.tab === "lugares" && search.zone_id !== "all") {
     out.zone_id = search.zone_id;
+  }
+  if (search.tab === "agencias" && search.reference_policy !== "all") {
+    out.reference_policy = search.reference_policy;
+  }
+  if (search.tab === "proveedores" && search.service !== "all") {
+    out.service = search.service;
   }
   if (search.page > 1) {
     out.page = search.page;

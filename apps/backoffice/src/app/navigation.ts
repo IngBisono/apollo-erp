@@ -1,5 +1,6 @@
 import type { Membership } from "../api/identity-response";
 import { es } from "../i18n/es";
+import type { CatalogTab } from "../lib/url-filters";
 
 export type BusinessSectionId = "home" | "catalog" | "reservations" | "operations";
 
@@ -51,6 +52,31 @@ export function hasSectionAccess(membership: Membership, sectionId: BusinessSect
 
 export function hasCapability(membership: Membership, capability: string): boolean {
   return membership.capabilities.includes(capability);
+}
+
+const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
+  zonas: [
+    "reservations.view",
+    "operations.view",
+    "sales.view",
+    "finance.view",
+    "configuration.manage",
+  ],
+  lugares: [
+    "reservations.view",
+    "operations.view",
+    "sales.view",
+    "finance.view",
+    "configuration.manage",
+  ],
+  agencias: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
+  proveedores: ["operations.view", "finance.view", "configuration.manage"],
+};
+
+export function hasCatalogTabAccess(membership: Membership, tab: CatalogTab): boolean {
+  return catalogTabCapabilities[tab].some((capability) =>
+    membership.capabilities.includes(capability),
+  );
 }
 
 export function visibleBusinessSections(membership: Membership) {
