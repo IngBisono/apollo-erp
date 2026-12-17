@@ -9,6 +9,7 @@ import { checkTemporarySupport } from './temporary-support-http.mjs';
 import { checkCatalogHttp } from '../catalog/http.mjs';
 import { checkPartiesHttp } from '../parties/http.mjs';
 import { checkRatesHttp } from '../rates/http.mjs';
+import { checkReservationsHttp } from '../reservations/http.mjs';
 
 function sessionClient(base, password, initialCookies = []) {
     const cookies = new Map(initialCookies);
@@ -45,7 +46,7 @@ function sessionClient(base, password, initialCookies = []) {
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        const publicActorName = method === 'GET' && status === 200 && /^\/(?:catalog\/(?:zones|places)|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/transfers)\/[^/]+\/history(?:\?|$)/.test(path);
+        const publicActorName = method === 'GET' && status === 200 && /^\/(?:(?:catalog\/(?:zones|places)|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers)|rates\/transfers|reservations)\/[^/]+\/history|reservations\/representatives)(?:\?|$)/.test(path);
         if (!publicActorName && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');
@@ -217,6 +218,10 @@ export function checkPartySessions(base, users, password, fixture) {
 
 export function checkRateSessions(base, users, password, fixture) {
   return checkRatesHttp(() => sessionClient(base, password), users, fixture);
+}
+
+export function checkReservationSessions(base, users, password, fixture) {
+  return checkReservationsHttp(() => sessionClient(base, password), users, fixture);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

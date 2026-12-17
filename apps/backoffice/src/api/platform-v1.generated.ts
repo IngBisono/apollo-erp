@@ -1,5 +1,137 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/reservations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List arrival transfer reservations
+         * @description Requires a current operator membership with reservations.view. Operations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator reservations. Sorted by scheduled_at and id, up to 25 per page with batch-resolved place and agency names.
+         */
+        readonly get: operations["listReservations"];
+        readonly put?: never;
+        /**
+         * Create an arrival transfer reservation
+         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Saves actor branchId and freezes route zone, rate snapshot and exact decimal total.
+         */
+        readonly post: operations["createReservation"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/representatives": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List active internal operator representatives
+         * @description Requires reservations.write. Returns active internal members of the operator (excluding temporary technical support) with ID and visible name only.
+         */
+        readonly get: operations["listReservationRepresentatives"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an arrival reservation
+         * @description Requires reservations.view. Branch-scoped memberships receive 404 for reservations outside their branch.
+         */
+        readonly get: operations["getReservation"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise an arrival reservation
+         * @description Requires reservations.write and explicit canonical fields. Preserves original branch and route ID. Replay with identical actor and intent returns the recorded snapshot.
+         */
+        readonly patch: operations["reviseReservation"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}/voucher": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read external allowlisted voucher projection
+         * @description Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Built strictly by allowlist without internal notes, rates, totals, sellers, suppliers, internal IDs or contact details.
+         */
+        readonly get: operations["getReservationVoucher"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List reservation audit changes
+         * @description Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Returns recorded before and after snapshots and the visible actor name.
+         */
+        readonly get: operations["getReservationHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/rates/transfers": {
         readonly parameters: {
             readonly query?: never;
@@ -1008,6 +1140,334 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Format: date-time
+         * @description Instant projected in America/Santo_Domingo.
+         */
+        readonly ReservationBusinessInstant: string;
+        /**
+         * Format: date-time
+         * @description RFC 3339 instant with mandatory timezone offset.
+         */
+        readonly ReservationInstantInput: string;
+        readonly ReservationRateChoiceCreate: {
+            /** @constant */
+            readonly choice: "authorized";
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+        } | {
+            /** @constant */
+            readonly choice: "pending";
+        };
+        readonly ReservationRateChoiceRevision: {
+            /** @constant */
+            readonly choice: "authorized";
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+        } | {
+            /** @constant */
+            readonly choice: "pending";
+        } | {
+            /** @constant */
+            readonly choice: "keep";
+        };
+        readonly ReservationRouteInput: {
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly destination_id: components["schemas"]["Uuid"];
+            readonly scheduled_at: components["schemas"]["ReservationInstantInput"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly flight?: string | null;
+            readonly rate: components["schemas"]["ReservationRateChoiceCreate"];
+        };
+        readonly ReservationRouteRevisionInput: {
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly destination_id: components["schemas"]["Uuid"];
+            readonly scheduled_at: components["schemas"]["ReservationInstantInput"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly flight: string | null;
+            readonly rate: components["schemas"]["ReservationRateChoiceRevision"];
+        };
+        readonly ReservationFrozenRate: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            readonly amount: string;
+            /** @enum {string} */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+        };
+        readonly ReservationRouteSnapshot: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly destination_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly classification: "arrival";
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly scheduled_at: components["schemas"]["ReservationBusinessInstant"];
+            /** Format: date */
+            readonly business_date: string;
+            readonly flight: string | null;
+            readonly zone_id: components["schemas"]["Uuid"] | null;
+            /** @enum {string} */
+            readonly rate_status: "authorized" | "pending";
+            readonly rate: components["schemas"]["ReservationFrozenRate"] | null;
+            readonly total: string | null;
+            /** @enum {string} */
+            readonly total_status: "calculated" | "rule_pending" | "rate_pending";
+        };
+        readonly ReservationRoute: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly origin_name: string | null;
+            readonly destination_id: components["schemas"]["Uuid"];
+            readonly destination_name: string | null;
+            /** @constant */
+            readonly classification: "arrival";
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly scheduled_at: components["schemas"]["ReservationBusinessInstant"];
+            /** Format: date */
+            readonly business_date: string;
+            readonly flight: string | null;
+            readonly zone_id: components["schemas"]["Uuid"] | null;
+            /** @enum {string} */
+            readonly rate_status: "authorized" | "pending";
+            readonly rate: components["schemas"]["ReservationFrozenRate"] | null;
+            readonly total: string | null;
+            /** @enum {string} */
+            readonly total_status: "calculated" | "rule_pending" | "rate_pending";
+        };
+        readonly ReservationSnapshot: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly code: string;
+            /** @constant */
+            readonly type: "transfer";
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly source: "agency" | "representative" | "office";
+            /** @enum {string} */
+            readonly channel: "b2b" | "b2c";
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            readonly contact_id: components["schemas"]["Uuid"] | null;
+            readonly agency_reference: string | null;
+            readonly representative_user_id: number | null;
+            readonly revision: number;
+            readonly routes: readonly components["schemas"]["ReservationRouteSnapshot"][];
+        };
+        readonly Reservation: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly code: string;
+            /** @constant */
+            readonly type: "transfer";
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly source: "agency" | "representative" | "office";
+            /** @enum {string} */
+            readonly channel: "b2b" | "b2c";
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            readonly agency_name: string | null;
+            readonly contact_id: components["schemas"]["Uuid"] | null;
+            readonly agency_reference: string | null;
+            readonly representative_user_id: number | null;
+            readonly revision: number;
+            readonly routes: readonly components["schemas"]["ReservationRoute"][];
+        };
+        readonly ReservationCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly holder_name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members?: readonly string[];
+            readonly language?: string | null;
+            readonly public_notes?: string | null;
+            readonly internal_notes?: string | null;
+            /** @constant */
+            readonly source: "agency";
+            readonly agency_id: components["schemas"]["Uuid"];
+            readonly contact_id?: components["schemas"]["Uuid"] | null;
+            readonly agency_reference?: string | null;
+            readonly routes: readonly components["schemas"]["ReservationRouteInput"][];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly holder_name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members?: readonly string[];
+            readonly language?: string | null;
+            readonly public_notes?: string | null;
+            readonly internal_notes?: string | null;
+            /** @constant */
+            readonly source: "representative";
+            readonly representative_user_id: number;
+            readonly routes: readonly components["schemas"]["ReservationRouteInput"][];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly holder_name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members?: readonly string[];
+            readonly language?: string | null;
+            readonly public_notes?: string | null;
+            readonly internal_notes?: string | null;
+            /** @constant */
+            readonly source: "office";
+            readonly routes: readonly components["schemas"]["ReservationRouteInput"][];
+        };
+        readonly ReservationRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @constant */
+            readonly source: "agency";
+            readonly agency_id: components["schemas"]["Uuid"];
+            readonly contact_id: components["schemas"]["Uuid"] | null;
+            readonly agency_reference?: string | null;
+            readonly routes: readonly components["schemas"]["ReservationRouteRevisionInput"][];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @constant */
+            readonly source: "representative";
+            readonly representative_user_id: number;
+            readonly routes: readonly components["schemas"]["ReservationRouteRevisionInput"][];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @constant */
+            readonly source: "office";
+            readonly routes: readonly components["schemas"]["ReservationRouteRevisionInput"][];
+        };
+        readonly ReservationResponse: {
+            readonly data: components["schemas"]["Reservation"];
+        };
+        readonly ReservationPage: {
+            readonly data: readonly components["schemas"]["Reservation"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ReservationChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["ReservationSnapshot"] | null;
+            readonly after: components["schemas"]["ReservationSnapshot"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly ReservationHistoryPage: {
+            readonly data: readonly components["schemas"]["ReservationChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ReservationRepresentative: {
+            readonly id: number;
+            readonly name: string;
+        };
+        readonly ReservationRepresentativeList: {
+            readonly data: readonly components["schemas"]["ReservationRepresentative"][];
+        };
+        readonly ReservationVoucherRoute: {
+            /** @constant */
+            readonly classification: "arrival";
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly origin_name: string | null;
+            readonly destination_name: string | null;
+            readonly scheduled_at: components["schemas"]["ReservationBusinessInstant"];
+            readonly flight: string | null;
+        };
+        readonly ReservationVoucher: {
+            readonly code: string;
+            readonly revision: number;
+            readonly holder_name: string;
+            readonly members: readonly string[];
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly public_notes: string | null;
+            readonly agency_name: string | null;
+            readonly agency_reference: string | null;
+            readonly routes: readonly components["schemas"]["ReservationVoucherRoute"][];
+        };
+        readonly ReservationVoucherResponse: {
+            readonly data: components["schemas"]["ReservationVoucher"];
+        };
+        readonly ReservationConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required";
+                readonly message: string;
+            };
+        };
         readonly TransferRate: {
             readonly id: components["schemas"]["Uuid"];
             readonly origin_id: components["schemas"]["Uuid"];
@@ -1907,6 +2367,229 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listReservations: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly date_from?: string;
+                readonly date_to?: string;
+                readonly code?: string;
+                readonly holder?: string;
+                readonly agency_id?: components["schemas"]["Uuid"];
+                readonly mode?: "private" | "shared";
+                readonly rate_status?: "authorized" | "pending";
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List arrival reservations */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createReservation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Created arrival reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationResponse"];
+                };
+            };
+            /** @description Revision, operation or rate resolution conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listReservationRepresentatives: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Active operator representatives */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationRepresentativeList"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getReservation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Arrival reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseReservation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Revised arrival reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationResponse"];
+                };
+            };
+            /** @description Revision, operation or rate resolution conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getReservationVoucher: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Allowlisted external voucher projection */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationVoucherResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getReservationHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List reservation changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listTransferRates: {
         readonly parameters: {
             readonly query?: {

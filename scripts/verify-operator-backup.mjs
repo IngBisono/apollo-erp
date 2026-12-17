@@ -72,7 +72,16 @@ try {
     "'10000000-0000-4000-a000-000000000001','private','Synthetic van',4,'service','USD',0.10,'2031-01-01',true,1);" +
     "INSERT INTO apollo_rates_transfer_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
     "SELECT r.operator_id,r.id,r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
-    "(to_jsonb(r) - 'operator_id' - 'normalized_vehicle' - 'amount') || jsonb_build_object('amount',r.amount::text),now() FROM apollo_rates_transfers r;");
+    "(to_jsonb(r) - 'operator_id' - 'normalized_vehicle' - 'amount') || jsonb_build_object('amount',r.amount::text),now() FROM apollo_rates_transfers r;" +
+    "INSERT INTO apollo_reservation_sequences (operator_id,last_number) VALUES ('operator-i21',1);" +
+    "INSERT INTO apollo_reservations (operator_id,id,branch_id,code,type,holder_name,adults,children,infants,source,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000006',null,'R-000001','transfer','Synthetic backup holder',2,0,0,'office',1);" +
+    "INSERT INTO apollo_reservation_members (operator_id,reservation_id,position,name) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000006',1,'Synthetic backup member');" +
+    "INSERT INTO apollo_reservation_routes (operator_id,id,reservation_id,position,origin_id,destination_id,classification,mode,scheduled_at,business_date,zone_id,rate_status,rate_id,rate_revision,rate_amount,rate_charge_unit,rate_currency,rate_vehicle,rate_max_passengers,total_amount,total_status) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000007','10000000-0000-4000-a000-000000000006',1,'10000000-0000-4000-a000-000000000004','10000000-0000-4000-a000-000000000002','arrival','private','2031-01-01T14:00:00+00:00','2031-01-01','10000000-0000-4000-a000-000000000001','authorized','10000000-0000-4000-a000-000000000005',1,0.10,'service','USD','Synthetic van',4,0.10,'calculated');" +
+    "INSERT INTO apollo_reservation_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000008','10000000-0000-4000-a000-000000000006',1,'10000000-0000-4000-a000-000000000003',repeat('a',64),'{\"id\":\"10000000-0000-4000-a000-000000000006\",\"revision\":1}'::jsonb,now());");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
@@ -202,7 +211,19 @@ try {
     "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfers','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_transfer_changes','UPDATE') " +
-    "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','DELETE,TRUNCATE')"), 't');
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','DELETE,TRUNCATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservations','holder_name','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','branch_id,code,type,operator_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservations','DELETE,TRUNCATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservation_routes','scheduled_at','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','id,reservation_id,operator_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_routes','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','SELECT,INSERT,UPDATE,DELETE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservation_sequences','last_number','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_sequences','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_changes','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_reservation_changes','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_changes','DELETE,TRUNCATE')"), 't');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
   stage = 'activated-http-and-worker';
   target.sql('ALTER ROLE i21_runtime LOGIN;');

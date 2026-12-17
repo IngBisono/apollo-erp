@@ -36,6 +36,12 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/parties/agencies/private/supplie
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/transfers/options', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/transfers/private/history', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/rates/transfers/options', 'PATCH') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/representatives', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/voucher', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/history', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/representatives', 'PATCH') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/voucher', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');
 telemetryCheck(RedMetrics::route('api/apollo/v1/private@example.invalid') === 'other');
 $rejected = false;

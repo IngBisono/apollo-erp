@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Identity\Contracts\OperatorAccess;
+use Apollo\Identity\Contracts\OperatorMembers;
+use Apollo\Rates\Application\TransferRateCommand;
+use Apollo\Rates\Application\TransferRates;
+use Apollo\Rates\Domain\TransferTerms;
+use Apollo\Reservations\Application\ReservationCommand;
+use Apollo\Reservations\Application\ReservationConflict;
+use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Domain\RateChoice;
+use Apollo\Reservations\Domain\ReservationHeaderInput;
+use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationText;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
+use Webkul\Security\Models\User;
+
+require dirname(__DIR__).'/identity/support.php';
+require dirname(__DIR__).'/core/postgres-contention.php';
+$app = require $root.'/apps/apollo/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+set_exception_handler(function (Throwable $error): void {
+    $site = basename($error->getFile()) === 'support.php' ? $error->getTrace()[0] : [];
+    fwrite(STDERR, 'Reservations fixture: '.$error::class.' at '.basename($site['file'] ?? $error->getFile()).':'.($site['line'] ?? $error->getLine()).PHP_EOL);
+    exit(1);
+});
+check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-')
+    && DB::getDriverName() === 'pgsql' && DB::getDatabaseName() === 'apollo_session_test', 'Disposable PostgreSQL required');
+
+const RES_OPERATOR = 'operator-res-fixture';
+const RES_AIRPORT = '6bc2c1c8-f340-401d-811b-9173a47c5e33';
+const RES_LODGING = '7411b15b-2200-4a85-99e4-48df3c964f51';
+const RES_ZONE = '88b34034-f6ed-43c3-b4be-c919558a9bf7';
+const RES_RATE = '99b34034-f6ed-43c3-b4be-c919558a9bf7';
+
+$app->instance(OperatorAccess::class, new class implements OperatorAccess
+{
+    public function authorizeAny(array $capabilities): AuthorizedActor
+    {
+        return new AuthorizedActor(1, 'b518f09e-fe26-4bd0-90a9-be1262486314', RES_OPERATOR, null);
+    }
+});
+$reservations = $app->make(Reservations::class);
+
+function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder'): ReservationCommand
+{
+    return new ReservationCommand(
+        $id,
+        $operation,
+        $expectedRevision,
+        new ReservationHeaderInput($holder, null, null, 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+        new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant($instant), 'private', null, $choice),
+    );
+}
+
+if (($argv[1] ?? '') === 'create-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    $created = $reservations->apply(reservationCommand(
+        $input['id'],
+        $input['id'],
+        0,
+        '2031-01-01T14:00:00-04:00',
+        RateChoice::authorized(RES_RATE, 1),
+        'Contender Create',
+    ));
+    echo json_encode(['id' => $created['id'], 'code' => $created['code']], JSON_THROW_ON_ERROR);
+    exit;
+}
+
+if (($argv[1] ?? '') === 'edit-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $reservations->apply(reservationCommand(
+            $input['target'],
+            $input['operation'],
+            1,
+            '2031-01-01T14:00:00-04:00',
+            RateChoice::keep(),
+            'Contender Edit',
+        ));
+        check(false, 'Competing edit with stale revision must fail');
+    } catch (ReservationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+// OperatorMembers contract: active internal members only, no technical-support, expired, disabled or foreign.
+$createUser = static fn (string $name, bool $active = true): int => (int) User::withoutEvents(fn () => User::query()->forceCreate([
+    'name' => $name, 'email' => Str::uuid().'@example.invalid', 'password' => Hash::make(Str::random(32)), 'is_active' => $active,
+])->getKey());
+
+$repA = $createUser('Rep Alpha');
+$repB = $createUser('Rep Beta');
+$repSupport = $createUser('Rep Support');
+$repExpired = $createUser('Rep Expired');
+$repDisabled = $createUser('Rep Disabled', false);
+$repForeign = $createUser('Rep Foreign');
+$now = time();
+DB::table('apollo_identity_memberships')->insert([
+    ['id' => (string) Str::uuid(), 'user_id' => $repA, 'operator_id' => RES_OPERATOR, 'profile' => 'reservations', 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', $now - 60), 'ends_at' => null, 'support_ticket' => null],
+    ['id' => (string) Str::uuid(), 'user_id' => $repA, 'operator_id' => RES_OPERATOR, 'profile' => 'sales', 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', $now - 60), 'ends_at' => null, 'support_ticket' => null],
+    ['id' => (string) Str::uuid(), 'user_id' => $repB, 'operator_id' => RES_OPERATOR, 'profile' => 'operations', 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', $now - 60), 'ends_at' => null, 'support_ticket' => null],
+    ['id' => (string) Str::uuid(), 'user_id' => $repSupport, 'operator_id' => RES_OPERATOR, 'profile' => 'technical-support', 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', $now - 60), 'ends_at' => gmdate('c', $now + 3600), 'support_ticket' => 'SUP-1'],
+    ['id' => (string) Str::uuid(), 'user_id' => $repExpired, 'operator_id' => RES_OPERATOR, 'profile' => 'reservations', 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', $now - 120), 'ends_at' => gmdate('c', $now - 10), 'support_ticket' => null],
+    ['id' => (string) Str::uuid(), 'user_id' => $repDisabled, 'operator_id' => RES_OPERATOR, 'profile' => 'reservations', 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', $now - 60), 'ends_at' => null, 'support_ticket' => null],
+    ['id' => (string) Str::uuid(), 'user_id' => $repForeign, 'operator_id' => 'operator-other', 'profile' => 'reservations', 'package_version' => 1, 'active' => true, 'starts_at' => gmdate('c', $now - 60), 'ends_at' => null, 'support_ticket' => null],
+]);
+$members = $app->make(OperatorMembers::class);
+check($members->list(RES_OPERATOR) === [['id' => $repA, 'name' => 'Rep Alpha'], ['id' => $repB, 'name' => 'Rep Beta']], 'OperatorMembers deduplicates and excludes non-internal/inactive members');
+check($members->isActive(RES_OPERATOR, $repA) && $members->isActive(RES_OPERATOR, $repB), 'Active internal members pass isActive');
+check(! $members->isActive(RES_OPERATOR, $repSupport) && ! $members->isActive(RES_OPERATOR, $repExpired)
+    && ! $members->isActive(RES_OPERATOR, $repDisabled) && ! $members->isActive(RES_OPERATOR, $repForeign), 'Support, expired, disabled and foreign fail isActive');
+
+// Catalog + Rate fixtures.
+DB::table('apollo_catalog_zones')->insert([
+    'operator_id' => RES_OPERATOR, 'id' => RES_ZONE, 'name' => 'Synthetic Res Zone', 'code' => 'RES-ZONE', 'active' => true, 'revision' => 1,
+]);
+DB::table('apollo_catalog_places')->insert([
+    ['operator_id' => RES_OPERATOR, 'id' => RES_AIRPORT, 'name' => 'Synthetic Airport', 'type' => 'airport', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+    ['operator_id' => RES_OPERATOR, 'id' => RES_LODGING, 'name' => 'Synthetic Lodging', 'type' => 'lodging', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+]);
+DB::table('apollo_catalog_place_zones')->insert([
+    'operator_id' => RES_OPERATOR, 'place_id' => RES_LODGING, 'zone_id' => RES_ZONE, 'starts_on' => '2031-01-01', 'ends_on' => '2031-02-01',
+]);
+$app->make(TransferRates::class)->apply(new TransferRateCommand(RES_RATE, RES_RATE, 0, new TransferTerms(
+    RES_AIRPORT, RES_ZONE, 'private', 'SUV', 4, 'service', 'USD', '75.00', '2031-01-01', '2031-02-01', null, true,
+)));
+
+// Midnight boundary in America/Santo_Domingo: 2031-01-01T03:59:59Z is 2030-12-31 (no zone/rate -> pending allowed, authorized rejected).
+$midnightAuthOp = (string) Str::uuid();
+try {
+    $reservations->apply(reservationCommand($midnightAuthOp, $midnightAuthOp, 0, '2031-01-01T03:59:59Z', RateChoice::authorized(RES_RATE, 1)));
+    check(false, 'Rate starting 2031-01-01 cannot match 2030-12-31 Santo Domingo date');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'rate_changed', 'Midnight boundary before start rejects authorized rate');
+}
+$midnightPendingOp = (string) Str::uuid();
+$midnightPending = $reservations->apply(reservationCommand($midnightPendingOp, $midnightPendingOp, 0, '2031-01-01T03:59:59Z', RateChoice::pending()));
+check($midnightPending['code'] === 'R-000001'
+    && $midnightPending['routes'][0]['scheduled_at'] === '2030-12-31T23:59:59-04:00'
+    && $midnightPending['routes'][0]['business_date'] === '2030-12-31'
+    && $midnightPending['routes'][0]['rate_status'] === 'pending', 'Midnight before 04:00Z projects to previous day -04:00');
+
+// Two simultaneous creates get distinct sequential codes.
+$firstId = (string) Str::uuid();
+$secondId = (string) Str::uuid();
+$createConn = 'apollo-res-create-'.Str::uuid();
+$createProc = new Process([PHP_BINARY, __FILE__, 'create-contender'], input: json_encode(['id' => $secondId, 'connection' => $createConn], JSON_THROW_ON_ERROR), timeout: 55);
+$winnerCreate = null;
+$contenderCreateJson = postgresContender($createProc, $createConn, function () use (&$winnerCreate, $reservations, $firstId): void {
+    $winnerCreate = $reservations->apply(reservationCommand($firstId, $firstId, 0, '2031-01-01T04:00:00Z', RateChoice::authorized(RES_RATE, 1), 'Winner Create'));
+}, 'transactionid');
+$contenderCreate = json_decode($contenderCreateJson, true, flags: JSON_THROW_ON_ERROR);
+check($winnerCreate['code'] !== $contenderCreate['code']
+    && in_array($winnerCreate['code'], ['R-000002', 'R-000003'], true)
+    && in_array($contenderCreate['code'], ['R-000002', 'R-000003'], true), 'Two simultaneous creates receive distinct sequential codes');
+
+// Two simultaneous edits with the same expected_revision: one wins, the other gets conflict.
+$editConn = 'apollo-res-edit-'.Str::uuid();
+$loserOp = (string) Str::uuid();
+$editProc = new Process([PHP_BINARY, __FILE__, 'edit-contender'], input: json_encode(['target' => $firstId, 'operation' => $loserOp, 'connection' => $editConn], JSON_THROW_ON_ERROR), timeout: 55);
+$edited = null;
+$contenderEditJson = postgresContender($editProc, $editConn, function () use (&$edited, $reservations, $firstId): void {
+    $edited = $reservations->apply(reservationCommand($firstId, (string) Str::uuid(), 1, '2031-01-01T04:00:00Z', RateChoice::keep(), 'Winner Edit'));
+}, 'transactionid');
+check($edited['revision'] === 2 && json_decode($contenderEditJson, true, flags: JSON_THROW_ON_ERROR) === ['error' => 'conflict'], 'Simultaneous edit conflict');
+check(DB::table('apollo_reservation_changes')->where('operation_id', $loserOp)->doesntExist(), 'Losing edit leaves no audit event');
+
+// SQL append-only triggers & constraints.
+foreach ([
+    fn () => DB::table('apollo_reservation_changes')->where('entity_id', $firstId)->update(['actor_user_id' => 9999]),
+    fn () => DB::table('apollo_reservation_changes')->where('entity_id', $firstId)->delete(),
+    fn () => DB::table('apollo_reservations')->where('id', $firstId)->delete(),
+    fn () => DB::table('apollo_reservation_routes')->where('reservation_id', $firstId)->delete(),
+    fn () => DB::table('apollo_reservation_sequences')->where('operator_id', RES_OPERATOR)->delete(),
+] as $statement) {
+    try {
+        $statement();
+        check(false, 'Reservations and changes must reject rewriting or deletion');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Append-only SQL constraint');
+    }
+}
+
+// List pagination (25 per page) and (scheduled_at, id) tie-break ordering.
+$tiedIds = [];
+for ($i = 0; $i < 26; $i++) {
+    $rid = (string) Str::uuid();
+    $tiedIds[] = $rid;
+    $reservations->apply(reservationCommand($rid, $rid, 0, '2031-01-15T12:00:00-04:00', RateChoice::authorized(RES_RATE, 1), 'Paged '.$i));
+}
+$page1 = $reservations->list(['date_from' => '2031-01-15', 'date_to' => '2031-01-15'], 1);
+$page2 = $reservations->list(['date_from' => '2031-01-15', 'date_to' => '2031-01-15'], 2);
+check(count($page1['data']) === 25 && $page1['has_more'] === true, 'Page 1 returns 25 items with has_more=true');
+check(count($page2['data']) === 1 && $page2['has_more'] === false, 'Page 2 returns remaining 1 item with has_more=false');
+$allPagedIds = array_merge(array_column($page1['data'], 'id'), array_column($page2['data'], 'id'));
+sort($tiedIds, SORT_STRING);
+check($allPagedIds === $tiedIds, 'Same scheduled_at breaks ties by reservation id ascending');
+
+echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";
