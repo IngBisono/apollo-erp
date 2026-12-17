@@ -1,0 +1,58 @@
+# ADR-0030: MVP en dos tramos, aislamiento por operador diferido y gobernanza ligera
+
+- Estado: Aceptado por el mantenedor en entrevista el 2026-12-16
+- Fecha: 2026-12-16
+- Decisor: mantenedor (Javier)
+- Referencia: enmienda parcial a ADR-0009, ADR-0011, ADR-0015 y ADR-0027; complementa ADR-0003 y [ADR-0029](0029-sustituir-codigo-a-medida-por-servicios-de-terceros.md)
+
+## Contexto
+
+M1 sigue abierto y no existe una sola pantalla de negocio. Cuatro cargas lo explican: identidad a medida, aislamiento y despliegue por operador, gobernanza pesada y un MVP con cuatro dominios grandes a la vez. Hoy Alcega Travel es el único operador, con menos de diez empleados.
+
+## Decisiones
+
+### 1. MVP en dos tramos
+
+- **Tramo 1:** plataforma mínima, catálogo y tarifas, reservaciones de traslados y excursiones, y operaciones manuales. Es lo que Alcega usa cada día.
+- **Tramo 2:** CRM esencial (leads, cuentas, contactos y actividades) y finanzas básicas sin pasarela de pago.
+- Esto enmienda el alcance de ADR-0011. El portal de agencias, la PWA de choferes, la venta B2C, los avisos por WhatsApp y la optimización avanzada siguen posteriores.
+
+### 2. Flujo comercial completo diferido
+
+- Se posponen la cotización turística versionada, la factibilidad y aprobaciones comerciales, el traspaso a Reservaciones y la analítica comercial avanzada.
+- En el MVP Reservaciones crea la reserva directamente. ADR-0009 sigue vigente como diseño del flujo futuro, y sus reglas se aplican cuando se implemente.
+- Las reglas de dominio de `AGENTS.md` sobre oportunidad, cotización y traspaso se conservan para ese momento y no se implementan antes.
+
+### 3. Aislamiento y despliegue por operador diferidos
+
+- ADR-0003 (instalación dedicada por operador) sigue siendo la arquitectura objetivo. No se implementa su operación multioperador mientras Alcega sea el único cliente.
+- Se detiene APOLLO-021 salvo lo que ya está integrado y los respaldos con restic hacia R2 (ADR-0029). Quedan en espera: las cuentas de sistema por instalación con systemd de ADR-0027, el ciclo de vida de despliegue por operador y los recibos de restauración multioperador.
+- No se borra el código integrado (descriptor, vínculo operador-base, runtime dedicado). El operador único se sigue fijando con `APOLLO_OPERATOR_ID` para no cerrar la puerta a la fase multioperador (M10).
+
+### 4. Gobernanza ligera
+
+Cambia la forma de documentar y verificar, no el nivel de seguridad.
+
+- **Gates.** No se crean más archivos `GATES.*.md` por tema. Los existentes se conservan como historial. Los gates se definen en la descripción de la PR, y solo para auditorías exhaustivas o trabajo autónomo de varias partes.
+- **ADR.** Solo cuando una decisión cambia arquitectura, alcance, licencias, un límite de seguridad, o incorpora o reemplaza un servicio o dependencia de peso. Lo demás va en la PR.
+- **Documentación por incremento.** No se crea un documento nuevo en `docs/development/` con su apartado de límites por cada PR. Se actualiza el documento existente del área, con pocas líneas.
+- **Evidencia en la PR.** Enlace a la ejecución de `ci-required` de la revisión exacta y tres a cinco líneas sobre qué se probó. No se redactan hojas de evidencia aparte.
+- **Aceptación.** Una issue se cierra cuando sus criterios reducidos pasan en CI. Se mantiene un solo cierre integral por milestone (CP3, con `full=true`). Se elimina la aceptación independiente por issue (CP2) para los milestones nuevos.
+- **Informes de agentes.** Siguen siendo afirmaciones que se verifican contra código, pruebas y comandos, pero sin documento de reconciliación aparte.
+
+Se conservan sin cambios:
+
+- `ci-required` como único check requerido (ADR-0025), PR con conversaciones resueltas, sin bypass, sin force-push ni borrado de `main`.
+- Aprobación del propietario para fusionar PR, cerrar issues, integrar dependencias de peso o declarar completo un milestone.
+- Sin acciones de producción, sin gasto, sin creación de runners, sin activar secretos, sin datos reales de pasajeros y sin borrar originales locales sin autorización.
+- Inventario SBOM y de licencias para toda dependencia nueva.
+- No modificar el núcleo de AureusERP.
+- Pruebas de autorización, aislamiento, idempotencia y auditoría proporcionales al riesgo.
+
+Recortar los filtros de los workflows de GitHub Actions queda como un spike aparte, con aprobación del propietario. Este ADR no modifica ningún workflow.
+
+## Consecuencias
+
+- M1 se cierra con criterios reducidos: #9 queda en espera de la decisión de Keycloak, #10 se limita a respaldos, #11 y #13 se conservan, #12 se limita a tokens y componentes mínimos, y #14 se reemplaza por Sentry y el monitor de disponibilidad. El detalle está en el [traspaso](../project/claude-code-handoff.md).
+- El desarrollo del Tramo 1 puede empezar sin esperar a que todo Identity esté cerrado, siempre que consuma el contrato de identidad existente.
+- Riesgo asumido: sin aislamiento multioperador ni gobernanza completa, vender Apollo a otros operadores exigirá retomar ese trabajo antes de M10.
