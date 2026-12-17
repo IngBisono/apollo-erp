@@ -10,12 +10,15 @@ import { es } from "../../i18n/es";
 
 const AGENCY_SEARCH_DEBOUNCE_MS = 300;
 
+export type AgencyPickerRef = Pick<PartyAgencyRead, "id" | "name" | "active" | "available">;
+
 export function AgencyPicker({
   partiesApi,
   membership,
   value,
   onChange,
   emptyLabel = es.catalog.rates.generalAgencyOption,
+  selectedAgency,
   currentInactiveAgency,
   disabled = false,
   error,
@@ -25,14 +28,15 @@ export function AgencyPicker({
   value: string;
   onChange: (agencyId: string) => void;
   emptyLabel?: string;
-  currentInactiveAgency?: PartyAgencyRead | null;
+  selectedAgency?: AgencyPickerRef | null;
+  currentInactiveAgency?: AgencyPickerRef | null;
   disabled?: boolean;
   error?: string;
 }) {
   const [searchText, setSearchText] = useState("");
   const [committedQuery, setCommittedQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedSnapshot, setSelectedSnapshot] = useState<PartyAgencyRead | null>(null);
+  const [knownById, setKnownById] = useState<Readonly<Record<string, AgencyPickerRef>>>({});
   const searchId = useId();
   const selectId = useId();
   const helpId = useId();
@@ -68,29 +72,74 @@ export function AgencyPicker({
   const hasMultiplePages = page > 1 || Boolean(agenciesQuery.data?.has_more);
   const activeAgencies = (agenciesQuery.data?.data ?? []).filter((agency) => agency.available);
 
-  const withSelectedActive =
-    value &&
-    selectedSnapshot &&
-    selectedSnapshot.id === value &&
-    selectedSnapshot.available &&
-    !activeAgencies.some((agency) => agency.id === value)
-      ? [selectedSnapshot, ...activeAgencies]
-      : activeAgencies;
+  const preResolvedSelected = value
+    ? (activeAgencies.find((agency) => agency.id === value) ??
+      (selectedAgency?.id === value ? selectedAgency : undefined) ??
+      (currentInactiveAgency?.id === value ? currentInactiveAgency : undefined) ??
+      knownById[value])
+    : undefined;
+
+  const fallbackAgencyQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "catalog", "agency-detail", value),
+    queryFn: ({ signal }) => partiesApi.getAgency(membership, value, signal),
+    enabled: Boolean(value && !preResolvedSelected && !agenciesQuery.isPending),
+  });
+
+  const resolvedSelected = value
+    ? (preResolvedSelected ??
+      (fallbackAgencyQuery.data?.id === value ? fallbackAgencyQuery.data : undefined))
+    : undefined;
+
+  useEffect(() => {
+    const incoming: AgencyPickerRef[] = [];
+    if (agenciesQuery.data?.data) {
+      incoming.push(...agenciesQuery.data.data);
+    }
+    if (selectedAgency) {
+      incoming.push(selectedAgency);
+    }
+    if (currentInactiveAgency) {
+      incoming.push(currentInactiveAgency);
+    }
+    if (fallbackAgencyQuery.data) {
+      incoming.push(fallbackAgencyQuery.data);
+    }
+    if (incoming.length === 0) return;
+    setKnownById((prev) => {
+      let changed = false;
+      const next: Record<string, AgencyPickerRef> = { ...prev };
+      for (const agency of incoming) {
+        const existing = next[agency.id];
+        if (
+          !existing ||
+          existing.name !== agency.name ||
+          existing.active !== agency.active ||
+          existing.available !== agency.available
+        ) {
+          next[agency.id] = {
+            id: agency.id,
+            name: agency.name,
+            active: agency.active,
+            available: agency.available,
+          };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [agenciesQuery.data, currentInactiveAgency, fallbackAgencyQuery.data, selectedAgency]);
 
   const isCurrentUnavailable =
     currentInactiveAgency != null &&
     (!currentInactiveAgency.active || !currentInactiveAgency.available);
 
   const options =
-    currentInactiveAgency &&
-    isCurrentUnavailable &&
-    value === currentInactiveAgency.id &&
-    !withSelectedActive.some((agency) => agency.id === currentInactiveAgency.id)
-      ? [currentInactiveAgency, ...withSelectedActive]
-      : withSelectedActive;
+    resolvedSelected && !activeAgencies.some((agency) => agency.id === resolvedSelected.id)
+      ? [resolvedSelected, ...activeAgencies]
+      : activeAgencies;
 
-  function formatAgencyOptionLabel(agency: PartyAgencyRead): string {
-    const baseName = agency.name ?? agency.id;
+  function formatAgencyOptionLabel(agency: AgencyPickerRef): string {
+    const baseName = agency.name ?? es.catalog.rates.directoryUnavailableName;
     if (!agency.active) {
       return `${baseName} (${es.catalog.agencies.statusInactive})`;
     }
@@ -102,7 +151,9 @@ export function AgencyPicker({
 
   function handleSelectChange(nextId: string) {
     const match = options.find((agency) => agency.id === nextId) ?? null;
-    setSelectedSnapshot(match);
+    if (match) {
+      setKnownById((prev) => ({ ...prev, [match.id]: match }));
+    }
     onChange(nextId);
   }
 
@@ -167,6 +218,13 @@ export function AgencyPicker({
           onChange={(event) => handleSelectChange(event.target.value)}
         >
           <option value="">{emptyLabel}</option>
+          {value && !resolvedSelected && (
+            <option value={value}>
+              {fallbackAgencyQuery.isError
+                ? es.catalog.rates.directoryUnavailableName
+                : es.catalog.rates.directoryLoadingLabel}
+            </option>
+          )}
           {options.map((agency) => (
             <option key={agency.id} value={agency.id}>
               {formatAgencyOptionLabel(agency)}

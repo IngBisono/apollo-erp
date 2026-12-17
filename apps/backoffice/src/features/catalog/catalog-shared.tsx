@@ -34,8 +34,14 @@ export function useCatalogUnsavedBlocker(isDirty: boolean) {
 
 export function CatalogUnsavedBlockerDialog({
   blocker,
+  title,
+  description,
+  confirmLabel,
 }: {
   blocker: ReturnType<typeof useCatalogUnsavedBlocker>;
+  title?: string;
+  description?: string;
+  confirmLabel?: string;
 }) {
   if (blocker.status !== "blocked") return null;
   return (
@@ -46,9 +52,9 @@ export function CatalogUnsavedBlockerDialog({
           blocker.reset();
         }
       }}
-      title={es.patterns.unsavedChanges.title}
-      description={es.patterns.unsavedChanges.description}
-      confirmLabel={es.patterns.unsavedChanges.confirmLeave}
+      title={title ?? es.patterns.unsavedChanges.title}
+      description={description ?? es.patterns.unsavedChanges.description}
+      confirmLabel={confirmLabel ?? es.patterns.unsavedChanges.confirmLeave}
       cancelLabel={es.patterns.unsavedChanges.cancelStay}
       tone="danger"
       onConfirm={() => {

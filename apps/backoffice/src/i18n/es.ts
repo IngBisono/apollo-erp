@@ -764,6 +764,8 @@ export const es = {
       originPickerLoading: "Cargando aeropuertos y puertos…",
       originPickerError: "No se pudieron cargar los aeropuertos y puertos.",
       originPickerEmptyOption: "Selecciona un aeropuerto o puerto",
+      originPickerEmptyList: "No hay aeropuertos ni puertos activos disponibles.",
+      originPickerHelp: "Aeropuerto o puerto de salida.",
       agencyPickerSearchLabel: "Buscar agencia por nombre",
       agencyPickerSearchPlaceholder: "Escribe el nombre de la agencia…",
       agencyPickerSelectLabel: "Agencia aplicable",
@@ -771,6 +773,9 @@ export const es = {
       agencyPickerError: "No se pudieron cargar las agencias.",
       agencyPickerEmpty: "No hay agencias activas con ese criterio.",
       agencyPickerPageInfo: (page: number) => `Página ${page} de agencias activas`,
+      directoryLoadingLabel: "Cargando…",
+      directoryUnavailableName: "Nombre no disponible",
+      directoriesErrorNotice: "No se pudieron cargar los nombres de orígenes, zonas o agencias.",
       inactiveOriginNotice: (name: string) =>
         `El origen "${name}" está inactivo. Puedes desactivar esta tarifa o elegir otro aeropuerto o puerto activo.`,
       inactiveAgencyNotice: (name: string, label: string) =>
@@ -811,6 +816,10 @@ export const es = {
       newValidityStep1ClosedTitle: "La tarifa anterior ya quedó cerrada",
       newValidityStep1ClosedBody: (closedLastDay: string, revision: number) =>
         `La tarifa anterior cerró el ${closedLastDay} (revisión ${revision}) y ya no volverá a modificarse. Solo falló el segundo paso para crear la tarifa nueva.`,
+      newValidityLeaveTitle: "Salir con la vigencia anterior cerrada",
+      newValidityLeaveDescription:
+        "La tarifa anterior ya quedó cerrada y quedará sin sustituta hasta que crees otra vigencia nueva. ¿Seguro que deseas salir ahora?",
+      newValidityLeaveConfirm: "Salir y dejar sin sustituta",
       newValiditySuccessNotice: (closedLastDay: string, newStart: string) =>
         `Nueva vigencia aplicada: la tarifa anterior cerró el ${closedLastDay} y la nueva inicia el ${newStart}.`,
       overlapBannerTitle: "Ya existe otra tarifa activa que se solapa en estas fechas",

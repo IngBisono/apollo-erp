@@ -257,6 +257,7 @@ function renderWithRatesRouter(
 
   return {
     queryClient,
+    router,
     ...render(
       <QueryClientProvider client={queryClient}>
         <UnsavedChangesProvider>
@@ -637,6 +638,10 @@ describe("CatalogPage & TransferRatesSection UI behaviors", () => {
     await userEvent.click(
       within(editor).getByRole("button", { name: es.catalog.rates.openOverlappingRate }),
     );
+    const leaveDialog = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(leaveDialog).getByRole("button", { name: es.patterns.unsavedChanges.confirmLeave }),
+    );
     expect(
       await screen.findByRole("heading", { name: /Editar tarifa:.*Van Solapada/ }),
     ).toBeTruthy();
@@ -825,5 +830,464 @@ describe("CatalogPage & TransferRatesSection UI behaviors", () => {
       agency_id: inactiveAgency.id,
       active: false,
     });
+  });
+
+  it("keeps active zone & agency selected when outside page 1 and when search excludes them", async () => {
+    const activeZonePage2: CatalogZone = {
+      id: "22222222-2222-4222-8222-222222222299",
+      code: "Z-PAG2",
+      name: "Uvero Alto Pág 2",
+      active: true,
+      revision: 1,
+    };
+    const activeAgencyPage2: PartyAgencyRead = {
+      ...activeAgency,
+      id: "33333333-3333-4333-8333-333333333399",
+      partner_id: 199,
+      name: "Tours Página Dos",
+    };
+    const page2Rate: TransferRate = {
+      ...baseRate,
+      id: "44444444-4444-4444-8444-444444444499",
+      zone_id: activeZonePage2.id,
+      agency_id: activeAgencyPage2.id,
+    };
+
+    const mocks = buildMockApis({
+      catalog: {
+        listZones: vi.fn().mockImplementation(async (_actor, filters) => {
+          const q = (filters.q ?? "").toLowerCase();
+          if (q) {
+            const matched = [activeZone, activeZonePage2].filter((z) =>
+              `${z.code} ${z.name}`.toLowerCase().includes(q),
+            );
+            return { data: matched, page: 1, has_more: false };
+          }
+          if ((filters.page ?? 1) === 1) {
+            return { data: [activeZone], page: 1, has_more: true };
+          }
+          return { data: [activeZonePage2], page: 2, has_more: false };
+        }),
+        getZone: vi.fn().mockResolvedValue(activeZonePage2),
+      },
+      parties: {
+        listAgencies: vi.fn().mockImplementation(async (_actor, filters) => {
+          const q = (filters.q ?? "").toLowerCase();
+          if (q) {
+            const matched = [activeAgency, activeAgencyPage2].filter((a) =>
+              (a.name ?? "").toLowerCase().includes(q),
+            );
+            return { data: matched, page: 1, has_more: false };
+          }
+          if ((filters.page ?? 1) === 1) {
+            return { data: [activeAgency], page: 1, has_more: true };
+          }
+          return { data: [activeAgencyPage2], page: 2, has_more: false };
+        }),
+        getAgency: vi.fn().mockResolvedValue(activeAgencyPage2),
+      },
+      rates: {
+        listTransferRates: vi.fn().mockResolvedValue({
+          data: [page2Rate],
+          page: 1,
+          has_more: false,
+        }),
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    const tableRegion = await screen.findByRole("region", { name: es.catalog.rates.tableTitle });
+    await within(tableRegion).findByText(/Tours Página Dos/);
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+
+    const editor = await screen.findByRole("region", { name: /Editar tarifa:/ });
+    const zoneSelect = within(editor).getByLabelText<HTMLSelectElement>(
+      es.catalog.places.zonePickerSelectLabel,
+    );
+    const agencySelect = within(editor).getByLabelText<HTMLSelectElement>(
+      es.catalog.rates.agencyPickerSelectLabel,
+    );
+
+    // On initial load, active references from page 2 must be present and selected (not fallback)
+    await waitFor(() => expect(zoneSelect.value).toBe(activeZonePage2.id));
+    expect(
+      within(zoneSelect).getByRole("option", { name: "Z-PAG2 · Uvero Alto Pág 2" }),
+    ).toBeTruthy();
+    await waitFor(() => expect(agencySelect.value).toBe(activeAgencyPage2.id));
+    expect(within(agencySelect).getByRole("option", { name: "Tours Página Dos" })).toBeTruthy();
+
+    // Searching a term that excludes them must keep them selected in <select>
+    await userEvent.type(
+      within(editor).getByLabelText(es.catalog.places.zonePickerSearchLabel),
+      "Bávaro",
+    );
+    await waitFor(() =>
+      expect(mocks.catalogApi.listZones).toHaveBeenCalledWith(
+        adminMembership,
+        expect.objectContaining({ q: "Bávaro" }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(zoneSelect.value).toBe(activeZonePage2.id);
+    expect(
+      within(zoneSelect).getByRole("option", { name: "Z-PAG2 · Uvero Alto Pág 2" }),
+    ).toBeTruthy();
+
+    await userEvent.type(
+      within(editor).getByLabelText(es.catalog.rates.agencyPickerSearchLabel),
+      "Caribe",
+    );
+    await waitFor(() =>
+      expect(mocks.partiesApi.listAgencies).toHaveBeenCalledWith(
+        adminMembership,
+        expect.objectContaining({ q: "Caribe" }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(agencySelect.value).toBe(activeAgencyPage2.id);
+    expect(within(agencySelect).getByRole("option", { name: "Tours Página Dos" })).toBeTruthy();
+  });
+
+  it("Step 1 uncertain in Nueva vigencia locks amount & start date, retries with exact same operation_id, and completes both steps cleanly", async () => {
+    const step1OpIds: string[] = [];
+    const step2OpIds: string[] = [];
+    const serverClosedRate: TransferRate = {
+      ...baseRate,
+      ends_on: "2027-03-01",
+      revision: 2,
+    };
+    const reviseRateMock = vi.fn(async (_actor, _csrf, _id, input: { operation_id: string }) => {
+      step1OpIds.push(input.operation_id);
+      if (step1OpIds.length === 1) {
+        // Simulates network drop AFTER the server applied Step 1
+        throw new ApiRequestError(504, "timeout", "Tiempo agotado", { uncertain: true });
+      }
+      return serverClosedRate;
+    });
+    const createRateMock = vi.fn(async (_actor, _csrf, input: { operation_id: string }) => {
+      step2OpIds.push(input.operation_id);
+      return {
+        ...baseRate,
+        id: "new-validity-retried",
+        amount: "60.00",
+        starts_on: "2027-03-01",
+        ends_on: null,
+        revision: 1,
+      };
+    });
+
+    const mocks = buildMockApis({
+      rates: {
+        reviseTransferRate: reviseRateMock,
+        createTransferRate: createRateMock,
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.newValidity }));
+
+    const amountInput = screen.getByLabelText<HTMLInputElement>(/Importe/i);
+    const startInput = screen.getByLabelText<HTMLInputElement>(es.catalog.rates.fields.starts_on);
+    await userEvent.type(amountInput, "60");
+    fireEvent.change(startInput, { target: { value: "2027-03-01" } });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+
+    // Uncertain outcome banner appears; amount & starts_on inputs are locked
+    expect(await screen.findByText(es.patterns.form.uncertainTitle)).toBeTruthy();
+    expect(amountInput.disabled).toBe(true);
+    expect(startInput.disabled).toBe(true);
+    expect(screen.getByRole("button", { name: es.patterns.form.uncertainDiscard })).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    ).toBeNull();
+
+    // Retry exact same Step 1 operation -> replays same operation_id, then creates Step 2 once
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    await screen.findByText(/28 feb 2027 y la nueva inicia el 1 mar 2027/);
+    expect(reviseRateMock).toHaveBeenCalledTimes(2);
+    expect(step1OpIds[0]).toBe(step1OpIds[1]);
+    expect(createRateMock).toHaveBeenCalledTimes(1);
+    expect(step2OpIds).toHaveLength(1);
+  });
+
+  it("requires confirmation with closed-without-replacement warning when leaving Nueva vigencia (open existing, cancel, or route change)", async () => {
+    const overlappingRate: TransferRate = {
+      ...baseRate,
+      id: "99999999-9999-4999-8999-999999999992",
+      vehicle: "Van Posterior",
+      starts_on: "2027-04-01",
+    };
+    const mocks = buildMockApis({
+      rates: {
+        reviseTransferRate: vi.fn().mockResolvedValue({
+          ...baseRate,
+          ends_on: "2027-04-01",
+          revision: 2,
+        }),
+        createTransferRate: vi.fn().mockRejectedValue(
+          new ApiRequestError(409, "rate_overlap", "Solape en paso 2", {
+            existingId: overlappingRate.id,
+            uncertain: false,
+          }),
+        ),
+        getTransferRate: vi.fn().mockResolvedValue(overlappingRate),
+      },
+    });
+
+    const { router } = renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.newValidity }));
+
+    await userEvent.type(screen.getByLabelText(/Importe/i), "70");
+    fireEvent.change(screen.getByLabelText(es.catalog.rates.fields.starts_on), {
+      target: { value: "2027-04-01" },
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+
+    expect(await screen.findByText(es.catalog.rates.newValidityStep1ClosedTitle)).toBeTruthy();
+    expect(await screen.findByText(/Van Posterior/)).toBeTruthy();
+
+    // Navigating away via router shows the specific closed-without-replacement warning
+    void router.navigate({ to: "/app/catalogo", search: { tab: "zonas" } as never });
+    const navDialog = await screen.findByRole("alertdialog");
+    expect(within(navDialog).getByText(es.catalog.rates.newValidityLeaveDescription)).toBeTruthy();
+    await userEvent.click(
+      within(navDialog).getByRole("button", { name: es.patterns.unsavedChanges.cancelStay }),
+    );
+    expect(screen.getByText(es.catalog.rates.newValidityStep1ClosedTitle)).toBeTruthy();
+
+    // Clicking Cancel also shows the closed-without-replacement warning
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.cancelForm }));
+    const cancelDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(cancelDialog).getByText(es.catalog.rates.newValidityLeaveDescription),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(cancelDialog).getByRole("button", { name: es.patterns.unsavedChanges.cancelStay }),
+    );
+
+    // Clicking "Abrir tarifa existente" asks for confirmation warning that old rate stays closed without replacement
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.openOverlappingRate }),
+    );
+    const confirmDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(confirmDialog).getByText(es.catalog.rates.newValidityLeaveDescription),
+    ).toBeTruthy();
+
+    // Staying keeps new_validity open
+    await userEvent.click(
+      within(confirmDialog).getByRole("button", { name: es.patterns.unsavedChanges.cancelStay }),
+    );
+    expect(screen.getByText(es.catalog.rates.newValidityStep1ClosedTitle)).toBeTruthy();
+
+    // Confirming opens the overlapping existing rate
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.openOverlappingRate }),
+    );
+    const secondDialog = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(secondDialog).getByRole("button", { name: es.catalog.rates.newValidityLeaveConfirm }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: /Editar tarifa:.*Van Posterior/ }),
+    ).toBeTruthy();
+  });
+
+  it("shows origin error with retry, shows Seaport help accurately, and renders Cargando / Nombre no disponible instead of raw UUIDs across table, titles, and history", async () => {
+    const activeSeaport: CatalogPlace = {
+      ...inactiveSeaport,
+      id: "11111111-1111-4111-8111-111111111155",
+      name: "Puerto Sans Soucí",
+      active: true,
+    };
+
+    let resolvePlaces!: (value: { data: CatalogPlace[]; page: number; has_more: boolean }) => void;
+    let calls = 0;
+    const listPlacesMock = vi.fn().mockImplementation((_actor, filters) => {
+      calls += 1;
+      if (calls <= 2) {
+        return new Promise((resolve) => {
+          resolvePlaces = resolve;
+        });
+      }
+      if (calls <= 4) {
+        return Promise.reject(
+          new ApiRequestError(503, "unavailable", "Sin red", { uncertain: true }),
+        );
+      }
+      if (filters.type === "airport") {
+        return Promise.resolve({ data: [activeAirport], page: 1, has_more: false });
+      }
+      return Promise.resolve({ data: [activeSeaport], page: 1, has_more: false });
+    });
+
+    const mocks = buildMockApis({
+      catalog: { listPlaces: listPlacesMock },
+      rates: {
+        listTransferRates: vi.fn().mockResolvedValue({
+          data: [{ ...baseRate, origin_id: activeSeaport.id, agency_id: activeAgency.id }],
+          page: 1,
+          has_more: false,
+        }),
+        getTransferRateHistory: vi.fn().mockResolvedValue({
+          data: [
+            {
+              operation_id: "h-1",
+              entity_id: baseRate.id,
+              actor_user_id: 9,
+              actor_name: "Ana Torres",
+              before: null,
+              after: { ...baseRate, origin_id: activeSeaport.id, agency_id: activeAgency.id },
+              occurred_at: "2026-12-17T10:00:00Z",
+            },
+          ],
+          page: 1,
+          has_more: false,
+        }),
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    // While origins directory is still pending, row shows "Cargando…" (never raw UUID)
+    expect(await screen.findByText("45.00 USD por vehículo")).toBeTruthy();
+    expect(screen.queryByText(activeSeaport.id)).toBeNull();
+    expect(screen.getAllByText(es.catalog.rates.directoryLoadingLabel).length).toBeGreaterThan(0);
+
+    // Reject first fetch & verify failing directory transitions to "Nombre no disponible" + Retry banner
+    resolvePlaces({ data: [], page: 1, has_more: false });
+
+    // Force a failing directory state via explicit failure render cleanly
+    cleanup();
+    let failOrigins = true;
+    const controlledPlaces = vi.fn().mockImplementation(async (_actor, filters) => {
+      if (failOrigins) {
+        throw new ApiRequestError(503, "unavailable", "Fallo orígenes", { uncertain: true });
+      }
+      if (filters.type === "airport") {
+        return { data: [activeAirport], page: 1, has_more: false };
+      }
+      return { data: [activeSeaport], page: 1, has_more: false };
+    });
+
+    const failingMocks = buildMockApis({
+      catalog: { listPlaces: controlledPlaces },
+      rates: {
+        listTransferRates: vi.fn().mockResolvedValue({
+          data: [{ ...baseRate, origin_id: activeSeaport.id, agency_id: activeAgency.id }],
+          page: 1,
+          has_more: false,
+        }),
+        getTransferRateHistory: vi.fn().mockResolvedValue({
+          data: [
+            {
+              operation_id: "h-2",
+              entity_id: baseRate.id,
+              actor_user_id: 9,
+              actor_name: "Ana Torres",
+              before: null,
+              after: { ...baseRate, origin_id: activeSeaport.id, agency_id: activeAgency.id },
+              occurred_at: "2026-12-17T10:00:00Z",
+            },
+          ],
+          page: 1,
+          has_more: false,
+        }),
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={failingMocks.ratesApi}
+        catalogApi={failingMocks.catalogApi}
+        partiesApi={failingMocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    // Directory failed -> shows error alert with Retry and "Nombre no disponible" (never UUID) in table & history
+    expect(await screen.findByText(es.catalog.rates.directoriesErrorNotice)).toBeTruthy();
+    expect(screen.getAllByText(es.catalog.rates.directoryUnavailableName).length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText(activeSeaport.id)).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.history }));
+    expect((await screen.findAllByText(/Nombre no disponible/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(activeSeaport.id)).toBeNull();
+
+    // Opening form shows originPickerError with Retry button (NOT stuck on "Cargando…")
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.createRate }));
+    const createEditor = await screen.findByRole("region", {
+      name: es.catalog.rates.createHeading,
+    });
+    expect(within(createEditor).getByText(es.catalog.rates.originPickerError)).toBeTruthy();
+    expect(within(createEditor).queryByText(es.catalog.rates.originPickerLoading)).toBeNull();
+
+    // Clicking Retry recovers origins, then selecting Seaport shows "Puerto marítimo" help text (not "Aeropuerto")
+    failOrigins = false;
+    await userEvent.click(
+      within(createEditor).getByRole("button", { name: es.catalog.actions.retry }),
+    );
+    const originSelect = within(createEditor).getByLabelText(es.catalog.rates.fields.origin_id);
+    await within(originSelect).findByRole("option", { name: "Puerto Sans Soucí" });
+    await userEvent.selectOptions(originSelect, activeSeaport.id);
+    expect(within(createEditor).getByText(es.catalog.places.types.seaport)).toBeTruthy();
+    expect(within(createEditor).queryByText(es.catalog.places.types.airport)).toBeNull();
   });
 });

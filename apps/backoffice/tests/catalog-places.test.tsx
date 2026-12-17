@@ -788,6 +788,20 @@ describe("PlacesSection", () => {
     });
     expect(zoneSelect.disabled).toBe(false);
     await within(createRegion).findByRole("option", { name: "PUJ-SUR · Cap Cana Sur" });
+
+    // Select Cap Cana Sur, then search for "Norte" (which excludes Cap Cana Sur):
+    // ZonePicker must keep Cap Cana Sur selected and present in options.
+    await userEvent.selectOptions(zoneSelect, zoneSur.id);
+    expect(zoneSelect.value).toBe(zoneSur.id);
+    await userEvent.clear(searchInput);
+    await userEvent.type(searchInput, "Norte");
+    await waitFor(() => {
+      expect(pickerRequests[pickerRequests.length - 1]).toEqual({ q: "Norte", page: 1 });
+    });
+    expect(zoneSelect.value).toBe(zoneSur.id);
+    expect(
+      within(createRegion).getByRole("option", { name: "PUJ-SUR · Cap Cana Sur" }),
+    ).toBeTruthy();
   });
 
   it("Point 4: shows error banner with Reintentar when directory fails and warning when directory is truncated", async () => {

@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, ExternalLink, History, Pencil, Plus, Power, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
+import {
+  type CatalogApi,
+  type CatalogPlace,
+  loadOriginsDirectory,
+  loadZonesDirectory,
+} from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
 import type {
@@ -163,6 +168,9 @@ function TransferRateEditorForm({
   mode,
   editingRate,
   origins,
+  originsLoading,
+  originsError,
+  onRetryOrigins,
   zonesById,
   agenciesById,
   resolvers,
@@ -179,7 +187,10 @@ function TransferRateEditorForm({
   csrfToken: string;
   mode: "create" | "edit";
   editingRate: TransferRate | null;
-  origins: readonly { id: string; name: string; active: boolean }[];
+  origins: readonly { id: string; name: string; active: boolean; type: CatalogPlace["type"] }[];
+  originsLoading: boolean;
+  originsError: boolean;
+  onRetryOrigins: () => void;
   zonesById: ReadonlyMap<
     string,
     { id: string; code: string; name: string; active: boolean; revision: number }
@@ -445,16 +456,12 @@ function TransferRateEditorForm({
           name: effectiveAgency.name,
           active: effectiveAgency.active,
           available: effectiveAgency.available,
-          partner_id: 0,
-          revision: 1,
-          reference_policy: "optional" as const,
-          email: null,
-          phone: null,
-          tax_id: null,
-          partner_version: null,
-          partner_status: "available" as const,
         }
       : null;
+
+  const selectedOriginRecord =
+    originOptions.find((item) => item.id === draftValues.origin_id) ??
+    (effectiveOrigin?.id === draftValues.origin_id ? effectiveOrigin : undefined);
 
   const heading =
     mode === "edit" && editingRate
@@ -518,6 +525,14 @@ function TransferRateEditorForm({
                 {...register("origin_id")}
               >
                 <option value="">{es.catalog.rates.originPickerEmptyOption}</option>
+                {draftValues.origin_id &&
+                  !originOptions.some((origin) => origin.id === draftValues.origin_id) && (
+                    <option value={draftValues.origin_id}>
+                      {originsLoading || fallbackOriginQuery.isPending
+                        ? es.catalog.rates.directoryLoadingLabel
+                        : es.catalog.rates.directoryUnavailableName}
+                    </option>
+                  )}
                 {originOptions.map((origin) => (
                   <option key={origin.id} value={origin.id}>
                     {origin.name}
@@ -525,16 +540,30 @@ function TransferRateEditorForm({
                   </option>
                 ))}
               </select>
-              {errors.origin_id ? (
+              {errors.origin_id && (
                 <p id={originErrorId} className="field-error" role="alert">
                   {errors.origin_id.message}
                 </p>
+              )}
+              {originsError ? (
+                <div id={originHelpId} className="zone-picker-error" role="alert">
+                  <span>{es.catalog.rates.originPickerError}</span>
+                  <Button onClick={onRetryOrigins}>{es.catalog.actions.retry}</Button>
+                </div>
               ) : (
-                <p id={originHelpId} className="help">
-                  {origins.length === 0
-                    ? es.catalog.rates.originPickerLoading
-                    : es.catalog.places.types.airport}
-                </p>
+                !errors.origin_id && (
+                  <p id={originHelpId} className="help">
+                    {originsLoading && originOptions.length === 0
+                      ? es.catalog.rates.originPickerLoading
+                      : originOptions.length === 0
+                        ? es.catalog.rates.originPickerEmptyList
+                        : selectedOriginRecord
+                          ? selectedOriginRecord.type === "seaport"
+                            ? es.catalog.places.types.seaport
+                            : es.catalog.places.types.airport
+                          : es.catalog.rates.originPickerHelp}
+                  </p>
+                )
               )}
             </div>
 
@@ -555,6 +584,7 @@ function TransferRateEditorForm({
               catalogApi={catalogApi}
               membership={membership}
               value={draftValues.zone_id}
+              selectedZone={effectiveZone}
               currentInactiveZone={currentInactiveZone}
               disabled={disabling}
               error={errors.zone_id?.message}
@@ -653,6 +683,7 @@ function TransferRateEditorForm({
               partiesApi={partiesApi}
               membership={membership}
               value={draftValues.agency_id}
+              selectedAgency={effectiveAgency}
               currentInactiveAgency={currentInactiveAgency}
               disabled={disabling}
               error={errors.agency_id?.message}
@@ -725,8 +756,17 @@ function TransferRateNewValidityPanel({
   const [fieldErrors, setFieldErrors] = useState<{ amount?: string; starts_on?: string }>({});
   const [pending, setPending] = useState(false);
 
-  // Two-step idempotent state: once Step 1 (closing the previous rate) succeeds,
-  // `step1Closed` freezes `step2OperationId` so every retry executes ONLY Step 2.
+  // Two-step idempotent state:
+  // - If Step 1 fails with an uncertain outcome, `step1Uncertain` freezes amount,
+  //   starts_on and both operation_ids so retry replays the exact Step 1 payload.
+  // - Once Step 1 (closing the previous rate) succeeds, `step1Closed` freezes
+  //   `step2OperationId` so every retry executes ONLY Step 2.
+  const [step1Uncertain, setStep1Uncertain] = useState<{
+    step1OperationId: string;
+    step2OperationId: string;
+    startsOn: string;
+    step2Payload: Omit<TransferRateCreate, "operation_id">;
+  } | null>(null);
   const [step1Closed, setStep1Closed] = useState<{
     closedRate: TransferRate;
     step2OperationId: string;
@@ -738,7 +778,7 @@ function TransferRateNewValidityPanel({
   const step1OpRef = useRef<{ signature: string; opId: string } | null>(null);
   const step2PendingOpIdRef = useRef<string | null>(null);
 
-  const isDirty = Boolean(newAmount.trim()) || step1Closed !== null;
+  const isDirty = Boolean(newAmount.trim()) || step1Closed !== null || step1Uncertain !== null;
   useEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);
@@ -787,12 +827,80 @@ function TransferRateNewValidityPanel({
     }
   }
 
+  async function executeStep1ThenStep2(
+    step1OpId: string,
+    step2OpId: string,
+    cleanStartsOn: string,
+    step2Payload: Omit<TransferRateCreate, "operation_id">,
+  ) {
+    setStepError("");
+    setStepOverlapId(null);
+    setPending(true);
+
+    let closedRate: TransferRate;
+    try {
+      // Step 1: Close current rate with exclusive ends_on = newStartsOn (i.e. inclusive day before).
+      closedRate = await ratesApi.reviseTransferRate(membership, csrfToken, sourceRate.id, {
+        operation_id: step1OpId,
+        expected_revision: sourceRate.revision,
+        origin_id: sourceRate.origin_id,
+        zone_id: sourceRate.zone_id,
+        mode: sourceRate.mode,
+        vehicle: sourceRate.vehicle,
+        max_passengers: sourceRate.max_passengers,
+        charge_unit: sourceRate.charge_unit,
+        currency: sourceRate.currency,
+        amount: sourceRate.amount,
+        starts_on: sourceRate.starts_on,
+        ends_on: cleanStartsOn,
+        agency_id: sourceRate.agency_id,
+        active: sourceRate.active,
+      });
+    } catch (error) {
+      if (isUncertainWriteOutcome(error)) {
+        setStep1Uncertain({
+          step1OperationId: step1OpId,
+          step2OperationId: step2OpId,
+          startsOn: cleanStartsOn,
+          step2Payload,
+        });
+        setStepError("");
+      } else {
+        setStep1Uncertain(null);
+        setStepError(error instanceof Error ? error.message : es.catalog.rates.errorTitle);
+      }
+      setPending(false);
+      return;
+    }
+
+    setStep1Uncertain(null);
+    setStep1Closed({ closedRate, step2OperationId: step2OpId, step2Payload });
+    onStep1Closed(closedRate);
+    await executeStep2Only(step2OpId, step2Payload);
+  }
+
+  function handleDiscardStep1Uncertain() {
+    setStep1Uncertain(null);
+    setStepError("");
+    step1OpRef.current = null;
+    step2PendingOpIdRef.current = null;
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (pending) return;
 
     if (step1Closed) {
       await executeStep2Only(step1Closed.step2OperationId, step1Closed.step2Payload);
+      return;
+    }
+    if (step1Uncertain) {
+      await executeStep1ThenStep2(
+        step1Uncertain.step1OperationId,
+        step1Uncertain.step2OperationId,
+        step1Uncertain.startsOn,
+        step1Uncertain.step2Payload,
+      );
       return;
     }
 
@@ -821,9 +929,6 @@ function TransferRateNewValidityPanel({
     }
 
     setFieldErrors({});
-    setStepError("");
-    setStepOverlapId(null);
-    setPending(true);
 
     const signature = `${sourceRate.id}:${sourceRate.revision}:${cleanStartsOn}:${amountRes.value}`;
     if (!step1OpRef.current || step1OpRef.current.signature !== signature) {
@@ -850,40 +955,7 @@ function TransferRateNewValidityPanel({
       active: true,
     };
 
-    let closedRate: TransferRate;
-    try {
-      // Step 1: Close current rate with exclusive ends_on = newStartsOn (i.e. inclusive day before).
-      closedRate = await ratesApi.reviseTransferRate(membership, csrfToken, sourceRate.id, {
-        operation_id: step1OpId,
-        expected_revision: sourceRate.revision,
-        origin_id: sourceRate.origin_id,
-        zone_id: sourceRate.zone_id,
-        mode: sourceRate.mode,
-        vehicle: sourceRate.vehicle,
-        max_passengers: sourceRate.max_passengers,
-        charge_unit: sourceRate.charge_unit,
-        currency: sourceRate.currency,
-        amount: sourceRate.amount,
-        starts_on: sourceRate.starts_on,
-        ends_on: cleanStartsOn,
-        agency_id: sourceRate.agency_id,
-        active: sourceRate.active,
-      });
-    } catch (error) {
-      setStepError(
-        isUncertainWriteOutcome(error)
-          ? es.patterns.form.uncertainDescription
-          : error instanceof Error
-            ? error.message
-            : es.catalog.rates.errorTitle,
-      );
-      setPending(false);
-      return;
-    }
-
-    setStep1Closed({ closedRate, step2OperationId: step2OpId, step2Payload });
-    onStep1Closed(closedRate);
-    await executeStep2Only(step2OpId, step2Payload);
+    await executeStep1ThenStep2(step1OpId, step2OpId, cleanStartsOn, step2Payload);
   }
 
   return (
@@ -901,6 +973,22 @@ function TransferRateNewValidityPanel({
           previewNewEnd,
         )}
       </p>
+
+      {step1Uncertain && !step1Closed && (
+        <UncertainOperationBanner
+          blockedByEdit={false}
+          pending={pending}
+          onRetryOriginal={() =>
+            void executeStep1ThenStep2(
+              step1Uncertain.step1OperationId,
+              step1Uncertain.step2OperationId,
+              step1Uncertain.startsOn,
+              step1Uncertain.step2Payload,
+            )
+          }
+          onDiscard={handleDiscardStep1Uncertain}
+        />
+      )}
 
       {step1Closed && (
         <div className="conflict-banner" role="alert">
@@ -943,7 +1031,7 @@ function TransferRateNewValidityPanel({
         />
       )}
 
-      {!step1Closed && stepError && (
+      {!step1Closed && !step1Uncertain && stepError && (
         <p className="error" role="alert">
           {stepError}
         </p>
@@ -961,7 +1049,7 @@ function TransferRateNewValidityPanel({
               className="amount-input"
               inputMode="decimal"
               value={newAmount}
-              disabled={pending || step1Closed !== null}
+              disabled={pending || step1Closed !== null || step1Uncertain !== null}
               aria-invalid={fieldErrors.amount ? "true" : undefined}
               aria-describedby={fieldErrors.amount ? amountErrorId : amountHelpId}
               onChange={(event) => {
@@ -986,7 +1074,7 @@ function TransferRateNewValidityPanel({
               id={startsOnId}
               type="date"
               value={newStartsOn}
-              disabled={pending || step1Closed !== null}
+              disabled={pending || step1Closed !== null || step1Uncertain !== null}
               aria-invalid={fieldErrors.starts_on ? "true" : undefined}
               aria-describedby={fieldErrors.starts_on ? startsOnErrorId : undefined}
               onChange={(event) => {
@@ -1003,7 +1091,7 @@ function TransferRateNewValidityPanel({
         </div>
 
         <div className="actions catalog-form-actions">
-          {!step1Closed && (
+          {!step1Closed && !step1Uncertain && (
             <Button type="submit" variant="primary" disabled={pending}>
               {es.catalog.rates.newValidityStartButton}
             </Button>
@@ -1039,11 +1127,20 @@ export function TransferRatesSection({
   const validOnFilterId = useId();
 
   const [editorState, setEditorState] = useState<RateEditorState>({ mode: "closed" });
+  const [newValidityStep1Closed, setNewValidityStep1Closed] = useState(false);
   const [historyRate, setHistoryRate] = useState<TransferRate | null>(null);
   const [formDirty, setFormDirty] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const isDirty = editorState.mode !== "closed" && formDirty;
-  const unsaved = useUnsavedChangesRegistry("catalog-rates", isDirty);
+  const leavePrompt =
+    editorState.mode === "new_validity" && newValidityStep1Closed
+      ? {
+          title: es.catalog.rates.newValidityLeaveTitle,
+          description: es.catalog.rates.newValidityLeaveDescription,
+          confirmLabel: es.catalog.rates.newValidityLeaveConfirm,
+        }
+      : undefined;
+  const unsaved = useUnsavedChangesRegistry("catalog-rates", isDirty, leavePrompt);
   const blocker = useCatalogUnsavedBlocker(isDirty);
 
   const activeFilterValue: "true" | "false" | undefined =
@@ -1113,33 +1210,48 @@ export function TransferRatesSection({
   const resolveOriginName = useCallback(
     (originId: string) => {
       const origin = originById?.get(originId);
-      if (!origin) return originId;
-      return origin.active ? origin.name : `${origin.name} (${es.catalog.places.statusInactive})`;
+      if (origin) {
+        return origin.active ? origin.name : `${origin.name} (${es.catalog.places.statusInactive})`;
+      }
+      if (originsDirectoryQuery.isPending) {
+        return es.catalog.rates.directoryLoadingLabel;
+      }
+      return es.catalog.rates.directoryUnavailableName;
     },
-    [originById],
+    [originById, originsDirectoryQuery.isPending],
   );
 
   const resolveZoneName = useCallback(
     (zoneId: string) => {
       const zone = zoneById?.get(zoneId);
-      if (!zone) return zoneId;
-      const label = `${zone.code} · ${zone.name}`;
-      return zone.active ? label : `${label} (${es.catalog.zones.statusInactive})`;
+      if (zone) {
+        const label = `${zone.code} · ${zone.name}`;
+        return zone.active ? label : `${label} (${es.catalog.zones.statusInactive})`;
+      }
+      if (zonesDirectoryQuery.isPending) {
+        return es.catalog.rates.directoryLoadingLabel;
+      }
+      return es.catalog.rates.directoryUnavailableName;
     },
-    [zoneById],
+    [zoneById, zonesDirectoryQuery.isPending],
   );
 
   const resolveAgencyName = useCallback(
     (agencyId: string | null) => {
       if (!agencyId) return es.catalog.rates.generalAgency;
       const agency = agencyById?.get(agencyId);
-      if (!agency) return agencyId;
-      const base = agency.name ?? agency.id;
-      if (!agency.active) return `${base} (${es.catalog.agencies.statusInactive})`;
-      if (!agency.available) return `${base} (${es.catalog.parties.unavailableBadge})`;
-      return base;
+      if (agency) {
+        const base = agency.name ?? es.catalog.rates.directoryUnavailableName;
+        if (!agency.active) return `${base} (${es.catalog.agencies.statusInactive})`;
+        if (!agency.available) return `${base} (${es.catalog.parties.unavailableBadge})`;
+        return base;
+      }
+      if (agenciesDirectoryQuery.isPending) {
+        return es.catalog.rates.directoryLoadingLabel;
+      }
+      return es.catalog.rates.directoryUnavailableName;
     },
-    [agencyById],
+    [agenciesDirectoryQuery.isPending, agencyById],
   );
 
   const resolvers: TransferRateNameResolvers = useMemo(
@@ -1181,6 +1293,7 @@ export function TransferRatesSection({
 
   function openCreate() {
     unsaved.requestLeaveConfirmation(() => {
+      setNewValidityStep1Closed(false);
       setFormDirty(false);
       setFeedbackMessage("");
       setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
@@ -1189,6 +1302,7 @@ export function TransferRatesSection({
 
   function openEdit(rate: TransferRate) {
     unsaved.requestLeaveConfirmation(() => {
+      setNewValidityStep1Closed(false);
       setFormDirty(false);
       setFeedbackMessage("");
       setEditorState({ mode: "edit", rate, reloadSeq: 0 });
@@ -1197,6 +1311,7 @@ export function TransferRatesSection({
 
   function openNewValidity(rate: TransferRate) {
     unsaved.requestLeaveConfirmation(() => {
+      setNewValidityStep1Closed(false);
       setFormDirty(false);
       setFeedbackMessage("");
       setEditorState({ mode: "new_validity", rate, instanceKey: crypto.randomUUID() });
@@ -1207,6 +1322,7 @@ export function TransferRatesSection({
     const loadAndOpen = async () => {
       try {
         const fresh = await ratesApi.getTransferRate(membership, id);
+        setNewValidityStep1Closed(false);
         setFormDirty(false);
         setFeedbackMessage(es.catalog.rates.reloadedNotice);
         setEditorState({ mode: "edit", rate: fresh, reloadSeq: 0 });
@@ -1214,7 +1330,7 @@ export function TransferRatesSection({
         setFeedbackMessage(error instanceof Error ? error.message : es.catalog.rates.errorTitle);
       }
     };
-    if (editorState.mode === "edit") {
+    if (editorState.mode !== "closed") {
       unsaved.requestLeaveConfirmation(() => {
         void loadAndOpen();
       });
@@ -1392,11 +1508,19 @@ export function TransferRatesSection({
 
   const rows = ratesQuery.data?.data ?? [];
   const listStatus = ratesQuery.isPending ? "loading" : ratesQuery.isError ? "error" : "ready";
+  const anyDirectoryError =
+    originsDirectoryQuery.isError || zonesDirectoryQuery.isError || agenciesDirectoryQuery.isError;
   const anyDirectoryTruncated = Boolean(
     originsDirectoryQuery.data?.truncated ||
       zonesDirectoryQuery.data?.truncated ||
       agenciesDirectoryQuery.data?.truncated,
   );
+
+  function handleRetryFailedDirectories() {
+    if (originsDirectoryQuery.isError) void originsDirectoryQuery.refetch();
+    if (zonesDirectoryQuery.isError) void zonesDirectoryQuery.refetch();
+    if (agenciesDirectoryQuery.isError) void agenciesDirectoryQuery.refetch();
+  }
 
   return (
     <div className="catalog-section">
@@ -1465,6 +1589,13 @@ export function TransferRatesSection({
         disabled={ratesQuery.isPending}
       />
 
+      {anyDirectoryError && (
+        <div className="zone-picker-error" role="alert">
+          <span>{es.catalog.rates.directoriesErrorNotice}</span>
+          <Button onClick={handleRetryFailedDirectories}>{es.catalog.actions.retry}</Button>
+        </div>
+      )}
+
       {anyDirectoryTruncated && (
         <p className="status lab-notice" role="status">
           {es.catalog.rates.directoryTruncatedNotice}
@@ -1507,6 +1638,9 @@ export function TransferRatesSection({
           mode={editorState.mode}
           editingRate={editorState.mode === "edit" ? editorState.rate : null}
           origins={originsDirectoryQuery.data?.places ?? []}
+          originsLoading={originsDirectoryQuery.isPending}
+          originsError={originsDirectoryQuery.isError}
+          onRetryOrigins={() => void originsDirectoryQuery.refetch()}
           zonesById={
             (zoneById as ReadonlyMap<
               string,
@@ -1516,6 +1650,7 @@ export function TransferRatesSection({
           agenciesById={agencyById ?? new Map()}
           resolvers={resolvers}
           onSaved={(_saved, wasEdit) => {
+            setNewValidityStep1Closed(false);
             setFormDirty(false);
             setEditorState({ mode: "closed" });
             setFeedbackMessage(
@@ -1525,11 +1660,13 @@ export function TransferRatesSection({
           }}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
+              setNewValidityStep1Closed(false);
               setFormDirty(false);
               setEditorState({ mode: "closed" });
             })
           }
           onReloadRate={(fresh) => {
+            setNewValidityStep1Closed(false);
             setFormDirty(false);
             setFeedbackMessage(es.catalog.rates.reloadedNotice);
             setEditorState((prev) => ({
@@ -1554,9 +1691,11 @@ export function TransferRatesSection({
           routeLabel={describeRateRoute(editorState.rate)}
           resolvers={resolvers}
           onStep1Closed={() => {
+            setNewValidityStep1Closed(true);
             void invalidateRatesCache();
           }}
           onCompleted={(closedLastDay, newStart) => {
+            setNewValidityStep1Closed(false);
             setFormDirty(false);
             setEditorState({ mode: "closed" });
             setFeedbackMessage(es.catalog.rates.newValiditySuccessNotice(closedLastDay, newStart));
@@ -1564,6 +1703,7 @@ export function TransferRatesSection({
           }}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
+              setNewValidityStep1Closed(false);
               setFormDirty(false);
               setEditorState({ mode: "closed" });
             })
@@ -1627,7 +1767,12 @@ export function TransferRatesSection({
         confirmLabel={(rate) => es.catalog.rates.confirmToggleAction(rate.active)}
       />
 
-      <CatalogUnsavedBlockerDialog blocker={blocker} />
+      <CatalogUnsavedBlockerDialog
+        blocker={blocker}
+        title={leavePrompt?.title}
+        description={leavePrompt?.description}
+        confirmLabel={leavePrompt?.confirmLabel}
+      />
     </div>
   );
 }
