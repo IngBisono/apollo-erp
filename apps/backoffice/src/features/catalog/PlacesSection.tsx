@@ -24,6 +24,7 @@ import { PlaceHistoryPanel } from "./CatalogHistoryPanel";
 import {
   describePlaceStatusText,
   formatAssignmentWindow,
+  formatCalendarDate,
   formatPlaceTypeLabel,
   isHubPlaceType,
   splitPlaceZoneAssignments,
@@ -312,6 +313,11 @@ function PlaceEditorForm({
             es.catalog.places.noAliases,
         },
         {
+          label: es.catalog.places.fields.access_instructions,
+          serverValue: serverSnapshot.access_instructions ?? es.catalog.history.valueEmpty,
+          draftValue: draftValues.access_instructions.trim() || es.catalog.history.valueEmpty,
+        },
+        {
           label: es.catalog.places.fields.active,
           serverValue: describePlaceStatusText(serverSnapshot),
           draftValue: draftValues.active
@@ -538,7 +544,9 @@ function PlaceZoneAssignmentPanel({
         });
       }
       if (lastAssignment && values.starts_on < lastAssignment.starts_on) {
-        const msg = es.catalog.places.zoneEarlierDateError(lastAssignment.starts_on);
+        const msg = es.catalog.places.zoneEarlierDateError(
+          formatCalendarDate(lastAssignment.starts_on),
+        );
         throw new ApiRequestError(422, "validation_failed", msg, {
           fieldErrors: { starts_on: msg },
           uncertain: false,
@@ -594,7 +602,7 @@ function PlaceZoneAssignmentPanel({
                   .join("; ")
               : es.catalog.places.noZoneAssigned,
           draftValue: selectedZoneId
-            ? `${resolveZoneName(selectedZoneId)} (${es.catalog.places.assignmentFromOnly(startsOn)})`
+            ? `${resolveZoneName(selectedZoneId)} (${es.catalog.places.assignmentFromOnly(formatCalendarDate(startsOn))})`
             : es.catalog.places.noZoneAssigned,
         },
       ]}
@@ -659,18 +667,20 @@ function PlaceZoneAssignmentPanel({
 
           {isCorrectionSameStart && lastAssignment && (
             <p className="status lab-notice" role="status">
-              {es.catalog.places.zoneCorrectSameDateWarning(lastAssignment.starts_on)}
+              {es.catalog.places.zoneCorrectSameDateWarning(
+                formatCalendarDate(lastAssignment.starts_on),
+              )}
             </p>
           )}
           {isEarlierThanLast && lastAssignment && !errors.starts_on?.message && (
             <p className="field-error" role="alert">
-              {es.catalog.places.zoneEarlierDateError(lastAssignment.starts_on)}
+              {es.catalog.places.zoneEarlierDateError(formatCalendarDate(lastAssignment.starts_on))}
             </p>
           )}
           {!isCorrectionSameStart && !isEarlierThanLast && lastAssignment && (
             <p className="help" role="status">
               {startsOn > defaultStartsOn
-                ? es.catalog.places.zoneScheduleFutureNote(startsOn)
+                ? es.catalog.places.zoneScheduleFutureNote(formatCalendarDate(startsOn))
                 : es.catalog.places.zoneHistoryChangeNote}
             </p>
           )}
@@ -1036,6 +1046,23 @@ export function PlacesSection({
       {notice && (
         <p className="status lab-notice" role="status">
           {notice}
+        </p>
+      )}
+
+      {zonesDirectoryQuery.isError && (
+        <div className="conflict-banner" role="alert">
+          <p>{es.catalog.places.directoryErrorNotice}</p>
+          <div className="actions">
+            <Button onClick={() => void zonesDirectoryQuery.refetch()}>
+              {es.catalog.actions.retry}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {zonesDirectoryQuery.data?.truncated && (
+        <p className="status lab-notice" role="status">
+          {es.catalog.places.directoryTruncatedNotice}
         </p>
       )}
 

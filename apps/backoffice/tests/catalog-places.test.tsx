@@ -239,8 +239,8 @@ describe("catalog-places helpers and directory", () => {
       starts_on: "2026-12-10",
       ends_on: "2026-12-25",
     });
-    expect(formatted).toBe("Desde 2026-12-10 hasta el 2026-12-24");
-    expect(formatted).not.toContain("2026-12-25");
+    expect(formatted).toBe("Desde 10 dic 2026 hasta el 24 dic 2026");
+    expect(formatted).not.toContain("25 dic 2026");
 
     const split = splitPlaceZoneAssignments(hotelPlace.zone_assignments, "2026-12-17");
     expect(split.current?.zone_id).toBe(zoneNorte.id);
@@ -271,9 +271,10 @@ describe("catalog-places helpers and directory", () => {
     const zoneLine = lines.find((line) => line.startsWith("Asignaciones de zona:")) ?? "";
     expect(zoneLine).toContain("Bávaro Norte");
     expect(zoneLine).toContain("Cap Cana Sur");
-    expect(zoneLine).toContain("hasta el 2026-12-24");
+    expect(zoneLine).toContain("hasta el 24 dic 2026");
+    expect(zoneLine).toContain("Desde 25 dic 2026");
     expect(zoneLine).not.toContain(zoneNorte.id);
-    expect(zoneLine).not.toContain("hasta el 2026-12-25");
+    expect(zoneLine).not.toContain("hasta el 25 dic 2026");
   });
 
   it("loads paginated 25-item zones directory across multiple pages", async () => {
@@ -319,7 +320,7 @@ describe("PlacesSection", () => {
     await screen.findByText("Hotel Barceló Bávaro");
     expect(screen.getByText("Aeropuerto (PUJ)")).toBeTruthy();
     expect(screen.getAllByText("Activo").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/Cap Cana Sur · Desde 2026-12-25/)).toBeTruthy();
+    expect(screen.getByText(/Cap Cana Sur · Desde 25 dic 2026/)).toBeTruthy();
     const listRegion = screen.getByRole("region", { name: "Listado de lugares" });
     expect(within(listRegion).getByText(/Zona Histórica Inactiva/)).toBeTruthy();
     expect(within(listRegion).getAllByText("Zona inactiva").length).toBeGreaterThanOrEqual(1);
@@ -473,22 +474,22 @@ describe("PlacesSection", () => {
     const assignDate = within(assignEditor).getByLabelText<HTMLInputElement>(
       es.catalog.places.startsOnLabel,
     );
-    // Earlier date than 2026-12-25 -> explains why not admitted and blocks submit.
+    // Earlier date than 25 dic 2026 -> explains why not admitted and blocks submit.
     await userEvent.clear(assignDate);
     await userEvent.type(assignDate, "2026-12-20");
     expect(
-      within(assignEditor).getByText(es.catalog.places.zoneEarlierDateError("2026-12-25")),
+      within(assignEditor).getByText(es.catalog.places.zoneEarlierDateError("25 dic 2026")),
     ).toBeTruthy();
     await userEvent.click(
       within(assignEditor).getByRole("button", { name: es.catalog.actions.saveZoneAssignment }),
     );
     expect(revisePlace).not.toHaveBeenCalled();
 
-    // Same date 2026-12-25 -> warns correction instead of creating another, and submits!
+    // Same date 25 dic 2026 -> warns correction instead of creating another, and submits!
     await userEvent.clear(assignDate);
     await userEvent.type(assignDate, "2026-12-25");
     expect(
-      within(assignEditor).getByText(es.catalog.places.zoneCorrectSameDateWarning("2026-12-25")),
+      within(assignEditor).getByText(es.catalog.places.zoneCorrectSameDateWarning("25 dic 2026")),
     ).toBeTruthy();
     await userEvent.click(
       within(assignEditor).getByRole("button", { name: es.catalog.actions.saveZoneAssignment }),
@@ -622,5 +623,155 @@ describe("PlacesSection", () => {
     );
     await screen.findByText(es.catalog.places.updatedNotice("Barceló Actualizado"));
     expect(sentOpIds[1]).toBe(sentOpIds[2]);
+  });
+
+  it("Point 1 & 2: fetches server snapshot ONCE per 409 conflict while typing, and includes access_instructions in conflict comparison", async () => {
+    const getPlace = vi.fn<CatalogApi["getPlace"]>().mockResolvedValue({
+      ...hotelPlace,
+      access_instructions: "Entrada lateral oeste",
+      revision: 4,
+    });
+    const revisePlace = vi
+      .fn<CatalogApi["revisePlace"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "conflict", "Conflicto", { uncertain: false }),
+      );
+    const api = makePlacesMockApi({ getPlace, revisePlace });
+
+    renderPlaces(({ search, setSearch }) => (
+      <PlacesSection
+        catalogApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Hotel Barceló Bávaro");
+    await userEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]);
+    const editRegion = screen.getByRole("region", {
+      name: es.catalog.places.editHeading(hotelPlace.name),
+    });
+
+    await userEvent.click(within(editRegion).getByRole("button", { name: "Guardar" }));
+    expect(await within(editRegion).findByText(es.patterns.conflict.title)).toBeTruthy();
+    expect(await within(editRegion).findByText("Entrada lateral oeste")).toBeTruthy();
+    expect(
+      within(editRegion).getByRole("rowheader", {
+        name: es.catalog.places.fields.access_instructions,
+      }),
+    ).toBeTruthy();
+    expect(getPlace).toHaveBeenCalledTimes(1);
+
+    // Type multiple characters while conflict banner is open -> must NOT repeat GET per keystroke!
+    const nameInput = within(editRegion).getByLabelText<HTMLInputElement>("Nombre");
+    await userEvent.type(nameInput, " XYZ");
+    const instructionsInput = within(editRegion).getByLabelText<HTMLTextAreaElement>(
+      es.catalog.places.instructionsLabel,
+    );
+    await userEvent.type(instructionsInput, " portón 2");
+    expect(getPlace).toHaveBeenCalledTimes(1);
+  });
+
+  it("Point 3 & 6: debounces ZonePicker search ~300ms, keeps select enabled during search, shows Updated note text and hides page indicator for single page", async () => {
+    const pickerRequests: Array<{ q?: string; page?: number }> = [];
+    const listZones = vi
+      .fn<CatalogApi["listZones"]>()
+      .mockImplementation(async (_actor, filters) => {
+        if (filters?.active === "true") {
+          pickerRequests.push({ q: filters.q, page: filters.page });
+          if (filters.q === "Cap") {
+            return { data: [zoneSur], page: 1, has_more: false };
+          }
+          return { data: [zoneNorte, zoneSur], page: 1, has_more: false };
+        }
+        return { data: [zoneNorte, zoneSur], page: 1, has_more: false };
+      });
+    const api = makePlacesMockApi({ listZones });
+
+    renderPlaces(({ search, setSearch }) => (
+      <PlacesSection
+        catalogApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Hotel Barceló Bávaro");
+    await userEvent.click(screen.getByRole("button", { name: "Nuevo lugar" }));
+    const createRegion = screen.getByRole("region", { name: "Nuevo lugar" });
+
+    // Updated text check (point 6) + single-page indicator omitted
+    expect(within(createRegion).getByText(es.catalog.places.zoneInitialNote)).toBeTruthy();
+    await within(createRegion).findByRole("option", { name: "PUJ-NORTE · Bávaro Norte" });
+    expect(within(createRegion).queryByText(/Página 1 de zonas activas/)).toBeNull();
+
+    const beforeSearchCount = pickerRequests.length;
+    const searchInput = within(createRegion).getByLabelText("Buscar zona activa");
+    const zoneSelect = within(createRegion).getByLabelText<HTMLSelectElement>(
+      es.catalog.places.zonePickerSelectLabel,
+    );
+
+    // Type multiple chars quickly -> must NOT fire a request immediately on every char, nor disable select
+    await userEvent.type(searchInput, "Cap");
+    expect(pickerRequests.length).toBe(beforeSearchCount);
+    expect(zoneSelect.disabled).toBe(false);
+
+    // Wait past 300ms debounce -> fires 1 query for "Cap"
+    await waitFor(() => {
+      expect(pickerRequests.slice(beforeSearchCount)).toEqual([{ q: "Cap", page: 1 }]);
+    });
+    expect(zoneSelect.disabled).toBe(false);
+    await within(createRegion).findByRole("option", { name: "PUJ-SUR · Cap Cana Sur" });
+  });
+
+  it("Point 4: shows error banner with Reintentar when directory fails and warning when directory is truncated", async () => {
+    // 1. Directory error -> Retry button refetches and resolves zone name
+    const failingThenWorkingZones = vi
+      .fn<CatalogApi["listZones"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(503, "unavailable", "Sin conexión", { uncertain: true }),
+      )
+      .mockResolvedValue({ data: [zoneNorte, zoneSur], page: 1, has_more: false });
+    const api = makePlacesMockApi({ listZones: failingThenWorkingZones });
+
+    renderPlaces(({ search, setSearch }) => (
+      <PlacesSection
+        catalogApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Hotel Barceló Bávaro");
+    expect(await screen.findByText(es.catalog.places.directoryErrorNotice)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.retry }));
+    const placesListRegion = screen.getByRole("region", { name: es.catalog.places.tableTitle });
+    expect(await within(placesListRegion).findByText(/Cap Cana Sur/)).toBeTruthy();
+
+    // 2. Truncated directory (> 20 pages) -> displays explicit truncation notice
+    cleanup();
+    const infiniteHasMore = vi
+      .fn<CatalogApi["listZones"]>()
+      .mockImplementation(async (_actor, filters) => ({
+        data: filters?.page === 1 ? [zoneNorte] : [],
+        page: filters?.page ?? 1,
+        has_more: true,
+      }));
+    renderPlaces(({ search, setSearch }) => (
+      <PlacesSection
+        catalogApi={makePlacesMockApi({ listZones: infiniteHasMore })}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    expect(await screen.findByText(es.catalog.places.directoryTruncatedNotice)).toBeTruthy();
   });
 });

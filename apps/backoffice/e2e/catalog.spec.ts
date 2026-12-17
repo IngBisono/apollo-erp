@@ -926,6 +926,7 @@ test("catalog places: hotel with zone, scheduled zone, same-date correction, err
   await createEditor.getByLabel("Nombre").fill("Hotel Palladium Punta Cana");
   await createEditor.getByLabel("Alias alternativos").fill("Grand Palladium, TRS Turquesa");
   await createEditor.getByLabel("Buscar zona activa").fill("Bávaro");
+  await expect(createEditor.getByRole("option", { name: "PUJ-SUR · Cap Cana Sur" })).toHaveCount(0);
   await createEditor
     .getByLabel("Zona operativa activa")
     .selectOption("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1");
@@ -946,7 +947,7 @@ test("catalog places: hotel with zone, scheduled zone, same-date correction, err
   });
   await assignEditor.getByLabel("Zona operativa activa").selectOption(secondActiveZone.id);
   await assignEditor.getByLabel("Vigente desde (República Dominicana)").fill("2027-01-15");
-  await expect(assignEditor.getByText(/quedará programada desde 2027-01-15/)).toBeVisible();
+  await expect(assignEditor.getByText(/quedará programada desde 15 ene 2027/)).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("catalog-place-scheduled-zone.png"),
     fullPage: true,
@@ -955,9 +956,9 @@ test("catalog places: hotel with zone, scheduled zone, same-date correction, err
   await expect(
     page.getByText('Asignación de zona guardada para "Hotel Palladium Punta Cana".'),
   ).toBeVisible();
-  await expect(page.getByText(/Bávaro Norte · Desde .* hasta el 2027-01-14/)).toBeVisible();
-  await expect(page.getByText(/hasta el 2027-01-15/)).toHaveCount(0);
-  await expect(page.getByText(/Cap Cana Sur · Desde 2027-01-15/)).toBeVisible();
+  await expect(page.getByText(/Bávaro Norte · Desde .* hasta el 14 ene 2027/)).toBeVisible();
+  await expect(page.getByText(/hasta el 15 ene 2027/)).toHaveCount(0);
+  await expect(page.getByText(/Cap Cana Sur · Desde 15 ene 2027/)).toBeVisible();
 
   // 3. Reopen Asignar zona with exact same starts_on 2027-01-15 -> explicit correction warning
   await page.getByRole("button", { name: "Asignar zona" }).first().click();
@@ -968,13 +969,13 @@ test("catalog places: hotel with zone, scheduled zone, same-date correction, err
     .getByLabel("Zona operativa activa")
     .selectOption("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1");
   await corrEditor.getByLabel("Vigente desde (República Dominicana)").fill("2027-01-15");
-  await expect(corrEditor.getByText(/al guardar corregirás esa asignación/)).toBeVisible();
+  await expect(corrEditor.getByText(/coincide con el inicio \(15 ene 2027\)/)).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("catalog-place-correction.png"),
     fullPage: true,
   });
   await corrEditor.getByRole("button", { name: "Guardar asignación de zona" }).click();
-  await expect(page.getByText(/Bávaro Norte · Desde 2027-01-15/)).toBeVisible();
+  await expect(page.getByText(/Bávaro Norte · Desde 15 ene 2027/)).toBeVisible();
 
   // 4. Duplicate + Conflict + Uncertain recovery + Legible history (with actor_name and zone names)
   await page.getByRole("button", { name: "Nuevo lugar" }).click();
@@ -1010,7 +1011,7 @@ test("catalog places: hotel with zone, scheduled zone, same-date correction, err
 
   await page.getByRole("button", { name: "Historial" }).nth(1).click();
   await expect(page.getByText("Ana Pérez").first()).toBeVisible();
-  await expect(page.getByText(/hasta el 2027-01-14/).first()).toBeVisible();
+  await expect(page.getByText(/hasta el 14 ene 2027/).first()).toBeVisible();
   await page.getByRole("button", { name: "Cerrar historial" }).click();
 
   // 5. 320px dark theme check & screenshot

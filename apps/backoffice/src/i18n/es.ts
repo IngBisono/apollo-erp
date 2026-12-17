@@ -265,7 +265,11 @@ export const es = {
       zoneScheduleFutureNote: (startsOn: string) =>
         `Con inicio posterior a hoy quedará programada desde ${startsOn} y la asignación previa se cerrará hasta el día anterior.`,
       zoneInitialNote:
-        "Por defecto la asignación entra en vigor hoy (hora de República Dominicana). La zona debe seleccionarla la persona manualmente.",
+        "Por defecto la asignación entra en vigor hoy (hora de República Dominicana). Selecciona la zona: Apollo no la deduce de la dirección.",
+      directoryErrorNotice:
+        'No se pudieron cargar los nombres de las zonas; el listado puede mostrar "Zona no cargada".',
+      directoryTruncatedNotice:
+        'Solo se cargaron las primeras 500 zonas del catálogo; las que superen ese límite se mostrarán como "Zona no cargada".',
       inactiveCurrentZoneNotice: (zoneName: string) =>
         `La zona vigente (${zoneName}) está inactiva. Solo puedes elegir zonas activas para una nueva asignación.`,
       inactiveZoneTag: "Zona inactiva",

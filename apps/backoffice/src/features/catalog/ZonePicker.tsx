@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { CatalogApi, CatalogZone } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { es } from "../../i18n/es";
+
+const ZONE_SEARCH_DEBOUNCE_MS = 300;
 
 export function ZonePicker({
   catalogApi,
@@ -30,6 +32,7 @@ export function ZonePicker({
   error?: string;
 }) {
   const [searchText, setSearchText] = useState("");
+  const [committedQuery, setCommittedQuery] = useState("");
   const [page, setPage] = useState(1);
   const [selectedSnapshot, setSelectedSnapshot] = useState<CatalogZone | null>(null);
   const searchId = useId();
@@ -37,21 +40,34 @@ export function ZonePicker({
   const helpId = useId();
   const errorId = useId();
 
-  const normalizedQuery = searchText.trim();
+  useEffect(() => {
+    const trimmed = searchText.trim();
+    if (trimmed === committedQuery) return;
+    const timer = window.setTimeout(() => {
+      setCommittedQuery(trimmed);
+      setPage(1);
+    }, ZONE_SEARCH_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [committedQuery, searchText]);
 
   const zonesQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "catalog", "active-zone-picker", normalizedQuery, page),
+    queryKey: scopedQueryKey(membership, "catalog", "active-zone-picker", committedQuery, page),
     queryFn: ({ signal }) =>
       catalogApi.listZones(
         membership,
         {
           active: "true",
-          ...(normalizedQuery ? { q: normalizedQuery } : {}),
+          ...(committedQuery ? { q: committedQuery } : {}),
           page,
         },
         signal,
       ),
+    placeholderData: keepPreviousData,
   });
+
+  const hasMultiplePages = page > 1 || Boolean(zonesQuery.data?.has_more);
 
   const activeZones = (zonesQuery.data?.data ?? []).filter((zone) => zone.active);
   const options =
@@ -92,7 +108,6 @@ export function ZonePicker({
               placeholder={es.catalog.places.zonePickerSearchPlaceholder}
               onChange={(event) => {
                 setSearchText(event.target.value);
-                setPage(1);
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
@@ -106,6 +121,7 @@ export function ZonePicker({
                 aria-label={es.patterns.filters.clear}
                 onClick={() => {
                   setSearchText("");
+                  setCommittedQuery("");
                   setPage(1);
                 }}
               >
@@ -122,7 +138,7 @@ export function ZonePicker({
           id={selectId}
           className="input"
           value={value}
-          disabled={disabled || zonesQuery.isPending}
+          disabled={disabled || (zonesQuery.isPending && !zonesQuery.data)}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={[helpId, error ? errorId : ""].filter(Boolean).join(" ") || undefined}
           onChange={(event) => handleSelectChange(event.target.value)}
@@ -158,11 +174,14 @@ export function ZonePicker({
           </p>
         )}
 
-        {!zonesQuery.isPending && !zonesQuery.isError && activeZones.length > 0 && (
-          <p id={helpId} className="help">
-            {es.catalog.places.zonePickerPageInfo(zonesQuery.data?.page ?? page)}
-          </p>
-        )}
+        {!zonesQuery.isPending &&
+          !zonesQuery.isError &&
+          activeZones.length > 0 &&
+          hasMultiplePages && (
+            <p id={helpId} className="help">
+              {es.catalog.places.zonePickerPageInfo(zonesQuery.data?.page ?? page)}
+            </p>
+          )}
 
         {error && (
           <p id={errorId} className="field-error" role="alert">
@@ -171,7 +190,7 @@ export function ZonePicker({
         )}
       </div>
 
-      {(page > 1 || Boolean(zonesQuery.data?.has_more)) && (
+      {hasMultiplePages && (
         <div className="actions zone-picker-pagination">
           <Button
             disabled={disabled || zonesQuery.isFetching || page <= 1}

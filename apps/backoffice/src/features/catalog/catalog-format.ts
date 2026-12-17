@@ -35,6 +35,36 @@ export function todayInSantoDomingo(now = new Date()): string {
   return dateInputFormatter.format(now);
 }
 
+const SPANISH_MONTHS_SHORT = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
+] as const;
+
+/**
+ * Formats a calendar `YYYY-MM-DD` date directly without timezone conversion so
+ * business dates never shift by a day in browsers outside UTC-4.
+ */
+export function formatCalendarDate(isoDate: string): string {
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const month = SPANISH_MONTHS_SHORT[monthIndex];
+  if (!month || day < 1 || day > 31) return isoDate;
+  return `${day} ${month} ${year}`;
+}
+
 export function previousCalendarDay(isoDate: string): string {
   const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(isoDate);
   if (!match) return isoDate;
@@ -52,11 +82,11 @@ export function previousCalendarDay(isoDate: string): string {
 export function formatAssignmentWindow(assignment: CatalogAssignment): string {
   if (assignment.ends_on !== null) {
     return es.catalog.places.assignmentFromUntil(
-      assignment.starts_on,
-      previousCalendarDay(assignment.ends_on),
+      formatCalendarDate(assignment.starts_on),
+      formatCalendarDate(previousCalendarDay(assignment.ends_on)),
     );
   }
-  return es.catalog.places.assignmentFromOnly(assignment.starts_on);
+  return es.catalog.places.assignmentFromOnly(formatCalendarDate(assignment.starts_on));
 }
 
 export function splitPlaceZoneAssignments(

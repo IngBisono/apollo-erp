@@ -1,6 +1,6 @@
 import { useBlocker } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { FieldValues } from "react-hook-form";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -195,9 +195,13 @@ export function CatalogEditorSection<
   const [serverError, setServerError] = useState("");
 
   const { conflict, duplicateExistingId, pending } = controller;
+  const fetchLatestRef = useRef(fetchLatest);
+  fetchLatestRef.current = fetchLatest;
+
+  const editingRecordId = editingRecord?.id;
 
   useEffect(() => {
-    if (!conflict || mode !== "edit" || !editingRecord) {
+    if (!conflict || mode !== "edit" || !editingRecordId) {
       setServerSnapshot(null);
       setServerError("");
       setServerLoading(false);
@@ -206,7 +210,8 @@ export function CatalogEditorSection<
     const abort = new AbortController();
     setServerLoading(true);
     setServerError("");
-    void fetchLatest(editingRecord.id, abort.signal)
+    void fetchLatestRef
+      .current(editingRecordId, abort.signal)
       .then((fresh) => {
         if (!abort.signal.aborted) {
           setServerSnapshot(fresh);
@@ -222,7 +227,7 @@ export function CatalogEditorSection<
     return () => {
       abort.abort();
     };
-  }, [conflict, editingRecord, fetchLatest, mode]);
+  }, [conflict, editingRecordId, mode]);
 
   const conflictComparison =
     conflict && serverSnapshot ? buildConflictComparison(serverSnapshot) : undefined;
