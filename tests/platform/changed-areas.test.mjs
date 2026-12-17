@@ -181,3 +181,11 @@ test('the tourism catalog and its executable verification select Core', () => {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
   }
 });
+
+test('parties migrations, adapter and HTTP verification select Core', () => {
+  for (const path of ['modules/Apollo/Parties/src/Infrastructure/AureusPartnerDirectory.php',
+    'modules/Apollo/Parties/database/migrations/2026_12_17_000001_create_apollo_parties.php',
+    'tests/parties/http.mjs', 'scripts/verify-parties.mjs']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});

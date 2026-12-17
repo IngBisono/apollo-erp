@@ -3,6 +3,7 @@
 declare(strict_types=1);
 use Apollo\Catalog\CatalogServiceProvider;
 use Apollo\Identity\IdentityServiceProvider;
+use Apollo\Parties\PartiesServiceProvider;
 use Apollo\Platform\PlatformServiceProvider;
 use Apollo\Platform\Runtime\RuntimeBootstrap;
 
@@ -11,6 +12,7 @@ $loader = require $root.'/apps/core/vendor/autoload.php';
 $loader->addPsr4('Apollo\\Platform\\', $root.'/modules/Apollo/Platform/src');
 $loader->addPsr4('Apollo\\Identity\\', $root.'/modules/Apollo/Identity/src');
 $loader->addPsr4('Apollo\\Catalog\\', $root.'/modules/Apollo/Catalog/src');
+$loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
 
 $app = require $root.'/apps/core/bootstrap/app.php';
 $runtime = getenv('APOLLO_RUNTIME_CONTEXT');
@@ -20,5 +22,6 @@ if ($runtime !== false) {
 $app->register(PlatformServiceProvider::class);
 $app->register(IdentityServiceProvider::class);
 $app->register(CatalogServiceProvider::class);
+$app->register(PartiesServiceProvider::class);
 
 return $app;

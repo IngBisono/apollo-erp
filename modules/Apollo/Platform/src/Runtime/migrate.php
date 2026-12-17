@@ -99,6 +99,7 @@ try {
         $root.'/apps/core/plugins/webkul/security/database/migrations/2026_01_23_074142_add_multi_factor_auth_columns_in_users_table.php',
         $root.'/modules/Apollo/Identity/database/migrations',
         $root.'/modules/Apollo/Catalog/database/migrations',
+        $root.'/modules/Apollo/Parties/database/migrations',
     ];
     $role = $runtime['DB_USERNAME'];
     if (! preg_match('/\A[A-Za-z_][A-Za-z0-9_$]{0,62}\z/', $role)) {
@@ -126,6 +127,8 @@ try {
         $connection->statement('GRANT SELECT, INSERT, UPDATE ON TABLE public.apollo_catalog_zones, public.apollo_catalog_places TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (zone_id, ends_on) ON TABLE public.apollo_catalog_place_zones TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_catalog_changes TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (active, revision, reference_policy, services) ON TABLE public.apollo_parties_profiles TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_parties_changes TO '.$role);
         foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
             $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);
         }

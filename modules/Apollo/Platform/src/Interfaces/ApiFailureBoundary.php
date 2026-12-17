@@ -19,6 +19,7 @@ final class ApiFailureBoundary
         'method_not_allowed'      => 'Método no admitido.',
         'conflict'                => 'La solicitud entra en conflicto con el estado actual.',
         'catalog_duplicate'       => 'Ya existe un registro de catálogo con ese nombre o código.',
+        'party_duplicate'         => 'Ya existe un tercero con ese nombre o identificación fiscal.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',
@@ -68,6 +69,10 @@ final class ApiFailureBoundary
         if ($status === 409 && $code === 'catalog_duplicate' && $request->is('api/apollo/v1/catalog/*') &&
             is_string($error['existing_id'] ?? null) && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $error['existing_id'])) {
             $publicError['existing_id'] = $error['existing_id'];
+        }
+        if ($status === 409 && $code === 'party_duplicate' && $request->is('api/apollo/v1/parties/*') &&
+            is_int($error['existing_partner_id'] ?? null) && $error['existing_partner_id'] > 0) {
+            $publicError['existing_partner_id'] = $error['existing_partner_id'];
         }
         $failure = new JsonResponse(['error' => $publicError], $status);
         foreach (['Retry-After', 'Allow', 'WWW-Authenticate'] as $header) {
