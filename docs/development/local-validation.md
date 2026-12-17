@@ -172,6 +172,9 @@ node scripts/verify-parties.mjs integration
 node scripts/verify-rates.mjs unit
 node scripts/verify-rates.mjs quality
 node scripts/verify-rates.mjs integration
+node scripts/verify-reservations.mjs unit
+node scripts/verify-reservations.mjs quality
+node scripts/verify-reservations.mjs integration
 node tests/identity/mfa-recovery-challenge-runtime.mjs
 node scripts/verify-identity-maintenance.mjs unit
 node scripts/verify-identity-maintenance.mjs quality
