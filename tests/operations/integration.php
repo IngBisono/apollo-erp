@@ -333,7 +333,43 @@ try {
 $notesUpdated = $reservations->apply(opsReservationCommand($resId, (string) Str::uuid(), 2, '2032-01-15T15:00:00-04:00', 4, OPS_AIRPORT, 'private', 'Nota corregida en ruta'));
 check($notesUpdated['public_notes'] === 'Public Nota corregida en ruta', 'Editing notes while in_progress remains allowed');
 
-// 9. Per-capability checks (view cannot dispatch/transition; dispatch cannot transition; transition cannot assign).
+// 9. Events enrichment: resolved supplier name, own fleet (null), unresolvable supplier (null), batch query.
+$unresolvableSupplierId = (string) Str::uuid();
+$parties->apply(new PartyCommand(PartyKind::Supplier, null, $unresolvableSupplierId, $unresolvableSupplierId, 0, true, null, ['transport'], null,
+    new PartnerDetails('Proveedor Borrable', null, null, null), null));
+$unresolvablePartnerId = (int) DB::table('apollo_parties_profiles')
+    ->where('operator_id', OPS_OPERATOR)->where('id', $unresolvableSupplierId)->value('partner_id');
+$histResId = (string) Str::uuid();
+$reservations->apply(opsReservationCommand($histResId, $histResId, 0, '2032-01-18T14:00:00-04:00'));
+$histSvcId = (string) DB::table('apollo_operations_services')
+    ->where('operator_id', OPS_OPERATOR)->where('reservation_id', $histResId)->value('id');
+$histMissionId = $operations->findService($histSvcId)['mission_id'];
+$operations->assign($histMissionId, (string) Str::uuid(), 1, AssignmentInput::own('Chofer Propio', 'Bus Propio'), null);
+$operations->assign($histMissionId, (string) Str::uuid(), 2, AssignmentInput::supplier($unresolvableSupplierId, null, null), null);
+$operations->assign($histMissionId, (string) Str::uuid(), 3, AssignmentInput::supplier($transportSupplierId, null, null), null);
+
+DB::flushQueryLog();
+DB::enableQueryLog();
+$histEvents = $operations->events($histSvcId, 1)['data'];
+$queries = DB::getQueryLog();
+DB::disableQueryLog();
+$partyQueries = array_filter($queries, static fn (array $q): bool => str_contains((string) $q['query'], 'apollo_parties_profiles'));
+check(count($partyQueries) === 1, 'History events resolve all page supplier names in a single batch query');
+check($histEvents[0]['after']['assignment']['supplier_name'] === 'Transporte Activo'
+    && $histEvents[0]['before']['assignment']['supplier_name'] === 'Proveedor Borrable'
+    && $histEvents[1]['before']['assignment']['supplier_name'] === null
+    && array_key_exists('supplier_name', $histEvents[1]['before']['assignment']),
+    'Events expose supplier_name for supplier assignments and null for own fleet');
+
+DB::table('partners_partners')->where('id', $unresolvablePartnerId)->update(['account_type' => 'individual']);
+$histAfterUnlink = $operations->events($histSvcId, 1)['data'];
+check($histAfterUnlink[0]['after']['assignment']['supplier_name'] === 'Transporte Activo'
+    && $histAfterUnlink[0]['before']['assignment']['supplier_id'] === $unresolvableSupplierId
+    && array_key_exists('supplier_name', $histAfterUnlink[0]['before']['assignment'])
+    && $histAfterUnlink[0]['before']['assignment']['supplier_name'] === null,
+    'Unresolvable supplier returns null supplier_name while keeping historical supplier_id');
+
+// 10. Per-capability checks (view cannot dispatch/transition; dispatch cannot transition; transition cannot assign).
 $capabilitiesRef->capabilities = ['operations.view'];
 fails(fn () => $operations->suppliers(), AccessDenied::class);
 fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::own('A', 'B'), 'Motivo'), AccessDenied::class);

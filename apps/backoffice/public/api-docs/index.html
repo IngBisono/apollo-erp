@@ -5524,56 +5524,64 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationEventAssignment" tabindex="-1"><details><summary>OperationEventAssignment</summary><p>Referencias: <a href="#schemas-OperationAssignmentOwn">OperationAssignmentOwn</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-OperationEventAssignment" tabindex="-1"><details><summary>OperationEventAssignment</summary><p>Referencias: <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a></p>
 <pre tabindex="0" aria-label="OperationEventAssignment: JSON" lang="en"><code>{
   &quot;anyOf&quot;: [
-    {
-      &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentOwn&quot;
-    },
     {
       &quot;type&quot;: &quot;object&quot;,
       &quot;additionalProperties&quot;: false,
       &quot;required&quot;: [
         &quot;kind&quot;,
-        &quot;supplier_id&quot;,
         &quot;driver_name&quot;,
-        &quot;vehicle_label&quot;
+        &quot;vehicle_label&quot;,
+        &quot;supplier_name&quot;
       ],
       &quot;properties&quot;: {
         &quot;kind&quot;: {
-          &quot;const&quot;: &quot;supplier&quot;
-        },
-        &quot;supplier_id&quot;: {
-          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+          &quot;const&quot;: &quot;own&quot;
         },
         &quot;driver_name&quot;: {
-          &quot;anyOf&quot;: [
-            {
-              &quot;type&quot;: &quot;string&quot;,
-              &quot;minLength&quot;: 1,
-              &quot;maxLength&quot;: 80
-            },
-            {
-              &quot;type&quot;: &quot;null&quot;
-            }
-          ]
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80
         },
         &quot;vehicle_label&quot;: {
-          &quot;anyOf&quot;: [
-            {
-              &quot;type&quot;: &quot;string&quot;,
-              &quot;minLength&quot;: 1,
-              &quot;maxLength&quot;: 80
-            },
-            {
-              &quot;type&quot;: &quot;null&quot;
-            }
-          ]
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80
+        },
+        &quot;supplier_name&quot;: {
+          &quot;type&quot;: &quot;null&quot;
         }
       }
     },
     {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentSupplier&quot;
+    },
+    {
       &quot;type&quot;: &quot;null&quot;
+    }
+  ],
+  &quot;examples&quot;: [
+    {
+      &quot;kind&quot;: &quot;supplier&quot;,
+      &quot;supplier_id&quot;: &quot;00000000-0000-4000-8000-000000000010&quot;,
+      &quot;supplier_name&quot;: &quot;Transporte Caribe&quot;,
+      &quot;driver_name&quot;: null,
+      &quot;vehicle_label&quot;: null
+    },
+    {
+      &quot;kind&quot;: &quot;own&quot;,
+      &quot;driver_name&quot;: &quot;Juan Pérez&quot;,
+      &quot;vehicle_label&quot;: &quot;Hyundai H1&quot;,
+      &quot;supplier_name&quot;: null
+    },
+    {
+      &quot;kind&quot;: &quot;supplier&quot;,
+      &quot;supplier_id&quot;: &quot;00000000-0000-4000-8000-000000000099&quot;,
+      &quot;supplier_name&quot;: null,
+      &quot;driver_name&quot;: null,
+      &quot;vehicle_label&quot;: null
     }
   ]
 }</code></pre></details></div>

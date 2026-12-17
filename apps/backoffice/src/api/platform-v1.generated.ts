@@ -1416,13 +1416,35 @@ export interface components {
             readonly has_more: boolean;
             readonly as_of: components["schemas"]["OperationBusinessInstant"];
         };
-        readonly OperationEventAssignment: components["schemas"]["OperationAssignmentOwn"] | {
+        /**
+         * @example {
+         *       "kind": "supplier",
+         *       "supplier_id": "00000000-0000-4000-8000-000000000010",
+         *       "supplier_name": "Transporte Caribe",
+         *       "driver_name": null,
+         *       "vehicle_label": null
+         *     }
+         * @example {
+         *       "kind": "own",
+         *       "driver_name": "Juan Pérez",
+         *       "vehicle_label": "Hyundai H1",
+         *       "supplier_name": null
+         *     }
+         * @example {
+         *       "kind": "supplier",
+         *       "supplier_id": "00000000-0000-4000-8000-000000000099",
+         *       "supplier_name": null,
+         *       "driver_name": null,
+         *       "vehicle_label": null
+         *     }
+         */
+        readonly OperationEventAssignment: {
             /** @constant */
-            readonly kind: "supplier";
-            readonly supplier_id: components["schemas"]["Uuid"];
-            readonly driver_name: string | null;
-            readonly vehicle_label: string | null;
-        } | null;
+            readonly kind: "own";
+            readonly driver_name: string;
+            readonly vehicle_label: string;
+            readonly supplier_name: null;
+        } | components["schemas"]["OperationAssignmentSupplier"] | null;
         readonly OperationEventMissionState: {
             /** @enum {string} */
             readonly planning_status: "unassigned" | "assigned";

@@ -134,7 +134,26 @@ final readonly class Operations
         $bundle = $this->store->findByServiceId($actor->operatorId, $actor->branchId, $serviceId) ?? throw new OperationNotFound;
         $result = $this->store->events($actor->operatorId, $bundle['mission']['id'], $page);
         $names = $this->actors->lookup(array_values(array_unique(array_column($result['data'], 'actor_user_id'))));
-        $result['data'] = array_map(fn (array $event): array => [...$event, 'actor_name' => $names[$event['actor_user_id']] ?? null], $result['data']);
+
+        $supplierIds = [];
+        foreach ($result['data'] as $event) {
+            foreach (['before', 'after'] as $side) {
+                $assignment = $event[$side]['assignment'] ?? null;
+                if (is_array($assignment) && ($assignment['kind'] ?? null) === 'supplier') {
+                    $supplierIds[(string) $assignment['supplier_id']] = true;
+                }
+            }
+        }
+        $supplierNames = $supplierIds === []
+            ? []
+            : $this->suppliers->supplierNames($actor->operatorId, array_keys($supplierIds));
+
+        $result['data'] = array_map(static fn (array $event): array => [
+            ...$event,
+            'before'     => OperationServiceProjection::enrichEventState($event['before'], $supplierNames),
+            'after'      => OperationServiceProjection::enrichEventState($event['after'], $supplierNames),
+            'actor_name' => $names[$event['actor_user_id']] ?? null,
+        ], $result['data']);
 
         return $result;
     }

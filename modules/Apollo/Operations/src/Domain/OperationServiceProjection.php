@@ -113,4 +113,33 @@ final class OperationServiceProjection
             'revision'         => $mission['revision'],
         ];
     }
+
+    /**
+     * Enriches a recorded mission event state for display without modifying stored events.
+     *
+     * @param  array<string, mixed>|null  $state
+     * @param  array<string, ?string>  $supplierNames
+     * @return array<string, mixed>|null
+     */
+    public static function enrichEventState(?array $state, array $supplierNames): ?array
+    {
+        if ($state === null) {
+            return null;
+        }
+        $assignment = $state['assignment'] ?? null;
+        if (! is_array($assignment)) {
+            return $state;
+        }
+        $supplierName = ($assignment['kind'] ?? null) === 'supplier'
+            ? ($supplierNames[(string) $assignment['supplier_id']] ?? null)
+            : null;
+
+        return [
+            ...$state,
+            'assignment' => [
+                ...$assignment,
+                'supplier_name' => $supplierName,
+            ],
+        ];
+    }
 }

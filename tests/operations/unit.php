@@ -137,4 +137,17 @@ check(array_keys($projected) === [
     'planning_status', 'execution_status', 'route_changed', 'assignment', 'stops', 'attention', 'as_of',
 ], 'Projection key set is exact');
 
+// History event enrichment: resolved supplier, own fleet (null) and unresolvable supplier (null).
+check(OperationServiceProjection::enrichEventState(null, [$supplierId => 'Transporte Caribe']) === null, 'Null event before stays null');
+$ownState = OperationServiceProjection::eventState($assigned);
+$enrichedOwn = OperationServiceProjection::enrichEventState($ownState, [$supplierId => 'Transporte Caribe']);
+check(array_key_exists('supplier_name', $enrichedOwn['assignment']) && $enrichedOwn['assignment']['supplier_name'] === null,
+    'Own event assignment includes null supplier_name');
+$supState = OperationServiceProjection::eventState($reassignedInProgress);
+$enrichedResolved = OperationServiceProjection::enrichEventState($supState, [$supplierId => 'Transporte Caribe']);
+check($enrichedResolved['assignment']['supplier_name'] === 'Transporte Caribe', 'Resolved supplier event exposes current supplier_name');
+$enrichedMissing = OperationServiceProjection::enrichEventState($supState, []);
+check(array_key_exists('supplier_name', $enrichedMissing['assignment']) && $enrichedMissing['assignment']['supplier_name'] === null,
+    'Unresolvable supplier event falls back to null supplier_name');
+
 echo "Apollo operations domain verified\n";
