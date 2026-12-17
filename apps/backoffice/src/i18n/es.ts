@@ -401,20 +401,19 @@ export const es = {
     },
     parties: {
       searchPlaceholder: "Buscar por nombre…",
-      duplicateTitle: "Ya existe un registro en el directorio",
+      duplicateTitle: "Ya existe un registro con el mismo nombre o RNC",
       duplicateDescription:
-        "Si eliges usar el registro existente, se guardarán los datos actuales ya almacenados en el directorio y se descartarán los que escribiste.",
+        "Coincide el nombre o el RNC con un registro ya guardado en AureusERP. Si eliges usarlo, se conservarán los datos guardados en AureusERP y se descartarán los que escribiste.",
       duplicateAlreadyInListTitle: "Este registro ya está en este listado",
       duplicateAlreadyInListDescription:
-        "Ya existe un perfil vinculado a esa entidad en este listado. Puedes buscarlo para revisarlo o editarlo.",
-      archivedBadge: "Archivado en el directorio",
+        "Ya existe un perfil asociado a esa entidad en este listado. Si la coincidencia fue por RNC con otro nombre, buscar por el nombre que escribiste podría no encontrarlo: prueba buscarlo por su nombre guardado o revisa el listado completo.",
+      archivedBadge: "Archivado en AureusERP",
       unavailableBadge: "No disponible",
-      archivedExplanation:
-        "El registro canónico base está archivado: solo se permite desactivar este perfil mientras siga activo.",
+      archivedExplanation: "Este registro está archivado en AureusERP. Solo puedes desactivarlo.",
       unavailableExplanation:
-        "El registro canónico base no está disponible: solo se permite desactivar este perfil mientras siga activo.",
+        "Este registro no está disponible en AureusERP. Solo puedes desactivarlo.",
       partnerMissingVersionNotice:
-        "No se pudo verificar la versión del registro base para modificar sus datos canónicos; solo puedes ajustar los datos propios del perfil.",
+        "No se pudo verificar la versión actual en AureusERP para editar estos datos; solo puedes modificar la configuración operativa.",
       postSaveFetchFailed:
         "Los cambios se guardaron correctamente, pero no se pudo recargar la ficha al momento. Si no ves los datos actualizados, reintenta cargar el listado.",
       nameRequired: "El nombre es obligatorio.",
@@ -429,9 +428,9 @@ export const es = {
       taxIdLabel: "RNC",
       taxIdHint: "Identificación fiscal o tributaria. Opcional.",
       emailLabel: "Correo electrónico",
-      emailHint: "Opcional. Se guarda en el directorio canónico.",
+      emailHint: "Opcional.",
       phoneLabel: "Teléfono",
-      phoneHint: "Opcional. Se guarda en el directorio canónico.",
+      phoneHint: "Opcional.",
       emptyText: "Sin especificar",
       policies: {
         required: "Obligatoria",
@@ -454,11 +453,10 @@ export const es = {
     },
     agencies: {
       tableTitle: "Listado de agencias",
-      tableCaption: "Agencias operativas vinculadas al directorio del operador",
+      tableCaption: "Agencias operativas vinculadas a AureusERP",
       loadingTitle: "Cargando agencias…",
       emptyTitle: "Aún no hay agencias registradas",
-      emptyDescription:
-        "Registra agencias compradoras o vincula una ya existente en el directorio.",
+      emptyDescription: "Registra agencias compradoras o vincula una existente en AureusERP.",
       emptyFilteredTitle: "No hay agencias que coincidan con los filtros",
       emptyFilteredDescription: "Prueba limpiando el filtro de nombre, política o estado.",
       errorTitle: "No se pudieron cargar las agencias",

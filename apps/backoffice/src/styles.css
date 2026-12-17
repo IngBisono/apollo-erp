@@ -828,6 +828,8 @@ footer {
 .badge {
   display: inline-flex;
   align-items: center;
+  width: fit-content;
+  max-width: 100%;
   padding: 2px 8px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -907,6 +909,7 @@ textarea.input {
 .place-name-cell,
 .place-zone-cell {
   display: grid;
+  justify-items: start;
   gap: 4px;
   min-width: 0;
 }
@@ -1011,6 +1014,9 @@ textarea.input {
   }
   .data-table-responsive td.data-cell-actions .catalog-row-actions {
     justify-content: flex-start;
+  }
+  .badge {
+    white-space: normal;
   }
 }
 @media (prefers-reduced-motion: reduce) {

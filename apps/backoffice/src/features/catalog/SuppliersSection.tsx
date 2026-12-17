@@ -182,7 +182,7 @@ function SupplierEditorForm({
       tax_id: editingSupplier?.tax_id ?? "",
       email: editingSupplier?.email ?? "",
       phone: editingSupplier?.phone ?? "",
-      services: editingSupplier ? [...editingSupplier.services] : ["transport"],
+      services: editingSupplier ? [...editingSupplier.services] : [],
       active: editingSupplier?.active ?? true,
     },
     allowedFields: allowedSupplierFields,
@@ -217,6 +217,7 @@ function SupplierEditorForm({
       register,
       watch,
       setValue,
+      setError,
       clearErrors,
       formState: { errors, isDirty },
     },
@@ -290,9 +291,17 @@ function SupplierEditorForm({
             typedName={draftValues.name ?? ""}
             linkPayload={{
               active: draftValues.active ?? true,
-              services: normalizeServices(
-                selectedServices.length > 0 ? selectedServices : ["transport"],
-              ),
+              services: normalizeServices(selectedServices),
+            }}
+            validateBeforeLink={() => {
+              if (selectedServices.length === 0) {
+                setError("services", {
+                  type: "manual",
+                  message: es.catalog.parties.serviceRequired,
+                });
+                return es.catalog.parties.serviceRequired;
+              }
+              return null;
             }}
             onExecuteLink={async ({ partnerId, extra }, operationId) => {
               const profile = await partiesApi.createSupplier(membership, csrfToken, {

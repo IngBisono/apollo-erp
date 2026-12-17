@@ -722,8 +722,12 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
       within(archivedRow).getByRole("button", { name: es.catalog.actions.deactivate }),
     ).toBeTruthy();
 
-    // Open contacts of inactiveAgency -> banner explains unavailable, no "Nuevo contacto", no "Editar"
+    // Inactive agency does NOT duplicate "Inactiva" + "No disponible" badges
     const inactiveRow = screen.getByText("Agencia Inactiva").closest("tr") as HTMLTableRowElement;
+    expect(within(inactiveRow).getByText(es.catalog.agencies.statusInactive)).toBeTruthy();
+    expect(within(inactiveRow).queryByText(es.catalog.parties.unavailableBadge)).toBeNull();
+
+    // Open contacts of inactiveAgency -> banner explains unavailable, no "Nuevo contacto", no "Editar"
     await userEvent.click(
       within(inactiveRow).getByRole("button", { name: es.catalog.actions.contacts }),
     );
@@ -776,6 +780,62 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
     expect(payload.services).toEqual(["excursion", "transport"]);
     expect(payload).not.toHaveProperty("partner");
     expect(payload).not.toHaveProperty("expected_partner_version");
+  });
+
+  it("does not pre-check supplier services on create and blocks duplicate linking when no service is selected", async () => {
+    const createSupplier = vi.fn<PartiesApi["createSupplier"]>().mockRejectedValueOnce(
+      new ApiRequestError(409, "party_duplicate", "Duplicado", {
+        existingPartnerId: 901,
+        uncertain: false,
+      }),
+    );
+    const api = makePartiesMockApi({ createSupplier });
+
+    renderWithRouter(
+      ({ search, setSearch }) => (
+        <SuppliersSection
+          partiesApi={api}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "proveedores",
+    );
+
+    await screen.findByText("Transporte Bávaro Express");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.createSupplier }));
+    const createRegion = screen.getByRole("region", { name: es.catalog.suppliers.createHeading });
+
+    // Create starts with NO pre-selected service
+    const transportBox = within(createRegion).getByLabelText<HTMLInputElement>(
+      es.catalog.parties.services.transport,
+    );
+    const excursionBox = within(createRegion).getByLabelText<HTMLInputElement>(
+      es.catalog.parties.services.excursion,
+    );
+    expect(transportBox.checked).toBe(false);
+    expect(excursionBox.checked).toBe(false);
+
+    // Select Excursion -> trigger 409 duplicate -> then uncheck Excursion -> click "Usar el registro existente"
+    await userEvent.type(
+      within(createRegion).getByLabelText(es.catalog.parties.nameLabel),
+      "Operador Existente",
+    );
+    await userEvent.click(excursionBox);
+    await userEvent.click(within(createRegion).getByRole("button", { name: "Guardar" }));
+    expect(await within(createRegion).findByText(es.catalog.parties.duplicateTitle)).toBeTruthy();
+
+    await userEvent.click(excursionBox);
+    expect(excursionBox.checked).toBe(false);
+    await userEvent.click(
+      within(createRegion).getByRole("button", { name: es.catalog.actions.useExistingPartner }),
+    );
+    expect(
+      (await within(createRegion).findAllByText(es.catalog.parties.serviceRequired)).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(createSupplier).toHaveBeenCalledTimes(1);
   });
 
   it("hides Proveedores tab for reservations and rejects manual /app/catalogo?tab=proveedores with zero API requests", async () => {

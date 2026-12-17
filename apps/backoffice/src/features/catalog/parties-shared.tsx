@@ -54,6 +54,7 @@ export function PartyDuplicateBanner<TExtraPayload extends Record<string, unknow
   partnerId,
   typedName,
   linkPayload,
+  validateBeforeLink,
   onExecuteLink,
   onLinkedSuccess,
   onSearchExisting,
@@ -61,6 +62,7 @@ export function PartyDuplicateBanner<TExtraPayload extends Record<string, unknow
   partnerId: number | null;
   typedName: string;
   linkPayload: TExtraPayload;
+  validateBeforeLink?: () => string | null;
   onExecuteLink: (
     payload: { partnerId: number; extra: TExtraPayload },
     operationId: string,
@@ -82,6 +84,13 @@ export function PartyDuplicateBanner<TExtraPayload extends Record<string, unknow
   async function handleUseExisting() {
     if (partnerId === null) return;
     setLinkError("");
+    if (validateBeforeLink) {
+      const validationMessage = validateBeforeLink();
+      if (validationMessage) {
+        setLinkError(validationMessage);
+        return;
+      }
+    }
     try {
       const outcome = await linkCommand.submit({ partnerId, extra: linkPayload });
       if (outcome.status === "succeeded") {
@@ -315,7 +324,7 @@ export function PartyStatusBadges({
           <span className="help">{partnerInfo.explanation}</span>
         </>
       )}
-      {!partnerInfo && !available && (
+      {active && !partnerInfo && !available && (
         <span className="badge badge-inactive">{es.catalog.parties.unavailableBadge}</span>
       )}
     </div>

@@ -656,7 +656,9 @@ test("catalog parties: agencies, duplicate link, policy-only edit, conflict, con
   const dupAgency = page.getByRole("region", { name: "Nueva agencia" });
   await dupAgency.getByLabel("Nombre").fill("Tour Operador Atlántico");
   await dupAgency.getByRole("button", { name: "Guardar" }).click();
-  await expect(dupAgency.getByText("Ya existe un registro en el directorio")).toBeVisible();
+  await expect(
+    dupAgency.getByText("Ya existe un registro con el mismo nombre o RNC"),
+  ).toBeVisible();
   await dupAgency.getByRole("button", { name: "Usar el registro existente" }).click();
   await expect(
     page.getByText('Agencia "Tour Operador Atlántico" registrada correctamente.'),
@@ -724,7 +726,10 @@ test("catalog parties: agencies, duplicate link, policy-only edit, conflict, con
   // 7. Suppliers tab & archived partner explanation + 320px dark/light axe check
   await page.getByRole("link", { name: "Proveedores" }).click();
   await expect(page.getByText("Transporte Bávaro Express")).toBeVisible();
-  await expect(page.getByText("Archivado en el directorio")).toBeVisible();
+  await expect(page.getByText("Archivado en AureusERP", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Este registro está archivado en AureusERP. Solo puedes desactivarlo."),
+  ).toBeVisible();
 
   const lightAxe = await new AxeBuilder({ page }).analyze();
   expect(lightAxe.violations).toEqual([]);
