@@ -199,7 +199,7 @@
       "id": "APOLLO-026",
       "title": "Spike Keycloak con Laravel y AureusERP",
       "milestone": "M1",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 182,
       "url": "https://github.com/IngBisono/apollo-erp/issues/182"
     },
