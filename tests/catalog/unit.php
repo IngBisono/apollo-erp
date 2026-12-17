@@ -12,7 +12,7 @@ use Apollo\Catalog\Domain\PlaceType;
 use Apollo\Catalog\Domain\ZoneAssignment;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
-use Apollo\Identity\Contracts\OperatorCatalogAccess;
+use Apollo\Identity\Contracts\OperatorAccess;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Catalog\\', $root.'/modules/Apollo/Catalog/src');
@@ -28,13 +28,14 @@ fails(fn () => PlaceType::Airport->requireCompatible('ZZ0', false), InvalidArgum
 $first = new ZoneAssignment('zone-a', '2024-02-29', null);
 $second = new ZoneAssignment('zone-b', '2024-03-01', '2024-04-01');
 check($second->closes($first), 'A later interval closes an open interval');
+check(! (new ZoneAssignment('zone-c', '2024-03-01', null))->closes($second), 'A same-day correction replaces the last interval');
 check(! (new ZoneAssignment('zone-a', '2024-04-01', null))->closes($second), 'A shared boundary does not overlap');
 fails(fn () => $first->closes($second), CatalogConflict::class);
 fails(fn () => new ZoneAssignment('zone-a', '2025-02-29', null), InvalidArgumentException::class);
 fails(fn () => new ZoneAssignment('zone-a', '2025-05-05', '2025-05-05'), InvalidArgumentException::class);
 fails(fn () => new ZoneAssignment('zone-a', '0000-01-01', null), InvalidArgumentException::class);
 
-$access = new class implements OperatorCatalogAccess
+$access = new class implements OperatorAccess
 {
     public array $capabilities = ['sales.view'];
 
@@ -65,7 +66,7 @@ $store = new class implements CatalogStore
 
     public function list(CatalogResource $resource, string $operatorId, array $filters, int $page, string $today): array
     {
-        return array_values($this->records[$operatorId][$resource->value] ?? []);
+        return ['data' => array_values($this->records[$operatorId][$resource->value] ?? []), 'page' => $page, 'has_more' => false];
     }
 
     public function history(CatalogResource $resource, string $operatorId, string $id, int $page): array
@@ -90,20 +91,27 @@ $store = new class implements CatalogStore
 
     public function assign(string $operatorId, string $id, ZoneAssignment $assignment, bool $closePrevious): void
     {
-        $this->records[$operatorId]['places'][$id]['zone_assignment'] = $assignment->snapshot();
+        $this->records[$operatorId]['places'][$id]['zone_assignments'] = [$assignment->snapshot()];
     }
 
     public function audit(AuthorizedActor $actor, CatalogCommand $command, ?array $before, array $after, DateTimeImmutable $now): void
     {
         $this->audit[$actor->operatorId][$command->operationId] = ['actor_user_id' => $actor->userId,
             'actor_membership_id'                                                  => $actor->membershipId, 'fingerprint' => $command->fingerprint(),
-            'before'                                                               => $before, 'after' => $after];
+            'before'                                                               => $before, 'after' => $after, 'occurred_at' => $now->format('c')];
     }
 };
 $catalog = new Catalog($access, $store);
 $details = ['name' => 'Zona A', 'code' => 'ZONE-A', 'active' => true];
 $create = new CatalogCommand(CatalogResource::Zone, 'zone-a', 'zone-a', 0, $details);
-check($catalog->list(CatalogResource::Zone, [], 1) === [], 'Branch-scoped Sales can read the operator catalog');
+check($catalog->list(CatalogResource::Zone, [], 1)['data'] === [], 'Branch-scoped Sales can read the operator catalog');
+$store->records['operator-a']['places']['schedule'] = ['zone_assignments' => [
+    ['zone_id' => 'expired', 'starts_on' => '2000-01-01', 'ends_on' => '2000-03-01'],
+    ['zone_id' => 'current', 'starts_on' => '2000-03-01', 'ends_on' => '2999-01-01'],
+    ['zone_id' => 'scheduled', 'starts_on' => '2999-01-01', 'ends_on' => null],
+]];
+check(array_column($catalog->find(CatalogResource::Place, 'schedule')['zone_assignments'], 'zone_id') === ['current', 'scheduled'],
+    'Only current and future assignments appear in place projections');
 fails(fn () => $catalog->apply($create), AccessDenied::class);
 $access->capabilities = ['configuration.manage'];
 $saved = $catalog->apply($create);

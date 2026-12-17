@@ -802,7 +802,7 @@ pre {
 <section class="api-operation" aria-labelledby="getCatalogZoneHistory">
 <h2 id="getCatalogZoneHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/catalog/zones/{id}/history</h2>
 <p><code>getCatalogZoneHistory</code> · Sesión autenticada</p>
-<p lang="en">Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Changes are append-only and shown newest first, up to 25 entries per page.</p>
+<p lang="en">Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Changes are append-only and shown newest first, up to 25 entries per page. Historical snapshots retain the recorded schedule.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -889,7 +889,7 @@ pre {
 <section class="api-operation" aria-labelledby="createCatalogPlace">
 <h2 id="createCatalogPlace" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/catalog/places</h2>
 <p><code>createCatalogPlace</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. The snapshot shows the latest scheduled assignment; omit zone_assignment to preserve the schedule.</p>
+<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -946,7 +946,7 @@ pre {
 <section class="api-operation" aria-labelledby="getCatalogPlace">
 <h2 id="getCatalogPlace" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/catalog/places/{id}</h2>
 <p><code>getCatalogPlace</code> · Sesión autenticada</p>
-<p lang="en">Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. The snapshot shows the latest scheduled assignment; omit zone_assignment to preserve the schedule.</p>
+<p lang="en">Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -982,7 +982,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviseCatalogPlace">
 <h2 id="reviseCatalogPlace" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/catalog/places/{id}</h2>
 <p><code>reviseCatalogPlace</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. The snapshot shows the latest scheduled assignment; omit zone_assignment to preserve the schedule.</p>
+<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -2802,7 +2802,7 @@ pre {
     &quot;aliases&quot;,
     &quot;access_instructions&quot;,
     &quot;revision&quot;,
-    &quot;zone_assignment&quot;
+    &quot;zone_assignments&quot;
   ],
   &quot;properties&quot;: {
     &quot;id&quot;: {
@@ -2847,15 +2847,11 @@ pre {
       &quot;minimum&quot;: 1,
       &quot;maximum&quot;: 2147483647
     },
-    &quot;zone_assignment&quot;: {
-      &quot;anyOf&quot;: [
-        {
-          &quot;$ref&quot;: &quot;#/components/schemas/CatalogAssignment&quot;
-        },
-        {
-          &quot;type&quot;: &quot;null&quot;
-        }
-      ]
+    &quot;zone_assignments&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/CatalogAssignment&quot;
+      }
     }
   }
 }</code></pre></details></div>

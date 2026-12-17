@@ -9,7 +9,7 @@ use Apollo\Catalog\Domain\CatalogResource;
 use Apollo\Catalog\Domain\PlaceType;
 use Apollo\Catalog\Domain\ZoneAssignment;
 use Apollo\Identity\Contracts\AccessDenied;
-use Apollo\Identity\Contracts\OperatorCatalogAccess;
+use Apollo\Identity\Contracts\OperatorAccess;
 use DateTimeImmutable;
 use DateTimeZone;
 use LogicException;
@@ -24,21 +24,24 @@ final readonly class Catalog
 
     private const WRITE = ['configuration.manage'];
 
-    public function __construct(private OperatorCatalogAccess $access, private CatalogStore $store) {}
+    public function __construct(private OperatorAccess $access, private CatalogStore $store) {}
 
     public function list(CatalogResource $resource, array $filters, int $page): array
     {
         $actor = $this->access->authorizeAny(self::READ);
-        $today = new DateTimeImmutable('today', new DateTimeZone('America/Santo_Domingo'));
+        $today = self::businessDate(new DateTimeImmutable);
+        $result = $this->store->list($resource, $actor->operatorId, $filters, $page, $today);
+        $result['data'] = array_map(fn (array $record): array => self::visible($record, $today), $result['data']);
 
-        return $this->store->list($resource, $actor->operatorId, $filters, $page, $today->format('Y-m-d'));
+        return $result;
     }
 
     public function find(CatalogResource $resource, string $id): array
     {
         $actor = $this->access->authorizeAny(self::READ);
 
-        return $this->store->find($resource, $actor->operatorId, $id) ?? throw new CatalogNotFound;
+        return self::visible($this->store->find($resource, $actor->operatorId, $id) ?? throw new CatalogNotFound,
+            self::businessDate(new DateTimeImmutable));
     }
 
     public function history(CatalogResource $resource, string $id, int $page): array
@@ -69,7 +72,7 @@ final readonly class Catalog
                     throw new CatalogConflict;
                 }
 
-                return $previous['after'];
+                return self::visible($previous['after'], self::businessDate(new DateTimeImmutable($previous['occurred_at'])));
             }
 
             $before = $this->store->find($command->resource, $operator, $command->id);
@@ -79,7 +82,8 @@ final readonly class Catalog
             if (($before['revision'] ?? 0) !== $command->expectedRevision) {
                 throw new CatalogConflict;
             }
-            $last = $before['zone_assignment'] ?? null;
+            $assignments = $before['zone_assignments'] ?? [];
+            $last = $assignments[array_key_last($assignments)] ?? null;
             if ($command->resource === CatalogResource::Place) {
                 PlaceType::from($command->details['type'])->requireCompatible($command->details['iata_code'],
                     $last !== null || $command->assignment !== null);
@@ -102,9 +106,25 @@ final readonly class Catalog
             }
             $after = $this->store->find($command->resource, $operator, $command->id)
                 ?? throw new LogicException('Saved catalog record missing from transaction.');
-            $this->store->audit($current, $command, $before, $after, new DateTimeImmutable);
+            $now = new DateTimeImmutable;
+            $this->store->audit($current, $command, $before, $after, $now);
 
-            return $after;
+            return self::visible($after, self::businessDate($now));
         });
+    }
+
+    private static function businessDate(DateTimeImmutable $instant): string
+    {
+        return $instant->setTimezone(new DateTimeZone('America/Santo_Domingo'))->format('Y-m-d');
+    }
+
+    private static function visible(array $record, string $today): array
+    {
+        if (isset($record['zone_assignments'])) {
+            $record['zone_assignments'] = array_values(array_filter($record['zone_assignments'],
+                fn (array $assignment): bool => $assignment['ends_on'] === null || $assignment['ends_on'] > $today));
+        }
+
+        return $record;
     }
 }

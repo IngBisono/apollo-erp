@@ -64,7 +64,7 @@ export async function checkCatalogHttp(client, users, fixture) {
   };
   const created = (await send(places, 'POST', hotel)).data;
   const hotelPath = places + '/' + created.id;
-  assert.equal(created.zone_assignment.zone_id, coast.id);
+  assert.equal(created.zone_assignments[0].zone_id, coast.id);
   for (const [profile, ctx] of actors) {
     const status = profile === 'support-enrolled' ? 403 : 200;
     await ctx.actor.request(hotelPath, 'GET', undefined, status, ctx.headers);
@@ -99,14 +99,15 @@ export async function checkCatalogHttp(client, users, fixture) {
     zone_assignment: { zone_id: other.id, starts_on: '2001-01-01' } };
   const revised = (await send(hotelPath, 'PATCH', revise)).data;
   assert.equal(revised.revision, 2);
-  assert.equal(revised.zone_assignment.zone_id, other.id);
+  assert.equal(revised.zone_assignments[0].zone_id, other.id);
   assert.equal((await send(places + '?zone_id=' + coast.id)).data.length, 0);
   assert.equal((await send(places + '?zone_id=' + other.id)).data[0].id, created.id);
   const history = (await send(hotelPath + '/history?page=1')).data;
   assert.equal(history.length, 2);
   assert.equal(history[0].actor_membership_id, users.administrator.membership);
-  assert.equal(history[0].before.zone_assignment.zone_id, coast.id);
-  assert.deepEqual(history[0].after, revised);
+  assert.equal(history[0].before.zone_assignments[0].zone_id, coast.id);
+  assert.equal(history[0].after.zone_assignments[0].ends_on, '2001-01-01');
+  assert.equal(history[0].after.zone_assignments[1].zone_id, other.id);
   assert.equal(history[1].before, null);
   await send(hotelPath, 'PATCH', { ...revise, operation_id: randomUUID() }, 409);
   await send(hotelPath, 'PATCH', { ...revise, active: false }, 409);
@@ -117,13 +118,30 @@ export async function checkCatalogHttp(client, users, fixture) {
   await send(places + '/' + foreign.place, 'PATCH', revise, 409);
   await send(places + '/' + foreign.place, 'PATCH', { ...revise, operation_id: randomUUID() }, 404);
 
+  fixture('catalog-verify-move', created.id, { previous: coast.id, current: other.id });
+  const correction = { ...revise, expected_revision: 2, operation_id: randomUUID(), zone_assignment: { zone_id: coast.id, starts_on: '2001-01-01', ends_on: '2999-01-02' } };
+  const corrected = (await send(hotelPath, 'PATCH', correction)).data;
+  assert.equal(corrected.zone_assignments[0].zone_id, coast.id);
+  assert.deepEqual((await send(hotelPath, 'PATCH', correction)).data, corrected);
+  const [change] = (await send(hotelPath + '/history')).data;
+  assert.equal(change.before.zone_assignments.at(-1).zone_id, other.id);
+  assert.equal(change.after.zone_assignments.at(-1).ends_on, '2999-01-02');
+  await send(hotelPath, 'PATCH', { ...correction, expected_revision: 3, operation_id: randomUUID(), zone_assignment: { ...correction.zone_assignment, starts_on: '2000-06-01' } }, 409);
+  const future = (await send(hotelPath, 'PATCH', { ...correction, expected_revision: 3, operation_id: randomUUID(), zone_assignment: { zone_id: other.id, starts_on: '2999-01-01' } })).data;
+  assert.deepEqual(future.zone_assignments.map(item => item.zone_id), [coast.id, other.id]);
+  assert.deepEqual((await send(hotelPath)).data, future);
+  assert.equal((await send(places + '?zone_id=' + coast.id)).data[0].id, created.id);
+  assert.equal((await send(places + '?zone_id=' + other.id)).data.length, 0);
+
+  fixture('catalog-limit', users.administrator.id);
+  await send(zones, 'POST', zone, 429);
+  await client().login(users.reservations);
   const { actor: branchAdmin, headers: branch } = actors.get('mfa-admin-branch');
   const deactivated = (await branchAdmin.request(zones + '/' + coast.id, 'PATCH',
     { ...zone, operation_id: randomUUID(), expected_revision: 1, active: false }, 200, branch)).data;
   assert.equal(deactivated.active, false);
   assert.equal((await send(zones + '/' + coast.id + '/history')).data.length, 2);
   assert.equal((await send(zones + '?active=false')).data[0].id, coast.id);
-  assert.deepEqual((await send(zones, 'POST', zone)).data, coast);
-  fixture('catalog-verify-move', created.id, { previous: coast.id, current: other.id });
+  assert.deepEqual((await send(zones + '/' + coast.id)).data, deactivated);
   console.log('Apollo catalog HTTP permissions, scope, filters, idempotency and history verified');
 }

@@ -124,7 +124,7 @@ try {
             $connection->statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.'.$table.' TO '.$role);
         }
         $connection->statement('GRANT SELECT, INSERT, UPDATE ON TABLE public.apollo_catalog_zones, public.apollo_catalog_places TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT, UPDATE (ends_on) ON TABLE public.apollo_catalog_place_zones TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (zone_id, ends_on) ON TABLE public.apollo_catalog_place_zones TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_catalog_changes TO '.$role);
         foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
             $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);

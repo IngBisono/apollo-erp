@@ -25,11 +25,11 @@ final readonly class ZoneAssignment
 
     public function closes(self $previous): bool
     {
-        if ($this->startsOn <= $previous->startsOn) {
+        if ($this->startsOn < $previous->startsOn) {
             throw new CatalogConflict;
         }
 
-        return $previous->endsOn === null || $previous->endsOn > $this->startsOn;
+        return $this->startsOn > $previous->startsOn && ($previous->endsOn === null || $previous->endsOn > $this->startsOn);
     }
 
     /** @return array{zone_id: string, starts_on: string, ends_on: ?string} */

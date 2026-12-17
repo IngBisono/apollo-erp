@@ -51,11 +51,10 @@ final readonly class PostgresCatalogStore implements CatalogStore
 
         return $query->addSelect('type', 'iata_code', 'aliases', 'access_instructions')->selectSub(
             $this->database->table('apollo_catalog_place_zones as assignment')
-                ->selectRaw("jsonb_build_object('zone_id', zone_id, 'starts_on', starts_on, 'ends_on', ends_on)")
+                ->selectRaw("coalesce(jsonb_agg(jsonb_build_object('zone_id', zone_id, 'starts_on', starts_on, 'ends_on', ends_on) ORDER BY starts_on), '[]'::jsonb)")
                 ->whereColumn('assignment.operator_id', 'apollo_catalog_places.operator_id')
-                ->whereColumn('assignment.place_id', 'apollo_catalog_places.id')
-                ->orderByDesc('starts_on')->limit(1),
-            'zone_assignment',
+                ->whereColumn('assignment.place_id', 'apollo_catalog_places.id'),
+            'zone_assignments',
         );
     }
 
@@ -120,7 +119,7 @@ final readonly class PostgresCatalogStore implements CatalogStore
         $data = (array) $row;
         if ($resource === CatalogResource::Place) {
             $data['aliases'] = json_decode($row->aliases, true, flags: JSON_THROW_ON_ERROR);
-            $data['zone_assignment'] = $row->zone_assignment === null ? null : json_decode($row->zone_assignment, true, flags: JSON_THROW_ON_ERROR);
+            $data['zone_assignments'] = json_decode($row->zone_assignments, true, flags: JSON_THROW_ON_ERROR);
         }
 
         return $data;
@@ -187,9 +186,9 @@ final readonly class PostgresCatalogStore implements CatalogStore
                 ->update(['ends_on' => $assignment->startsOn]);
         }
         try {
-            $this->database->table('apollo_catalog_place_zones')->insert([
+            $this->database->table('apollo_catalog_place_zones')->upsert([
                 'operator_id' => $operatorId, 'place_id' => $id, ...$assignment->snapshot(),
-            ]);
+            ], ['operator_id', 'place_id', 'starts_on'], ['zone_id', 'ends_on']);
         } catch (QueryException $error) {
             if ($error->getCode() === '23P01') {
                 throw new CatalogConflict;
