@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Operations\Infrastructure;
+
+use Apollo\Operations\Domain\OperationServiceProjection;
+use Apollo\Reservations\Contracts\ArrivalRouteSync;
+use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
+use Apollo\Reservations\Contracts\OperationalServiceInProgress;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Str;
+
+final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
+{
+    public function __construct(private ConnectionInterface $database) {}
+
+    public function syncRoute(ArrivalRouteSyncRequest $request): void
+    {
+        if ($request->isCreate) {
+            $existing = $this->database->table('apollo_operations_services')
+                ->where('operator_id', $request->operatorId)
+                ->where('route_id', $request->routeId)
+                ->value('id');
+            if ($existing !== null) {
+                return;
+            }
+
+            $serviceId = (string) Str::uuid();
+            $missionId = (string) Str::uuid();
+            $initialMission = [
+                'id'               => $missionId,
+                'planning_status'  => 'unassigned',
+                'execution_status' => 'pending',
+                'route_changed'    => false,
+                'assignment_kind'  => null,
+                'supplier_id'      => null,
+                'driver_name'      => null,
+                'vehicle_label'    => null,
+                'revision'         => 1,
+            ];
+
+            $this->database->table('apollo_operations_services')->insert([
+                'operator_id'    => $request->operatorId,
+                'id'             => $serviceId,
+                'route_id'       => $request->routeId,
+                'reservation_id' => $request->reservationId,
+                'branch_id'      => $request->branchId,
+            ]);
+            $this->database->table('apollo_operations_missions')->insert([
+                'operator_id'      => $request->operatorId,
+                'id'               => $missionId,
+                'branch_id'        => $request->branchId,
+                'planning_status'  => $initialMission['planning_status'],
+                'execution_status' => $initialMission['execution_status'],
+                'route_changed'    => $initialMission['route_changed'],
+                'assignment_kind'  => null,
+                'supplier_id'      => null,
+                'driver_name'      => null,
+                'vehicle_label'    => null,
+                'revision'         => 1,
+            ]);
+            $this->database->table('apollo_operations_mission_services')->insert([
+                'operator_id' => $request->operatorId,
+                'mission_id'  => $missionId,
+                'service_id'  => $serviceId,
+                'position'    => 1,
+            ]);
+            $this->database->table('apollo_operations_mission_stops')->insert([
+                [
+                    'operator_id' => $request->operatorId,
+                    'id'          => (string) Str::uuid(),
+                    'mission_id'  => $missionId,
+                    'service_id'  => $serviceId,
+                    'position'    => 1,
+                    'stop_type'   => 'pickup',
+                ],
+                [
+                    'operator_id' => $request->operatorId,
+                    'id'          => (string) Str::uuid(),
+                    'mission_id'  => $missionId,
+                    'service_id'  => $serviceId,
+                    'position'    => 2,
+                    'stop_type'   => 'dropoff',
+                ],
+            ]);
+            $this->database->table('apollo_operations_mission_events')->insert([
+                'operator_id'         => $request->operatorId,
+                'operation_id'        => $request->operationId,
+                'mission_id'          => $missionId,
+                'event_type'          => 'mission_created',
+                'actor_user_id'       => $request->actorUserId,
+                'actor_membership_id' => $request->actorMembershipId,
+                'fingerprint'         => $this->fingerprint($request, $missionId),
+                'reason'              => null,
+                'before'              => null,
+                'after'               => json_encode(OperationServiceProjection::eventState($initialMission), JSON_THROW_ON_ERROR),
+                'occurred_at'         => $request->occurredAt,
+            ]);
+
+            return;
+        }
+
+        if (! $request->operationalDetailsChanged) {
+            return;
+        }
+
+        $serviceId = $this->database->table('apollo_operations_services')
+            ->where('operator_id', $request->operatorId)
+            ->where('route_id', $request->routeId)
+            ->value('id');
+        if ($serviceId === null) {
+            return;
+        }
+
+        $missionId = $this->database->table('apollo_operations_mission_services')
+            ->where('operator_id', $request->operatorId)
+            ->where('service_id', $serviceId)
+            ->value('mission_id');
+        if ($missionId === null) {
+            return;
+        }
+
+        $mission = $this->database->table('apollo_operations_missions')
+            ->where('operator_id', $request->operatorId)
+            ->where('id', $missionId)
+            ->lockForUpdate()
+            ->first();
+        if ($mission === null) {
+            return;
+        }
+
+        if ($mission->execution_status === 'in_progress' || $mission->execution_status === 'completed') {
+            throw new OperationalServiceInProgress('Operational service is already in progress or completed.');
+        }
+
+        if ($mission->planning_status !== 'assigned') {
+            return;
+        }
+
+        $beforeState = [
+            'planning_status'  => (string) $mission->planning_status,
+            'execution_status' => (string) $mission->execution_status,
+            'route_changed'    => (bool) $mission->route_changed,
+            'assignment_kind'  => $mission->assignment_kind === null ? null : (string) $mission->assignment_kind,
+            'supplier_id'      => $mission->supplier_id === null ? null : (string) $mission->supplier_id,
+            'driver_name'      => $mission->driver_name === null ? null : (string) $mission->driver_name,
+            'vehicle_label'    => $mission->vehicle_label === null ? null : (string) $mission->vehicle_label,
+            'revision'         => (int) $mission->revision,
+        ];
+        $afterState = [
+            ...$beforeState,
+            'route_changed' => true,
+            'revision'      => $beforeState['revision'] + 1,
+        ];
+
+        $this->database->table('apollo_operations_missions')
+            ->where('operator_id', $request->operatorId)
+            ->where('id', $missionId)
+            ->where('revision', $beforeState['revision'])
+            ->update([
+                'route_changed' => true,
+                'revision'      => $afterState['revision'],
+            ]);
+
+        $this->database->table('apollo_operations_mission_events')->insert([
+            'operator_id'         => $request->operatorId,
+            'operation_id'        => $request->operationId,
+            'mission_id'          => $missionId,
+            'event_type'          => 'route_changed',
+            'actor_user_id'       => $request->actorUserId,
+            'actor_membership_id' => $request->actorMembershipId,
+            'fingerprint'         => $this->fingerprint($request, (string) $missionId),
+            'reason'              => null,
+            'before'              => json_encode(OperationServiceProjection::eventState($beforeState), JSON_THROW_ON_ERROR),
+            'after'               => json_encode(OperationServiceProjection::eventState($afterState), JSON_THROW_ON_ERROR),
+            'occurred_at'         => $request->occurredAt,
+        ]);
+    }
+
+    private function fingerprint(ArrivalRouteSyncRequest $request, string $missionId): string
+    {
+        return hash('sha256', json_encode([
+            'sync'           => $request->isCreate ? 'create' : 'route_changed',
+            'operation_id'   => $request->operationId,
+            'reservation_id' => $request->reservationId,
+            'route_id'       => $request->routeId,
+            'mission_id'     => $missionId,
+        ], JSON_THROW_ON_ERROR));
+    }
+}

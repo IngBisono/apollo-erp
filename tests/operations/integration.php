@@ -1,0 +1,311 @@
+<?php
+
+declare(strict_types=1);
+
+use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Identity\Contracts\OperatorAccess;
+use Apollo\Operations\Application\OperationConflict;
+use Apollo\Operations\Application\Operations;
+use Apollo\Operations\Domain\AssignmentInput;
+use Apollo\Operations\Domain\OperationClock;
+use Apollo\Parties\Application\Parties;
+use Apollo\Parties\Application\PartyCommand;
+use Apollo\Parties\Contracts\SupplierDirectory;
+use Apollo\Parties\Domain\PartnerDetails;
+use Apollo\Parties\Domain\PartyKind;
+use Apollo\Rates\Application\TransferRateCommand;
+use Apollo\Rates\Application\TransferRates;
+use Apollo\Rates\Domain\TransferTerms;
+use Apollo\Reservations\Application\ReservationCommand;
+use Apollo\Reservations\Application\ReservationConflict;
+use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Contracts\ArrivalRouteSync;
+use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
+use Apollo\Reservations\Domain\RateChoice;
+use Apollo\Reservations\Domain\ReservationHeaderInput;
+use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationText;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
+use Webkul\Security\Models\User;
+
+require dirname(__DIR__).'/identity/support.php';
+require dirname(__DIR__).'/core/postgres-contention.php';
+$app = require $root.'/apps/apollo/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+set_exception_handler(function (Throwable $error): void {
+    $site = basename($error->getFile()) === 'support.php' ? $error->getTrace()[0] : [];
+    fwrite(STDERR, 'Operations fixture: '.$error::class.' at '.basename($site['file'] ?? $error->getFile()).':'.($site['line'] ?? $error->getLine()).PHP_EOL);
+    exit(1);
+});
+check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-')
+    && DB::getDriverName() === 'pgsql' && DB::getDatabaseName() === 'apollo_session_test', 'Disposable PostgreSQL required');
+
+const OPS_OPERATOR = 'operator-ops-fixture';
+const OPS_AIRPORT = '11c2c1c8-f340-401d-811b-9173a47c5e33';
+const OPS_AIRPORT_B = '12c2c1c8-f340-401d-811b-9173a47c5e33';
+const OPS_LODGING = '2211b15b-2200-4a85-99e4-48df3c964f51';
+const OPS_ZONE = '33b34034-f6ed-43c3-b4be-c919558a9bf7';
+const OPS_RATE = '44b34034-f6ed-43c3-b4be-c919558a9bf7';
+
+$actorUserId = (int) User::withoutEvents(fn () => User::query()->forceCreate([
+    'name'     => 'Ops Integration Actor', 'email' => Str::uuid().'@example.invalid',
+    'password' => Hash::make(Str::random(32)), 'is_active' => true,
+])->getKey());
+$capabilitiesRef = (object) ['capabilities' => null, 'branch' => null, 'userId' => $actorUserId];
+$app->instance(OperatorAccess::class, new class($capabilitiesRef) implements OperatorAccess
+{
+    public function __construct(private object $state) {}
+
+    public function authorizeAny(array $capabilities): AuthorizedActor
+    {
+        if ($this->state->capabilities !== null && array_intersect($capabilities, $this->state->capabilities) === []) {
+            throw new AccessDenied;
+        }
+
+        return new AuthorizedActor((int) $this->state->userId, 'c518f09e-fe26-4bd0-90a9-be1262486314', OPS_OPERATOR, $this->state->branch);
+    }
+});
+
+$clockRef = (object) ['now' => new DateTimeImmutable('2032-01-15T12:00:00-04:00')];
+$app->instance(OperationClock::class, new class($clockRef) implements OperationClock
+{
+    public function __construct(private object $state) {}
+
+    public function now(): DateTimeImmutable
+    {
+        return $this->state->now;
+    }
+});
+
+$reservations = $app->make(Reservations::class);
+$operations = $app->make(Operations::class);
+
+if (($argv[1] ?? '') === 'assign-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $operations->assign(
+            $input['mission_id'],
+            $input['operation_id'],
+            (int) $input['expected_revision'],
+            AssignmentInput::own('Contender Driver', 'Contender Van'),
+            null,
+        );
+        check(false, 'Competing assignment with stale revision must fail');
+    } catch (OperationConflict $conflict) {
+        echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
+
+function opsReservationCommand(string $id, string $operation, int $expectedRevision, string $instant, int $adults = 2, string $originId = OPS_AIRPORT, string $mode = 'private', string $notes = 'Nota inicial'): ReservationCommand
+{
+    return new ReservationCommand(
+        $id,
+        $operation,
+        $expectedRevision,
+        new ReservationHeaderInput('Titular Ops', 'ops-private@example.invalid', '809-555-0144', $adults, 0, 0, [], 'es', 'Public '.$notes, 'Internal '.$notes, 'office', null, null, null, false, null),
+        new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, 'AA900', RateChoice::authorized(OPS_RATE, 1)),
+    );
+}
+
+// Seed catalog, rates and suppliers (active transport, inactive transport, excursion-only).
+DB::table('apollo_catalog_zones')->insert([
+    'operator_id' => OPS_OPERATOR, 'id' => OPS_ZONE, 'name' => 'Ops Zone', 'code' => 'OPS-Z', 'active' => true, 'revision' => 1,
+]);
+DB::table('apollo_catalog_places')->insert([
+    ['operator_id' => OPS_OPERATOR, 'id' => OPS_AIRPORT, 'name' => 'Ops Airport One', 'type' => 'airport', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+    ['operator_id' => OPS_OPERATOR, 'id' => OPS_AIRPORT_B, 'name' => 'Ops Airport Two', 'type' => 'airport', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+    ['operator_id' => OPS_OPERATOR, 'id' => OPS_LODGING, 'name' => 'Ops Hotel', 'type' => 'lodging', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+]);
+DB::table('apollo_catalog_place_zones')->insert([
+    'operator_id' => OPS_OPERATOR, 'place_id' => OPS_LODGING, 'zone_id' => OPS_ZONE, 'starts_on' => '2032-01-01', 'ends_on' => '2032-02-01',
+]);
+$rates = $app->make(TransferRates::class);
+$rates->apply(new TransferRateCommand(OPS_RATE, OPS_RATE, 0, new TransferTerms(
+    OPS_AIRPORT, OPS_ZONE, 'private', 'SUV', 6, 'service', 'USD', '99.99', '2032-01-01', '2032-02-01', null, true,
+)));
+$rateB = (string) Str::uuid();
+$rates->apply(new TransferRateCommand($rateB, $rateB, 0, new TransferTerms(
+    OPS_AIRPORT_B, OPS_ZONE, 'private', 'SUV', 6, 'service', 'USD', '110.00', '2032-01-01', '2032-02-01', null, true,
+)));
+
+$parties = $app->make(Parties::class);
+$transportSupplierId = (string) Str::uuid();
+$parties->apply(new PartyCommand(PartyKind::Supplier, null, $transportSupplierId, $transportSupplierId, 0, true, null, ['transport'], null,
+    new PartnerDetails('Transporte Activo', null, null, null), null));
+$excursionSupplierId = (string) Str::uuid();
+$parties->apply(new PartyCommand(PartyKind::Supplier, null, $excursionSupplierId, $excursionSupplierId, 0, true, null, ['excursion'], null,
+    new PartnerDetails('Excursiones Solo', null, null, null), null));
+$inactiveSupplierId = (string) Str::uuid();
+$parties->apply(new PartyCommand(PartyKind::Supplier, null, $inactiveSupplierId, $inactiveSupplierId, 0, false, null, ['transport'], null,
+    new PartnerDetails('Transporte Inactivo', null, null, null), null));
+
+$supplierDirectory = $app->make(SupplierDirectory::class);
+check(array_column($supplierDirectory->transportSuppliers(OPS_OPERATOR), 'id') === [$transportSupplierId], 'Only active transport supplier returned');
+check($supplierDirectory->transportSuppliers('operator-other') === [], 'Foreign operator suppliers isolated');
+check($supplierDirectory->supplier(OPS_OPERATOR, $excursionSupplierId) === ['name' => 'Excursiones Solo', 'available' => true, 'transport' => false], 'Excursion-only supplier flagged');
+check($supplierDirectory->supplier(OPS_OPERATOR, $inactiveSupplierId)['available'] === false, 'Inactive supplier flagged');
+
+// 1. Atomic rollback test: if Operations sync fails, Reservation is NOT saved either.
+$failingSync = new class implements ArrivalRouteSync
+{
+    public function syncRoute(ArrivalRouteSyncRequest $request): void
+    {
+        throw new RuntimeException('Simulated operations failure');
+    }
+};
+$originalSync = $app->make(ArrivalRouteSync::class);
+$app->instance(ArrivalRouteSync::class, $failingSync);
+$rollbackResId = (string) Str::uuid();
+$rollbackReservations = $app->make(Reservations::class);
+try {
+    $rollbackReservations->apply(opsReservationCommand($rollbackResId, $rollbackResId, 0, '2032-01-15T10:00:00-04:00'));
+    check(false, 'Failure in Operations sync must abort transaction');
+} catch (RuntimeException) {
+    check(DB::table('apollo_reservations')->where('id', $rollbackResId)->doesntExist()
+        && DB::table('apollo_reservation_routes')->where('reservation_id', $rollbackResId)->doesntExist()
+        && DB::table('apollo_operations_services')->where('reservation_id', $rollbackResId)->doesntExist(),
+        'Operations failure rolls back reservation and route atomically');
+}
+$app->instance(ArrivalRouteSync::class, $originalSync);
+
+// 2. Reservation create -> exactly 1 service, 1 mission, 2 stops (pickup, dropoff); replay duplicates nothing.
+$resId = (string) Str::uuid();
+$createOpId = $resId;
+$createdRes = $reservations->apply(opsReservationCommand($resId, $createOpId, 0, '2032-01-15T13:00:00-04:00'));
+$reservations->apply(opsReservationCommand($resId, $createOpId, 0, '2032-01-15T13:00:00-04:00'));
+
+$services = DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $resId)->get();
+check($services->count() === 1, 'Create creates 1 operational service even after replay');
+$svcId = (string) $services->first()->id;
+$view = $operations->findService($svcId);
+$missionId = $view['mission_id'];
+check(count($view['stops']) === 2 && $view['stops'][0]['stop_type'] === 'pickup' && $view['stops'][1]['stop_type'] === 'dropoff',
+    'Two ordered pickup/dropoff stops created');
+check($view['stops'][0]['place_name'] === 'Ops Airport One' && $view['stops'][1]['place_name'] === 'Ops Hotel',
+    'Stop place names resolved via Reservations->Catalog contract');
+check(! str_contains(json_encode($view, JSON_THROW_ON_ERROR), '99.99') && ! str_contains(json_encode($view, JSON_THROW_ON_ERROR), 'ops-private@example.invalid'),
+    'Operations projection never receives rate price or email');
+
+// 3. Supplier validation (excursion-only & inactive rejected).
+fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 1, AssignmentInput::supplier($excursionSupplierId, null, null), null), InvalidArgumentException::class);
+fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 1, AssignmentInput::supplier($inactiveSupplierId, null, null), null), InvalidArgumentException::class);
+
+// 4. Midnight boundaries in Santo Domingo: 03:59Z (23:59 prev day) vs 04:00Z (00:00 same day).
+$lateNightId = (string) Str::uuid();
+$midnightId = (string) Str::uuid();
+$reservations->apply(opsReservationCommand($lateNightId, $lateNightId, 0, '2032-01-15T03:59:00Z')); // 2032-01-14 23:59-04:00
+$reservations->apply(opsReservationCommand($midnightId, $midnightId, 0, '2032-01-15T04:00:00Z')); // 2032-01-15 00:00-04:00
+$day14 = $operations->listServices('2032-01-14', [], 1);
+$day15 = $operations->listServices('2032-01-15', [], 1);
+check(array_column($day14['data'], 'reservation_id') === [$lateNightId], '23:59-04:00 stays on Jan 14');
+check(array_column($day15['data'], 'reservation_id') === [$midnightId, $resId], '00:00-04:00 starts on Jan 15 ordered before 13:00');
+
+// 5. Injectable clock boundary checks (60 min, 120 min, overdue).
+$clockRef->now = new DateTimeImmutable('2032-01-15T12:00:00-04:00'); // scheduled_at = 13:00-04:00 -> +60m exact
+check($operations->findService($svcId)['attention'] === ['unassigned', 'next_60'], 'Exact 60m emits next_60');
+$clockRef->now = new DateTimeImmutable('2032-01-15T11:59:59-04:00'); // +60m01s
+check($operations->findService($svcId)['attention'] === ['unassigned', 'next_120'], '60m01s emits next_120');
+$clockRef->now = new DateTimeImmutable('2032-01-15T11:00:00-04:00'); // +120m exact
+check($operations->findService($svcId)['attention'] === ['unassigned', 'next_120'], 'Exact 120m emits next_120');
+$clockRef->now = new DateTimeImmutable('2032-01-15T10:59:59-04:00'); // +120m01s
+check($operations->findService($svcId)['attention'] === ['unassigned'], '120m01s omits timing flags');
+$clockRef->now = new DateTimeImmutable('2032-01-15T13:00:01-04:00'); // -1s overdue
+check($operations->findService($svcId)['attention'] === ['unassigned', 'overdue'], '1s past pending service emits overdue');
+
+// 6. Simultaneous assignment with same expected_revision: one wins, one gets conflict with no losing event.
+$assignConn = 'apollo-ops-assign-'.Str::uuid();
+$loserOp = (string) Str::uuid();
+$assignProc = new Process([PHP_BINARY, __FILE__, 'assign-contender'], input: json_encode([
+    'mission_id' => $missionId, 'operation_id' => $loserOp, 'expected_revision' => 1, 'connection' => $assignConn,
+], JSON_THROW_ON_ERROR), timeout: 55);
+$assignedSvc = null;
+$contenderAssignJson = postgresContender($assignProc, $assignConn, function () use (&$assignedSvc, $operations, $missionId, $transportSupplierId): void {
+    $assignedSvc = $operations->assign($missionId, (string) Str::uuid(), 1, AssignmentInput::supplier($transportSupplierId, 'Luis', 'Van 9'), null);
+}, 'transactionid');
+check($assignedSvc['revision'] === 2 && json_decode($contenderAssignJson, true, flags: JSON_THROW_ON_ERROR) === ['error' => 'conflict'],
+    'Concurrent assignment conflict');
+check(DB::table('apollo_operations_mission_events')->where('operation_id', $loserOp)->doesntExist(), 'Losing assignment writes no event');
+
+// 7. Editing assigned reservation triggers route_changed without unassigning; starting in_progress blocks until reviewed.
+$reservations->apply(opsReservationCommand($resId, (string) Str::uuid(), 1, '2032-01-15T15:00:00-04:00', 4));
+$afterRouteChange = $operations->findService($svcId);
+check($afterRouteChange['route_changed'] === true && $afterRouteChange['planning_status'] === 'assigned'
+    && $afterRouteChange['assignment']['supplier_id'] === $transportSupplierId && $afterRouteChange['revision'] === 3,
+    'Route change sets route_changed and preserves assignment');
+try {
+    $operations->transition($missionId, (string) Str::uuid(), 3, 'in_progress', null);
+    check(false, 'Cannot start mission while route_changed');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'invalid_transition', 'Route changed blocks transition');
+}
+$reviewed = $operations->reviewRoute($missionId, (string) Str::uuid(), 3, 'Hora confirmada con chofer');
+check($reviewed['route_changed'] === false && $reviewed['revision'] === 4, 'Route review clears route_changed');
+$started = $operations->transition($missionId, (string) Str::uuid(), 4, 'in_progress', null);
+check($started['execution_status'] === 'in_progress' && $started['revision'] === 5, 'Transition to in_progress succeeds');
+
+// 8. Editing operational fields while in_progress fails with 409 service_in_progress, while editing notes succeeds!
+try {
+    $reservations->apply(opsReservationCommand($resId, (string) Str::uuid(), 2, '2032-01-15T16:00:00-04:00', 4));
+    check(false, 'Operational change during in_progress must fail');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'service_in_progress', 'In-progress service rejects schedule edit');
+}
+$notesUpdated = $reservations->apply(opsReservationCommand($resId, (string) Str::uuid(), 2, '2032-01-15T15:00:00-04:00', 4, OPS_AIRPORT, 'private', 'Nota corregida en ruta'));
+check($notesUpdated['public_notes'] === 'Public Nota corregida en ruta', 'Editing notes while in_progress remains allowed');
+
+// 9. Per-capability checks (view cannot dispatch/transition; dispatch cannot transition; transition cannot assign).
+$capabilitiesRef->capabilities = ['operations.view'];
+fails(fn () => $operations->suppliers(), AccessDenied::class);
+fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::own('A', 'B'), 'Motivo'), AccessDenied::class);
+fails(fn () => $operations->reviewRoute($missionId, (string) Str::uuid(), 5, null), AccessDenied::class);
+fails(fn () => $operations->transition($missionId, (string) Str::uuid(), 5, 'completed', null), AccessDenied::class);
+$capabilitiesRef->capabilities = ['operations.dispatch'];
+fails(fn () => $operations->transition($missionId, (string) Str::uuid(), 5, 'completed', null), AccessDenied::class);
+$capabilitiesRef->capabilities = ['operations.transition'];
+fails(fn () => $operations->suppliers(), AccessDenied::class);
+fails(fn () => $operations->assign($missionId, (string) Str::uuid(), 5, AssignmentInput::own('A', 'B'), 'Motivo'), AccessDenied::class);
+$capabilitiesRef->capabilities = null;
+
+// 10. Pagination 50 per page + (scheduled_at, id) tie-breaker.
+$tiedSvcIds = [];
+for ($i = 0; $i < 51; $i++) {
+    $rid = (string) Str::uuid();
+    $reservations->apply(opsReservationCommand($rid, $rid, 0, '2032-01-20T11:00:00-04:00'));
+    $tiedSvcIds[] = (string) DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $rid)->value('id');
+}
+sort($tiedSvcIds, SORT_STRING);
+$page1 = $operations->listServices('2032-01-20', [], 1);
+$page2 = $operations->listServices('2032-01-20', [], 2);
+check(count($page1['data']) === 50 && $page1['has_more'] === true, 'Operations daily page 1 returns 50 rows with has_more=true');
+check(count($page2['data']) === 1 && $page2['has_more'] === false, 'Operations daily page 2 returns remaining 1 row');
+check(array_merge(array_column($page1['data'], 'id'), array_column($page2['data'], 'id')) === $tiedSvcIds,
+    'Same scheduled_at breaks ties by service id ascending');
+
+// 11. SQL immutability constraints.
+foreach ([
+    fn () => DB::table('apollo_operations_mission_events')->where('mission_id', $missionId)->update(['actor_user_id' => 999]),
+    fn () => DB::table('apollo_operations_mission_events')->where('mission_id', $missionId)->delete(),
+    fn () => DB::table('apollo_operations_services')->where('id', $svcId)->update(['branch_id' => 'branch-x']),
+    fn () => DB::table('apollo_operations_services')->where('id', $svcId)->delete(),
+    fn () => DB::table('apollo_operations_missions')->where('id', $missionId)->delete(),
+    fn () => DB::table('apollo_operations_mission_services')->where('service_id', $svcId)->delete(),
+    fn () => DB::table('apollo_operations_mission_stops')->where('service_id', $svcId)->delete(),
+] as $statement) {
+    try {
+        $statement();
+        check(false, 'Operations events, services and missions must reject tampering');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Operations append-only SQL trigger');
+    }
+}
+
+echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";
