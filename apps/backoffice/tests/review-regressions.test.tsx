@@ -145,6 +145,99 @@ describe("Review point 1: async race conditions in authGateway", () => {
       membership: profileA,
     });
   });
+
+  it("1d: revalidateActiveMembership does not cancel or displace an in-flight selectMembership", async () => {
+    const { identity, sessionApi, identityApi } = makeClients();
+    const pendingSwitch = deferred<Membership>();
+    vi.mocked(identityApi.context).mockReturnValueOnce(pendingSwitch.promise);
+    const navigate = vi.fn();
+    const gateway = createApolloAuthGateway({ sessionApi, identityApi, navigate });
+    gateway.syncFromAccessWorkspace("csrf-1", identity, profileA);
+
+    const switchPromise = gateway.selectMembership(profileB.id);
+    const revalPromise = gateway.revalidateActiveMembership();
+
+    await expect(revalPromise).resolves.toBe(false);
+
+    await act(async () => {
+      pendingSwitch.resolve(profileB);
+    });
+
+    await expect(switchPromise).resolves.toEqual(profileB);
+    expect(gateway.getSnapshot()).toMatchObject({ status: "ready", membership: profileB });
+  });
+
+  it("1e: selectMembership rejects when superseded or aborted instead of returning the old profile", async () => {
+    const { identity, sessionApi, identityApi } = makeClients();
+    const pendingSwitch = deferred<Membership>();
+    vi.mocked(identityApi.context).mockReturnValueOnce(pendingSwitch.promise);
+    const navigate = vi.fn();
+    const gateway = createApolloAuthGateway({
+      sessionApi,
+      identityApi,
+      navigate,
+      getCurrentPath: () => "/app",
+    });
+    gateway.syncFromAccessWorkspace("csrf-1", identity, profileA);
+
+    const controller = new AbortController();
+    const switchPromise = gateway.selectMembership(profileB.id, controller.signal);
+    const rejectionAssertion = expect(switchPromise).rejects.toThrow();
+    controller.abort();
+
+    await act(async () => {
+      pendingSwitch.resolve(profileB);
+    });
+
+    await rejectionAssertion;
+    expect(gateway.getSnapshot()).toMatchObject({ status: "ready", membership: profileA });
+  });
+
+  it("1f: BusinessLayout profile switch completes to new profile even if background query 403 triggers revalidation", async () => {
+    const { identity, sessionApi, identityApi } = makeClients();
+    const pendingSwitch = deferred<Membership>();
+    vi.mocked(identityApi.context)
+      .mockResolvedValueOnce(profileA)
+      .mockReturnValueOnce(pendingSwitch.promise);
+    vi.mocked(identityApi.identity)
+      .mockResolvedValueOnce(identity)
+      .mockRejectedValueOnce(new IdentityApiError("api", 403, "access_denied"));
+    const navigate = vi.fn();
+    const gateway = createApolloAuthGateway({
+      sessionApi,
+      identityApi,
+      navigate,
+      getCurrentPath: () => "/app",
+    });
+    gateway.syncFromAccessWorkspace("csrf-1", identity, profileA);
+
+    render(
+      <BusinessApp
+        authGateway={gateway}
+        onNavigateExternal={navigate}
+        currentPath="/app"
+        history={createMemoryHistory({ initialEntries: ["/app"] })}
+      />,
+    );
+
+    await screen.findByRole("heading", { name: "Inicio operativo" });
+    const select = await screen.findByLabelText("Membresía activa");
+
+    await userEvent.selectOptions(select, profileB.id);
+
+    // Simulate a late 403 query calling revalidateActiveMembership while profile switch is pending.
+    await expect(gateway.revalidateActiveMembership()).resolves.toBe(false);
+    expect(screen.queryByText(/Cambiaste de membresía/)).toBeNull();
+
+    await act(async () => {
+      pendingSwitch.resolve(profileB);
+    });
+
+    await waitFor(() => {
+      expect(gateway.getSnapshot()).toMatchObject({ status: "ready", membership: profileB });
+    });
+    expect(screen.getByText(/Cambiaste de membresía/)).toBeTruthy();
+  });
 });
 
 describe("Review point 2: explicit logout state, single navigation without next, and retry on failure", () => {

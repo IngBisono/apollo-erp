@@ -103,6 +103,7 @@ export function createApolloAuthGateway(options: {
   let snapshot: AuthSnapshot = { status: "unauthenticated" };
   let chosenMembershipId: string | null = null;
   let generation = 0;
+  let userActionDepth = 0;
   let redirectedGeneration: number | null = null;
   const listeners = new Set<() => void>();
   const cacheListeners = new Set<(reason: AuthInvalidationReason | "membership_switch") => void>();
@@ -173,6 +174,7 @@ export function createApolloAuthGateway(options: {
 
   async function bootstrap(signal?: AbortSignal): Promise<AuthSnapshot> {
     const opGen = ++generation;
+    userActionDepth += 1;
     let loadedIdentity: Identity | null = null;
     let loadedCsrf: string | null = null;
 
@@ -243,6 +245,8 @@ export function createApolloAuthGateway(options: {
       clearCache(kind === "membership_lost" ? "membership_lost" : "unauthorized");
       updateSnapshot({ status: "unauthenticated" });
       return snapshot;
+    } finally {
+      userActionDepth -= 1;
     }
   }
 
@@ -253,11 +257,15 @@ export function createApolloAuthGateway(options: {
     }
     const baseSnapshot = snapshot;
     const opGen = ++generation;
+    userActionDepth += 1;
 
     try {
       const membership = await identityApi.context(baseSnapshot.identity, membershipId, signal);
       if (!isActive(opGen, signal)) {
-        return snapshot.status === "ready" ? snapshot.membership : membership;
+        throw Object.assign(new Error("Membership selection superseded"), { name: "AbortError" });
+      }
+      if (membership.id !== membershipId) {
+        throw new IdentityApiError("api", 409, "conflict");
       }
       // Atomic step: clear previous profile cache and commit new context together.
       chosenMembershipId = membership.id;
@@ -281,11 +289,14 @@ export function createApolloAuthGateway(options: {
       }
       // Transient failures preserve the previous active membership and cache.
       throw error;
+    } finally {
+      userActionDepth -= 1;
     }
   }
 
   async function revalidateActiveMembership(signal?: AbortSignal): Promise<boolean> {
-    if (snapshot.status !== "ready") {
+    // Background revalidation must never displace an in-progress user action (profile switch or logout).
+    if (snapshot.status !== "ready" || userActionDepth > 0) {
       return false;
     }
     const base = snapshot;
@@ -335,6 +346,7 @@ export function createApolloAuthGateway(options: {
     }
     const base = snapshot;
     const opGen = ++generation;
+    userActionDepth += 1;
     clearCache("logout");
     updateSnapshot({
       status: "logging_out",
@@ -391,6 +403,8 @@ export function createApolloAuthGateway(options: {
         membership: base.membership,
         message: es.auth.logoutFailed,
       });
+    } finally {
+      userActionDepth -= 1;
     }
   }
 

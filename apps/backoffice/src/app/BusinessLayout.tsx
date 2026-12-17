@@ -120,11 +120,19 @@ export function BusinessLayout({
     setSwitchNotice("");
     setSwitchError("");
     try {
-      await authGateway.selectMembership(nextId);
-      setSwitchNotice(es.routes.home.switchNotice);
-    } catch {
-      // Transient failure preserves the previous profile; auth failures redirect via authGateway.
-      if (authGateway.getSnapshot().status === "ready") {
+      const selected = await authGateway.selectMembership(nextId);
+      const current = authGateway.getSnapshot();
+      if (
+        selected.id === nextId &&
+        current.status === "ready" &&
+        current.membership.id === nextId
+      ) {
+        setSwitchNotice(es.routes.home.switchNotice);
+      }
+    } catch (error) {
+      // Transient failure preserves the previous profile; superseded/auth failures do not show a transient error.
+      const isAbort = error instanceof Error && error.name === "AbortError";
+      if (!isAbort && authGateway.getSnapshot().status === "ready") {
         setSwitchError(es.auth.switchMembershipTransientError);
       }
     } finally {
