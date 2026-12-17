@@ -1,8 +1,33 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import type { Membership } from "../api/identity-response";
 import { isAuthInvalidationError } from "../lib/server-errors";
 import type { AuthGateway } from "./auth-gateway";
 
-export function createBusinessQueryClient(authGateway: AuthGateway): QueryClient {
+export type MembershipScopeKey = Pick<Membership, "id" | "revision">;
+
+/**
+ * Mandatory query key helper for business screens under `/app`.
+ * Always embeds both membership `id` and `revision` so stale responses from
+ * a previous profile or revision can never leak into a new context.
+ */
+export function scopedQueryKey<TParts extends readonly unknown[]>(
+  membership: MembershipScopeKey,
+  ...parts: TParts
+): readonly ["membership", string, number, ...TParts] {
+  return ["membership", membership.id, membership.revision, ...parts] as const;
+}
+
+export function attachCacheIsolation(client: QueryClient, authGateway: AuthGateway): () => void {
+  return authGateway.onCacheClear(() => {
+    void client.cancelQueries();
+    client.clear();
+  });
+}
+
+export function createBusinessQueryClient(
+  authGateway: AuthGateway,
+  options?: { attachListener?: boolean },
+): QueryClient {
   let handlingAuthError = false;
 
   const handleFailure = (error: unknown) => {
@@ -41,10 +66,9 @@ export function createBusinessQueryClient(authGateway: AuthGateway): QueryClient
     },
   });
 
-  authGateway.onCacheClear(() => {
-    void client.cancelQueries();
-    client.clear();
-  });
+  if (options?.attachListener !== false) {
+    attachCacheIsolation(client, authGateway);
+  }
 
   return client;
 }

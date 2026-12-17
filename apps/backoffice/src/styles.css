@@ -499,19 +499,6 @@ footer {
 .business-sidebar[hidden] {
   display: none;
 }
-.sidebar-context-summary {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-.sidebar-profile-name {
-  margin: 4px 0 2px;
-  font-weight: 600;
-}
-.sidebar-scope {
-  font-size: 12px;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
 .sidebar-nav {
   display: grid;
   gap: 4px;
@@ -570,11 +557,6 @@ footer {
   gap: 20px;
   min-width: 0;
 }
-.home-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 18px;
-}
 .home-card,
 .home-sections-card {
   padding: 18px 20px;
@@ -585,20 +567,6 @@ footer {
   align-items: center;
   gap: 8px;
   margin-top: 0;
-}
-.capability-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.capability-list li {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--canvas);
 }
 .module-links-grid {
   list-style: none;

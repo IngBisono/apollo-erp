@@ -13,13 +13,21 @@ export const es = {
   auth: {
     checking: "Verificando sesión y membresía…",
     redirectingToAccess: "Redirigiendo al punto de acceso…",
+    bootstrapErrorTitle: "No se pudo verificar el acceso",
+    bootstrapError:
+      "No se pudo conectar con el servidor para validar la sesión. Reintenta sin recargar ni perder tu ruta.",
     membershipRequired: "Selecciona una membresía activa para continuar.",
     sessionExpired: "Tu sesión venció o fue cerrada. Inicia sesión nuevamente.",
     membershipLost: "La membresía activa dejó de estar disponible.",
     switchMembershipLabel: "Membresía activa",
     switchMembershipHelp: "Al cambiar de membresía se limpia la caché local de consultas.",
+    switchMembershipTransientError:
+      "No se pudo cambiar de membresía por un problema de conexión. Sigues en el perfil anterior.",
     logout: "Cerrar sesión",
     loggingOut: "Cerrando sesión…",
+    logoutFailedTitle: "No se pudo confirmar el cierre de sesión",
+    logoutFailed:
+      "La sesión podría seguir abierta en el servidor. Comprueba tu conexión y reintenta cerrar sesión.",
     manageAccess: "Gestionar acceso y MFA",
     openBusinessShell: "Abrir espacio de negocio",
     allOperator: "Todo el operador",
@@ -45,16 +53,8 @@ export const es = {
       subtitle:
         "Contexto verificado de la sesión actual. Las métricas de negocio aparecerán cuando cada módulo esté integrado.",
       contextCardTitle: "Contexto de membresía activo",
-      capabilitiesTitle: "Capacidades habilitadas",
-      noCapabilities: "Esta membresía no tiene capacidades asignadas.",
       modulesTitle: "Secciones disponibles",
-      openSection: "Abrir sección",
-      unavailableBadge: "Pendiente de pantalla",
-      revisionLabel: "Revisión",
-      assignmentLabel: "Alcance de registros",
-      packageVersionLabel: "Versión de paquete",
-      additionalPackageLabel: "Paquete adicional",
-      noAdditionalPackage: "Ninguno",
+      inPreparationBadge: "En preparación",
       switchNotice: "Cambiaste de membresía: se vació la caché para aislar cada contexto.",
     },
     catalog: {
@@ -117,8 +117,13 @@ export const es = {
       submit: "Guardar cambios",
       submitting: "Guardando…",
       validationSummary: "Revisa los errores señalados junto a cada campo.",
-      uncertainRetryHint:
-        "Resultado incierto en el intento anterior. Si reintentas sin cambiar los datos se reutilizará el mismo identificador de operación.",
+      uncertainTitle: "Resultado incierto en el envío anterior",
+      uncertainDescription:
+        "No pudimos confirmar si el servidor guardó la operación anterior. Reintenta exactamente el mismo envío o descarta el intento solo después de verificar si se guardó.",
+      uncertainBlockedEdit:
+        "Editaste los datos después de un envío con resultado incierto. No se envió el cambio nuevo para evitar duplicados: reintenta el envío original o descarta el intento anterior tras comprobar si se guardó.",
+      uncertainRetryOriginal: "Reintentar envío original",
+      uncertainDiscard: "Descartar intento anterior",
       savedNotice: "Cambios guardados correctamente.",
     },
     conflict: {

@@ -1,4 +1,5 @@
 import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
+import { IdentityApiError } from "../api/identity-api";
 
 export type ServerFieldErrors = Record<string, string>;
 
@@ -89,7 +90,11 @@ export function applyServerValidationErrors<TFieldValues extends FieldValues>(
 }
 
 export function isRevisionConflictError(error: unknown): error is ApiRequestError {
-  return error instanceof ApiRequestError && error.status === 409;
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 409 &&
+    (error.code === "conflict" || error.code === "revision_conflict")
+  );
 }
 
 export function isAuthInvalidationError(
@@ -102,10 +107,13 @@ export function isAuthInvalidationError(
   if (status === 401 || code === "unauthenticated") {
     return { reason: "unauthorized" };
   }
+  const isIdentityError =
+    error instanceof IdentityApiError ||
+    (error instanceof Error && error.name === "IdentityApiError");
   if (
     code === "invalid_membership" ||
     code === "membership_conflict" ||
-    (error.constructor?.name === "IdentityApiError" && (status === 403 || status === 409))
+    (isIdentityError && (status === 403 || status === 409))
   ) {
     return { reason: "membership_lost" };
   }

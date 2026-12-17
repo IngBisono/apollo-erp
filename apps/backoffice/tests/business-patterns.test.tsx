@@ -10,7 +10,7 @@ import { FilterBar } from "../src/components/FilterBar";
 import { FormField } from "../src/components/FormField";
 import { RevisionConflictBanner } from "../src/components/RevisionConflictBanner";
 import { FormErrorSummary, useServerValidatedForm } from "../src/components/ValidatedForm";
-import { ApiRequestError } from "../src/lib/server-errors";
+import { ApiRequestError, isRevisionConflictError } from "../src/lib/server-errors";
 import {
   defaultUrlListFilters,
   parseUrlListFilters,
@@ -237,6 +237,27 @@ describe("React Hook Form server validation and 409 conflict preservation", () =
 
     await userEvent.click(screen.getByRole("button", { name: "Cargar versión actual" }));
     expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("distinguishes revision conflicts from other 409 errors like operation_id reuse", () => {
+    expect(
+      isRevisionConflictError(
+        new ApiRequestError(409, "conflict", "Conflicto de revisión", { currentRevision: 2 }),
+      ),
+    ).toBe(true);
+    expect(
+      isRevisionConflictError(new ApiRequestError(409, "revision_conflict", "Revisión obsoleta")),
+    ).toBe(true);
+    expect(
+      isRevisionConflictError(
+        new ApiRequestError(409, "operation_conflict", "Identificador de operación reutilizado"),
+      ),
+    ).toBe(false);
+    expect(
+      isRevisionConflictError(
+        new ApiRequestError(409, "membership_conflict", "Conflicto de membresía"),
+      ),
+    ).toBe(false);
   });
 });
 

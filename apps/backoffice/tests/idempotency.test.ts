@@ -17,34 +17,51 @@ describe("canonicalSerialize", () => {
 });
 
 describe("createIdempotentCommandTracker", () => {
-  it("generates one UUID per save attempt, reuses it after uncertain failure, and creates a new one if payload changes", () => {
+  it("reuses operation_id for identical retry after uncertain, blocks edited content until discarded, and creates a new id when settled", () => {
     let counter = 0;
     const tracker = createIdempotentCommandTracker(() => `op-${++counter}`);
 
-    const first = tracker.prepare({ code: "PUJ", name: "Punta Cana" });
-    expect(first).toEqual({ operationId: "op-1", isRetry: false });
+    // Without uncertain state, changed content rotates operation_id immediately.
+    expect(tracker.prepare({ code: "PUJ", name: "Norte" })).toEqual({
+      status: "ready",
+      operationId: "op-1",
+      isRetry: false,
+    });
+    expect(tracker.prepare({ code: "PUJ", name: "Sur" })).toEqual({
+      status: "ready",
+      operationId: "op-2",
+      isRetry: false,
+    });
 
     tracker.markUncertain();
 
-    // Retry with identical payload (even keys in different order) reuses the same operation_id.
-    const retry = tracker.prepare({ name: "Punta Cana", code: "PUJ" });
-    expect(retry).toEqual({ operationId: "op-1", isRetry: true });
-    expect(tracker.isUncertainFor({ code: "PUJ", name: "Punta Cana" })).toBe(true);
+    // Retry with identical payload (regardless of key order) reuses op-2.
+    expect(tracker.prepare({ name: "Sur", code: "PUJ" })).toEqual({
+      status: "ready",
+      operationId: "op-2",
+      isRetry: true,
+    });
+    expect(tracker.isUncertainFor({ code: "PUJ", name: "Sur" })).toBe(true);
 
-    // Changing content generates a brand new operation_id.
-    const modified = tracker.prepare({ code: "PUJ", name: "Punta Cana Norte" });
-    expect(modified).toEqual({ operationId: "op-2", isRetry: false });
-    expect(tracker.isUncertainFor({ code: "PUJ", name: "Punta Cana" })).toBe(false);
+    // Changing content while uncertain is blocked without creating a new operation_id.
+    expect(tracker.prepare({ code: "PUJ", name: "Sur Editado" })).toEqual({
+      status: "blocked_by_uncertain",
+      originalOperationId: "op-2",
+      originalPayload: { code: "PUJ", name: "Sur" },
+    });
 
-    // Settling clears active operation so a subsequent save gets a fresh UUID.
-    tracker.markSettled();
-    const afterSettle = tracker.prepare({ code: "PUJ", name: "Punta Cana Norte" });
-    expect(afterSettle).toEqual({ operationId: "op-3", isRetry: false });
+    // Explicit discard unlocks and lets the next attempt get op-3.
+    tracker.discardUncertain();
+    expect(tracker.prepare({ code: "PUJ", name: "Sur Editado" })).toEqual({
+      status: "ready",
+      operationId: "op-3",
+      isRetry: false,
+    });
   });
 });
 
 describe("useIdempotentCommand", () => {
-  it("reuses operation_id after 5xx/network failure and rotates after definitive 4xx or payload edit", async () => {
+  it("reuses operation_id after 5xx/network failure, blocks edited submit until retried or discarded, and rotates after definitive 4xx", async () => {
     const sent: Array<{ payload: { code: string }; operationId: string }> = [];
     const execute = vi
       .fn<(payload: { code: string }, operationId: string) => Promise<string>>()
@@ -76,15 +93,26 @@ describe("useIdempotentCommand", () => {
     });
     expect(sent[1].operationId).toBe(sent[0].operationId);
 
-    // 3. Edit content -> new operation_id, succeeds and clears uncertain state
+    // 3. Edited content while uncertain -> blocked, NO network call
     await act(async () => {
-      const response = await result.current.submit({ code: "A2" });
-      expect(response.result).toBe("ok");
+      const outcome = await result.current.submit({ code: "A2" });
+      expect(outcome.status).toBe("blocked_by_uncertain");
     });
-    expect(sent[2].operationId).not.toBe(sent[0].operationId);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(result.current.blockedByUncertain).toBe(true);
+
+    // 4. Retry original succeeds with exact same operation_id and clears uncertain state
+    await act(async () => {
+      const outcome = await result.current.retryOriginal();
+      expect(outcome).toMatchObject({
+        status: "succeeded",
+        result: "ok",
+        operationId: sent[0].operationId,
+      });
+    });
     expect(result.current.uncertain).toBe(false);
 
-    // 4. Definitive 422 -> settles so next attempt gets a fresh operation_id
+    // 5. Definitive 422 -> settles so next attempt gets a fresh operation_id
     await act(async () => {
       await expect(result.current.submit({ code: "A2" })).rejects.toThrow("Inválido");
     });

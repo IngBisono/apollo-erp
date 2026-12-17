@@ -5,16 +5,21 @@ import { ApiRequestError } from "../lib/server-errors";
 import { Button } from "./Button";
 import { FormField } from "./FormField";
 import { RevisionConflictBanner } from "./RevisionConflictBanner";
-import { FormErrorSummary, useServerValidatedForm } from "./ValidatedForm";
+import {
+  FormErrorSummary,
+  UncertainOperationBanner,
+  useServerValidatedForm,
+} from "./ValidatedForm";
 
 type DemoFormValues = {
   code: string;
   name: string;
 };
 
-function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" }) {
+function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" | "uncertain" }) {
   const [revision, setRevision] = useState(2);
   const [outcome, setOutcome] = useState("");
+  const [failNextAsUncertain, setFailNextAsUncertain] = useState(mode === "uncertain");
   const allowedFields = new Set<keyof DemoFormValues>(["code", "name"]);
 
   const {
@@ -25,17 +30,32 @@ function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" }) {
     },
     onSubmit,
     pending,
+    uncertain,
+    blockedByUncertain,
+    retryOriginal,
+    discardUncertain,
     rootErrors,
     conflict,
     dismissConflict,
   } = useServerValidatedForm<DemoFormValues>({
     defaultValues: {
       code: mode === "validation" ? "?" : "TRF-01",
-      name: mode === "validation" ? "A" : "Traslado Aeropuerto — Bávaro",
+      name:
+        mode === "validation"
+          ? "A"
+          : mode === "uncertain"
+            ? "Traslado Aeropuerto — Bávaro"
+            : "Traslado Aeropuerto — Bávaro",
     },
     allowedFields,
     expectedRevision: revision,
-    onSubmitCommand: async (values) => {
+    onSubmitCommand: async (values, operationId) => {
+      if (failNextAsUncertain) {
+        setFailNextAsUncertain(false);
+        throw new ApiRequestError(503, "service_unavailable", "Sin respuesta del servidor.", {
+          uncertain: true,
+        });
+      }
       if (mode === "conflict" && revision === 2) {
         throw new ApiRequestError(409, "conflict", es.patterns.conflict.description, {
           currentRevision: 3,
@@ -55,14 +75,28 @@ function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" }) {
           uncertain: false,
         });
       }
-      setOutcome(`Guardado correcto en revisión ${revision}.`);
+      setOutcome(`Guardado correcto (revisión ${revision}, operación ${operationId.slice(0, 8)}).`);
       return { revision };
     },
   });
 
   return (
     <section className="editor" aria-label="Formulario con validación del servidor">
-      <h2>{mode === "conflict" ? "Edición con control de revisión" : "Edición con validación"}</h2>
+      <h2>
+        {mode === "conflict"
+          ? "Edición con control de revisión"
+          : mode === "uncertain"
+            ? "Edición con protección ante resultado incierto"
+            : "Edición con validación"}
+      </h2>
+      {uncertain && (
+        <UncertainOperationBanner
+          blockedByEdit={blockedByUncertain}
+          pending={pending}
+          onRetryOriginal={() => void retryOriginal()}
+          onDiscard={discardUncertain}
+        />
+      )}
       {conflict && (
         <RevisionConflictBanner
           expectedRevision={conflict.expectedRevision}
@@ -125,4 +159,8 @@ export const ServerValidation: Story = {
 
 export const Conflict409PreservesInput: Story = {
   args: { mode: "conflict" },
+};
+
+export const UncertainOutcomeGuard: Story = {
+  args: { mode: "uncertain" },
 };

@@ -1,3 +1,4 @@
+import { AlertTriangle, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import {
   type DefaultValues,
@@ -7,12 +8,13 @@ import {
   useForm,
 } from "react-hook-form";
 import { es } from "../i18n/es";
-import { useIdempotentCommand } from "../lib/idempotency";
+import { isUncertainWriteOutcome, useIdempotentCommand } from "../lib/idempotency";
 import {
   ApiRequestError,
   applyServerValidationErrors,
   isRevisionConflictError,
 } from "../lib/server-errors";
+import { Button } from "./Button";
 
 export type ConflictState = {
   expectedRevision?: number;
@@ -39,6 +41,47 @@ export function useServerValidatedForm<
 
   const command = useIdempotentCommand<TFieldValues, TResult>(onSubmitCommand);
 
+  const handleFailure = useCallback(
+    (error: unknown, values: TFieldValues) => {
+      if (isRevisionConflictError(error)) {
+        // Keep current form values untouched so the user never loses what they typed.
+        setConflict({
+          expectedRevision,
+          currentRevision: error.currentRevision,
+          message: error.message,
+        });
+        return;
+      }
+      if (error instanceof ApiRequestError && error.fieldErrors) {
+        const unmapped = applyServerValidationErrors(
+          form.setError,
+          error.fieldErrors,
+          allowedFields,
+        );
+        if (unmapped.length > 0) {
+          setRootErrors(unmapped);
+        } else if (Object.keys(error.fieldErrors).length === 0) {
+          setRootErrors([error.message]);
+        }
+        return;
+      }
+      if (error instanceof ApiRequestError && error.status === 409) {
+        setRootErrors([error.message]);
+        return;
+      }
+      if (isUncertainWriteOutcome(error)) {
+        return;
+      }
+      if (error instanceof Error && error.message.trim()) {
+        setRootErrors([error.message]);
+        return;
+      }
+      setRootErrors([es.patterns.form.validationSummary]);
+      void values;
+    },
+    [allowedFields, expectedRevision, form.setError],
+  );
+
   const handleValidSubmit: SubmitHandler<TFieldValues> = useCallback(
     async (values) => {
       form.clearErrors();
@@ -46,41 +89,35 @@ export function useServerValidatedForm<
       setConflict(null);
 
       try {
-        const { result, operationId } = await command.submit(values);
-        setLastOperationId(operationId);
-        onSuccess?.(result, values);
+        const outcome = await command.submit(values);
+        if (outcome.status === "blocked_by_uncertain") {
+          return;
+        }
+        setLastOperationId(outcome.operationId);
+        onSuccess?.(outcome.result, values);
       } catch (error) {
-        if (isRevisionConflictError(error)) {
-          // Keep current form values untouched so the user never loses what they typed.
-          setConflict({
-            expectedRevision,
-            currentRevision: error.currentRevision,
-            message: error.message,
-          });
-          return;
-        }
-        if (error instanceof ApiRequestError && error.fieldErrors) {
-          const unmapped = applyServerValidationErrors(
-            form.setError,
-            error.fieldErrors,
-            allowedFields,
-          );
-          if (unmapped.length > 0) {
-            setRootErrors(unmapped);
-          } else if (Object.keys(error.fieldErrors).length === 0) {
-            setRootErrors([error.message]);
-          }
-          return;
-        }
-        if (error instanceof Error && error.message.trim()) {
-          setRootErrors([error.message]);
-          return;
-        }
-        setRootErrors([es.patterns.form.validationSummary]);
+        handleFailure(error, values);
       }
     },
-    [allowedFields, command, expectedRevision, form, onSuccess],
+    [command, form, handleFailure, onSuccess],
   );
+
+  const retryOriginal = useCallback(async () => {
+    form.clearErrors();
+    setRootErrors([]);
+    setConflict(null);
+    const original = command.uncertainOriginalPayload;
+    if (!original) return;
+    try {
+      const outcome = await command.retryOriginal();
+      if (outcome && outcome.status === "succeeded") {
+        setLastOperationId(outcome.operationId);
+        onSuccess?.(outcome.result, original);
+      }
+    } catch (error) {
+      handleFailure(error, original);
+    }
+  }, [command, form, handleFailure, onSuccess]);
 
   const dismissConflict = useCallback(() => setConflict(null), []);
 
@@ -89,7 +126,11 @@ export function useServerValidatedForm<
     onSubmit: form.handleSubmit(handleValidSubmit),
     pending: command.pending,
     uncertain: command.uncertain,
+    blockedByUncertain: command.blockedByUncertain,
+    uncertainOriginalPayload: command.uncertainOriginalPayload,
     isUncertainFor: command.isUncertainFor,
+    retryOriginal,
+    discardUncertain: command.discardUncertain,
     resetIdempotency: command.reset,
     rootErrors,
     conflict,
@@ -105,6 +146,44 @@ export function FormErrorSummary({ errors }: { errors: readonly string[] }) {
       {errors.map((message) => (
         <p key={message}>{message}</p>
       ))}
+    </div>
+  );
+}
+
+export function UncertainOperationBanner({
+  blockedByEdit,
+  pending,
+  onRetryOriginal,
+  onDiscard,
+}: {
+  blockedByEdit: boolean;
+  pending?: boolean;
+  onRetryOriginal: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <div className="conflict-banner" role="alert">
+      <div className="conflict-banner-body">
+        <AlertTriangle aria-hidden="true" />
+        <div>
+          <p className="state-title">{es.patterns.form.uncertainTitle}</p>
+          <p>
+            {blockedByEdit
+              ? es.patterns.form.uncertainBlockedEdit
+              : es.patterns.form.uncertainDescription}
+          </p>
+        </div>
+      </div>
+      <div className="actions">
+        <Button variant="primary" disabled={pending} onClick={onRetryOriginal}>
+          <RefreshCw aria-hidden="true" />
+          {es.patterns.form.uncertainRetryOriginal}
+        </Button>
+        <Button disabled={pending} onClick={onDiscard}>
+          <Trash2 aria-hidden="true" />
+          {es.patterns.form.uncertainDiscard}
+        </Button>
+      </div>
     </div>
   );
 }

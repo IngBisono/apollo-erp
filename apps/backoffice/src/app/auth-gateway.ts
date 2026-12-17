@@ -1,14 +1,28 @@
 import { type IdentityApi, IdentityApiError } from "../api/identity-api";
 import type { Identity, Membership } from "../api/identity-response";
-import type { createSessionApi, SessionApiError } from "../api/session-api";
+import { type createSessionApi, SessionApiError } from "../api/session-api";
+import { es } from "../i18n/es";
 import { buildAccessEntryUrl } from "../lib/redirect";
 
 export type SessionClient = Pick<ReturnType<typeof createSessionApi>, "read" | "login" | "logout">;
 
+export type NavigateOptions = {
+  replace?: boolean;
+};
+
 export type AuthSnapshot =
   | { status: "unauthenticated" }
+  | { status: "bootstrap_error"; message: string }
   | { status: "needs_membership"; csrfToken: string; identity: Identity }
-  | { status: "ready"; csrfToken: string; identity: Identity; membership: Membership };
+  | { status: "ready"; csrfToken: string; identity: Identity; membership: Membership }
+  | { status: "logging_out"; csrfToken: string; identity: Identity; membership: Membership }
+  | {
+      status: "logout_failed";
+      csrfToken: string;
+      identity: Identity;
+      membership: Membership;
+      message: string;
+    };
 
 export type AuthInvalidationReason = "unauthorized" | "membership_lost" | "logout";
 
@@ -29,7 +43,7 @@ export interface AuthGateway {
     membership: Membership | null,
   ): void;
   getLoginUrl(returnTo: string): string;
-  navigateToLogin(returnTo?: string): void;
+  navigateToLogin(returnTo?: string, options?: NavigateOptions): void;
 }
 
 function sameMembershipContext(left: Membership, right: Membership): boolean {
@@ -45,6 +59,35 @@ function sameMembershipContext(left: Membership, right: Membership): boolean {
   );
 }
 
+function classifyFailure(error: unknown): "unauthorized" | "membership_lost" | "transient" {
+  if (
+    error instanceof SessionApiError ||
+    (error instanceof Error && error.name === "SessionApiError")
+  ) {
+    const status = (error as SessionApiError).status;
+    return status === 401 ? "unauthorized" : "transient";
+  }
+  if (
+    error instanceof IdentityApiError ||
+    (error instanceof Error && error.name === "IdentityApiError")
+  ) {
+    const status = (error as IdentityApiError).status;
+    if (status === 401) return "unauthorized";
+    if (status === 403 || status === 409) return "membership_lost";
+    return "transient";
+  }
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    typeof error.status === "number" &&
+    error.status === 401
+  ) {
+    return "unauthorized";
+  }
+  return "transient";
+}
+
 /**
  * Single substitutable authentication/context entrypoint for the business shell.
  * Currently backed by Apollo session + identity contracts; designed to swap to
@@ -53,12 +96,14 @@ function sameMembershipContext(left: Membership, right: Membership): boolean {
 export function createApolloAuthGateway(options: {
   sessionApi: SessionClient;
   identityApi: IdentityApi;
-  navigate: (to: string) => void;
+  navigate: (to: string, navOptions?: NavigateOptions) => void;
   getCurrentPath?: () => string;
 }): AuthGateway {
   const { sessionApi, identityApi, navigate, getCurrentPath } = options;
   let snapshot: AuthSnapshot = { status: "unauthenticated" };
   let chosenMembershipId: string | null = null;
+  let generation = 0;
+  let redirectedGeneration: number | null = null;
   const listeners = new Set<() => void>();
   const cacheListeners = new Set<(reason: AuthInvalidationReason | "membership_switch") => void>();
 
@@ -75,6 +120,10 @@ export function createApolloAuthGateway(options: {
     emit();
   }
 
+  function isActive(opGen: number, signal?: AbortSignal): boolean {
+    return opGen === generation && !signal?.aborted;
+  }
+
   function resolveCurrentAppPath(override?: string): string {
     if (override) return override;
     if (getCurrentPath) return getCurrentPath();
@@ -88,15 +137,24 @@ export function createApolloAuthGateway(options: {
     return buildAccessEntryUrl(returnTo);
   }
 
-  function navigateToLogin(returnTo?: string): void {
-    const target = returnTo ? getLoginUrl(returnTo) : "/access";
-    navigate(target);
+  function navigateToLogin(returnTo?: string, navOptions?: NavigateOptions): void {
+    if (redirectedGeneration === generation) return;
+    redirectedGeneration = generation;
+    const target = getLoginUrl(resolveCurrentAppPath(returnTo));
+    navigate(target, navOptions);
   }
 
   function invalidate(reason: AuthInvalidationReason, returnTo?: string): void {
+    const opGen = ++generation;
     chosenMembershipId = null;
     clearCache(reason);
-    if (reason === "membership_lost" && snapshot.status !== "unauthenticated") {
+    if (
+      reason === "membership_lost" &&
+      (snapshot.status === "ready" ||
+        snapshot.status === "needs_membership" ||
+        snapshot.status === "logging_out" ||
+        snapshot.status === "logout_failed")
+    ) {
       updateSnapshot({
         status: "needs_membership",
         csrfToken: snapshot.csrfToken,
@@ -106,23 +164,33 @@ export function createApolloAuthGateway(options: {
       updateSnapshot({ status: "unauthenticated" });
     }
     if (reason === "logout") {
-      navigateToLogin();
+      redirectedGeneration = opGen;
+      navigate("/access", { replace: true });
     } else {
-      navigateToLogin(resolveCurrentAppPath(returnTo));
+      navigateToLogin(resolveCurrentAppPath(returnTo), { replace: true });
     }
   }
 
   async function bootstrap(signal?: AbortSignal): Promise<AuthSnapshot> {
+    const opGen = ++generation;
+    let loadedIdentity: Identity | null = null;
+    let loadedCsrf: string | null = null;
+
     try {
       const session = await sessionApi.read(signal);
+      if (!isActive(opGen, signal)) return snapshot;
       if (!session.authenticated) {
         chosenMembershipId = null;
         clearCache("unauthorized");
         updateSnapshot({ status: "unauthenticated" });
         return snapshot;
       }
+      loadedCsrf = session.csrf_token;
 
       const identity = await identityApi.identity(signal);
+      if (!isActive(opGen, signal)) return snapshot;
+      loadedIdentity = identity;
+
       const targetId =
         chosenMembershipId && identity.memberships.some((item) => item.id === chosenMembershipId)
           ? chosenMembershipId
@@ -142,6 +210,8 @@ export function createApolloAuthGateway(options: {
       }
 
       const membership = await identityApi.context(identity, targetId, signal);
+      if (!isActive(opGen, signal)) return snapshot;
+
       chosenMembershipId = membership.id;
       updateSnapshot({
         status: "ready",
@@ -151,91 +221,176 @@ export function createApolloAuthGateway(options: {
       });
       return snapshot;
     } catch (error) {
-      chosenMembershipId = null;
-      const isIdentityRejection =
-        error instanceof IdentityApiError &&
-        (error.status === 401 || error.status === 403 || error.status === 409);
-      const isSessionFailure =
-        error !== null &&
-        typeof error === "object" &&
-        (error as SessionApiError).name === "SessionApiError";
+      if (!isActive(opGen, signal)) return snapshot;
 
-      clearCache(isIdentityRejection && !isSessionFailure ? "membership_lost" : "unauthorized");
+      const kind = classifyFailure(error);
+      if (kind === "transient") {
+        updateSnapshot({ status: "bootstrap_error", message: es.auth.bootstrapError });
+        return snapshot;
+      }
+
+      chosenMembershipId = null;
+      if (kind === "membership_lost" && loadedIdentity && loadedCsrf) {
+        clearCache("membership_lost");
+        updateSnapshot({
+          status: "needs_membership",
+          csrfToken: loadedCsrf,
+          identity: loadedIdentity,
+        });
+        return snapshot;
+      }
+
+      clearCache(kind === "membership_lost" ? "membership_lost" : "unauthorized");
       updateSnapshot({ status: "unauthenticated" });
       return snapshot;
     }
   }
 
   async function selectMembership(membershipId: string, signal?: AbortSignal): Promise<Membership> {
-    if (snapshot.status === "unauthenticated") {
+    if (snapshot.status !== "ready" && snapshot.status !== "needs_membership") {
       invalidate("unauthorized");
       throw new IdentityApiError("api", 401, "unauthenticated");
     }
-    const previousId = snapshot.status === "ready" ? snapshot.membership.id : null;
-    if (previousId && previousId !== membershipId) {
-      clearCache("membership_switch");
-    }
+    const baseSnapshot = snapshot;
+    const opGen = ++generation;
+
     try {
-      const membership = await identityApi.context(snapshot.identity, membershipId, signal);
+      const membership = await identityApi.context(baseSnapshot.identity, membershipId, signal);
+      if (!isActive(opGen, signal)) {
+        return snapshot.status === "ready" ? snapshot.membership : membership;
+      }
+      // Atomic step: clear previous profile cache and commit new context together.
       chosenMembershipId = membership.id;
+      clearCache("membership_switch");
       updateSnapshot({
         status: "ready",
-        csrfToken: snapshot.csrfToken,
-        identity: snapshot.identity,
+        csrfToken: baseSnapshot.csrfToken,
+        identity: baseSnapshot.identity,
         membership,
       });
       return membership;
     } catch (error) {
-      const status = error instanceof IdentityApiError ? error.status : undefined;
-      invalidate(status === 401 ? "unauthorized" : "membership_lost");
+      if (!isActive(opGen, signal)) {
+        throw error;
+      }
+      const kind = classifyFailure(error);
+      if (kind === "unauthorized") {
+        invalidate("unauthorized");
+      } else if (kind === "membership_lost") {
+        invalidate("membership_lost");
+      }
+      // Transient failures preserve the previous active membership and cache.
       throw error;
     }
   }
 
   async function revalidateActiveMembership(signal?: AbortSignal): Promise<boolean> {
     if (snapshot.status !== "ready") {
-      invalidate("unauthorized");
       return false;
     }
-    const previous = snapshot.membership;
+    const base = snapshot;
+    const opGen = ++generation;
+
     try {
       const identity = await identityApi.identity(signal);
-      if (!identity.memberships.some((item) => item.id === previous.id)) {
+      if (!isActive(opGen, signal)) return false;
+
+      if (!identity.memberships.some((item) => item.id === base.membership.id)) {
         invalidate("membership_lost");
         return false;
       }
-      const current = await identityApi.context(identity, previous.id, signal);
-      if (!sameMembershipContext(previous, current)) {
+      const current = await identityApi.context(identity, base.membership.id, signal);
+      if (!isActive(opGen, signal)) return false;
+
+      if (!sameMembershipContext(base.membership, current)) {
         invalidate("membership_lost");
         return false;
       }
       updateSnapshot({
         status: "ready",
-        csrfToken: snapshot.csrfToken,
+        csrfToken: base.csrfToken,
         identity,
         membership: current,
       });
       return true;
     } catch (error) {
-      const status = error instanceof IdentityApiError ? error.status : undefined;
-      invalidate(status === 401 ? "unauthorized" : "membership_lost");
-      return false;
+      if (!isActive(opGen, signal)) return false;
+      const kind = classifyFailure(error);
+      if (kind === "unauthorized") {
+        invalidate("unauthorized");
+        return false;
+      }
+      if (kind === "membership_lost") {
+        invalidate("membership_lost");
+        return false;
+      }
+      // Transient failures must not revoke access or wipe the active screen.
+      return true;
     }
   }
 
   async function logout(signal?: AbortSignal): Promise<void> {
-    const csrfToken = snapshot.status === "unauthenticated" ? null : snapshot.csrfToken;
-    chosenMembershipId = null;
+    if (snapshot.status !== "ready" && snapshot.status !== "logout_failed") {
+      return;
+    }
+    const base = snapshot;
+    const opGen = ++generation;
     clearCache("logout");
-    updateSnapshot({ status: "unauthenticated" });
+    updateSnapshot({
+      status: "logging_out",
+      csrfToken: base.csrfToken,
+      identity: base.identity,
+      membership: base.membership,
+    });
+
     try {
-      if (csrfToken) {
-        await sessionApi.logout(csrfToken, signal);
+      let csrf = base.csrfToken;
+      try {
+        await sessionApi.logout(csrf, signal);
+      } catch (error) {
+        if (!isActive(opGen, signal)) return;
+        if (
+          error instanceof SessionApiError &&
+          error.status === 419 &&
+          error.code === "csrf_mismatch"
+        ) {
+          const fresh = await sessionApi.read(signal);
+          if (!isActive(opGen, signal)) return;
+          if (!fresh.authenticated) {
+            chosenMembershipId = null;
+            updateSnapshot({ status: "unauthenticated" });
+            redirectedGeneration = opGen;
+            navigate("/access", { replace: true });
+            return;
+          }
+          csrf = fresh.csrf_token;
+          await sessionApi.logout(csrf, signal);
+        } else {
+          throw error;
+        }
       }
-    } catch {
-      // Local state and query cache are already cleared; navigate back to login entrypoint.
-    } finally {
-      navigateToLogin();
+
+      if (!isActive(opGen, signal)) return;
+      chosenMembershipId = null;
+      updateSnapshot({ status: "unauthenticated" });
+      redirectedGeneration = opGen;
+      navigate("/access", { replace: true });
+    } catch (error) {
+      if (!isActive(opGen, signal)) return;
+      if (classifyFailure(error) === "unauthorized") {
+        chosenMembershipId = null;
+        updateSnapshot({ status: "unauthenticated" });
+        redirectedGeneration = opGen;
+        navigate("/access", { replace: true });
+        return;
+      }
+      updateSnapshot({
+        status: "logout_failed",
+        csrfToken: base.csrfToken,
+        identity: base.identity,
+        membership: base.membership,
+        message: es.auth.logoutFailed,
+      });
     }
   }
 
@@ -244,6 +399,7 @@ export function createApolloAuthGateway(options: {
     identity: Identity | null,
     membership: Membership | null,
   ): void {
+    ++generation;
     const previousMembershipId = snapshot.status === "ready" ? snapshot.membership.id : null;
     if (!csrfToken || !identity) {
       chosenMembershipId = null;

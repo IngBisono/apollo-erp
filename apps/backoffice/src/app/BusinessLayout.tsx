@@ -64,7 +64,7 @@ export function BusinessLayout({
   onNavigateExternal,
 }: {
   authGateway: AuthGateway;
-  onNavigateExternal: (to: string) => void;
+  onNavigateExternal: (to: string, options?: { replace?: boolean }) => void;
 }) {
   const snapshot = useSyncExternalStore(
     authGateway.subscribe,
@@ -73,9 +73,9 @@ export function BusinessLayout({
   );
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(matchesDesktopBreakpoint);
-  const [loggingOut, setLoggingOut] = useState(false);
   const [switchingMembership, setSwitchingMembership] = useState(false);
   const [switchNotice, setSwitchNotice] = useState("");
+  const [switchError, setSwitchError] = useState("");
   const sidebarId = useId();
   const membershipSelectId = useId();
   const toggleButtonRef = useRef<HTMLButtonElement>(null);
@@ -118,20 +118,22 @@ export function BusinessLayout({
     if (!nextId || nextId === membership.id || switchingMembership) return;
     setSwitchingMembership(true);
     setSwitchNotice("");
+    setSwitchError("");
     try {
       await authGateway.selectMembership(nextId);
       setSwitchNotice(es.routes.home.switchNotice);
     } catch {
-      // authGateway handles invalidation & redirect when membership fails.
+      // Transient failure preserves the previous profile; auth failures redirect via authGateway.
+      if (authGateway.getSnapshot().status === "ready") {
+        setSwitchError(es.auth.switchMembershipTransientError);
+      }
     } finally {
       setSwitchingMembership(false);
     }
   }
 
-  async function handleLogout() {
-    if (loggingOut) return;
-    setLoggingOut(true);
-    await authGateway.logout();
+  function handleLogout() {
+    void authGateway.logout();
   }
 
   return (
@@ -169,7 +171,7 @@ export function BusinessLayout({
                 id={membershipSelectId}
                 className="input"
                 value={membership.id}
-                disabled={switchingMembership || loggingOut}
+                disabled={switchingMembership}
                 onChange={(event) => void handleMembershipChange(event.target.value)}
               >
                 {identity.memberships.map((item) => (
@@ -185,11 +187,7 @@ export function BusinessLayout({
             </span>
           )}
           <AppearanceControl />
-          <Button
-            pending={loggingOut}
-            pendingLabel={es.auth.loggingOut}
-            onClick={() => void handleLogout()}
-          >
+          <Button onClick={handleLogout}>
             <LogOut aria-hidden="true" />
             {es.auth.logout}
           </Button>
@@ -208,14 +206,7 @@ export function BusinessLayout({
             }
           }}
         >
-          <div className="sidebar-context-summary">
-            <p className="eyebrow">{es.shell.sidebarTitle}</p>
-            <p className="sidebar-profile-name">{membership.label}</p>
-            <p className="muted sidebar-scope">
-              {es.shell.operatorLabel}: {membership.scope.operator_id} ·{" "}
-              {membership.scope.branch_id ?? es.auth.allOperator}
-            </p>
-          </div>
+          <p className="eyebrow">{es.shell.sidebarTitle}</p>
 
           <nav aria-label={es.shell.navigationLabel} className="sidebar-nav">
             {sections.map((section) => {
@@ -254,12 +245,22 @@ export function BusinessLayout({
         </aside>
 
         <main id="main" className="business-main" tabIndex={-1}>
+          {switchError && (
+            <p className="error" role="alert">
+              {switchError}
+            </p>
+          )}
           {switchNotice && (
             <p className="status lab-notice" role="status">
               {switchNotice}
             </p>
           )}
-          <Outlet />
+          <div
+            key={`${membership.id}:${membership.revision}`}
+            className="business-content-boundary"
+          >
+            <Outlet />
+          </div>
         </main>
       </div>
 

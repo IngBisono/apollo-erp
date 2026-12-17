@@ -107,7 +107,9 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     );
 
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp%2Freservaciones%3Fpage%3D2"),
+      expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp%2Freservaciones%3Fpage%3D2", {
+        replace: true,
+      }),
     );
   });
 
@@ -130,7 +132,11 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
       />,
     );
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp%2Foperaciones"));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp%2Foperaciones", {
+        replace: true,
+      }),
+    );
   });
 
   it("renders real home context, filters sidebar by capability, blocks direct unauthorized route, and manages route focus/title", async () => {
@@ -156,7 +162,13 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     expect(heading).toBeTruthy();
     expect(document.title).toBe("Inicio · Apollo Backoffice");
     expect(screen.getByText("alcega-rd")).toBeTruthy();
-    expect(screen.getByText("reservations.view")).toBeTruthy();
+    expect(screen.getByText("puj-01")).toBeTruthy();
+    expect(screen.getByText("En preparación")).toBeTruthy();
+    // Point 9: technical metadata and capacity codes must not be shown on Home.
+    expect(screen.queryByText("reservations.view")).toBeNull();
+    expect(screen.queryByText("Capacidades habilitadas")).toBeNull();
+    expect(screen.queryByText(/Versión de paquete/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Abrir sección/ })).toBeNull();
 
     // Only Inicio and Reservaciones are visible for reservations profile.
     const nav = screen.getByRole("navigation", { name: "Navegación de negocio" });
@@ -241,7 +253,9 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
         shouldFailWith={new ApiRequestError(401, "unauthenticated", "Sesión expirada")}
       />,
     );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp"));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp", { replace: true }),
+    );
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(authGateway.getSnapshot().status).toBe("unauthenticated");
     view.unmount();
@@ -258,7 +272,9 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
         shouldFailWith={new ApiRequestError(403, "invalid_membership", "Membresía revocada")}
       />,
     );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp"));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith("/access?next=%2Fapp", { replace: true }),
+    );
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(authGateway.getSnapshot().status).toBe("needs_membership");
 
@@ -269,6 +285,6 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
       await authGateway.logout();
     });
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
-    expect(navigate).toHaveBeenLastCalledWith("/access");
+    expect(navigate).toHaveBeenLastCalledWith("/access", { replace: true });
   });
 });

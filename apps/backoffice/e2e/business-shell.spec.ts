@@ -35,6 +35,9 @@ async function installMockIdentityApi(
 ) {
   let authenticated = initialAuthenticated;
   let csrf = "synthetic-csrf-1";
+  let logoutDelayMs = 0;
+  let failNextLogout = false;
+  let failNextSessionRead = false;
 
   await page.route("**/api/apollo/v1/**", async (route) => {
     const request = route.request();
@@ -42,6 +45,17 @@ async function installMockIdentityApi(
     const headers = { "Content-Type": "application/json; charset=utf-8" };
 
     if (url.pathname === "/api/apollo/v1/session" && request.method() === "GET") {
+      if (failNextSessionRead) {
+        failNextSessionRead = false;
+        await route.fulfill({
+          status: 503,
+          headers,
+          body: JSON.stringify({
+            error: { code: "service_unavailable", message: "Servicio no disponible." },
+          }),
+        });
+        return;
+      }
       await route.fulfill({
         status: 200,
         headers,
@@ -62,6 +76,22 @@ async function installMockIdentityApi(
     }
 
     if (url.pathname === "/api/apollo/v1/session/logout" && request.method() === "POST") {
+      if (logoutDelayMs > 0) {
+        const delay = logoutDelayMs;
+        logoutDelayMs = 0;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+      if (failNextLogout) {
+        failNextLogout = false;
+        await route.fulfill({
+          status: 503,
+          headers,
+          body: JSON.stringify({
+            error: { code: "service_unavailable", message: "Error al cerrar sesión." },
+          }),
+        });
+        return;
+      }
       authenticated = false;
       csrf = "synthetic-csrf-3";
       await route.fulfill({
@@ -126,6 +156,15 @@ async function installMockIdentityApi(
     expireSession: () => {
       authenticated = false;
     },
+    setSlowLogout: (ms: number) => {
+      logoutDelayMs = ms;
+    },
+    failNextLogoutOnce: () => {
+      failNextLogout = true;
+    },
+    failNextSessionReadOnce: () => {
+      failNextSessionRead = true;
+    },
   };
 }
 
@@ -179,6 +218,9 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page).toHaveTitle("Inicio · Apollo Backoffice");
   await expect(page.getByText("alcega-rd", { exact: true })).toBeVisible();
   await expect(page.getByText("puj-01", { exact: true })).toBeVisible();
+  await expect(page.getByText("En preparación")).toBeVisible();
+  await expect(page.getByText("reservations.view")).toHaveCount(0);
+  await expect(page.locator("aside.business-sidebar")).not.toContainText("Operador: alcega-rd");
 
   // 4. Switch active membership in header -> capabilities & sidebar update and cache clears.
   await page.getByLabel("Membresía activa").selectOption(adminMembership.id);
@@ -208,19 +250,49 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page).toHaveURL(/\/access\?next=%2Fapp/);
   await expect(page.getByLabel("Correo electrónico")).toBeVisible();
 
-  // 7. Re-authenticate and logout cleanly.
+  // 7. Re-authenticate, then test slow & failed logout before succeeding cleanly.
   await page.getByLabel("Correo electrónico").fill("agente@example.invalid");
   await page.getByLabel("Contraseña", { exact: true }).fill("synthetic-pass-123");
   await page.getByRole("button", { name: "Iniciar sesión" }).click();
   await page.getByLabel("Perfil disponible").selectOption(reservationsMembership.id);
   await expect(page.getByRole("heading", { name: "Inicio operativo" })).toBeVisible();
 
+  // Failed logout keeps user out of business screens and warns session may remain open.
+  mock.failNextLogoutOnce();
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page.getByRole("alert")).toContainText("seguir abierta");
+  await expect(page.getByRole("heading", { name: "Inicio operativo" })).toHaveCount(0);
+
+  // Slow retry shows explicit "Cerrando sesión…" without redirecting until POST finishes, then goes once to /access without next.
+  mock.setSlowLogout(300);
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(page.getByRole("status")).toContainText("Cerrando sesión");
+  await expect(page).toHaveURL(/\/app$/);
+
   await expect(page).toHaveURL(/\/access$/);
   await expect(page.getByLabel("Correo electrónico")).toBeVisible();
 
   expect(externalRequests).toEqual([]);
-  expect(errors.filter((message) => !/status of 401\b/.test(message))).toEqual([]);
+  expect(errors.filter((message) => !/status of (401|503)\b/.test(message))).toEqual([]);
+});
+
+test("bootstrap transient error offers Reintentar without losing route and captures screenshot", async ({
+  page,
+}, info) => {
+  const mock = await installMockIdentityApi(page, true, [adminMembership]);
+  mock.failNextSessionReadOnce();
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.goto("/app");
+  await expect(page.getByRole("alert")).toContainText("No se pudo conectar");
+  await expect(page).toHaveURL(/\/app$/);
+  await page.screenshot({
+    path: info.outputPath("business-bootstrap-error-1440.png"),
+    fullPage: true,
+  });
+
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(page.getByRole("heading", { name: "Inicio operativo" })).toBeVisible();
 });
 
 test("rejects open redirect targets in /access?next= and defaults safely to /app", async ({

@@ -31,8 +31,9 @@ export function createBusinessRouter(options: {
     getParentRoute: () => rootRoute,
     path: "/app",
     beforeLoad: ({ location }) => {
-      if (authGateway.getSnapshot().status !== "ready") {
-        authGateway.navigateToLogin(location.href);
+      const status = authGateway.getSnapshot().status;
+      if (status === "unauthenticated" || status === "needs_membership") {
+        authGateway.navigateToLogin(location.href, { replace: true });
       }
     },
     component: () => (

@@ -1,22 +1,21 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type RouterHistory, RouterProvider } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ApplicationShell } from "../components/ApplicationShell";
 import { StatePanel } from "../components/StatePanel";
 import { es } from "../i18n/es";
 import type { AuthGateway } from "./auth-gateway";
-import { createBusinessQueryClient } from "./query-client";
+import { attachCacheIsolation, createBusinessQueryClient } from "./query-client";
 import { createBusinessRouter } from "./router";
 
 export function BusinessApp({
   authGateway,
   onNavigateExternal,
-  currentPath,
   history,
 }: {
   authGateway: AuthGateway;
-  onNavigateExternal: (to: string) => void;
-  currentPath: string;
+  onNavigateExternal: (to: string, options?: { replace?: boolean }) => void;
+  currentPath?: string;
   history?: RouterHistory;
 }) {
   const snapshot = useSyncExternalStore(
@@ -25,8 +24,15 @@ export function BusinessApp({
     authGateway.getSnapshot,
   );
   const [bootstrapping, setBootstrapping] = useState(true);
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
-  const queryClient = useMemo(() => createBusinessQueryClient(authGateway), [authGateway]);
+  const queryClient = useMemo(
+    () => createBusinessQueryClient(authGateway, { attachListener: false }),
+    [authGateway],
+  );
+
+  useEffect(() => attachCacheIsolation(queryClient, authGateway), [authGateway, queryClient]);
+
   const router = useMemo(
     () =>
       createBusinessRouter({
@@ -38,37 +44,72 @@ export function BusinessApp({
     [authGateway, queryClient, onNavigateExternal, history],
   );
 
-  const currentPathRef = useRef(currentPath);
-  currentPathRef.current = currentPath;
+  const retryBootstrap = useCallback(() => {
+    setBootstrapAttempt((attempt) => attempt + 1);
+  }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: bootstrapAttempt triggers an explicit user retry of bootstrap.
   useEffect(() => {
     const controller = new AbortController();
     setBootstrapping(true);
     void authGateway.bootstrap(controller.signal).then((resolved) => {
       if (controller.signal.aborted) return;
       setBootstrapping(false);
-      if (resolved.status !== "ready") {
-        authGateway.navigateToLogin(currentPathRef.current);
+      if (resolved.status === "unauthenticated" || resolved.status === "needs_membership") {
+        authGateway.navigateToLogin(undefined, { replace: true });
       }
     });
     return () => {
       controller.abort();
     };
-  }, [authGateway]);
+  }, [authGateway, bootstrapAttempt]);
 
-  useEffect(() => {
-    if (!bootstrapping && snapshot.status !== "ready") {
-      authGateway.navigateToLogin(currentPathRef.current);
-    }
-  }, [authGateway, bootstrapping, snapshot.status]);
+  if (bootstrapping) {
+    return (
+      <ApplicationShell>
+        <StatePanel kind="loading" title={es.auth.checking} />
+      </ApplicationShell>
+    );
+  }
 
-  if (bootstrapping || snapshot.status !== "ready") {
+  if (snapshot.status === "bootstrap_error") {
     return (
       <ApplicationShell>
         <StatePanel
-          kind="loading"
-          title={bootstrapping ? es.auth.checking : es.auth.redirectingToAccess}
+          kind="error"
+          title={es.auth.bootstrapErrorTitle}
+          description={snapshot.message}
+          onRetry={retryBootstrap}
         />
+      </ApplicationShell>
+    );
+  }
+
+  if (snapshot.status === "logging_out") {
+    return (
+      <ApplicationShell>
+        <StatePanel kind="loading" title={es.auth.loggingOut} />
+      </ApplicationShell>
+    );
+  }
+
+  if (snapshot.status === "logout_failed") {
+    return (
+      <ApplicationShell>
+        <StatePanel
+          kind="error"
+          title={es.auth.logoutFailedTitle}
+          description={snapshot.message}
+          onRetry={() => void authGateway.logout()}
+        />
+      </ApplicationShell>
+    );
+  }
+
+  if (snapshot.status !== "ready") {
+    return (
+      <ApplicationShell>
+        <StatePanel kind="loading" title={es.auth.redirectingToAccess} />
       </ApplicationShell>
     );
   }

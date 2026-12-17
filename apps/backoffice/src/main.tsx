@@ -45,7 +45,7 @@ function RootEntry({
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  const navigate = useCallback((to: string) => {
+  const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
     const targetUrl = new URL(to, window.location.origin);
     if (targetUrl.origin !== window.location.origin) {
       return;
@@ -53,7 +53,11 @@ function RootEntry({
     const nextPath = `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`;
     const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (nextPath !== currentPath) {
-      window.history.pushState(null, "", nextPath);
+      if (options?.replace) {
+        window.history.replaceState(null, "", nextPath);
+      } else {
+        window.history.pushState(null, "", nextPath);
+      }
     }
     setLocationState({
       pathname: targetUrl.pathname,
@@ -122,13 +126,7 @@ function RootEntry({
   }
 
   if (isBusinessPath(locationState.pathname)) {
-    return (
-      <BusinessApp
-        authGateway={authGateway}
-        onNavigateExternal={navigate}
-        currentPath={`${locationState.pathname}${locationState.search}`}
-      />
-    );
+    return <BusinessApp authGateway={authGateway} onNavigateExternal={navigate} />;
   }
 
   return <App api={createZonesApi()} />;

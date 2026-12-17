@@ -28,37 +28,64 @@ function createOperationId(): string {
   return crypto.randomUUID();
 }
 
-export type PreparedOperation = {
-  operationId: string;
-  isRetry: boolean;
-};
+export type PrepareOutcome<TPayload = unknown> =
+  | {
+      status: "ready";
+      operationId: string;
+      isRetry: boolean;
+    }
+  | {
+      status: "blocked_by_uncertain";
+      originalOperationId: string;
+      originalPayload: TPayload;
+    };
 
-type ActiveOperation = {
+type ActiveOperation<TPayload = unknown> = {
   fingerprint: string;
+  payload: TPayload;
   operationId: string;
   uncertain: boolean;
 };
 
 /**
- * Generates one `operation_id` per save attempt, reuses it on retry after an
- * uncertain outcome (network drop, timeout, 5xx), and generates a fresh UUID
- * whenever the payload content changes or after a definitive settlement.
+ * Generates one `operation_id` per save attempt and reuses it on retry after an
+ * uncertain outcome (network drop, timeout, 5xx). While an uncertain outcome is
+ * unresolved, attempting to send modified content is blocked rather than generating
+ * a second `operation_id`, preventing duplicate writes; the user can explicitly
+ * retry the original payload or discard the uncertain attempt after checking.
  */
-export function createIdempotentCommandTracker(generateId: () => string = createOperationId) {
-  let active: ActiveOperation | null = null;
+export function createIdempotentCommandTracker<TPayload = unknown>(
+  generateId: () => string = createOperationId,
+) {
+  let active: ActiveOperation<TPayload> | null = null;
 
   return {
-    prepare(payload: unknown): PreparedOperation {
+    prepare(payload: TPayload): PrepareOutcome<TPayload> {
       const fingerprint = canonicalSerialize(payload);
+      if (active?.uncertain) {
+        if (active.fingerprint === fingerprint) {
+          return {
+            status: "ready",
+            operationId: active.operationId,
+            isRetry: true,
+          };
+        }
+        return {
+          status: "blocked_by_uncertain",
+          originalOperationId: active.operationId,
+          originalPayload: active.payload,
+        };
+      }
       if (active && active.fingerprint === fingerprint) {
         return {
+          status: "ready",
           operationId: active.operationId,
-          isRetry: active.uncertain,
+          isRetry: false,
         };
       }
       const operationId = generateId();
-      active = { fingerprint, operationId, uncertain: false };
-      return { operationId, isRetry: false };
+      active = { fingerprint, payload, operationId, uncertain: false };
+      return { status: "ready", operationId, isRetry: false };
     },
     markUncertain(): void {
       if (active) {
@@ -68,7 +95,14 @@ export function createIdempotentCommandTracker(generateId: () => string = create
     markSettled(): void {
       active = null;
     },
-    isUncertainFor(payload: unknown): boolean {
+    discardUncertain(): void {
+      active = null;
+    },
+    getUncertainOperation(): { operationId: string; payload: TPayload } | null {
+      if (!active?.uncertain) return null;
+      return { operationId: active.operationId, payload: active.payload };
+    },
+    isUncertainFor(payload: TPayload): boolean {
       if (!active?.uncertain) return false;
       return active.fingerprint === canonicalSerialize(payload);
     },
@@ -90,41 +124,60 @@ export function isUncertainWriteOutcome(error: unknown): boolean {
   return true;
 }
 
+export type CommandSubmitOutcome<TPayload, TResult> =
+  | {
+      status: "succeeded";
+      result: TResult;
+      operationId: string;
+      isRetry: boolean;
+    }
+  | {
+      status: "blocked_by_uncertain";
+      originalOperationId: string;
+      originalPayload: TPayload;
+    };
+
 export function useIdempotentCommand<TPayload, TResult>(
   execute: (payload: TPayload, operationId: string) => Promise<TResult>,
 ) {
-  const trackerRef = useRef<ReturnType<typeof createIdempotentCommandTracker> | null>(null);
+  const trackerRef = useRef<ReturnType<typeof createIdempotentCommandTracker<TPayload>> | null>(
+    null,
+  );
   if (!trackerRef.current) {
-    trackerRef.current = createIdempotentCommandTracker();
+    trackerRef.current = createIdempotentCommandTracker<TPayload>();
   }
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [blockedByUncertain, setBlockedByUncertain] = useState(false);
+  const [uncertainOriginalPayload, setUncertainOriginalPayload] = useState<TPayload | null>(null);
   const inFlightRef = useRef(false);
 
-  const submit = useCallback(
+  const dispatch = useCallback(
     async (
+      tracker: ReturnType<typeof createIdempotentCommandTracker<TPayload>>,
       payload: TPayload,
-    ): Promise<{ result: TResult; operationId: string; isRetry: boolean }> => {
-      if (inFlightRef.current) {
-        throw new Error("Ya hay una operación en curso.");
-      }
-      const tracker = trackerRef.current ?? createIdempotentCommandTracker();
-      trackerRef.current = tracker;
-      const { operationId, isRetry } = tracker.prepare(payload);
+      operationId: string,
+      isRetry: boolean,
+    ): Promise<CommandSubmitOutcome<TPayload, TResult>> => {
       inFlightRef.current = true;
       setPending(true);
       try {
         const result = await execute(payload, operationId);
         tracker.markSettled();
         setUncertain(false);
-        return { result, operationId, isRetry };
+        setBlockedByUncertain(false);
+        setUncertainOriginalPayload(null);
+        return { status: "succeeded", result, operationId, isRetry };
       } catch (error) {
         if (isUncertainWriteOutcome(error)) {
           tracker.markUncertain();
           setUncertain(true);
+          setUncertainOriginalPayload(payload);
         } else {
           tracker.markSettled();
           setUncertain(false);
+          setBlockedByUncertain(false);
+          setUncertainOriginalPayload(null);
         }
         throw error;
       } finally {
@@ -135,9 +188,48 @@ export function useIdempotentCommand<TPayload, TResult>(
     [execute],
   );
 
+  const submit = useCallback(
+    async (payload: TPayload): Promise<CommandSubmitOutcome<TPayload, TResult>> => {
+      if (inFlightRef.current) {
+        throw new Error("Ya hay una operación en curso.");
+      }
+      const tracker = trackerRef.current ?? createIdempotentCommandTracker<TPayload>();
+      trackerRef.current = tracker;
+      const prepared = tracker.prepare(payload);
+      if (prepared.status === "blocked_by_uncertain") {
+        setBlockedByUncertain(true);
+        setUncertainOriginalPayload(prepared.originalPayload);
+        return prepared;
+      }
+      setBlockedByUncertain(false);
+      return dispatch(tracker, payload, prepared.operationId, prepared.isRetry);
+    },
+    [dispatch],
+  );
+
+  const retryOriginal = useCallback(async () => {
+    if (inFlightRef.current) {
+      throw new Error("Ya hay una operación en curso.");
+    }
+    const tracker = trackerRef.current;
+    const active = tracker?.getUncertainOperation();
+    if (!tracker || !active) return null;
+    setBlockedByUncertain(false);
+    return dispatch(tracker, active.payload, active.operationId, true);
+  }, [dispatch]);
+
+  const discardUncertain = useCallback(() => {
+    trackerRef.current?.discardUncertain();
+    setUncertain(false);
+    setBlockedByUncertain(false);
+    setUncertainOriginalPayload(null);
+  }, []);
+
   const reset = useCallback(() => {
     trackerRef.current?.markSettled();
     setUncertain(false);
+    setBlockedByUncertain(false);
+    setUncertainOriginalPayload(null);
   }, []);
 
   const isUncertainFor = useCallback(
@@ -146,5 +238,15 @@ export function useIdempotentCommand<TPayload, TResult>(
     [uncertain],
   );
 
-  return { submit, pending, uncertain, isUncertainFor, reset };
+  return {
+    submit,
+    retryOriginal,
+    discardUncertain,
+    pending,
+    uncertain,
+    blockedByUncertain,
+    uncertainOriginalPayload,
+    isUncertainFor,
+    reset,
+  };
 }
