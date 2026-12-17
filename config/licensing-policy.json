@@ -255,7 +255,7 @@
       "id": "npm:tslib@2.8.1",
       "scope": "runtime",
       "license": "0BSD",
-      "reason": "Owner explicitly approved on 2026-12-17: transitive helper for react-remove-scroll (and react-remove-scroll-bar, react-style-singleton, use-callback-ref, use-sidecar) under @radix-ui/react-dialog and @radix-ui/react-alert-dialog; retain upstream notices. Exact pinned version only."
+      "reason": "Owner explicitly approved on 2026-12-17 by package and exact pinned version (npm:tslib@2.8.1, 0BSD); retain upstream notices. Technical consumers in lockfile: @radix-ui/react-alert-dialog -> @radix-ui/react-dialog -> react-remove-scroll (plus react-remove-scroll-bar, react-style-singleton, use-callback-ref, use-sidecar)."
     },
     {
       "id": "npm:isbot@5.2.6",

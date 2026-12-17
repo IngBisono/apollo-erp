@@ -200,29 +200,23 @@ function PlaceEditorForm({
           uncertain: false,
         });
       }
-      try {
-        return await writeMutation.mutateAsync({ values, operationId });
-      } catch (error) {
-        if (
-          error instanceof ApiRequestError &&
-          error.status === 422 &&
-          mode === "edit" &&
-          editingPlace &&
-          isHubPlaceType(values.type) &&
-          editingPlace.zone_assignments.length > 0
-        ) {
-          throw new ApiRequestError(
-            422,
-            "validation_failed",
-            es.catalog.places.hubZoneChangeRejected,
-            {
-              fieldErrors: { type: es.catalog.places.hubZoneChangeRejected },
-              uncertain: false,
-            },
-          );
-        }
-        throw error;
+      if (
+        mode === "edit" &&
+        editingPlace &&
+        editingPlace.zone_assignments.length > 0 &&
+        isHubPlaceType(values.type)
+      ) {
+        throw new ApiRequestError(
+          422,
+          "validation_failed",
+          es.catalog.places.hubZoneChangeRejected,
+          {
+            fieldErrors: { type: es.catalog.places.hubZoneChangeRejected },
+            uncertain: false,
+          },
+        );
       }
+      return writeMutation.mutateAsync({ values, operationId });
     },
     onSuccess: (saved) => {
       onSaved(saved, mode === "edit");
