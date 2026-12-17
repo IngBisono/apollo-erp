@@ -349,7 +349,7 @@ describe("ZonesSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Conflicto de revisión (409)");
+    expect(alert.textContent).toContain("El registro cambió mientras lo editabas");
     expect(alert.textContent).toContain("descartará lo escrito");
     expect(nameInput.value).toBe("Mi borrador");
     expect(await screen.findByText("Última versión del servidor")).toBeTruthy();

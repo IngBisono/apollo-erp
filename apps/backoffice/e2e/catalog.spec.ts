@@ -410,7 +410,7 @@ test("catalog zones: create, duplicate, conflict, uncertain outcome, history, re
   const nameField = page.getByLabel("Nombre");
   await nameField.fill("Bávaro Editado Sin Perder");
   await page.getByRole("button", { name: "Guardar" }).click();
-  await expect(page.getByText("Conflicto de revisión (409)")).toBeVisible();
+  await expect(page.getByText("El registro cambió mientras lo editabas")).toBeVisible();
   await expect(
     page.getByRole("columnheader", { name: "Última versión del servidor" }),
   ).toBeVisible();

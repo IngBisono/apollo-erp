@@ -35,13 +35,13 @@ export function FilterBar({
   values,
   onChange,
   statusOptions = [
-    { value: "all", label: "Todos" },
-    { value: "active", label: "Activos" },
-    { value: "inactive", label: "Inactivos" },
+    { value: "all", label: es.patterns.filters.statusAll },
+    { value: "active", label: es.patterns.filters.statusActive },
+    { value: "inactive", label: es.patterns.filters.statusInactive },
   ],
   searchLabel = es.patterns.filters.searchLabel,
   searchPlaceholder = es.patterns.filters.searchPlaceholder,
-  statusLabel = "Estado",
+  statusLabel = es.patterns.filters.statusLabel,
   extraSelects = [],
   onClearAll,
   disabled = false,
@@ -88,9 +88,9 @@ export function FilterBar({
   }
 
   return (
-    <form className="filter-bar" aria-label="Filtros del listado" onSubmit={submitSearch}>
+    <form className="filter-bar" aria-label={es.patterns.filters.ariaLabel} onSubmit={submitSearch}>
       <fieldset className="filter-bar-fields" disabled={disabled}>
-        <legend className="sr-only">Filtros del listado</legend>
+        <legend className="sr-only">{es.patterns.filters.ariaLabel}</legend>
         <div className="filter-field filter-search">
           <label htmlFor={searchId}>{searchLabel}</label>
           <Input

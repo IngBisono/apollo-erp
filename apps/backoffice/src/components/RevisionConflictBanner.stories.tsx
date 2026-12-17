@@ -4,7 +4,7 @@ import { RevisionConflictBanner } from "./RevisionConflictBanner";
 
 const meta = {
   id: "apollo-conflict",
-  title: "Patrones/Conflicto de revisión 409",
+  title: "Patrones/Conflicto al guardar cambios",
   component: RevisionConflictBanner,
   args: {
     expectedRevision: 3,

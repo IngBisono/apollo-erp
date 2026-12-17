@@ -249,11 +249,14 @@ export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknow
 
 export function FormErrorSummary({ errors }: { errors: readonly string[] }) {
   if (errors.length === 0) return null;
+  const seenCounts = new Map<string, number>();
   return (
     <div role="alert" className="error form-error-summary">
-      {errors.map((message) => (
-        <p key={message}>{message}</p>
-      ))}
+      {errors.map((message) => {
+        const occurrence = seenCounts.get(message) ?? 0;
+        seenCounts.set(message, occurrence + 1);
+        return <p key={`${message}#${occurrence}`}>{message}</p>;
+      })}
     </div>
   );
 }

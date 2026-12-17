@@ -8,7 +8,12 @@ import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "../src/components/DataTable";
 import { FilterBar } from "../src/components/FilterBar";
 import { FormField } from "../src/components/FormField";
-import { useServerValidatedForm, ValidatedForm } from "../src/components/ValidatedForm";
+import {
+  FormErrorSummary,
+  useServerValidatedForm,
+  ValidatedForm,
+} from "../src/components/ValidatedForm";
+import { es } from "../src/i18n/es";
 import { ApiRequestError, isRevisionConflictError } from "../src/lib/server-errors";
 import {
   defaultUrlListFilters,
@@ -221,7 +226,7 @@ describe("React Hook Form server validation and 409 conflict preservation", () =
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Conflicto de revisión (409)");
+    expect(alert.textContent).toContain(es.patterns.conflict.title);
     expect(alert.textContent).toContain("revisión 5");
     expect(alert.textContent).toContain("6");
     expect(nameInput.value).toBe("Nombre editado sin perder");
@@ -256,6 +261,21 @@ describe("React Hook Form server validation and 409 conflict preservation", () =
         new ApiRequestError(409, "membership_conflict", "Conflicto de membresía"),
       ),
     ).toBe(false);
+  });
+
+  it("renders duplicate identical messages in FormErrorSummary without React key warnings", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<FormErrorSummary errors={["Error repetido", "Error repetido"]} />);
+      const items = screen.getAllByText("Error repetido");
+      expect(items).toHaveLength(2);
+      const duplicateKeyWarnings = errorSpy.mock.calls.filter((call) =>
+        String(call[0]).includes("two children with the same key"),
+      );
+      expect(duplicateKeyWarnings).toHaveLength(0);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 

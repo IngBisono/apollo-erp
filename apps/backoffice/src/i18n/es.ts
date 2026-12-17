@@ -11,18 +11,18 @@ export const es = {
     footer: "Plataforma en desarrollo · Entorno local · No apto para datos reales",
   },
   auth: {
-    checking: "Verificando sesión y membresía…",
+    checking: "Verificando sesión y perfil…",
     redirectingToAccess: "Redirigiendo al punto de acceso…",
     bootstrapErrorTitle: "No se pudo verificar el acceso",
     bootstrapError:
       "No se pudo conectar con el servidor para validar la sesión. Reintenta sin recargar ni perder tu ruta.",
-    membershipRequired: "Selecciona una membresía activa para continuar.",
+    membershipRequired: "Selecciona un perfil activo para continuar.",
     sessionExpired: "Tu sesión venció o fue cerrada. Inicia sesión nuevamente.",
-    membershipLost: "La membresía activa dejó de estar disponible.",
+    membershipLost: "El perfil activo dejó de estar disponible.",
     switchMembershipLabel: "Perfil",
-    switchMembershipHelp: "Al cambiar de membresía se limpia la caché local de consultas.",
+    switchMembershipHelp: "Al cambiar de perfil se limpia la caché local de consultas.",
     switchMembershipTransientError:
-      "No se pudo cambiar de membresía por un problema de conexión. Sigues en el perfil anterior.",
+      "No se pudo cambiar de perfil por un problema de conexión. Sigues en el perfil anterior.",
     logout: "Cerrar sesión",
     loggingOut: "Cerrando sesión…",
     logoutFailedTitle: "No se pudo confirmar el cierre de sesión",
@@ -53,10 +53,10 @@ export const es = {
       heading: "Inicio operativo",
       subtitle:
         "Contexto verificado de la sesión actual. Las métricas de negocio aparecerán cuando cada módulo esté integrado.",
-      contextCardTitle: "Contexto de membresía activo",
+      contextCardTitle: "Perfil operativo activo",
       modulesTitle: "Secciones disponibles",
       inPreparationBadge: "En preparación",
-      switchNotice: "Cambiaste de membresía: se vació la caché para aislar cada contexto.",
+      switchNotice: "Cambiaste de perfil: se vació la caché para aislar cada contexto.",
     },
     catalog: {
       title: "Catálogo",
@@ -86,7 +86,7 @@ export const es = {
       title: "Acceso denegado",
       heading: "Sin permiso para esta sección",
       description:
-        "Tu membresía activa no incluye la capacidad necesaria para abrir esta vista. Los permisos siempre se validan en el servidor.",
+        "Tu perfil activo no incluye el permiso necesario para abrir esta vista. Los permisos siempre se validan en el servidor.",
       backHome: "Volver al inicio",
     },
     notFound: {
@@ -107,8 +107,13 @@ export const es = {
       totalLabel: (total: number, itemLabel: string) => `${total} ${itemLabel}`,
     },
     filters: {
+      ariaLabel: "Filtros del listado",
       searchLabel: "Buscar",
       searchPlaceholder: "Buscar por código o nombre",
+      statusLabel: "Estado",
+      statusAll: "Todos",
+      statusActive: "Activos",
+      statusInactive: "Inactivos",
       apply: "Aplicar filtros",
       clear: "Limpiar filtros",
       activeSummary: (count: number) =>
@@ -128,7 +133,7 @@ export const es = {
       savedNotice: "Cambios guardados correctamente.",
     },
     conflict: {
-      title: "Conflicto de revisión (409)",
+      title: "El registro cambió mientras lo editabas",
       description:
         "Otro usuario o proceso actualizó este registro mientras lo editabas. Tus cambios siguen en el formulario; cargar la última versión del servidor descartará lo escrito.",
       revisionDetail: (expected: number, current?: number) =>

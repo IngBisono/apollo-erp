@@ -249,13 +249,13 @@
       "id": "npm:tslib@2.8.1",
       "scope": "tooling",
       "license": "0BSD",
-      "reason": "Permissive build helper in the dormant Aureus npm graph; retain its upstream notices."
+      "reason": "Permissive dev/tooling helper in apps/core (@tailwindcss/oxide-wasm32-wasi, rxjs) and apps/backoffice (@emnapi/*, @tybys/wasm-util, recast/ast-types); retain upstream notices."
     },
     {
       "id": "npm:tslib@2.8.1",
       "scope": "runtime",
       "license": "0BSD",
-      "reason": "Owner explicitly approved on 2026-12-17: transitive helper for react-remove-scroll under @radix-ui/react-alert-dialog; retain upstream notices. Exact pinned version only."
+      "reason": "Owner explicitly approved on 2026-12-17: transitive helper for react-remove-scroll (and react-remove-scroll-bar, react-style-singleton, use-callback-ref, use-sidecar) under @radix-ui/react-dialog and @radix-ui/react-alert-dialog; retain upstream notices. Exact pinned version only."
     },
     {
       "id": "npm:isbot@5.2.6",
