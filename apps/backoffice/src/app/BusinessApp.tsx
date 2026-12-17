@@ -101,6 +101,7 @@ export function BusinessApp({
           title={es.auth.logoutFailedTitle}
           description={snapshot.message}
           onRetry={() => void authGateway.logout()}
+          secondaryAction={{ label: es.auth.returnToWork, onClick: retryBootstrap }}
         />
       </ApplicationShell>
     );

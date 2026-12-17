@@ -53,3 +53,24 @@ La normalización, revisión y CI quedaron verificadas en el head
 de entradas aceptadas cubrió las 17 operaciones actuales, sin certificar rutas
 futuras, el cierre de APOLLO-022 ni el M1 completo. La excepción de argparse
 permanece limitada exactamente a la versión y uso tooling aprobados.
+
+## Excepciones de dependencias de navegación e interfaz (2026-12-17)
+
+El propietario aprobó expresamente el 2026-12-17 las siguientes excepciones acotadas
+para dependencias transitivas del frontend bajo `apps/backoffice` (`ADR-0029`):
+
+- `npm:isbot@5.2.6`, licencia `Unlicense`, ámbito `runtime`: dependencia transitiva
+  de `@tanstack/react-router@1.171.0` utilizada únicamente en rutas de detección SSR.
+  `Unlicense` se añade exclusivamente a `exceptionLicenses` en
+  `scripts/legal/policy.mjs` (sin incluirse en `permissive`), y queda limitada a la
+  versión exacta `5.2.6` en `config/licensing-policy.json`. Comprobado sobre el build
+  de producción (`dist/assets/*.js` y `dist/licenses/dependencies.md`) que `isbot`
+  queda eliminado por tree-shaking y no entra en el bundle cliente. Otras versiones,
+  ámbitos o paquetes con `Unlicense` permanecen bloqueados.
+- `npm:tslib@2.8.1`, licencia `0BSD`, ámbitos `tooling` y `runtime`: auxiliar
+  transitivo requerido en tiempo de ejecución por `react-remove-scroll` bajo
+  `@radix-ui/react-alert-dialog@1.2.5`, además de permanecer como dependencia `tooling`
+  latente en el grafo npm de Aureus (`apps/core`). Se conservan ambas excepciones
+  acotadas a la versión exacta `2.8.1` en `config/licensing-policy.json`, de forma que
+  sigue cubierto tanto si convive con runtime como si queda únicamente en tooling.
+  Sus avisos íntegros se retienen en `docs/licensing/` y `dist/licenses/dependencies.md`.

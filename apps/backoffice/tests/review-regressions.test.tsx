@@ -9,6 +9,11 @@ import type { Identity, Membership } from "../src/api/identity-response";
 import { createApolloAuthGateway, type SessionClient } from "../src/app/auth-gateway";
 import { BusinessApp } from "../src/app/BusinessApp";
 import { createBusinessQueryClient } from "../src/app/query-client";
+import {
+  FormErrorSummary,
+  UncertainOperationBanner,
+  useServerValidatedForm,
+} from "../src/components/ValidatedForm";
 import { useIdempotentCommand } from "../src/lib/idempotency";
 import { ApiRequestError, isAuthInvalidationError } from "../src/lib/server-errors";
 
@@ -315,6 +320,36 @@ describe("Review point 2: explicit logout state, single navigation without next,
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/access", { replace: true }));
     expect(sessionApi.logout).toHaveBeenCalledTimes(2);
   });
+
+  it("2c: offers Volver al trabajo after failed logout to revalidate session via bootstrap and return to work", async () => {
+    const { sessionApi, identityApi } = makeClients([profileA]);
+    vi.mocked(sessionApi.logout).mockRejectedValueOnce(new Error("network down"));
+    const navigate = vi.fn();
+    const gateway = createApolloAuthGateway({
+      sessionApi,
+      identityApi,
+      navigate,
+      getCurrentPath: () => "/app",
+    });
+
+    render(
+      <BusinessApp
+        authGateway={gateway}
+        onNavigateExternal={navigate}
+        currentPath="/app"
+        history={createMemoryHistory({ initialEntries: ["/app"] })}
+      />,
+    );
+
+    await screen.findByRole("heading", { name: "Inicio operativo" });
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+
+    const returnBtn = await screen.findByRole("button", { name: "Volver al trabajo" });
+    await userEvent.click(returnBtn);
+
+    await screen.findByRole("heading", { name: "Inicio operativo" });
+    expect(gateway.getSnapshot().status).toBe("ready");
+  });
 });
 
 describe("Review point 3: transient failures do not revoke access", () => {
@@ -505,6 +540,34 @@ describe("Review point 6: scoped query keys, atomic switch, and onCacheClear cle
   });
 });
 
+function LocalErrorHarness({
+  execute,
+}: {
+  execute: (payload: { guest: string }, operationId: string) => Promise<string>;
+}) {
+  const formCtrl = useServerValidatedForm<{ guest: string }>({
+    defaultValues: { guest: "Ana" },
+    onSubmitCommand: execute,
+  });
+  return (
+    <div>
+      {formCtrl.uncertain && (
+        <UncertainOperationBanner
+          blockedByEdit={formCtrl.blockedByUncertain}
+          pending={formCtrl.pending}
+          onRetryOriginal={() => void formCtrl.retryOriginal()}
+          onDiscard={formCtrl.discardUncertain}
+        />
+      )}
+      <FormErrorSummary errors={formCtrl.rootErrors} />
+      <form onSubmit={formCtrl.onSubmit} noValidate>
+        <input aria-label="Huésped" {...formCtrl.form.register("guest")} />
+        <button type="submit">Guardar</button>
+      </form>
+    </div>
+  );
+}
+
 describe("Review point 7: uncertain outcome blocks edited submit until retried or discarded", () => {
   it("blocks network call on edited payload after uncertain result and supports retryOriginal and discardUncertain", async () => {
     const sent: Array<{ guest: string; operationId: string }> = [];
@@ -565,5 +628,32 @@ describe("Review point 7: uncertain outcome blocks edited submit until retried o
     });
     expect(sent[3].guest).toBe("Luis");
     expect(sent[3].operationId).not.toBe(martaId);
+  });
+
+  it("surfaces local programming errors as message instead of swallowing as uncertain, and ignores simultaneous double submit", async () => {
+    const pending = deferred<string>();
+    const execute = vi
+      .fn<(payload: { guest: string }, operationId: string) => Promise<string>>()
+      .mockReturnValueOnce(pending.promise)
+      .mockRejectedValueOnce(new Error("Error de programación local"));
+
+    render(<LocalErrorHarness execute={execute} />);
+    const submitBtn = screen.getByRole("button", { name: "Guardar" });
+
+    // Simultaneous double submit: only 1 execute call, no error or uncertain alert shown
+    await userEvent.click(submitBtn);
+    await userEvent.click(submitBtn);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await act(async () => {
+      pending.resolve("ok");
+    });
+
+    // Next submit triggers local non-network error -> shows explicit error message, NOT uncertain banner!
+    await userEvent.click(submitBtn);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Error de programación local");
+    expect(alert.textContent).not.toContain("Resultado incierto");
   });
 });

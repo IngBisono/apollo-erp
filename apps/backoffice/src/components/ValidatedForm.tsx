@@ -90,7 +90,7 @@ export function useServerValidatedForm<
 
       try {
         const outcome = await command.submit(values);
-        if (outcome.status === "blocked_by_uncertain") {
+        if (outcome.status === "blocked_by_uncertain" || outcome.status === "in_flight") {
           return;
         }
         setLastOperationId(outcome.operationId);
