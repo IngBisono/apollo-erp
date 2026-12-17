@@ -4,6 +4,7 @@ const VALID_VERDICTS = new Set(['sin_bloqueantes', 'cambios_necesarios']);
 const VALID_SEVERITIES = new Set(['bloqueante', 'menor']);
 const TOP_LEVEL_KEYS = ['verdict', 'complete', 'summary', 'findings'];
 const FINDING_KEYS = ['severity', 'file', 'line', 'title', 'scenario', 'suggestion'];
+const OMITTED_KEYS = ['path', 'reason'];
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -224,8 +225,43 @@ export function partitionFindings(findings, diffLinesByFile) {
   return { inlineFindings, bodyFindings };
 }
 
+/** Parse and validate workflow-generated metadata about files omitted from Claude's diff. */
+export function parseOmittedFiles(rawOmitted) {
+  if (rawOmitted === undefined || rawOmitted === null || String(rawOmitted).trim().length === 0) {
+    return [];
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawOmitted);
+  } catch {
+    throw new Error('La lista de archivos omitidos no es JSON válido.');
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error('La lista de archivos omitidos debe ser un arreglo JSON.');
+  }
+  return parsed.map((item, index) => {
+    const label = `omittedFiles[${index}]`;
+    if (!isPlainObject(item)) {
+      throw new Error(`${label} debe ser un objeto.`);
+    }
+    assertExactKeys(item, OMITTED_KEYS, label);
+    const path = normalizeFilePath(assertNonEmptyString(item.path, `${label}.path`));
+    if (path.length === 0) {
+      throw new Error(`${label}.path debe ser una ruta válida.`);
+    }
+    return {
+      path,
+      reason: assertNonEmptyString(item.reason, `${label}.reason`),
+    };
+  });
+}
+
+function sanitizeCodeSpan(text) {
+  return sanitizeInlineText(text).replace(/`/g, "'");
+}
+
 function formatFindingLocation(finding) {
-  const safeFile = sanitizeInlineText(finding.file).replace(/`/g, "'");
+  const safeFile = sanitizeCodeSpan(finding.file);
   return finding.line !== null ? `${safeFile}:${finding.line}` : safeFile;
 }
 
@@ -254,8 +290,15 @@ function formatInlineCommentBody(finding) {
   ].join('\n');
 }
 
-/** Build the PR review Markdown body including SHA, summary, findings, and exact verdict line. */
-export function buildReviewBody({ review, headSha, inlineFindings, bodyFindings, includeAllInBody = false }) {
+/** Build the PR review Markdown body including SHA, summary, findings, omitted files, and exact verdict line. */
+export function buildReviewBody({
+  review,
+  headSha,
+  inlineFindings,
+  bodyFindings,
+  omittedFiles = [],
+  includeAllInBody = false,
+}) {
   const verdictLine = review.verdict === 'sin_bloqueantes'
     ? 'Veredicto: sin bloqueantes'
     : 'Veredicto: cambios necesarios';
@@ -267,13 +310,27 @@ export function buildReviewBody({ review, headSha, inlineFindings, bodyFindings,
   ];
 
   if (!review.complete) {
-    sections.push('', '> Revisión incompleta: no se pudo inspeccionar el diff completo; se requieren cambios.');
+    sections.push('', '> Revisión incompleta: no se pudo inspeccionar el diff preparado completo; se requieren cambios.');
   }
   if (review.verdictOverridden) {
     sections.push('', '> Coherencia aplicada: el veredicto se fijó en «cambios necesarios» por hallazgos bloqueantes o revisión incompleta.');
   }
 
   sections.push('', '### Resumen', '', sanitizeMultilineText(review.summary));
+
+  if (omittedFiles.length > 0) {
+    const omittedList = omittedFiles
+      .map((item) => `- \`${sanitizeCodeSpan(item.path)}\` — ${sanitizeInlineText(item.reason)}`)
+      .join('\n');
+    sections.push(
+      '',
+      '### Archivos generados omitidos del diff de Claude',
+      '',
+      'Omitidos del diff enviado al modelo porque `ci-required` los regenera y compara por completo (`complete` evalúa el diff preparado):',
+      '',
+      omittedList,
+    );
+  }
 
   if (review.findings.length === 0) {
     sections.push('', '### Hallazgos', '', 'Sin hallazgos.');
@@ -340,6 +397,7 @@ export async function publishReview({
   headSha,
   review,
   diffText,
+  omittedFiles = [],
   token,
   apiUrl = 'https://api.github.com',
   fetchImpl = fetch,
@@ -373,6 +431,7 @@ export async function publishReview({
     headSha,
     inlineFindings,
     bodyFindings,
+    omittedFiles,
     includeAllInBody: false,
   });
 
@@ -409,6 +468,7 @@ export async function publishReview({
       headSha,
       inlineFindings: [],
       bodyFindings: review.findings,
+      omittedFiles,
       includeAllInBody: true,
     });
     const fallback = await postPullRequestReview({
@@ -442,7 +502,11 @@ export async function runFromEnv(env = process.env, deps = {}) {
   if (!diffPath) {
     throw new Error('Falta DIFF_FILE en el entorno.');
   }
-  const diffText = (deps.readFileSync ?? readFileSync)(diffPath, 'utf8');
+  const read = deps.readFileSync ?? readFileSync;
+  const diffText = read(diffPath, 'utf8');
+  const omittedFiles = env.OMITTED_FILES_FILE
+    ? parseOmittedFiles(read(env.OMITTED_FILES_FILE, 'utf8'))
+    : [];
   const review = parseReviewOutput(env.CLAUDE_REVIEW_OUTPUT);
   return publishReview({
     repository: env.GITHUB_REPOSITORY,
@@ -450,6 +514,7 @@ export async function runFromEnv(env = process.env, deps = {}) {
     headSha: env.HEAD_SHA,
     review,
     diffText,
+    omittedFiles,
     token: env.GH_TOKEN || env.GITHUB_TOKEN || '',
     apiUrl: env.GITHUB_API_URL || 'https://api.github.com',
     fetchImpl: deps.fetchImpl ?? fetch,

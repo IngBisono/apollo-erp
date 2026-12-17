@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   neutralizeMentions,
   parseDiffRightLines,
+  parseOmittedFiles,
   parseReviewOutput,
   partitionFindings,
   publishReview,
@@ -65,13 +66,32 @@ test('el revisor excluye forks en ambos disparadores y reduce permisos', () => {
   );
 });
 
-test('Claude solo usa Read, Glob, Grep con --json-schema y sin interpolar ${{ }} en run', () => {
+test('Claude solo usa Read, Glob, Grep con --json-schema, límites 80/30m, exclusiones exactas y sin interpolar ${{ }} en run', () => {
+  assert.match(workflow, /timeout-minutes: 30/);
   assert.match(workflow, /--model claude-sonnet-5-5/);
+  assert.match(workflow, /--max-turns 80/);
   assert.match(workflow, /--setting-sources ""/);
   assert.match(workflow, /--permission-mode dontAsk/);
   assert.match(workflow, /--tools "Read,Glob,Grep"/);
   assert.match(workflow, /--allowedTools "Read,Glob,Grep"/);
   assert.doesNotMatch(workflow, /gh pr comment|mcp__github_inline_comment__create_inline_comment|Bash\(/);
+
+  assert.match(workflow, /Lee primero el código de producción, las migraciones y los permisos/);
+  assert.match(workflow, /`complete` evalúa exclusivamente el diff preparado/);
+  assert.match(workflow, /DIFF_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/apollo-full\.diff/);
+  assert.match(workflow, /OMITTED_FILES_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\/apollo-omitted-files\.json/);
+
+  const expectedExcluded = [
+    'docs/licensing/apollo-m0-sbom.cdx.json',
+    'docs/licensing/inventory.json',
+    'docs/audits/backoffice-sbom.cdx.json',
+    'apps/backoffice/public/api-docs/index.html',
+    'apps/backoffice/src/api/platform-v1.generated.ts',
+  ];
+  for (const excluded of expectedExcluded) {
+    assert.ok(workflow.includes(`["${excluded}"]`), `Falta exclusión exacta para ${excluded}`);
+  }
+  assert.doesNotMatch(workflow, /\*\.(?:cdx\.json|generated\.ts)|package-lock\.json|notice-evidence\.json|openapi\.json/);
 
   const schemaMatch = workflow.match(/--json-schema '([^']+)'/);
   assert.ok(schemaMatch, 'Debe incluir --json-schema en claude_args');
@@ -196,12 +216,20 @@ test('publishReview neutraliza @, preserva comillas/$()/saltos y publica en lín
     ],
   }));
 
+  const omittedFiles = parseOmittedFiles(JSON.stringify([
+    {
+      path: 'apps/backoffice/src/api/platform-v1.generated.ts',
+      reason: 'regenerado y verificado por tools/api-contracts/generate.mjs --check (job frontend)',
+    },
+  ]));
+
   const result = await publishReview({
     repository: 'IngBisono/apollo-erp',
     prNumber: 190,
     headSha: HEAD_SHA,
     review,
     diffText: SAMPLE_DIFF,
+    omittedFiles,
     token: 'ghs_synthetic_token',
     fetchImpl: async (url, init) => {
       calls.push({ url, body: JSON.parse(init.body) });
@@ -231,6 +259,8 @@ test('publishReview neutraliza @, preserva comillas/$()/saltos y publica en lín
   assert.ok(payload.body.includes("`src/'inyectado'/auth.mjs:500`"));
   assert.ok(!payload.body.includes('`inyectado`'));
   assert.ok(payload.body.includes('Fuera del diff'));
+  assert.ok(payload.body.includes('### Archivos generados omitidos del diff de Claude'));
+  assert.ok(payload.body.includes('`apps/backoffice/src/api/platform-v1.generated.ts`'));
   assert.deepEqual(
     payload.body.split('\n').filter((line) => /^Veredicto: /.test(line)),
     ['Veredicto: cambios necesarios'],
@@ -256,12 +286,17 @@ test('publishReview cae al cuerpo si GitHub rechaza comentarios en línea con 42
     }],
   }));
 
+  const omittedFiles = [
+    { path: 'docs/licensing/inventory.json', reason: 'regenerado por legal-inventory.mjs' },
+  ];
+
   const result = await publishReview({
     repository: 'IngBisono/apollo-erp',
     prNumber: 190,
     headSha: HEAD_SHA,
     review,
     diffText: SAMPLE_DIFF,
+    omittedFiles,
     token: 'ghs_synthetic_token',
     warn: (msg) => warnings.push(msg),
     fetchImpl: async (_url, init) => {
@@ -282,6 +317,8 @@ test('publishReview cae al cuerpo si GitHub rechaza comentarios en línea con 42
   assert.ok(calls[1].body.includes('Hallazgo que 422 rechaza'));
   assert.ok(calls[1].body.includes('Escenario concreto.'));
   assert.ok(calls[1].body.includes('Corregir.'));
+  assert.ok(calls[1].body.includes('### Archivos generados omitidos del diff de Claude'));
+  assert.ok(calls[1].body.includes('`docs/licensing/inventory.json`'));
   assert.ok(calls[1].body.split('\n').includes('Veredicto: cambios necesarios'));
   assert.equal(warnings.length, 1);
   assert.equal(result.mode, 'body_fallback');
@@ -343,4 +380,59 @@ test('publishReview y el CLI fallan en rojo cuando falta salida o falla la API',
   );
 
   assert.equal(neutralizeMentions('@alice y @org/team'), '@\u200Balice y @\u200Borg/team');
+  assert.deepEqual(parseOmittedFiles(''), []);
+  assert.throws(() => parseOmittedFiles('{malformed'), /JSON válido/);
+});
+
+test('runFromEnv lee OMITTED_FILES_FILE y valida líneas contra el diff completo', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'apollo-claude-omitted-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const fullDiffFile = join(dir, 'full.diff');
+  const omittedFile = join(dir, 'omitted.json');
+  const fullDiff = `${SAMPLE_DIFF}diff --git a/apps/backoffice/src/api/platform-v1.generated.ts b/apps/backoffice/src/api/platform-v1.generated.ts\n--- a/apps/backoffice/src/api/platform-v1.generated.ts\n+++ b/apps/backoffice/src/api/platform-v1.generated.ts\n@@ -1,1 +1,2 @@\n export interface A {}\n+export interface B {}\n`;
+  writeFileSync(fullDiffFile, fullDiff, 'utf8');
+  writeFileSync(
+    omittedFile,
+    JSON.stringify([{ path: 'apps/backoffice/src/api/platform-v1.generated.ts', reason: 'control CI' }]),
+    'utf8',
+  );
+
+  const calls = [];
+  const result = await runFromEnv(
+    {
+      GITHUB_REPOSITORY: 'IngBisono/apollo-erp',
+      PR_NUMBER: '192',
+      HEAD_SHA,
+      DIFF_FILE: fullDiffFile,
+      OMITTED_FILES_FILE: omittedFile,
+      GH_TOKEN: 'ghs_synthetic_token',
+      CLAUDE_REVIEW_OUTPUT: JSON.stringify({
+        verdict: 'sin_bloqueantes',
+        complete: true,
+        summary: 'Diff preparado revisado.',
+        findings: [{
+          severity: 'menor',
+          file: 'apps/backoffice/src/api/platform-v1.generated.ts',
+          line: 2,
+          title: 'Hallazgo en archivo generado',
+          scenario: 'Línea pertenece al diff completo.',
+          suggestion: 'Validado contra apollo-full.diff.',
+        }],
+      }),
+    },
+    {
+      fetchImpl: async (_url, init) => {
+        calls.push(JSON.parse(init.body));
+        return new Response(JSON.stringify({ id: 99, html_url: 'https://github.com/IngBisono/apollo-erp/pull/192#pullrequestreview-99' }), {
+          status: 200,
+        });
+      },
+    },
+  );
+
+  assert.equal(result.mode, 'inline_and_body');
+  assert.equal(calls[0].comments.length, 1);
+  assert.equal(calls[0].comments[0].path, 'apps/backoffice/src/api/platform-v1.generated.ts');
+  assert.equal(calls[0].comments[0].line, 2);
+  assert.ok(calls[0].body.includes('### Archivos generados omitidos del diff de Claude'));
 });
