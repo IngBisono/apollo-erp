@@ -342,12 +342,13 @@ describe("PlacesSection", () => {
     );
   });
 
-  it("handles airport IATA auto-uppercase, clears IATA on type change, and explains server rejection when converting place with zones to airport", async () => {
-    const revisePlace = vi
-      .fn()
-      .mockRejectedValueOnce(
-        new ApiRequestError(422, "validation_failed", "Rechazado", { uncertain: false }),
-      );
+  it("handles airport IATA auto-uppercase, clears IATA on type change, blocks hub conversion client-side, and preserves server 422 field errors", async () => {
+    const revisePlace = vi.fn<CatalogApi["revisePlace"]>().mockRejectedValueOnce(
+      new ApiRequestError(422, "validation_failed", "Rechazo real del servidor", {
+        fieldErrors: { name: "Nombre reservado por el operador" },
+        uncertain: false,
+      }),
+    );
     const api = makePlacesMockApi({ revisePlace });
 
     renderPlaces(({ search, setSearch }) => (
@@ -377,7 +378,7 @@ describe("PlacesSection", () => {
 
     await userEvent.click(within(createEditor).getByRole("button", { name: "Cancelar" }));
 
-    // 2. Edit hotel that already has zones, save only details -> omits zone_assignment; switching type to airport explains server rejection.
+    // 2. Edit hotel that already has zones, switch to airport -> client blocks without sending request.
     const editButtons = screen.getAllByRole("button", { name: "Editar" });
     await userEvent.click(editButtons[0]);
     const editEditor = screen.getByRole("region", {
@@ -387,14 +388,75 @@ describe("PlacesSection", () => {
     expect(within(editEditor).getByText(es.catalog.places.hubZoneChangeRejected)).toBeTruthy();
     await userEvent.click(within(editEditor).getByRole("button", { name: "Guardar" }));
     expect(
-      await within(editEditor).findAllByText(es.catalog.places.hubZoneChangeRejected),
-    ).toBeTruthy();
+      within(editEditor).getAllByText(es.catalog.places.hubZoneChangeRejected).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(revisePlace).not.toHaveBeenCalled();
+
+    // 3. Switch to lodging/point_of_interest -> request goes out without zone_assignment, and real 422 fields are preserved.
+    await userEvent.selectOptions(
+      within(editEditor).getByLabelText("Tipo de lugar"),
+      "point_of_interest",
+    );
+    await userEvent.click(within(editEditor).getByRole("button", { name: "Guardar" }));
+    expect(await within(editEditor).findByText("Nombre reservado por el operador")).toBeTruthy();
+    expect(within(editEditor).queryByText(es.catalog.places.hubZoneChangeRejected)).toBeNull();
     expect(revisePlace).toHaveBeenCalledWith(
       adminMembership,
       "csrf-1",
       hotelPlace.id,
       expect.not.objectContaining({ zone_assignment: expect.anything() }),
     );
+  });
+
+  it("hides Assign Zone on airports and deactivates a place via confirm dialog keeping other fields intact", async () => {
+    const revisePlace = vi.fn<CatalogApi["revisePlace"]>().mockResolvedValue({
+      ...hotelPlace,
+      active: false,
+      revision: hotelPlace.revision + 1,
+    });
+    const api = makePlacesMockApi({ revisePlace });
+
+    renderPlaces(({ search, setSearch }) => (
+      <PlacesSection
+        catalogApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Hotel Barceló Bávaro");
+    const airportRow = screen
+      .getByText("Aeropuerto Internacional Punta Cana")
+      .closest("tr") as HTMLTableRowElement;
+    expect(
+      within(airportRow).queryByRole("button", { name: es.catalog.actions.assignZone }),
+    ).toBeNull();
+
+    const hotelRow = screen.getByText("Hotel Barceló Bávaro").closest("tr") as HTMLTableRowElement;
+    await userEvent.click(
+      within(hotelRow).getByRole("button", { name: es.catalog.actions.deactivate }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: es.catalog.places.confirmToggleAction(true) }),
+    );
+
+    await screen.findByText(es.catalog.places.updatedNotice(hotelPlace.name));
+    expect(revisePlace).toHaveBeenCalledTimes(1);
+    const payload = revisePlace.mock.calls[0][3];
+    expect(payload).toEqual({
+      operation_id: expect.any(String),
+      expected_revision: hotelPlace.revision,
+      type: hotelPlace.type,
+      name: hotelPlace.name,
+      iata_code: hotelPlace.iata_code,
+      aliases: hotelPlace.aliases,
+      access_instructions: hotelPlace.access_instructions,
+      active: false,
+    });
+    expect(payload).not.toHaveProperty("zone_assignment");
   });
 
   it("supports ZonePicker server search & pagination, creates lodging with zone, warns on same starts_on correction, and rejects earlier starts_on", async () => {

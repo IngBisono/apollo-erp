@@ -67,16 +67,16 @@ para dependencias transitivas del frontend bajo `apps/backoffice` (`ADR-0029`):
   de producción (`dist/assets/*.js` y `dist/licenses/dependencies.md`) que `isbot`
   queda eliminado por tree-shaking y no entra en el bundle cliente. Otras versiones,
   ámbitos o paquetes con `Unlicense` permanecen bloqueados.
-- `npm:tslib@2.8.1`, licencia `0BSD`, ámbitos `tooling` y `runtime`: auxiliar
-  transitivo en `apps/backoffice/package-lock.json` requerido en tiempo de
-  ejecución por la cadena `@radix-ui/react-alert-dialog@1.2.5` ->
+- `npm:tslib@2.8.1`, licencia `0BSD`, ámbitos `tooling` y `runtime`: excepción aprobada
+  por el propietario el 2026-12-17 por paquete y versión exacta (`npm:tslib@2.8.1`,
+  `0BSD`) en los ámbitos `tooling` y `runtime`. Descripción técnica de los consumidores
+  en el lock: en runtime por `@radix-ui/react-alert-dialog@1.2.5` ->
   `@radix-ui/react-dialog@1.3.5` -> `react-remove-scroll@2.7.2` (directamente y
   vía `react-remove-scroll-bar@2.3.9`, `react-style-singleton@2.2.3`,
   `use-callback-ref@1.3.3` y `use-sidecar@1.1.3`), y en ámbito `tooling` (`dev`)
   por `@emnapi/*`, `@tybys/wasm-util` y `recast`/`ast-types` en
   `apps/backoffice/package-lock.json`, además de `@tailwindcss/oxide-wasm32-wasi`
-  (`4.1.12`/`4.3.0`) y `rxjs@7.8.2` en `apps/core/package-lock.json`. Se conservan
-  ambas excepciones acotadas a la versión exacta `2.8.1` en
-  `config/licensing-policy.json`, de forma que sigue cubierto tanto si convive
-  con runtime como si queda únicamente en tooling. Sus avisos íntegros se
+  (`4.1.12`/`4.3.0`) y `rxjs@7.8.2` en `apps/core/package-lock.json`. Al quedar
+  acotada a la versión exacta `2.8.1` en `config/licensing-policy.json`, sigue cubierto
+  tanto si convive con runtime como si queda únicamente en tooling. Sus avisos íntegros se
   retienen en `docs/licensing/` y `dist/licenses/dependencies.md`.

@@ -141,7 +141,7 @@ test("keyboard operates controls; pending actions and invalid fields retain thei
   await page.goto("/iframe.html?id=apollo-form--conflict-409-preserves-input&viewMode=story");
   await page.getByLabel("Nombre").fill("Traslado Editado");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(page.getByRole("alert")).toContainText("Conflicto de revisión (409)");
+  await expect(page.getByRole("alert")).toContainText("El registro cambió mientras lo editabas");
   await expect(page.getByLabel("Nombre")).toHaveValue("Traslado Editado");
 
   await page.goto("/iframe.html?id=apollo-form--uncertain-outcome-guard&viewMode=story");
