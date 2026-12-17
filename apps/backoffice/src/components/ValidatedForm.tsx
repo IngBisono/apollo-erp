@@ -1,5 +1,5 @@
 import { AlertTriangle, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import {
   type DefaultValues,
   type FieldValues,
@@ -12,9 +12,13 @@ import { isUncertainWriteOutcome, useIdempotentCommand } from "../lib/idempotenc
 import {
   ApiRequestError,
   applyServerValidationErrors,
+  isCatalogDuplicateError,
   isRevisionConflictError,
 } from "../lib/server-errors";
 import { Button } from "./Button";
+import { RevisionConflictBanner } from "./RevisionConflictBanner";
+
+const INTERNAL_SUBMIT = Symbol("ValidatedFormSubmit");
 
 export type ConflictState = {
   expectedRevision?: number;
@@ -37,12 +41,17 @@ export function useServerValidatedForm<
   const form = useForm<TFieldValues>({ defaultValues });
   const [rootErrors, setRootErrors] = useState<string[]>([]);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
+  const [duplicateExistingId, setDuplicateExistingId] = useState<string | null>(null);
   const [lastOperationId, setLastOperationId] = useState<string | null>(null);
 
   const command = useIdempotentCommand<TFieldValues, TResult>(onSubmitCommand);
 
   const handleFailure = useCallback(
     (error: unknown, values: TFieldValues) => {
+      if (isCatalogDuplicateError(error)) {
+        setDuplicateExistingId(error.existingId);
+        return;
+      }
       if (isRevisionConflictError(error)) {
         // Keep current form values untouched so the user never loses what they typed.
         setConflict({
@@ -87,6 +96,7 @@ export function useServerValidatedForm<
       form.clearErrors();
       setRootErrors([]);
       setConflict(null);
+      setDuplicateExistingId(null);
 
       try {
         const outcome = await command.submit(values);
@@ -106,6 +116,7 @@ export function useServerValidatedForm<
     form.clearErrors();
     setRootErrors([]);
     setConflict(null);
+    setDuplicateExistingId(null);
     const original = command.uncertainOriginalPayload;
     if (!original) return;
     try {
@@ -120,10 +131,16 @@ export function useServerValidatedForm<
   }, [command, form, handleFailure, onSuccess]);
 
   const dismissConflict = useCallback(() => setConflict(null), []);
+  const clearDuplicate = useCallback(() => setDuplicateExistingId(null), []);
+  const resetFeedback = useCallback(() => {
+    setRootErrors([]);
+    setConflict(null);
+    setDuplicateExistingId(null);
+  }, []);
 
   return {
     form,
-    onSubmit: form.handleSubmit(handleValidSubmit),
+    [INTERNAL_SUBMIT]: form.handleSubmit(handleValidSubmit),
     pending: command.pending,
     uncertain: command.uncertain,
     blockedByUncertain: command.blockedByUncertain,
@@ -135,8 +152,70 @@ export function useServerValidatedForm<
     rootErrors,
     conflict,
     dismissConflict,
+    duplicateExistingId,
+    clearDuplicate,
+    resetFeedback,
     lastOperationId,
   };
+}
+
+export type ServerValidatedFormController<
+  TFieldValues extends FieldValues = FieldValues,
+  TResult = unknown,
+> = ReturnType<typeof useServerValidatedForm<TFieldValues, TResult>>;
+
+/**
+ * Mandatory wrapper around forms powered by `useServerValidatedForm` so uncertain
+ * write banners, revision conflict recovery and server error summaries are never omitted.
+ */
+export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknown>({
+  controller,
+  onReloadLatest,
+  conflictFocusOnMount = true,
+  extraFeedback,
+  className,
+  "aria-label": ariaLabel,
+  children,
+}: {
+  controller: ServerValidatedFormController<TFieldValues, TResult>;
+  onReloadLatest?: () => void;
+  conflictFocusOnMount?: boolean;
+  extraFeedback?: ReactNode;
+  className?: string;
+  "aria-label"?: string;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {controller.uncertain && (
+        <UncertainOperationBanner
+          blockedByEdit={controller.blockedByUncertain}
+          pending={controller.pending}
+          onRetryOriginal={() => void controller.retryOriginal()}
+          onDiscard={controller.discardUncertain}
+        />
+      )}
+      {controller.conflict && (
+        <RevisionConflictBanner
+          expectedRevision={controller.conflict.expectedRevision}
+          currentRevision={controller.conflict.currentRevision}
+          focusOnMount={conflictFocusOnMount}
+          onReloadLatest={onReloadLatest}
+          onDismiss={controller.dismissConflict}
+        />
+      )}
+      <FormErrorSummary errors={controller.rootErrors} />
+      {extraFeedback}
+      <form
+        onSubmit={controller[INTERNAL_SUBMIT]}
+        className={className}
+        aria-label={ariaLabel}
+        noValidate
+      >
+        {children}
+      </form>
+    </>
+  );
 }
 
 export function FormErrorSummary({ errors }: { errors: readonly string[] }) {

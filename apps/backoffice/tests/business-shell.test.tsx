@@ -170,10 +170,10 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     expect(screen.queryByText(/Versión de paquete/)).toBeNull();
     expect(screen.queryByRole("link", { name: /Abrir sección/ })).toBeNull();
 
-    // Only Inicio and Reservaciones are visible for reservations profile.
+    // Only Inicio, Catálogo (read-only via reservations.view) and Reservaciones are visible.
     const nav = screen.getByRole("navigation", { name: "Navegación de negocio" });
     expect(nav.textContent).toContain("Reservaciones");
-    expect(nav.textContent).not.toContain("Catálogo");
+    expect(nav.textContent).toContain("Catálogo");
     expect(nav.textContent).not.toContain("Operaciones");
 
     // Navigate to Reservaciones -> focus moves to new h1 and document.title updates.
@@ -200,15 +200,15 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
       sessionApi,
       identityApi,
       navigate,
-      getCurrentPath: () => "/app/catalogo",
+      getCurrentPath: () => "/app/operaciones",
     });
 
     render(
       <BusinessApp
         authGateway={authGateway}
         onNavigateExternal={navigate}
-        currentPath="/app/catalogo"
-        history={createMemoryHistory({ initialEntries: ["/app/catalogo"] })}
+        currentPath="/app/operaciones"
+        history={createMemoryHistory({ initialEntries: ["/app/operaciones"] })}
       />,
     );
 
@@ -266,7 +266,7 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1);
     navigate.mockClear();
 
-    render(
+    const view2 = render(
       <QueryErrorProbe
         queryClient={queryClient}
         shouldFailWith={new ApiRequestError(403, "invalid_membership", "Membresía revocada")}
@@ -277,6 +277,7 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     );
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(authGateway.getSnapshot().status).toBe("needs_membership");
+    view2.unmount();
 
     // 4. Logout clears cache and redirects to /access without next.
     authGateway.syncFromAccessWorkspace("csrf-1", identity, adminMembership);

@@ -25,6 +25,7 @@ import { es } from "../i18n/es";
 import { AppearanceControl } from "../theme/AppearanceControl";
 import type { AuthGateway } from "./auth-gateway";
 import { type BusinessSectionId, visibleBusinessSections } from "./navigation";
+import { UnsavedChangesProvider, useUnsavedChangesController } from "./unsaved-changes";
 
 const RouteFocusContext = createContext<{ shouldFocusHeading: boolean }>({
   shouldFocusHeading: false,
@@ -66,6 +67,21 @@ export function BusinessLayout({
   authGateway: AuthGateway;
   onNavigateExternal: (to: string, options?: { replace?: boolean }) => void;
 }) {
+  return (
+    <UnsavedChangesProvider>
+      <BusinessLayoutInner authGateway={authGateway} onNavigateExternal={onNavigateExternal} />
+    </UnsavedChangesProvider>
+  );
+}
+
+function BusinessLayoutInner({
+  authGateway,
+  onNavigateExternal,
+}: {
+  authGateway: AuthGateway;
+  onNavigateExternal: (to: string, options?: { replace?: boolean }) => void;
+}) {
+  const unsaved = useUnsavedChangesController();
   const snapshot = useSyncExternalStore(
     authGateway.subscribe,
     authGateway.getSnapshot,
@@ -114,8 +130,7 @@ export function BusinessLayout({
   const { identity, membership } = snapshot;
   const sections = visibleBusinessSections(membership);
 
-  async function handleMembershipChange(nextId: string) {
-    if (!nextId || nextId === membership.id || switchingMembership) return;
+  async function performMembershipChange(nextId: string) {
     setSwitchingMembership(true);
     setSwitchNotice("");
     setSwitchError("");
@@ -138,6 +153,13 @@ export function BusinessLayout({
     } finally {
       setSwitchingMembership(false);
     }
+  }
+
+  function handleMembershipChange(nextId: string) {
+    if (!nextId || nextId === membership.id || switchingMembership) return;
+    unsaved.requestLeaveConfirmation(() => {
+      void performMembershipChange(nextId);
+    });
   }
 
   function handleLogout() {
@@ -180,7 +202,7 @@ export function BusinessLayout({
                 className="input"
                 value={membership.id}
                 disabled={switchingMembership}
-                onChange={(event) => void handleMembershipChange(event.target.value)}
+                onChange={(event) => handleMembershipChange(event.target.value)}
               >
                 {identity.memberships.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -243,7 +265,9 @@ export function BusinessLayout({
               className="sidebar-secondary-link"
               onClick={(event) => {
                 event.preventDefault();
-                onNavigateExternal("/access");
+                unsaved.requestLeaveConfirmation(() => {
+                  onNavigateExternal("/access");
+                });
               }}
             >
               <Shield aria-hidden="true" />

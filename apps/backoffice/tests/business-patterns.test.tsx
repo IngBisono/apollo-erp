@@ -8,8 +8,7 @@ import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "../src/components/DataTable";
 import { FilterBar } from "../src/components/FilterBar";
 import { FormField } from "../src/components/FormField";
-import { RevisionConflictBanner } from "../src/components/RevisionConflictBanner";
-import { FormErrorSummary, useServerValidatedForm } from "../src/components/ValidatedForm";
+import { useServerValidatedForm, ValidatedForm } from "../src/components/ValidatedForm";
 import { ApiRequestError, isRevisionConflictError } from "../src/lib/server-errors";
 import {
   defaultUrlListFilters,
@@ -116,21 +115,15 @@ type FormFields = { code: string; name: string };
 const allowedFormFields = new Set<keyof FormFields>(["code", "name"]);
 
 function ServerFormHarness({ onReloadLatest }: { onReloadLatest: () => void }) {
-  const [mode, setMode] = useState<"422" | "409">("422");
-  const {
-    form: {
-      register,
-      formState: { errors },
-    },
-    onSubmit,
-    rootErrors,
-    conflict,
-    dismissConflict,
-  } = useServerValidatedForm<FormFields>({
+  const [mode, setMode] = useState<"422" | "409" | "uncertain">("422");
+  const controller = useServerValidatedForm<FormFields>({
     defaultValues: { code: "BAD", name: "Nombre original" },
     allowedFields: allowedFormFields,
     expectedRevision: 5,
     onSubmitCommand: async () => {
+      if (mode === "uncertain") {
+        throw new ApiRequestError(503, "service_unavailable", "Temporal", { uncertain: true });
+      }
       if (mode === "422") {
         throw new ApiRequestError(422, "validation_failed", "Revisa los campos", {
           fieldErrors: {
@@ -146,26 +139,24 @@ function ServerFormHarness({ onReloadLatest }: { onReloadLatest: () => void }) {
       });
     },
   });
+  const {
+    form: {
+      register,
+      formState: { errors },
+    },
+  } = controller;
 
   return (
     <div>
       <Button onClick={() => setMode("409")}>Simular 409</Button>
-      {conflict && (
-        <RevisionConflictBanner
-          expectedRevision={conflict.expectedRevision}
-          currentRevision={conflict.currentRevision}
-          onReloadLatest={onReloadLatest}
-          onDismiss={dismissConflict}
-        />
-      )}
-      <FormErrorSummary errors={rootErrors} />
-      <form onSubmit={onSubmit} noValidate>
+      <Button onClick={() => setMode("uncertain")}>Simular incierto</Button>
+      <ValidatedForm controller={controller} onReloadLatest={onReloadLatest}>
         <FormField label="Código" error={errors.code?.message} {...register("code")} />
         <FormField label="Nombre" error={errors.name?.message} {...register("name")} />
         <Button type="submit" variant="primary">
           Guardar
         </Button>
-      </form>
+      </ValidatedForm>
     </div>
   );
 }
@@ -237,6 +228,11 @@ describe("React Hook Form server validation and 409 conflict preservation", () =
 
     await userEvent.click(screen.getByRole("button", { name: "Cargar versión actual" }));
     expect(reloadSpy).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Simular incierto" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const uncertainAlert = await screen.findByRole("alert");
+    expect(uncertainAlert.textContent).toContain("Resultado incierto");
   });
 
   it("distinguishes revision conflicts from other 409 errors like operation_id reuse", () => {

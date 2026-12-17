@@ -203,10 +203,10 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page.getByText("Sección aún no disponible")).toBeVisible();
   await expect(page).toHaveTitle("Reservaciones · Apollo Backoffice");
 
-  // Sidebar only lists Inicio and Reservaciones for this profile.
+  // Sidebar lists Inicio, Catálogo (read-only capability reservations.view) and Reservaciones for this profile.
   const nav = page.getByRole("navigation", { name: "Navegación de negocio" });
   await expect(nav.getByRole("link", { name: "Reservaciones" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Catálogo" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Operaciones" })).toHaveCount(0);
 
   // 3. Navigate to /app home and inspect real context data.

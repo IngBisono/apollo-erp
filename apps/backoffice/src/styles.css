@@ -16,7 +16,8 @@ body {
 }
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 button {
@@ -104,13 +105,22 @@ label span {
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
+  max-width: 100%;
+  min-width: 0;
 }
 .appearance-control {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
   font-weight: 400;
+  max-width: 100%;
+  min-width: 0;
+}
+.appearance-control select {
+  max-width: 100%;
+  min-width: 0;
 }
 .environment {
   font-size: 12px;
@@ -554,7 +564,12 @@ footer {
 }
 .business-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
+  min-width: 0;
+}
+.business-content-boundary,
+.catalog-tabpanel {
   min-width: 0;
 }
 .home-card,
@@ -709,6 +724,105 @@ footer {
   background: var(--error);
   opacity: 0.9;
 }
+.section-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+.section-heading h1 {
+  margin: 0;
+}
+.catalog-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.catalog-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.catalog-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.catalog-editor-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.catalog-editor-header h2 {
+  margin: 0;
+}
+.catalog-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.catalog-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.catalog-checkbox input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+}
+.catalog-form-actions {
+  margin-top: 12px;
+}
+.catalog-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.catalog-change-list {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 2px;
+}
+.catalog-history-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-active {
+  background: var(--subtle);
+  color: var(--text);
+  border-color: var(--control-line);
+}
+.badge-inactive {
+  background: var(--surface);
+  color: var(--muted);
+}
+textarea.input {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  padding: 8px 10px;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -737,7 +851,8 @@ footer {
 }
 @media (prefers-reduced-motion: reduce) {
   .dialog-overlay,
-  .dialog-content {
+  .dialog-content,
+  .business-sidebar {
     animation: none;
     transition: none;
   }

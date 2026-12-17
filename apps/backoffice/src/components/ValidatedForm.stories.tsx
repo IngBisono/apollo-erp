@@ -4,12 +4,7 @@ import { es } from "../i18n/es";
 import { ApiRequestError } from "../lib/server-errors";
 import { Button } from "./Button";
 import { FormField } from "./FormField";
-import { RevisionConflictBanner } from "./RevisionConflictBanner";
-import {
-  FormErrorSummary,
-  UncertainOperationBanner,
-  useServerValidatedForm,
-} from "./ValidatedForm";
+import { useServerValidatedForm, ValidatedForm } from "./ValidatedForm";
 
 type DemoFormValues = {
   code: string;
@@ -22,22 +17,7 @@ function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" | "unc
   const [failNextAsUncertain, setFailNextAsUncertain] = useState(mode === "uncertain");
   const allowedFields = new Set<keyof DemoFormValues>(["code", "name"]);
 
-  const {
-    form: {
-      register,
-      formState: { errors },
-      setValue,
-    },
-    onSubmit,
-    pending,
-    uncertain,
-    blockedByUncertain,
-    retryOriginal,
-    discardUncertain,
-    rootErrors,
-    conflict,
-    dismissConflict,
-  } = useServerValidatedForm<DemoFormValues>({
+  const controller = useServerValidatedForm<DemoFormValues>({
     defaultValues: {
       code: mode === "validation" ? "?" : "TRF-01",
       name:
@@ -80,6 +60,17 @@ function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" | "unc
     },
   });
 
+  const {
+    form: {
+      register,
+      formState: { errors },
+      setValue,
+    },
+    pending,
+    conflict,
+    dismissConflict,
+  } = controller;
+
   return (
     <section className="editor" aria-label="Formulario con validación del servidor">
       <h2>
@@ -89,30 +80,16 @@ function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" | "unc
             ? "Edición con protección ante resultado incierto"
             : "Edición con validación"}
       </h2>
-      {uncertain && (
-        <UncertainOperationBanner
-          blockedByEdit={blockedByUncertain}
-          pending={pending}
-          onRetryOriginal={() => void retryOriginal()}
-          onDiscard={discardUncertain}
-        />
-      )}
-      {conflict && (
-        <RevisionConflictBanner
-          expectedRevision={conflict.expectedRevision}
-          currentRevision={conflict.currentRevision}
-          focusOnMount={false}
-          onReloadLatest={() => {
-            setRevision(conflict.currentRevision ?? 3);
-            setValue("name", "Traslado Aeropuerto — Bávaro (revisado)");
-            dismissConflict();
-            setOutcome("Se actualizó la revisión de referencia conservando el borrador.");
-          }}
-          onDismiss={dismissConflict}
-        />
-      )}
-      <FormErrorSummary errors={rootErrors} />
-      <form onSubmit={onSubmit} noValidate>
+      <ValidatedForm
+        controller={controller}
+        conflictFocusOnMount={false}
+        onReloadLatest={() => {
+          setRevision(conflict?.currentRevision ?? 3);
+          setValue("name", "Traslado Aeropuerto — Bávaro (revisado)");
+          dismissConflict();
+          setOutcome("Se actualizó la revisión de referencia conservando el borrador.");
+        }}
+      >
         <fieldset disabled={pending}>
           <legend className="sr-only">Datos de ejemplo</legend>
           <FormField
@@ -133,7 +110,7 @@ function ServerValidationDemo({ mode }: { mode: "validation" | "conflict" | "unc
             </Button>
           </div>
         </fieldset>
-      </form>
+      </ValidatedForm>
       {outcome && (
         <p className="help" role="status">
           {outcome}

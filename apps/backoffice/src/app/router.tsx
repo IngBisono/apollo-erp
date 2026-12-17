@@ -6,16 +6,49 @@ import {
   createRoute,
   createRouter,
   type RouterHistory,
+  stripSearchParams,
+  useNavigate,
+  useSearch,
 } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
+import { StatePanel } from "../components/StatePanel";
+import { es } from "../i18n/es";
+import { defaultCatalogUrlSearch, parseCatalogUrlSearch } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
 import { BusinessLayout } from "./BusinessLayout";
 import { HomePage } from "./pages/HomePage";
 import { BusinessNotFoundPage, SectionUnavailablePage } from "./pages/SectionUnavailablePage";
 
+const CatalogPage = lazy(() =>
+  import("./pages/CatalogPage").then((module) => ({ default: module.CatalogPage })),
+);
+
 type RouterContext = {
   authGateway: AuthGateway;
   queryClient: QueryClient;
 };
+
+function CatalogRouteView({ authGateway }: { authGateway: AuthGateway }) {
+  const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
+  const navigate = useNavigate();
+  const search = parseCatalogUrlSearch(rawSearch);
+
+  return (
+    <Suspense fallback={<StatePanel kind="loading" title={es.catalog.zones.loadingTitle} />}>
+      <CatalogPage
+        authGateway={authGateway}
+        search={search}
+        onNavigateSearch={(next) =>
+          void navigate({
+            to: "/app/catalogo",
+            search: next as never,
+            replace: true,
+          })
+        }
+      />
+    </Suspense>
+  );
+}
 
 export function createBusinessRouter(options: {
   authGateway: AuthGateway;
@@ -50,7 +83,11 @@ export function createBusinessRouter(options: {
   const catalogRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/catalogo",
-    component: () => <SectionUnavailablePage sectionId="catalog" authGateway={authGateway} />,
+    validateSearch: parseCatalogUrlSearch,
+    search: {
+      middlewares: [stripSearchParams(defaultCatalogUrlSearch)],
+    },
+    component: () => <CatalogRouteView authGateway={authGateway} />,
   });
 
   const reservationsRoute = createRoute({
