@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
-import { ExternalLink, History, MapPin, Pencil, Plus, Power } from "lucide-react";
+import { History, MapPin, Pencil, Plus, Power } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { CatalogApi, CatalogZone } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
@@ -8,20 +7,21 @@ import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar } from "../../components/FilterBar";
 import { FormField } from "../../components/FormField";
-import {
-  UncertainOperationBanner,
-  useServerValidatedForm,
-  ValidatedForm,
-} from "../../components/ValidatedForm";
+import { UncertainOperationBanner, useServerValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
-import { isUncertainWriteOutcome, useIdempotentCommand } from "../../lib/idempotency";
-import { type CatalogUrlSearch, parseCatalogUrlSearch } from "../../lib/url-filters";
+import type { CatalogUrlSearch } from "../../lib/url-filters";
 import { ZoneHistoryPanel } from "./CatalogHistoryPanel";
 import { describeZoneStatusText } from "./catalog-format";
+import {
+  CatalogActivationConfirmDialog,
+  CatalogEditorSection,
+  CatalogUnsavedBlockerDialog,
+  useCatalogActivationToggle,
+  useCatalogUnsavedBlocker,
+} from "./catalog-shared";
 
 type ZoneFormValues = {
   code: string;
@@ -54,13 +54,6 @@ function ZoneEditorForm({
   onOpenExisting: (existingId: string) => Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
 }) {
-  const [reloadError, setReloadError] = useState("");
-  const [reloading, setReloading] = useState(false);
-  const [openingExisting, setOpeningExisting] = useState(false);
-  const [serverConflictSnapshot, setServerConflictSnapshot] = useState<CatalogZone | null>(null);
-  const [serverConflictLoading, setServerConflictLoading] = useState(false);
-  const [serverConflictError, setServerConflictError] = useState("");
-
   const writeMutation = useMutation({
     mutationFn: async (vars: { values: ZoneFormValues; operationId: string }) => {
       if (mode === "edit" && editingZone) {
@@ -105,8 +98,6 @@ function ZoneEditorForm({
       formState: { errors, isDirty },
     },
     pending,
-    conflict,
-    duplicateExistingId,
   } = controller;
 
   const draftValues = watch();
@@ -116,149 +107,46 @@ function ZoneEditorForm({
     return () => onDirtyChange(false);
   }, [isDirty, onDirtyChange]);
 
-  useEffect(() => {
-    if (!conflict || mode !== "edit" || !editingZone) {
-      setServerConflictSnapshot(null);
-      setServerConflictError("");
-      setServerConflictLoading(false);
-      return;
-    }
-    const abort = new AbortController();
-    setServerConflictLoading(true);
-    setServerConflictError("");
-    void catalogApi
-      .getZone(membership, editingZone.id, abort.signal)
-      .then((fresh) => {
-        if (!abort.signal.aborted) {
-          setServerConflictSnapshot(fresh);
-          setServerConflictLoading(false);
-        }
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) {
-          setServerConflictError(es.patterns.conflict.comparisonUnavailable);
-          setServerConflictLoading(false);
-        }
-      });
-    return () => {
-      abort.abort();
-    };
-  }, [catalogApi, conflict, editingZone, membership, mode]);
-
-  const conflictComparison =
-    conflict && serverConflictSnapshot
-      ? [
-          {
-            label: es.catalog.zones.fields.code,
-            serverValue: serverConflictSnapshot.code,
-            draftValue: draftValues.code ?? "",
-          },
-          {
-            label: es.catalog.zones.fields.name,
-            serverValue: serverConflictSnapshot.name,
-            draftValue: draftValues.name ?? "",
-          },
-          {
-            label: es.catalog.zones.fields.active,
-            serverValue: serverConflictSnapshot.active
-              ? es.catalog.zones.statusActive
-              : es.catalog.zones.statusInactive,
-            draftValue: draftValues.active
-              ? es.catalog.zones.statusActive
-              : es.catalog.zones.statusInactive,
-          },
-        ]
-      : undefined;
-
-  async function handleReloadLatest() {
-    if (!editingZone) return;
-    setReloadError("");
-    setReloading(true);
-    try {
-      const fresh =
-        serverConflictSnapshot ?? (await catalogApi.getZone(membership, editingZone.id));
-      onReloadZone(fresh);
-    } catch (error) {
-      setReloadError(error instanceof Error ? error.message : es.catalog.zones.errorTitle);
-    } finally {
-      setReloading(false);
-    }
-  }
-
-  async function handleOpenExisting() {
-    if (!duplicateExistingId) return;
-    setReloadError("");
-    setOpeningExisting(true);
-    try {
-      await onOpenExisting(duplicateExistingId);
-    } catch (error) {
-      setReloadError(error instanceof Error ? error.message : es.catalog.zones.errorTitle);
-    } finally {
-      setOpeningExisting(false);
-    }
-  }
+  const heading =
+    mode === "edit" && editingZone
+      ? es.catalog.zones.editHeading(editingZone.name)
+      : es.catalog.zones.createHeading;
 
   return (
-    <section
-      className="editor catalog-editor"
-      aria-label={
-        mode === "edit" && editingZone
-          ? es.catalog.zones.editHeading(editingZone.name)
-          : es.catalog.zones.createHeading
-      }
+    <CatalogEditorSection
+      heading={heading}
+      mode={mode}
+      editingRecord={editingZone}
+      controller={controller}
+      errorFallback={es.catalog.zones.errorTitle}
+      fetchLatest={(id, signal) => catalogApi.getZone(membership, id, signal)}
+      buildConflictComparison={(serverSnapshot) => [
+        {
+          label: es.catalog.zones.fields.code,
+          serverValue: serverSnapshot.code,
+          draftValue: draftValues.code ?? "",
+        },
+        {
+          label: es.catalog.zones.fields.name,
+          serverValue: serverSnapshot.name,
+          draftValue: draftValues.name ?? "",
+        },
+        {
+          label: es.catalog.zones.fields.active,
+          serverValue: serverSnapshot.active
+            ? es.catalog.zones.statusActive
+            : es.catalog.zones.statusInactive,
+          draftValue: draftValues.active
+            ? es.catalog.zones.statusActive
+            : es.catalog.zones.statusInactive,
+        },
+      ]}
+      onReloadRecord={onReloadZone}
+      onOpenExisting={onOpenExisting}
     >
-      <div className="catalog-editor-header">
-        <h2>
-          {mode === "edit" && editingZone
-            ? es.catalog.zones.editHeading(editingZone.name)
-            : es.catalog.zones.createHeading}
-        </h2>
-      </div>
-
-      {reloadError && (
-        <p className="error" role="alert">
-          {reloadError}
-        </p>
-      )}
-
-      <ValidatedForm
-        controller={controller}
-        conflictCurrentRevision={serverConflictSnapshot?.revision}
-        conflictComparison={conflictComparison}
-        conflictComparisonLoading={serverConflictLoading}
-        conflictComparisonError={serverConflictError || undefined}
-        onReloadLatest={
-          mode === "edit" && editingZone ? () => void handleReloadLatest() : undefined
-        }
-        extraFeedback={
-          duplicateExistingId ? (
-            <div className="conflict-banner" role="alert">
-              <div className="conflict-banner-body">
-                <div>
-                  <p className="state-title">{es.catalog.errors.duplicateTitle}</p>
-                  <p>{es.catalog.errors.duplicateDescription}</p>
-                </div>
-              </div>
-              <div className="actions">
-                <Button
-                  variant="primary"
-                  disabled={openingExisting}
-                  onClick={() => void handleOpenExisting()}
-                >
-                  <ExternalLink aria-hidden="true" />
-                  {es.catalog.actions.openExisting}
-                </Button>
-              </div>
-            </div>
-          ) : null
-        }
-      >
-        <fieldset disabled={pending || reloading}>
-          <legend className="sr-only">
-            {mode === "edit" && editingZone
-              ? es.catalog.zones.editHeading(editingZone.name)
-              : es.catalog.zones.createHeading}
-          </legend>
+      {({ disabling }) => (
+        <fieldset disabled={disabling}>
+          <legend className="sr-only">{heading}</legend>
           <div className="catalog-form-grid">
             <div>
               <FormField
@@ -301,8 +189,8 @@ function ZoneEditorForm({
             <Button onClick={onCancel}>{es.catalog.actions.cancelForm}</Button>
           </div>
         </fieldset>
-      </ValidatedForm>
-    </section>
+      )}
+    </CatalogEditorSection>
   );
 }
 
@@ -327,29 +215,12 @@ export function ZonesSection({
     | { mode: "edit"; zone: CatalogZone; reloadSeq: number }
   >({ mode: "closed" });
   const [historyZone, setHistoryZone] = useState<CatalogZone | null>(null);
-  const [toggleTarget, setToggleTarget] = useState<CatalogZone | null>(null);
-  const [toggleError, setToggleError] = useState("");
   const [notice, setNotice] = useState("");
   const [formDirty, setFormDirty] = useState(false);
 
   const isDirty = editorState.mode !== "closed" && formDirty;
   const unsaved = useUnsavedChangesRegistry("catalog-zones", isDirty);
-
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => {
-      if (!isDirty) return false;
-      if (current.pathname === next.pathname) {
-        const currentTab = parseCatalogUrlSearch(current.search).tab;
-        const nextTab = parseCatalogUrlSearch(next.search).tab;
-        if (currentTab === nextTab) {
-          return false;
-        }
-      }
-      return true;
-    },
-    withResolver: true,
-    enableBeforeUnload: isDirty,
-  });
+  const blocker = useCatalogUnsavedBlocker(isDirty);
 
   const zonesQuery = useQuery({
     queryKey: scopedQueryKey(membership, "catalog", "zones", search.q, search.status, search.page),
@@ -378,16 +249,15 @@ export function ZonesSection({
     },
   });
 
-  const toggleCommand = useIdempotentCommand<
-    { zone: CatalogZone; nextActive: boolean },
-    CatalogZone
-  >(async (payload, operationId) => {
-    return toggleMutation.mutateAsync({ ...payload, operationId });
-  });
-
   async function invalidateZonesCache(targetId?: string) {
     await queryClient.invalidateQueries({
       queryKey: scopedQueryKey(membership, "catalog", "zones"),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(membership, "catalog", "zones-directory"),
+    });
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(membership, "catalog", "active-zone-picker"),
     });
     if (targetId) {
       await queryClient.invalidateQueries({
@@ -395,6 +265,16 @@ export function ZonesSection({
       });
     }
   }
+
+  const toggle = useCatalogActivationToggle<CatalogZone>({
+    executeToggle: (zone, nextActive, operationId) =>
+      toggleMutation.mutateAsync({ zone, nextActive, operationId }),
+    activeOf: (zone) => zone.active,
+    onSuccess: (updated) => {
+      setNotice(es.catalog.zones.updatedNotice(updated.name));
+      void invalidateZonesCache(updated.id);
+    },
+  });
 
   function handleSaved(saved: CatalogZone, wasEdit: boolean) {
     setFormDirty(false);
@@ -422,40 +302,6 @@ export function ZonesSection({
     setFormDirty(false);
     setEditorState({ mode: "edit", zone: existing, reloadSeq: 1 });
     setNotice("");
-  }
-
-  async function handleConfirmToggle() {
-    if (!toggleTarget) return;
-    setToggleError("");
-    const payload = { zone: toggleTarget, nextActive: !toggleTarget.active };
-    try {
-      const outcome = await toggleCommand.submit(payload);
-      if (outcome.status === "succeeded") {
-        setToggleTarget(null);
-        setNotice(es.catalog.zones.updatedNotice(outcome.result.name));
-        void invalidateZonesCache(outcome.result.id);
-      }
-    } catch (error) {
-      setToggleTarget(null);
-      if (!isUncertainWriteOutcome(error)) {
-        setToggleError(error instanceof Error ? error.message : es.catalog.errors.unknownFailure);
-      }
-    }
-  }
-
-  async function handleRetryToggle() {
-    setToggleError("");
-    try {
-      const outcome = await toggleCommand.retryOriginal();
-      if (outcome && outcome.status === "succeeded") {
-        setNotice(es.catalog.zones.updatedNotice(outcome.result.name));
-        void invalidateZonesCache(outcome.result.id);
-      }
-    } catch (error) {
-      if (!isUncertainWriteOutcome(error)) {
-        setToggleError(error instanceof Error ? error.message : es.catalog.errors.unknownFailure);
-      }
-    }
   }
 
   const columns: readonly DataTableColumn<CatalogZone>[] = [
@@ -499,12 +345,7 @@ export function ZonesSection({
                 <Pencil aria-hidden="true" />
                 {es.catalog.actions.edit}
               </Button>
-              <Button
-                onClick={() => {
-                  setToggleError("");
-                  setToggleTarget(row);
-                }}
-              >
+              <Button onClick={() => toggle.requestToggle(row)}>
                 <Power aria-hidden="true" />
                 {row.active ? es.catalog.actions.deactivate : es.catalog.actions.activate}
               </Button>
@@ -537,18 +378,18 @@ export function ZonesSection({
         </p>
       )}
 
-      {toggleCommand.uncertain && (
+      {toggle.command.uncertain && (
         <UncertainOperationBanner
-          blockedByEdit={toggleCommand.blockedByUncertain}
-          pending={toggleCommand.pending}
-          onRetryOriginal={() => void handleRetryToggle()}
-          onDiscard={toggleCommand.discardUncertain}
+          blockedByEdit={toggle.command.blockedByUncertain}
+          pending={toggle.command.pending}
+          onRetryOriginal={() => void toggle.retryToggle()}
+          onDiscard={toggle.command.discardUncertain}
         />
       )}
 
-      {toggleError && (
+      {toggle.errorMessage && (
         <p className="error" role="alert">
-          {toggleError}
+          {toggle.errorMessage}
         </p>
       )}
 
@@ -661,45 +502,16 @@ export function ZonesSection({
         />
       )}
 
-      {toggleTarget && (
-        <ConfirmDialog
-          open={Boolean(toggleTarget)}
-          onOpenChange={(open) => {
-            if (!open && !toggleCommand.pending) {
-              setToggleTarget(null);
-            }
-          }}
-          title={es.catalog.zones.confirmToggleTitle(toggleTarget.active)}
-          description={es.catalog.zones.confirmToggleDescription(
-            toggleTarget.name,
-            toggleTarget.active,
-          )}
-          confirmLabel={es.catalog.zones.confirmToggleAction(toggleTarget.active)}
-          cancelLabel={es.catalog.actions.cancelForm}
-          tone={toggleTarget.active ? "danger" : "default"}
-          pending={toggleCommand.pending}
-          onConfirm={() => void handleConfirmToggle()}
-        />
-      )}
+      <CatalogActivationConfirmDialog
+        toggle={toggle}
+        title={(record) => es.catalog.zones.confirmToggleTitle(record.active)}
+        description={(record) =>
+          es.catalog.zones.confirmToggleDescription(record.name, record.active)
+        }
+        confirmLabel={(record) => es.catalog.zones.confirmToggleAction(record.active)}
+      />
 
-      {blocker.status === "blocked" && (
-        <ConfirmDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              blocker.reset();
-            }
-          }}
-          title={es.patterns.unsavedChanges.title}
-          description={es.patterns.unsavedChanges.description}
-          confirmLabel={es.patterns.unsavedChanges.confirmLeave}
-          cancelLabel={es.patterns.unsavedChanges.cancelStay}
-          tone="danger"
-          onConfirm={() => {
-            blocker.proceed();
-          }}
-        />
-      )}
+      <CatalogUnsavedBlockerDialog blocker={blocker} />
     </div>
   );
 }

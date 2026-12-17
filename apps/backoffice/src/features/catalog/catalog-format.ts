@@ -1,4 +1,11 @@
-import type { CatalogPlaceType, CatalogZone, CatalogZoneChange } from "../../api/catalog-api";
+import type {
+  CatalogAssignment,
+  CatalogPlace,
+  CatalogPlaceChange,
+  CatalogPlaceType,
+  CatalogZone,
+  CatalogZoneChange,
+} from "../../api/catalog-api";
 import { es } from "../../i18n/es";
 
 const SANTO_DOMINGO_TIMEZONE = "America/Santo_Domingo";
@@ -28,8 +35,81 @@ export function todayInSantoDomingo(now = new Date()): string {
   return dateInputFormatter.format(now);
 }
 
+export function previousCalendarDay(isoDate: string): string {
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = Date.UTC(year, month - 1, day) - 86_400_000;
+  const prev = new Date(utc);
+  const y = String(prev.getUTCFullYear()).padStart(4, "0");
+  const m = String(prev.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(prev.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatAssignmentWindow(assignment: CatalogAssignment): string {
+  if (assignment.ends_on !== null) {
+    return es.catalog.places.assignmentFromUntil(
+      assignment.starts_on,
+      previousCalendarDay(assignment.ends_on),
+    );
+  }
+  return es.catalog.places.assignmentFromOnly(assignment.starts_on);
+}
+
+export function splitPlaceZoneAssignments(
+  assignments: readonly CatalogAssignment[],
+  today = todayInSantoDomingo(),
+): {
+  current: CatalogAssignment | null;
+  scheduled: readonly CatalogAssignment[];
+} {
+  let current: CatalogAssignment | null = null;
+  const scheduled: CatalogAssignment[] = [];
+
+  for (const assignment of assignments) {
+    const isActiveEnd = assignment.ends_on === null || assignment.ends_on > today;
+    if (assignment.starts_on <= today && isActiveEnd) {
+      current = assignment;
+    } else if (assignment.starts_on > today) {
+      scheduled.push(assignment);
+    }
+  }
+
+  return { current, scheduled };
+}
+
+export function isHubPlaceType(type: CatalogPlaceType): boolean {
+  return type === "airport" || type === "seaport";
+}
+
 function formatBooleanValue(value: boolean): string {
   return value ? es.catalog.history.valueActive : es.catalog.history.valueInactive;
+}
+
+function formatPlaceBooleanValue(value: boolean): string {
+  return value ? es.catalog.places.statusActive : es.catalog.places.statusInactive;
+}
+
+function formatAliasesValue(aliases: readonly string[]): string {
+  return aliases.length > 0 ? aliases.join(", ") : es.catalog.places.noAliases;
+}
+
+function formatAssignmentsList(
+  assignments: readonly CatalogAssignment[],
+  resolveZoneName: (zoneId: string) => string,
+): string {
+  if (assignments.length === 0) {
+    return es.catalog.places.noZoneAssigned;
+  }
+  return assignments
+    .map(
+      (assignment) =>
+        `${resolveZoneName(assignment.zone_id)} (${formatAssignmentWindow(assignment)})`,
+    )
+    .join("; ");
 }
 
 export function formatZoneChangeSummary(entry: CatalogZoneChange): readonly string[] {
@@ -72,12 +152,134 @@ export function formatZoneChangeSummary(entry: CatalogZoneChange): readonly stri
   return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
 }
 
+export function formatPlaceChangeSummary(
+  entry: CatalogPlaceChange,
+  resolveZoneName: (zoneId: string) => string,
+): readonly string[] {
+  const before = entry.before;
+  const after = entry.after;
+
+  if (before === null) {
+    const lines = [
+      es.catalog.history.createdEntry,
+      es.catalog.history.fieldInitial(
+        es.catalog.places.fields.type,
+        formatPlaceTypeLabel(after.type),
+      ),
+      es.catalog.history.fieldInitial(es.catalog.places.fields.name, after.name),
+      es.catalog.history.fieldInitial(
+        es.catalog.places.fields.active,
+        formatPlaceBooleanValue(after.active),
+      ),
+    ];
+    if (after.iata_code) {
+      lines.push(
+        es.catalog.history.fieldInitial(es.catalog.places.fields.iata_code, after.iata_code),
+      );
+    }
+    if (after.aliases.length > 0) {
+      lines.push(
+        es.catalog.history.fieldInitial(
+          es.catalog.places.fields.aliases,
+          formatAliasesValue(after.aliases),
+        ),
+      );
+    }
+    if (after.access_instructions) {
+      lines.push(
+        es.catalog.history.fieldInitial(
+          es.catalog.places.fields.access_instructions,
+          after.access_instructions,
+        ),
+      );
+    }
+    if (after.zone_assignments.length > 0) {
+      lines.push(
+        es.catalog.history.fieldInitial(
+          es.catalog.places.fields.zone_assignments,
+          formatAssignmentsList(after.zone_assignments, resolveZoneName),
+        ),
+      );
+    }
+    return lines;
+  }
+
+  const lines: string[] = [];
+  if (before.type !== after.type) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.places.fields.type,
+        formatPlaceTypeLabel(before.type),
+        formatPlaceTypeLabel(after.type),
+      ),
+    );
+  }
+  if (before.name !== after.name) {
+    lines.push(
+      es.catalog.history.fieldChange(es.catalog.places.fields.name, before.name, after.name),
+    );
+  }
+  if (before.iata_code !== after.iata_code) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.places.fields.iata_code,
+        before.iata_code ?? es.catalog.history.valueEmpty,
+        after.iata_code ?? es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+  const beforeAliases = formatAliasesValue(before.aliases);
+  const afterAliases = formatAliasesValue(after.aliases);
+  if (beforeAliases !== afterAliases) {
+    lines.push(
+      es.catalog.history.fieldChange(es.catalog.places.fields.aliases, beforeAliases, afterAliases),
+    );
+  }
+  const beforeInstructions = before.access_instructions ?? "";
+  const afterInstructions = after.access_instructions ?? "";
+  if (beforeInstructions !== afterInstructions) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.places.fields.access_instructions,
+        beforeInstructions || es.catalog.history.valueEmpty,
+        afterInstructions || es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+  if (before.active !== after.active) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.places.fields.active,
+        formatPlaceBooleanValue(before.active),
+        formatPlaceBooleanValue(after.active),
+      ),
+    );
+  }
+  const beforeZones = formatAssignmentsList(before.zone_assignments, resolveZoneName);
+  const afterZones = formatAssignmentsList(after.zone_assignments, resolveZoneName);
+  if (beforeZones !== afterZones) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.places.fields.zone_assignments,
+        beforeZones,
+        afterZones,
+      ),
+    );
+  }
+
+  return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
+}
+
 export function formatPlaceTypeLabel(type: CatalogPlaceType): string {
   return es.catalog.places.types[type];
 }
 
 export function describeZoneStatusText(zone: Pick<CatalogZone, "active">): string {
   return zone.active ? es.catalog.zones.statusActive : es.catalog.zones.statusInactive;
+}
+
+export function describePlaceStatusText(place: Pick<CatalogPlace, "active">): string {
+  return place.active ? es.catalog.places.statusActive : es.catalog.places.statusInactive;
 }
 
 export function formatCatalogActorLabel(actorUserId: number, actorName?: string | null): string {

@@ -850,6 +850,69 @@ textarea.input {
   resize: vertical;
   padding: 8px 10px;
 }
+.place-zone-subform,
+.zone-picker {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+  min-width: 0;
+}
+.zone-picker-search-field,
+.zone-picker-select-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.zone-picker-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.zone-picker-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--error);
+  font-size: 13px;
+}
+.assignment-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.assignment-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+}
+.assignment-item-badges,
+.place-zone-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.place-name-cell,
+.place-zone-cell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.place-aliases-summary {
+  margin: 0;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);

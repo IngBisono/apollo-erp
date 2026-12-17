@@ -45,18 +45,47 @@ type ZoneRecord = {
 type ZoneHistoryEntry = {
   operation_id: string;
   actor_user_id: number;
-  actor_membership_id: string;
+  actor_name: string | null;
   entity: "zones";
   entity_id: string;
-  fingerprint: string;
   before: ZoneRecord | null;
   after: ZoneRecord;
+  occurred_at: string;
+};
+
+type AssignmentRecord = {
+  zone_id: string;
+  starts_on: string;
+  ends_on: string | null;
+};
+
+type PlaceRecord = {
+  id: string;
+  name: string;
+  active: boolean;
+  type: "airport" | "seaport" | "lodging" | "point_of_interest";
+  iata_code: string | null;
+  aliases: string[];
+  access_instructions: string | null;
+  revision: number;
+  zone_assignments: AssignmentRecord[];
+};
+
+type PlaceHistoryEntry = {
+  operation_id: string;
+  actor_user_id: number;
+  actor_name: string | null;
+  entity: "places";
+  entity_id: string;
+  before: PlaceRecord | null;
+  after: PlaceRecord;
   occurred_at: string;
 };
 
 async function installMockCatalogBackend(
   page: Page,
   initialMembership: MembershipFixture = adminMembership,
+  extraZones: ZoneRecord[] = [],
 ) {
   let activeMembership: MembershipFixture = initialMembership;
   const zones: ZoneRecord[] = [
@@ -74,6 +103,37 @@ async function installMockCatalogBackend(
       active: false,
       revision: 1,
     },
+    ...extraZones,
+  ];
+  const places: PlaceRecord[] = [
+    {
+      id: "11111111-1111-4111-8111-111111111101",
+      name: "Aeropuerto Internacional Punta Cana",
+      active: true,
+      type: "airport",
+      iata_code: "PUJ",
+      aliases: ["PUJ Terminal"],
+      access_instructions: "Puerta Llegadas B",
+      revision: 1,
+      zone_assignments: [],
+    },
+    {
+      id: "11111111-1111-4111-8111-111111111102",
+      name: "Hotel Colonial Histórico",
+      active: true,
+      type: "lodging",
+      iata_code: null,
+      aliases: ["Hotel Centro"],
+      access_instructions: null,
+      revision: 1,
+      zone_assignments: [
+        {
+          zone_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+          starts_on: "2026-12-01",
+          ends_on: null,
+        },
+      ],
+    },
   ];
   const historyMap = new Map<string, ZoneHistoryEntry[]>([
     [
@@ -82,10 +142,9 @@ async function installMockCatalogBackend(
         {
           operation_id: "99999999-1111-4111-8111-111111111112",
           actor_user_id: 7,
-          actor_membership_id: adminMembership.id,
+          actor_name: "Ana Pérez",
           entity: "zones",
           entity_id: zones[0].id,
-          fingerprint: "fp-2",
           before: { ...zones[0], name: "Bávaro Inicial", revision: 1 },
           after: zones[0],
           occurred_at: "2026-12-17T04:10:00Z",
@@ -93,13 +152,44 @@ async function installMockCatalogBackend(
         {
           operation_id: "99999999-1111-4111-8111-111111111111",
           actor_user_id: 7,
-          actor_membership_id: adminMembership.id,
+          actor_name: "Ana Pérez",
           entity: "zones",
           entity_id: zones[0].id,
-          fingerprint: "fp-1",
           before: null,
           after: { ...zones[0], name: "Bávaro Inicial", revision: 1 },
           occurred_at: "2026-12-16T18:00:00Z",
+        },
+      ],
+    ],
+  ]);
+  const placeHistoryMap = new Map<string, PlaceHistoryEntry[]>([
+    [
+      places[0].id,
+      [
+        {
+          operation_id: "88888888-1111-4111-8111-111111111101",
+          actor_user_id: 7,
+          actor_name: "Ana Pérez",
+          entity: "places",
+          entity_id: places[0].id,
+          before: null,
+          after: places[0],
+          occurred_at: "2026-12-16T15:00:00Z",
+        },
+      ],
+    ],
+    [
+      places[1].id,
+      [
+        {
+          operation_id: "88888888-1111-4111-8111-111111111102",
+          actor_user_id: 7,
+          actor_name: "Ana Pérez",
+          entity: "places",
+          entity_id: places[1].id,
+          before: null,
+          after: places[1],
+          occurred_at: "2026-12-16T16:00:00Z",
         },
       ],
     ],
@@ -230,10 +320,9 @@ async function installMockCatalogBackend(
         {
           operation_id: body.operation_id,
           actor_user_id: 7,
-          actor_membership_id: adminMembership.id,
+          actor_name: "Ana Pérez",
           entity: "zones",
           entity_id: created.id,
-          fingerprint: "fp-created",
           before: null,
           after: created,
           occurred_at: "2026-12-17T04:45:00Z",
@@ -306,10 +395,9 @@ async function installMockCatalogBackend(
         {
           operation_id: body.operation_id,
           actor_user_id: 7,
-          actor_membership_id: adminMembership.id,
+          actor_name: "Ana Pérez",
           entity: "zones",
           entity_id: updated.id,
-          fingerprint: "fp-updated",
           before,
           after: updated,
           occurred_at: "2026-12-17T04:50:00Z",
@@ -329,6 +417,273 @@ async function installMockCatalogBackend(
         headers,
         body: JSON.stringify({
           data: historyMap.get(zoneHistoryMatch[1]) ?? [],
+          page: 1,
+          has_more: false,
+        }),
+      });
+      return;
+    }
+
+    if (url.pathname === "/api/apollo/v1/catalog/places" && request.method() === "GET") {
+      const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+      const active = url.searchParams.get("active");
+      const type = url.searchParams.get("type");
+      const zoneId = url.searchParams.get("zone_id");
+      const filtered = places.filter((place) => {
+        if (active === "true" && !place.active) return false;
+        if (active === "false" && place.active) return false;
+        if (type && place.type !== type) return false;
+        if (zoneId) {
+          const hasZone = place.zone_assignments.some(
+            (a) => a.zone_id === zoneId && a.ends_on === null,
+          );
+          if (!hasZone) return false;
+        }
+        if (
+          q &&
+          !`${place.name} ${place.iata_code ?? ""} ${place.aliases.join(" ")}`
+            .toLowerCase()
+            .includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      });
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({ data: filtered, page: 1, has_more: false }),
+      });
+      return;
+    }
+
+    if (url.pathname === "/api/apollo/v1/catalog/places" && request.method() === "POST") {
+      const membershipHeader = request.headers()["x-apollo-membership"];
+      if (membershipHeader !== adminMembership.id) {
+        await route.fulfill({
+          status: 403,
+          headers,
+          body: JSON.stringify({ error: { code: "access_denied", message: "Sin permisos." } }),
+        });
+        return;
+      }
+      const body = request.postDataJSON() as {
+        operation_id: string;
+        name: string;
+        active: boolean;
+        type: PlaceRecord["type"];
+        iata_code?: string | null;
+        aliases?: string[];
+        access_instructions?: string | null;
+        zone_assignment?: { zone_id: string; starts_on: string };
+      };
+      seenOps.push(body.operation_id);
+
+      if (nextCreateMode === "uncertain_once") {
+        nextCreateMode = "normal";
+        await route.fulfill({
+          status: 503,
+          headers,
+          body: JSON.stringify({
+            error: { code: "service_unavailable", message: "Tiempo agotado" },
+          }),
+        });
+        return;
+      }
+
+      const duplicate = places.find((p) => p.name.toLowerCase() === body.name.trim().toLowerCase());
+      if (duplicate) {
+        await route.fulfill({
+          status: 409,
+          headers,
+          body: JSON.stringify({
+            error: {
+              code: "catalog_duplicate",
+              message: "Ya existe un lugar con ese nombre.",
+              existing_id: duplicate.id,
+            },
+          }),
+        });
+        return;
+      }
+
+      if ((body.type === "airport" || body.type === "seaport") && body.zone_assignment) {
+        await route.fulfill({
+          status: 422,
+          headers,
+          body: JSON.stringify({ error: { code: "validation_failed", message: "Inválido" } }),
+        });
+        return;
+      }
+
+      const created: PlaceRecord = {
+        id: `33333333-3333-4333-8333-33333333330${places.length + 1}`,
+        name: body.name.trim(),
+        active: body.active,
+        type: body.type,
+        iata_code: body.iata_code ?? null,
+        aliases: body.aliases ?? [],
+        access_instructions: body.access_instructions ?? null,
+        revision: 1,
+        zone_assignments: body.zone_assignment
+          ? [
+              {
+                zone_id: body.zone_assignment.zone_id,
+                starts_on: body.zone_assignment.starts_on,
+                ends_on: null,
+              },
+            ]
+          : [],
+      };
+      places.unshift(created);
+      placeHistoryMap.set(created.id, [
+        {
+          operation_id: body.operation_id,
+          actor_user_id: 7,
+          actor_name: "Ana Pérez",
+          entity: "places",
+          entity_id: created.id,
+          before: null,
+          after: created,
+          occurred_at: "2026-12-17T06:00:00Z",
+        },
+      ]);
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: created }) });
+      return;
+    }
+
+    const placeDetailMatch = url.pathname.match(/^\/api\/apollo\/v1\/catalog\/places\/([^/]+)$/);
+    if (placeDetailMatch && request.method() === "GET") {
+      const place = places.find((item) => item.id === placeDetailMatch[1]);
+      await route.fulfill({
+        status: place ? 200 : 404,
+        headers,
+        body: JSON.stringify(place ? { data: place } : { error: { code: "not_found" } }),
+      });
+      return;
+    }
+
+    if (placeDetailMatch && request.method() === "PATCH") {
+      const placeIndex = places.findIndex((item) => item.id === placeDetailMatch[1]);
+      if (placeIndex === -1) {
+        await route.fulfill({
+          status: 404,
+          headers,
+          body: JSON.stringify({ error: { code: "not_found" } }),
+        });
+        return;
+      }
+      if (nextReviseConflictOnce) {
+        nextReviseConflictOnce = false;
+        places[placeIndex] = {
+          ...places[placeIndex],
+          name: `${places[placeIndex].name} (servidor)`,
+          revision: places[placeIndex].revision + 1,
+        };
+        await route.fulfill({
+          status: 409,
+          headers,
+          body: JSON.stringify({ error: { code: "conflict", message: "Conflicto" } }),
+        });
+        return;
+      }
+      const body = request.postDataJSON() as {
+        operation_id: string;
+        expected_revision: number;
+        name: string;
+        active: boolean;
+        type: PlaceRecord["type"];
+        iata_code?: string | null;
+        aliases?: string[];
+        access_instructions?: string | null;
+        zone_assignment?: { zone_id: string; starts_on: string };
+      };
+      seenOps.push(body.operation_id);
+      const before = places[placeIndex];
+      if (before.revision !== body.expected_revision) {
+        await route.fulfill({
+          status: 409,
+          headers,
+          body: JSON.stringify({ error: { code: "conflict", message: "Conflicto" } }),
+        });
+        return;
+      }
+      if (
+        (body.type === "airport" || body.type === "seaport") &&
+        (before.zone_assignments.length > 0 || Boolean(body.zone_assignment))
+      ) {
+        await route.fulfill({
+          status: 422,
+          headers,
+          body: JSON.stringify({ error: { code: "validation_failed", message: "No permitido" } }),
+        });
+        return;
+      }
+
+      const nextAssignments = [...before.zone_assignments];
+      if (body.zone_assignment) {
+        const { zone_id, starts_on } = body.zone_assignment;
+        const last = nextAssignments[nextAssignments.length - 1];
+        if (last && starts_on < last.starts_on) {
+          await route.fulfill({
+            status: 409,
+            headers,
+            body: JSON.stringify({ error: { code: "conflict", message: "Fecha anterior" } }),
+          });
+          return;
+        }
+        if (last && starts_on === last.starts_on) {
+          nextAssignments[nextAssignments.length - 1] = {
+            zone_id,
+            starts_on,
+            ends_on: last.ends_on,
+          };
+        } else {
+          if (last) {
+            nextAssignments[nextAssignments.length - 1] = { ...last, ends_on: starts_on };
+          }
+          nextAssignments.push({ zone_id, starts_on, ends_on: null });
+        }
+      }
+
+      const updated: PlaceRecord = {
+        ...before,
+        name: body.name.trim(),
+        active: body.active,
+        type: body.type,
+        iata_code: body.iata_code ?? null,
+        aliases: body.aliases ?? [],
+        access_instructions: body.access_instructions ?? null,
+        revision: before.revision + 1,
+        zone_assignments: nextAssignments,
+      };
+      places[placeIndex] = updated;
+      placeHistoryMap.set(updated.id, [
+        {
+          operation_id: body.operation_id,
+          actor_user_id: 7,
+          actor_name: "Ana Pérez",
+          entity: "places",
+          entity_id: updated.id,
+          before,
+          after: updated,
+          occurred_at: "2026-12-17T06:10:00Z",
+        },
+        ...(placeHistoryMap.get(updated.id) ?? []),
+      ]);
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: updated }) });
+      return;
+    }
+
+    const placeHistoryMatch = url.pathname.match(
+      /^\/api\/apollo\/v1\/catalog\/places\/([^/]+)\/history$/,
+    );
+    if (placeHistoryMatch && request.method() === "GET") {
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({
+          data: placeHistoryMap.get(placeHistoryMatch[1]) ?? [],
           page: 1,
           has_more: false,
         }),
@@ -365,6 +720,10 @@ test("catalog zones: create, duplicate, conflict, uncertain outcome, history, re
   await expect(page).toHaveURL(/\/app\/catalogo$/);
   await expect(page.getByRole("heading", { name: "Catálogo operativo" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Zonas" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Lugares" })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.getByRole("cell", { name: "PUJ-NORTE" })).toBeVisible();
 
   // Axe accessibility check on initial catalog list (light theme, 1440px)
@@ -524,4 +883,154 @@ test("catalog zones: create, duplicate, conflict, uncertain outcome, history, re
   await expect(page.getByText(/acceso de solo lectura/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Nueva zona" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Editar" })).toHaveCount(0);
+});
+
+test("catalog places: hotel with zone, scheduled zone, same-date correction, error handling, history, 320px dark/light and read-only profile", async ({
+  page,
+}, testInfo) => {
+  const secondActiveZone: ZoneRecord = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+    code: "PUJ-SUR",
+    name: "Cap Cana Sur",
+    active: true,
+    revision: 1,
+  };
+  const backend = await installMockCatalogBackend(page, adminMembership, [secondActiveZone]);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app/catalogo?tab=lugares");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await expect(page.getByRole("link", { name: "Lugares" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "Zonas" })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(
+    page.getByRole("rowheader", { name: /Aeropuerto Internacional Punta Cana/ }),
+  ).toBeVisible();
+
+  // Inactive current zone on seeded lodging is rendered clearly
+  await expect(page.getByText("Zona inactiva").first()).toBeVisible();
+
+  // Axe light check on places list + screenshot
+  const lightAxe = await new AxeBuilder({ page }).analyze();
+  expect(lightAxe.violations).toEqual([]);
+  await page.screenshot({
+    path: testInfo.outputPath("catalog-places-list-1440.png"),
+    fullPage: true,
+  });
+
+  // 1. Create Hotel with initial active zone via ZonePicker
+  await page.getByRole("button", { name: "Nuevo lugar" }).click();
+  const createEditor = page.getByRole("region", { name: "Nuevo lugar" });
+  await createEditor.getByLabel("Nombre").fill("Hotel Palladium Punta Cana");
+  await createEditor.getByLabel("Alias alternativos").fill("Grand Palladium, TRS Turquesa");
+  await createEditor.getByLabel("Buscar zona activa").fill("Bávaro");
+  await createEditor
+    .getByLabel("Zona operativa activa")
+    .selectOption("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1");
+  await page.screenshot({
+    path: testInfo.outputPath("catalog-place-create-hotel.png"),
+    fullPage: true,
+  });
+  await createEditor.getByRole("button", { name: "Guardar" }).click();
+  await expect(
+    page.getByText('Lugar "Hotel Palladium Punta Cana" creado correctamente.'),
+  ).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: /Hotel Palladium Punta Cana/ })).toBeVisible();
+
+  // 2. Schedule a future zone assignment -> closed day-before & future visible
+  await page.getByRole("button", { name: "Asignar zona" }).first().click();
+  const assignEditor = page.getByRole("region", {
+    name: "Asignación de zona: Hotel Palladium Punta Cana",
+  });
+  await assignEditor.getByLabel("Zona operativa activa").selectOption(secondActiveZone.id);
+  await assignEditor.getByLabel("Vigente desde (República Dominicana)").fill("2027-01-15");
+  await expect(assignEditor.getByText(/quedará programada desde 2027-01-15/)).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("catalog-place-scheduled-zone.png"),
+    fullPage: true,
+  });
+  await assignEditor.getByRole("button", { name: "Guardar asignación de zona" }).click();
+  await expect(
+    page.getByText('Asignación de zona guardada para "Hotel Palladium Punta Cana".'),
+  ).toBeVisible();
+  await expect(page.getByText(/Bávaro Norte · Desde .* hasta el 2027-01-14/)).toBeVisible();
+  await expect(page.getByText(/hasta el 2027-01-15/)).toHaveCount(0);
+  await expect(page.getByText(/Cap Cana Sur · Desde 2027-01-15/)).toBeVisible();
+
+  // 3. Reopen Asignar zona with exact same starts_on 2027-01-15 -> explicit correction warning
+  await page.getByRole("button", { name: "Asignar zona" }).first().click();
+  const corrEditor = page.getByRole("region", {
+    name: "Asignación de zona: Hotel Palladium Punta Cana",
+  });
+  await corrEditor
+    .getByLabel("Zona operativa activa")
+    .selectOption("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1");
+  await corrEditor.getByLabel("Vigente desde (República Dominicana)").fill("2027-01-15");
+  await expect(corrEditor.getByText(/al guardar corregirás esa asignación/)).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("catalog-place-correction.png"),
+    fullPage: true,
+  });
+  await corrEditor.getByRole("button", { name: "Guardar asignación de zona" }).click();
+  await expect(page.getByText(/Bávaro Norte · Desde 2027-01-15/)).toBeVisible();
+
+  // 4. Duplicate + Conflict + Uncertain recovery + Legible history (with actor_name and zone names)
+  await page.getByRole("button", { name: "Nuevo lugar" }).click();
+  const dupEditor = page.getByRole("region", { name: "Nuevo lugar" });
+  await dupEditor.getByLabel("Nombre").fill("Hotel Palladium Punta Cana");
+  await dupEditor.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Registro duplicado")).toBeVisible();
+  await page.getByRole("button", { name: "Abrir registro existente" }).click();
+  const editEditor = page.getByRole("region", {
+    name: "Editar lugar: Hotel Palladium Punta Cana",
+  });
+
+  backend.setReviseConflictOnce();
+  await editEditor.getByLabel("Nombre").fill("Hotel Palladium Editado");
+  await editEditor.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("El registro cambió mientras lo editabas")).toBeVisible();
+  await editEditor
+    .getByRole("button", { name: "Descartar lo escrito y cargar última versión" })
+    .click();
+  await editEditor.getByRole("button", { name: "Cancelar" }).click();
+
+  backend.setUncertainOnce();
+  await page.getByRole("button", { name: "Nuevo lugar" }).click();
+  const uncertEditor = page.getByRole("region", { name: "Nuevo lugar" });
+  await uncertEditor.getByLabel("Nombre").fill("Puerto Marina Bayahibe");
+  await uncertEditor.getByLabel("Tipo de lugar").selectOption("seaport");
+  await uncertEditor.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Resultado incierto en el envío anterior")).toBeVisible();
+  await uncertEditor.getByRole("button", { name: "Reintentar envío original" }).click();
+  await expect(
+    page.getByText('Lugar "Puerto Marina Bayahibe" creado correctamente.'),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Historial" }).nth(1).click();
+  await expect(page.getByText("Ana Pérez").first()).toBeVisible();
+  await expect(page.getByText(/hasta el 2027-01-14/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Cerrar historial" }).click();
+
+  // 5. 320px dark theme check & screenshot
+  await page.getByLabel("Tema de la interfaz").selectOption("dark");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const overflow320 = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(overflow320).toBe(false);
+  const dark320Axe = await new AxeBuilder({ page }).analyze();
+  expect(dark320Axe.violations).toEqual([]);
+  await page.screenshot({
+    path: testInfo.outputPath("catalog-places-list-320-dark.png"),
+    fullPage: true,
+  });
+
+  // 6. Read-only switch clears write buttons
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("banner").getByLabel("Perfil").selectOption(readerMembership.id);
+  await expect(page.getByText(/acceso de solo lectura/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nuevo lugar" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Asignar zona" })).toHaveCount(0);
 });

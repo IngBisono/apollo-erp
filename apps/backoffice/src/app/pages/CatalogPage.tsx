@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Building2, MapPin } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
-import { StatePanel } from "../../components/StatePanel";
+import { PlacesSection } from "../../features/catalog/PlacesSection";
 import { ZonesSection } from "../../features/catalog/ZonesSection";
 import { es } from "../../i18n/es";
 import { type CatalogUrlSearch, serializeCatalogUrlSearch } from "../../lib/url-filters";
@@ -64,6 +64,7 @@ export function CatalogPage({
             page: 1,
           })}
           className="catalog-subnav-link"
+          activeOptions={{ exact: true, includeSearch: true }}
           aria-current={search.tab === "zonas" ? "page" : undefined}
         >
           <MapPin aria-hidden="true" />
@@ -80,6 +81,7 @@ export function CatalogPage({
             page: 1,
           })}
           className="catalog-subnav-link"
+          activeOptions={{ exact: true, includeSearch: true }}
           aria-current={search.tab === "lugares" ? "page" : undefined}
         >
           <Building2 aria-hidden="true" />
@@ -99,10 +101,12 @@ export function CatalogPage({
         </section>
       ) : (
         <section className="catalog-tabpanel" aria-label={es.catalog.tabs.lugares}>
-          <StatePanel
-            kind="empty"
-            title={es.catalog.places.pendingContractTitle}
-            description={es.catalog.places.pendingContractDescription}
+          <PlacesSection
+            catalogApi={catalogApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            search={search}
+            onSearchChange={updateSearch}
           />
         </section>
       )}

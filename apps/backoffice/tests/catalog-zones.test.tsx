@@ -169,10 +169,9 @@ describe("Catalog helpers and contract client", () => {
     const initialLines = formatZoneChangeSummary({
       operation_id: "11111111-1111-4111-8111-111111111111",
       actor_user_id: 7,
-      actor_membership_id: adminMembership.id,
+      actor_name: "Ana Pérez",
       entity: "zones",
       entity_id: sampleZone.id,
-      fingerprint: "abc",
       before: null,
       after: sampleZone,
       occurred_at: "2026-12-17T04:15:00Z",
@@ -184,10 +183,9 @@ describe("Catalog helpers and contract client", () => {
     const updateLines = formatZoneChangeSummary({
       operation_id: "22222222-2222-4222-8222-222222222222",
       actor_user_id: 9,
-      actor_membership_id: adminMembership.id,
+      actor_name: null,
       entity: "zones",
       entity_id: sampleZone.id,
-      fingerprint: "def",
       before: sampleZone,
       after: { ...sampleZone, name: "Bávaro Centro", active: false, revision: 3 },
       occurred_at: "2026-12-17T05:00:00Z",
@@ -254,10 +252,9 @@ describe("ZonesSection", () => {
           {
             operation_id: "44444444-4444-4444-8444-444444444444",
             actor_user_id: 7,
-            actor_membership_id: adminMembership.id,
+            actor_name: "Ana Pérez",
             entity: "zones",
             entity_id: sampleZone.id,
-            fingerprint: "fp",
             before: null,
             after: sampleZone,
             occurred_at: "2026-12-17T04:15:00Z",
@@ -266,6 +263,11 @@ describe("ZonesSection", () => {
         page: 1,
         has_more: false,
       }),
+      listPlaces: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+      getPlace: vi.fn().mockRejectedValue(new Error("not mocked")),
+      createPlace: vi.fn().mockRejectedValue(new Error("not mocked")),
+      revisePlace: vi.fn().mockRejectedValue(new Error("not mocked")),
+      getPlaceHistory: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
       ...overrides,
     };
   }
@@ -315,7 +317,7 @@ describe("ZonesSection", () => {
 
     // Open history drawer/panel for existing row and confirm readable Spanish text without raw JSON
     await userEvent.click(screen.getByRole("button", { name: "Historial" }));
-    expect(await screen.findByText("Usuario #7")).toBeTruthy();
+    expect(await screen.findByText("Ana Pérez")).toBeTruthy();
     expect(screen.getByText("Registro inicial creado")).toBeTruthy();
   });
 
