@@ -55,10 +55,17 @@ export type ReservationConflictComparisonResolvers = {
   resolveRepresentativeName: (userId: number | null) => string;
 };
 
-export function formatReservationRateSummary(
-  rate: Pick<ReservationFrozenRate, "amount" | "currency" | "charge_unit">,
+export type ReservationRateDisplayInput =
+  | Pick<ReservationFrozenRate, "vehicle" | "amount" | "currency" | "charge_unit" | "revision">
+  | Pick<TransferRateOption, "vehicle" | "amount" | "currency" | "charge_unit" | "revision">;
+
+export function formatReservationRateChoiceLabel(
+  rate: ReservationRateDisplayInput | null | undefined,
 ): string {
-  return `${rate.amount} ${rate.currency} ${formatChargeUnitLong(rate.charge_unit)}`;
+  if (!rate) {
+    return es.reservations.pricing.ratePendingBadge;
+  }
+  return `${rate.vehicle} · ${formatReservationRateSummary(rate)} (rev. ${rate.revision})`;
 }
 
 export function formatPreSaveOptionDisplay(option: TransferRateOption): string {
@@ -353,39 +360,10 @@ export function buildReviseReservationBody(options: {
   } as ReservationRevisionBody;
 }
 
-export function buildCreateReservationPayload(options: {
-  operationId: string;
-  values: ReservationFormValues;
-  scheduledAt: string;
-  adults: number;
-  children: number;
-  infants: number;
-  members: string[];
-  rateChoice: ReservationRateChoiceCreate;
-  agencyPolicy: "required" | "optional" | "unused" | null;
-}): ReservationCreate {
-  return {
-    operation_id: options.operationId,
-    ...buildCreateReservationBody(options),
-  } as ReservationCreate;
-}
-
-export function buildReviseReservationPayload(options: {
-  operationId: string;
-  expectedRevision: number;
-  values: ReservationFormValues;
-  scheduledAt: string;
-  adults: number;
-  children: number;
-  infants: number;
-  members: string[];
-  rateChoice: ReservationRateChoiceRevision;
-  agencyPolicy: "required" | "optional" | "unused" | null;
-}): ReservationRevision {
-  return {
-    operation_id: options.operationId,
-    ...buildReviseReservationBody(options),
-  } as ReservationRevision;
+export function formatReservationRateSummary(
+  rate: Pick<ReservationFrozenRate, "amount" | "currency" | "charge_unit">,
+): string {
+  return `${rate.amount} ${rate.currency} ${formatChargeUnitLong(rate.charge_unit)}`;
 }
 
 export function haveReservationPricingInputsChanged(
@@ -685,20 +663,58 @@ export function formatReservationChangeSummary(
   return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
 }
 
+function formatConflictSourceLabel(
+  source: ReservationSource,
+  agencyId: string | null,
+  agencyName: string | null,
+  repId: number | null,
+  resolvers: ReservationConflictComparisonResolvers,
+): string {
+  if (source === "agency") {
+    return `${es.reservations.pricing.channelB2B} · ${
+      agencyName ?? resolvers.resolveAgencyName(agencyId)
+    }`;
+  }
+  if (source === "representative") {
+    return `${es.reservations.channels.b2cRepresentative} · ${resolvers.resolveRepresentativeName(
+      repId,
+    )}`;
+  }
+  return es.reservations.channels.b2cOffice;
+}
+
 export function buildReservationConflictComparison(
   draft: ReservationFormValues,
   serverRecord: Reservation,
   resolvers: ReservationConflictComparisonResolvers,
+  options?: {
+    draftRateLabel?: string;
+  },
 ): readonly ConflictFieldComparison[] {
   const fields = es.reservations.form.fields;
   const serverRoute = serverRecord.routes[0];
   const draftInstant = composeSantoDomingoInstant(draft.date, draft.time);
+  const draftMembers = draft.members.map((m) => m.trim()).filter(Boolean);
+  const draftRepId =
+    draft.source === "representative" && draft.representative_user_id.trim()
+      ? Number.parseInt(draft.representative_user_id.trim(), 10)
+      : null;
 
   return [
     {
       label: fields.holder_name,
       serverValue: serverRecord.holder_name,
       draftValue: draft.holder_name.trim(),
+    },
+    {
+      label: fields.email,
+      serverValue: serverRecord.email ?? es.catalog.history.valueEmpty,
+      draftValue: draft.email.trim() || es.catalog.history.valueEmpty,
+    },
+    {
+      label: fields.phone,
+      serverValue: serverRecord.phone ?? es.catalog.history.valueEmpty,
+      draftValue: draft.phone.trim() || es.catalog.history.valueEmpty,
     },
     {
       label: fields.language,
@@ -727,6 +743,11 @@ export function buildReservationConflictComparison(
         : `${draft.date} ${draft.time}`,
     },
     {
+      label: fields.flight,
+      serverValue: serverRoute?.flight ?? es.catalog.history.valueEmpty,
+      draftValue: draft.flight.trim() || es.catalog.history.valueEmpty,
+    },
+    {
       label: fields.mode,
       serverValue: serverRoute ? formatTransferModeLabel(serverRoute.mode) : "—",
       draftValue: formatTransferModeLabel(draft.mode),
@@ -745,12 +766,53 @@ export function buildReservationConflictComparison(
       ),
     },
     {
+      label: fields.members,
+      serverValue: serverRecord.members.join(", ") || es.catalog.history.valueEmpty,
+      draftValue: draftMembers.join(", ") || es.catalog.history.valueEmpty,
+    },
+    {
       label: fields.source,
-      serverValue: formatReservationChannelAgency(serverRecord),
+      serverValue: formatConflictSourceLabel(
+        serverRecord.source,
+        serverRecord.agency_id,
+        serverRecord.agency_name,
+        serverRecord.representative_user_id,
+        resolvers,
+      ),
+      draftValue: formatConflictSourceLabel(
+        draft.source,
+        draft.source === "agency" ? draft.agency_id || null : null,
+        null,
+        Number.isInteger(draftRepId) ? draftRepId : null,
+        resolvers,
+      ),
+    },
+    {
+      label: fields.contact_id,
+      serverValue: serverRecord.contact_id
+        ? (resolvers.resolveContactName?.(serverRecord.contact_id, serverRecord.agency_id) ??
+          es.reservations.unavailableLabel)
+        : es.catalog.history.valueEmpty,
+      draftValue:
+        draft.source === "agency" && draft.contact_id.trim()
+          ? (resolvers.resolveContactName?.(draft.contact_id.trim(), draft.agency_id || null) ??
+            es.reservations.unavailableLabel)
+          : es.catalog.history.valueEmpty,
+    },
+    {
+      label: fields.agency_reference,
+      serverValue: serverRecord.agency_reference ?? es.catalog.history.valueEmpty,
       draftValue:
         draft.source === "agency"
-          ? `${es.reservations.pricing.channelB2B} · ${resolvers.resolveAgencyName(draft.agency_id || null)}`
-          : es.reservations.sources[draft.source],
+          ? draft.agency_reference.trim() || es.catalog.history.valueEmpty
+          : es.catalog.history.valueEmpty,
+    },
+    {
+      label: es.reservations.detail.appliedRateLabel,
+      serverValue: formatReservationRateChoiceLabel(
+        serverRoute?.rate_status === "authorized" ? serverRoute.rate : null,
+      ),
+      draftValue: options?.draftRateLabel ?? "—",
     },
     {
       label: fields.public_notes,

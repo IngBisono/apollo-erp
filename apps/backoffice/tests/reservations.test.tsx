@@ -30,7 +30,11 @@ import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
 import { ReservationDetailView } from "../src/features/reservations/ReservationDetailView";
 import { ReservationFormView } from "../src/features/reservations/ReservationFormView";
 import { ReservationsListView } from "../src/features/reservations/ReservationsListView";
-import { formatReservationChangeSummary } from "../src/features/reservations/reservation-helpers";
+import {
+  buildReservationConflictComparison,
+  formatReservationChangeSummary,
+  reservationToFormValues,
+} from "../src/features/reservations/reservation-helpers";
 import {
   composeSantoDomingoInstant,
   extractSantoDomingoDateTime,
@@ -1711,5 +1715,318 @@ describe("Review points 1 to 10 on #203", () => {
     expect(
       diffLines2.some((line) => line.includes("Diego Morales") && line.includes("Usuario #88")),
     ).toBe(true);
+  });
+
+  it("keeps ReservationFormView mounted with typed draft and allows saving when background refetch fails (500 or 404)", async () => {
+    const getReservationMock = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockRejectedValueOnce(new ApiRequestError(500, "server_error", "Fallo temporal de red"))
+      .mockRejectedValueOnce(new ApiRequestError(404, "not_found", "No encontrada"));
+
+    const reviseMock = vi.fn<ReservationsApi["reviseReservation"]>().mockResolvedValueOnce({
+      ...sampleReservation,
+      holder_name: "Elena Navarro Editada",
+      revision: 2,
+    });
+
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: getReservationMock,
+        reviseReservation: reviseMock,
+      },
+    });
+
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    const holderInput = await screen.findByLabelText<HTMLInputElement>(
+      new RegExp(es.reservations.form.fields.holder_name),
+    );
+    await userEvent.clear(holderInput);
+    await userEvent.type(holderInput, "Elena Navarro Editada");
+
+    // 1) Transient 500 background refetch fails -> form stays mounted with draft
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    await waitFor(() => expect(getReservationMock).toHaveBeenCalledTimes(2));
+    expect(
+      screen.getByLabelText<HTMLInputElement>(new RegExp(es.reservations.form.fields.holder_name))
+        .value,
+    ).toBe("Elena Navarro Editada");
+    expect(screen.queryByText(es.reservations.errors.loadDetailFailed)).toBeNull();
+
+    // 2) 404 background refetch fails -> form still stays mounted; server decides on save
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    await waitFor(() => expect(getReservationMock).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(es.reservations.notFoundTitle)).toBeNull();
+    expect(
+      screen.getByLabelText<HTMLInputElement>(new RegExp(es.reservations.form.fields.holder_name))
+        .value,
+    ).toBe("Elena Navarro Editada");
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(reviseMock).toHaveBeenCalledTimes(1));
+    expect(reviseMock.mock.calls[0]?.[3]).toMatchObject({
+      expected_revision: 1,
+      holder_name: "Elena Navarro Editada",
+    });
+  });
+
+  it("keeps ReservationDetailView data with retry banner on transient refetch failure and shows Not Found on 404 refetch", async () => {
+    const getReservationMock = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockRejectedValueOnce(new ApiRequestError(500, "server_error", "Tiempo de espera agotado"))
+      .mockResolvedValueOnce({ ...sampleReservation, revision: 2 })
+      .mockRejectedValueOnce(new ApiRequestError(404, "not_found", "No encontrada"));
+
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: getReservationMock,
+      },
+    });
+
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          reservationId={sampleReservation.id}
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}`,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: es.reservations.detail.title("R-0001") }),
+    ).toBeTruthy();
+
+    // Transient failure preserves data + shows inline error banner with Retry
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    const alertBanner = await screen.findByRole("alert");
+    expect(within(alertBanner).getByText(es.reservations.errors.loadDetailFailed)).toBeTruthy();
+    expect(within(alertBanner).getByText("Tiempo de espera agotado")).toBeTruthy();
+    expect(screen.getAllByText("Elena Navarro").length).toBeGreaterThanOrEqual(1);
+
+    // Clicking Retry recovers and clears alert
+    await userEvent.click(
+      within(alertBanner).getByRole("button", { name: es.catalog.actions.retry }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(es.reservations.errors.loadDetailFailed)).toBeNull(),
+    );
+    expect(await screen.findByText(/Revisión 2/)).toBeTruthy();
+
+    // 404 on refetch displays Not Found state
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    expect(await screen.findByText(es.reservations.notFoundTitle)).toBeTruthy();
+  });
+
+  it("shows single-field 409 conflict diffs for phone-only change, contact-only change, and full comparison fields", async () => {
+    const secondContact: PartyContactRead = {
+      ...agencyContact,
+      id: "44444444-4444-4444-8444-444444444499",
+      name: "Carlos Ruiz",
+      email: "carlos@caribe.example",
+      phone: "+1 809 555 0909",
+    };
+
+    // Case A: Server changed ONLY phone
+    const serverPhoneUpdated: Reservation = {
+      ...sampleReservation,
+      revision: 2,
+      phone: "+1 829 555 7777",
+    };
+    const getPhoneRes = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockResolvedValue(serverPhoneUpdated);
+    const revisePhoneMock = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "conflict", "Conflicto de revisión", { currentRevision: 2 }),
+      );
+
+    const mocksA = buildMockApis({
+      reservations: {
+        getReservation: getPhoneRes,
+        reviseReservation: revisePhoneMock,
+      },
+    });
+
+    const viewA = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocksA.reservationsApi}
+          catalogApi={mocksA.catalogApi}
+          partiesApi={mocksA.partiesApi}
+          ratesApi={mocksA.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    const phoneInput = await screen.findByLabelText<HTMLInputElement>(
+      es.reservations.form.fields.phone,
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.conflict.title)).toBeTruthy();
+    expect(await screen.findByText("+1 829 555 7777")).toBeTruthy();
+    const phoneRowHeader = screen.getByRole("rowheader", {
+      name: es.reservations.form.fields.phone,
+    });
+    const phoneRow = phoneRowHeader.closest("tr");
+    expect(phoneRow).not.toBeNull();
+    if (phoneRow) {
+      expect(within(phoneRow).getByText("+1 829 555 7777")).toBeTruthy();
+      expect(within(phoneRow).getByText(phoneInput.value)).toBeTruthy();
+    }
+    viewA.unmount();
+
+    // Case B: Server changed ONLY agency contact (resolved via getContact when not in active list)
+    const serverContactUpdated: Reservation = {
+      ...sampleReservation,
+      revision: 2,
+      contact_id: secondContact.id,
+    };
+    const mocksB = buildMockApis({
+      reservations: {
+        getReservation: vi
+          .fn<ReservationsApi["getReservation"]>()
+          .mockResolvedValueOnce(sampleReservation)
+          .mockResolvedValue(serverContactUpdated),
+        reviseReservation: vi
+          .fn<ReservationsApi["reviseReservation"]>()
+          .mockRejectedValueOnce(
+            new ApiRequestError(409, "conflict", "Conflicto de revisión", { currentRevision: 2 }),
+          ),
+      },
+      parties: {
+        getContact: vi.fn().mockResolvedValue(secondContact),
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocksB.reservationsApi}
+          catalogApi={mocksB.catalogApi}
+          partiesApi={mocksB.partiesApi}
+          ratesApi={mocksB.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    await screen.findByLabelText<HTMLSelectElement>(es.reservations.form.fields.contact_id);
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.conflict.title)).toBeTruthy();
+    const contactRowHeader = await screen.findByRole("rowheader", {
+      name: es.reservations.form.fields.contact_id,
+    });
+    const contactRow = contactRowHeader.closest("tr");
+    expect(contactRow).not.toBeNull();
+    if (contactRow) {
+      expect(await within(contactRow).findByText("Carlos Ruiz")).toBeTruthy();
+      expect(within(contactRow).getByText("Laura Méndez")).toBeTruthy();
+    }
+
+    // Unit check for remaining conflict comparison fields: email, flight, members, reference & rate
+    const draftValues = reservationToFormValues(sampleReservation);
+    const serverAllDiff: Reservation = {
+      ...sampleReservation,
+      email: "otro@example.com",
+      phone: "+1 829 000 0000",
+      members: ["Otro Acompañante"],
+      contact_id: secondContact.id,
+      agency_reference: "REF-SERVER-9",
+      routes: [
+        {
+          ...sampleReservation.routes[0],
+          flight: "JB 999",
+          rate: {
+            id: singleRateOption.id,
+            revision: 2,
+            amount: "75.00",
+            charge_unit: "service",
+            currency: "USD",
+            vehicle: "SUV VIP",
+            max_passengers: 6,
+          },
+          total: "75.00",
+        },
+      ],
+    };
+    const rows = buildReservationConflictComparison(
+      draftValues,
+      serverAllDiff,
+      {
+        resolvePlaceName: (id) => id,
+        resolveAgencyName: () => agencyRequired.name ?? "Agencia",
+        resolveContactName: (cid) =>
+          (cid === secondContact.id ? secondContact.name : agencyContact.name) ??
+          es.reservations.unavailableLabel,
+        resolveRepresentativeName: () => "—",
+      },
+      { draftRateLabel: "Van Ejecutiva · 55.00 USD por vehículo (rev. 1)" },
+    );
+    const byLabel = new Map(rows.map((r) => [r.label, r]));
+    expect(byLabel.get(es.reservations.form.fields.email)).toEqual({
+      label: es.reservations.form.fields.email,
+      serverValue: "otro@example.com",
+      draftValue: "elena@example.invalid",
+    });
+    expect(byLabel.get(es.reservations.form.fields.flight)).toEqual({
+      label: es.reservations.form.fields.flight,
+      serverValue: "JB 999",
+      draftValue: "AA 1042",
+    });
+    expect(byLabel.get(es.reservations.form.fields.members)).toEqual({
+      label: es.reservations.form.fields.members,
+      serverValue: "Otro Acompañante",
+      draftValue: "Marco Navarro, Lucas Navarro",
+    });
+    expect(byLabel.get(es.reservations.form.fields.agency_reference)).toEqual({
+      label: es.reservations.form.fields.agency_reference,
+      serverValue: "REF-SERVER-9",
+      draftValue: "REF-884",
+    });
+    expect(byLabel.get(es.reservations.detail.appliedRateLabel)?.serverValue).toContain(
+      "SUV VIP · 75.00 USD por vehículo (rev. 2)",
+    );
+    expect(byLabel.get(es.reservations.detail.appliedRateLabel)?.draftValue).toBe(
+      "Van Ejecutiva · 55.00 USD por vehículo (rev. 1)",
+    );
   });
 });

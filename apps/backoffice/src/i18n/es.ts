@@ -1045,8 +1045,6 @@ export const es = {
         representativeRequired: "Selecciona un representante interno.",
       },
       createdTitle: (code: string) => `Reservación registrada: ${code}`,
-      createdDescription:
-        "La reservación quedó guardada en el servidor con hora de Santo Domingo y precio congelado.",
       createdDescriptionFor: (
         rateStatus: "authorized" | "pending" | undefined,
         totalStatus: "calculated" | "rate_pending" | "rule_pending" | undefined,

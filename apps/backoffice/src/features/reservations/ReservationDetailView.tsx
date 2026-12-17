@@ -193,45 +193,46 @@ export function ReservationDetailView({
     reservation,
   ]);
 
-  if (detailQuery.isPending) {
-    return (
-      <div className="business-page">
-        <StatePanel kind="loading" title={es.reservations.loadingTitle} />
-      </div>
-    );
-  }
-
-  if (detailQuery.isError) {
-    if (isNotFoundError(detailQuery.error)) {
-      return (
-        <div className="business-page">
-          <StatePanel
-            kind="empty"
-            title={es.reservations.notFoundTitle}
-            description={es.reservations.notFoundDescription}
-          />
-          <div className="actions">
-            <Link to="/app/reservaciones" className="button-link">
-              <ArrowLeft aria-hidden="true" />
-              {es.reservations.actions.backToList}
-            </Link>
-          </div>
-        </div>
-      );
-    }
+  if (detailQuery.isError && isNotFoundError(detailQuery.error)) {
     return (
       <div className="business-page">
         <StatePanel
-          kind="error"
-          title={es.reservations.errors.loadDetailFailed}
-          description={detailQuery.error.message}
-          onRetry={() => void detailQuery.refetch()}
+          kind="empty"
+          title={es.reservations.notFoundTitle}
+          description={es.reservations.notFoundDescription}
         />
+        <div className="actions">
+          <Link to="/app/reservaciones" className="button-link">
+            <ArrowLeft aria-hidden="true" />
+            {es.reservations.actions.backToList}
+          </Link>
+        </div>
       </div>
     );
   }
 
-  if (!reservation) return null;
+  if (!reservation) {
+    if (detailQuery.isPending) {
+      return (
+        <div className="business-page">
+          <StatePanel kind="loading" title={es.reservations.loadingTitle} />
+        </div>
+      );
+    }
+    if (detailQuery.isError) {
+      return (
+        <div className="business-page">
+          <StatePanel
+            kind="error"
+            title={es.reservations.errors.loadDetailFailed}
+            description={detailQuery.error.message}
+            onRetry={() => void detailQuery.refetch()}
+          />
+        </div>
+      );
+    }
+    return null;
+  }
 
   const route = reservation.routes[0];
   const currentZone = route?.zone_id
@@ -278,6 +279,22 @@ export function ReservationDetailView({
           )}
         </div>
       </div>
+
+      {detailQuery.isError && (
+        <div className="conflict-banner no-print" role="alert">
+          <div className="conflict-banner-body">
+            <div>
+              <p className="state-title">{es.reservations.errors.loadDetailFailed}</p>
+              <p>{detailQuery.error.message}</p>
+            </div>
+          </div>
+          <div className="actions">
+            <Button pending={detailQuery.isFetching} onClick={() => void detailQuery.refetch()}>
+              {es.catalog.actions.retry}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="reservation-detail-grid no-print">
         <section className="editor home-card" aria-labelledby="res-data-heading">

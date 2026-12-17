@@ -37,6 +37,7 @@ import {
   buildReservationConflictComparison,
   buildReviseReservationBody,
   formatPreSaveOptionDisplay,
+  formatReservationRateChoiceLabel,
   formatReservationRateSummary,
   formatReservationRouteTotal,
   haveReservationPricingInputsChanged,
@@ -423,11 +424,14 @@ function ReservationFormInner({
     enableBeforeUnload: isDirty,
   });
 
-  // Representatives list (only needed/fetched when user interacts with representative source)
+  // Representatives list (needed when representative source is active or server conflict snapshot is representative)
   const representativesQuery = useQuery({
     queryKey: scopedQueryKey(membership, "reservations", "representatives"),
     queryFn: ({ signal }) => reservationsApi.listRepresentatives(membership, signal),
-    enabled: draftValues.source === "representative",
+    enabled: Boolean(
+      draftValues.source === "representative" ||
+        (conflict && serverSnapshot?.source === "representative"),
+    ),
   });
 
   // Agency details for reference_policy + unavailable fallback
@@ -681,6 +685,30 @@ function ReservationFormInner({
     };
   }, [conflict, editingId, mode]);
 
+  const conflictServerContactMissing = Boolean(
+    conflict &&
+      serverSnapshot?.agency_id &&
+      serverSnapshot.contact_id &&
+      !contactOptions.some((item) => item.id === serverSnapshot.contact_id),
+  );
+  const serverContactQuery = useQuery({
+    queryKey: scopedQueryKey(
+      membership,
+      "parties",
+      "contact-detail",
+      serverSnapshot?.agency_id ?? "",
+      serverSnapshot?.contact_id ?? "",
+    ),
+    queryFn: ({ signal }) =>
+      partiesApi.getContact(
+        membership,
+        serverSnapshot?.agency_id ?? "",
+        serverSnapshot?.contact_id ?? "",
+        signal,
+      ),
+    enabled: conflictServerContactMissing,
+  });
+
   const conflictComparisonResolvers = useMemo(
     () => ({
       resolvePlaceName: (placeId: string) =>
@@ -692,12 +720,31 @@ function ReservationFormInner({
           ? es.catalog.rates.generalAgency
           : agencyDetailQuery.data?.id === agencyId
             ? (agencyDetailQuery.data.name ?? es.reservations.unavailableLabel)
-            : es.reservations.unavailableLabel,
-      resolveContactName: (contactId: string | null) =>
-        !contactId
-          ? es.catalog.history.valueEmpty
-          : (contactOptions.find((item) => item.id === contactId)?.name ??
-            es.reservations.unavailableLabel),
+            : serverSnapshot?.agency_id === agencyId && serverSnapshot.agency_name
+              ? serverSnapshot.agency_name
+              : es.reservations.unavailableLabel,
+      resolveContactName: (contactId: string | null, agencyId: string | null) => {
+        if (!contactId) return es.catalog.history.valueEmpty;
+        const fromDraftOptions =
+          agencyId === null || agencyId === draftValues.agency_id
+            ? contactOptions.find((item) => item.id === contactId)?.name
+            : undefined;
+        if (fromDraftOptions) return fromDraftOptions;
+        if (
+          serverContactQuery.data &&
+          serverContactQuery.data.id === contactId &&
+          (!agencyId || agencyId === serverSnapshot?.agency_id) &&
+          serverContactQuery.data.name
+        ) {
+          return serverContactQuery.data.name;
+        }
+        return (
+          contactOptions.find((item) => item.id === contactId)?.name ??
+          (serverContactQuery.isPending && conflictServerContactMissing
+            ? es.catalog.rates.directoryLoadingLabel
+            : es.reservations.unavailableLabel)
+        );
+      },
       resolveRepresentativeName: (userId: number | null) =>
         userId
           ? (representativesQuery.data?.find((r) => r.id === userId)?.name ??
@@ -706,16 +753,44 @@ function ReservationFormInner({
     }),
     [
       agencyDetailQuery.data,
+      conflictServerContactMissing,
       contactOptions,
+      draftValues.agency_id,
       effectiveDestinationPlace,
       originsDirectoryQuery.data?.byId,
       representativesQuery.data,
+      serverContactQuery.data,
+      serverContactQuery.isPending,
+      serverSnapshot?.agency_id,
+      serverSnapshot?.agency_name,
     ],
   );
 
+  const selectedRateOption = availableOptions.find(
+    (option) => rateChoiceKey(option) === selectedRateKey,
+  );
+  const draftRateLabel =
+    mode === "edit" && keepFrozenRate && !pricingInputsChanged
+      ? formatReservationRateChoiceLabel(
+          existingRoute?.rate_status === "authorized" ? existingRoute.rate : null,
+        )
+      : selectedRateOption
+        ? formatReservationRateChoiceLabel(selectedRateOption)
+        : shouldQueryOptions &&
+            !optionsQuery.isPending &&
+            !optionsQuery.isError &&
+            availableOptions.length === 0
+          ? es.reservations.pricing.ratePendingBadge
+          : "—";
+
   const conflictComparison =
     conflict && serverSnapshot
-      ? buildReservationConflictComparison(draftValues, serverSnapshot, conflictComparisonResolvers)
+      ? buildReservationConflictComparison(
+          draftValues,
+          serverSnapshot,
+          conflictComparisonResolvers,
+          { draftRateLabel },
+        )
       : undefined;
 
   async function handleReloadLatest() {
@@ -822,10 +897,6 @@ function ReservationFormInner({
     editingRepId !== null &&
     !representativesQuery.isPending &&
     !representativesList.some((r) => r.id === editingRepId);
-
-  const selectedRateOption = availableOptions.find(
-    (option) => rateChoiceKey(option) === selectedRateKey,
-  );
 
   const heading =
     mode === "edit" && existingReservation
@@ -1652,47 +1723,51 @@ export function ReservationFormView({
   }
 
   if (mode === "edit") {
-    if (existingQuery.isPending) {
-      return (
-        <div className="business-page">
-          <StatePanel kind="loading" title={es.reservations.loadingTitle} />
-        </div>
-      );
-    }
-    if (existingQuery.isError) {
-      const isNotFound =
-        existingQuery.error instanceof ApiRequestError &&
-        (existingQuery.error.status === 404 || existingQuery.error.code === "not_found");
-      if (isNotFound) {
+    // Keep ReservationEditHost mounted once an initial record has loaded: background refetch
+    // failures (including 404) must never wipe the user's draft or in-flight save state.
+    const initialRecord = existingQuery.data;
+    if (!initialRecord) {
+      if (existingQuery.isPending) {
         return (
           <div className="business-page">
-            <StatePanel
-              kind="empty"
-              title={es.reservations.notFoundTitle}
-              description={es.reservations.notFoundDescription}
-            />
-            <div className="actions">
-              <Link to="/app/reservaciones" className="button-link">
-                <ArrowLeft aria-hidden="true" />
-                {es.reservations.actions.backToList}
-              </Link>
-            </div>
+            <StatePanel kind="loading" title={es.reservations.loadingTitle} />
           </div>
         );
       }
-      return (
-        <div className="business-page">
-          <StatePanel
-            kind="error"
-            title={es.reservations.errors.loadDetailFailed}
-            description={existingQuery.error.message}
-            onRetry={() => void existingQuery.refetch()}
-          />
-        </div>
-      );
+      if (existingQuery.isError) {
+        const isNotFound =
+          existingQuery.error instanceof ApiRequestError &&
+          (existingQuery.error.status === 404 || existingQuery.error.code === "not_found");
+        if (isNotFound) {
+          return (
+            <div className="business-page">
+              <StatePanel
+                kind="empty"
+                title={es.reservations.notFoundTitle}
+                description={es.reservations.notFoundDescription}
+              />
+              <div className="actions">
+                <Link to="/app/reservaciones" className="button-link">
+                  <ArrowLeft aria-hidden="true" />
+                  {es.reservations.actions.backToList}
+                </Link>
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div className="business-page">
+            <StatePanel
+              kind="error"
+              title={es.reservations.errors.loadDetailFailed}
+              description={existingQuery.error.message}
+              onRetry={() => void existingQuery.refetch()}
+            />
+          </div>
+        );
+      }
+      return null;
     }
-    const initialRecord = existingQuery.data;
-    if (!initialRecord) return null;
 
     return (
       <ReservationEditHost
