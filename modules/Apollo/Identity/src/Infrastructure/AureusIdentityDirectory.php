@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Apollo\Identity\Infrastructure;
 
 use Apollo\Identity\Application\IdentityDirectory;
+use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Domain\Membership;
 use Illuminate\Database\ConnectionInterface;
 use Webkul\Security\Models\User;
 
-final readonly class AureusIdentityDirectory implements IdentityDirectory
+final readonly class AureusIdentityDirectory implements ActorNames, IdentityDirectory
 {
     public function __construct(private ConnectionInterface $database) {}
 
@@ -17,6 +18,11 @@ final readonly class AureusIdentityDirectory implements IdentityDirectory
     {
         // The upstream model handles soft deletion. No role or company flag bypasses Apollo membership.
         return User::query()->whereKey($userId)->where('is_active', true)->exists();
+    }
+
+    public function lookup(array $userIds): array
+    {
+        return $userIds === [] ? [] : User::query()->whereKey($userIds)->pluck('name', 'id')->all();
     }
 
     public function memberships(int $userId, string $operatorId): array

@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitForPostgres } from './core/postgres.mjs';
+import { files, phpQuality } from './core/php-verification.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
 
 const mode = process.argv[2];
 const moduleRoot = resolve(root, 'modules/Apollo/Identity');
 const testRoot = resolve(root, 'tests/identity');
-function files(directory) {
-  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
-    const path = resolve(directory, entry.name);
-    return entry.isDirectory() ? files(path) : [path];
-  });
-}
 function independent(source) {
   assert.doesNotMatch(source, /Illuminate\\|Symfony\\|Webkul\\|Apollo\\Identity\\(?:Infrastructure|Interfaces)|\b(?:app|config|env|DB)\s*\(/);
 }
@@ -45,12 +40,8 @@ if (mode === 'unit') {
   console.log(output);
   console.log('Apollo identity unit and architecture verified');
 } else if (mode === 'quality') {
-  const paths = [moduleRoot, testRoot];
-  run(php, ['-l', resolve(root, 'apps/apollo/session-test-router.php')]);
-  for (const file of paths.flatMap(files).filter(path => path.endsWith('.php'))) run(php, ['-l', file]);
-  console.log(run(php, ['vendor/bin/pint', '--test', ...paths, resolve(root, 'apps/apollo/bootstrap.php'), resolve(root, 'apps/apollo/session-test-router.php')]));
-  console.log(run(php, ['vendor/bin/phpstan', 'analyse', resolve(moduleRoot, 'src'),
-    `--autoload-file=${resolve(root, 'apps/apollo/bootstrap.php')}`, '--level=5', '--no-progress', '--memory-limit=512M']));
+  const bootstrap = resolve(root, 'apps/apollo/bootstrap.php');
+  phpQuality([moduleRoot, testRoot], moduleRoot, bootstrap, [bootstrap, resolve(root, 'apps/apollo/session-test-router.php')]);
   console.log('Apollo identity quality verified');
 } else if (mode === 'configuration') {
   withCachedConfiguration({ ...process.env, APP_ENV: 'testing', APP_DEBUG: 'false',

@@ -15,6 +15,8 @@ use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Application\SecurityEventQueryStore;
 use Apollo\Identity\Application\UserOnboardingStore;
 use Apollo\Identity\Console\BootstrapAdministratorCommand;
+use Apollo\Identity\Contracts\ActorNames;
+use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryActivation;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryChallengeFactory;
@@ -38,6 +40,7 @@ use Apollo\Identity\Interfaces\RequireApolloSession;
 use Apollo\Identity\Interfaces\SecurityEventQueriesController;
 use Apollo\Identity\Interfaces\SessionBoundary;
 use Apollo\Identity\Interfaces\SessionController;
+use Apollo\Identity\Interfaces\SessionOperatorAccess;
 use Apollo\Identity\Interfaces\UserOnboardingController;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -50,7 +53,9 @@ final class IdentityServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(OperatorAccess::class, SessionOperatorAccess::class);
         $this->app->bind(IdentityDirectory::class, fn (): AureusIdentityDirectory => new AureusIdentityDirectory(DB::connection()));
+        $this->app->bind(ActorNames::class, fn (): AureusIdentityDirectory => new AureusIdentityDirectory(DB::connection()));
         $this->app->bind(MembershipAdministrationStore::class,
             fn (): PostgresMembershipAdministrationStore => new PostgresMembershipAdministrationStore(DB::connection()));
         $this->app->bind(MembershipQueryStore::class,
@@ -84,6 +89,10 @@ final class IdentityServiceProvider extends ServiceProvider
 
         RateLimiter::for('apollo-session', fn (Request $request) => Limit::perMinute(30)
             ->by(hash('sha256', (string) $request->server('REMOTE_ADDR'))));
+        RateLimiter::for('apollo-business-write', fn (Request $request) => $request->user('web') === null
+            ? Limit::perMinute(0)
+            : Limit::perMinute(120)->by((string) $request->user('web')->getAuthIdentifier()));
+        Route::middlewareGroup('apollo.session', [SessionBoundary::class, 'web', 'auth:web', RequireApolloSession::class]);
         Route::middleware([SessionBoundary::class, 'web'])->prefix('api/apollo/v1/session')->group(function (): void {
             Route::get('/', [SessionController::class, 'show']);
             Route::post('/login', [SessionController::class, 'login'])->middleware('throttle:apollo-session');
@@ -98,7 +107,7 @@ final class IdentityServiceProvider extends ServiceProvider
                 ->middleware([RequireApolloSession::class, 'throttle:apollo-session']);
         });
         // Still no production entry point; the isolated HTTP runner allowlists these routes only.
-        Route::middleware([SessionBoundary::class, 'web', 'auth:web', RequireApolloSession::class])->prefix('api/apollo/v1/identity')->group(function (): void {
+        Route::middleware('apollo.session')->prefix('api/apollo/v1/identity')->group(function (): void {
             Route::get('/', [IdentityController::class, 'show']);
             Route::get('/context', [IdentityController::class, 'context']);
             Route::get('/support', [IdentityController::class, 'showSupport']);

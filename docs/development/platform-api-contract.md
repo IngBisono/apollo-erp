@@ -2,10 +2,11 @@
 
 Contrato API v1 de APOLLO-022 (#11), iniciado en PR #83 y ampliado con las rutas de
 soporte y recuperación de APOLLO-020. `docs/contracts/platform-v1.openapi.json`
-describe las **27 operaciones** reales de sesión (10), soporte temporal (6) e
-identidad (11); la auditoría CP2 del 2026-12-02 las reconcilió con las 27 rutas de
-Laravel (`api/apollo/v1/session`: 10 y `api/apollo/v1/identity`: 17), sin
-diferencias en ningún sentido. No cubre módulos de negocio todavía inexistentes.
+describe **37 operaciones** de sesión (10), identidad y soporte (17) y catálogo
+(10). El catálogo interno ofrece zonas y lugares con lecturas por capacidad y
+escrituras con `configuration.manage`. Los listados admiten filtros explícitos y
+25 registros por página. Un duplicado devuelve `409 catalog_duplicate` con el
+ID del registro del mismo operador.
 Los criterios de #11 se aceptaron en CP2 con CI verde sobre el árbol de `main`
 (run 46970928517); pendiente solo la revisión manual de `/api-docs/index.html` con
 lector de pantalla. CP3 únicamente revalida el candidato combinado; este avance no cierra M1.
@@ -42,7 +43,7 @@ no prueban que la respuesta del backend cumpla el contrato.
 
 ## Conformidad HTTP y documentación local
 
-El modo `integration contracts` usa la suite HTTP completa existente y una base
+El modo `integration contracts` usa la suite HTTP completa y una base
 PostgreSQL desechable, sin datos reales. Ajv 2020 valida respuestas JSON y las
 solicitudes aceptadas sin coerción ni eliminación de campos. Cada solicitud se
 captura antes de que `fetch` consuma su cuerpo. Se comprueban datos JSON,
@@ -61,7 +62,7 @@ solo incluyen operación, estado y clase de incumplimiento, nunca cuerpos o
 credenciales. La ejecución local completa del 2026-10-07 aprobó los controles
 de respuestas positivas y negativas de las 17 operaciones entonces vigentes, junto con
 generación/compilación, rutas reales y licencias (histórico: el contrato actual
-tiene 27 operaciones y `assertCoverage` exige respuesta positiva y negativa para
+tiene 37 operaciones y `assertCoverage` exige respuesta positiva y negativa para
 cada una).
 El número de observaciones se mide
 durante cada ejecución, no se fija como su propio criterio de aceptación.

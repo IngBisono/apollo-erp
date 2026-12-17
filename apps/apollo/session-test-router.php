@@ -11,19 +11,25 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing' || getenv('APOL
     exit;
 }
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-if (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others|mfa/(?:enroll|confirm|recovery/(?:start|confirm))|password/(?:request|reset)))?|identity(?:/(?:context|areas/[a-z]+|security-events|users/(?:invite|[0-9]+/mfa-recovery)|mfa-recovery/authorizations|memberships(?:/[a-f0-9-]{36}(?:/history)?)?|support(?:/(?:users/invite|memberships(?:/[a-f0-9-]{36}(?:/history)?)?))?))?)/?$~D', $path)) {
+$catalog = is_string($path) && preg_match('~^/api/apollo/v1/catalog/(?:zones|places)(?:/[a-f0-9-]{36}(?:/history)?)?/?$~D', $path);
+if (! $catalog && (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others|mfa/(?:enroll|confirm|recovery/(?:start|confirm))|password/(?:request|reset)))?|identity(?:/(?:context|areas/[a-z]+|security-events|users/(?:invite|[0-9]+/mfa-recovery)|mfa-recovery/authorizations|memberships(?:/[a-f0-9-]{36}(?:/history)?)?|support(?:/(?:users/invite|memberships(?:/[a-f0-9-]{36}(?:/history)?)?))?))?)/?$~D', $path))) {
     http_response_code(404);
     exit;
 }
 // The authorization contract bounds decoded fields. JSON escaping can use six
 // bytes per reason byte and two per reference byte, plus the command envelope.
-$bodyLimit = rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096;
+$bodyLimit = $catalog || rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096;
 if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $bodyLimit) {
     http_response_code(413);
     exit;
 }
 try {
     $app = require __DIR__.'/bootstrap.php';
+    // The built-in PHP server does not always expose process variables in $_SERVER.
+    $storage = getenv('LARAVEL_STORAGE_PATH', true);
+    if ($storage !== false) {
+        $app->useStoragePath($storage);
+    }
     $kernel = $app->make(Kernel::class);
     $request = Request::capture();
     $response = $kernel->handle($request);

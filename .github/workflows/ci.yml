@@ -277,6 +277,10 @@ jobs:
           node scripts/verify-identity.mjs quality
           node scripts/verify-identity.mjs integration
           node tests/identity/mfa-recovery-challenge-runtime.mjs
+      - name: Verify Apollo catalog domain and architecture
+        run: |
+          node scripts/verify-catalog.mjs unit
+          node scripts/verify-catalog.mjs quality
       - name: Verify bounded MFA challenge maintenance
         run: |
           node scripts/verify-identity-maintenance.mjs unit
@@ -300,6 +304,8 @@ jobs:
           npm --prefix tools/api-contracts ci --ignore-scripts
           npm --prefix tools/api-contracts test
           node scripts/verify-session-auth.mjs integration contracts
+      - name: Verify Apollo catalog PostgreSQL constraints, concurrency and HTTP permissions
+        run: node scripts/verify-catalog.mjs integration
       - name: Match platform contract to actual Laravel routes
         run: node --test tests/contracts/platform-inventory.test.mjs
       - name: Verify API, session and queue isolation across two dedicated installations

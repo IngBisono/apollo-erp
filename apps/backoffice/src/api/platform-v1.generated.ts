@@ -1,5 +1,171 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/catalog/zones": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List catalog zones
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Up to 25 records per page, without a global count.
+         */
+        readonly get: operations["listCatalogZones"];
+        readonly put?: never;
+        /**
+         * Create a catalog zone
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0.
+         */
+        readonly post: operations["createCatalogZone"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/catalog/zones/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a catalog zone
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry.
+         */
+        readonly get: operations["getCatalogZone"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise a catalog zone
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate.
+         */
+        readonly patch: operations["reviseCatalogZone"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/catalog/zones/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read catalog zone history
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Changes are append-only and shown newest first, up to 25 entries per page. Historical snapshots retain the recorded schedule.
+         */
+        readonly get: operations["getCatalogZoneHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/catalog/places": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List catalog places
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Up to 25 records per page, without a global count.
+         */
+        readonly get: operations["listCatalogPlaces"];
+        readonly put?: never;
+        /**
+         * Create a catalog place
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.
+         */
+        readonly post: operations["createCatalogPlace"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/catalog/places/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read a catalog place
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.
+         */
+        readonly get: operations["getCatalogPlace"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise a catalog place
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.
+         */
+        readonly patch: operations["reviseCatalogPlace"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/catalog/places/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read catalog place history
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Changes are append-only and shown newest first, up to 25 entries per page.
+         */
+        readonly get: operations["getCatalogPlaceHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/identity/support": {
         readonly parameters: {
             readonly query?: never;
@@ -480,6 +646,138 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        readonly CatalogPlaceType: "airport" | "seaport" | "lodging" | "point_of_interest";
+        readonly CatalogAssignment: {
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            readonly starts_on: string;
+            readonly ends_on: string | null;
+        };
+        readonly CatalogAssignmentInput: {
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            readonly starts_on: string;
+            readonly ends_on?: string | null;
+        };
+        readonly CatalogConflict: {
+            readonly error: {
+                /** @constant */
+                readonly code: "conflict";
+                readonly message: string;
+            } | {
+                /** @constant */
+                readonly code: "catalog_duplicate";
+                readonly message: string;
+                readonly existing_id: components["schemas"]["Uuid"];
+            };
+        };
+        readonly CatalogZone: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly active: boolean;
+            readonly code: string;
+            readonly revision: number;
+        };
+        readonly CatalogZoneResponse: {
+            readonly data: components["schemas"]["CatalogZone"];
+        };
+        readonly CatalogZonePage: {
+            readonly data: readonly components["schemas"]["CatalogZone"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly CatalogZoneChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            /** @constant */
+            readonly entity: "zones";
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly before: components["schemas"]["CatalogZone"] | null;
+            readonly after: components["schemas"]["CatalogZone"];
+            readonly occurred_at: components["schemas"]["Instant"];
+            /** @description Current display name of the actor, or null if the identity is unavailable. */
+            readonly actor_name: string | null;
+        };
+        readonly CatalogZoneHistory: {
+            readonly data: readonly components["schemas"]["CatalogZoneChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly CatalogZoneCreateInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly name: string;
+            readonly active: boolean;
+            readonly code: string;
+        };
+        readonly CatalogZoneReviseInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly name: string;
+            readonly active: boolean;
+            readonly code: string;
+        };
+        readonly CatalogPlace: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly active: boolean;
+            readonly type: components["schemas"]["CatalogPlaceType"];
+            readonly iata_code: string | null;
+            readonly aliases: readonly string[];
+            readonly access_instructions: string | null;
+            readonly revision: number;
+            readonly zone_assignments: readonly components["schemas"]["CatalogAssignment"][];
+        };
+        readonly CatalogPlaceResponse: {
+            readonly data: components["schemas"]["CatalogPlace"];
+        };
+        readonly CatalogPlacePage: {
+            readonly data: readonly components["schemas"]["CatalogPlace"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly CatalogPlaceChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            /** @constant */
+            readonly entity: "places";
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly before: components["schemas"]["CatalogPlace"] | null;
+            readonly after: components["schemas"]["CatalogPlace"];
+            readonly occurred_at: components["schemas"]["Instant"];
+            /** @description Current display name of the actor, or null if the identity is unavailable. */
+            readonly actor_name: string | null;
+        };
+        readonly CatalogPlaceHistory: {
+            readonly data: readonly components["schemas"]["CatalogPlaceChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly CatalogPlaceCreateInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly name: string;
+            readonly active: boolean;
+            readonly type: components["schemas"]["CatalogPlaceType"];
+            readonly iata_code?: string | null;
+            readonly aliases?: readonly string[];
+            readonly access_instructions?: string | null;
+            readonly zone_assignment?: components["schemas"]["CatalogAssignmentInput"];
+        };
+        readonly CatalogPlaceReviseInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly name: string;
+            readonly active: boolean;
+            readonly type: components["schemas"]["CatalogPlaceType"];
+            readonly iata_code?: string | null;
+            readonly aliases?: readonly string[];
+            readonly access_instructions?: string | null;
+            readonly zone_assignment?: components["schemas"]["CatalogAssignmentInput"];
+        };
         /** @constant */
         readonly SupportProfile: "technical-support";
         readonly SupportMembershipContext: {
@@ -808,6 +1106,16 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Catalog record visible to the current operator. */
+        readonly CatalogId: components["schemas"]["Uuid"];
+        /** @description Filter by record activation status. */
+        readonly CatalogActive: "true" | "false";
+        /** @description Literal normalized substring of name or code, or a place alias. */
+        readonly CatalogText: string;
+        /** @description Filter places by exact type. */
+        readonly CatalogType: components["schemas"]["CatalogPlaceType"];
+        /** @description Places belonging to this zone today in America/Santo_Domingo. */
+        readonly CatalogZone: components["schemas"]["Uuid"];
         /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
         readonly Csrf: string;
         /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
@@ -822,6 +1130,348 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listCatalogZones: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                /** @description Filter by record activation status. */
+                readonly active?: components["parameters"]["CatalogActive"];
+                /** @description Literal normalized substring of name or code, or a place alias. */
+                readonly q?: components["parameters"]["CatalogText"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List catalog zones */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogZonePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createCatalogZone: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CatalogZoneCreateInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Create a catalog zone */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogZoneResponse"];
+                };
+            };
+            /** @description Conflict, with existing record ID for a duplicate. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getCatalogZone: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read a catalog zone */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogZoneResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseCatalogZone: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CatalogZoneReviseInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise a catalog zone */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogZoneResponse"];
+                };
+            };
+            /** @description Conflict, with existing record ID for a duplicate. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getCatalogZoneHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read catalog zone history */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogZoneHistory"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listCatalogPlaces: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                /** @description Filter by record activation status. */
+                readonly active?: components["parameters"]["CatalogActive"];
+                /** @description Literal normalized substring of name or code, or a place alias. */
+                readonly q?: components["parameters"]["CatalogText"];
+                /** @description Filter places by exact type. */
+                readonly type?: components["parameters"]["CatalogType"];
+                /** @description Places belonging to this zone today in America/Santo_Domingo. */
+                readonly zone_id?: components["parameters"]["CatalogZone"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List catalog places */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogPlacePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createCatalogPlace: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CatalogPlaceCreateInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Create a catalog place */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogPlaceResponse"];
+                };
+            };
+            /** @description Conflict, with existing record ID for a duplicate. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getCatalogPlace: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read a catalog place */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogPlaceResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseCatalogPlace: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["CatalogPlaceReviseInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise a catalog place */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogPlaceResponse"];
+                };
+            };
+            /** @description Conflict, with existing record ID for a duplicate. */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getCatalogPlaceHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read catalog place history */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["CatalogPlaceHistory"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly supportGetIdentity: {
         readonly parameters: {
             readonly query?: never;
