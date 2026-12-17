@@ -598,4 +598,69 @@ describe("ZonesSection", () => {
     expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
     history.destroy();
   });
+
+  it("asks confirmation before discarding unsaved edits when opening an existing duplicate record during edit mode", async () => {
+    const secondZone = {
+      ...sampleZone,
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      code: "PUJ-SUR",
+      name: "Punta Cana Sur",
+      revision: 4,
+    };
+    const mockCatalogApi: CatalogApi = {
+      listZones: vi
+        .fn()
+        .mockResolvedValue({ data: [sampleZone, secondZone], page: 1, has_more: false }),
+      getZone: vi.fn().mockResolvedValue(secondZone),
+      createZone: vi.fn(),
+      reviseZone: vi.fn().mockRejectedValue(
+        new ApiRequestError(409, "catalog_duplicate", "Ya existe otra zona con ese código.", {
+          existingId: secondZone.id,
+        }),
+      ),
+      getZoneHistory: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+      listPlaces: vi.fn(),
+      getPlace: vi.fn(),
+      createPlace: vi.fn(),
+      revisePlace: vi.fn(),
+      getPlaceHistory: vi.fn(),
+    };
+
+    renderWithRouterAndQuery(({ search, setSearch }) => (
+      <ZonesSection
+        catalogApi={mockCatalogApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Bávaro Norte");
+    await userEvent.click(screen.getAllByRole("button", { name: "Editar" })[0]);
+
+    const codeInput = screen.getByLabelText<HTMLInputElement>("Código");
+    await userEvent.clear(codeInput);
+    await userEvent.type(codeInput, "PUJ-SUR");
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await screen.findByRole("button", { name: "Abrir registro existente" });
+
+    // Clicking "Abrir registro existente" during edit must warn before discarding edits!
+    await userEvent.click(screen.getByRole("button", { name: "Abrir registro existente" }));
+    expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
+    expect(mockCatalogApi.getZone).not.toHaveBeenCalled();
+
+    // Cancel keeps current edit draft intact
+    await userEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByLabelText<HTMLInputElement>("Código").value).toBe("PUJ-SUR");
+
+    // Confirm opens the colliding record
+    await userEvent.click(screen.getByRole("button", { name: "Abrir registro existente" }));
+    await screen.findByRole("alertdialog", { name: "Cambios sin guardar" });
+    await userEvent.click(screen.getByRole("button", { name: "Salir y descartar" }));
+    await screen.findByRole("heading", { name: "Editar zona: Punta Cana Sur" });
+    expect(mockCatalogApi.getZone).toHaveBeenCalledWith(adminMembership, secondZone.id);
+  });
 });
