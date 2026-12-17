@@ -225,7 +225,7 @@ export function partitionFindings(findings, diffLinesByFile) {
 }
 
 function formatFindingLocation(finding) {
-  const safeFile = sanitizeInlineText(finding.file);
+  const safeFile = sanitizeInlineText(finding.file).replace(/`/g, "'");
   return finding.line !== null ? `${safeFile}:${finding.line}` : safeFile;
 }
 

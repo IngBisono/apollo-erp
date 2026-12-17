@@ -59,6 +59,10 @@ test('el revisor excluye forks en ambos disparadores y reduce permisos', () => {
   assert.doesNotMatch(workflow, /\bid-token:\s*write\b/);
   assert.doesNotMatch(workflow, /\bissues:\s*write\b/);
   assert.match(workflow, /github_token:\s*\$\{\{\s*github\.token\s*\}\}/);
+  assert.match(
+    workflow,
+    /name: Obtener publicador del workflow[\s\S]*?ref:\s*\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}/,
+  );
 });
 
 test('Claude solo usa Read, Glob, Grep con --json-schema y sin interpolar ${{ }} en run', () => {
@@ -183,7 +187,7 @@ test('publishReview neutraliza @, preserva comillas/$()/saltos y publica en lín
       },
       {
         severity: 'bloqueante',
-        file: 'src/auth.mjs',
+        file: 'src/`inyectado`/auth.mjs',
         line: 500,
         title: 'Fuera del diff @dave',
         scenario: 'Línea inexistente en diff.',
@@ -224,6 +228,8 @@ test('publishReview neutraliza @, preserva comillas/$()/saltos y publica en lín
   assert.ok(payload.body.includes("'simples'"));
   assert.ok(payload.body.includes('"dobles"'));
   assert.ok(payload.body.includes('Segunda línea.'));
+  assert.ok(payload.body.includes("`src/'inyectado'/auth.mjs:500`"));
+  assert.ok(!payload.body.includes('`inyectado`'));
   assert.ok(payload.body.includes('Fuera del diff'));
   assert.deepEqual(
     payload.body.split('\n').filter((line) => /^Veredicto: /.test(line)),
