@@ -842,8 +842,23 @@ pre {
 <main id="main" tabindex="-1"><p class="eyebrow">APOLLO-022 · Documentación local</p>
 <h1>Contrato API de plataforma</h1><p>OpenAPI 3.1.0 · Versión 0.1.0</p>
 <p class="lab-notice">Borrador de plataforma interna. No completa M1 ni describe módulos de negocio pendientes. Esta página no ejecuta solicitudes ni solicita credenciales.</p>
-<p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Includes the internal catalog of pricing zones and exact places. Bootstrapped Apollo v1 failures share error.code and a safe Spanish error.message; original framework messages and field values are never forwarded.</p>
-<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listCatalogZones"><span class="api-method">GET</span> /api/apollo/v1/catalog/zones</a></li>
+<p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Includes pricing zones, exact places and the tourism profiles of canonical partners. Bootstrapped Apollo v1 failures share error.code and a safe Spanish error.message; original framework messages and field values are never forwarded.</p>
+<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listPartyAgencies"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies</a></li>
+<li><a href="#createPartyAgency"><span class="api-method">POST</span> /api/apollo/v1/parties/agencies</a></li>
+<li><a href="#getPartyAgency"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{id}</a></li>
+<li><a href="#revisePartyAgency"><span class="api-method">PATCH</span> /api/apollo/v1/parties/agencies/{id}</a></li>
+<li><a href="#getPartyAgencyHistory"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{id}/history</a></li>
+<li><a href="#listPartyContacts"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{agency}/contacts</a></li>
+<li><a href="#createPartyContact"><span class="api-method">POST</span> /api/apollo/v1/parties/agencies/{agency}/contacts</a></li>
+<li><a href="#getPartyContact"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{agency}/contacts/{id}</a></li>
+<li><a href="#revisePartyContact"><span class="api-method">PATCH</span> /api/apollo/v1/parties/agencies/{agency}/contacts/{id}</a></li>
+<li><a href="#getPartyContactHistory"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{agency}/contacts/{id}/history</a></li>
+<li><a href="#listPartySuppliers"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers</a></li>
+<li><a href="#createPartySupplier"><span class="api-method">POST</span> /api/apollo/v1/parties/suppliers</a></li>
+<li><a href="#getPartySupplier"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers/{id}</a></li>
+<li><a href="#revisePartySupplier"><span class="api-method">PATCH</span> /api/apollo/v1/parties/suppliers/{id}</a></li>
+<li><a href="#getPartySupplierHistory"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers/{id}/history</a></li>
+<li><a href="#listCatalogZones"><span class="api-method">GET</span> /api/apollo/v1/catalog/zones</a></li>
 <li><a href="#createCatalogZone"><span class="api-method">POST</span> /api/apollo/v1/catalog/zones</a></li>
 <li><a href="#getCatalogZone"><span class="api-method">GET</span> /api/apollo/v1/catalog/zones/{id}</a></li>
 <li><a href="#reviseCatalogZone"><span class="api-method">PATCH</span> /api/apollo/v1/catalog/zones/{id}</a></li>
@@ -880,6 +895,729 @@ pre {
 <li><a href="#getMfaRecoveryState"><span class="api-method">GET</span> /api/apollo/v1/identity/users/{user}/mfa-recovery</a></li>
 <li><a href="#authorizeMfaRecovery"><span class="api-method">POST</span> /api/apollo/v1/identity/mfa-recovery/authorizations</a></li>
 <li><a href="#listSecurityEvents"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</a></li></ul><a href="#components">Esquemas y componentes</a></nav>
+<section class="api-operation" aria-labelledby="listPartyAgencies">
+<h2 id="listPartyAgencies" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies</h2>
+<p><code>listPartyAgencies</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-PartyActive">PartyActive</a> · <a href="#parameters-PartyReferencePolicy">PartyReferencePolicy</a> · <a href="#parameters-PartyText">PartyText</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyActive&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyText&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyReferencePolicy&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyAgencyPage">PartyAgencyPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List agency profiles&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createPartyAgency">
+<h2 id="createPartyAgency" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/parties/agencies</h2>
+<p><code>createPartyAgency</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-PartyAgencyCreateInput">PartyAgencyCreateInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyCreateInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyAgencyProfileResponse">PartyAgencyProfileResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Create agency profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyProfileResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-PartyConflict">PartyConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Conflict or matching canonical partner ID&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getPartyAgency">
+<h2 id="getPartyAgency" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{id}</h2>
+<p><code>getPartyAgency</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyAgencyResponse">PartyAgencyResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Read agency profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="revisePartyAgency">
+<h2 id="revisePartyAgency" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/agencies/{id}</h2>
+<p><code>revisePartyAgency</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-PartyAgencyReviseInput">PartyAgencyReviseInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyReviseInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyAgencyProfileResponse">PartyAgencyProfileResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revise agency profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyProfileResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-PartyConflict">PartyConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Conflict or matching canonical partner ID&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getPartyAgencyHistory">
+<h2 id="getPartyAgencyHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{id}/history</h2>
+<p><code>getPartyAgencyHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyAgencyHistory">PartyAgencyHistory</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Read agency history&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyHistory&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listPartyContacts">
+<h2 id="listPartyContacts" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{agency}/contacts</h2>
+<p><code>listPartyContacts</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-PartyActive">PartyActive</a> · <a href="#parameters-PartyAgencyId">PartyAgencyId</a> · <a href="#parameters-PartyText">PartyText</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyAgencyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyActive&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyText&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyContactPage">PartyContactPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List contact profiles&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createPartyContact">
+<h2 id="createPartyContact" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/parties/agencies/{agency}/contacts</h2>
+<p><code>createPartyContact</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-PartyAgencyId">PartyAgencyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyAgencyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-PartyContactCreateInput">PartyContactCreateInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactCreateInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyContactProfileResponse">PartyContactProfileResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Create contact profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactProfileResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-PartyConflict">PartyConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Conflict or matching canonical partner ID&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getPartyContact">
+<h2 id="getPartyContact" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{agency}/contacts/{id}</h2>
+<p><code>getPartyContact</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-PartyAgencyId">PartyAgencyId</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyAgencyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyContactResponse">PartyContactResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Read contact profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="revisePartyContact">
+<h2 id="revisePartyContact" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/agencies/{agency}/contacts/{id}</h2>
+<p><code>revisePartyContact</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-PartyAgencyId">PartyAgencyId</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyAgencyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-PartyContactReviseInput">PartyContactReviseInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactReviseInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyContactProfileResponse">PartyContactProfileResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revise contact profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactProfileResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-PartyConflict">PartyConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Conflict or matching canonical partner ID&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getPartyContactHistory">
+<h2 id="getPartyContactHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{agency}/contacts/{id}/history</h2>
+<p><code>getPartyContactHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-PartyAgencyId">PartyAgencyId</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyAgencyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartyContactHistory">PartyContactHistory</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Read contact history&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactHistory&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listPartySuppliers">
+<h2 id="listPartySuppliers" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers</h2>
+<p><code>listPartySuppliers</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-PartyActive">PartyActive</a> · <a href="#parameters-PartyService">PartyService</a> · <a href="#parameters-PartyText">PartyText</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyActive&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyText&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyService&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartySupplierPage">PartySupplierPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List supplier profiles&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createPartySupplier">
+<h2 id="createPartySupplier" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/parties/suppliers</h2>
+<p><code>createPartySupplier</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-PartySupplierCreateInput">PartySupplierCreateInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierCreateInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartySupplierProfileResponse">PartySupplierProfileResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Create supplier profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierProfileResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-PartyConflict">PartyConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Conflict or matching canonical partner ID&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getPartySupplier">
+<h2 id="getPartySupplier" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers/{id}</h2>
+<p><code>getPartySupplier</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartySupplierResponse">PartySupplierResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Read supplier profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="revisePartySupplier">
+<h2 id="revisePartySupplier" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/suppliers/{id}</h2>
+<p><code>revisePartySupplier</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-PartySupplierReviseInput">PartySupplierReviseInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierReviseInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartySupplierProfileResponse">PartySupplierProfileResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revise supplier profile&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierProfileResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-PartyConflict">PartyConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Conflict or matching canonical partner ID&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getPartySupplierHistory">
+<h2 id="getPartySupplierHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers/{id}/history</h2>
+<p><code>getPartySupplierHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-PartyId">PartyId</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-PartySupplierHistory">PartySupplierHistory</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Read supplier history&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierHistory&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listCatalogZones">
 <h2 id="listCatalogZones" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/catalog/zones</h2>
 <p><code>listCatalogZones</code> · Sesión autenticada</p>
@@ -2601,6 +3339,68 @@ pre {
   &quot;description&quot;: &quot;HttpOnly SameSite cookie; secure under HTTPS. Generated clients must use browser credentials, never read the cookie or invent bearer tokens. Session valid for at most 8 hours, rechecked against canonical account/MFA/current memberships.&quot;
 }</code></pre></details></div></section>
 <section aria-labelledby="components-parameters"><h3 id="components-parameters">parameters</h3>
+<div id="parameters-PartyId" tabindex="-1"><details><summary>PartyId</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyId: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;id&quot;,
+  &quot;in&quot;: &quot;path&quot;,
+  &quot;required&quot;: true,
+  &quot;schema&quot;: {
+    &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+  },
+  &quot;description&quot;: &quot;Opaque tourism profile ID.&quot;
+}</code></pre></details></div>
+<div id="parameters-PartyAgencyId" tabindex="-1"><details><summary>PartyAgencyId</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyAgencyId: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;agency&quot;,
+  &quot;in&quot;: &quot;path&quot;,
+  &quot;required&quot;: true,
+  &quot;schema&quot;: {
+    &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+  },
+  &quot;description&quot;: &quot;Agency profile that owns the contact.&quot;
+}</code></pre></details></div>
+<div id="parameters-PartyActive" tabindex="-1"><details><summary>PartyActive</summary>
+<pre tabindex="0" aria-label="PartyActive: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;active&quot;,
+  &quot;in&quot;: &quot;query&quot;,
+  &quot;schema&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;enum&quot;: [
+      &quot;true&quot;,
+      &quot;false&quot;
+    ]
+  },
+  &quot;description&quot;: &quot;Effective availability, including the canonical partner and the parent agency.&quot;
+}</code></pre></details></div>
+<div id="parameters-PartyText" tabindex="-1"><details><summary>PartyText</summary>
+<pre tabindex="0" aria-label="PartyText: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;q&quot;,
+  &quot;in&quot;: &quot;query&quot;,
+  &quot;schema&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;minLength&quot;: 1,
+    &quot;maxLength&quot;: 160
+  },
+  &quot;description&quot;: &quot;Literal normalized substring of the canonical name.&quot;
+}</code></pre></details></div>
+<div id="parameters-PartyReferencePolicy" tabindex="-1"><details><summary>PartyReferencePolicy</summary><p>Referencias: <a href="#schemas-PartyReferencePolicy">PartyReferencePolicy</a></p>
+<pre tabindex="0" aria-label="PartyReferencePolicy: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;reference_policy&quot;,
+  &quot;in&quot;: &quot;query&quot;,
+  &quot;schema&quot;: {
+    &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
+  },
+  &quot;description&quot;: &quot;Filter by agency reference policy.&quot;
+}</code></pre></details></div>
+<div id="parameters-PartyService" tabindex="-1"><details><summary>PartyService</summary><p>Referencias: <a href="#schemas-PartyService">PartyService</a></p>
+<pre tabindex="0" aria-label="PartyService: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;service&quot;,
+  &quot;in&quot;: &quot;query&quot;,
+  &quot;schema&quot;: {
+    &quot;$ref&quot;: &quot;#/components/schemas/PartyService&quot;
+  },
+  &quot;description&quot;: &quot;Filter by supplier service.&quot;
+}</code></pre></details></div>
 <div id="parameters-CatalogId" tabindex="-1"><details><summary>CatalogId</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="CatalogId: JSON" lang="en"><code>{
   &quot;name&quot;: &quot;id&quot;,
@@ -2716,6 +3516,1402 @@ pre {
   }
 }</code></pre></details></div></section>
 <section aria-labelledby="components-schemas"><h3 id="components-schemas">schemas</h3>
+<div id="schemas-PartyReferencePolicy" tabindex="-1"><details><summary>PartyReferencePolicy</summary>
+<pre tabindex="0" aria-label="PartyReferencePolicy: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;required&quot;,
+    &quot;optional&quot;,
+    &quot;unused&quot;
+  ]
+}</code></pre></details></div>
+<div id="schemas-PartyService" tabindex="-1"><details><summary>PartyService</summary>
+<pre tabindex="0" aria-label="PartyService: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;transport&quot;,
+    &quot;excursion&quot;
+  ]
+}</code></pre></details></div>
+<div id="schemas-PartyCompanyInput" tabindex="-1"><details><summary>PartyCompanyInput</summary>
+<pre tabindex="0" aria-label="PartyCompanyInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;tax_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[A-Za-z0-9][A-Za-z0-9 .-]{0,39}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactInput" tabindex="-1"><details><summary>PartyContactInput</summary>
+<pre tabindex="0" aria-label="PartyContactInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyConflict" tabindex="-1"><details><summary>PartyConflict</summary>
+<pre tabindex="0" aria-label="PartyConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;oneOf&quot;: [
+        {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;code&quot;,
+            &quot;message&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;code&quot;: {
+              &quot;const&quot;: &quot;conflict&quot;
+            },
+            &quot;message&quot;: {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 256
+            }
+          }
+        },
+        {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;code&quot;,
+            &quot;message&quot;,
+            &quot;existing_partner_id&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;code&quot;: {
+              &quot;const&quot;: &quot;party_duplicate&quot;
+            },
+            &quot;message&quot;: {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 256
+            },
+            &quot;existing_partner_id&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 1,
+              &quot;maximum&quot;: 9007199254740991
+            }
+          }
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyProfile" tabindex="-1"><details><summary>PartyAgencyProfile</summary><p>Referencias: <a href="#schemas-PartyReferencePolicy">PartyReferencePolicy</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyAgencyProfile: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;partner_id&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;,
+    &quot;reference_policy&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;partner_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;reference_policy&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyRead" tabindex="-1"><details><summary>PartyAgencyRead</summary><p>Referencias: <a href="#schemas-PartyReferencePolicy">PartyReferencePolicy</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyAgencyRead: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;partner_id&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;,
+    &quot;reference_policy&quot;,
+    &quot;name&quot;,
+    &quot;email&quot;,
+    &quot;phone&quot;,
+    &quot;tax_id&quot;,
+    &quot;partner_version&quot;,
+    &quot;partner_status&quot;,
+    &quot;available&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;partner_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;reference_policy&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
+    },
+    &quot;name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;tax_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;partner_version&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;partner_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;available&quot;,
+        &quot;archived&quot;,
+        &quot;unavailable&quot;
+      ]
+    },
+    &quot;available&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyProfileResponse" tabindex="-1"><details><summary>PartyAgencyProfileResponse</summary><p>Referencias: <a href="#schemas-PartyAgencyProfile">PartyAgencyProfile</a></p>
+<pre tabindex="0" aria-label="PartyAgencyProfileResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyProfile&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyResponse" tabindex="-1"><details><summary>PartyAgencyResponse</summary><p>Referencias: <a href="#schemas-PartyAgencyRead">PartyAgencyRead</a></p>
+<pre tabindex="0" aria-label="PartyAgencyResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyRead&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyPage" tabindex="-1"><details><summary>PartyAgencyPage</summary><p>Referencias: <a href="#schemas-PartyAgencyRead">PartyAgencyRead</a></p>
+<pre tabindex="0" aria-label="PartyAgencyPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyRead&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyChange" tabindex="-1"><details><summary>PartyAgencyChange</summary><p>Referencias: <a href="#schemas-Instant">Instant</a> · <a href="#schemas-PartyAgencyProfile">PartyAgencyProfile</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyAgencyChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;canonical_fields&quot;,
+    &quot;occurred_at&quot;,
+    &quot;actor_name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyProfile&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyProfile&quot;
+    },
+    &quot;canonical_fields&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 4,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;enum&quot;: [
+          &quot;name&quot;,
+          &quot;tax_id&quot;,
+          &quot;email&quot;,
+          &quot;phone&quot;
+        ]
+      }
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;actor_name&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyHistory" tabindex="-1"><details><summary>PartyAgencyHistory</summary><p>Referencias: <a href="#schemas-PartyAgencyChange">PartyAgencyChange</a></p>
+<pre tabindex="0" aria-label="PartyAgencyHistory: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyAgencyChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyCreateInput" tabindex="-1"><details><summary>PartyAgencyCreateInput</summary><p>Referencias: <a href="#schemas-PartyCompanyInput">PartyCompanyInput</a> · <a href="#schemas-PartyReferencePolicy">PartyReferencePolicy</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyAgencyCreateInput: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;reference_policy&quot;,
+        &quot;partner&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;const&quot;: 0,
+          &quot;type&quot;: &quot;integer&quot;
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;reference_policy&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
+        },
+        &quot;partner&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyInput&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;reference_policy&quot;,
+        &quot;partner_id&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;const&quot;: 0,
+          &quot;type&quot;: &quot;integer&quot;
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;reference_policy&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
+        },
+        &quot;partner_id&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 9007199254740991
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-PartyAgencyReviseInput" tabindex="-1"><details><summary>PartyAgencyReviseInput</summary><p>Referencias: <a href="#schemas-PartyCompanyInput">PartyCompanyInput</a> · <a href="#schemas-PartyReferencePolicy">PartyReferencePolicy</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyAgencyReviseInput: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;reference_policy&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;reference_policy&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;reference_policy&quot;,
+        &quot;partner&quot;,
+        &quot;expected_partner_version&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;reference_policy&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
+        },
+        &quot;partner&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyInput&quot;
+        },
+        &quot;expected_partner_version&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-PartyContactProfile" tabindex="-1"><details><summary>PartyContactProfile</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyContactProfile: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;partner_id&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;,
+    &quot;agency_id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;partner_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;agency_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactRead" tabindex="-1"><details><summary>PartyContactRead</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyContactRead: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;partner_id&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;,
+    &quot;agency_id&quot;,
+    &quot;name&quot;,
+    &quot;email&quot;,
+    &quot;phone&quot;,
+    &quot;partner_version&quot;,
+    &quot;partner_status&quot;,
+    &quot;available&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;partner_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;agency_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;partner_version&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;partner_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;available&quot;,
+        &quot;archived&quot;,
+        &quot;unavailable&quot;
+      ]
+    },
+    &quot;available&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactProfileResponse" tabindex="-1"><details><summary>PartyContactProfileResponse</summary><p>Referencias: <a href="#schemas-PartyContactProfile">PartyContactProfile</a></p>
+<pre tabindex="0" aria-label="PartyContactProfileResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyContactProfile&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactResponse" tabindex="-1"><details><summary>PartyContactResponse</summary><p>Referencias: <a href="#schemas-PartyContactRead">PartyContactRead</a></p>
+<pre tabindex="0" aria-label="PartyContactResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyContactRead&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactPage" tabindex="-1"><details><summary>PartyContactPage</summary><p>Referencias: <a href="#schemas-PartyContactRead">PartyContactRead</a></p>
+<pre tabindex="0" aria-label="PartyContactPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactRead&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactChange" tabindex="-1"><details><summary>PartyContactChange</summary><p>Referencias: <a href="#schemas-Instant">Instant</a> · <a href="#schemas-PartyContactProfile">PartyContactProfile</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyContactChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;canonical_fields&quot;,
+    &quot;occurred_at&quot;,
+    &quot;actor_name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyContactProfile&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartyContactProfile&quot;
+    },
+    &quot;canonical_fields&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 4,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;enum&quot;: [
+          &quot;name&quot;,
+          &quot;tax_id&quot;,
+          &quot;email&quot;,
+          &quot;phone&quot;
+        ]
+      }
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;actor_name&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactHistory" tabindex="-1"><details><summary>PartyContactHistory</summary><p>Referencias: <a href="#schemas-PartyContactChange">PartyContactChange</a></p>
+<pre tabindex="0" aria-label="PartyContactHistory: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyContactChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactCreateInput" tabindex="-1"><details><summary>PartyContactCreateInput</summary><p>Referencias: <a href="#schemas-PartyContactInput">PartyContactInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyContactCreateInput: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;partner&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;const&quot;: 0,
+          &quot;type&quot;: &quot;integer&quot;
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;partner&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyContactInput&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;partner_id&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;const&quot;: 0,
+          &quot;type&quot;: &quot;integer&quot;
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;partner_id&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 9007199254740991
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-PartyContactReviseInput" tabindex="-1"><details><summary>PartyContactReviseInput</summary><p>Referencias: <a href="#schemas-PartyContactInput">PartyContactInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartyContactReviseInput: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;partner&quot;,
+        &quot;expected_partner_version&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;partner&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyContactInput&quot;
+        },
+        &quot;expected_partner_version&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-PartySupplierProfile" tabindex="-1"><details><summary>PartySupplierProfile</summary><p>Referencias: <a href="#schemas-PartyService">PartyService</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartySupplierProfile: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;partner_id&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;,
+    &quot;services&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;partner_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;services&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 2,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyService&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartySupplierRead" tabindex="-1"><details><summary>PartySupplierRead</summary><p>Referencias: <a href="#schemas-PartyService">PartyService</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartySupplierRead: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;partner_id&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;,
+    &quot;services&quot;,
+    &quot;name&quot;,
+    &quot;email&quot;,
+    &quot;phone&quot;,
+    &quot;tax_id&quot;,
+    &quot;partner_version&quot;,
+    &quot;partner_status&quot;,
+    &quot;available&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;partner_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;services&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 2,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartyService&quot;
+      }
+    },
+    &quot;name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;tax_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;partner_version&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;partner_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;available&quot;,
+        &quot;archived&quot;,
+        &quot;unavailable&quot;
+      ]
+    },
+    &quot;available&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartySupplierProfileResponse" tabindex="-1"><details><summary>PartySupplierProfileResponse</summary><p>Referencias: <a href="#schemas-PartySupplierProfile">PartySupplierProfile</a></p>
+<pre tabindex="0" aria-label="PartySupplierProfileResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierProfile&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartySupplierResponse" tabindex="-1"><details><summary>PartySupplierResponse</summary><p>Referencias: <a href="#schemas-PartySupplierRead">PartySupplierRead</a></p>
+<pre tabindex="0" aria-label="PartySupplierResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierRead&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartySupplierPage" tabindex="-1"><details><summary>PartySupplierPage</summary><p>Referencias: <a href="#schemas-PartySupplierRead">PartySupplierRead</a></p>
+<pre tabindex="0" aria-label="PartySupplierPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierRead&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartySupplierChange" tabindex="-1"><details><summary>PartySupplierChange</summary><p>Referencias: <a href="#schemas-Instant">Instant</a> · <a href="#schemas-PartySupplierProfile">PartySupplierProfile</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartySupplierChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;canonical_fields&quot;,
+    &quot;occurred_at&quot;,
+    &quot;actor_name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 9007199254740991
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierProfile&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierProfile&quot;
+    },
+    &quot;canonical_fields&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 4,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;enum&quot;: [
+          &quot;name&quot;,
+          &quot;tax_id&quot;,
+          &quot;email&quot;,
+          &quot;phone&quot;
+        ]
+      }
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;actor_name&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartySupplierHistory" tabindex="-1"><details><summary>PartySupplierHistory</summary><p>Referencias: <a href="#schemas-PartySupplierChange">PartySupplierChange</a></p>
+<pre tabindex="0" aria-label="PartySupplierHistory: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/PartySupplierChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartySupplierCreateInput" tabindex="-1"><details><summary>PartySupplierCreateInput</summary><p>Referencias: <a href="#schemas-PartyCompanyInput">PartyCompanyInput</a> · <a href="#schemas-PartyService">PartyService</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartySupplierCreateInput: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;services&quot;,
+        &quot;partner&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;const&quot;: 0,
+          &quot;type&quot;: &quot;integer&quot;
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;services&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 2,
+          &quot;uniqueItems&quot;: true,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/PartyService&quot;
+          }
+        },
+        &quot;partner&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyInput&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;services&quot;,
+        &quot;partner_id&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;const&quot;: 0,
+          &quot;type&quot;: &quot;integer&quot;
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;services&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 2,
+          &quot;uniqueItems&quot;: true,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/PartyService&quot;
+          }
+        },
+        &quot;partner_id&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 9007199254740991
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-PartySupplierReviseInput" tabindex="-1"><details><summary>PartySupplierReviseInput</summary><p>Referencias: <a href="#schemas-PartyCompanyInput">PartyCompanyInput</a> · <a href="#schemas-PartyService">PartyService</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="PartySupplierReviseInput: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;services&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;services&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 2,
+          &quot;uniqueItems&quot;: true,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/PartyService&quot;
+          }
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;active&quot;,
+        &quot;services&quot;,
+        &quot;partner&quot;,
+        &quot;expected_partner_version&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;active&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        },
+        &quot;services&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 2,
+          &quot;uniqueItems&quot;: true,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/PartyService&quot;
+          }
+        },
+        &quot;partner&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyInput&quot;
+        },
+        &quot;expected_partner_version&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
 <div id="schemas-CatalogPlaceType" tabindex="-1"><details><summary>CatalogPlaceType</summary>
 <pre tabindex="0" aria-label="CatalogPlaceType: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;string&quot;,

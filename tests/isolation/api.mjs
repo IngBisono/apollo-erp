@@ -434,6 +434,47 @@ for (const resource of ['zones', 'places']) {
     other.catalog[resource], absent.membership, 404, 'not_found'));
 }
 
+for (const kind of ['agencies', 'contacts', 'suppliers']) {
+  const nested = kind === 'contacts';
+  const declared = nested ? '/parties/agencies/{agency}/contacts' : '/parties/' + kind;
+  const collection = installation => nested ? '/parties/agencies/' + installation.parties.agencies + '/contacts' : declared;
+  const entry = installation => collection(installation) + '/' + installation.parties[kind];
+  const input = (revision = 0) => ({
+    operation_id: randomUUID(), expected_revision: revision, active: revision === 0 || kind === 'agencies',
+    ...(revision === 0 ? { partner: { name: 'Synthetic isolation ' + kind } } : {}),
+    ...(kind === 'agencies' ? { reference_policy: 'optional' } : kind === 'suppliers' ? { services: ['transport'] } : {}),
+  });
+  const rejectActor = (local, other, method, body) => equivalent(
+    membershipId => admin(local, method, collection(local), body, membershipId),
+    other.users.admin.membership, absent.membership, 403, 'access_denied',
+  );
+  const rejectTarget = (local, other, method, tail = '') => equivalent(
+    id => admin(local, method, collection(local) + '/' + id + tail, method === 'patch' ? input(1) : undefined),
+    other.parties[kind], absent.membership, 404, 'not_found',
+  );
+  route('post', declared, async local => {
+    local.parties ??= {};
+    const body = input();
+    const created = expect(await admin(local, 'post', collection(local), body), 200);
+    assert.equal(created.id, body.operation_id);
+    local.parties[kind] = created.id;
+  }, (local, other) => rejectActor(local, other, 'post', input()));
+  route('get', declared, async local => {
+    assert.ok(expect(await admin(local, 'get', collection(local)), 200).some(row => row.id === local.parties[kind]));
+  }, (local, other) => rejectActor(local, other, 'get'));
+  route('get', declared + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'get', entry(local)), 200).id, local.parties[kind]);
+  }, (local, other) => rejectTarget(local, other, 'get'));
+  route('patch', declared + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'patch', entry(local), input(1)), 200).revision, 2);
+  }, (local, other) => rejectTarget(local, other, 'patch'));
+  route('get', declared + '/{id}/history', async local => {
+    const history = expect(await admin(local, 'get', entry(local) + '/history'), 200);
+    assert.equal(history.length, 2);
+    assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+  }, (local, other) => rejectTarget(local, other, 'get', '/history'));
+}
+
 await withInstallationPair(async (pair, signal) => {
   const routeKeys = [...cases.keys()].sort();
   for (const installation of pair) {

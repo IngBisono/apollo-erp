@@ -3,10 +3,17 @@
 declare(strict_types=1);
 
 use Apollo\Identity\Application\MembershipAdministrationStore;
+use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Domain\Membership;
 use Apollo\Identity\Domain\WorkProfile;
 use Apollo\Identity\Infrastructure\PasswordRecovery;
 use Apollo\Identity\Infrastructure\PasswordRecoveryMail;
+use Apollo\Parties\Application\PartnerDirectory;
+use Apollo\Parties\Application\PartyCommand;
+use Apollo\Parties\Application\PartyStore;
+use Apollo\Parties\Domain\PartnerDetails;
+use Apollo\Parties\Domain\PartyKind;
+use Apollo\Parties\Domain\PartyProfile;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +55,15 @@ try {
             $adminMembership = (string) Str::uuid();
             app(MembershipAdministrationStore::class)->save(new Membership($adminMembership, (int) $admin->id,
                 $operator, WorkProfile::Administrator, 1, true, new DateTimeImmutable('-1 minute')));
+            $details = new PartnerDetails('Synthetic backup agency', 'RESTORE-1515', null, null);
+            $partner = app(PartnerDirectory::class)->create(PartyKind::Agency, null, $details, (int) $admin->id);
+            $partyId = '15000000-0000-4000-a000-000000000001';
+            $profile = new PartyProfile(PartyKind::Agency, $partyId, $partner->id, null, true, 1, 'optional', []);
+            $store = app(PartyStore::class);
+            $store->save($operator, $profile);
+            $store->audit(new AuthorizedActor((int) $admin->id, $adminMembership, $operator, null),
+                new PartyCommand(PartyKind::Agency, null, $partyId, $partyId, 0, true, 'optional', [], null, $details, null),
+                null, $profile, ['name', 'tax_id']);
             $targets = [];
             foreach (['challenge', 'grant'] as $kind) {
                 $email = 'restore-'.$kind.'@example.invalid';
@@ -80,6 +96,11 @@ try {
         requireFixture($admin->app_authentication_secret === $secret && $admin->partner()->exists() &&
             $invitee->partner()->exists() && $admin->remember_token === null &&
             $admin->app_authentication_recovery_codes === null);
+        $parties = app(PartyStore::class);
+        $profile = $parties->find('operator-i21', PartyKind::Agency, null, '15000000-0000-4000-a000-000000000001');
+        requireFixture($profile !== null && $profile->referencePolicy === 'optional' &&
+            app(PartnerDirectory::class)->find($profile->partnerId)?->fields['tax_id'] === 'RESTORE1515' &&
+            count($parties->history('operator-i21', $profile, 1)['data']) === 1);
         echo "Apollo canonical backup data verified\n";
     }
 } catch (Throwable) {

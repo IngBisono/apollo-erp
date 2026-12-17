@@ -28,6 +28,9 @@ $action = $argv[1] ?? '';
 if (in_array($action, ['catalog-fixtures', 'catalog-verify-move', 'catalog-limit'], true)) {
     require dirname(__DIR__).'/catalog/fixture.php';
 }
+if (in_array($action, ['parties-seed', 'parties-archive', 'parties-check-privacy'], true)) {
+    require dirname(__DIR__).'/parties/fixture.php';
+}
 if ($action === 'seed') {
     $data = [];
     $catalogProfiles = ['reservations', 'operations', 'sales', 'administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'];
