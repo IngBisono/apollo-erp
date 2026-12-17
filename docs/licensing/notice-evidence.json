@@ -981,8 +981,8 @@
       ]
     },
     {
-      "id": "composer:guzzlehttp/guzzle@7.17.4",
-      "distribution": "https://api.github.com/repos/guzzle/guzzle/zipball/12219cc5a3dbfa40f1795d1aefc8a610c2be2dc3",
+      "id": "composer:guzzlehttp/guzzle@7.19.1",
+      "distribution": "https://api.github.com/repos/guzzle/guzzle/zipball/b63861354193ae6b39c8fba17338076742d3d38e",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1005,8 +1005,8 @@
       ]
     },
     {
-      "id": "composer:guzzlehttp/psr7@2.13.7",
-      "distribution": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb",
+      "id": "composer:guzzlehttp/psr7@2.13.8",
+      "distribution": "https://api.github.com/repos/guzzle/psr7/zipball/18359f9bc85cd6827f5dc59fc820499fc2ddd9f3",
       "declaredLicense": "(MIT)",
       "notices": [
         {

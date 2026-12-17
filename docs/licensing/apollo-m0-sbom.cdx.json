@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "0cfb7f92558000dd692d788f73d29cd2ef0072e466c94f3668f8b60377d1982b"
+        "value": "27433cd55d606907cb90c08adc7db68d70726a1215f1bbb77bc59c7026822edc"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "b6602143713f0ea60e56e97ef1a719891730c5ed81916aef72f8e572b9f0a68c"
+        "value": "54b77a8a1ed164561517f08dc58f17bf74faa65205c4032568c1b1f23cd7934e"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -3390,8 +3390,8 @@
     {
       "type": "library",
       "name": "guzzlehttp/guzzle",
-      "version": "7.17.4",
-      "bom-ref": "composer:guzzlehttp/guzzle@7.17.4",
+      "version": "7.19.1",
+      "bom-ref": "composer:guzzlehttp/guzzle@7.19.1",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3400,7 +3400,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/guzzle/guzzle/zipball/12219cc5a3dbfa40f1795d1aefc8a610c2be2dc3"
+          "url": "https://api.github.com/repos/guzzle/guzzle/zipball/b63861354193ae6b39c8fba17338076742d3d38e"
         },
         {
           "type": "vcs",
@@ -3476,8 +3476,8 @@
     {
       "type": "library",
       "name": "guzzlehttp/psr7",
-      "version": "2.13.7",
-      "bom-ref": "composer:guzzlehttp/psr7@2.13.7",
+      "version": "2.13.8",
+      "bom-ref": "composer:guzzlehttp/psr7@2.13.8",
       "licenses": [
         {
           "expression": "(MIT)"
@@ -3486,7 +3486,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb"
+          "url": "https://api.github.com/repos/guzzle/psr7/zipball/18359f9bc85cd6827f5dc59fc820499fc2ddd9f3"
         },
         {
           "type": "vcs",

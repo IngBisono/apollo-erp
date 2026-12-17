@@ -39,12 +39,14 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
 - Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
 - Aviso conservado: `apps/core/LICENSE` tras instalar.
-- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Fija CommonMark 2.10.9 (BSD-3-Clause) y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1. El addendum del 2026-12-10 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Guzzle 7.17.4, Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2. El [inventario](docs/licensing/inventory.json) registra las distribuciones y los avisos MIT de los cinco paquetes y sus cuatro cambios transitivos.
+- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Fija CommonMark 2.10.9 (BSD-3-Clause) y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1. El addendum del 2026-12-10 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2. El [inventario](docs/licensing/inventory.json) registra sus distribuciones y avisos MIT.
 - El addendum del 2026-12-13 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija `laravel/pint` v1.32.3 (desarrollo) y `masterminds/html5` 2.12.0 (ejecución). El [inventario](docs/licensing/inventory.json) registra sus distribuciones y avisos MIT.
 - El addendum del 2026-12-16 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija estas dependencias de ejecución. El [inventario](docs/licensing/inventory.json) y el [SBOM](docs/licensing/apollo-m0-sbom.cdx.json) registran la procedencia y los avisos de las versiones publicadas.
 
   | Paquete | Versión | Licencia elegida |
   | --- | --- | --- |
+  | `guzzlehttp/guzzle` | `7.19.1` | MIT |
+  | `guzzlehttp/psr7` | `2.13.8` | MIT |
   | `nette/php-generator` | `v4.2.5` | BSD-3-Clause |
   | `symfony/error-handler` | `v7.4.27` | MIT |
   | `symfony/html-sanitizer` | `v7.4.27` | MIT |

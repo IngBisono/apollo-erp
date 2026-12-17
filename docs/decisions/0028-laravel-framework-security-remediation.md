@@ -155,13 +155,17 @@ composición, el inventario, el SBOM y la evidencia de avisos se regeneran para
 esa versión. La aceptación requiere `quality` en PowerShell sin variables de
 agente heredadas, además del audit sin exclusiones.
 
-## Addendum 2026-12-16 — Nette, Symfony y phpdotenv
+## Addendum 2026-12-16 — Guzzle, Nette, Symfony y phpdotenv
 
 El audit del job `core` reprodujo 34 avisos de Packagist en nueve
 dependencias de ejecución de la composición de `7f45b2c`.
+La auditoría posterior encontró un aviso adicional en Guzzle
+([GHSA-jxpx-53gf-mvvw](https://github.com/guzzle/guzzle/security/advisories/GHSA-jxpx-53gf-mvvw)).
 
 | Paquete | Anterior | Parche mínimo | Avisos |
 | --- | --- | --- | ---: |
+| `guzzlehttp/guzzle` | `7.17.4` | `7.19.1` | 1 |
+| `guzzlehttp/psr7` | `2.13.7` | `2.13.8` | 0 |
 | `nette/php-generator` | `v4.2.2` | `v4.2.5` | 1 |
 | `symfony/error-handler` | `v7.4.17` | `v7.4.27` | 1 |
 | `symfony/html-sanitizer` | `v7.4.24` | `v7.4.27` | 6 |
@@ -179,11 +183,12 @@ se cierra en `4.2.5`. Los avisos de phpdotenv
 y [GHSA-3jfq-76j9-qmgg](https://github.com/phpdotenv/phpdotenv/security/advisories/GHSA-3jfq-76j9-qmgg)
 se cierran en `5.8.1`, el primer parche disponible para ambos.
 
-Composer resuelve las nueve versiones exactas con `update --minimal-changes`
-y conserva todas las demás entradas del lock y el manifiesto. El audit del
-lock exige cero avisos sin exclusiones. La PR #180 incluye también la
-remediación de `semver` del frontend para que ambos audits puedan pasar en
-la misma revisión.
+Guzzle `7.19.1` es la primera versión corregida en la rama 7 y requiere
+`guzzlehttp/psr7` `^2.13.8`. Composer resuelve las once versiones exactas con
+`update --minimal-changes` y conserva todas las demás entradas del lock y el
+manifiesto. El audit del lock exige cero avisos sin exclusiones. La PR #180
+incluye también la remediación de `semver` del frontend para que ambos audits
+puedan pasar en la misma revisión.
 
 El instalador admite el árbol previo exacto
 `86e7178c9e144f6ad843cf67025afc26f89cd1ae` de `7f45b2c`. La prueba combina

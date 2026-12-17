@@ -71,7 +71,7 @@ remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
 [ADR-0024](../decisions/0024-core-composer-security-remediation.md) registra
 la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire y
 [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md) registra
-las actualizaciones de Laravel. El addendum del 2026-12-10 fija Guzzle 7.17.4,
+las actualizaciones de Laravel. El addendum del 2026-12-10 fijó Guzzle 7.17.4,
 Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2, con cuatro
 dependencias transitivas requeridas por Composer.
 
@@ -97,10 +97,11 @@ fija `laravel/pint` en `v1.32.3` y `masterminds/html5` en `2.12.0`.
 Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
 `node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
 
-### Addendum 2026-12-16 — Nette, Symfony y phpdotenv
+### Addendum 2026-12-16 — Guzzle, Nette, Symfony y phpdotenv
 
 El addendum de [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md)
-fija `nette/php-generator` en `v4.2.5`, siete componentes Symfony en
+fija `guzzlehttp/guzzle` en `7.19.1`, su dependencia `guzzlehttp/psr7` en
+`2.13.8`, `nette/php-generator` en `v4.2.5`, siete componentes Symfony en
 `v7.4.27` y `vlucas/phpdotenv` en `v5.8.1`.
 `node scripts/setup-core.mjs` actualiza el árbol aprobado de `7f45b2c`.
 Después, `node scripts/verify-core.mjs integrity` comprueba la composición y

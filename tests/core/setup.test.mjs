@@ -506,9 +506,7 @@ test('pins the patched Composer graph from the 2026-12-10 ADR-0028 addendum', ()
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const expected = {
     packages: {
-      'guzzlehttp/guzzle': '7.17.4',
       'guzzlehttp/promises': '2.6.2',
-      'guzzlehttp/psr7': '2.13.7',
       'laravel/framework': 'v13.46.0',
       'nesbot/carbon': '3.15.2',
       'symfony/polyfill-time': 'v1.42.0',
@@ -540,6 +538,8 @@ test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
 test('pins the patched Composer graph from the 2026-12-16 ADR-0028 addendum', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const expected = {
+    'guzzlehttp/guzzle': '7.19.1',
+    'guzzlehttp/psr7': '2.13.8',
     'nette/php-generator': 'v4.2.5',
     'symfony/error-handler': 'v7.4.27',
     'symfony/html-sanitizer': 'v7.4.27',
