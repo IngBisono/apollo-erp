@@ -223,7 +223,7 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page.locator("aside.business-sidebar")).not.toContainText("Operador: alcega-rd");
 
   // 4. Switch active membership in header -> capabilities & sidebar update and cache clears.
-  await page.getByLabel("Membresía activa").selectOption(adminMembership.id);
+  await page.getByLabel("Perfil").selectOption(adminMembership.id);
   await expect(page.getByText("Cambiaste de membresía: se vació la caché")).toBeVisible();
   await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Operaciones" })).toBeVisible();
@@ -246,7 +246,7 @@ test("protects /app routes, returns to requested route after login, switches mem
 
   // 6. Session expiration (401) while switching membership exits /app back to /access?next=.
   mock.expireSession();
-  await page.getByLabel("Membresía activa").selectOption(reservationsMembership.id);
+  await page.getByLabel("Perfil").selectOption(reservationsMembership.id);
   await expect(page).toHaveURL(/\/access\?next=%2Fapp/);
   await expect(page.getByLabel("Correo electrónico")).toBeVisible();
 

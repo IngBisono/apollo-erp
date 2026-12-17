@@ -19,7 +19,7 @@ import {
 } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
 import { isUncertainWriteOutcome, useIdempotentCommand } from "../../lib/idempotency";
-import type { CatalogUrlSearch } from "../../lib/url-filters";
+import { type CatalogUrlSearch, parseCatalogUrlSearch } from "../../lib/url-filters";
 import { ZoneHistoryPanel } from "./CatalogHistoryPanel";
 import { describeZoneStatusText } from "./catalog-format";
 
@@ -57,6 +57,9 @@ function ZoneEditorForm({
   const [reloadError, setReloadError] = useState("");
   const [reloading, setReloading] = useState(false);
   const [openingExisting, setOpeningExisting] = useState(false);
+  const [serverConflictSnapshot, setServerConflictSnapshot] = useState<CatalogZone | null>(null);
+  const [serverConflictLoading, setServerConflictLoading] = useState(false);
+  const [serverConflictError, setServerConflictError] = useState("");
 
   const writeMutation = useMutation({
     mutationFn: async (vars: { values: ZoneFormValues; operationId: string }) => {
@@ -98,23 +101,82 @@ function ZoneEditorForm({
   const {
     form: {
       register,
+      watch,
       formState: { errors, isDirty },
     },
     pending,
+    conflict,
     duplicateExistingId,
   } = controller;
+
+  const draftValues = watch();
 
   useEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);
   }, [isDirty, onDirtyChange]);
 
+  useEffect(() => {
+    if (!conflict || mode !== "edit" || !editingZone) {
+      setServerConflictSnapshot(null);
+      setServerConflictError("");
+      setServerConflictLoading(false);
+      return;
+    }
+    const abort = new AbortController();
+    setServerConflictLoading(true);
+    setServerConflictError("");
+    void catalogApi
+      .getZone(membership, editingZone.id, abort.signal)
+      .then((fresh) => {
+        if (!abort.signal.aborted) {
+          setServerConflictSnapshot(fresh);
+          setServerConflictLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) {
+          setServerConflictError(es.patterns.conflict.comparisonUnavailable);
+          setServerConflictLoading(false);
+        }
+      });
+    return () => {
+      abort.abort();
+    };
+  }, [catalogApi, conflict, editingZone, membership, mode]);
+
+  const conflictComparison =
+    conflict && serverConflictSnapshot
+      ? [
+          {
+            label: es.catalog.zones.fields.code,
+            serverValue: serverConflictSnapshot.code,
+            draftValue: draftValues.code ?? "",
+          },
+          {
+            label: es.catalog.zones.fields.name,
+            serverValue: serverConflictSnapshot.name,
+            draftValue: draftValues.name ?? "",
+          },
+          {
+            label: es.catalog.zones.fields.active,
+            serverValue: serverConflictSnapshot.active
+              ? es.catalog.zones.statusActive
+              : es.catalog.zones.statusInactive,
+            draftValue: draftValues.active
+              ? es.catalog.zones.statusActive
+              : es.catalog.zones.statusInactive,
+          },
+        ]
+      : undefined;
+
   async function handleReloadLatest() {
     if (!editingZone) return;
     setReloadError("");
     setReloading(true);
     try {
-      const fresh = await catalogApi.getZone(membership, editingZone.id);
+      const fresh =
+        serverConflictSnapshot ?? (await catalogApi.getZone(membership, editingZone.id));
       onReloadZone(fresh);
     } catch (error) {
       setReloadError(error instanceof Error ? error.message : es.catalog.zones.errorTitle);
@@ -161,6 +223,10 @@ function ZoneEditorForm({
 
       <ValidatedForm
         controller={controller}
+        conflictCurrentRevision={serverConflictSnapshot?.revision}
+        conflictComparison={conflictComparison}
+        conflictComparisonLoading={serverConflictLoading}
+        conflictComparisonError={serverConflictError || undefined}
         onReloadLatest={
           mode === "edit" && editingZone ? () => void handleReloadLatest() : undefined
         }
@@ -270,7 +336,17 @@ export function ZonesSection({
   const unsaved = useUnsavedChangesRegistry("catalog-zones", isDirty);
 
   const blocker = useBlocker({
-    shouldBlockFn: () => isDirty,
+    shouldBlockFn: ({ current, next }) => {
+      if (!isDirty) return false;
+      if (current.pathname === next.pathname) {
+        const currentTab = parseCatalogUrlSearch(current.search).tab;
+        const nextTab = parseCatalogUrlSearch(next.search).tab;
+        if (currentTab === nextTab) {
+          return false;
+        }
+      }
+      return true;
+    },
     withResolver: true,
     enableBeforeUnload: isDirty,
   });
@@ -620,7 +696,6 @@ export function ZonesSection({
           cancelLabel={es.patterns.unsavedChanges.cancelStay}
           tone="danger"
           onConfirm={() => {
-            setFormDirty(false);
             blocker.proceed();
           }}
         />

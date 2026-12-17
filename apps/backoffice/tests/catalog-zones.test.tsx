@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
+  createBrowserHistory,
   createMemoryHistory,
   createRootRoute,
   createRoute,
@@ -17,6 +18,7 @@ import { BusinessApp } from "../src/app/BusinessApp";
 import { createBusinessQueryClient, scopedQueryKey } from "../src/app/query-client";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
 import {
+  formatCatalogActorLabel,
   formatCatalogInstant,
   formatZoneChangeSummary,
 } from "../src/features/catalog/catalog-format";
@@ -29,7 +31,10 @@ import {
   serializeCatalogUrlSearch,
 } from "../src/lib/url-filters";
 
-afterEach(cleanup);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  cleanup();
+});
 
 const adminMembership: Membership = {
   id: "22345678-1234-1234-1234-123456789abc",
@@ -188,7 +193,11 @@ describe("Catalog helpers and contract client", () => {
       occurred_at: "2026-12-17T05:00:00Z",
     });
     expect(updateLines).toContain("Nombre: Bávaro Norte → Bávaro Centro");
-    expect(updateLines).toContain("Estado: Activo → Inactivo");
+    expect(updateLines).toContain("Estado: Activa → Inactiva");
+
+    expect(formatCatalogActorLabel(7, "Ana Pérez")).toBe("Ana Pérez");
+    expect(formatCatalogActorLabel(7, "  ")).toBe("Usuario #7");
+    expect(formatCatalogActorLabel(7)).toBe("Usuario #7");
   });
 
   it("sends membership + CSRF headers on catalog mutations and maps 409 catalog_duplicate", async () => {
@@ -341,9 +350,14 @@ describe("ZonesSection", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Conflicto de revisión (409)");
+    expect(alert.textContent).toContain("descartará lo escrito");
     expect(nameInput.value).toBe("Mi borrador");
+    expect(await screen.findByText("Última versión del servidor")).toBeTruthy();
+    expect(screen.getByText("Bávaro Norte v3")).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: "Cargar versión actual" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Descartar lo escrito y cargar última versión" }),
+    );
     await waitFor(() => {
       expect(screen.getByLabelText<HTMLInputElement>("Nombre").value).toBe("Bávaro Norte v3");
     });
@@ -381,9 +395,7 @@ describe("ZonesSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Salir y descartar" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("heading", { name: "Nueva zona operativa" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Nueva zona" })).toBeNull());
 
     cleanup();
     void first;
@@ -450,5 +462,137 @@ describe("ZonesSection", () => {
     expect(
       await screen.findByRole("heading", { name: "Sin permiso para esta sección" }),
     ).toBeTruthy();
+  });
+
+  function setupRealCatalogApp() {
+    const identity: Identity = {
+      user_id: 7,
+      operator_id: "alcega-rd",
+      memberships: [adminMembership, readerMembership],
+    };
+    const sessionApi: SessionClient = {
+      read: vi.fn().mockResolvedValue({ authenticated: true, csrf_token: "csrf-1" }),
+      login: vi.fn(),
+      logout: vi.fn().mockResolvedValue({ authenticated: false, csrf_token: "csrf-2" }),
+    };
+    const navigate = vi.fn();
+    const authGateway = createApolloAuthGateway({
+      sessionApi,
+      identityApi: {
+        identity: vi.fn().mockResolvedValue(identity),
+        context: vi
+          .fn()
+          .mockImplementation(async (_id, id) =>
+            id === readerMembership.id ? readerMembership : adminMembership,
+          ),
+        area: vi.fn(),
+      },
+      navigate,
+      getCurrentPath: () => "/app/catalogo",
+    });
+    authGateway.syncFromAccessWorkspace("csrf-1", identity, adminMembership);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ data: [sampleZone], page: 1, has_more: false }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+
+    window.history.replaceState(null, "", "/app");
+    window.history.pushState(null, "", "/app/catalogo");
+    const history = createBrowserHistory();
+
+    render(
+      <BusinessApp
+        authGateway={authGateway}
+        onNavigateExternal={navigate}
+        currentPath="/app/catalogo"
+        history={history}
+      />,
+    );
+
+    return { authGateway, history, sessionApi, navigate };
+  }
+
+  it("Point 1: prompts ONCE and only once across section switch, sidebar link, history back, profile switch, and logout", async () => {
+    const { history, sessionApi } = setupRealCatalogApp();
+
+    await screen.findByText("Bávaro Norte");
+    await userEvent.click(screen.getByRole("button", { name: "Nueva zona" }));
+    await userEvent.type(screen.getByLabelText("Nombre"), "Zona sin guardar");
+
+    // 1a. Switch section to Lugares -> asks ONCE, proceeding lands in Lugares with NO second dialog
+    const lugaresControl =
+      screen.queryByRole("link", { name: "Lugares" }) ??
+      screen.getByRole("tab", { name: "Lugares" });
+    await userEvent.click(lugaresControl);
+    expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Salir y descartar" }));
+    await waitFor(() => {
+      expect(history.location.href).toContain("tab=lugares");
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    // Go back to Zonas and dirty the form again for logout confirmation check
+    const zonasControl =
+      screen.queryByRole("link", { name: "Zonas" }) ?? screen.getByRole("tab", { name: "Zonas" });
+    await userEvent.click(zonasControl);
+    await screen.findByText("Bávaro Norte");
+    await userEvent.click(screen.getByRole("button", { name: "Nueva zona" }));
+    await userEvent.type(screen.getByLabelText("Nombre"), "Pendiente antes de salir");
+
+    // 1b. Browser back asks ONCE (cancel keeps user on form)
+    window.history.back();
+    expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByLabelText<HTMLInputElement>("Nombre").value).toBe(
+      "Pendiente antes de salir",
+    );
+
+    // 1c. Sidebar link asks ONCE (cancel stays on form)
+    await userEvent.click(screen.getByRole("link", { name: "Inicio" }));
+    expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    // 1d. Profile switch asks ONCE (cancel keeps current profile)
+    await userEvent.selectOptions(screen.getByLabelText("Perfil"), readerMembership.id);
+    expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    // 1e. Logout asks ONCE instead of logging out immediately
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
+    expect(sessionApi.logout).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Salir y descartar" }));
+    await waitFor(() => expect(sessionApi.logout).toHaveBeenCalledTimes(1));
+    history.destroy();
+  });
+
+  it("Point 2: filtering or paging within Zonas does NOT trigger unsaved dialog or wipe dirty state", async () => {
+    const { history } = setupRealCatalogApp();
+
+    await screen.findByText("Bávaro Norte");
+    await userEvent.click(screen.getByRole("button", { name: "Nueva zona" }));
+    const nameInput = screen.getByLabelText<HTMLInputElement>("Nombre");
+    await userEvent.type(nameInput, "Borrador intacto");
+
+    // Apply search filter inside Zonas -> NO dialog, URL updates, draft stays intact!
+    await userEvent.type(screen.getByLabelText("Buscar"), "PUJ");
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
+    await waitFor(() => expect(history.location.href).toContain("q=PUJ"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Nombre").value).toBe("Borrador intacto");
+
+    // Leaving to Inicio STILL warns because the form is still open & dirty!
+    await userEvent.click(screen.getByRole("link", { name: "Inicio" }));
+    expect(await screen.findByRole("alertdialog", { name: "Cambios sin guardar" })).toBeTruthy();
+    history.destroy();
   });
 });

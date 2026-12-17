@@ -16,7 +16,7 @@ import {
   isRevisionConflictError,
 } from "../lib/server-errors";
 import { Button } from "./Button";
-import { RevisionConflictBanner } from "./RevisionConflictBanner";
+import { type ConflictFieldComparison, RevisionConflictBanner } from "./RevisionConflictBanner";
 
 const INTERNAL_SUBMIT = Symbol("ValidatedFormSubmit");
 
@@ -171,6 +171,10 @@ export type ServerValidatedFormController<
 export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknown>({
   controller,
   onReloadLatest,
+  conflictCurrentRevision,
+  conflictComparison,
+  conflictComparisonLoading = false,
+  conflictComparisonError,
   conflictFocusOnMount = true,
   extraFeedback,
   className,
@@ -179,6 +183,10 @@ export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknow
 }: {
   controller: ServerValidatedFormController<TFieldValues, TResult>;
   onReloadLatest?: () => void;
+  conflictCurrentRevision?: number;
+  conflictComparison?: readonly ConflictFieldComparison[];
+  conflictComparisonLoading?: boolean;
+  conflictComparisonError?: string;
   conflictFocusOnMount?: boolean;
   extraFeedback?: ReactNode;
   className?: string;
@@ -198,7 +206,10 @@ export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknow
       {controller.conflict && (
         <RevisionConflictBanner
           expectedRevision={controller.conflict.expectedRevision}
-          currentRevision={controller.conflict.currentRevision}
+          currentRevision={conflictCurrentRevision ?? controller.conflict.currentRevision}
+          comparison={conflictComparison}
+          comparisonLoading={conflictComparisonLoading}
+          comparisonError={conflictComparisonError}
           focusOnMount={conflictFocusOnMount}
           onReloadLatest={onReloadLatest}
           onDismiss={controller.dismissConflict}

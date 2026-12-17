@@ -19,7 +19,7 @@ export const es = {
     membershipRequired: "Selecciona una membresía activa para continuar.",
     sessionExpired: "Tu sesión venció o fue cerrada. Inicia sesión nuevamente.",
     membershipLost: "La membresía activa dejó de estar disponible.",
-    switchMembershipLabel: "Membresía activa",
+    switchMembershipLabel: "Perfil",
     switchMembershipHelp: "Al cambiar de membresía se limpia la caché local de consultas.",
     switchMembershipTransientError:
       "No se pudo cambiar de membresía por un problema de conexión. Sigues en el perfil anterior.",
@@ -129,12 +129,18 @@ export const es = {
     conflict: {
       title: "Conflicto de revisión (409)",
       description:
-        "Otro usuario o proceso actualizó este registro mientras lo editabas. Tus cambios siguen en el formulario para que no pierdas lo escrito.",
+        "Otro usuario o proceso actualizó este registro mientras lo editabas. Tus cambios siguen en el formulario; cargar la última versión del servidor descartará lo escrito.",
       revisionDetail: (expected: number, current?: number) =>
         current !== undefined
           ? `Tu edición partía de la revisión ${expected}; la versión vigente en el servidor es ${current}.`
           : `Tu edición partía de la revisión ${expected}.`,
-      reloadAction: "Cargar versión actual",
+      fieldColumn: "Campo",
+      serverColumn: "Última versión del servidor",
+      draftColumn: "Tu borrador actual",
+      comparisonLoading: "Consultando la versión actual del servidor para comparar…",
+      comparisonUnavailable:
+        "No se pudo consultar la comparación con el servidor; al recargar se descartará lo escrito.",
+      reloadAction: "Descartar lo escrito y cargar última versión",
       dismissAction: "Seguir editando",
     },
     dialog: {
@@ -153,8 +159,7 @@ export const es = {
   catalog: {
     eyebrow: "CONFIGURACIÓN / CATÁLOGO",
     heading: "Catálogo operativo",
-    subtitle:
-      "Zonas geográficas y lugares operativos autorizados por operador. Los cambios quedan registrados en historial con fecha en República Dominicana.",
+    subtitle: "Zonas y lugares operativos para traslados y excursiones.",
     tabsLabel: "Apartados del catálogo",
     readOnlyNotice:
       "Tu perfil tiene acceso de solo lectura al catálogo. Para crear o modificar registros se requiere el permiso de gestión de configuración.",
@@ -189,14 +194,16 @@ export const es = {
     },
     zones: {
       tableTitle: "Listado de zonas",
-      tableCaption: "Zonas operativas registradas en el catálogo del operador",
+      tableCaption: "Zonas operativas registradas en el catálogo",
       loadingTitle: "Cargando zonas…",
       emptyTitle: "Aún no hay zonas registradas",
       emptyDescription: "Crea la primera zona operativa para poder asignarla luego a lugares.",
       emptyFilteredTitle: "No hay zonas que coincidan con los filtros",
       emptyFilteredDescription: "Prueba cambiando o limpiando el texto o el estado en los filtros.",
       errorTitle: "No se pudieron cargar las zonas",
-      createHeading: "Nueva zona operativa",
+      createHeading: "Nueva zona",
+      statusActive: "Activa",
+      statusInactive: "Inactiva",
       editHeading: (name: string) => `Editar zona: ${name}`,
       codeLabel: "Código",
       codeHint: "Mayúsculas, números, guion o guion bajo (máx. 32 caracteres). Ej.: PUJ-NORTE.",
@@ -285,8 +292,8 @@ export const es = {
       actorUser: (userId: number) => `Usuario #${userId}`,
       createdEntry: "Registro inicial creado",
       noFieldDiff: "Revisión confirmada sin cambios visibles en los campos mostrados.",
-      valueActive: "Activo",
-      valueInactive: "Inactivo",
+      valueActive: "Activa",
+      valueInactive: "Inactiva",
       valueEmpty: "Vacío",
       fieldChange: (label: string, from: string, to: string) => `${label}: ${from} → ${to}`,
       fieldInitial: (label: string, value: string) => `${label}: ${value}`,

@@ -221,7 +221,7 @@ describe("Review point 1: async race conditions in authGateway", () => {
     );
 
     await screen.findByRole("heading", { name: "Inicio operativo" });
-    const select = await screen.findByLabelText("Membresía activa");
+    const select = await screen.findByLabelText("Perfil");
 
     await userEvent.selectOptions(select, profileB.id);
 

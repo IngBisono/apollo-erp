@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-1Tb4oabDxVYDLgzoHU1SZJ0plEEuQJt4p68MGKj0cag='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-qoVlAvlyMw/4du1tykWD7mcoMQrEa8DwJUWF7humZsc='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -771,10 +771,36 @@ footer {
 .section-heading h1 {
   margin: 0;
 }
-.catalog-tabs {
+.catalog-subnav {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.catalog-subnav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface);
+  text-decoration: none;
+  font-weight: 500;
+}
+.catalog-subnav-link:hover {
+  background: var(--subtle);
+}
+.catalog-subnav-link[aria-current="page"] {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: var(--action);
+}
+.conflict-comparison {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
 }
 .catalog-section {
   display: grid;
@@ -885,6 +911,62 @@ textarea.input {
   .filter-search,
   .filter-status {
     flex: 1 1 100%;
+  }
+  .data-table-responsive thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .data-table-responsive tbody,
+  .data-table-responsive tr {
+    display: block;
+    width: 100%;
+  }
+  .data-table-responsive tr {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .data-table-responsive tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .data-table-responsive th[scope="row"] {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    font-size: 15px;
+    font-weight: 650;
+    text-align: left;
+  }
+  .data-table-responsive td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .data-table-responsive td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .data-table-responsive td.data-cell-actions {
+    display: block;
+    padding-top: 4px;
+  }
+  .data-table-responsive td.data-cell-actions .catalog-row-actions {
+    justify-content: flex-start;
   }
 }
 @media (prefers-reduced-motion: reduce) {

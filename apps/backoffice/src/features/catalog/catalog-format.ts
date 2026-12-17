@@ -77,5 +77,10 @@ export function formatPlaceTypeLabel(type: CatalogPlaceType): string {
 }
 
 export function describeZoneStatusText(zone: Pick<CatalogZone, "active">): string {
-  return zone.active ? es.catalog.history.valueActive : es.catalog.history.valueInactive;
+  return zone.active ? es.catalog.zones.statusActive : es.catalog.zones.statusInactive;
+}
+
+export function formatCatalogActorLabel(actorUserId: number, actorName?: string | null): string {
+  const cleaned = typeof actorName === "string" ? actorName.trim() : "";
+  return cleaned || es.catalog.history.actorUser(actorUserId);
 }

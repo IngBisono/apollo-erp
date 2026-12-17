@@ -226,7 +226,9 @@ describe("React Hook Form server validation and 409 conflict preservation", () =
     expect(alert.textContent).toContain("6");
     expect(nameInput.value).toBe("Nombre editado sin perder");
 
-    await userEvent.click(screen.getByRole("button", { name: "Cargar versión actual" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Descartar lo escrito y cargar última versión" }),
+    );
     expect(reloadSpy).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole("button", { name: "Simular incierto" }));

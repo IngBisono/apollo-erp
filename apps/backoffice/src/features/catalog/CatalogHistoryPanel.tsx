@@ -1,53 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
 import { History, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { CatalogApi, CatalogZoneChange } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { es } from "../../i18n/es";
-import { formatCatalogInstant, formatZoneChangeSummary } from "./catalog-format";
+import {
+  formatCatalogActorLabel,
+  formatCatalogInstant,
+  formatZoneChangeSummary,
+} from "./catalog-format";
 
-const zoneHistoryColumns: readonly DataTableColumn<CatalogZoneChange>[] = [
-  {
-    key: "when",
-    header: es.catalog.history.columns.when,
-    isRowHeader: true,
-    render: (entry) => formatCatalogInstant(entry.occurred_at),
-  },
-  {
-    key: "who",
-    header: es.catalog.history.columns.who,
-    render: (entry) => es.catalog.history.actorUser(entry.actor_user_id),
-  },
-  {
-    key: "what",
-    header: es.catalog.history.columns.what,
-    render: (entry) => {
-      const changes = formatZoneChangeSummary(entry);
-      return (
-        <ul className="catalog-change-list">
-          {changes.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      );
-    },
-  },
-];
+export type ActorNameResolver = (entry: CatalogZoneChange) => string | null | undefined;
 
 export function ZoneHistoryPanel({
   catalogApi,
   membership,
   zoneId,
   zoneName,
+  resolveActorName,
   onClose,
 }: {
   catalogApi: CatalogApi;
   membership: Membership;
   zoneId: string;
   zoneName: string;
+  resolveActorName?: ActorNameResolver;
   onClose: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -56,6 +36,37 @@ export function ZoneHistoryPanel({
     queryKey: scopedQueryKey(membership, "catalog", "zone-history", zoneId, page),
     queryFn: ({ signal }) => catalogApi.getZoneHistory(membership, zoneId, page, signal),
   });
+
+  const zoneHistoryColumns = useMemo<readonly DataTableColumn<CatalogZoneChange>[]>(
+    () => [
+      {
+        key: "when",
+        header: es.catalog.history.columns.when,
+        isRowHeader: true,
+        render: (entry) => formatCatalogInstant(entry.occurred_at),
+      },
+      {
+        key: "who",
+        header: es.catalog.history.columns.who,
+        render: (entry) => formatCatalogActorLabel(entry.actor_user_id, resolveActorName?.(entry)),
+      },
+      {
+        key: "what",
+        header: es.catalog.history.columns.what,
+        render: (entry) => {
+          const changes = formatZoneChangeSummary(entry);
+          return (
+            <ul className="catalog-change-list">
+              {changes.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          );
+        },
+      },
+    ],
+    [resolveActorName],
+  );
 
   const rows = historyQuery.data?.data ?? [];
   const status = historyQuery.isPending ? "loading" : historyQuery.isError ? "error" : "ready";

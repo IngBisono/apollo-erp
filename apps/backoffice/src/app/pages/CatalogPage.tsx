@@ -1,19 +1,14 @@
+import { Link } from "@tanstack/react-router";
 import { Building2, MapPin } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
-import { Button } from "../../components/Button";
 import { StatePanel } from "../../components/StatePanel";
 import { ZonesSection } from "../../features/catalog/ZonesSection";
 import { es } from "../../i18n/es";
-import {
-  type CatalogTab,
-  type CatalogUrlSearch,
-  serializeCatalogUrlSearch,
-} from "../../lib/url-filters";
+import { type CatalogUrlSearch, serializeCatalogUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
 import { useRouteMetadata } from "../BusinessLayout";
 import { hasSectionAccess } from "../navigation";
-import { useUnsavedChangesController } from "../unsaved-changes";
 import { SectionUnavailablePage } from "./SectionUnavailablePage";
 
 export function CatalogPage({
@@ -31,7 +26,6 @@ export function CatalogPage({
     authGateway.getSnapshot,
     authGateway.getSnapshot,
   );
-  const unsaved = useUnsavedChangesController();
   const catalogApi = useMemo(() => createCatalogApi(), []);
 
   if (snapshot.status !== "ready") {
@@ -48,20 +42,6 @@ export function CatalogPage({
     onNavigateSearch(serializeCatalogUrlSearch(next));
   }
 
-  function switchTab(nextTab: CatalogTab) {
-    if (nextTab === search.tab) return;
-    unsaved.requestLeaveConfirmation(() => {
-      updateSearch({
-        tab: nextTab,
-        q: "",
-        status: "all",
-        type: "all",
-        zone_id: "all",
-        page: 1,
-      });
-    });
-  }
-
   return (
     <div className="business-page catalog-page">
       <div className="section-heading">
@@ -72,29 +52,43 @@ export function CatalogPage({
         <p className="muted">{es.catalog.subtitle}</p>
       </div>
 
-      <div className="catalog-tabs" role="tablist" aria-label={es.catalog.tabsLabel}>
-        <Button
-          role="tab"
-          aria-selected={search.tab === "zonas"}
-          variant={search.tab === "zonas" ? "primary" : "default"}
-          onClick={() => switchTab("zonas")}
+      <nav className="catalog-subnav" aria-label={es.catalog.tabsLabel}>
+        <Link
+          to="/app/catalogo"
+          search={serializeCatalogUrlSearch({
+            tab: "zonas",
+            q: "",
+            status: "all",
+            type: "all",
+            zone_id: "all",
+            page: 1,
+          })}
+          className="catalog-subnav-link"
+          aria-current={search.tab === "zonas" ? "page" : undefined}
         >
           <MapPin aria-hidden="true" />
-          {es.catalog.tabs.zonas}
-        </Button>
-        <Button
-          role="tab"
-          aria-selected={search.tab === "lugares"}
-          variant={search.tab === "lugares" ? "primary" : "default"}
-          onClick={() => switchTab("lugares")}
+          <span>{es.catalog.tabs.zonas}</span>
+        </Link>
+        <Link
+          to="/app/catalogo"
+          search={serializeCatalogUrlSearch({
+            tab: "lugares",
+            q: "",
+            status: "all",
+            type: "all",
+            zone_id: "all",
+            page: 1,
+          })}
+          className="catalog-subnav-link"
+          aria-current={search.tab === "lugares" ? "page" : undefined}
         >
           <Building2 aria-hidden="true" />
-          {es.catalog.tabs.lugares}
-        </Button>
-      </div>
+          <span>{es.catalog.tabs.lugares}</span>
+        </Link>
+      </nav>
 
       {search.tab === "zonas" ? (
-        <div role="tabpanel" className="catalog-tabpanel" aria-label={es.catalog.tabs.zonas}>
+        <section className="catalog-tabpanel" aria-label={es.catalog.tabs.zonas}>
           <ZonesSection
             catalogApi={catalogApi}
             membership={membership}
@@ -102,15 +96,15 @@ export function CatalogPage({
             search={search}
             onSearchChange={updateSearch}
           />
-        </div>
+        </section>
       ) : (
-        <div role="tabpanel" className="catalog-tabpanel" aria-label={es.catalog.tabs.lugares}>
+        <section className="catalog-tabpanel" aria-label={es.catalog.tabs.lugares}>
           <StatePanel
             kind="empty"
             title={es.catalog.places.pendingContractTitle}
             description={es.catalog.places.pendingContractDescription}
           />
-        </div>
+        </section>
       )}
     </div>
   );

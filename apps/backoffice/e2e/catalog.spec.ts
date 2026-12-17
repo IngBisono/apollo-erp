@@ -364,6 +364,7 @@ test("catalog zones: create, duplicate, conflict, uncertain outcome, history, re
   await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
   await expect(page).toHaveURL(/\/app\/catalogo$/);
   await expect(page.getByRole("heading", { name: "Catálogo operativo" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zonas" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("cell", { name: "PUJ-NORTE" })).toBeVisible();
 
   // Axe accessibility check on initial catalog list (light theme, 1440px)
@@ -404,14 +405,19 @@ test("catalog zones: create, duplicate, conflict, uncertain outcome, history, re
   await page.getByRole("button", { name: "Abrir registro existente" }).click();
   await expect(page.getByRole("heading", { name: "Editar zona: Bávaro Norte" })).toBeVisible();
 
-  // 3. Conflict 409 preserves typed draft and offers loading latest version
+  // 3. Conflict 409 shows server comparison alongside typed draft and explicitly discards on reload
   backend.setReviseConflictOnce();
   const nameField = page.getByLabel("Nombre");
   await nameField.fill("Bávaro Editado Sin Perder");
   await page.getByRole("button", { name: "Guardar" }).click();
   await expect(page.getByText("Conflicto de revisión (409)")).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "Última versión del servidor" }),
+  ).toBeVisible();
+  await expect(page.getByText("Bávaro Norte (servidor)")).toBeVisible();
   await expect(nameField).toHaveValue("Bávaro Editado Sin Perder");
-  await page.getByRole("button", { name: "Cargar versión actual" }).click();
+  await page.screenshot({ path: testInfo.outputPath("catalog-conflict.png"), fullPage: true });
+  await page.getByRole("button", { name: "Descartar lo escrito y cargar última versión" }).click();
   await expect(nameField).toHaveValue("Bávaro Norte (servidor)");
   await page.getByRole("button", { name: "Cancelar" }).click();
 
@@ -457,13 +463,61 @@ test("catalog zones: create, duplicate, conflict, uncertain outcome, history, re
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(overflow320).toBe(false);
+  const firstEditButtonBox = await page
+    .getByRole("button", { name: "Editar" })
+    .first()
+    .boundingBox();
+  const firstHistoryButtonBox = await page
+    .getByRole("button", { name: "Historial" })
+    .first()
+    .boundingBox();
+  expect(firstEditButtonBox).not.toBeNull();
+  expect(firstHistoryButtonBox).not.toBeNull();
+  expect((firstEditButtonBox?.x ?? 0) + (firstEditButtonBox?.width ?? 0)).toBeLessThanOrEqual(320);
+  expect((firstHistoryButtonBox?.x ?? 0) + (firstHistoryButtonBox?.width ?? 0)).toBeLessThanOrEqual(
+    320,
+  );
   await page.screenshot({ path: testInfo.outputPath("catalog-list-320-dark.png"), fullPage: true });
 
-  // 7. Profile switch with dirty open form asks confirmation and isolates into read-only profile
+  // 7. Section links, browser back (within SPA), profile switch and filters
   await page.setViewportSize({ width: 1440, height: 900 });
+  // Navigate to Inicio first so browser history has an in-app previous entry before /app/catalogo
+  await page.getByRole("link", { name: "Inicio" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page
+    .getByRole("navigation", { name: "Navegación de negocio" })
+    .getByRole("link", { name: "Catálogo" })
+    .click();
+  await expect(page).toHaveURL(/\/app\/catalogo/);
+
   await page.getByRole("button", { name: "Nueva zona" }).click();
   await page.getByLabel("Nombre").fill("Borrador sin guardar");
-  await page.getByLabel("Membresía activa").selectOption(readerMembership.id);
+
+  // Filtering inside Zonas keeps the dirty form open with zero dialog
+  await page.getByLabel("Buscar").fill("LRM");
+  await page.getByRole("button", { name: "Aplicar filtros" }).click();
+  await expect(page).toHaveURL(/q=LRM/);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.getByLabel("Nombre")).toHaveValue("Borrador sin guardar");
+
+  // Browser Back asks once; cancelling stays on form
+  await page.goBack();
+  await expect(page.getByRole("alertdialog", { name: "Cambios sin guardar" })).toBeVisible();
+  await page.getByRole("button", { name: "Seguir editando" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+  // Switch section link Lugares asks once and navigates without a second dialog
+  await page.getByRole("link", { name: "Lugares" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Cambios sin guardar" })).toBeVisible();
+  await page.getByRole("button", { name: "Salir y descartar" }).click();
+  await expect(page).toHaveURL(/tab=lugares/);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Zonas" }).click();
+
+  // Profile switch with dirty form asks confirmation once and isolates into read-only profile
+  await page.getByRole("button", { name: "Nueva zona" }).click();
+  await page.getByLabel("Nombre").fill("Borrador antes de cambiar perfil");
+  await page.getByLabel("Perfil").selectOption(readerMembership.id);
   await expect(page.getByRole("alertdialog", { name: "Cambios sin guardar" })).toBeVisible();
   await page.getByRole("button", { name: "Salir y descartar" }).click();
 

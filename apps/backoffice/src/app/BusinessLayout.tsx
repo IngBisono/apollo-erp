@@ -163,7 +163,9 @@ function BusinessLayoutInner({
   }
 
   function handleLogout() {
-    void authGateway.logout();
+    unsaved.requestLeaveConfirmation(() => {
+      void authGateway.logout();
+    });
   }
 
   return (

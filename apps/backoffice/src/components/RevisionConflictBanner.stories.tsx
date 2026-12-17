@@ -24,8 +24,12 @@ export const Default: Story = {
         <RevisionConflictBanner
           expectedRevision={3}
           currentRevision={4}
+          comparison={[
+            { label: "Código", serverValue: "PUJ-NORTE", draftValue: "PUJ-NORTE" },
+            { label: "Nombre", serverValue: "Bávaro Norte (v4)", draftValue: "Mi borrador local" },
+          ]}
           focusOnMount={false}
-          onReloadLatest={() => setStatus("Versión 4 consultada sin perder el borrador.")}
+          onReloadLatest={() => setStatus("Última versión cargada descartando el borrador.")}
           onDismiss={() => setStatus("Edición manual conservada.")}
         />
         {status && (
