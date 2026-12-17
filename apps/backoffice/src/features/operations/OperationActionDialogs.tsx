@@ -21,6 +21,7 @@ import {
   isOperationInvalidTransitionError,
   isRevisionConflictError,
 } from "../../lib/server-errors";
+import { formatPassengersCompact } from "../reservations/reservation-helpers";
 import {
   type AssignCommandBody,
   type AssignFormValues,
@@ -50,12 +51,84 @@ function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiRequestError && (error.status === 404 || error.code === "not_found");
 }
 
+function formatServiceRoute(service: Pick<OperationService, "origin_name" | "destination_name">) {
+  return `${service.origin_name ?? es.reservations.unavailableLabel} → ${
+    service.destination_name ?? es.reservations.unavailableLabel
+  }`;
+}
+
+function OperationServiceSummary({
+  service,
+  includeAssignment = false,
+}: {
+  service: OperationService;
+  includeAssignment?: boolean;
+}) {
+  return (
+    <dl className="context-details">
+      <dt>{es.operations.columns.code}</dt>
+      <dd>{service.code}</dd>
+      <dt>{es.operations.columns.holder}</dt>
+      <dd>{service.holder_name}</dd>
+      <dt>{es.operations.detail.scheduledAtLabel}</dt>
+      <dd>{formatOperationDateTime(service.scheduled_at)}</dd>
+      <dt>{es.operations.columns.route}</dt>
+      <dd>{formatServiceRoute(service)}</dd>
+      <dt>{es.operations.columns.passengers}</dt>
+      <dd>{formatPassengersCompact(service.adults, service.children, service.infants)}</dd>
+      <dt>{es.operations.columns.mode}</dt>
+      <dd>{formatOperationModeSummary(service.mode)}</dd>
+      <dt>{es.operations.columns.flight}</dt>
+      <dd>{service.flight ?? es.operations.detail.emptyValue}</dd>
+      {includeAssignment && (
+        <>
+          <dt>{es.operations.columns.assignment}</dt>
+          <dd>{formatOperationAssignmentSummary(service.assignment)}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
 function buildServerStateComparison(
   serverService: OperationService | null,
   previousService: OperationService,
 ): readonly ConflictFieldComparison[] | undefined {
   if (!serverService) return undefined;
   return [
+    {
+      label: es.operations.detail.scheduledAtLabel,
+      serverValue: formatOperationDateTime(serverService.scheduled_at),
+      draftValue: formatOperationDateTime(previousService.scheduled_at),
+    },
+    {
+      label: es.operations.columns.route,
+      serverValue: formatServiceRoute(serverService),
+      draftValue: formatServiceRoute(previousService),
+    },
+    {
+      label: es.operations.columns.mode,
+      serverValue: formatOperationModeSummary(serverService.mode),
+      draftValue: formatOperationModeSummary(previousService.mode),
+    },
+    {
+      label: es.operations.columns.passengers,
+      serverValue: formatPassengersCompact(
+        serverService.adults,
+        serverService.children,
+        serverService.infants,
+      ),
+      draftValue: formatPassengersCompact(
+        previousService.adults,
+        previousService.children,
+        previousService.infants,
+      ),
+    },
+    {
+      label: es.operations.columns.flight,
+      serverValue: serverService.flight ?? es.operations.detail.emptyValue,
+      draftValue: previousService.flight ?? es.operations.detail.emptyValue,
+    },
     {
       label: es.operations.detail.planningLabel,
       serverValue: formatOperationPlanningStatus(serverService.planning_status),
@@ -73,8 +146,12 @@ function buildServerStateComparison(
     },
     {
       label: es.operations.routeChangedBadge,
-      serverValue: serverService.route_changed ? "Sí" : "No",
-      draftValue: previousService.route_changed ? "Sí" : "No",
+      serverValue: serverService.route_changed
+        ? es.operations.dialogs.booleanYes
+        : es.operations.dialogs.booleanNo,
+      draftValue: previousService.route_changed
+        ? es.operations.dialogs.booleanYes
+        : es.operations.dialogs.booleanNo,
     },
   ];
 }
@@ -92,6 +169,12 @@ function ServerStateSnapshotBox({ service, title }: { service: OperationService;
             {es.operations.detail.executionLabel}:{" "}
             {formatOperationExecutionStatus(service.execution_status)} ·{" "}
             {es.operations.detail.revisionLabel(service.revision)}
+          </p>
+          <p className="help">
+            {formatOperationDateTime(service.scheduled_at)} · {formatServiceRoute(service)} ·{" "}
+            {formatPassengersCompact(service.adults, service.children, service.infants)} ·{" "}
+            {formatOperationModeSummary(service.mode)} · {es.operations.columns.flight}:{" "}
+            {service.flight ?? es.operations.detail.emptyValue}
           </p>
           <p className="help">
             {es.operations.columns.assignment}:{" "}
@@ -399,6 +482,8 @@ function AssignActionForm({
         </p>
       )}
 
+      <OperationServiceSummary service={baseService} />
+
       <fieldset className="party-services-fieldset" disabled={pending}>
         <legend>{es.operations.dialogs.assignKindLabel}</legend>
         <div className="source-selector-row">
@@ -502,14 +587,14 @@ function AssignActionForm({
             )}
           </div>
           <FormField
-            label={`${es.operations.assignment.driverLabel} (opcional)`}
+            label={es.operations.assignment.driverOptionalLabel}
             maxLength={80}
             disabled={pending}
             error={errors.driver_name?.message}
             {...register("driver_name")}
           />
           <FormField
-            label={`${es.operations.assignment.vehicleLabel} (opcional)`}
+            label={es.operations.assignment.vehicleOptionalLabel}
             maxLength={80}
             disabled={pending}
             error={errors.vehicle_label?.message}
@@ -671,24 +756,7 @@ function SimpleReasonCommandForm({
       }
       className="story-stack"
     >
-      <dl className="context-details">
-        <dt>{es.operations.columns.code}</dt>
-        <dd>{baseService.code}</dd>
-        <dt>{es.operations.columns.holder}</dt>
-        <dd>{baseService.holder_name}</dd>
-        <dt>{es.operations.columns.route}</dt>
-        <dd>
-          {baseService.origin_name ?? es.reservations.unavailableLabel} →{" "}
-          {baseService.destination_name ?? es.reservations.unavailableLabel}
-        </dd>
-        <dt>{es.operations.detail.scheduledAtLabel}</dt>
-        <dd>
-          {formatOperationDateTime(baseService.scheduled_at)} (
-          {formatOperationModeSummary(baseService.mode)})
-        </dd>
-        <dt>{es.operations.columns.assignment}</dt>
-        <dd>{formatOperationAssignmentSummary(baseService.assignment)}</dd>
-      </dl>
+      <OperationServiceSummary service={baseService} includeAssignment />
 
       <div className="field">
         <label htmlFor={reasonId}>
@@ -819,13 +887,14 @@ export function OperationActionDialogHost({
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   useEffect(() => {
-    if (freshQuery.isError && isNotFoundError(freshQuery.error)) {
+    if (freshQuery.isError && !freshQuery.data && isNotFoundError(freshQuery.error)) {
       void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "operations") });
     }
-  }, [freshQuery.error, freshQuery.isError, membership, queryClient]);
+  }, [freshQuery.data, freshQuery.error, freshQuery.isError, membership, queryClient]);
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -849,38 +918,7 @@ export function OperationActionDialogHost({
       pending={pending}
       wide={action.kind === "assign" || action.kind === "route_review"}
     >
-      {freshQuery.isPending ? (
-        <div className="story-stack">
-          <p className="help" role="status">
-            {es.operations.dialogs.freshLoading}
-          </p>
-          <div className="actions dialog-actions">
-            <Button onClick={onClose}>{es.operations.actions.close}</Button>
-          </div>
-        </div>
-      ) : freshQuery.isError ? (
-        <div className="story-stack">
-          <StatePanel
-            kind="error"
-            title={
-              isNotFoundError(freshQuery.error)
-                ? es.operations.notFoundTitle
-                : es.operations.dialogs.freshError
-            }
-            description={
-              isNotFoundError(freshQuery.error)
-                ? es.operations.dialogs.notInBranch404
-                : freshQuery.error.message
-            }
-            onRetry={
-              isNotFoundError(freshQuery.error) ? undefined : () => void freshQuery.refetch()
-            }
-          />
-          <div className="actions dialog-actions">
-            <Button onClick={onClose}>{es.operations.actions.close}</Button>
-          </div>
-        </div>
-      ) : freshQuery.data ? (
+      {freshQuery.data ? (
         (() => {
           const freshService = freshQuery.data;
           const formKey = `${action.kind}:${freshService.id}:${openSeq}`;
@@ -997,6 +1035,37 @@ export function OperationActionDialogHost({
             />
           );
         })()
+      ) : freshQuery.isPending ? (
+        <div className="story-stack">
+          <p className="help" role="status">
+            {es.operations.dialogs.freshLoading}
+          </p>
+          <div className="actions dialog-actions">
+            <Button onClick={onClose}>{es.operations.actions.close}</Button>
+          </div>
+        </div>
+      ) : freshQuery.isError ? (
+        <div className="story-stack">
+          <StatePanel
+            kind="error"
+            title={
+              isNotFoundError(freshQuery.error)
+                ? es.operations.notFoundTitle
+                : es.operations.dialogs.freshError
+            }
+            description={
+              isNotFoundError(freshQuery.error)
+                ? es.operations.dialogs.notInBranch404
+                : freshQuery.error.message
+            }
+            onRetry={
+              isNotFoundError(freshQuery.error) ? undefined : () => void freshQuery.refetch()
+            }
+          />
+          <div className="actions dialog-actions">
+            <Button onClick={onClose}>{es.operations.actions.close}</Button>
+          </div>
+        </div>
       ) : null}
     </FormDialog>
   );

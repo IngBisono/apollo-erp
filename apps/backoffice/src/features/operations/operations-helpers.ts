@@ -18,6 +18,23 @@ import {
   formatSantoDomingoDateTime,
 } from "../reservations/santo-domingo-time";
 
+const spanishLanguageNames =
+  typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function"
+    ? new Intl.DisplayNames(["es"], { type: "language" })
+    : null;
+
+export function formatOperationLanguage(code: string | null): string {
+  if (!code?.trim()) {
+    return es.operations.detail.emptyValue;
+  }
+  const normalized = code.trim().toLowerCase();
+  try {
+    return spanishLanguageNames?.of(normalized) ?? normalized;
+  } catch {
+    return normalized;
+  }
+}
+
 export function formatOperationTime(isoInstant: string): string {
   return extractSantoDomingoDateTime(isoInstant)?.time ?? isoInstant;
 }
@@ -66,10 +83,9 @@ function formatOperationEventAssignment(assignment: OperationEventAssignment): s
   if (assignment.kind === "own") {
     return `${es.operations.assignment.ownKind} (${assignment.driver_name} · ${assignment.vehicle_label})`;
   }
+  const supplierLabel = assignment.supplier_name?.trim() || es.operations.assignment.supplierKind;
   const extras = [assignment.driver_name, assignment.vehicle_label].filter(Boolean);
-  return extras.length > 0
-    ? `${es.operations.assignment.supplierKind} · ${extras.join(" · ")}`
-    : es.operations.assignment.supplierKind;
+  return extras.length > 0 ? `${supplierLabel} · ${extras.join(" · ")}` : supplierLabel;
 }
 
 export function formatOperationChangedFields(

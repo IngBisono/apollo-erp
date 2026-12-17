@@ -29,6 +29,7 @@ import {
   formatOperationAsOf,
   formatOperationChangedFields,
   formatOperationEventLines,
+  formatOperationLanguage,
   formatOperationTime,
 } from "../src/features/operations/operations-helpers";
 import { es } from "../src/i18n/es";
@@ -193,14 +194,26 @@ const sampleEvents: readonly OperationMissionEvent[] = [
       planning_status: "assigned",
       execution_status: "pending",
       route_changed: false,
-      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      assignment: {
+        kind: "supplier",
+        supplier_id: SUPPLIER_ACTIVE_ID,
+        supplier_name: "Transporte Este",
+        driver_name: null,
+        vehicle_label: null,
+      },
       revision: 1,
     },
     after: {
       planning_status: "assigned",
       execution_status: "pending",
       route_changed: true,
-      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      assignment: {
+        kind: "supplier",
+        supplier_id: SUPPLIER_ACTIVE_ID,
+        supplier_name: "Transporte Este",
+        driver_name: null,
+        vehicle_label: null,
+      },
       revision: 2,
     },
     occurred_at: "2026-12-20T17:30:00Z",
@@ -526,24 +539,38 @@ describe("Operations daily board and detail UI (#17)", () => {
     );
   });
 
-  it("renders all five attention indicators verbatim without reordering rows", async () => {
+  it("renders attention indicators verbatim without repeating Sin asignar/Cambió la reservación, hides En N min when overdue, and limits row to Detalle + 1 action", async () => {
     const first: OperationService = {
       ...baseService,
       id: "aaaa1111-1111-4111-8111-000000000001",
       code: "R-FIRST",
       scheduled_at: "2026-12-20T09:00:00-04:00",
-      attention: ["next_120"],
+      attention: ["unassigned", "route_changed", "next_60", "next_120"],
+      route_changed: true,
     };
     const second: OperationService = {
       ...baseService,
       id: "aaaa1111-1111-4111-8111-000000000002",
       code: "R-SECOND",
       scheduled_at: "2026-12-20T10:00:00-04:00",
-      attention: ["unassigned", "route_changed", "next_60", "overdue"],
+      planning_status: "assigned",
+      execution_status: "pending",
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      attention: ["overdue", "next_60", "next_120"],
+    };
+    const third: OperationService = {
+      ...baseService,
+      id: "aaaa1111-1111-4111-8111-000000000003",
+      code: "R-THIRD",
+      scheduled_at: "2026-12-20T11:00:00-04:00",
+      planning_status: "assigned",
+      execution_status: "in_progress",
+      assignment: { kind: "own", driver_name: "Ana Díaz", vehicle_label: "Van 08" },
+      attention: [],
     };
     const api = buildMockOpsApi({
       listServices: vi.fn().mockResolvedValue({
-        data: [first, second],
+        data: [first, second, third],
         page: 1,
         has_more: true,
         as_of: baseService.as_of,
@@ -565,13 +592,48 @@ describe("Operations daily board and detail UI (#17)", () => {
 
     expect(await screen.findByText("R-FIRST")).toBeTruthy();
     const rows = screen.getAllByRole("row");
+    // Row 1: R-FIRST -> route_changed takes priority over Assign; Sin asignar appears ONCE, Asignación shows —, Estado shows ONLY Pendiente
     expect(rows[1]?.textContent).toContain("R-FIRST");
+    expect(within(rows[1] as HTMLElement).getAllByText("Sin asignar")).toHaveLength(1);
+    expect(within(rows[1] as HTMLElement).getByText("—")).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getAllByText("Cambió la reservación")).toHaveLength(1);
+    expect(within(rows[1] as HTMLElement).getByText("Pendiente")).toBeTruthy();
+    expect(
+      within(rows[1] as HTMLElement).getByRole("button", {
+        name: es.operations.actions.reviewChange,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(rows[1] as HTMLElement).queryByRole("button", { name: es.operations.actions.assign }),
+    ).toBeNull();
+    expect(
+      within(rows[1] as HTMLElement).queryByRole("button", { name: es.operations.actions.start }),
+    ).toBeNull();
+
+    // Row 2: R-SECOND -> overdue hides En 60 min / En 120 min on this row; only Iniciar + Detalle
     expect(rows[2]?.textContent).toContain("R-SECOND");
-    expect(screen.getAllByText("Sin asignar").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Cambió la reservación")).toBeTruthy();
-    expect(screen.getByText("En 60 min")).toBeTruthy();
-    expect(screen.getByText("En 120 min")).toBeTruthy();
-    expect(screen.getByText("Atrasado")).toBeTruthy();
+    expect(within(rows[2] as HTMLElement).getByText("Atrasado")).toBeTruthy();
+    expect(within(rows[2] as HTMLElement).queryByText("En 60 min")).toBeNull();
+    expect(within(rows[2] as HTMLElement).queryByText("En 120 min")).toBeNull();
+    expect(
+      within(rows[2] as HTMLElement).getByRole("button", { name: es.operations.actions.start }),
+    ).toBeTruthy();
+    expect(
+      within(rows[2] as HTMLElement).queryByRole("button", {
+        name: es.operations.actions.unassign,
+      }),
+    ).toBeNull();
+
+    // Row 3: R-THIRD (in_progress) -> only Completar + Detalle, no Volver a pendiente
+    expect(
+      within(rows[3] as HTMLElement).getByRole("button", { name: es.operations.actions.complete }),
+    ).toBeTruthy();
+    expect(
+      within(rows[3] as HTMLElement).queryByRole("button", {
+        name: es.operations.actions.returnToPending,
+      }),
+    ).toBeNull();
+
     expect(
       (screen.getByRole("button", { name: es.patterns.table.nextPage }) as HTMLButtonElement)
         .disabled,
@@ -624,12 +686,19 @@ describe("Operations daily board and detail UI (#17)", () => {
     expect(stopsList[1]?.textContent).toContain("Parada 2 · Entrega");
     expect(screen.getByText("Silla infantil confirmada")).toBeTruthy();
     expect(screen.getByText("+1 809 555 0101")).toBeTruthy();
+    expect(screen.getByText(formatOperationLanguage("es"))).toBeTruthy();
+    expect(formatOperationLanguage("en")).toBe("inglés");
     expect(await screen.findByText("Cambió la hora y los pasajeros")).toBeTruthy();
     expect(screen.getByText("Actualización desde reserva")).toBeTruthy();
 
     await userEvent.click(
       screen.getByRole("button", { name: es.operations.actions.changeAssignment }),
     );
+    // Point 2: Assign dialog includes service summary (code, RD time, route, passengers, mode, flight)
+    const assignDialog = await screen.findByRole("alertdialog");
+    expect(within(assignDialog).getByText("20 dic de 2026 · 23:45")).toBeTruthy();
+    expect(within(assignDialog).getByText("3 pax (2 ad, 1 ni)")).toBeTruthy();
+    expect(within(assignDialog).getByText("AA 1042")).toBeTruthy();
     expect(await screen.findByText("Proveedor Inactivo S.A. (no disponible)")).toBeTruthy();
     expect(screen.getByText(es.operations.dialogs.supplierUnavailableHint)).toBeTruthy();
 
@@ -891,6 +960,10 @@ describe("Operations daily board and detail UI (#17)", () => {
     const serverChanged: OperationService = {
       ...assignable,
       revision: 2,
+      scheduled_at: "2026-12-21T04:15:00Z", // 00:15 RD next day
+      adults: 4,
+      children: 0,
+      flight: "JB 205",
       assignment: {
         kind: "supplier",
         supplier_id: SUPPLIER_ACTIVE_ID,
@@ -901,8 +974,9 @@ describe("Operations daily board and detail UI (#17)", () => {
     };
     const getServiceConflict = vi
       .fn<OperationsApi["getService"]>()
-      .mockResolvedValueOnce(assignable) // dialog open
-      .mockResolvedValueOnce(serverChanged); // reloaded after 409 conflict
+      .mockResolvedValueOnce(assignable) // initial detail load
+      .mockResolvedValueOnce(assignable) // dialog freshQuery on open
+      .mockResolvedValue(serverChanged); // reloaded after 409 conflict + detail refetch
 
     const assignConflictMock = vi
       .fn<OperationsApi["assignMission"]>()
@@ -910,25 +984,18 @@ describe("Operations daily board and detail UI (#17)", () => {
       .mockResolvedValueOnce({ ...serverChanged, revision: 3 });
 
     const conflictView = renderWithOpsRouter(
-      ({ search, setSearch }) => (
-        <OperationsListView
+      () => (
+        <OperationDetailView
           operationsApi={buildMockOpsApi({
-            listServices: vi.fn().mockResolvedValue({
-              data: [assignable],
-              page: 1,
-              has_more: false,
-              as_of: baseService.as_of,
-            }),
             getService: getServiceConflict,
             assignMission: assignConflictMock,
           })}
           membership={fullOpsMembership}
           csrfToken="csrf-1"
-          search={search}
-          onSearchChange={setSearch}
+          serviceId={SERVICE_1_ID}
         />
       ),
-      "/app/operaciones",
+      `/app/operaciones/${SERVICE_1_ID}`,
     );
 
     await userEvent.click(
@@ -941,9 +1008,13 @@ describe("Operations daily board and detail UI (#17)", () => {
     await userEvent.type(driverInput, "Pedro Martínez");
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
 
-    // Conflict banner shows reloaded server state while keeping typed "Pedro Martínez"
+    // Conflict banner shows full reloaded server comparison (schedule, pax, flight, assignment) while keeping "Pedro Martínez"
     expect(await screen.findByText(es.operations.dialogs.conflictTitle)).toBeTruthy();
-    expect(await screen.findByText("Transporte Este")).toBeTruthy();
+    const conflictDialog = screen.getByRole("alertdialog");
+    expect(await within(conflictDialog).findByText("Transporte Este")).toBeTruthy();
+    expect(within(conflictDialog).getByText("21 dic de 2026 · 00:15")).toBeTruthy();
+    expect(within(conflictDialog).getByText("4 pax (4 ad)")).toBeTruthy();
+    expect(within(conflictDialog).getByText("JB 205")).toBeTruthy();
     expect(
       screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
         .value,
@@ -1049,7 +1120,7 @@ describe("Operations daily board and detail UI (#17)", () => {
     );
   });
 
-  it("auto-refreshes every 60s on today when visible without open dialogs, pauses when hidden/dialog-open, and preserves data on failed refetch", async () => {
+  it("auto-refreshes every 60s, refreshes on visibility return after >60s, keeps auto-refresh after midnight with 'Ver hoy' prompt, and preserves open dialog draft when refetch fails", async () => {
     const listMock = vi
       .fn<OperationsApi["listServices"]>()
       .mockResolvedValueOnce({
@@ -1066,7 +1137,15 @@ describe("Operations daily board and detail UI (#17)", () => {
         as_of: "2026-12-20T18:06:00Z",
       });
 
-    const api = buildMockOpsApi({ listServices: listMock });
+    const getDialogServiceMock = vi
+      .fn<OperationsApi["getService"]>()
+      .mockResolvedValueOnce(baseService)
+      .mockRejectedValueOnce(new ApiRequestError(500, "unavailable", "Error al reconectar"));
+
+    const api = buildMockOpsApi({
+      listServices: listMock,
+      getService: getDialogServiceMock,
+    });
     const origVisibilityDescriptor = Object.getOwnPropertyDescriptor(document, "visibilityState");
     let hidden = false;
     Object.defineProperty(document, "visibilityState", {
@@ -1075,8 +1154,9 @@ describe("Operations daily board and detail UI (#17)", () => {
     });
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2026-12-20T18:05:00Z"));
     try {
-      renderWithOpsRouter(
+      const { queryClient } = renderWithOpsRouter(
         ({ search, setSearch }) => (
           <OperationsListView
             operationsApi={api}
@@ -1087,6 +1167,13 @@ describe("Operations daily board and detail UI (#17)", () => {
           />
         ),
         "/app/operaciones",
+        {
+          date: "2026-12-20",
+          planning_status: "all",
+          execution_status: "all",
+          mode: "all",
+          page: 1,
+        },
       );
 
       await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
@@ -1100,7 +1187,7 @@ describe("Operations daily board and detail UI (#17)", () => {
       expect(await screen.findByText(es.operations.refresh.staleTitle)).toBeTruthy();
       expect(screen.getByText("Mateo Santana")).toBeTruthy();
 
-      // Tab hidden -> 60s passes without firing any refetch
+      // Tab hidden -> 120s passes without firing any refetch while hidden
       hidden = true;
       await act(async () => {
         document.dispatchEvent(new Event("visibilitychange"));
@@ -1108,12 +1195,15 @@ describe("Operations daily board and detail UI (#17)", () => {
       });
       expect(listMock).toHaveBeenCalledTimes(2);
 
-      // Visible again -> open Assign dialog & type draft -> 60s passes without touching dialog or auto-refreshing
+      // Visible again with data >60s old -> triggers immediate refetch #3 cleanly
       hidden = false;
       await act(async () => {
         document.dispatchEvent(new Event("visibilitychange"));
       });
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+      expect(await screen.findByText("Actualizado a las 14:06")).toBeTruthy();
 
+      // Point 1: open Assign dialog, type draft, fail background freshQuery refetch -> dialog keeps draft and stays mounted!
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("button", { name: es.operations.actions.assign }));
       const driverInput = await screen.findByLabelText<HTMLInputElement>(
@@ -1122,24 +1212,138 @@ describe("Operations daily board and detail UI (#17)", () => {
       await user.type(driverInput, "Chofer Sin Perder");
 
       await act(async () => {
-        vi.advanceTimersByTime(120_000);
+        await queryClient.refetchQueries({
+          predicate: (q) => q.queryKey.includes("operations-action-fresh"),
+        });
       });
-      expect(listMock).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText(es.operations.dialogs.freshError)).toBeNull();
       expect(
         screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
           .value,
       ).toBe("Chofer Sin Perder");
 
-      // Even manual Retry / refetch behind or closing dialog recovers cleanly
+      await act(async () => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(listMock).toHaveBeenCalledTimes(3);
+
+      // Close dialog, advance across Santo Domingo midnight (2026-12-20 23:59 -> 2026-12-21 00:00)
       await user.click(screen.getByRole("button", { name: es.patterns.dialog.defaultCancel }));
-      await user.click(screen.getByRole("button", { name: es.catalog.actions.retry }));
-      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
-      expect(await screen.findByText("Actualizado a las 14:06")).toBeTruthy();
+      vi.setSystemTime(new Date("2026-12-21T03:59:30Z")); // 2026-12-20 23:59:30 RD
+      await act(async () => {
+        vi.advanceTimersByTime(60_000); // crosses midnight to 2026-12-21 00:00:30 RD
+      });
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(4));
+      expect(
+        await screen.findByRole("button", { name: es.operations.refresh.viewToday }),
+      ).toBeTruthy();
+      // Auto-refresh STILL runs on yesterday (2026-12-20) without auto-changing date!
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(5));
+
+      // Clicking "Ver hoy" switches to new date
+      await user.click(screen.getByRole("button", { name: es.operations.refresh.viewToday }));
+      await waitFor(() => expect(listMock.mock.calls.at(-1)?.[1].date).toBe("2026-12-21"));
     } finally {
       vi.useRealTimers();
       if (origVisibilityDescriptor) {
         Object.defineProperty(document, "visibilityState", origVisibilityDescriptor);
       }
     }
+  });
+
+  it("blocks Iniciar with zero POSTs when server revision changed (Point 3), invalidates on discard (Point 9), and shows supplier_name in event history (Point 10)", async () => {
+    const assignable: OperationService = {
+      ...baseService,
+      revision: 1,
+      planning_status: "assigned",
+      execution_status: "pending",
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      attention: [],
+    };
+    const listMock = vi.fn().mockResolvedValue({
+      data: [assignable],
+      page: 1,
+      has_more: false,
+      as_of: baseService.as_of,
+    });
+    const transitionMock = vi
+      .fn<OperationsApi["transitionMission"]>()
+      .mockRejectedValueOnce(new ApiRequestError(500, "unavailable", "Corte de red"));
+    const getServiceMock = vi
+      .fn<OperationsApi["getService"]>()
+      // Point 3: fresh service has newer revision 2 -> Iniciar must NOT POST
+      .mockResolvedValueOnce({ ...assignable, revision: 2 })
+      // Point 9: matches revision 1 so POST attempts & hits 500 uncertain -> Discard invalidates list
+      .mockResolvedValueOnce(assignable);
+
+    renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({
+            listServices: listMock,
+            getService: getServiceMock,
+            transitionMission: transitionMock,
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+    );
+
+    const startBtn = await screen.findByRole("button", { name: es.operations.actions.start });
+    await userEvent.click(startBtn);
+    expect(await screen.findByText(es.operations.startServiceChangedNotice)).toBeTruthy();
+    expect(transitionMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+
+    // Point 9: triggers 500 uncertain then Discard invalidates operations list queries
+    await userEvent.click(startBtn);
+    expect(await screen.findByText(es.operations.startUncertainTitle("R-0101"))).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: es.patterns.form.uncertainDiscard }));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+
+    // Point 10: supplier_name present vs null/missing in mission events
+    const evtWithSupplier: OperationMissionEvent = {
+      ...sampleEvents[0],
+      event_type: "assigned",
+      changed_fields: [],
+      before: null,
+      after: {
+        planning_status: "assigned",
+        execution_status: "pending",
+        route_changed: false,
+        assignment: {
+          kind: "supplier",
+          supplier_id: SUPPLIER_ACTIVE_ID,
+          supplier_name: "Transporte Este",
+          driver_name: null,
+          vehicle_label: null,
+        },
+        revision: 2,
+      },
+    };
+    expect(formatOperationEventLines(evtWithSupplier)[0]).toContain("Transporte Este");
+    const evtWithoutSupplier: OperationMissionEvent = {
+      ...evtWithSupplier,
+      after: {
+        ...evtWithSupplier.after,
+        assignment: {
+          kind: "supplier",
+          supplier_id: SUPPLIER_ACTIVE_ID,
+          supplier_name: null,
+          driver_name: null,
+          vehicle_label: null,
+        },
+      },
+    };
+    expect(formatOperationEventLines(evtWithoutSupplier)[0]).toContain(
+      es.operations.assignment.supplierKind,
+    );
   });
 });

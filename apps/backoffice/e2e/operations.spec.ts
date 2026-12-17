@@ -85,10 +85,15 @@ type MockOpService = {
   as_of: string;
 };
 
-async function installMockOperationsBackend(page: Page, initialServices?: MockOpService[]) {
+async function installMockOperationsBackend(
+  page: Page,
+  initialServices?: MockOpService[],
+  options?: { failFirstAssignConflict?: boolean },
+) {
   let activeMembership = fullOpsMembership;
   let opsRequestsByReservations = 0;
   let csrf = "ops-csrf-1";
+  let failNextAssignConflict = options?.failFirstAssignConflict ?? false;
 
   const services: MockOpService[] = initialServices ?? [
     {
@@ -364,6 +369,29 @@ async function installMockOperationsBackend(page: Page, initialServices?: MockOp
               };
           reason?: string | null;
         };
+        if (failNextAssignConflict) {
+          failNextAssignConflict = false;
+          svc.revision += 1;
+          svc.scheduled_at = "2026-12-21T04:15:00Z";
+          svc.adults = 3;
+          svc.flight = "AA 2099";
+          svc.planning_status = "assigned";
+          svc.assignment = {
+            kind: "supplier",
+            supplier_id: SUPPLIER_1_ID,
+            supplier_name: "Transporte Este",
+            driver_name: "Ana Díaz",
+            vehicle_label: null,
+          };
+          await route.fulfill({
+            status: 409,
+            headers,
+            body: JSON.stringify({
+              error: { code: "conflict", message: "Otro usuario actualizó el servicio." },
+            }),
+          });
+          return;
+        }
         svc.revision += 1;
         svc.route_changed = false;
         if (body.assignment === null) {
@@ -465,16 +493,37 @@ test("operations board & detail: assign, route review, transitions, corrections,
   await expect(page.getByText("Con notas")).toBeVisible();
   // Notes content must only be in Detail, not list
   await expect(page.getByText("Silla infantil confirmada")).toHaveCount(0);
+  // Hides next_120 when overdue is present on R-0102, and keeps repeated signals out of list columns
+  await expect(page.getByText("Atrasado")).toBeVisible();
+  await expect(page.getByText("En 120 min")).toHaveCount(0);
+  await expect(page.locator("tbody tr").first().getByText("Sin asignar")).toHaveCount(1);
+  await expect(page.locator("tbody tr").first().getByText("—")).toBeVisible();
+  await expect(page.locator("tbody tr").nth(1).getByText("Cambió la reservación")).toHaveCount(1);
+  // Row density: list only exposes Detalle + 1 immediate action per row (R-0101 -> Asignar, R-0102 -> Revisar cambio)
+  await expect(page.getByRole("button", { name: "Cambiar asignación" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Iniciar" })).toHaveCount(0);
 
   await page.screenshot({
     path: testInfo.outputPath("operations-list-1440.png"),
     fullPage: true,
   });
 
-  // Assign own fleet to R-0101 and start it
+  // Open Assign dialog on R-0101 -> verify full service summary & capture assign screenshot
   await page.getByRole("button", { name: "Asignar", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Aeropuerto Punta Cana → Hotel Sol Bávaro")).toBeVisible();
+  await expect(dialog.getByText("20 dic de 2026 · 23:45")).toBeVisible();
+  await expect(dialog.getByText("3 pax (2 ad, 1 ni)")).toBeVisible();
+  await expect(dialog.getByText("Privado")).toBeVisible();
+  await expect(dialog.getByText("AA 1042")).toBeVisible();
+
+  await page.screenshot({
+    path: testInfo.outputPath("operations-assign-dialog-1440.png"),
+    fullPage: true,
+  });
+
+  // Assign own fleet to R-0101 cleanly
   await dialog.getByLabel(/Chofer/).fill("Carlos Vega");
   await dialog.getByLabel(/Vehículo/).fill("Bus 12");
   await dialog.getByRole("button", { name: "Guardar" }).click();
@@ -487,10 +536,11 @@ test("operations board & detail: assign, route review, transitions, corrections,
   await page.getByRole("button", { name: "Mantener asignación" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  // Navigate to Detail of R-0102 -> verifies ordered stops, changed_fields summary, complete & reopen
+  // Navigate to Detail of R-0102 -> verifies language display, ordered stops, changed_fields summary, complete & reopen
   const detailLinks = page.getByRole("link", { name: "Detalle" });
   await detailLinks.nth(1).click();
   await expect(page.getByRole("heading", { name: "Operación R-0102" })).toBeVisible();
+  await expect(page.getByText("inglés")).toBeVisible();
   await expect(page.getByText("Cambió la hora y los pasajeros")).toBeVisible();
   await expect(page.getByText("Parada 1 · Recogida")).toBeVisible();
   await expect(page.getByText("Parada 2 · Entrega")).toBeVisible();
@@ -547,6 +597,58 @@ test("operations board & detail: assign, route review, transitions, corrections,
 
   expect(external).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("operations assign 409 conflict comparison shows server changes, preserves draft and passes axe WCAG AA", async ({
+  page,
+}, testInfo) => {
+  const unexpectedErrors: string[] = [];
+  page.on("pageerror", (err) => unexpectedErrors.push(err.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && !msg.text().includes("status of 409")) {
+      unexpectedErrors.push(msg.text());
+    }
+  });
+
+  await installMockOperationsBackend(page, undefined, { failFirstAssignConflict: true });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app/operaciones?date=2026-12-20");
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operación de llegadas" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Asignar", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel(/Chofer/).fill("Carlos Vega");
+  await dialog.getByLabel(/Vehículo/).fill("Bus 12");
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+
+  await expect(dialog.getByText("Otra persona cambió este servicio")).toBeVisible();
+  await expect(dialog.getByText("21 dic de 2026 · 00:15")).toBeVisible();
+  await expect(dialog.getByText("4 pax (3 ad, 1 ni)")).toBeVisible();
+  await expect(dialog.getByText("AA 2099")).toBeVisible();
+  await expect(dialog.getByText("Transporte Este · Ana Díaz")).toBeVisible();
+  await expect(dialog.getByLabel(/Chofer/)).toHaveValue("Carlos Vega");
+  await expect(dialog.getByLabel(/Vehículo/)).toHaveValue("Bus 12");
+
+  const axeConflict = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(axeConflict.violations).toEqual([]);
+
+  await page.screenshot({
+    path: testInfo.outputPath("operations-conflict-dialog-1440.png"),
+    fullPage: true,
+  });
+
+  await dialog
+    .getByRole("button", { name: "Adoptar revisión actual y conservar lo escrito" })
+    .click();
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Flota propia · Carlos Vega · Bus 12")).toBeVisible();
+  expect(unexpectedErrors).toEqual([]);
 });
 
 for (const tz of ["Asia/Tokyo", "America/Los_Angeles"] as const) {

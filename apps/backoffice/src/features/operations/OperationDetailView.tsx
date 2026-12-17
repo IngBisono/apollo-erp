@@ -19,6 +19,7 @@ import {
   formatOperationAssignmentSummary,
   formatOperationDateTime,
   formatOperationExecutionStatus,
+  formatOperationLanguage,
   formatOperationModeSummary,
   formatOperationPlanningStatus,
 } from "./operations-helpers";
@@ -227,7 +228,7 @@ export function OperationDetailView({
             <dt>{es.operations.detail.phoneLabel}</dt>
             <dd>{service.phone ?? es.operations.detail.emptyValue}</dd>
             <dt>{es.operations.detail.languageLabel}</dt>
-            <dd>{service.language ?? es.operations.detail.emptyValue}</dd>
+            <dd>{formatOperationLanguage(service.language)}</dd>
             <dt>{es.operations.columns.route}</dt>
             <dd>
               {service.origin_name ?? es.reservations.unavailableLabel} →{" "}

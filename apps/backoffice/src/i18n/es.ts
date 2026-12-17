@@ -1164,6 +1164,11 @@ export const es = {
       staleTitle: "No se pudo actualizar el tablero operativo.",
       staleDescription:
         "Los datos mostrados pueden estar desactualizados. Reintenta para sincronizar con el servidor.",
+      dayChangedTitle: (newDateText: string) =>
+        `Cambió el día operativo en Santo Domingo (${newDateText})`,
+      dayChangedDescription:
+        "Sigues viendo el tablero del día anterior. Puedes continuar revisándolo o pasar al tablero de hoy.",
+      viewToday: "Ver hoy",
     },
     notesBadge: "Con notas",
     routeChangedBadge: "Cambió la reservación",
@@ -1172,6 +1177,7 @@ export const es = {
       "Debes revisar la asignación actual («Mantener asignación» o «Cambiar asignación») antes de poder iniciar este servicio.",
     startBlockedRouteChanged: "No se puede iniciar: revisa el cambio en la reservación.",
     startBlockedUnassigned: "No se puede iniciar: asigna un recurso primero.",
+    startServiceChangedNotice: "El servicio cambió; revísalo y vuelve a pulsar Iniciar",
     startUncertainTitle: (code: string) => `No se pudo confirmar si inició el servicio ${code}`,
     startActionErrorTitle: "No se pudo iniciar el servicio",
     table: {
@@ -1183,6 +1189,7 @@ export const es = {
         "No hay traslados de llegada que coincidan con la fecha o filtros seleccionados.",
     },
     assignment: {
+      emptyLabel: "—",
       unassigned: "Sin asignar",
       ownKind: "Flota propia",
       supplierKind: "Proveedor de transporte",
@@ -1190,7 +1197,9 @@ export const es = {
         name ? `${name} (no disponible)` : "Proveedor no disponible",
       unavailableName: "Proveedor no disponible",
       driverLabel: "Chofer",
+      driverOptionalLabel: "Chofer (opcional)",
       vehicleLabel: "Vehículo",
+      vehicleOptionalLabel: "Vehículo (opcional)",
       supplierLabel: "Proveedor",
     },
     actions: {
@@ -1257,6 +1266,8 @@ export const es = {
       },
     },
     dialogs: {
+      booleanYes: "Sí",
+      booleanNo: "No",
       freshLoading: "Consultando el estado actual del servicio en el servidor…",
       freshError: "No se pudo consultar el estado actual del servicio.",
       notInBranch404: "Este servicio ya no existe o ya no pertenece a tu sucursal actual.",

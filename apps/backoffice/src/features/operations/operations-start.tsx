@@ -119,7 +119,7 @@ export function useOperationStartCommand(options: {
   );
 
   const startService = useCallback(
-    async (service: Pick<OperationService, "id" | "code">) => {
+    async (service: Pick<OperationService, "id" | "code" | "revision">) => {
       if (lockRef.current || command.pending) return;
       lockRef.current = true;
       setStartingServiceId(service.id);
@@ -145,6 +145,19 @@ export function useOperationStartCommand(options: {
             kind: "error",
             serviceCode: service.code,
             message: error instanceof Error ? error.message : es.operations.dialogs.freshError,
+          });
+          return;
+        }
+
+        if (fresh.revision !== service.revision) {
+          void queryClient.invalidateQueries({
+            queryKey: scopedQueryKey(membership, "operations"),
+          });
+          setAlert({
+            kind: "invalid_transition",
+            serviceCode: fresh.code,
+            message: es.operations.startServiceChangedNotice,
+            reloadedService: fresh,
           });
           return;
         }
@@ -220,7 +233,8 @@ export function useOperationStartCommand(options: {
   const discardUncertain = useCallback(() => {
     command.discardUncertain();
     setAlert(null);
-  }, [command]);
+    void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "operations") });
+  }, [command, membership, queryClient]);
 
   return {
     startService,

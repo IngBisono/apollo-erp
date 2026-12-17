@@ -34,7 +34,6 @@ import {
   formatOperationDateHeading,
   formatOperationExecutionStatus,
   formatOperationModeSummary,
-  formatOperationPlanningStatus,
   formatOperationTime,
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
@@ -61,18 +60,11 @@ export function OperationsListView({
   const canTransition = hasCapability(membership, "operations.transition");
   const dateInputId = useId();
   const [activeAction, setActiveAction] = useState<OperationActionRequest | null>(null);
+  const [openedToday, setOpenedToday] = useState(() => todayInSantoDomingo());
+  const [currentToday, setCurrentToday] = useState(() => todayInSantoDomingo());
   const [tabVisible, setTabVisible] = useState(() =>
     typeof document === "undefined" ? true : document.visibilityState !== "hidden",
   );
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const handleVisibility = () => {
-      setTabVisible(document.visibilityState !== "hidden");
-    };
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () => document.removeEventListener("visibilitychange", handleVisibility);
-  }, []);
 
   const servicesQuery = useQuery({
     queryKey: scopedQueryKey(
@@ -113,18 +105,56 @@ export function OperationsListView({
     },
   });
 
-  const isToday = search.date === todayInSantoDomingo();
+  const yesterdayDate = addCalendarDays(currentToday, -1);
+  const isTodayOrYesterday = search.date === currentToday || search.date === yesterdayDate;
   const autoRefreshEnabled =
-    isToday && tabVisible && activeAction === null && !startController.uncertain;
+    isTodayOrYesterday && tabVisible && activeAction === null && !startController.uncertain;
 
   const refetchRef = useRef(servicesQuery.refetch);
   refetchRef.current = servicesQuery.refetch;
   const fetchingRef = useRef(servicesQuery.isFetching);
   fetchingRef.current = servicesQuery.isFetching;
+  const lastUpdatedAtRef = useRef<number>(servicesQuery.dataUpdatedAt || Date.now());
+  if (servicesQuery.dataUpdatedAt > 0) {
+    lastUpdatedAtRef.current = servicesQuery.dataUpdatedAt;
+  }
+  const searchDateRef = useRef(search.date);
+  searchDateRef.current = search.date;
+  const activeActionRef = useRef(activeAction);
+  activeActionRef.current = activeAction;
+  const startUncertainRef = useRef(startController.uncertain);
+  startUncertainRef.current = startController.uncertain;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const handleVisibility = () => {
+      const visible = document.visibilityState !== "hidden";
+      setTabVisible(visible);
+      const nowToday = todayInSantoDomingo();
+      setCurrentToday((prev) => (prev === nowToday ? prev : nowToday));
+      const nowYesterday = addCalendarDays(nowToday, -1);
+      const dateAllowed =
+        searchDateRef.current === nowToday || searchDateRef.current === nowYesterday;
+      if (
+        visible &&
+        dateAllowed &&
+        activeActionRef.current === null &&
+        !startUncertainRef.current &&
+        !fetchingRef.current &&
+        Date.now() - lastUpdatedAtRef.current >= AUTO_REFRESH_MS
+      ) {
+        void refetchRef.current();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
 
   useEffect(() => {
     if (!autoRefreshEnabled) return;
     const timer = window.setInterval(() => {
+      const nowToday = todayInSantoDomingo();
+      setCurrentToday((prev) => (prev === nowToday ? prev : nowToday));
       if (document.visibilityState !== "hidden" && !fetchingRef.current) {
         void refetchRef.current();
       }
@@ -235,122 +265,85 @@ export function OperationsListView({
       {
         key: "assignment",
         header: es.operations.columns.assignment,
-        render: (row) => formatOperationAssignmentSummary(row.assignment),
+        render: (row) =>
+          row.assignment
+            ? formatOperationAssignmentSummary(row.assignment)
+            : es.operations.assignment.emptyLabel,
       },
       {
         key: "status",
         header: es.operations.columns.status,
-        render: (row) => (
-          <div className="place-name-cell">
-            <span>
-              {formatOperationPlanningStatus(row.planning_status)} ·{" "}
-              {formatOperationExecutionStatus(row.execution_status)}
-            </span>
-            {row.route_changed && (
-              <span className="badge badge-attention-warn">
-                <AlertTriangle aria-hidden="true" />
-                <span>{es.operations.routeChangedBadge}</span>
-              </span>
-            )}
-          </div>
-        ),
+        render: (row) => formatOperationExecutionStatus(row.execution_status),
       },
       {
         key: "actions",
         header: es.operations.columns.actions,
         align: "right",
         render: (row) => {
-          const canStartNow =
-            row.execution_status === "pending" &&
-            row.planning_status === "assigned" &&
-            !row.route_changed;
-          const startBlockedReason = row.route_changed
-            ? es.operations.startBlockedRouteChanged
-            : row.planning_status !== "assigned"
-              ? es.operations.startBlockedUnassigned
-              : null;
-          const blockedId = `start-blocked-${row.id}`;
+          const nextActionKind = row.route_changed
+            ? canDispatch
+              ? ("route_review" as const)
+              : null
+            : row.planning_status === "unassigned" && row.execution_status !== "completed"
+              ? canDispatch
+                ? ("assign" as const)
+                : null
+              : row.planning_status === "assigned" && row.execution_status === "pending"
+                ? canTransition
+                  ? ("start" as const)
+                  : null
+                : row.execution_status === "in_progress"
+                  ? canTransition
+                    ? ("complete" as const)
+                    : null
+                  : null;
+
           const isThisStarting = startController.startingServiceId === row.id;
 
           return (
-            <div className="operation-row-actions">
-              <div className="catalog-row-actions">
-                <Link
-                  to="/app/operaciones/$serviceId"
-                  params={{ serviceId: row.id }}
-                  className="button-link"
+            <div className="catalog-row-actions">
+              <Link
+                to="/app/operaciones/$serviceId"
+                params={{ serviceId: row.id }}
+                className="button-link"
+              >
+                <Eye aria-hidden="true" />
+                <span>{es.operations.actions.detail}</span>
+              </Link>
+
+              {nextActionKind === "route_review" && (
+                <Button
+                  onClick={() => setActiveAction({ kind: "route_review", serviceId: row.id })}
                 >
-                  <Eye aria-hidden="true" />
-                  <span>{es.operations.actions.detail}</span>
-                </Link>
+                  {es.operations.actions.reviewChange}
+                </Button>
+              )}
 
-                {canDispatch && row.route_changed && (
-                  <Button
-                    onClick={() => setActiveAction({ kind: "route_review", serviceId: row.id })}
-                  >
-                    {es.operations.actions.reviewChange}
-                  </Button>
-                )}
+              {nextActionKind === "assign" && (
+                <Button onClick={() => setActiveAction({ kind: "assign", serviceId: row.id })}>
+                  {es.operations.actions.assign}
+                </Button>
+              )}
 
-                {canDispatch && row.execution_status !== "completed" && (
-                  <Button onClick={() => setActiveAction({ kind: "assign", serviceId: row.id })}>
-                    {row.planning_status === "assigned"
-                      ? es.operations.actions.changeAssignment
-                      : es.operations.actions.assign}
-                  </Button>
-                )}
+              {nextActionKind === "start" && (
+                <Button
+                  variant="primary"
+                  disabled={startController.pending}
+                  pending={isThisStarting}
+                  pendingLabel={es.operations.actions.starting}
+                  onClick={() => void startController.startService(row)}
+                >
+                  {es.operations.actions.start}
+                </Button>
+              )}
 
-                {canDispatch &&
-                  row.execution_status === "pending" &&
-                  row.planning_status === "assigned" && (
-                    <Button
-                      onClick={() => setActiveAction({ kind: "unassign", serviceId: row.id })}
-                    >
-                      {es.operations.actions.unassign}
-                    </Button>
-                  )}
-
-                {canTransition && row.execution_status === "pending" && (
-                  <Button
-                    variant={canStartNow ? "primary" : "default"}
-                    disabled={!canStartNow || startController.pending}
-                    pending={isThisStarting}
-                    pendingLabel={es.operations.actions.starting}
-                    aria-describedby={startBlockedReason ? blockedId : undefined}
-                    onClick={() => void startController.startService(row)}
-                  >
-                    {es.operations.actions.start}
-                  </Button>
-                )}
-
-                {canTransition && row.execution_status === "in_progress" && (
-                  <>
-                    <Button
-                      variant="primary"
-                      onClick={() => setActiveAction({ kind: "complete", serviceId: row.id })}
-                    >
-                      {es.operations.actions.complete}
-                    </Button>
-                    <Button
-                      onClick={() =>
-                        setActiveAction({ kind: "return_to_pending", serviceId: row.id })
-                      }
-                    >
-                      {es.operations.actions.returnToPending}
-                    </Button>
-                  </>
-                )}
-
-                {canTransition && row.execution_status === "completed" && (
-                  <Button onClick={() => setActiveAction({ kind: "reopen", serviceId: row.id })}>
-                    {es.operations.actions.reopen}
-                  </Button>
-                )}
-              </div>
-              {canTransition && row.execution_status === "pending" && startBlockedReason && (
-                <p id={blockedId} className="help operation-start-hint">
-                  {startBlockedReason}
-                </p>
+              {nextActionKind === "complete" && (
+                <Button
+                  variant="primary"
+                  onClick={() => setActiveAction({ kind: "complete", serviceId: row.id })}
+                >
+                  {es.operations.actions.complete}
+                </Button>
               )}
             </div>
           );
@@ -369,7 +362,8 @@ export function OperationsListView({
         ? "error"
         : "ready";
   const isStaleError = Boolean(servicesQuery.isError && hasLoadedData);
-  const isDefaultToday = search.date === todayInSantoDomingo();
+  const isDefaultToday = search.date === currentToday;
+  const dayChangedNotice = currentToday !== openedToday && search.date !== currentToday;
 
   return (
     <div className="business-page">
@@ -410,13 +404,16 @@ export function OperationsListView({
           </Button>
           <Button
             variant={isDefaultToday ? "primary" : "default"}
-            onClick={() =>
+            onClick={() => {
+              const nowToday = todayInSantoDomingo();
+              setCurrentToday(nowToday);
+              setOpenedToday(nowToday);
               onSearchChange({
                 ...search,
-                date: todayInSantoDomingo(),
+                date: nowToday,
                 page: 1,
-              })
-            }
+              });
+            }}
           >
             {es.operations.filters.today}
           </Button>
@@ -471,8 +468,33 @@ export function OperationsListView({
             page: 1,
           })
         }
-        onClearAll={() => onSearchChange(createDefaultOperationsUrlSearch())}
+        onClearAll={() => {
+          const nowToday = todayInSantoDomingo();
+          setCurrentToday(nowToday);
+          setOpenedToday(nowToday);
+          onSearchChange(createDefaultOperationsUrlSearch());
+        }}
       />
+
+      {dayChangedNotice && (
+        <div className="status lab-notice" role="status">
+          <p className="state-title">
+            {es.operations.refresh.dayChangedTitle(formatOperationDateHeading(currentToday))}
+          </p>
+          <p>{es.operations.refresh.dayChangedDescription}</p>
+          <div className="actions">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setOpenedToday(currentToday);
+                onSearchChange({ ...search, date: currentToday, page: 1 });
+              }}
+            >
+              {es.operations.refresh.viewToday}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {isStaleError && (
         <div className="conflict-banner" role="alert">

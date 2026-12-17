@@ -24,13 +24,17 @@ export function OperationAttentionBadges({
 }: {
   attention: readonly OperationAttentionFlag[];
 }) {
-  if (attention.length === 0) {
+  const visibleAttention = attention.includes("overdue")
+    ? attention.filter((flag) => flag !== "next_60" && flag !== "next_120")
+    : attention;
+
+  if (visibleAttention.length === 0) {
     return <span className="muted">{es.operations.attention.none}</span>;
   }
 
   return (
     <div className="operation-attention-list">
-      {attention.map((flag) => {
+      {visibleAttention.map((flag) => {
         const Icon = attentionIcons[flag];
         return (
           <span key={flag} className={attentionClassNames[flag]}>
