@@ -603,7 +603,6 @@ function PlaceZoneAssignmentPanel({
         },
       ]}
       onReloadRecord={onReloadPlace}
-      onOpenExisting={async () => {}}
     >
       {({ disabling }) => (
         <fieldset disabled={disabling}>

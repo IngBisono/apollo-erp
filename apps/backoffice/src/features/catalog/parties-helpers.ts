@@ -40,6 +40,16 @@ export function normalizeTaxIdForCompare(value: string | null | undefined): stri
   return normalized.length > 0 ? normalized : null;
 }
 
+export function isTaxIdFormatOnlyChange(
+  values: { tax_id?: string },
+  existing: { tax_id: string | null },
+): boolean {
+  const nextRaw = normalizeOptionalText(values.tax_id);
+  const prevRaw = normalizeOptionalText(existing.tax_id);
+  if (nextRaw === prevRaw) return false;
+  return normalizeTaxIdForCompare(nextRaw) === normalizeTaxIdForCompare(prevRaw);
+}
+
 export function buildCompanyPartnerPayload(values: {
   name: string;
   tax_id: string;
