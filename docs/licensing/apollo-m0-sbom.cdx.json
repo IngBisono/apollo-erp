@@ -35,7 +35,7 @@
       },
       {
         "name": "apollo:input:config/licensing-policy.json",
-        "value": "b797611bb5c42b3f568cb27a1fec8f223f8e5cd3e5e5e5304c85467a9689e39b"
+        "value": "44014a7ccce9dcbad8c4611984bb016862d1ada5570be578cd7c38cda296ddaa"
       },
       {
         "name": "apollo:input:config/legal-source-pins.json",
@@ -27975,11 +27975,11 @@
       "properties": [
         {
           "name": "apollo:decision",
-          "value": "blocked"
+          "value": "permitted-for-local-development"
         },
         {
           "name": "apollo:selected-licenses",
-          "value": ""
+          "value": "Unlicense"
         },
         {
           "name": "apollo:scope",
@@ -34729,11 +34729,11 @@
       "properties": [
         {
           "name": "apollo:decision",
-          "value": "blocked"
+          "value": "permitted-for-local-development"
         },
         {
           "name": "apollo:selected-licenses",
-          "value": ""
+          "value": "0BSD"
         },
         {
           "name": "apollo:scope",

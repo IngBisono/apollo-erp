@@ -60,3 +60,30 @@ test('Python-2.0 owner exception is confined to argparse 2.0.1 tooling', () => {
   assert.throws(() => selectLicense({ ...item, id: 'npm:argparse@2.0.2' }, [], [exception]));
   assert.throws(() => selectLicense(item, [], [{ ...exception, reason: '' }]));
 });
+
+test('Unlicense and 0BSD owner exceptions are confined to exact pinned version and scope', () => {
+  const isbotException = {
+    id: 'npm:isbot@5.2.6',
+    scope: 'runtime',
+    license: 'Unlicense',
+    reason: 'Owner explicitly approved on 2026-12-17 for @tanstack/react-router SSR dependency',
+  };
+  const isbotItem = { id: isbotException.id, scope: 'runtime', declaredLicense: 'Unlicense' };
+  assert.deepEqual(selectLicense(isbotItem, [], [isbotException]), ['Unlicense']);
+  assert.throws(() => selectLicense(isbotItem));
+  assert.throws(() => selectLicense({ ...isbotItem, id: 'npm:isbot@5.2.7' }, [], [isbotException]));
+  assert.throws(() => selectLicense({ ...isbotItem, scope: 'tooling' }, [], [isbotException]));
+  assert.throws(() => selectLicense({ id: 'npm:other@1.0.0', scope: 'runtime', declaredLicense: 'Unlicense' }, [], [isbotException]));
+
+  const tslibException = {
+    id: 'npm:tslib@2.8.1',
+    scope: 'runtime',
+    license: '0BSD',
+    reason: 'Owner explicitly approved on 2026-12-17 for Radix alert-dialog helper',
+  };
+  const tslibItem = { id: tslibException.id, scope: 'runtime', declaredLicense: '0BSD' };
+  assert.deepEqual(selectLicense(tslibItem, [], [tslibException]), ['0BSD']);
+  assert.throws(() => selectLicense(tslibItem));
+  assert.throws(() => selectLicense({ ...tslibItem, id: 'npm:tslib@2.8.2' }, [], [tslibException]));
+  assert.throws(() => selectLicense({ ...tslibItem, scope: 'tooling' }, [], [tslibException]));
+});

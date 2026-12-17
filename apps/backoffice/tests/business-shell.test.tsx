@@ -266,7 +266,7 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     expect(queryClient.getQueryCache().getAll()).toHaveLength(1);
     navigate.mockClear();
 
-    render(
+    const view2 = render(
       <QueryErrorProbe
         queryClient={queryClient}
         shouldFailWith={new ApiRequestError(403, "invalid_membership", "Membresía revocada")}
@@ -277,6 +277,7 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     );
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
     expect(authGateway.getSnapshot().status).toBe("needs_membership");
+    view2.unmount();
 
     // 4. Logout clears cache and redirects to /access without next.
     authGateway.syncFromAccessWorkspace("csrf-1", identity, adminMembership);
