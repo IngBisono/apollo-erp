@@ -11,7 +11,6 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CatalogApi } from "../src/api/catalog-api";
 import type { Membership } from "../src/api/identity-response";
 import type {
   PartiesApi,
@@ -909,9 +908,100 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
         page: 1,
       });
       expect(JSON.stringify(sampleKey)).toContain(adminMembership.id);
-      void (null as unknown as CatalogApi);
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("shows postSaveFetchFailed when post-save GET fails and reopens edit with reloaded revision from list", async () => {
+    const revisedAgencyV2: PartyAgencyRead = {
+      ...sampleAgency,
+      revision: 2,
+      reference_policy: "required",
+    };
+    const revisedAgencyV3: PartyAgencyProfile = {
+      id: sampleAgency.id,
+      partner_id: sampleAgency.partner_id,
+      active: true,
+      revision: 3,
+      reference_policy: "unused",
+    };
+
+    let savedOnce = false;
+    const listAgencies = vi.fn<PartiesApi["listAgencies"]>().mockImplementation(async () => ({
+      data: [savedOnce ? revisedAgencyV2 : sampleAgency],
+      page: 1,
+      has_more: false,
+    }));
+    const reviseAgency = vi.fn<PartiesApi["reviseAgency"]>().mockImplementation(async () => {
+      savedOnce = true;
+      return {
+        id: sampleAgency.id,
+        partner_id: sampleAgency.partner_id,
+        active: true,
+        revision: 2,
+        reference_policy: "required",
+      };
+    });
+    reviseAgency.mockResolvedValueOnce({
+      id: sampleAgency.id,
+      partner_id: sampleAgency.partner_id,
+      active: true,
+      revision: 2,
+      reference_policy: "required",
+    });
+    reviseAgency.mockResolvedValueOnce(revisedAgencyV3);
+
+    const getAgency = vi
+      .fn<PartiesApi["getAgency"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "unavailable", "Sin conexión al recargar"))
+      .mockResolvedValueOnce(revisedAgencyV2);
+
+    const api = makePartiesMockApi({ listAgencies, reviseAgency, getAgency });
+
+    renderWithRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Agencia Sol Caribe");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+
+    const editRegion1 = await screen.findByRole("region", {
+      name: es.catalog.agencies.editHeading("Agencia Sol Caribe"),
+    });
+    await userEvent.selectOptions(
+      within(editRegion1).getByLabelText(es.catalog.agencies.policyLabel),
+      "required",
+    );
+    await userEvent.click(
+      within(editRegion1).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    // Post-save GET failed -> shows base updated notice + postSaveFetchFailed warning
+    expect(
+      await screen.findByText(new RegExp(es.catalog.parties.postSaveFetchFailed)),
+    ).toBeTruthy();
+
+    // List invalidation refetches revisedAgencyV2 -> reopening Edit uses expected_revision: 2
+    await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.edit }));
+    const editRegion2 = await screen.findByRole("region", {
+      name: es.catalog.agencies.editHeading("Agencia Sol Caribe"),
+    });
+    await userEvent.selectOptions(
+      within(editRegion2).getByLabelText(es.catalog.agencies.policyLabel),
+      "unused",
+    );
+    await userEvent.click(
+      within(editRegion2).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    await waitFor(() => expect(reviseAgency).toHaveBeenCalledTimes(2));
+    expect(reviseAgency.mock.calls[1][3]).toMatchObject({ expected_revision: 2 });
   });
 });
