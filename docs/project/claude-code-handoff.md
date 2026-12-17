@@ -52,6 +52,6 @@ Cada spike se documenta en una nota breve en `docs/audits/` y, si cambia la arqu
 
 Respaldos con restic o pgBackRest hacia Cloudflare R2; Sentry y monitor externo; Resend para correo; Google Maps Routes (tiempos, sin mapa) detrás de un puerto propio; frontend nuevo con TanStack Router y Query, React Hook Form y Radix o shadcn.
 
-## Seguimiento pendiente en GitHub
+## Seguimiento en GitHub
 
-Esta copia del repositorio era de solo lectura, así que las issues no se tocaron. El mantenedor o Claude Code debe actualizar APOLLO-020, 021, 025, 059, 064 a 067, 073 y 075 según este documento, y ajustar `tasks/github-tracker.json` y `tasks/todo.md` en una PR.
+Actualizado el 2026-12-16. Las issues llevan las etiquetas `tramo-1`, `tramo-2`, `diferido`, `tras-mvp` y `spike`, y las afectadas abren con la sección «Alcance vigente — ADR-0029 y ADR-0030». Los cinco spikes son APOLLO-026 (S1, #182), APOLLO-027 (S2, #183), APOLLO-068 (S3, #184), APOLLO-081 (S4, #185) y APOLLO-093 (S5, #186). Las descripciones de M1, M2, M5, M6, M7, M8 y M10 reflejan el recorte, y `tasks/github-tracker.json` y `tasks/todo.md` lo replican.
