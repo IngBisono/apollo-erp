@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-UZjTuB6Q6iCWtDlHP6mkDW4ViBsJi4GnjGJrxHB/6N4='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-EnqlJpf1VpjZK2fYJS9tpRmqJzdCxifJOaxa5z6cnH0='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -866,6 +866,8 @@ footer {
 .badge {
   display: inline-flex;
   align-items: center;
+  width: fit-content;
+  max-width: 100%;
   padding: 2px 8px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -945,11 +947,29 @@ textarea.input {
 .place-name-cell,
 .place-zone-cell {
   display: grid;
+  justify-items: start;
   gap: 4px;
   min-width: 0;
 }
 .place-aliases-summary {
   margin: 0;
+}
+.party-services-fieldset {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  display: grid;
+  gap: 6px;
+}
+.party-services-fieldset legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.party-services-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 @media (max-width: 900px) {
   .business-shell {
@@ -1017,6 +1037,7 @@ textarea.input {
     border: 0;
     text-align: left;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   .data-table-responsive td[data-label]::before {
     content: attr(data-label);
@@ -1031,6 +1052,9 @@ textarea.input {
   }
   .data-table-responsive td.data-cell-actions .catalog-row-actions {
     justify-content: flex-start;
+  }
+  .badge {
+    white-space: normal;
   }
 }
 @media (prefers-reduced-motion: reduce) {

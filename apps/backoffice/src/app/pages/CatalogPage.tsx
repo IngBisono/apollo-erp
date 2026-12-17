@@ -1,14 +1,22 @@
 import { Link } from "@tanstack/react-router";
-import { Building2, MapPin } from "lucide-react";
+import { Building2, Handshake, MapPin, Truck } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
+import { createPartiesApi } from "../../api/parties-api";
+import { StatePanel } from "../../components/StatePanel";
+import { AgenciesSection } from "../../features/catalog/AgenciesSection";
 import { PlacesSection } from "../../features/catalog/PlacesSection";
+import { SuppliersSection } from "../../features/catalog/SuppliersSection";
 import { ZonesSection } from "../../features/catalog/ZonesSection";
 import { es } from "../../i18n/es";
-import { type CatalogUrlSearch, serializeCatalogUrlSearch } from "../../lib/url-filters";
+import {
+  type CatalogUrlSearch,
+  defaultCatalogUrlSearch,
+  serializeCatalogUrlSearch,
+} from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
 import { useRouteMetadata } from "../BusinessLayout";
-import { hasSectionAccess } from "../navigation";
+import { hasCatalogTabAccess, hasSectionAccess } from "../navigation";
 import { SectionUnavailablePage } from "./SectionUnavailablePage";
 
 export function CatalogPage({
@@ -27,6 +35,7 @@ export function CatalogPage({
     authGateway.getSnapshot,
   );
   const catalogApi = useMemo(() => createCatalogApi(), []);
+  const partiesApi = useMemo(() => createPartiesApi(), []);
 
   if (snapshot.status !== "ready") {
     return null;
@@ -37,6 +46,10 @@ export function CatalogPage({
   if (!hasSectionAccess(membership, "catalog")) {
     return <SectionUnavailablePage sectionId="catalog" authGateway={authGateway} />;
   }
+
+  const canReadAgencies = hasCatalogTabAccess(membership, "agencias");
+  const canReadSuppliers = hasCatalogTabAccess(membership, "proveedores");
+  const canReadActiveTab = hasCatalogTabAccess(membership, search.tab);
 
   function updateSearch(next: CatalogUrlSearch) {
     onNavigateSearch(serializeCatalogUrlSearch(next));
@@ -55,14 +68,7 @@ export function CatalogPage({
       <nav className="catalog-subnav" aria-label={es.catalog.tabsLabel}>
         <Link
           to="/app/catalogo"
-          search={serializeCatalogUrlSearch({
-            tab: "zonas",
-            q: "",
-            status: "all",
-            type: "all",
-            zone_id: "all",
-            page: 1,
-          })}
+          search={serializeCatalogUrlSearch({ ...defaultCatalogUrlSearch, tab: "zonas" })}
           className="catalog-subnav-link"
           activeOptions={{ exact: true, includeSearch: true }}
           aria-current={search.tab === "zonas" ? "page" : undefined}
@@ -72,14 +78,7 @@ export function CatalogPage({
         </Link>
         <Link
           to="/app/catalogo"
-          search={serializeCatalogUrlSearch({
-            tab: "lugares",
-            q: "",
-            status: "all",
-            type: "all",
-            zone_id: "all",
-            page: 1,
-          })}
+          search={serializeCatalogUrlSearch({ ...defaultCatalogUrlSearch, tab: "lugares" })}
           className="catalog-subnav-link"
           activeOptions={{ exact: true, includeSearch: true }}
           aria-current={search.tab === "lugares" ? "page" : undefined}
@@ -87,9 +86,43 @@ export function CatalogPage({
           <Building2 aria-hidden="true" />
           <span>{es.catalog.tabs.lugares}</span>
         </Link>
+        {canReadAgencies && (
+          <Link
+            to="/app/catalogo"
+            search={serializeCatalogUrlSearch({ ...defaultCatalogUrlSearch, tab: "agencias" })}
+            className="catalog-subnav-link"
+            activeOptions={{ exact: true, includeSearch: true }}
+            aria-current={search.tab === "agencias" ? "page" : undefined}
+          >
+            <Handshake aria-hidden="true" />
+            <span>{es.catalog.tabs.agencias}</span>
+          </Link>
+        )}
+        {canReadSuppliers && (
+          <Link
+            to="/app/catalogo"
+            search={serializeCatalogUrlSearch({ ...defaultCatalogUrlSearch, tab: "proveedores" })}
+            className="catalog-subnav-link"
+            activeOptions={{ exact: true, includeSearch: true }}
+            aria-current={search.tab === "proveedores" ? "page" : undefined}
+          >
+            <Truck aria-hidden="true" />
+            <span>{es.catalog.tabs.proveedores}</span>
+          </Link>
+        )}
       </nav>
 
-      {search.tab === "zonas" ? (
+      {!canReadActiveTab ? (
+        <StatePanel
+          kind="error"
+          title={es.catalog.tabAccessDeniedTitle}
+          description={es.catalog.tabAccessDeniedDescription}
+          secondaryAction={{
+            label: es.catalog.actions.goToZones,
+            onClick: () => updateSearch({ ...defaultCatalogUrlSearch, tab: "zonas" }),
+          }}
+        />
+      ) : search.tab === "zonas" ? (
         <section className="catalog-tabpanel" aria-label={es.catalog.tabs.zonas}>
           <ZonesSection
             catalogApi={catalogApi}
@@ -99,10 +132,30 @@ export function CatalogPage({
             onSearchChange={updateSearch}
           />
         </section>
-      ) : (
+      ) : search.tab === "lugares" ? (
         <section className="catalog-tabpanel" aria-label={es.catalog.tabs.lugares}>
           <PlacesSection
             catalogApi={catalogApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            search={search}
+            onSearchChange={updateSearch}
+          />
+        </section>
+      ) : search.tab === "agencias" ? (
+        <section className="catalog-tabpanel" aria-label={es.catalog.tabs.agencias}>
+          <AgenciesSection
+            partiesApi={partiesApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            search={search}
+            onSearchChange={updateSearch}
+          />
+        </section>
+      ) : (
+        <section className="catalog-tabpanel" aria-label={es.catalog.tabs.proveedores}>
+          <SuppliersSection
+            partiesApi={partiesApi}
             membership={membership}
             csrfToken={csrfToken}
             search={search}

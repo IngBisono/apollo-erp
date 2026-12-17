@@ -1,6 +1,6 @@
 import { es } from "../i18n/es";
-import { ApiRequestError, parseApiFailure } from "../lib/server-errors";
 import type { Membership } from "./identity-response";
+import { requireMembershipHeader, requireWriteHeaders, runPlatformCall } from "./platform-call";
 import { createPlatformClient } from "./platform-client";
 import type { components } from "./platform-v1.generated";
 
@@ -35,63 +35,6 @@ export type ListPlacesFilter = {
   page?: number;
 };
 
-type FetchResult = {
-  response: Response;
-  data?: unknown;
-  error?: unknown;
-};
-
-function requireMembershipHeader(actor: Membership) {
-  return { "X-Apollo-Membership": actor.id };
-}
-
-function requireWriteHeaders(actor: Membership, csrf: string) {
-  if (typeof csrf !== "string" || !csrf || csrf.length > 512 || /[\r\n\0]/.test(csrf)) {
-    throw new ApiRequestError(419, "csrf_mismatch", es.auth.sessionExpired, { uncertain: false });
-  }
-  return {
-    "X-Apollo-Membership": actor.id,
-    "X-CSRF-TOKEN": csrf,
-  };
-}
-
-async function runCatalogCall<T>(
-  operation: (signal: AbortSignal) => Promise<FetchResult>,
-  fallbackMessage: string,
-  signal?: AbortSignal,
-): Promise<T> {
-  let dispatched = false;
-  try {
-    signal?.throwIfAborted();
-    const bounded = signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-      : AbortSignal.timeout(15000);
-    dispatched = true;
-    const { response, data, error } = await operation(bounded);
-
-    const contentType = response.headers.get("Content-Type") ?? "";
-    if (!/^application\/json\s*(?:;|$)/i.test(contentType)) {
-      throw new ApiRequestError(response.status || 502, "protocol_error", fallbackMessage, {
-        uncertain: true,
-      });
-    }
-
-    if (!response.ok) {
-      throw parseApiFailure(response.status, error, fallbackMessage);
-    }
-
-    if (data === undefined) {
-      throw new ApiRequestError(502, "protocol_error", fallbackMessage, { uncertain: true });
-    }
-    return data as T;
-  } catch (error) {
-    if (error instanceof ApiRequestError) {
-      throw error;
-    }
-    throw new ApiRequestError(503, "unavailable", fallbackMessage, { uncertain: dispatched });
-  }
-}
-
 export function createCatalogApi(
   origin = typeof window !== "undefined" ? window.location.origin : "http://localhost",
   transport: typeof fetch = fetch,
@@ -100,7 +43,7 @@ export function createCatalogApi(
 
   return {
     listZones(actor: Membership, filters: ListZonesFilter = {}, signal?: AbortSignal) {
-      return runCatalogCall<CatalogZonePage>(
+      return runPlatformCall<CatalogZonePage>(
         (bounded) =>
           client.GET("/api/apollo/v1/catalog/zones", {
             params: {
@@ -119,7 +62,7 @@ export function createCatalogApi(
     },
 
     async getZone(actor: Membership, id: string, signal?: AbortSignal): Promise<CatalogZone> {
-      const result = await runCatalogCall<{ readonly data: CatalogZone }>(
+      const result = await runPlatformCall<{ readonly data: CatalogZone }>(
         (bounded) =>
           client.GET("/api/apollo/v1/catalog/zones/{id}", {
             params: {
@@ -140,7 +83,7 @@ export function createCatalogApi(
       input: CatalogZoneCreateInput,
       signal?: AbortSignal,
     ): Promise<CatalogZone> {
-      const result = await runCatalogCall<{ readonly data: CatalogZone }>(
+      const result = await runPlatformCall<{ readonly data: CatalogZone }>(
         (bounded) =>
           client.POST("/api/apollo/v1/catalog/zones", {
             params: { header: requireWriteHeaders(actor, csrf) },
@@ -160,7 +103,7 @@ export function createCatalogApi(
       input: CatalogZoneReviseInput,
       signal?: AbortSignal,
     ): Promise<CatalogZone> {
-      const result = await runCatalogCall<{ readonly data: CatalogZone }>(
+      const result = await runPlatformCall<{ readonly data: CatalogZone }>(
         (bounded) =>
           client.PATCH("/api/apollo/v1/catalog/zones/{id}", {
             params: {
@@ -177,7 +120,7 @@ export function createCatalogApi(
     },
 
     getZoneHistory(actor: Membership, id: string, page = 1, signal?: AbortSignal) {
-      return runCatalogCall<CatalogZoneHistory>(
+      return runPlatformCall<CatalogZoneHistory>(
         (bounded) =>
           client.GET("/api/apollo/v1/catalog/zones/{id}/history", {
             params: {
@@ -193,7 +136,7 @@ export function createCatalogApi(
     },
 
     listPlaces(actor: Membership, filters: ListPlacesFilter = {}, signal?: AbortSignal) {
-      return runCatalogCall<CatalogPlacePage>(
+      return runPlatformCall<CatalogPlacePage>(
         (bounded) =>
           client.GET("/api/apollo/v1/catalog/places", {
             params: {
@@ -214,7 +157,7 @@ export function createCatalogApi(
     },
 
     async getPlace(actor: Membership, id: string, signal?: AbortSignal): Promise<CatalogPlace> {
-      const result = await runCatalogCall<{ readonly data: CatalogPlace }>(
+      const result = await runPlatformCall<{ readonly data: CatalogPlace }>(
         (bounded) =>
           client.GET("/api/apollo/v1/catalog/places/{id}", {
             params: {
@@ -235,7 +178,7 @@ export function createCatalogApi(
       input: CatalogPlaceCreateInput,
       signal?: AbortSignal,
     ): Promise<CatalogPlace> {
-      const result = await runCatalogCall<{ readonly data: CatalogPlace }>(
+      const result = await runPlatformCall<{ readonly data: CatalogPlace }>(
         (bounded) =>
           client.POST("/api/apollo/v1/catalog/places", {
             params: { header: requireWriteHeaders(actor, csrf) },
@@ -255,7 +198,7 @@ export function createCatalogApi(
       input: CatalogPlaceReviseInput,
       signal?: AbortSignal,
     ): Promise<CatalogPlace> {
-      const result = await runCatalogCall<{ readonly data: CatalogPlace }>(
+      const result = await runPlatformCall<{ readonly data: CatalogPlace }>(
         (bounded) =>
           client.PATCH("/api/apollo/v1/catalog/places/{id}", {
             params: {
@@ -272,7 +215,7 @@ export function createCatalogApi(
     },
 
     getPlaceHistory(actor: Membership, id: string, page = 1, signal?: AbortSignal) {
-      return runCatalogCall<CatalogPlaceHistory>(
+      return runPlatformCall<CatalogPlaceHistory>(
         (bounded) =>
           client.GET("/api/apollo/v1/catalog/places/{id}/history", {
             params: {
