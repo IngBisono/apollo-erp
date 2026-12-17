@@ -21,6 +21,7 @@ export type ImportRowRuntimeStatus =
   | "running"
   | "created"
   | "existing"
+  | "needs_review"
   | "unconfirmed"
   | "server_error"
   | "stopped";
@@ -38,6 +39,18 @@ export type ExecuteImportCreate<K extends CatalogImportKind> = (
   signal: AbortSignal,
 ) => Promise<unknown>;
 
+export type DuplicateVerificationResult =
+  | { outcome: "existing" }
+  | { outcome: "needs_review"; reason: string };
+
+export type VerifyImportDuplicate<K extends CatalogImportKind> = (
+  payload: CatalogImportPayloadByKind[K],
+  error: ApiRequestError,
+  signal: AbortSignal,
+) => Promise<DuplicateVerificationResult>;
+
+type HaltReason = "user" | "auth" | "rate_limit";
+
 const DEFAULT_RATE_LIMIT_MS = 1500;
 const MAX_RATE_LIMIT_RETRIES = 4;
 
@@ -48,7 +61,7 @@ function isAuthStopError(error: unknown): boolean {
   return false;
 }
 
-function isDuplicateOutcome(error: unknown): boolean {
+function isDuplicateOutcome(error: unknown): error is ApiRequestError {
   return (
     isCatalogDuplicateError(error) ||
     isPartyDuplicateError(error) ||
@@ -92,9 +105,10 @@ function toInitialRuntimeRows<K extends CatalogImportKind>(
 export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
   sheet: PreparedImportSheet<K> | null;
   executeCreate: ExecuteImportCreate<K>;
+  verifyDuplicate?: VerifyImportDuplicate<K>;
   onAnyCreated: () => void;
 }) {
-  const { sheet, executeCreate, onAnyCreated } = options;
+  const { sheet, executeCreate, verifyDuplicate, onAnyCreated } = options;
 
   const [rows, setRows] = useState<ImportRowState<K>[]>(() =>
     sheet && !sheet.missingColumnsError ? toInitialRuntimeRows(sheet.rows) : [],
@@ -107,6 +121,8 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
   const mountedRef = useRef(true);
   const executeCreateRef = useRef(executeCreate);
   executeCreateRef.current = executeCreate;
+  const verifyDuplicateRef = useRef(verifyDuplicate);
+  verifyDuplicateRef.current = verifyDuplicate;
   const onAnyCreatedRef = useRef(onAnyCreated);
   onAnyCreatedRef.current = onAnyCreated;
 
@@ -136,11 +152,100 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
     [],
   );
 
+  const resolveDuplicateConflict = useCallback(
+    async (
+      row: ImportRowState<K>,
+      error: ApiRequestError,
+      signal: AbortSignal,
+    ): Promise<
+      { outcome: "existing" | "needs_review" } | { outcome: "halted"; haltReason: HaltReason }
+    > => {
+      if (signal.aborted) {
+        updateRow(row.id, (prev) => ({
+          ...prev,
+          status: "needs_review",
+          reason: es.catalog.import.reviewReasons.duplicateCheckAborted,
+        }));
+        return { outcome: "halted", haltReason: "user" };
+      }
+
+      if (!row.payload || !verifyDuplicateRef.current) {
+        updateRow(row.id, (prev) => ({
+          ...prev,
+          status: "existing",
+          reason: es.catalog.import.rowStatuses.existing,
+        }));
+        return { outcome: "existing" };
+      }
+
+      try {
+        const result = await verifyDuplicateRef.current(row.payload, error, signal);
+        if (signal.aborted) {
+          updateRow(row.id, (prev) => ({
+            ...prev,
+            status: "needs_review",
+            reason: es.catalog.import.reviewReasons.duplicateCheckAborted,
+          }));
+          return { outcome: "halted", haltReason: "user" };
+        }
+        if (result.outcome === "existing") {
+          updateRow(row.id, (prev) => ({
+            ...prev,
+            status: "existing",
+            reason: es.catalog.import.rowStatuses.existing,
+          }));
+          return { outcome: "existing" };
+        }
+        updateRow(row.id, (prev) => ({
+          ...prev,
+          status: "needs_review",
+          reason: result.reason,
+        }));
+        return { outcome: "needs_review" };
+      } catch (verifyError) {
+        if (signal.aborted) {
+          updateRow(row.id, (prev) => ({
+            ...prev,
+            status: "needs_review",
+            reason: es.catalog.import.reviewReasons.duplicateCheckAborted,
+          }));
+          return { outcome: "halted", haltReason: "user" };
+        }
+        if (isAuthStopError(verifyError)) {
+          const message =
+            verifyError instanceof Error && verifyError.message.trim()
+              ? verifyError.message
+              : es.catalog.import.authHaltedNotice;
+          updateRow(row.id, (prev) => ({
+            ...prev,
+            status: "stopped",
+            reason: message,
+          }));
+          return { outcome: "halted", haltReason: "auth" };
+        }
+        const detail =
+          verifyError instanceof Error && verifyError.message.trim()
+            ? verifyError.message
+            : es.catalog.errors.unknownFailure;
+        updateRow(row.id, (prev) => ({
+          ...prev,
+          status: "needs_review",
+          reason: es.catalog.import.reviewReasons.duplicateCheckFailed(detail),
+        }));
+        return { outcome: "needs_review" };
+      }
+    },
+    [updateRow],
+  );
+
   const executeSingleRow = useCallback(
     async (
       row: ImportRowState<K>,
       signal: AbortSignal,
-    ): Promise<{ outcome: "created" | "existing" | "unconfirmed" | "server_error" | "halted" }> => {
+    ): Promise<
+      | { outcome: "created" | "existing" | "needs_review" | "unconfirmed" | "server_error" }
+      | { outcome: "halted"; haltReason: HaltReason }
+    > => {
       if (!row.payload) {
         return { outcome: "server_error" };
       }
@@ -150,7 +255,8 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
 
       while (true) {
         if (signal.aborted) {
-          return { outcome: "halted" };
+          updateRow(row.id, (prev) => ({ ...prev, status: "stopped" }));
+          return { outcome: "halted", haltReason: "user" };
         }
 
         updateRow(row.id, (prev) => ({
@@ -163,7 +269,6 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
         try {
           await executeCreateRef.current(row.payload, row.operationId, signal);
           updateRow(row.id, (prev) => ({ ...prev, status: "created", reason: undefined }));
-          onAnyCreatedRef.current();
           return { outcome: "created" };
         } catch (error) {
           if (signal.aborted) {
@@ -172,7 +277,7 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
               status: "unconfirmed",
               reason: es.patterns.form.uncertainDescription,
             }));
-            return { outcome: "halted" };
+            return { outcome: "halted", haltReason: "user" };
           }
 
           if (isAuthStopError(error)) {
@@ -180,39 +285,40 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
               error instanceof Error && error.message.trim()
                 ? error.message
                 : es.catalog.import.authHaltedNotice;
-            updateRow(row.id, (prev) => ({ ...prev, status: "server_error", reason: message }));
-            return { outcome: "halted" };
+            // The rejected row was not created: keep it resumable as "stopped".
+            updateRow(row.id, (prev) => ({ ...prev, status: "stopped", reason: message }));
+            return { outcome: "halted", haltReason: "auth" };
           }
 
           if (isDuplicateOutcome(error)) {
-            updateRow(row.id, (prev) => ({
-              ...prev,
-              status: "existing",
-              reason: es.catalog.import.rowStatuses.existing,
-            }));
-            return { outcome: "existing" };
+            return resolveDuplicateConflict(row, error, signal);
           }
 
-          if (
-            error instanceof ApiRequestError &&
-            error.status === 429 &&
-            rateLimitRetriesLeft > 0
-          ) {
-            rateLimitRetriesLeft -= 1;
-            const waitMs = error.retryAfterMs ?? DEFAULT_RATE_LIMIT_MS;
-            const waitSeconds = Math.max(1, Math.ceil(waitMs / 1000));
-            if (mountedRef.current) {
-              setPhaseNotice(es.catalog.import.waitingRateLimit(waitSeconds));
+          if (error instanceof ApiRequestError && error.status === 429) {
+            if (rateLimitRetriesLeft > 0) {
+              rateLimitRetriesLeft -= 1;
+              const waitMs = error.retryAfterMs ?? DEFAULT_RATE_LIMIT_MS;
+              const waitSeconds = Math.max(1, Math.ceil(waitMs / 1000));
+              if (mountedRef.current) {
+                setPhaseNotice(es.catalog.import.waitingRateLimit(waitSeconds));
+              }
+              const completedWait = await abortableDelay(waitMs, signal);
+              if (mountedRef.current) {
+                setPhaseNotice("");
+              }
+              if (!completedWait) {
+                updateRow(row.id, (prev) => ({ ...prev, status: "stopped", reason: undefined }));
+                return { outcome: "halted", haltReason: "user" };
+              }
+              continue;
             }
-            const completedWait = await abortableDelay(waitMs, signal);
-            if (mountedRef.current) {
-              setPhaseNotice("");
-            }
-            if (!completedWait) {
-              updateRow(row.id, (prev) => ({ ...prev, status: "stopped", reason: undefined }));
-              return { outcome: "halted" };
-            }
-            continue;
+            // Exhausted 429 retries: halt cleanly and leave this row resumable.
+            updateRow(row.id, (prev) => ({
+              ...prev,
+              status: "stopped",
+              reason: es.catalog.import.rateLimitHaltedReason,
+            }));
+            return { outcome: "halted", haltReason: "rate_limit" };
           }
 
           if (isUncertainWriteOutcome(error)) {
@@ -241,7 +347,7 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
         }
       }
     },
-    [updateRow],
+    [resolveDuplicateConflict, updateRow],
   );
 
   const startImport = useCallback(async () => {
@@ -254,25 +360,34 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
     setHaltError("");
     setPhaseNotice("");
 
-    let stoppedByAuth = false;
+    let haltReason: HaltReason | null = null;
+    let createdInRun = false;
     let index = 0;
 
     for (; index < queue.length; index += 1) {
-      if (controller.signal.aborted) break;
+      if (controller.signal.aborted) {
+        haltReason = "user";
+        break;
+      }
       const targetRow = queue[index];
       const result = await executeSingleRow(targetRow, controller.signal);
+      if (result.outcome === "created") {
+        createdInRun = true;
+      }
       if (result.outcome === "halted") {
-        stoppedByAuth = !controller.signal.aborted;
+        haltReason = result.haltReason;
         break;
       }
     }
 
     if (!mountedRef.current) return;
 
-    if (controller.signal.aborted || stoppedByAuth) {
-      const remainingIds = new Set(
-        queue.slice(index + (stoppedByAuth ? 1 : 0)).map((item) => item.id),
-      );
+    if (controller.signal.aborted && haltReason === null) {
+      haltReason = "user";
+    }
+
+    if (haltReason !== null) {
+      const remainingIds = new Set(queue.slice(index).map((item) => item.id));
       setRows((prev) =>
         prev.map((row) =>
           remainingIds.has(row.id) && (row.status === "ready" || row.status === "running")
@@ -280,13 +395,21 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
             : row,
         ),
       );
-      if (stoppedByAuth) {
+      if (haltReason === "auth") {
         setHaltError(es.catalog.import.authHaltedNotice);
+      } else if (haltReason === "rate_limit") {
+        setHaltError(es.catalog.import.rateLimitHaltedNotice);
       } else {
         setPhaseNotice(es.catalog.import.stoppedNotice);
       }
     } else {
       setPhaseNotice(es.catalog.import.finishedNotice);
+    }
+
+    // Invalidate the backend listing once when the batch finishes or halts,
+    // avoiding N refetches during multi-row imports.
+    if (createdInRun) {
+      onAnyCreatedRef.current();
     }
 
     setRunning(false);
@@ -307,8 +430,15 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
       setRunning(true);
       setHaltError("");
       const result = await executeSingleRow(row, controller.signal);
-      if (mountedRef.current && result.outcome === "halted" && !controller.signal.aborted) {
-        setHaltError(es.catalog.import.authHaltedNotice);
+      if (mountedRef.current && result.outcome === "created") {
+        onAnyCreatedRef.current();
+      }
+      if (mountedRef.current && result.outcome === "halted") {
+        if (result.haltReason === "auth") {
+          setHaltError(es.catalog.import.authHaltedNotice);
+        } else if (result.haltReason === "rate_limit") {
+          setHaltError(es.catalog.import.rateLimitHaltedNotice);
+        }
       }
       if (mountedRef.current) {
         setRunning(false);
@@ -325,6 +455,7 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
     let duplicatesInFile = 0;
     let created = 0;
     let existing = 0;
+    let needsReview = 0;
     let unconfirmed = 0;
     let stopped = 0;
     let processed = 0;
@@ -344,6 +475,9 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
       } else if (row.status === "existing") {
         existing += 1;
         processed += 1;
+      } else if (row.status === "needs_review") {
+        needsReview += 1;
+        processed += 1;
       } else if (row.status === "unconfirmed") {
         unconfirmed += 1;
         processed += 1;
@@ -360,13 +494,19 @@ export function useCatalogImportRunner<K extends CatalogImportKind>(options: {
       duplicatesInFile,
       created,
       existing,
+      needsReview,
       unconfirmed,
       stopped,
       processed,
       validTotal,
       hasCompletedRun:
         !running &&
-        (created > 0 || existing > 0 || unconfirmed > 0 || stopped > 0 || serverErrors > 0),
+        (created > 0 ||
+          existing > 0 ||
+          needsReview > 0 ||
+          unconfirmed > 0 ||
+          stopped > 0 ||
+          serverErrors > 0),
     };
   }, [rows, running]);
 

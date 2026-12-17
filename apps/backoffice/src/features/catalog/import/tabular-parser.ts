@@ -11,7 +11,7 @@ export type ParsedTabularRow = {
 export type ParsedTabularSheet =
   | {
       ok: true;
-      delimiter: TabularDelimiter;
+      delimiter: TabularDelimiter | null;
       headers: string[];
       rows: ParsedTabularRow[];
     }
@@ -23,11 +23,20 @@ export type ParsedTabularSheet =
 /**
  * Decodes uploaded `.csv` / tabular bytes supporting UTF-8 BOM, strict UTF-8,
  * and Windows-1252 fallback (commonly exported by Excel in Spanish locales).
+ * Rejects UTF-16 BOM explicitly so Excel `.txt` exports are never garbled.
  */
 export function decodeTabularBytes(bytes: Uint8Array): {
   text: string;
   encoding: "utf-8" | "windows-1252";
+  utf16Unsupported?: boolean;
 } {
+  if (
+    bytes.length >= 2 &&
+    ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))
+  ) {
+    return { text: "", encoding: "utf-8", utf16Unsupported: true };
+  }
+
   const withoutBom =
     bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
       ? bytes.subarray(3)
@@ -42,36 +51,64 @@ export function decodeTabularBytes(bytes: Uint8Array): {
   }
 }
 
-export function detectTabularDelimiter(text: string): TabularDelimiter {
+/**
+ * Detects column delimiter solely from the header line (first non-empty row).
+ * Returns `null` when no delimiter appears on the header line so single-column
+ * sheets preserve commas inside cell values (e.g. "Hotel Sol, S.A.").
+ */
+export function detectTabularDelimiter(text: string): TabularDelimiter | null {
   let inQuotes = false;
+  let atCellStart = true;
+  let seenHeaderContent = false;
   let tabCount = 0;
   let commaCount = 0;
   let semicolonCount = 0;
 
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
-    if (ch === '"') {
-      if (inQuotes && text[i + 1] === '"') {
-        i += 1;
-      } else {
-        inQuotes = !inQuotes;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
       }
       continue;
     }
-    if (!inQuotes && (ch === "\n" || ch === "\r")) {
-      if (tabCount + commaCount + semicolonCount > 0) break;
+
+    if (ch === '"' && atCellStart) {
+      inQuotes = true;
+      atCellStart = false;
+      seenHeaderContent = true;
       continue;
     }
-    if (!inQuotes) {
+
+    if (ch === "\n" || ch === "\r") {
+      if (seenHeaderContent) break;
+      atCellStart = true;
+      continue;
+    }
+
+    if (ch === "\t" || ch === "," || ch === ";") {
       if (ch === "\t") tabCount += 1;
       else if (ch === ",") commaCount += 1;
-      else if (ch === ";") semicolonCount += 1;
+      else semicolonCount += 1;
+      atCellStart = true;
+      seenHeaderContent = true;
+      continue;
     }
+
+    if (ch.trim().length > 0) {
+      seenHeaderContent = true;
+    }
+    atCellStart = false;
   }
 
   if (tabCount > 0) return "\t";
   if (semicolonCount > commaCount) return ";";
-  return ",";
+  if (commaCount > 0) return ",";
+  return null;
 }
 
 export function parseTabularText(rawText: string): ParsedTabularSheet {
@@ -91,6 +128,7 @@ export function parseTabularText(rawText: string): ParsedTabularSheet {
   let currentRow: string[] = [];
   let currentCell = "";
   let inQuotes = false;
+  let atCellStart = true;
   let lineNumber = 1;
   let rowStartLine = 1;
 
@@ -102,6 +140,7 @@ export function parseTabularText(rawText: string): ParsedTabularSheet {
     }
     currentRow = [];
     currentCell = "";
+    atCellStart = true;
   }
 
   for (let i = 0; i < text.length; i += 1) {
@@ -130,13 +169,17 @@ export function parseTabularText(rawText: string): ParsedTabularSheet {
       continue;
     }
 
-    if (ch === '"') {
+    // Only a quote at the very start of a cell opens a quoted value;
+    // mid-cell quotes (e.g. Salón 5" norte) stay literal characters.
+    if (ch === '"' && atCellStart) {
       inQuotes = true;
+      atCellStart = false;
       continue;
     }
-    if (ch === delimiter) {
+    if (delimiter !== null && ch === delimiter) {
       currentRow.push(currentCell);
       currentCell = "";
+      atCellStart = true;
       continue;
     }
     if (ch === "\r" || ch === "\n") {
@@ -149,6 +192,7 @@ export function parseTabularText(rawText: string): ParsedTabularSheet {
       continue;
     }
     currentCell += ch;
+    atCellStart = false;
   }
 
   if (inQuotes) {

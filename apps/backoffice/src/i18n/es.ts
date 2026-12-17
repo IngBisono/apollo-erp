@@ -574,14 +574,20 @@ export const es = {
       headersCopied: "Encabezados copiados al portapapeles.",
       copyUnavailable: "No se pudo copiar automáticamente; puedes seleccionarlos manualmente.",
       headersHint: (headersText: string) => `Columnas esperadas: ${headersText}`,
+      placesZoneTodayHint: "Si indicas una zona, se asignará vigente desde hoy.",
       previewHeading: "Vista previa antes de enviar",
       ignoredColumns: (cols: string) => `Columnas ignoradas: ${cols}`,
       missingHeadersError: (cols: string) => `Faltan columnas obligatorias: ${cols}`,
+      extraCellsError: "La fila tiene más celdas que columnas.",
       parseErrors: {
         too_large: "El archivo o texto pegado supera el límite de 1 MB.",
         empty: "Pega filas con encabezados y al menos una fila de datos, o elige un archivo .csv.",
         too_many_rows: "La importación admite un máximo de 1000 filas de datos.",
         unclosed_quote: "Hay comillas sin cerrar en los datos importados.",
+        invalid_file_type:
+          "Solo se admiten archivos .csv; para copiar desde Excel, pega las celdas en el cuadro de texto.",
+        utf16_unsupported:
+          "El archivo usa codificación UTF-16 (no compatible). Guárdalo como CSV UTF-8 o pega las celdas desde Excel.",
       },
       summary: {
         total: (count: number) => `Total: ${count}`,
@@ -590,8 +596,9 @@ export const es = {
         duplicatesInFile: (count: number) => `Repetidas en archivo: ${count}`,
         created: (count: number) => `Creadas: ${count}`,
         existing: (count: number) => `Ya existían: ${count}`,
+        needsReview: (count: number) => `Por revisar: ${count}`,
         unconfirmed: (count: number) => `Sin confirmar: ${count}`,
-        stopped: (count: number) => `Pendientes: ${count}`,
+        stopped: (count: number) => `Detenidas: ${count}`,
       },
       columns: {
         row: "Fila",
@@ -606,6 +613,7 @@ export const es = {
         running: "Importando…",
         created: "Creada",
         existing: "Ya existía",
+        needs_review: "Por revisar",
         unconfirmed: "Sin confirmar",
         server_error: "Rechazada",
         stopped: "Detenida",
@@ -613,19 +621,43 @@ export const es = {
       runImport: (count: number) => `Importar válidas (${count})`,
       stopImport: "Detener",
       retryRow: "Reintentar",
+      retryZonesDirectory: "Reintentar carga de zonas",
       copyPending: "Copiar filas pendientes",
       pendingCopied: "Filas pendientes copiadas con su motivo para corregir en Excel.",
       closePanel: "Cerrar importación",
       progressLabel: (done: number, total: number) => `Procesadas ${done} de ${total}`,
       waitingRateLimit: (seconds: number) =>
         `Límite temporal de envíos alcanzado: esperando ${seconds} s antes de continuar…`,
-      stoppedNotice: "Importación detenida. Puedes copiar las filas pendientes o cerrar el panel.",
+      rateLimitHaltedReason: "Límite temporal de envíos agotado tras varios reintentos.",
+      rateLimitHaltedNotice:
+        "Se alcanzó el límite temporal del servidor tras varios reintentos. La importación se detuvo en esta fila para no saturar; espera unos segundos y pulsa Importar para reanudar.",
+      zonesWaitingNotice:
+        "Cargando el directorio completo de zonas activas; la vista previa se recalculará al terminar.",
+      zonesErrorNotice:
+        "No se pudo cargar el directorio de zonas activas. Las filas que asignan zona no se pueden validar ni importar todavía.",
+      zonesTruncatedNotice:
+        "El directorio de zonas supera el máximo consultado y está incompleto. No es posible validar ni importar filas que asignan zona.",
+      stoppedNotice:
+        "Importación detenida. Puedes reanudar las filas detenidas, copiar las pendientes o cerrar el panel.",
       authHaltedNotice:
         "Importación detenida por pérdida de sesión o permisos. Vuelve a iniciar sesión o verifica tu perfil.",
       finishedNotice:
         "Importación finalizada. Revisa el resumen de filas creadas, ya existentes y pendientes.",
       duplicateInFileReason: (firstLine: number) => `Repetida en la fila ${firstLine} del archivo`,
       reasonsHeader: "Motivo",
+      reviewReasons: {
+        partyNeedsManualLink: (kindLabel: string, entityName: string) =>
+          `Existe en AureusERP con ese nombre o RNC, pero no aparece en el listado de ${kindLabel} como "${entityName}". Dala de alta a mano desde el formulario usando "Usar el registro existente".`,
+        partyCheckFailed:
+          "No se pudo comprobar en el listado si esta empresa ya existe aquí; revísala o créala manualmente.",
+        zoneConflict: (code: string, name: string) =>
+          `Choca con la zona existente "${code} · ${name}". Revisa si es el mismo registro o corrige el archivo.`,
+        placeConflict: (name: string, typeLabel: string, iata?: string | null) =>
+          `Choca con el lugar existente "${name}" (${typeLabel}${iata ? ` · IATA ${iata}` : ""}). Revisa si es el mismo registro o corrige el archivo.`,
+        duplicateCheckFailed: (detail: string) =>
+          `No se pudo verificar el registro existente (${detail}). Revísalo antes de reintentar.`,
+        duplicateCheckAborted: "Importación detenida antes de confirmar si el registro ya existía.",
+      },
       validation: {
         zoneCodeRequired: "El código de zona es obligatorio.",
         zoneCodeInvalid:
@@ -636,6 +668,10 @@ export const es = {
           `Tipo no reconocido "${raw}". Usa aeropuerto, puerto, hotel o punto de interés.`,
         placeHubNoZone: "Los aeropuertos y puertos no admiten asignación de zona.",
         placeIataNonAirport: "El código IATA solo se admite para aeropuertos.",
+        placeZoneLoading: "Esperando la carga completa del directorio de zonas activas…",
+        placeZoneLoadError: "No se pudo cargar el directorio de zonas activas.",
+        placeZoneDirectoryTruncated:
+          "El directorio de zonas está incompleto; no se puede validar esta zona.",
         placeZoneNotFound: (raw: string) => `Zona activa no encontrada: "${raw}".`,
         placeZoneAmbiguous: (raw: string) =>
           `Zona ambigua "${raw}": coincide con más de una zona activa.`,

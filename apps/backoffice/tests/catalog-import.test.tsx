@@ -11,10 +11,16 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CatalogApi, CatalogZone } from "../src/api/catalog-api";
+import type { CatalogApi, CatalogPlace, CatalogZone } from "../src/api/catalog-api";
 import type { Membership } from "../src/api/identity-response";
+import type { PartiesApi } from "../src/api/parties-api";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
 import { CatalogImportPanel } from "../src/features/catalog/import/CatalogImportPanel";
+import {
+  createAgencyDuplicateVerifier,
+  createPlaceDuplicateVerifier,
+  createZoneDuplicateVerifier,
+} from "../src/features/catalog/import/duplicate-verifiers";
 import {
   getCanonicalHeadersText,
   prepareCatalogImportRows,
@@ -444,6 +450,9 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
     await userEvent.click(screen.getByRole("button", { name: es.catalog.import.runImport(2) }));
     expect(await screen.findByText(es.catalog.import.authHaltedNotice)).toBeTruthy();
     expect(authFailExecute).toHaveBeenCalledTimes(1);
+    // Point 6: both the rejected row and subsequent row stay resumable as "Detenida".
+    expect(screen.getAllByText(es.catalog.import.rowStatuses.stopped)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: es.catalog.import.runImport(2) })).toBeTruthy();
 
     // ZonesSection shows Importar for administrator and hides it for read-only
     cleanup();
@@ -486,5 +495,426 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
     await waitFor(() => {
       expect(window.location.search).toBe("");
     });
+  });
+
+  it("Point 1, 2, 3, 9: preserves single-column commas, rejects extra non-empty cells, treats mid-cell quotes literally, and keys places by type+name and IATA", () => {
+    // Point 1: header with single column must not split commas in later rows
+    const singleCol = parseTabularText("Nombre\nHotel Sol, S.A.\nViajes Este, S.R.L.");
+    expect(singleCol.ok).toBe(true);
+    if (singleCol.ok) {
+      expect(singleCol.delimiter).toBeNull();
+      expect(singleCol.headers).toEqual(["Nombre"]);
+      expect(singleCol.rows).toEqual([
+        { lineNumber: 2, cells: ["Hotel Sol, S.A."] },
+        { lineNumber: 3, cells: ["Viajes Este, S.R.L."] },
+      ]);
+    }
+
+    // Point 3: mid-cell quotes stay literal characters without causing unclosed_quote
+    const midQuotes = parseTabularText('Nombre\tNotas\n"Salón 5"" norte"\tSalón 5" sur');
+    expect(midQuotes.ok).toBe(true);
+    if (midQuotes.ok) {
+      expect(midQuotes.rows[0].cells).toEqual(['Salón 5" norte', 'Salón 5" sur']);
+    }
+
+    // Point 2: row with non-empty cells beyond header length is flagged as an error (trailing empty cell allowed)
+    const extraColsSheet = prepareCatalogImportRows({
+      kind: "zones",
+      headers: ["Código", "Nombre"],
+      rows: [
+        { lineNumber: 2, cells: ["Z-1", "Zona Uno", "sobrante"] },
+        { lineNumber: 3, cells: ["Z-2", "Zona Dos", ""] },
+      ],
+    });
+    expect(extraColsSheet.rows[0].initialStatus).toBe("error");
+    expect(extraColsSheet.rows[0].errorMessage).toContain("más celdas que columnas");
+    expect(extraColsSheet.rows[1].initialStatus).toBe("ready");
+
+    // Point 9: hotel + point_of_interest with same name are valid; repeated airport IATA is duplicate_in_file
+    const placesDupSheet = prepareCatalogImportRows({
+      kind: "places",
+      headers: ["Tipo", "Nombre", "Código IATA"],
+      rows: [
+        { lineNumber: 2, cells: ["Hotel", "Mirador", ""] },
+        { lineNumber: 3, cells: ["Punto de interés", "Mirador", ""] },
+        { lineNumber: 4, cells: ["Aeropuerto", "Aeropuerto A", "PUJ"] },
+        { lineNumber: 5, cells: ["Aeropuerto", "Aeropuerto B", "PUJ"] },
+      ],
+    });
+    expect(placesDupSheet.rows[0].initialStatus).toBe("ready");
+    expect(placesDupSheet.rows[1].initialStatus).toBe("ready");
+    expect(placesDupSheet.rows[2].initialStatus).toBe("ready");
+    expect(placesDupSheet.rows[3].initialStatus).toBe("duplicate_in_file");
+  });
+
+  it("Point 4 & 5: verifies 409 duplicates against existing entity type/fields, marks mismatches Por revisar, includes them in summary/pending TSV, handles check failures & Detener", async () => {
+    const placeExisting: CatalogPlace = {
+      id: "pppppppp-pppp-4ppp-8ppp-ppppppppppp1",
+      type: "airport",
+      name: "Aeropuerto Internacional de Punta Cana",
+      iata_code: "PUJ",
+      aliases: [],
+      access_instructions: null,
+      active: true,
+      revision: 1,
+      zone_assignments: [],
+    };
+    const mockCatalogApi: CatalogApi = {
+      listZones: vi.fn(),
+      getZone: vi
+        .fn()
+        .mockResolvedValueOnce({ ...zoneActive, code: "PUJ-NORTE", name: "Bávaro Norte" }) // exact match
+        .mockResolvedValueOnce({ ...zoneActive, code: "PUJ-NORTE", name: "Otro Nombre" }) // code collision
+        .mockRejectedValueOnce(new ApiRequestError(500, "internal_error", "Fallo al leer")), // check error
+      createZone: vi.fn(),
+      reviseZone: vi.fn(),
+      getZoneHistory: vi.fn(),
+      listPlaces: vi.fn(),
+      getPlace: vi.fn().mockResolvedValueOnce(placeExisting),
+      createPlace: vi.fn(),
+      revisePlace: vi.fn(),
+      getPlaceHistory: vi.fn(),
+    };
+    const mockPartiesApi: PartiesApi = {
+      listAgencies: vi
+        .fn()
+        .mockResolvedValueOnce({ data: [], page: 1, has_more: false }) // exists only in AureusERP (e.g. supplier)
+        .mockResolvedValueOnce({
+          data: [
+            {
+              id: "ag-1",
+              partner_id: 99,
+              active: true,
+              revision: 1,
+              reference_policy: "optional",
+              name: "Viajes Caribe",
+              email: null,
+              phone: null,
+              tax_id: null,
+              partner_version: "1",
+              partner_status: "available",
+              available: true,
+            },
+          ],
+          page: 1,
+          has_more: false,
+        }),
+      getAgency: vi.fn(),
+      createAgency: vi.fn(),
+      reviseAgency: vi.fn(),
+      getAgencyHistory: vi.fn(),
+      listContacts: vi.fn(),
+      getContact: vi.fn(),
+      createContact: vi.fn(),
+      reviseContact: vi.fn(),
+      getContactHistory: vi.fn(),
+      listSuppliers: vi.fn(),
+      getSupplier: vi.fn(),
+      createSupplier: vi.fn(),
+      reviseSupplier: vi.fn(),
+      getSupplierHistory: vi.fn(),
+    };
+
+    // Places 409 check: same IATA with different name -> Por revisar naming the existing airport
+    const placeVerifier = createPlaceDuplicateVerifier(mockCatalogApi, adminMembership);
+    const placeReview = await placeVerifier(
+      {
+        expected_revision: 0,
+        type: "airport",
+        name: "Nuevo Aeropuerto",
+        iata_code: "PUJ",
+        aliases: [],
+        access_instructions: null,
+        active: true,
+      },
+      new ApiRequestError(409, "catalog_duplicate", "Duplicado", {
+        existingId: placeExisting.id,
+        uncertain: false,
+      }),
+      new AbortController().signal,
+    );
+    expect(placeReview.outcome).toBe("needs_review");
+    if (placeReview.outcome === "needs_review") {
+      expect(placeReview.reason).toContain("Aeropuerto Internacional de Punta Cana");
+      expect(placeReview.reason).toContain("PUJ");
+    }
+
+    // Agencies 409 check: supplier-only or RNC collision -> Por revisar (not auto-linked)
+    const agencyVerifier = createAgencyDuplicateVerifier(mockPartiesApi, adminMembership);
+    const agencyNeedsReview = await agencyVerifier(
+      {
+        expected_revision: 0,
+        active: true,
+        reference_policy: "optional",
+        partner: { name: "Proveedor Y Agencia", tax_id: "101202303", email: null, phone: null },
+      },
+      new ApiRequestError(409, "party_duplicate", "Existe", {
+        existingPartnerId: 42,
+        uncertain: false,
+      }),
+      new AbortController().signal,
+    );
+    expect(agencyNeedsReview.outcome).toBe("needs_review");
+    if (agencyNeedsReview.outcome === "needs_review") {
+      expect(agencyNeedsReview.reason).toContain("Usar el registro existente");
+    }
+
+    const agencyAlreadyHere = await agencyVerifier(
+      {
+        expected_revision: 0,
+        active: true,
+        reference_policy: "optional",
+        partner: { name: "Viajes Caribe", tax_id: null, email: null, phone: null },
+      },
+      new ApiRequestError(409, "party_duplicate", "Existe", {
+        existingPartnerId: 99,
+        uncertain: false,
+      }),
+      new AbortController().signal,
+    );
+    expect(agencyAlreadyHere).toEqual({ outcome: "existing" });
+
+    // Panel UI + pending TSV + check error + Detener during verification
+    let copiedText = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: vi.fn(async (text: string) => {
+          copiedText = text;
+        }),
+      },
+      configurable: true,
+    });
+
+    const executeZone409 = vi.fn().mockRejectedValue(
+      new ApiRequestError(409, "catalog_duplicate", "Duplicado", {
+        existingId: zoneActive.id,
+        uncertain: false,
+      }),
+    );
+
+    render(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="zones"
+          executeCreate={executeZone409}
+          verifyDuplicate={createZoneDuplicateVerifier(mockCatalogApi, adminMembership)}
+          onAnyCreated={() => {}}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+
+    await userEvent.type(
+      screen.getByLabelText(es.catalog.import.pasteLabel),
+      "Código\tNombre\nPUJ-NORTE\tBávaro Norte\nZ-COL\tNombre Distinto\nZ-ERR\tFalla Check",
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.runImport(3) }));
+
+    expect(await screen.findByText(es.catalog.import.summary.existing(1))).toBeTruthy();
+    expect(screen.getByText(es.catalog.import.summary.needsReview(2))).toBeTruthy();
+    expect(screen.getByText(/Choca con la zona existente "PUJ-NORTE · Otro Nombre"/)).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.copyPending }));
+    expect(copiedText).toContain("Z-COL\tNombre Distinto");
+    expect(copiedText).toContain("Z-ERR\tFalla Check");
+    expect(copiedText).not.toContain("Bávaro Norte\tYa existía");
+
+    // Verify Detener aborts in-flight duplicate check and leaves remaining rows stopped
+    cleanup();
+    let resolveSlowVerify!: () => void;
+    const slowVerify = vi.fn(
+      () =>
+        new Promise<{ outcome: "existing" }>((resolve) => {
+          resolveSlowVerify = () => resolve({ outcome: "existing" });
+        }),
+    );
+    render(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="zones"
+          executeCreate={executeZone409}
+          verifyDuplicate={slowVerify}
+          onAnyCreated={() => {}}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.type(
+      screen.getByLabelText(es.catalog.import.pasteLabel),
+      "Código\tNombre\nZ-1\tUno\nZ-2\tDos",
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.runImport(2) }));
+    await waitFor(() => expect(slowVerify).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.stopImport }));
+    resolveSlowVerify();
+
+    expect(await screen.findByText(es.catalog.import.stoppedNotice)).toBeTruthy();
+    expect(screen.getByText(es.catalog.import.summary.needsReview(1))).toBeTruthy();
+    expect(screen.getByText(es.catalog.import.summary.stopped(1))).toBeTruthy();
+  });
+
+  it("Point 7 & 10: stops cleanly on 5th 429 leaving row resumable, and invalidates list once on finish/stop", async () => {
+    const onAnyCreated = vi.fn();
+    let attempts = 0;
+    const executeRateLimit = vi.fn(async (payload: { code: string }) => {
+      if (payload.code === "Z-1") return { id: "1" };
+      attempts += 1;
+      throw new ApiRequestError(429, "too_many_attempts", "Lento", {
+        retryAfterMs: 1,
+        uncertain: false,
+      });
+    });
+
+    render(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="zones"
+          executeCreate={executeRateLimit}
+          onAnyCreated={onAnyCreated}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+
+    await userEvent.type(
+      screen.getByLabelText(es.catalog.import.pasteLabel),
+      "Código\tNombre\nZ-1\tUno\nZ-2\tDos\nZ-3\tTres",
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.runImport(3) }));
+
+    expect(await screen.findByText(es.catalog.import.rateLimitHaltedNotice)).toBeTruthy();
+    // 1 initial + 4 retries = 5 attempts on Z-2; Z-3 never started
+    expect(attempts).toBe(5);
+    expect(screen.getAllByText(es.catalog.import.rowStatuses.stopped)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: es.catalog.import.runImport(2) })).toBeTruthy();
+
+    // Point 10: onAnyCreated called only once across batch finish/stop (not per created row)
+    expect(onAnyCreated).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    const onCreatedBatch = vi.fn();
+    const executeBatch = vi.fn().mockResolvedValue({ id: "ok" });
+    render(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="zones"
+          executeCreate={executeBatch}
+          onAnyCreated={onCreatedBatch}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.type(
+      screen.getByLabelText(es.catalog.import.pasteLabel),
+      "Código\tNombre\nZ-1\tUno\nZ-2\tDos\nZ-3\tTres",
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.import.runImport(3) }));
+    await screen.findByText(es.catalog.import.summary.created(3));
+    expect(onCreatedBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("Point 8, 11, 12, 13: waits and recalculates when zone directory loads, blocks error/truncated, accepts only CSV, copies pending with 0 valid rows, and hints today zone", async () => {
+    const noopCreate = vi.fn();
+    const onRetry = vi.fn();
+
+    // Point 8 + Point 13: places preview waits during loading and recalculates once ready
+    const view = render(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="places"
+          zoneDirectoryState={{ zones: [], status: "loading", truncated: false, onRetry }}
+          executeCreate={noopCreate}
+          onAnyCreated={() => {}}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+
+    // Point 13: zone-from-today hint alongside expected columns
+    expect(screen.getByText(/Si indicas una zona, se asignará vigente desde hoy/)).toBeTruthy();
+
+    // Point 11: accept=".csv,text/csv" only and reject .txt upload
+    const fileInput = screen.getByLabelText(es.catalog.import.fileLabel) as HTMLInputElement;
+    expect(fileInput.getAttribute("accept")).toBe(".csv,text/csv");
+
+    await userEvent.type(
+      screen.getByLabelText(es.catalog.import.pasteLabel),
+      "Tipo\tNombre\tZona\nHotel\tHotel Palma\tPUJ-NORTE",
+    );
+    expect(screen.getByText(es.catalog.import.zonesWaitingNotice)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: es.catalog.import.runImport(0) }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    // Directory arrives -> preview automatically recalculates to ready!
+    view.rerender(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="places"
+          zoneDirectoryState={{ zones: [zoneActive], status: "ready", truncated: false, onRetry }}
+          executeCreate={noopCreate}
+          onAnyCreated={() => {}}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+    expect(await screen.findByText(es.catalog.import.summary.ready(1))).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: es.catalog.import.runImport(1) }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+
+    // Error state blocks zone rows cleanly with retry (never false "Zona activa no encontrada")
+    view.rerender(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="places"
+          zoneDirectoryState={{ zones: [], status: "error", truncated: false, onRetry }}
+          executeCreate={noopCreate}
+          onAnyCreated={() => {}}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+    expect(await screen.findByText(es.catalog.import.zonesErrorNotice)).toBeTruthy();
+    expect(screen.queryByText(/Zona activa no encontrada/)).toBeNull();
+    // Point 12: 0 valid rows before any import -> Copiar filas pendientes is visible!
+    expect(screen.getByRole("button", { name: es.catalog.import.copyPending })).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.import.retryZonesDirectory }),
+    );
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    // Truncated directory also blocks zone rows with clear notice
+    view.rerender(
+      <UnsavedChangesProvider>
+        <CatalogImportPanel
+          kind="places"
+          zoneDirectoryState={{ zones: [zoneActive], status: "ready", truncated: true, onRetry }}
+          executeCreate={noopCreate}
+          onAnyCreated={() => {}}
+          onDirtyChange={() => {}}
+          onRequestClose={() => {}}
+        />
+      </UnsavedChangesProvider>,
+    );
+    expect(await screen.findByText(es.catalog.import.zonesTruncatedNotice)).toBeTruthy();
+    expect(screen.getByText(es.catalog.import.summary.ready(0))).toBeTruthy();
+
+    // Point 11: upload .txt explicitly refused (bypassing accept via userEvent applyOptions)
+    const txtFile = new File(["Código\tNombre\nZ1\tUno"], "excel.txt", { type: "text/plain" });
+    await userEvent.upload(fileInput, txtFile, { applyAccept: false });
+    expect(await screen.findByText(es.catalog.import.parseErrors.invalid_file_type)).toBeTruthy();
+    expect(decodeTabularBytes(new Uint8Array([0xff, 0xfe, 0x41, 0x00])).utf16Unsupported).toBe(
+      true,
+    );
   });
 });

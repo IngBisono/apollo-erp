@@ -38,6 +38,7 @@ import {
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
 import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createPlaceDuplicateVerifier } from "./import/duplicate-verifiers";
 import { ZonePicker } from "./ZonePicker";
 
 type PlaceFormValues = {
@@ -1085,7 +1086,18 @@ export function PlacesSection({
       {importOpen && canWrite && (
         <CatalogImportPanel
           kind="places"
-          activeZones={zonesDirectoryQuery.data?.zones ?? []}
+          zoneDirectoryState={{
+            zones: zonesDirectoryQuery.data?.zones ?? [],
+            status: zonesDirectoryQuery.isPending
+              ? "loading"
+              : zonesDirectoryQuery.isError
+                ? "error"
+                : "ready",
+            truncated: zonesDirectoryQuery.data?.truncated ?? false,
+            onRetry: () => {
+              void zonesDirectoryQuery.refetch();
+            },
+          }}
           executeCreate={(payload, operationId, signal) =>
             catalogApi.createPlace(
               membership,
@@ -1094,6 +1106,7 @@ export function PlacesSection({
               signal,
             )
           }
+          verifyDuplicate={createPlaceDuplicateVerifier(catalogApi, membership)}
           onAnyCreated={() => void invalidatePlacesCache()}
           onDirtyChange={setImportDirty}
           onRequestClose={() =>

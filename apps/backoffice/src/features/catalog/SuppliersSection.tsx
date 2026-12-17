@@ -29,6 +29,7 @@ import {
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
 import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createSupplierDuplicateVerifier } from "./import/duplicate-verifiers";
 import {
   buildCanonicalConflictRows,
   buildCompanyPartnerPayload,
@@ -669,6 +670,7 @@ export function SuppliersSection({
               signal,
             )
           }
+          verifyDuplicate={createSupplierDuplicateVerifier(partiesApi, membership)}
           onAnyCreated={() => void invalidateSuppliersCache()}
           onDirtyChange={setImportDirty}
           onRequestClose={() =>

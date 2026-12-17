@@ -41,10 +41,13 @@ export type PreparedImportRow<K extends CatalogImportKind = CatalogImportKind> =
   payload?: CatalogImportPayloadByKind[K];
 };
 
+export type ImportZoneDirectoryStatus = "loading" | "error" | "ready";
+
 export type PreparedImportSheet<K extends CatalogImportKind = CatalogImportKind> = {
   rawHeaders: string[];
   ignoredColumns: string[];
   missingColumnsError?: string;
+  usesZones: boolean;
   rows: PreparedImportRow<K>[];
 };
 
@@ -210,9 +213,19 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
   headers: readonly string[];
   rows: readonly ParsedTabularRow[];
   activeZones?: readonly CatalogZone[];
+  zoneDirectoryStatus?: ImportZoneDirectoryStatus;
+  zoneDirectoryTruncated?: boolean;
   today?: string;
 }): PreparedImportSheet<K> {
-  const { kind, headers, rows, activeZones = [], today = todayInSantoDomingo() } = options;
+  const {
+    kind,
+    headers,
+    rows,
+    activeZones = [],
+    zoneDirectoryStatus = "ready",
+    zoneDirectoryTruncated = false,
+    today = todayInSantoDomingo(),
+  } = options;
   const aliases = HEADER_ALIASES[kind];
 
   const columnMap = new Map<string, number>();
@@ -237,6 +250,7 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
       rawHeaders: [...headers],
       ignoredColumns,
       missingColumnsError: es.catalog.import.missingHeadersError(missing.join(", ")),
+      usesZones: false,
       rows: [],
     };
   }
@@ -249,12 +263,37 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
 
   const seenPrimaryKeys = new Map<string, number>();
   const seenSecondaryKeys = new Map<string, number>();
+  let usesZones = false;
 
   const prepared: PreparedImportRow<K>[] = [];
 
   for (const row of rows) {
     const id = crypto.randomUUID();
     const operationId = crypto.randomUUID();
+
+    // Non-empty cells beyond the declared header columns must error instead of
+    // being silently dropped during column mapping.
+    const hasExtraCells =
+      row.cells.length > headers.length &&
+      row.cells.slice(headers.length).some((cell) => cell.trim().length > 0);
+    if (hasExtraCells) {
+      const summaryText =
+        row.cells
+          .map((cell) => cell.trim())
+          .filter(Boolean)
+          .slice(0, 2)
+          .join(" · ") || "—";
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "error",
+        errorMessage: es.catalog.import.extraCellsError,
+      });
+      continue;
+    }
 
     if (kind === "zones") {
       const code = readField(row, "code").toUpperCase();
@@ -355,9 +394,18 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
         if (isHubPlaceType(placeType)) {
           error = es.catalog.import.validation.placeHubNoZone;
         } else {
-          const zoneResolution = resolveExactActiveZone(rawZone, activeZones);
-          if (zoneResolution.error) error = zoneResolution.error;
-          else resolvedZoneId = zoneResolution.zoneId;
+          usesZones = true;
+          if (zoneDirectoryStatus === "loading") {
+            error = es.catalog.import.validation.placeZoneLoading;
+          } else if (zoneDirectoryStatus === "error") {
+            error = es.catalog.import.validation.placeZoneLoadError;
+          } else if (zoneDirectoryTruncated) {
+            error = es.catalog.import.validation.placeZoneDirectoryTruncated;
+          } else {
+            const zoneResolution = resolveExactActiveZone(rawZone, activeZones);
+            if (zoneResolution.error) error = zoneResolution.error;
+            else resolvedZoneId = zoneResolution.zoneId;
+          }
         }
       }
 
@@ -374,8 +422,11 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
         continue;
       }
 
-      const nameKey = normalizeImportKey(name);
-      const dupLine = seenPrimaryKeys.get(nameKey);
+      // Server uniqueness for places is keyed by (type + name) and airport IATA.
+      const placePrimaryKey = `${placeType}::${normalizeImportKey(name)}`;
+      const dupLine =
+        seenPrimaryKeys.get(placePrimaryKey) ??
+        (placeType === "airport" && rawIata ? seenSecondaryKeys.get(rawIata) : undefined);
       if (dupLine !== undefined) {
         prepared.push({
           id,
@@ -388,7 +439,10 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
         });
         continue;
       }
-      seenPrimaryKeys.set(nameKey, row.lineNumber);
+      seenPrimaryKeys.set(placePrimaryKey, row.lineNumber);
+      if (placeType === "airport" && rawIata) {
+        seenSecondaryKeys.set(rawIata, row.lineNumber);
+      }
 
       prepared.push({
         id,
@@ -522,6 +576,7 @@ export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
   return {
     rawHeaders: [...headers],
     ignoredColumns,
+    usesZones,
     rows: prepared,
   };
 }

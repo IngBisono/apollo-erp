@@ -36,6 +36,7 @@ const readerMembership: MembershipFixture = {
 
 async function installMockImportBackend(page: Page) {
   let activeMembership: MembershipFixture = adminMembership;
+  let zoneListRequests = 0;
   const zones = [
     {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
@@ -87,10 +88,26 @@ async function installMockImportBackend(page: Page) {
     }
 
     if (url.pathname === "/api/apollo/v1/catalog/zones" && request.method() === "GET") {
+      zoneListRequests += 1;
       await route.fulfill({
         status: 200,
         headers,
         body: JSON.stringify({ data: zones, page: 1, has_more: false }),
+      });
+      return;
+    }
+
+    const singleZoneMatch = url.pathname.match(/^\/api\/apollo\/v1\/catalog\/zones\/([^/]+)$/);
+    if (singleZoneMatch && request.method() === "GET") {
+      const found = zones.find((zone) => zone.id === singleZoneMatch[1]);
+      if (found) {
+        await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: found }) });
+        return;
+      }
+      await route.fulfill({
+        status: 404,
+        headers,
+        body: JSON.stringify({ error: { code: "not_found", message: "No encontrado" } }),
       });
       return;
     }
@@ -140,12 +157,16 @@ async function installMockImportBackend(page: Page) {
       body: JSON.stringify({ data: [], page: 1, has_more: false }),
     });
   });
+
+  return {
+    getZoneListRequests: () => zoneListRequests,
+  };
 }
 
 test("catalog Excel import: paste valid + error + server duplicate row, accessibility (axe), 320px and read-only guard", async ({
   page,
 }, testInfo) => {
-  await installMockImportBackend(page);
+  const mockState = await installMockImportBackend(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/catalogo");
@@ -167,11 +188,13 @@ test("catalog Excel import: paste valid + error + server duplicate row, accessib
     fullPage: true,
   });
 
+  const beforeImportListCalls = mockState.getZoneListRequests();
   await page.getByRole("button", { name: "Importar válidas (2)" }).click();
   await expect(page.getByText("Creadas: 1")).toBeVisible();
   await expect(page.getByText("Ya existían: 1")).toBeVisible();
   await expect(page.getByRole("button", { name: "Copiar filas pendientes" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "Costa del Este" })).toBeVisible();
+  expect(mockState.getZoneListRequests() - beforeImportListCalls).toBe(1);
 
   const axe1440 = await new AxeBuilder({ page }).analyze();
   expect(axe1440.violations).toEqual([]);

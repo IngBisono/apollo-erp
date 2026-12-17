@@ -30,6 +30,7 @@ import {
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
 import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createAgencyDuplicateVerifier } from "./import/duplicate-verifiers";
 import {
   agencyPartnerFieldAliases,
   buildCanonicalConflictRows,
@@ -689,6 +690,7 @@ export function AgenciesSection({
               signal,
             )
           }
+          verifyDuplicate={createAgencyDuplicateVerifier(partiesApi, membership)}
           onAnyCreated={() => void invalidateAgenciesCache()}
           onDirtyChange={setImportDirty}
           onRequestClose={() =>

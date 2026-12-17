@@ -23,6 +23,7 @@ import {
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
 import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createZoneDuplicateVerifier } from "./import/duplicate-verifiers";
 
 type ZoneFormValues = {
   code: string;
@@ -409,6 +410,7 @@ export function ZonesSection({
               signal,
             )
           }
+          verifyDuplicate={createZoneDuplicateVerifier(catalogApi, membership)}
           onAnyCreated={() => void invalidateZonesCache()}
           onDirtyChange={setImportDirty}
           onRequestClose={() =>
