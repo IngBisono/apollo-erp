@@ -11,6 +11,7 @@ use Apollo\Catalog\Domain\CatalogResource;
 use Apollo\Catalog\Domain\PlaceType;
 use Apollo\Catalog\Domain\ZoneAssignment;
 use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 
@@ -71,7 +72,8 @@ $store = new class implements CatalogStore
 
     public function history(CatalogResource $resource, string $operatorId, string $id, int $page): array
     {
-        return $this->audit[$operatorId] ?? [];
+        return ['data' => array_map(fn (array $change): array => ['actor_user_id' => $change['actor_user_id']],
+            array_values($this->audit[$operatorId] ?? [])), 'page' => $page, 'has_more' => false];
     }
 
     public function previous(string $operatorId, string $operationId): ?array
@@ -101,7 +103,18 @@ $store = new class implements CatalogStore
             'before'                                                               => $before, 'after' => $after, 'occurred_at' => $now->format('c')];
     }
 };
-$catalog = new Catalog($access, $store);
+$names = new class implements ActorNames
+{
+    public array $queried = [];
+
+    public function lookup(array $userIds): array
+    {
+        $this->queried[] = $userIds;
+
+        return [7 => 'Synthetic actor'];
+    }
+};
+$catalog = new Catalog($access, $store, $names);
 $details = ['name' => 'Zona A', 'code' => 'ZONE-A', 'active' => true];
 $create = new CatalogCommand(CatalogResource::Zone, 'zone-a', 'zone-a', 0, $details);
 check($catalog->list(CatalogResource::Zone, [], 1)['data'] === [], 'Branch-scoped Sales can read the operator catalog');
@@ -119,7 +132,11 @@ check($saved['revision'] === 1, 'Creation sets revision 1');
 $deactivate = new CatalogCommand(CatalogResource::Zone, 'zone-a', 'deactivate-a', 1, array_replace($details, ['active' => false]));
 check($catalog->apply($deactivate)['active'] === false, 'Deactivation is a new revision');
 check($catalog->apply($create) === $saved, 'Replay returns original snapshot after deactivation');
-check(count($catalog->history(CatalogResource::Zone, 'zone-a', 1)) === 2, 'Replay cannot add a history entry');
+$history = $catalog->history(CatalogResource::Zone, 'zone-a', 1)['data'];
+check(count($history) === 2, 'Replay cannot add a history entry');
+check($names->queried === [[7]] && array_column($history, 'actor_name') === ['Synthetic actor', 'Synthetic actor'], 'Names use one batched lookup');
+$store->audit['operator-a']['deactivate-a']['actor_user_id'] = 999;
+check($catalog->history(CatalogResource::Zone, 'zone-a', 1)['data'][1]['actor_name'] === null, 'Missing actor is null');
 fails(fn () => $catalog->apply(new CatalogCommand(CatalogResource::Zone, 'zone-a', 'stale', 1, $details)), CatalogConflict::class);
 fails(fn () => $catalog->apply(new CatalogCommand(CatalogResource::Zone, 'zone-a', 'deactivate-a', 1, $details)), CatalogConflict::class);
 $store->records['operator-b']['zones']['foreign'] = ['id' => 'foreign'];

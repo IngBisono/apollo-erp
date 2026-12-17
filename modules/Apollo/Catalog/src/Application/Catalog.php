@@ -9,6 +9,7 @@ use Apollo\Catalog\Domain\CatalogResource;
 use Apollo\Catalog\Domain\PlaceType;
 use Apollo\Catalog\Domain\ZoneAssignment;
 use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -24,7 +25,7 @@ final readonly class Catalog
 
     private const WRITE = ['configuration.manage'];
 
-    public function __construct(private OperatorAccess $access, private CatalogStore $store) {}
+    public function __construct(private OperatorAccess $access, private CatalogStore $store, private ActorNames $actorNames) {}
 
     public function list(CatalogResource $resource, array $filters, int $page): array
     {
@@ -51,7 +52,12 @@ final readonly class Catalog
             throw new CatalogNotFound;
         }
 
-        return $this->store->history($resource, $actor->operatorId, $id, $page);
+        $history = $this->store->history($resource, $actor->operatorId, $id, $page);
+        $ids = array_values(array_unique(array_column($history['data'], 'actor_user_id')));
+        $names = $this->actorNames->lookup($ids);
+        $history['data'] = array_map(fn (array $event): array => [...$event, 'actor_name' => $names[$event['actor_user_id']] ?? null], $history['data']);
+
+        return $history;
     }
 
     public function apply(CatalogCommand $command): array
@@ -84,33 +90,50 @@ final readonly class Catalog
             }
             $assignments = $before['zone_assignments'] ?? [];
             $last = $assignments[array_key_last($assignments)] ?? null;
+            $now = new DateTimeImmutable;
+            $assignment = $command->assignment;
+            if ($assignment !== null && self::sameAssignment($assignment, $assignments, self::businessDate($now))) {
+                $assignment = null;
+            }
             if ($command->resource === CatalogResource::Place) {
                 PlaceType::from($command->details['type'])->requireCompatible($command->details['iata_code'],
-                    $last !== null || $command->assignment !== null);
+                    $last !== null || $assignment !== null);
             }
             $duplicate = $this->store->duplicate($command->resource, $operator, $command->id, $command->details);
             if ($duplicate !== null) {
                 throw new CatalogConflict($duplicate);
             }
             $closePrevious = false;
-            if ($command->assignment !== null) {
-                $zone = $this->store->find(CatalogResource::Zone, $operator, $command->assignment->zoneId);
+            if ($assignment !== null) {
+                $zone = $this->store->find(CatalogResource::Zone, $operator, $assignment->zoneId);
                 if ($zone === null || ! $zone['active']) {
                     throw new CatalogConflict;
                 }
-                $closePrevious = $last !== null && $command->assignment->closes(ZoneAssignment::fromArray($last));
+                $closePrevious = $last !== null && $assignment->closes(ZoneAssignment::fromArray($last));
             }
             $this->store->save($command->resource, $operator, $command->id, $command->expectedRevision, $command->details);
-            if ($command->assignment !== null) {
-                $this->store->assign($operator, $command->id, $command->assignment, $closePrevious);
+            if ($assignment !== null) {
+                $this->store->assign($operator, $command->id, $assignment, $closePrevious);
             }
             $after = $this->store->find($command->resource, $operator, $command->id)
                 ?? throw new LogicException('Saved catalog record missing from transaction.');
-            $now = new DateTimeImmutable;
             $this->store->audit($current, $command, $before, $after, $now);
 
             return self::visible($after, self::businessDate($now));
         });
+    }
+
+    private static function sameAssignment(ZoneAssignment $desired, array $assignments, string $today): bool
+    {
+        $last = array_key_last($assignments);
+        foreach ($assignments as $index => $assignment) {
+            $appliesToday = $assignment['starts_on'] <= $today && ($assignment['ends_on'] === null || $assignment['ends_on'] > $today);
+            if (($index === $last || $appliesToday) && $desired == ZoneAssignment::fromArray($assignment)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function businessDate(DateTimeImmutable $instant): string
