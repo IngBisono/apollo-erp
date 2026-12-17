@@ -8,12 +8,12 @@ import { basename, dirname, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
-import { checkCatalogSessions, checkPartySessions, checkRateSessions, checkReservationSessions, checkSessions } from '../tests/identity/session-http.mjs';
+import { checkCatalogSessions, checkExcursionSessions, checkPartySessions, checkRateSessions, checkReservationSessions, checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration', 'catalog', 'parties', 'rates', 'reservations', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration', 'catalog', 'parties', 'rates', 'reservations', 'excursions', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
 const supportOnly = process.argv[3] === 'support';
 const mfaRecoveryOnly = process.argv[3] === 'mfa-recovery';
 const mfaAdministrationOnly = process.argv[3] === 'mfa-administration';
@@ -25,10 +25,11 @@ const catalogOnly = process.argv[3] === 'catalog';
 const partiesOnly = process.argv[3] === 'parties';
 const ratesOnly = process.argv[3] === 'rates';
 const reservationsOnly = process.argv[3] === 'reservations';
+const excursionsOnly = process.argv[3] === 'excursions';
 const supportBrowserOnly = process.argv[3] === 'support-ui';
 const browserMode = process.argv[3] === 'ui' || supportBrowserOnly;
 let responseContract;
-if (contractMode || catalogOnly || partiesOnly || ratesOnly || reservationsOnly) {
+if (contractMode || catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly) {
   const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
   responseContract = createResponseContract(JSON.parse(readFileSync(resolve(root, 'docs/contracts/platform-v1.openapi.json'), 'utf8')), { validateRequests: true });
 }
@@ -189,7 +190,12 @@ try {
     assert.match(result, /Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified/);
     console.log(result);
   }
-  const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly || ratesOnly || reservationsOnly ? 'catalog' : undefined));
+  if (excursionsOnly || contractMode) {
+    const result = run(php, [resolve(root, 'tests/excursions/integration.php')], { env });
+    assert.match(result, /Apollo excursions PostgreSQL constraints, uniqueness, concurrency and audit verified/);
+    console.log(result);
+  }
+  const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly ? 'catalog' : undefined));
   const base = `http://127.0.0.1:${await port()}`;
   const frontend = browserMode ? `http://127.0.0.1:${await port()}` : base;
   // The HTTP server and separate worker must share the trusted origin too.
@@ -211,7 +217,7 @@ try {
       const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
       await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture,
         mail: { drain: drainMail, messages: smtp.messages }, supportOnly: supportBrowserOnly });
-    } else if (!catalogOnly && !partiesOnly && !ratesOnly && !reservationsOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
+    } else if (!catalogOnly && !partiesOnly && !ratesOnly && !reservationsOnly && !excursionsOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
       if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
         expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
       }
@@ -236,6 +242,10 @@ try {
     if (contractMode || reservationsOnly) {
       const reservationUsers = reservationsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
       await checkReservationSessions(base, reservationUsers, loginPassword, fixture);
+    }
+    if (contractMode || excursionsOnly) {
+      const excursionUsers = excursionsOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+      await checkExcursionSessions(base, excursionUsers, loginPassword, fixture);
     }
     if (contractMode) contractCoverage = responseContract.assertCoverage();
   } finally { globalThis.fetch = originalFetch; }

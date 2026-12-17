@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Excursions\Infrastructure;
+
+use Apollo\Excursions\Application\ExcursionStore;
+use Apollo\Excursions\Contracts\ExcursionDirectory;
+use Apollo\Excursions\Domain\AvailabilityEvaluator;
+use Apollo\Excursions\Domain\ExcursionText;
+use Apollo\Excursions\Domain\PickupPriority;
+
+final readonly class PostgresExcursionDirectory implements ExcursionDirectory
+{
+    public function __construct(private ExcursionStore $store) {}
+
+    public function availability(string $operator, string $excursionId, string $date, int $adults, int $children, int $infants): ?array
+    {
+        if (! ExcursionText::isId($excursionId)) {
+            return null;
+        }
+        $excursion = $this->store->findExcursion($operator, $excursionId);
+        if ($excursion === null) {
+            return null;
+        }
+
+        return AvailabilityEvaluator::evaluate($excursion, $date, $adults, $children, $infants);
+    }
+
+    public function pickup(string $operator, string $excursionId, string $lodgingId, ?string $shiftId, ?string $supplierId = null): ?array
+    {
+        if (! ExcursionText::isId($excursionId) || ! ExcursionText::isId($lodgingId)
+            || ($shiftId !== null && ! ExcursionText::isId($shiftId))
+            || ($supplierId !== null && ! ExcursionText::isId($supplierId))) {
+            return null;
+        }
+        if ($this->store->findExcursion($operator, $excursionId) === null) {
+            return null;
+        }
+
+        $candidates = $this->store->activePickupsForPlace($operator, $excursionId, $lodgingId);
+        $selected = PickupPriority::select($candidates, $shiftId, $supplierId);
+
+        return $selected === null ? null : [
+            'id'           => $selected['id'],
+            'excursion_id' => $selected['excursion_id'],
+            'place_id'     => $selected['place_id'],
+            'shift_id'     => $selected['shift_id'],
+            'supplier_id'  => $selected['supplier_id'],
+            'pickup_time'  => $selected['pickup_time'],
+            'location'     => $selected['location'],
+            'instructions' => $selected['instructions'],
+            'active'       => $selected['active'],
+            'revision'     => $selected['revision'],
+        ];
+    }
+}

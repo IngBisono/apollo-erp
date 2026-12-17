@@ -102,6 +102,7 @@ try {
         $root.'/modules/Apollo/Parties/database/migrations',
         $root.'/modules/Apollo/Rates/database/migrations',
         $root.'/modules/Apollo/Reservations/database/migrations',
+        $root.'/modules/Apollo/Excursions/database/migrations',
     ];
     $role = $runtime['DB_USERNAME'];
     if (! preg_match('/\A[A-Za-z_][A-Za-z0-9_$]{0,62}\z/', $role)) {
@@ -138,6 +139,10 @@ try {
         $connection->statement('GRANT SELECT, INSERT, UPDATE (origin_id, destination_id, classification, mode, scheduled_at, business_date, flight, zone_id, rate_status, rate_id, rate_revision, rate_amount, rate_charge_unit, rate_currency, rate_vehicle, rate_max_passengers, total_amount, total_status) ON TABLE public.apollo_reservation_routes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (last_number) ON TABLE public.apollo_reservation_sequences TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_reservation_changes TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (name, description, active, duration_minutes, transport_included, children_allowed, infants_allowed, min_passengers, max_passengers, weekdays, seasons, closed_dates, supplier_ids, revision) ON TABLE public.apollo_excursions TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (position, name, departure_time, active) ON TABLE public.apollo_excursion_shifts TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (place_id, shift_id, supplier_id, pickup_time, location, instructions, active, revision) ON TABLE public.apollo_excursion_pickups TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_excursion_changes TO '.$role);
         foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
             $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);
         }

@@ -27,7 +27,7 @@ const routes = [
   [/^(?:scripts\/platform\/backup\/|tests\/platform\/backup\/|tests\/isolation\/custody-(?:journal\.mjs|linux\.test\.mjs)$)/, ['core']],
   [/^tests\/isolation\//, ['core']],
   [/^(?:modules\/Apollo\/Platform\/native\/|scripts\/platform\/(?:deployment-descriptor|runtime-launcher)\.mjs$)|\.(?:ps1|cs)$/i, ['windows', 'core']],
-  [/^(?:apps\/apollo\/|modules\/|tests\/(?:catalog|core|identity|lab|maintenance|observability|parties|rates|reservations|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:catalog|core|parties|rates|reservations|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|operator-backup|symfony-security)\.mjs$))/, ['core']],
+  [/^(?:apps\/apollo\/|modules\/|tests\/(?:catalog|core|excursions|identity|lab|maintenance|observability|parties|rates|reservations|platform\/lifecycle)\/|scripts\/(?:platform\/|observability\/|verify-(?:catalog|core|excursions|parties|rates|reservations|runtime-bootstrap|database-binding|owner-policy-registry|identity(?:-maintenance)?|session-auth|lab|observability|deployment-lifecycle|operator-backup|symfony-security)\.mjs$))/, ['core']],
 ];
 
 export function classifyPaths(paths, { full = false } = {}) {

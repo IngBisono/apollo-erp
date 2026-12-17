@@ -12,16 +12,17 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing' || getenv('APOL
 }
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $catalog = is_string($path) && preg_match('~^/api/apollo/v1/catalog/(?:zones|places)(?:/[a-f0-9-]{36}(?:/history)?)?/?$~D', $path);
+$excursions = is_string($path) && preg_match('~^/api/apollo/v1/excursions(?:/[a-f0-9-]{36}(?:/(?:history|availability|pickup|pickups(?:/[a-f0-9-]{36}(?:/history)?)?))?)?/?$~D', $path);
 $parties = is_string($path) && preg_match('~^/api/apollo/v1/parties/(?:agencies/[a-f0-9-]{36}/contacts|agencies|suppliers)(?:/[a-f0-9-]{36}(?:/history)?)?/?$~D', $path);
 $rates = is_string($path) && preg_match('~^/api/apollo/v1/rates/transfers(?:/(?:options|[a-f0-9-]{36}(?:/history)?))?/?$~D', $path);
 $reservations = is_string($path) && preg_match('~^/api/apollo/v1/reservations(?:/(?:representatives|[a-f0-9-]{36}(?:/(?:history|voucher))?))?/?$~D', $path);
-if (! $catalog && ! $parties && ! $rates && ! $reservations && (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others|mfa/(?:enroll|confirm|recovery/(?:start|confirm))|password/(?:request|reset)))?|identity(?:/(?:context|areas/[a-z]+|security-events|users/(?:invite|[0-9]+/mfa-recovery)|mfa-recovery/authorizations|memberships(?:/[a-f0-9-]{36}(?:/history)?)?|support(?:/(?:users/invite|memberships(?:/[a-f0-9-]{36}(?:/history)?)?))?))?)/?$~D', $path))) {
+if (! $catalog && ! $excursions && ! $parties && ! $rates && ! $reservations && (! is_string($path) || ! preg_match('~^/api/apollo/v1/(?:session(?:/(?:login|logout|revoke-others|mfa/(?:enroll|confirm|recovery/(?:start|confirm))|password/(?:request|reset)))?|identity(?:/(?:context|areas/[a-z]+|security-events|users/(?:invite|[0-9]+/mfa-recovery)|mfa-recovery/authorizations|memberships(?:/[a-f0-9-]{36}(?:/history)?)?|support(?:/(?:users/invite|memberships(?:/[a-f0-9-]{36}(?:/history)?)?))?))?)/?$~D', $path))) {
     http_response_code(404);
     exit;
 }
 // The authorization contract bounds decoded fields. JSON escaping can use six
 // bytes per reason byte and two per reference byte, plus the command envelope.
-$bodyLimit = $reservations ? 131072 : ($catalog || rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096);
+$bodyLimit = $reservations || $excursions ? 131072 : ($catalog || rtrim($path, '/') === '/api/apollo/v1/identity/mfa-recovery/authorizations' ? 16384 : 4096);
 if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $bodyLimit) {
     http_response_code(413);
     exit;
