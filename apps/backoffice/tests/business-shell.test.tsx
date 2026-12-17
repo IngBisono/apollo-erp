@@ -163,7 +163,7 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     expect(document.title).toBe("Inicio · Apollo Backoffice");
     expect(screen.getByText("alcega-rd")).toBeTruthy();
     expect(screen.getByText("puj-01")).toBeTruthy();
-    expect(screen.getByText("En preparación")).toBeTruthy();
+    expect(screen.queryByText("En preparación")).toBeNull();
     // Point 9: technical metadata and capacity codes must not be shown on Home.
     expect(screen.queryByText("reservations.view")).toBeNull();
     expect(screen.queryByText("Capacidades habilitadas")).toBeNull();
@@ -177,11 +177,11 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     expect(nav.textContent).not.toContain("Operaciones");
 
     // Navigate to Reservaciones -> focus moves to new h1 and document.title updates.
-    await userEvent.click(screen.getByRole("link", { name: "Reservaciones" }));
+    await userEvent.click(within(nav).getByRole("link", { name: "Reservaciones" }));
     const resHeading = await screen.findByRole("heading", { name: "Reservaciones" });
     expect(document.activeElement).toBe(resHeading);
     expect(document.title).toBe("Reservaciones · Apollo Backoffice");
-    expect(screen.getByText("Sección aún no disponible")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tarifa pendiente" })).toBeTruthy();
 
     // Sidebar can collapse and reopen via keyboard.
     const toggle = screen.getByRole("button", { name: "Ocultar navegación lateral" });

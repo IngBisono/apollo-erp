@@ -1,0 +1,429 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Eye, Filter, Pencil, Plus } from "lucide-react";
+import { type RefObject, useId, useMemo } from "react";
+import type { Membership } from "../../api/identity-response";
+import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
+import type { Reservation, ReservationsApi } from "../../api/reservations-api";
+import { hasCapability } from "../../app/navigation";
+import { scopedQueryKey } from "../../app/query-client";
+import { Button } from "../../components/Button";
+import { DataTable, type DataTableColumn } from "../../components/DataTable";
+import { FilterBar, type FilterSelectConfig } from "../../components/FilterBar";
+import { Input } from "../../components/Input";
+import { es } from "../../i18n/es";
+import {
+  createDefaultReservationsUrlSearch,
+  type ReservationsUrlSearch,
+} from "../../lib/url-filters";
+import { isValidCalendarDate, todayInSantoDomingo } from "../catalog/catalog-format";
+import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import {
+  formatPassengersCompact,
+  formatReservationChannelAgency,
+  formatReservationRouteTotal,
+} from "./reservation-helpers";
+import { formatSantoDomingoDateTime } from "./santo-domingo-time";
+
+export function ReservationsListView({
+  reservationsApi,
+  partiesApi,
+  membership,
+  search,
+  onSearchChange,
+  headingRef,
+}: {
+  reservationsApi: ReservationsApi;
+  partiesApi: PartiesApi;
+  membership: Membership;
+  search: ReservationsUrlSearch;
+  onSearchChange: (next: ReservationsUrlSearch) => void;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
+  const canWrite = hasCapability(membership, "reservations.write");
+  const dateFromId = useId();
+  const dateToId = useId();
+  const codeFilterId = useId();
+  const holderFilterId = useId();
+
+  const agenciesDirectoryQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "reservations", "agencies-directory"),
+    queryFn: ({ signal }) => loadAgenciesDirectory(partiesApi, membership, signal),
+  });
+
+  const reservationsQuery = useQuery({
+    queryKey: scopedQueryKey(
+      membership,
+      "reservations",
+      "list",
+      search.date_from,
+      search.all_dates,
+      search.date_to,
+      search.code,
+      search.holder,
+      search.agency_id,
+      search.mode,
+      search.rate_status,
+      search.page,
+    ),
+    queryFn: ({ signal }) =>
+      reservationsApi.listReservations(
+        membership,
+        {
+          date_from: search.date_from || undefined,
+          date_to: search.date_to || undefined,
+          code: search.code || undefined,
+          holder: search.holder || undefined,
+          agency_id: search.agency_id !== "all" ? search.agency_id : undefined,
+          mode: search.mode !== "all" ? search.mode : undefined,
+          rate_status: search.rate_status !== "all" ? search.rate_status : undefined,
+          page: search.page,
+        },
+        signal,
+      ),
+  });
+
+  const isPendingTrayActive = search.rate_status === "pending";
+  const agencies = agenciesDirectoryQuery.data?.agencies ?? [];
+
+  const extraSelects = useMemo<readonly FilterSelectConfig[]>(
+    () => [
+      {
+        key: "agency_id",
+        label: es.reservations.filters.agency,
+        value: search.agency_id,
+        options: [
+          { value: "all", label: es.reservations.filters.allAgencies },
+          ...agencies.map((agency) => ({
+            value: agency.id,
+            label: agency.name ?? es.catalog.rates.directoryUnavailableName,
+          })),
+        ],
+        onChange: (agency_id) => onSearchChange({ ...search, agency_id, page: 1 }),
+      },
+      {
+        key: "mode",
+        label: es.reservations.filters.mode,
+        value: search.mode,
+        options: [
+          { value: "all", label: es.reservations.filters.allModes },
+          { value: "private", label: formatTransferModeLabel("private") },
+          { value: "shared", label: formatTransferModeLabel("shared") },
+        ],
+        onChange: (mode) =>
+          onSearchChange({
+            ...search,
+            mode: mode as ReservationsUrlSearch["mode"],
+            page: 1,
+          }),
+      },
+      {
+        key: "rate_status",
+        label: es.reservations.filters.rateStatus,
+        value: search.rate_status,
+        options: [
+          { value: "all", label: es.reservations.filters.allRateStatuses },
+          { value: "authorized", label: es.reservations.filters.rateAuthorized },
+          { value: "pending", label: es.reservations.filters.ratePending },
+        ],
+        onChange: (rate_status) =>
+          onSearchChange({
+            ...search,
+            rate_status: rate_status as ReservationsUrlSearch["rate_status"],
+            page: 1,
+          }),
+      },
+    ],
+    [agencies, onSearchChange, search],
+  );
+
+  const extraActiveCount =
+    (search.date_from ? 1 : 0) +
+    (search.date_to ? 1 : 0) +
+    (search.code.trim() ? 1 : 0) +
+    (search.holder.trim() ? 1 : 0);
+
+  const columns: readonly DataTableColumn<Reservation>[] = [
+    {
+      key: "code",
+      header: es.reservations.columns.code,
+      isRowHeader: true,
+      render: (item) => (
+        <Link to="/app/reservaciones/$reservationId" params={{ reservationId: item.id }}>
+          <strong>{item.code}</strong>
+        </Link>
+      ),
+    },
+    {
+      key: "holder",
+      header: es.reservations.columns.holder,
+      render: (item) => item.holder_name,
+    },
+    {
+      key: "scheduledAt",
+      header: es.reservations.columns.scheduledAt,
+      render: (item) => {
+        const route = item.routes[0];
+        return route ? formatSantoDomingoDateTime(route.scheduled_at) : "—";
+      },
+    },
+    {
+      key: "route",
+      header: es.reservations.columns.route,
+      render: (item) => {
+        const route = item.routes[0];
+        if (!route) return "—";
+        const originLabel = route.origin_name ?? es.catalog.rates.directoryUnavailableName;
+        const destLabel = route.destination_name ?? es.catalog.rates.directoryUnavailableName;
+        return `${originLabel} → ${destLabel}`;
+      },
+    },
+    {
+      key: "mode",
+      header: es.reservations.columns.mode,
+      render: (item) => {
+        const route = item.routes[0];
+        return route ? formatTransferModeLabel(route.mode) : "—";
+      },
+    },
+    {
+      key: "passengers",
+      header: es.reservations.columns.passengers,
+      render: (item) => formatPassengersCompact(item.adults, item.children, item.infants),
+    },
+    {
+      key: "channelAgency",
+      header: es.reservations.columns.channelAgency,
+      render: (item) => formatReservationChannelAgency(item),
+    },
+    {
+      key: "price",
+      header: es.reservations.columns.price,
+      align: "right",
+      render: (item) => {
+        const route = item.routes[0];
+        if (!route) return "—";
+        return (
+          <span
+            className={
+              route.rate_status === "pending"
+                ? "badge badge-inactive"
+                : "tabular-amount"
+            }
+          >
+            {formatReservationRouteTotal(route)}
+          </span>
+        );
+      },
+    },
+    {
+      key: "actions",
+      header: es.reservations.columns.actions,
+      align: "right",
+      render: (item) => (
+        <div className="catalog-row-actions">
+          <Link
+            to="/app/reservaciones/$reservationId"
+            params={{ reservationId: item.id }}
+            className="button-link"
+          >
+            <Eye aria-hidden="true" />
+            {es.reservations.actions.view}
+          </Link>
+          {canWrite && (
+            <Link
+              to="/app/reservaciones/$reservationId/editar"
+              params={{ reservationId: item.id }}
+              className="button-link"
+            >
+              <Pencil aria-hidden="true" />
+              {es.reservations.actions.edit}
+            </Link>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const rows = reservationsQuery.data?.data ?? [];
+  const listStatus = reservationsQuery.isPending
+    ? "loading"
+    : reservationsQuery.isError
+      ? "error"
+      : "ready";
+
+  return (
+    <div className="business-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{es.reservations.eyebrow}</p>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {es.reservations.heading}
+          </h1>
+          <p className="muted">{es.reservations.subtitle}</p>
+        </div>
+        <div className="actions">
+          <Button
+            variant={isPendingTrayActive ? "primary" : "default"}
+            aria-pressed={isPendingTrayActive}
+            onClick={() =>
+              onSearchChange({
+                ...search,
+                rate_status: isPendingTrayActive ? "all" : "pending",
+                page: 1,
+              })
+            }
+          >
+            <Filter aria-hidden="true" />
+            {es.reservations.pendingRateTrayAction}
+          </Button>
+          {canWrite && (
+            <Link to="/app/reservaciones/nueva" className="button-link primary">
+              <Plus aria-hidden="true" />
+              {es.reservations.actions.create}
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {isPendingTrayActive && (
+        <p className="status lab-notice" role="status">
+          {es.reservations.pendingRateTrayActiveNotice}
+        </p>
+      )}
+
+      <FilterBar
+        hideSearch
+        values={{ q: "", status: "all", page: search.page }}
+        extraSelects={extraSelects}
+        extraActiveCount={extraActiveCount}
+        extraFields={
+          <>
+            <div className="filter-field">
+              <label htmlFor={codeFilterId}>{es.reservations.filters.code}</label>
+              <Input
+                id={codeFilterId}
+                type="search"
+                value={search.code}
+                placeholder={es.reservations.filters.codePlaceholder}
+                onChange={(event) =>
+                  onSearchChange({ ...search, code: event.target.value, page: 1 })
+                }
+              />
+            </div>
+
+            <div className="filter-field">
+              <label htmlFor={holderFilterId}>{es.reservations.filters.holder}</label>
+              <Input
+                id={holderFilterId}
+                type="search"
+                value={search.holder}
+                placeholder={es.reservations.filters.holderPlaceholder}
+                onChange={(event) =>
+                  onSearchChange({ ...search, holder: event.target.value, page: 1 })
+                }
+              />
+            </div>
+
+            <div className="filter-field filter-date">
+              <label htmlFor={dateFromId}>{es.reservations.filters.dateFrom}</label>
+              <div className="filter-date-row">
+                <Input
+                  id={dateFromId}
+                  type="date"
+                  value={search.date_from}
+                  onChange={(event) => {
+                    const nextVal = isValidCalendarDate(event.target.value)
+                      ? event.target.value
+                      : "";
+                    onSearchChange({
+                      ...search,
+                      date_from: nextVal,
+                      all_dates: !nextVal,
+                      page: 1,
+                    });
+                  }}
+                />
+                {search.date_from ? (
+                  <Button
+                    onClick={() =>
+                      onSearchChange({
+                        ...search,
+                        date_from: "",
+                        all_dates: true,
+                        page: 1,
+                      })
+                    }
+                  >
+                    {es.reservations.allDatesAction}
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() =>
+                      onSearchChange({
+                        ...search,
+                        date_from: todayInSantoDomingo(),
+                        all_dates: false,
+                        page: 1,
+                      })
+                    }
+                  >
+                    {es.reservations.fromTodayAction}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="filter-field filter-date">
+              <label htmlFor={dateToId}>{es.reservations.filters.dateTo}</label>
+              <Input
+                id={dateToId}
+                type="date"
+                value={search.date_to}
+                onChange={(event) =>
+                  onSearchChange({
+                    ...search,
+                    date_to: isValidCalendarDate(event.target.value) ? event.target.value : "",
+                    page: 1,
+                  })
+                }
+              />
+            </div>
+          </>
+        }
+        onChange={(next) =>
+          onSearchChange({
+            ...search,
+            page: next.page,
+          })
+        }
+        onClearAll={() => onSearchChange(createDefaultReservationsUrlSearch())}
+        disabled={reservationsQuery.isPending}
+      />
+
+      <DataTable
+        title={es.reservations.tableTitle}
+        caption={es.reservations.tableCaption}
+        columns={columns}
+        rows={rows}
+        getRowKey={(item) => item.id}
+        status={listStatus}
+        loadingTitle={es.reservations.loadingTitle}
+        emptyTitle={es.reservations.emptyTitle}
+        emptyDescription={es.reservations.emptyDescription}
+        errorTitle={es.reservations.errors.loadListFailed}
+        onRetry={() => void reservationsQuery.refetch()}
+        pagination={
+          reservationsQuery.data
+            ? {
+                page: reservationsQuery.data.page,
+                hasMore: reservationsQuery.data.has_more,
+                onPageChange: (page) => onSearchChange({ ...search, page }),
+                disabled: reservationsQuery.isFetching,
+              }
+            : undefined
+        }
+      />
+    </div>
+  );
+}

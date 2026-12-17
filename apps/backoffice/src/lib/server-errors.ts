@@ -132,6 +132,23 @@ export function isRateOverlapError(
   );
 }
 
+export type ReservationRateConflictCode =
+  | "rate_changed"
+  | "rate_available"
+  | "rate_selection_required";
+
+export function isReservationRateConflictError(
+  error: unknown,
+): error is ApiRequestError & { code: ReservationRateConflictCode } {
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 409 &&
+    (error.code === "rate_changed" ||
+      error.code === "rate_available" ||
+      error.code === "rate_selection_required")
+  );
+}
+
 export function isPartyDuplicateError(
   error: unknown,
 ): error is ApiRequestError & { existingPartnerId: number } {

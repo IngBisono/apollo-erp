@@ -1,0 +1,675 @@
+import type { TransferRateOption } from "../../api/rates-api";
+import type {
+  Reservation,
+  ReservationChange,
+  ReservationCreate,
+  ReservationFrozenRate,
+  ReservationRateChoiceCreate,
+  ReservationRateChoiceRevision,
+  ReservationRevision,
+  ReservationRoute,
+  ReservationSource,
+} from "../../api/reservations-api";
+import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
+import { es } from "../../i18n/es";
+import { formatChargeUnitLong, formatTransferModeLabel } from "../catalog/rates-helpers";
+import {
+  composeSantoDomingoInstant,
+  extractSantoDomingoDateTime,
+  formatSantoDomingoDateTime,
+} from "./santo-domingo-time";
+
+const PHONE_RE = /^[0-9+(). xX#-]{1,40}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NON_EMPTY_INT_RE = /^(?:0|[1-9][0-9]{0,2})$/;
+
+export type ReservationFormValues = {
+  origin_id: string;
+  destination_id: string;
+  date: string;
+  time: string;
+  flight: string;
+  mode: "private" | "shared";
+  holder_name: string;
+  email: string;
+  phone: string;
+  adults: string;
+  children: string;
+  infants: string;
+  members: string[];
+  source: ReservationSource;
+  agency_id: string;
+  contact_id: string;
+  agency_reference: string;
+  representative_user_id: string;
+  public_notes: string;
+  internal_notes: string;
+};
+
+export type ReservationConflictComparisonResolvers = {
+  resolvePlaceName: (placeId: string) => string;
+  resolveAgencyName: (agencyId: string | null) => string;
+  resolveRepresentativeName: (userId: number | null) => string;
+};
+
+export function formatReservationRateSummary(
+  rate: Pick<ReservationFrozenRate, "amount" | "currency" | "charge_unit">,
+): string {
+  return `${rate.amount} ${rate.currency} ${formatChargeUnitLong(rate.charge_unit)}`;
+}
+
+export function formatPreSaveOptionDisplay(option: TransferRateOption): string {
+  return es.reservations.pricing.optionLabel(
+    option.vehicle,
+    option.max_passengers,
+    `${option.amount} ${option.currency} ${formatChargeUnitLong(option.charge_unit)}`,
+  );
+}
+
+export function formatReservationRouteTotal(
+  route: Pick<ReservationRoute, "rate" | "total" | "total_status">,
+): string {
+  if (route.total_status === "calculated" && route.total && route.rate) {
+    return `${route.total} ${route.rate.currency}`;
+  }
+  if (route.total_status === "rule_pending") {
+    return es.reservations.pricing.totalRulePending;
+  }
+  return es.reservations.pricing.ratePendingBadge;
+}
+
+export function formatReservationChannelAgency(
+  reservation: Pick<Reservation, "source" | "channel" | "agency_name" | "agency_id">,
+): string {
+  if (reservation.source === "agency") {
+    return reservation.agency_name
+      ? `${es.reservations.pricing.channelB2B} · ${reservation.agency_name}`
+      : es.reservations.channels.b2b;
+  }
+  if (reservation.source === "representative") {
+    return es.reservations.channels.b2cRepresentative;
+  }
+  return es.reservations.channels.b2cOffice;
+}
+
+export function formatPassengersCompact(
+  adults: number,
+  children: number,
+  infants: number,
+): string {
+  const total = adults + children + infants;
+  const parts: string[] = [`${adults} ad`];
+  if (children > 0) parts.push(`${children} ni`);
+  if (infants > 0) parts.push(`${infants} inf`);
+  return `${total} pax (${parts.join(", ")})`;
+}
+
+export function parsePassengerField(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!NON_EMPTY_INT_RE.test(trimmed)) return null;
+  const n = Number.parseInt(trimmed, 10);
+  return n >= 0 && n <= 999 ? n : null;
+}
+
+export function validateReservationFormDraft(
+  values: ReservationFormValues,
+  agencyPolicy: "required" | "optional" | "unused" | null,
+): {
+  fieldErrors: Record<string, string>;
+  adults: number;
+  children: number;
+  infants: number;
+  scheduledAt: string | null;
+  members: string[];
+} {
+  const fieldErrors: Record<string, string> = {};
+
+  if (!values.origin_id.trim()) {
+    fieldErrors.origin_id = es.reservations.form.validation.originRequired;
+  }
+  if (!values.destination_id.trim()) {
+    fieldErrors.destination_id = es.reservations.form.validation.destinationRequired;
+  }
+
+  const scheduledAt = composeSantoDomingoInstant(values.date, values.time);
+  if (!scheduledAt) {
+    if (!values.date.trim()) {
+      fieldErrors.date = es.reservations.form.validation.dateRequired;
+    } else {
+      fieldErrors.time = es.reservations.form.validation.timeRequired;
+    }
+  }
+
+  if (!values.holder_name.trim()) {
+    fieldErrors.holder_name = es.reservations.form.validation.holderRequired;
+  }
+
+  const cleanEmail = values.email.trim();
+  if (cleanEmail && (!EMAIL_RE.test(cleanEmail) || cleanEmail.length > 254)) {
+    fieldErrors.email = es.reservations.form.validation.emailInvalid;
+  }
+
+  const cleanPhone = values.phone.trim();
+  if (cleanPhone && !PHONE_RE.test(cleanPhone)) {
+    fieldErrors.phone = es.reservations.form.validation.phoneInvalid;
+  }
+
+  const adults = parsePassengerField(values.adults) ?? -1;
+  const children = parsePassengerField(values.children) ?? -1;
+  const infants = parsePassengerField(values.infants) ?? -1;
+  if (adults < 0) {
+    fieldErrors.adults = es.reservations.form.validation.passengersMinOne;
+  }
+  if (children < 0) {
+    fieldErrors.children = es.reservations.form.validation.passengersMinOne;
+  }
+  if (infants < 0) {
+    fieldErrors.infants = es.reservations.form.validation.passengersMinOne;
+  }
+  if (adults >= 0 && children >= 0 && infants >= 0 && adults + children + infants < 1) {
+    fieldErrors.adults = es.reservations.form.validation.passengersMinOne;
+  }
+
+  if (values.source === "agency") {
+    if (!values.agency_id.trim()) {
+      fieldErrors.agency_id = es.reservations.form.validation.agencyRequired;
+    } else if (agencyPolicy === "required" && !values.agency_reference.trim()) {
+      fieldErrors.agency_reference = es.reservations.form.validation.agencyReferenceRequired;
+    }
+  } else if (values.source === "representative") {
+    const repId = Number.parseInt(values.representative_user_id.trim(), 10);
+    if (!Number.isInteger(repId) || repId < 1) {
+      fieldErrors.representative_user_id = es.reservations.form.validation.representativeRequired;
+    }
+  }
+
+  const members = values.members.map((item) => item.trim()).filter(Boolean);
+
+  return {
+    fieldErrors,
+    adults: Math.max(0, adults),
+    children: Math.max(0, children),
+    infants: Math.max(0, infants),
+    scheduledAt,
+    members,
+  };
+}
+
+export function buildCreateReservationPayload(options: {
+  operationId: string;
+  values: ReservationFormValues;
+  scheduledAt: string;
+  adults: number;
+  children: number;
+  infants: number;
+  members: string[];
+  rateChoice: ReservationRateChoiceCreate;
+  agencyPolicy: "required" | "optional" | "unused" | null;
+}): ReservationCreate {
+  const {
+    operationId,
+    values,
+    scheduledAt,
+    adults,
+    children,
+    infants,
+    members,
+    rateChoice,
+    agencyPolicy,
+  } = options;
+
+  const common = {
+    operation_id: operationId,
+    expected_revision: 0 as const,
+    holder_name: values.holder_name.trim(),
+    email: values.email.trim() || null,
+    phone: values.phone.trim() || null,
+    adults,
+    children,
+    infants,
+    members,
+    public_notes: values.public_notes.trim() || null,
+    internal_notes: values.internal_notes.trim() || null,
+    routes: [
+      {
+        origin_id: values.origin_id,
+        destination_id: values.destination_id,
+        scheduled_at: scheduledAt,
+        mode: values.mode,
+        flight: values.flight.trim() || null,
+        rate: rateChoice,
+      },
+    ],
+  };
+
+  if (values.source === "agency") {
+    return {
+      ...common,
+      source: "agency",
+      agency_id: values.agency_id,
+      contact_id: values.contact_id.trim() || null,
+      ...(agencyPolicy !== "unused"
+        ? { agency_reference: values.agency_reference.trim() || null }
+        : {}),
+    };
+  }
+
+  if (values.source === "representative") {
+    return {
+      ...common,
+      source: "representative",
+      representative_user_id: Number.parseInt(values.representative_user_id, 10),
+    };
+  }
+
+  return {
+    ...common,
+    source: "office",
+  };
+}
+
+export function buildReviseReservationPayload(options: {
+  operationId: string;
+  expectedRevision: number;
+  values: ReservationFormValues;
+  scheduledAt: string;
+  adults: number;
+  children: number;
+  infants: number;
+  members: string[];
+  rateChoice: ReservationRateChoiceRevision;
+  agencyPolicy: "required" | "optional" | "unused" | null;
+  existingLanguage: string | null;
+}): ReservationRevision {
+  const {
+    operationId,
+    expectedRevision,
+    values,
+    scheduledAt,
+    adults,
+    children,
+    infants,
+    members,
+    rateChoice,
+    agencyPolicy,
+    existingLanguage,
+  } = options;
+
+  const common = {
+    operation_id: operationId,
+    expected_revision: expectedRevision,
+    holder_name: values.holder_name.trim(),
+    email: values.email.trim() || null,
+    phone: values.phone.trim() || null,
+    adults,
+    children,
+    infants,
+    members,
+    language: existingLanguage,
+    public_notes: values.public_notes.trim() || null,
+    internal_notes: values.internal_notes.trim() || null,
+    routes: [
+      {
+        origin_id: values.origin_id,
+        destination_id: values.destination_id,
+        scheduled_at: scheduledAt,
+        mode: values.mode,
+        flight: values.flight.trim() || null,
+        rate: rateChoice,
+      },
+    ],
+  };
+
+  if (values.source === "agency") {
+    return {
+      ...common,
+      source: "agency",
+      agency_id: values.agency_id,
+      contact_id: values.contact_id.trim() || null,
+      // When policy is "unused", omit agency_reference completely so server preserves or rejects unused changes per contract.
+      ...(agencyPolicy !== "unused"
+        ? { agency_reference: values.agency_reference.trim() || null }
+        : {}),
+    };
+  }
+
+  if (values.source === "representative") {
+    return {
+      ...common,
+      source: "representative",
+      representative_user_id: Number.parseInt(values.representative_user_id, 10),
+    };
+  }
+
+  return {
+    ...common,
+    source: "office",
+  };
+}
+
+export function haveReservationPricingInputsChanged(
+  existing: Reservation,
+  values: Pick<
+    ReservationFormValues,
+    "origin_id" | "destination_id" | "date" | "mode" | "adults" | "children" | "infants" | "source" | "agency_id"
+  >,
+): boolean {
+  const route = existing.routes[0];
+  if (!route) return true;
+  const draftAgencyId = values.source === "agency" ? values.agency_id || null : null;
+  const adults = parsePassengerField(values.adults);
+  const children = parsePassengerField(values.children);
+  const infants = parsePassengerField(values.infants);
+  return (
+    route.origin_id !== values.origin_id ||
+    route.destination_id !== values.destination_id ||
+    route.business_date !== values.date ||
+    route.mode !== values.mode ||
+    existing.adults !== adults ||
+    existing.children !== children ||
+    existing.infants !== infants ||
+    existing.agency_id !== draftAgencyId
+  );
+}
+
+export function formatReservationChangeSummary(
+  entry: ReservationChange,
+  resolvers: ReservationConflictComparisonResolvers,
+): readonly string[] {
+  const { before, after } = entry;
+  const fields = es.reservations.form.fields;
+  const afterRoute = after.routes[0];
+
+  if (before === null) {
+    return [
+      es.catalog.history.createdEntry,
+      es.catalog.history.fieldInitial(fields.holder_name, after.holder_name),
+      es.catalog.history.fieldInitial(
+        es.reservations.columns.scheduledAt,
+        afterRoute ? formatSantoDomingoDateTime(afterRoute.scheduled_at) : "—",
+      ),
+      es.catalog.history.fieldInitial(
+        es.reservations.columns.route,
+        afterRoute
+          ? `${resolvers.resolvePlaceName(afterRoute.origin_id)} → ${resolvers.resolvePlaceName(afterRoute.destination_id)}`
+          : "—",
+      ),
+      es.catalog.history.fieldInitial(
+        es.reservations.columns.passengers,
+        formatPassengersCompact(after.adults, after.children, after.infants),
+      ),
+      es.catalog.history.fieldInitial(fields.source, es.reservations.sources[after.source]),
+    ];
+  }
+
+  const lines: string[] = [];
+  const beforeRoute = before.routes[0];
+
+  if (before.holder_name !== after.holder_name) {
+    lines.push(
+      es.catalog.history.fieldChange(fields.holder_name, before.holder_name, after.holder_name),
+    );
+  }
+  if ((before.email ?? "") !== (after.email ?? "")) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        fields.email,
+        before.email ?? es.catalog.history.valueEmpty,
+        after.email ?? es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+  if ((before.phone ?? "") !== (after.phone ?? "")) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        fields.phone,
+        before.phone ?? es.catalog.history.valueEmpty,
+        after.phone ?? es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+  if (
+    before.adults !== after.adults ||
+    before.children !== after.children ||
+    before.infants !== after.infants
+  ) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.reservations.columns.passengers,
+        formatPassengersCompact(before.adults, before.children, before.infants),
+        formatPassengersCompact(after.adults, after.children, after.infants),
+      ),
+    );
+  }
+  if (before.members.join(", ") !== after.members.join(", ")) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        fields.members,
+        before.members.join(", ") || es.catalog.history.valueEmpty,
+        after.members.join(", ") || es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+  if (before.source !== after.source || before.agency_id !== after.agency_id) {
+    const formatOriginParty = (
+      source: ReservationSource,
+      agencyId: string | null,
+      repId: number | null,
+    ) => {
+      if (source === "agency") {
+        return `${es.reservations.sources.agency}: ${resolvers.resolveAgencyName(agencyId)}`;
+      }
+      if (source === "representative") {
+        return `${es.reservations.sources.representative}: ${resolvers.resolveRepresentativeName(repId)}`;
+      }
+      return es.reservations.sources.office;
+    };
+    lines.push(
+      es.catalog.history.fieldChange(
+        fields.source,
+        formatOriginParty(before.source, before.agency_id, before.representative_user_id),
+        formatOriginParty(after.source, after.agency_id, after.representative_user_id),
+      ),
+    );
+  }
+  if ((before.agency_reference ?? "") !== (after.agency_reference ?? "")) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        fields.agency_reference,
+        before.agency_reference ?? es.catalog.history.valueEmpty,
+        after.agency_reference ?? es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+
+  if (beforeRoute && afterRoute) {
+    if (beforeRoute.origin_id !== afterRoute.origin_id) {
+      lines.push(
+        es.catalog.history.fieldChange(
+          fields.origin_id,
+          resolvers.resolvePlaceName(beforeRoute.origin_id),
+          resolvers.resolvePlaceName(afterRoute.origin_id),
+        ),
+      );
+    }
+    if (beforeRoute.destination_id !== afterRoute.destination_id) {
+      lines.push(
+        es.catalog.history.fieldChange(
+          fields.destination_id,
+          resolvers.resolvePlaceName(beforeRoute.destination_id),
+          resolvers.resolvePlaceName(afterRoute.destination_id),
+        ),
+      );
+    }
+    if (beforeRoute.scheduled_at !== afterRoute.scheduled_at) {
+      lines.push(
+        es.catalog.history.fieldChange(
+          es.reservations.columns.scheduledAt,
+          formatSantoDomingoDateTime(beforeRoute.scheduled_at),
+          formatSantoDomingoDateTime(afterRoute.scheduled_at),
+        ),
+      );
+    }
+    if (beforeRoute.mode !== afterRoute.mode) {
+      lines.push(
+        es.catalog.history.fieldChange(
+          fields.mode,
+          formatTransferModeLabel(beforeRoute.mode),
+          formatTransferModeLabel(afterRoute.mode),
+        ),
+      );
+    }
+    if ((beforeRoute.flight ?? "") !== (afterRoute.flight ?? "")) {
+      lines.push(
+        es.catalog.history.fieldChange(
+          fields.flight,
+          beforeRoute.flight ?? es.catalog.history.valueEmpty,
+          afterRoute.flight ?? es.catalog.history.valueEmpty,
+        ),
+      );
+    }
+    if (
+      beforeRoute.rate_status !== afterRoute.rate_status ||
+      beforeRoute.rate?.id !== afterRoute.rate?.id ||
+      beforeRoute.total !== afterRoute.total
+    ) {
+      const describeSnapshotPrice = (snap: typeof beforeRoute) =>
+        snap.total_status === "calculated" && snap.total && snap.rate
+          ? `${snap.total} ${snap.rate.currency}`
+          : snap.total_status === "rule_pending"
+            ? es.reservations.pricing.totalRulePending
+            : es.reservations.pricing.ratePendingBadge;
+      lines.push(
+        es.catalog.history.fieldChange(
+          es.reservations.columns.price,
+          describeSnapshotPrice(beforeRoute),
+          describeSnapshotPrice(afterRoute),
+        ),
+      );
+    }
+  }
+
+  if ((before.public_notes ?? "") !== (after.public_notes ?? "")) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        fields.public_notes,
+        before.public_notes ?? es.catalog.history.valueEmpty,
+        after.public_notes ?? es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+  if ((before.internal_notes ?? "") !== (after.internal_notes ?? "")) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        fields.internal_notes,
+        before.internal_notes ?? es.catalog.history.valueEmpty,
+        after.internal_notes ?? es.catalog.history.valueEmpty,
+      ),
+    );
+  }
+
+  return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
+}
+
+export function buildReservationConflictComparison(
+  draft: ReservationFormValues,
+  serverRecord: Reservation,
+  resolvers: ReservationConflictComparisonResolvers,
+): readonly ConflictFieldComparison[] {
+  const fields = es.reservations.form.fields;
+  const serverRoute = serverRecord.routes[0];
+  const draftInstant = composeSantoDomingoInstant(draft.date, draft.time);
+
+  return [
+    {
+      label: fields.holder_name,
+      serverValue: serverRecord.holder_name,
+      draftValue: draft.holder_name.trim(),
+    },
+    {
+      label: fields.origin_id,
+      serverValue: serverRoute
+        ? (serverRoute.origin_name ?? resolvers.resolvePlaceName(serverRoute.origin_id))
+        : "—",
+      draftValue: draft.origin_id ? resolvers.resolvePlaceName(draft.origin_id) : "—",
+    },
+    {
+      label: fields.destination_id,
+      serverValue: serverRoute
+        ? (serverRoute.destination_name ?? resolvers.resolvePlaceName(serverRoute.destination_id))
+        : "—",
+      draftValue: draft.destination_id ? resolvers.resolvePlaceName(draft.destination_id) : "—",
+    },
+    {
+      label: es.reservations.columns.scheduledAt,
+      serverValue: serverRoute ? formatSantoDomingoDateTime(serverRoute.scheduled_at) : "—",
+      draftValue: draftInstant ? formatSantoDomingoDateTime(draftInstant) : `${draft.date} ${draft.time}`,
+    },
+    {
+      label: fields.mode,
+      serverValue: serverRoute ? formatTransferModeLabel(serverRoute.mode) : "—",
+      draftValue: formatTransferModeLabel(draft.mode),
+    },
+    {
+      label: es.reservations.columns.passengers,
+      serverValue: formatPassengersCompact(
+        serverRecord.adults,
+        serverRecord.children,
+        serverRecord.infants,
+      ),
+      draftValue: formatPassengersCompact(
+        parsePassengerField(draft.adults) ?? 0,
+        parsePassengerField(draft.children) ?? 0,
+        parsePassengerField(draft.infants) ?? 0,
+      ),
+    },
+    {
+      label: fields.source,
+      serverValue: formatReservationChannelAgency(serverRecord),
+      draftValue:
+        draft.source === "agency"
+          ? `${es.reservations.pricing.channelB2B} · ${resolvers.resolveAgencyName(draft.agency_id || null)}`
+          : es.reservations.sources[draft.source],
+    },
+    {
+      label: fields.public_notes,
+      serverValue: serverRecord.public_notes ?? es.catalog.history.valueEmpty,
+      draftValue: draft.public_notes.trim() || es.catalog.history.valueEmpty,
+    },
+    {
+      label: fields.internal_notes,
+      serverValue: serverRecord.internal_notes ?? es.catalog.history.valueEmpty,
+      draftValue: draft.internal_notes.trim() || es.catalog.history.valueEmpty,
+    },
+  ];
+}
+
+export function reservationToFormValues(reservation: Reservation): ReservationFormValues {
+  const route = reservation.routes[0];
+  const extracted = route ? extractSantoDomingoDateTime(route.scheduled_at) : null;
+  return {
+    origin_id: route?.origin_id ?? "",
+    destination_id: route?.destination_id ?? "",
+    date: extracted?.date ?? route?.business_date ?? "",
+    time: extracted?.time ?? "12:00",
+    flight: route?.flight ?? "",
+    mode: route?.mode ?? "private",
+    holder_name: reservation.holder_name,
+    email: reservation.email ?? "",
+    phone: reservation.phone ?? "",
+    adults: String(reservation.adults),
+    children: String(reservation.children),
+    infants: String(reservation.infants),
+    members: [...reservation.members],
+    source: reservation.source,
+    agency_id: reservation.agency_id ?? "",
+    contact_id: reservation.contact_id ?? "",
+    agency_reference: reservation.agency_reference ?? "",
+    representative_user_id:
+      reservation.representative_user_id !== null
+        ? String(reservation.representative_user_id)
+        : "",
+    public_notes: reservation.public_notes ?? "",
+    internal_notes: reservation.internal_notes ?? "",
+  };
+}

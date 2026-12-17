@@ -27,6 +27,7 @@ const stories = [
   "apollo-form--uncertain-outcome-guard",
   "apollo-confirm-dialog--interactive",
   "apollo-confirm-dialog--open-dialog",
+  "apollo-reservationvoucher--client-voucher",
 ];
 
 test("Storybook's built manager opens the real catalog without external requests", async ({
@@ -90,7 +91,8 @@ for (const theme of ["light", "dark"]) {
           story === "apollo-form--server-validation" ||
           story === "apollo-form--conflict-409-preserves-input" ||
           story === "apollo-form--uncertain-outcome-guard" ||
-          story === "apollo-confirm-dialog--open-dialog"
+          story === "apollo-confirm-dialog--open-dialog" ||
+          story === "apollo-reservationvoucher--client-voucher"
         ) {
           await page.screenshot({
             path: info.outputPath(`${story}-${theme}-${width}.png`),
