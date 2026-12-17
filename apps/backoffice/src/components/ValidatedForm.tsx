@@ -290,6 +290,17 @@ export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknow
           </div>
         </div>
       )}
+      {!extraFeedback && controller.rateOverlapExistingId && (
+        <div className="conflict-banner" role="alert">
+          <div className="conflict-banner-body">
+            <AlertTriangle aria-hidden="true" />
+            <div>
+              <p className="state-title">{es.catalog.rates.overlapBannerTitle}</p>
+              <p>{es.catalog.rates.overlapBannerFallback}</p>
+            </div>
+          </div>
+        </div>
+      )}
       <form
         onSubmit={controller[INTERNAL_SUBMIT]}
         className={className}
