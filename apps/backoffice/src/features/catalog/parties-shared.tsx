@@ -186,6 +186,35 @@ export function PartyDuplicateBanner<TExtraPayload extends Record<string, unknow
   );
 }
 
+export function PartyEditDuplicateNotice({
+  visible,
+  includeTaxId = true,
+}: {
+  visible: boolean;
+  includeTaxId?: boolean;
+}) {
+  if (!visible) return null;
+  return (
+    <div className="conflict-banner" role="alert">
+      <div className="conflict-banner-body">
+        <AlertTriangle aria-hidden="true" />
+        <div>
+          <p className="state-title">
+            {includeTaxId
+              ? es.catalog.parties.editDuplicateTitle
+              : es.catalog.parties.editDuplicateTitleWithoutTaxId}
+          </p>
+          <p>
+            {includeTaxId
+              ? es.catalog.parties.editDuplicateDescription
+              : es.catalog.parties.editDuplicateDescriptionWithoutTaxId}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PartyPartnerStatusNotice({ status }: { status: PartyPartnerStatus }) {
   const details = describePartnerStatusExplanation(status);
   if (!details) return null;

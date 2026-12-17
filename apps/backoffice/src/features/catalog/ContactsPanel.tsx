@@ -36,6 +36,7 @@ import {
   PartyCanonicalFields,
   PartyContactCell,
   PartyDuplicateBanner,
+  PartyEditDuplicateNotice,
   PartyIdentityCell,
   PartyPartnerStatusNotice,
   PartyStatusBadges,
@@ -245,7 +246,12 @@ function ContactEditorForm({
             onLinkedSuccess={(result) => onSaved(result, false)}
             onSearchExisting={onSearchExisting}
           />
-        ) : undefined
+        ) : (
+          <PartyEditDuplicateNotice
+            visible={duplicateExistingPartnerId !== null}
+            includeTaxId={false}
+          />
+        )
       }
     >
       {({ disabling }) => (

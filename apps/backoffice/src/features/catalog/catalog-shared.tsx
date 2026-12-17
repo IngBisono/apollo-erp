@@ -290,7 +290,7 @@ export function CatalogEditorSection<
         }
         extraFeedback={
           <>
-            {duplicateExistingId && onOpenExisting && (
+            {duplicateExistingId && (
               <div className="conflict-banner" role="alert">
                 <div className="conflict-banner-body">
                   <div>
@@ -298,16 +298,18 @@ export function CatalogEditorSection<
                     <p>{es.catalog.errors.duplicateDescription}</p>
                   </div>
                 </div>
-                <div className="actions">
-                  <Button
-                    variant="primary"
-                    disabled={openingExisting}
-                    onClick={() => void handleOpenExisting()}
-                  >
-                    <ExternalLink aria-hidden="true" />
-                    {es.catalog.actions.openExisting}
-                  </Button>
-                </div>
+                {onOpenExisting && (
+                  <div className="actions">
+                    <Button
+                      variant="primary"
+                      disabled={openingExisting}
+                      onClick={() => void handleOpenExisting()}
+                    >
+                      <ExternalLink aria-hidden="true" />
+                      {es.catalog.actions.openExisting}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
             {extraFeedback}

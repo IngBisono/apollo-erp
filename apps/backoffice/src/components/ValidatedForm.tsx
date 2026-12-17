@@ -268,6 +268,39 @@ export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknow
       )}
       <FormErrorSummary errors={controller.rootErrors} />
       {extraFeedback}
+      {!extraFeedback && controller.duplicateExistingId && (
+        <div className="conflict-banner" role="alert">
+          <div className="conflict-banner-body">
+            <AlertTriangle aria-hidden="true" />
+            <div>
+              <p className="state-title">{es.catalog.errors.duplicateTitle}</p>
+              <p>{es.catalog.errors.duplicateDescription}</p>
+            </div>
+          </div>
+        </div>
+      )}
+      {!extraFeedback && controller.duplicateExistingPartnerId !== null && (
+        <div className="conflict-banner" role="alert">
+          <div className="conflict-banner-body">
+            <AlertTriangle aria-hidden="true" />
+            <div>
+              <p className="state-title">{es.catalog.parties.editDuplicateTitle}</p>
+              <p>{es.catalog.parties.editDuplicateDescription}</p>
+            </div>
+          </div>
+        </div>
+      )}
+      {!extraFeedback && controller.rateOverlapExistingId && (
+        <div className="conflict-banner" role="alert">
+          <div className="conflict-banner-body">
+            <AlertTriangle aria-hidden="true" />
+            <div>
+              <p className="state-title">{es.catalog.rates.overlapBannerTitle}</p>
+              <p>{es.catalog.rates.overlapBannerFallback}</p>
+            </div>
+          </div>
+        </div>
+      )}
       <form
         onSubmit={controller[INTERNAL_SUBMIT]}
         className={className}

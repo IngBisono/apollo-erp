@@ -249,6 +249,14 @@ function makePartiesMockApi(overrides?: Partial<PartiesApi>): PartiesApi {
   };
 }
 
+async function findRow(label: string): Promise<HTMLTableRowElement> {
+  const row = (await screen.findByText(label)).closest("tr");
+  if (!row) {
+    throw new Error(`Expected table row for "${label}"`);
+  }
+  return row;
+}
+
 function RouterTestHarness({
   initialTab,
   queryClient,
@@ -913,17 +921,566 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
     }
   });
 
+  it("shows edit duplicate notice without link offer and preserves typed values on 409 party_duplicate across agencies, contacts, and suppliers", async () => {
+    const reviseAgency = vi.fn<PartiesApi["reviseAgency"]>().mockRejectedValue(
+      new ApiRequestError(409, "party_duplicate", "Duplicado", {
+        existingPartnerId: 901,
+        uncertain: false,
+      }),
+    );
+    const reviseContact = vi.fn<PartiesApi["reviseContact"]>().mockRejectedValue(
+      new ApiRequestError(409, "party_duplicate", "Duplicado", {
+        existingPartnerId: 902,
+        uncertain: false,
+      }),
+    );
+    const reviseSupplier = vi.fn<PartiesApi["reviseSupplier"]>().mockRejectedValue(
+      new ApiRequestError(409, "party_duplicate", "Duplicado", {
+        existingPartnerId: 903,
+        uncertain: false,
+      }),
+    );
+
+    const api = makePartiesMockApi({ reviseAgency, reviseContact, reviseSupplier });
+
+    renderWithRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    // 1) Agency edit -> 409 party_duplicate
+    const agencyRow = await findRow("Agencia Sol Caribe");
+    await userEvent.click(within(agencyRow).getByRole("button", { name: es.catalog.actions.edit }));
+    const agencyEditRegion = await screen.findByRole("region", {
+      name: es.catalog.agencies.editHeading("Agencia Sol Caribe"),
+    });
+    const agencyNameInput = within(agencyEditRegion).getByLabelText(es.catalog.parties.nameLabel);
+    await userEvent.clear(agencyNameInput);
+    await userEvent.type(agencyNameInput, "Nombre Ya Existente");
+    await userEvent.click(
+      within(agencyEditRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    expect(
+      await within(agencyEditRegion).findByText(es.catalog.parties.editDuplicateTitle),
+    ).toBeTruthy();
+    expect(
+      within(agencyEditRegion).getByText(es.catalog.parties.editDuplicateDescription),
+    ).toBeTruthy();
+    expect(
+      within(agencyEditRegion).queryByRole("button", {
+        name: es.catalog.actions.useExistingPartner,
+      }),
+    ).toBeNull();
+    expect((agencyNameInput as HTMLInputElement).value).toBe("Nombre Ya Existente");
+
+    // 2) Contact edit -> 409 party_duplicate (discarding dirty agency form first)
+    await userEvent.click(
+      within(agencyRow).getByRole("button", { name: es.catalog.actions.contacts }),
+    );
+    await screen.findByText(es.patterns.unsavedChanges.title);
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.unsavedChanges.confirmLeave }),
+    );
+    const contactRow = await findRow("María Comercial");
+    await userEvent.click(
+      within(contactRow).getByRole("button", { name: es.catalog.actions.edit }),
+    );
+    const contactEditRegion = await screen.findByRole("region", {
+      name: es.catalog.contacts.editHeading("María Comercial"),
+    });
+    const contactNameInput = within(contactEditRegion).getByLabelText(es.catalog.parties.nameLabel);
+    await userEvent.clear(contactNameInput);
+    await userEvent.type(contactNameInput, "Contacto Duplicado");
+    await userEvent.click(
+      within(contactEditRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    expect(
+      await within(contactEditRegion).findByText(es.catalog.parties.editDuplicateTitleWithoutTaxId),
+    ).toBeTruthy();
+    expect(
+      within(contactEditRegion).getByText(es.catalog.parties.editDuplicateDescriptionWithoutTaxId),
+    ).toBeTruthy();
+    expect(
+      within(contactEditRegion).queryByRole("button", {
+        name: es.catalog.actions.useExistingPartner,
+      }),
+    ).toBeNull();
+    expect((contactNameInput as HTMLInputElement).value).toBe("Contacto Duplicado");
+
+    cleanup();
+
+    // 3) Supplier edit -> 409 party_duplicate
+    renderWithRouter(({ search, setSearch }) => (
+      <SuppliersSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("Transporte Bávaro Express");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    const supplierEditRegion = await screen.findByRole("region", {
+      name: es.catalog.suppliers.editHeading("Transporte Bávaro Express"),
+    });
+    const supplierRncInput = within(supplierEditRegion).getByLabelText(
+      es.catalog.parties.taxIdLabel,
+    );
+    await userEvent.clear(supplierRncInput);
+    await userEvent.type(supplierRncInput, "999888777");
+    await userEvent.click(
+      within(supplierEditRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    expect(
+      await within(supplierEditRegion).findByText(es.catalog.parties.editDuplicateTitle),
+    ).toBeTruthy();
+    expect(
+      within(supplierEditRegion).getByText(es.catalog.parties.editDuplicateDescription),
+    ).toBeTruthy();
+    expect(
+      within(supplierEditRegion).queryByRole("button", {
+        name: es.catalog.actions.useExistingPartner,
+      }),
+    ).toBeNull();
+    expect((supplierRncInput as HTMLInputElement).value).toBe("999888777");
+  });
+
+  it("supports creating and editing contacts with canonical vs active-only payloads", async () => {
+    const createdContact: PartyContactRead = {
+      id: "bbbb3333-1111-4111-8111-111111111111",
+      partner_id: 209,
+      active: true,
+      revision: 1,
+      agency_id: sampleAgency.id,
+      name: "Carlos Operaciones",
+      email: "carlos@example.invalid",
+      phone: "809-555-0188",
+      partner_version: "e".repeat(64),
+      partner_status: "available",
+      available: true,
+    };
+    const createContact = vi.fn<PartiesApi["createContact"]>().mockResolvedValue({
+      id: createdContact.id,
+      partner_id: createdContact.partner_id,
+      active: true,
+      revision: 1,
+      agency_id: sampleAgency.id,
+    });
+    const reviseContact = vi
+      .fn<PartiesApi["reviseContact"]>()
+      .mockResolvedValueOnce({
+        id: sampleContact.id,
+        partner_id: sampleContact.partner_id,
+        active: false,
+        revision: 2,
+        agency_id: sampleAgency.id,
+      })
+      .mockResolvedValueOnce({
+        id: sampleContact.id,
+        partner_id: sampleContact.partner_id,
+        active: false,
+        revision: 3,
+        agency_id: sampleAgency.id,
+      });
+    const getContact = vi
+      .fn<PartiesApi["getContact"]>()
+      .mockResolvedValueOnce(createdContact)
+      .mockResolvedValueOnce({ ...sampleContact, active: false, revision: 2 })
+      .mockResolvedValueOnce({
+        ...sampleContact,
+        active: false,
+        revision: 3,
+        email: "nuevo-correo@example.invalid",
+      });
+
+    const api = makePartiesMockApi({ createContact, reviseContact, getContact });
+    renderWithRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    const agencyRow = await findRow("Agencia Sol Caribe");
+    await userEvent.click(
+      within(agencyRow).getByRole("button", { name: es.catalog.actions.contacts }),
+    );
+    await screen.findByText(es.catalog.contacts.sectionTitle("Agencia Sol Caribe"));
+
+    // 1) Create contact
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.createContact }));
+    const createRegion = await screen.findByRole("region", {
+      name: es.catalog.contacts.createHeading,
+    });
+    await userEvent.type(
+      within(createRegion).getByLabelText(es.catalog.parties.nameLabel),
+      "Carlos Operaciones",
+    );
+    await userEvent.type(
+      within(createRegion).getByLabelText(es.catalog.parties.emailLabel),
+      "carlos@example.invalid",
+    );
+    await userEvent.click(
+      within(createRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    await waitFor(() => expect(createContact).toHaveBeenCalledTimes(1));
+    expect(createContact.mock.calls[0][3]).toMatchObject({
+      expected_revision: 0,
+      active: true,
+      partner: {
+        name: "Carlos Operaciones",
+        email: "carlos@example.invalid",
+        phone: null,
+      },
+    });
+    expect(
+      await screen.findByText(es.catalog.contacts.createdNotice("Carlos Operaciones")),
+    ).toBeTruthy();
+
+    // 2) Active-only edit -> omits partner
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    const editRegion = await screen.findByRole("region", {
+      name: es.catalog.contacts.editHeading("María Comercial"),
+    });
+    await userEvent.click(
+      within(editRegion).getByLabelText(es.catalog.contacts.activeCheckboxLabel),
+    );
+    await userEvent.click(
+      within(editRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    await waitFor(() => expect(reviseContact).toHaveBeenCalledTimes(1));
+    expect(reviseContact.mock.calls[0][4]).not.toHaveProperty("partner");
+    expect(reviseContact.mock.calls[0][4]).toMatchObject({
+      expected_revision: 1,
+      active: false,
+    });
+
+    // 3) Canonical email edit -> sends partner + expected_partner_version
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    const editRegion2 = await screen.findByRole("region", {
+      name: es.catalog.contacts.editHeading("María Comercial"),
+    });
+    const emailInput = within(editRegion2).getByLabelText(es.catalog.parties.emailLabel);
+    await userEvent.clear(emailInput);
+    await userEvent.type(emailInput, "nuevo-correo@example.invalid");
+    await userEvent.click(
+      within(editRegion2).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    await waitFor(() => expect(reviseContact).toHaveBeenCalledTimes(2));
+    expect(reviseContact.mock.calls[1][4]).toMatchObject({
+      expected_revision: 1,
+      expected_partner_version: sampleContact.partner_version,
+      partner: {
+        name: "María Comercial",
+        email: "nuevo-correo@example.invalid",
+        phone: "809-555-0155",
+      },
+    });
+  });
+
+  it("supports retrying an uncertain write when linking a duplicate partner", async () => {
+    const createAgency = vi
+      .fn<PartiesApi["createAgency"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "party_duplicate", "Duplicado", {
+          existingPartnerId: 515,
+          uncertain: false,
+        }),
+      )
+      .mockRejectedValueOnce(
+        new ApiRequestError(503, "timeout", "Red inestable", { uncertain: true }),
+      )
+      .mockResolvedValueOnce({
+        id: "aaaa9999-1111-4111-8111-111111111111",
+        partner_id: 515,
+        active: true,
+        revision: 1,
+        reference_policy: "optional",
+      });
+    const getAgency = vi.fn<PartiesApi["getAgency"]>().mockResolvedValue({
+      ...sampleAgency,
+      id: "aaaa9999-1111-4111-8111-111111111111",
+      partner_id: 515,
+      name: "Agencia Vinculada Reintento",
+    });
+
+    const api = makePartiesMockApi({ createAgency, getAgency });
+    renderWithRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Agencia Sol Caribe");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.createAgency }));
+    const createRegion = await screen.findByRole("region", {
+      name: es.catalog.agencies.createHeading,
+    });
+    await userEvent.type(
+      within(createRegion).getByLabelText(es.catalog.parties.nameLabel),
+      "Agencia Vinculada Reintento",
+    );
+    await userEvent.click(
+      within(createRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    const linkBtn = await within(createRegion).findByRole("button", {
+      name: es.catalog.actions.useExistingPartner,
+    });
+    await userEvent.click(linkBtn);
+
+    expect(await within(createRegion).findByText(es.patterns.form.uncertainTitle)).toBeTruthy();
+    const firstLinkOpId = createAgency.mock.calls[1][2].operation_id;
+
+    await userEvent.click(
+      within(createRegion).getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+
+    await waitFor(() => expect(createAgency).toHaveBeenCalledTimes(3));
+    expect(createAgency.mock.calls[2][2]).toMatchObject({
+      partner_id: 515,
+      operation_id: firstLinkOpId,
+    });
+    expect(
+      await screen.findByText(es.catalog.agencies.createdNotice("Agencia Vinculada Reintento")),
+    ).toBeTruthy();
+  });
+
+  it("confirms when leaving a dirty contact form before switching to another agency", async () => {
+    const secondAgency: PartyAgencyRead = {
+      ...sampleAgency,
+      id: "aaaa7777-1111-4111-8111-111111111111",
+      partner_id: 177,
+      name: "Agencia Coral Norte",
+      tax_id: "102303404",
+    };
+    const api = makePartiesMockApi({
+      listAgencies: vi.fn().mockResolvedValue({
+        data: [sampleAgency, secondAgency],
+        page: 1,
+        has_more: false,
+      }),
+      listContacts: vi.fn().mockImplementation(async (_m, agencyId) => ({
+        data: agencyId === sampleAgency.id ? [sampleContact] : [],
+        page: 1,
+        has_more: false,
+      })),
+    });
+
+    renderWithRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    const firstRow = await findRow("Agencia Sol Caribe");
+    await userEvent.click(
+      within(firstRow).getByRole("button", { name: es.catalog.actions.contacts }),
+    );
+    await screen.findByText(es.catalog.contacts.sectionTitle("Agencia Sol Caribe"));
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.createContact }));
+    const nameInput = await screen.findByLabelText(es.catalog.parties.nameLabel);
+    await userEvent.type(nameInput, "Borrador sin guardar");
+
+    // Cancel leave -> stays on Agency 1 with typed contact draft
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.backToAgencies }));
+    expect(await screen.findByText(es.patterns.unsavedChanges.title)).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.unsavedChanges.cancelStay }),
+    );
+    expect(screen.getByText(es.catalog.contacts.sectionTitle("Agencia Sol Caribe"))).toBeTruthy();
+    expect((screen.getByLabelText(es.catalog.parties.nameLabel) as HTMLInputElement).value).toBe(
+      "Borrador sin guardar",
+    );
+
+    // Confirm leave -> returns to list and opens Agency 2 cleanly
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.backToAgencies }));
+    expect(await screen.findByText(es.patterns.unsavedChanges.title)).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.unsavedChanges.confirmLeave }),
+    );
+
+    const secondRow = await findRow("Agencia Coral Norte");
+    await userEvent.click(
+      within(secondRow).getByRole("button", { name: es.catalog.actions.contacts }),
+    );
+    expect(
+      await screen.findByText(es.catalog.contacts.sectionTitle("Agencia Coral Norte")),
+    ).toBeTruthy();
+  });
+
+  it("handles missing partner_version on available record: disables canonical fields and surfaces notice", async () => {
+    const missingVersionAgency: PartyAgencyRead = {
+      ...sampleAgency,
+      partner_version: null,
+      partner_status: "available",
+    };
+    const reviseAgency = vi.fn<PartiesApi["reviseAgency"]>().mockResolvedValue({
+      id: missingVersionAgency.id,
+      partner_id: missingVersionAgency.partner_id,
+      active: true,
+      revision: 3,
+      reference_policy: "required",
+    });
+    const getAgency = vi.fn<PartiesApi["getAgency"]>().mockResolvedValue({
+      ...missingVersionAgency,
+      revision: 3,
+      reference_policy: "required",
+    });
+    const api = makePartiesMockApi({
+      listAgencies: vi.fn().mockResolvedValue({
+        data: [missingVersionAgency],
+        page: 1,
+        has_more: false,
+      }),
+      reviseAgency,
+      getAgency,
+    });
+
+    renderWithRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("Agencia Sol Caribe");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    const editRegion = await screen.findByRole("region", {
+      name: es.catalog.agencies.editHeading("Agencia Sol Caribe"),
+    });
+
+    expect(
+      within(editRegion).getByText(es.catalog.parties.partnerMissingVersionNotice),
+    ).toBeTruthy();
+    expect(
+      (within(editRegion).getByLabelText(es.catalog.parties.nameLabel) as HTMLInputElement)
+        .disabled,
+    ).toBe(true);
+    expect(
+      (within(editRegion).getByLabelText(es.catalog.parties.taxIdLabel) as HTMLInputElement)
+        .disabled,
+    ).toBe(true);
+
+    // Operational policy change still succeeds without partner
+    await userEvent.selectOptions(
+      within(editRegion).getByLabelText(es.catalog.agencies.policyLabel),
+      "required",
+    );
+    await userEvent.click(
+      within(editRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+    await waitFor(() => expect(reviseAgency).toHaveBeenCalledTimes(1));
+    expect(reviseAgency.mock.calls[0][3]).not.toHaveProperty("partner");
+  });
+
+  it("explains RNC format preservation in field help and avoids false update notice when only RNC formatting changes", async () => {
+    const reviseAgency = vi.fn<PartiesApi["reviseAgency"]>();
+    const reviseSupplier = vi.fn<PartiesApi["reviseSupplier"]>();
+    const api = makePartiesMockApi({ reviseAgency, reviseSupplier });
+
+    renderWithRouter(({ search, setSearch }) => (
+      <AgenciesSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    const agencyRow = await findRow("Agencia Sol Caribe");
+    await userEvent.click(within(agencyRow).getByRole("button", { name: es.catalog.actions.edit }));
+    const editRegion = await screen.findByRole("region", {
+      name: es.catalog.agencies.editHeading("Agencia Sol Caribe"),
+    });
+
+    expect(within(editRegion).getByText(es.catalog.parties.taxIdHint)).toBeTruthy();
+    const rncInput = within(editRegion).getByLabelText(es.catalog.parties.taxIdLabel);
+    await userEvent.clear(rncInput);
+    await userEvent.type(rncInput, "101-202-303");
+    await userEvent.click(
+      within(editRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    expect(
+      await screen.findByText(es.catalog.parties.taxIdFormatOnlyNotice("Agencia Sol Caribe")),
+    ).toBeTruthy();
+    expect(screen.queryByText(es.catalog.agencies.updatedNotice("Agencia Sol Caribe"))).toBeNull();
+    expect(reviseAgency).not.toHaveBeenCalled();
+
+    cleanup();
+
+    renderWithRouter(({ search, setSearch }) => (
+      <SuppliersSection
+        partiesApi={api}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("Transporte Bávaro Express");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    const supplierEdit = await screen.findByRole("region", {
+      name: es.catalog.suppliers.editHeading("Transporte Bávaro Express"),
+    });
+    const supplierRnc = within(supplierEdit).getByLabelText(es.catalog.parties.taxIdLabel);
+    await userEvent.clear(supplierRnc);
+    await userEvent.type(supplierRnc, "130-99887-7");
+    await userEvent.click(
+      within(supplierEdit).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    expect(
+      await screen.findByText(
+        es.catalog.parties.taxIdFormatOnlyNotice("Transporte Bávaro Express"),
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(es.catalog.suppliers.updatedNotice("Transporte Bávaro Express")),
+    ).toBeNull();
+    expect(reviseSupplier).not.toHaveBeenCalled();
+  });
+
   it("shows postSaveFetchFailed when post-save GET fails and reopens edit with reloaded revision from list", async () => {
     const revisedAgencyV2: PartyAgencyRead = {
       ...sampleAgency,
-      revision: 2,
+      revision: 3,
       reference_policy: "required",
     };
     const revisedAgencyV3: PartyAgencyProfile = {
       id: sampleAgency.id,
       partner_id: sampleAgency.partner_id,
       active: true,
-      revision: 3,
+      revision: 4,
       reference_policy: "unused",
     };
 
@@ -933,24 +1490,19 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
       page: 1,
       has_more: false,
     }));
-    const reviseAgency = vi.fn<PartiesApi["reviseAgency"]>().mockImplementation(async () => {
-      savedOnce = true;
-      return {
-        id: sampleAgency.id,
-        partner_id: sampleAgency.partner_id,
-        active: true,
-        revision: 2,
-        reference_policy: "required",
-      };
-    });
-    reviseAgency.mockResolvedValueOnce({
-      id: sampleAgency.id,
-      partner_id: sampleAgency.partner_id,
-      active: true,
-      revision: 2,
-      reference_policy: "required",
-    });
-    reviseAgency.mockResolvedValueOnce(revisedAgencyV3);
+    const reviseAgency = vi
+      .fn<PartiesApi["reviseAgency"]>()
+      .mockImplementationOnce(async () => {
+        savedOnce = true;
+        return {
+          id: sampleAgency.id,
+          partner_id: sampleAgency.partner_id,
+          active: true,
+          revision: 3,
+          reference_policy: "required",
+        };
+      })
+      .mockResolvedValueOnce(revisedAgencyV3);
 
     const getAgency = vi
       .fn<PartiesApi["getAgency"]>()
@@ -983,12 +1535,10 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
       within(editRegion1).getByRole("button", { name: es.catalog.actions.save }),
     );
 
-    // Post-save GET failed -> shows base updated notice + postSaveFetchFailed warning
     expect(
       await screen.findByText(new RegExp(es.catalog.parties.postSaveFetchFailed)),
     ).toBeTruthy();
 
-    // List invalidation refetches revisedAgencyV2 -> reopening Edit uses expected_revision: 2
     await userEvent.click(await screen.findByRole("button", { name: es.catalog.actions.edit }));
     const editRegion2 = await screen.findByRole("region", {
       name: es.catalog.agencies.editHeading("Agencia Sol Caribe"),
@@ -1002,6 +1552,6 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
     );
 
     await waitFor(() => expect(reviseAgency).toHaveBeenCalledTimes(2));
-    expect(reviseAgency.mock.calls[1][3]).toMatchObject({ expected_revision: 2 });
+    expect(reviseAgency.mock.calls[1][3]).toMatchObject({ expected_revision: 3 });
   });
 });

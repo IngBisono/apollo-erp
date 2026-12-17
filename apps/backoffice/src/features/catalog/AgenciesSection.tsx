@@ -36,12 +36,14 @@ import {
   buildCanonicalConflictRows,
   buildCompanyPartnerPayload,
   didCompanyCanonicalChange,
+  isTaxIdFormatOnlyChange,
 } from "./parties-helpers";
 import {
   hydrateWrittenParty,
   PartyCanonicalFields,
   PartyContactCell,
   PartyDuplicateBanner,
+  PartyEditDuplicateNotice,
   PartyIdentityCell,
   PartyPartnerStatusNotice,
   PartyStatusBadges,
@@ -59,6 +61,7 @@ type AgencyFormValues = {
 type AgencyWriteResult = {
   record: PartyAgencyRead;
   refreshFailed: boolean;
+  noChangeNotice?: string;
 };
 
 type AgencyEditorState =
@@ -190,6 +193,22 @@ function AgencyEditorForm({
     fieldAliases: agencyPartnerFieldAliases,
     expectedRevision: mode === "edit" && editingAgency ? editingAgency.revision : 0,
     onSubmitCommand: async (values, operationId) => {
+      if (mode === "edit" && editingAgency) {
+        const canonicalChanged = didCompanyCanonicalChange(values, editingAgency);
+        const operationalChanged =
+          values.active !== editingAgency.active ||
+          values.reference_policy !== editingAgency.reference_policy;
+        if (!canonicalChanged && !operationalChanged) {
+          const displayName = editingAgency.name ?? es.catalog.parties.emptyText;
+          return {
+            record: editingAgency,
+            refreshFailed: false,
+            noChangeNotice: isTaxIdFormatOnlyChange(values, editingAgency)
+              ? es.catalog.parties.taxIdFormatOnlyNotice(displayName)
+              : es.catalog.parties.noChangesNotice(displayName),
+          };
+        }
+      }
       const profile = await writeMutation.mutateAsync({ values, operationId });
       const partnerPayload = buildCompanyPartnerPayload(values);
       return hydrateWrittenParty(
@@ -296,7 +315,9 @@ function AgencyEditorForm({
             onLinkedSuccess={(result) => onSaved(result, false)}
             onSearchExisting={onSearchExisting}
           />
-        ) : undefined
+        ) : (
+          <PartyEditDuplicateNotice visible={duplicateExistingPartnerId !== null} />
+        )
       }
     >
       {({ disabling }) => (
@@ -480,6 +501,10 @@ export function AgenciesSection({
   function handleSaved(result: AgencyWriteResult, wasEdit: boolean) {
     setAgencyFormDirty(false);
     setEditorState({ mode: "closed" });
+    if (result.noChangeNotice) {
+      setNotice(result.noChangeNotice);
+      return;
+    }
     const displayName = result.record.name ?? es.catalog.parties.emptyText;
     const baseNotice = wasEdit
       ? es.catalog.agencies.updatedNotice(displayName)
