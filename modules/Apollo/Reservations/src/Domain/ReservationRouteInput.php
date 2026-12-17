@@ -27,7 +27,11 @@ final readonly class ReservationRouteInput
             || ($flight !== null && ! ReservationText::isVisibleLine($flight, 20))) {
             throw new InvalidArgumentException('Invalid transfer route.');
         }
-        $this->businessDate = ReservationText::businessDate($scheduledAt);
+        $businessDate = ReservationText::businessDate($scheduledAt);
+        if (! ReservationText::isDate($businessDate) || preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $businessDate) !== 1) {
+            throw new InvalidArgumentException('Transfer route business date must be between 2000-01-01 and 2099-12-31.');
+        }
+        $this->businessDate = $businessDate;
     }
 
     /** @return array<string, mixed> */

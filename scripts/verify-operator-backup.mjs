@@ -213,13 +213,24 @@ try {
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_transfer_changes','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','holder_name','UPDATE') " +
-    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','branch_id,code,type,operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','branch_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','code','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','type','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_reservations','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservation_routes','scheduled_at','UPDATE') " +
-    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','id,reservation_id,operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_routes','reservation_id','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_routes','DELETE,TRUNCATE') " +
-    "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','SELECT,INSERT,UPDATE,DELETE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','INSERT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','UPDATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_reservation_members','DELETE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_members','TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservation_sequences','last_number','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_reservation_sequences','operator_id','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_reservation_sequences','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_reservation_changes','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_reservation_changes','UPDATE') " +
