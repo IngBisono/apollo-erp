@@ -80,8 +80,15 @@ Se conservan las seis issues y sus criterios; GitHub muestra su avance. Frente A
 entregable y CP3 verifica el candidato completo. No crear subtareas remotas por
 cada clase/prueba ni repetir implementación ya integrada.
 
+Ajuste 2026-12-16 (ADR-0029/0030): M1 se cierra con criterios reducidos y forma la
+plataforma mínima del Tramo 1. #9 espera el spike Keycloak (APOLLO-026), #10 se
+limita a respaldos, #11 y #13 se conservan, #12 se limita a tokens y componentes
+mínimos y #14 pasa a Sentry y monitor externo (APOLLO-027). Un solo cierre
+integral (CP3) con evidencia en la PR.
+
 ### APOLLO-020 — Identidad, roles y permisos
 
+- Alcance vigente (ADR-0029/0030): en espera del spike Keycloak (APOLLO-026, #182). Se detiene lo pendiente (ejecutor del rescate del propietario, entrega de autorizaciones, limpieza periódica e identidades externas de agencias); lo integrado no se borra hasta que el spike decida. El Tramo 1 consume el contrato de identidad existente sin esperar el cierre.
 - Estado de cierre (frente A, auditoría CP2 del 2026-12-02): integrados #126 (pantalla MFA administrativa), #123 (autoridad OS, observación del lector Unix resuelta), #132 (ejecutor y entrega privada del rescate del propietario), #129 (mantenimiento acotado de desafíos MFA), #131 (matriz de autorización con negativos API/navegador de los perfiles) y #133 (soporte técnico temporal). La segregación financiera se verifica con capacidades y casos sintéticos, sin construir el módulo financiero antes de M2/M6. La auditoría no halló brechas funcionales ni de pruebas; queda la aceptación conjunta humana de #9 (checklist de cierre, aceptación visual de apariencia, lector de pantalla y rescate en Windows real si aplica).
 - Recuperación personal: ADR-0021, inscripción #116/#118/#119, dominio/persistencia #120, registro #121, lector Windows #122, autoridad #123, interfaz #126 y ejecutor #132 integrados. El mantenimiento (#129) resolvió el bloqueo previo a timeout y la espera acotada de pruebas; tres seguimientos no bloqueantes se registran para #10/#13.
 - Cierre: un único recorrido de administración, recuperación completa y autorización aceptado; no cerrar #9 por una PR parcial ni usar su permanencia abierta para detener diseño o preparación de aislamiento.
@@ -95,6 +102,7 @@ cada clase/prueba ni repetir implementación ya integrada.
 
 ### APOLLO-021 — Límite de operador/tenant
 
+- Alcance vigente (ADR-0029/0030): limitada a respaldos cifrados con restic o pgBackRest hacia Cloudflare R2, clave fuera del VPS y restauración comprobada (depende de APOLLO-027). Se descarta el formato propio con cifrado a mano. Aislamiento y despliegue multioperador (ADR-0027) quedan en espera hasta M10 (APOLLO-111); el código integrado se conserva y el operador único se fija con `APOLLO_OPERATOR_ID`.
 - Secuencia de cierre (frente B): preparar ya fixtures por operador y backup/restore con runtime/binding existentes; completar después la matriz de todas las rutas finales y revisión adversarial. Los recursos de prueba son propios, no `.env.testing` compartido.
 - Incrementos: PR #88 integra el descriptor/layout read-only. El consumidor CLI conecta ese contrato con el arranque Laravel y las cachés/entornos dedicados (`docs/development/dedicated-runtime-bootstrap.md`). No activa operadores ni certifica binding, roles PG/OS, aislamiento completo, colas o backup/restore; APOLLO-021 y M1 siguen abiertos.
 - Incremento de binding: verificación persistente de operador/instalación/base sobre el PDO real y rol restringido, con aprovisionamiento explícito y pruebas sintéticas (`docs/development/database-binding.md`). No sustituye la suite completa API/colas/OS, backup/restore ni revisión final; issue #10 conserva sus criterios y sigue abierto.
@@ -114,6 +122,7 @@ cada clase/prueba ni repetir implementación ya integrada.
 
 ### APOLLO-023 — Design system neutral
 
+- Alcance vigente (ADR-0029/0030): limitada a tokens y componentes mínimos. Las pantallas nuevas adoptan TanStack Router, TanStack Query, React Hook Form y Radix o shadcn, con revisión de licencia y SBOM; las pantallas de identidad existentes no se migran.
 - Estado operativo (frente B): listo para preparar tokens, primitives, historias y pruebas propias sobre el frontend existente. No depende del cierre de APOLLO-020; las pantallas de Identidad se incluyen en la validación final de accesibilidad/tema.
 - Coordinación: trabajar en componentes, estilos/tokens e historias; el coordinador integra shell, manifiestos y build compartidos. No reservar todo `apps/backoffice` para Identidad o Diseño.
 - Descripción: crear tokens, tipografía provisional, iconos, primitives y estados de interacción.
@@ -132,12 +141,27 @@ cada clase/prueba ni repetir implementación ya integrada.
 
 ### APOLLO-025 — Observabilidad base
 
+- Alcance vigente (ADR-0029/0030): reemplazada por Sentry con filtrado de datos personales y un monitor externo de disponibilidad (depende de APOLLO-027). No se construye el almacén de métricas RED propio; lo integrado no se reconstruye ni se borra.
 - Estado operativo (frente C): adaptadores #87, observabilidad #105 y supervisión/incidente/recuperación #115/#117 integrados, con hojas verificadas. La auditoría CP2 (2026-12-02) confirmó correlación, RED, health privado, retención, runbook, incidente y recuperación simulados con pruebas en CI; los criterios de #14 quedan aceptados en CP2 con evidencia de CI (run 46970928517, árbol de `main` f2e2fca; `ci.yml` pasos `verify-observability` unit/quality/timeouts/integration/timeout-worker y `dedicated`): incidente API/cola con traza y sin PII, alerta `incident` con `runbook: apollo-red` y `severity: page`, recuperación supervisada tras tráfico nuevo (incluidas fallas SMTP y de login de BD), privacidad y retirada de procesos (`tests/observability/dedicated.mjs`, `dedicated-cleanup.test.mjs`). Sin criterios pendientes en CP2; CP3 solo revalida el candidato combinado. Las 10 operaciones posteriores (soporte, recuperación MFA) se contabilizan en la etiqueta finita `other` de RED; una etiqueta por operación es mejora opcional, no requisito. No volver a implementar correlación, RED o health existentes.
 - Cierre: incidente API/cola, alerta y recuperación reales sobre la combinación final, con privacidad y retirada de procesos comprobadas. No depende del cierre de todas las pantallas de Identidad para preparar su aceptación.
 - Descripción: logs estructurados, correlación, métricas RED, health checks y runbooks iniciales.
 - Aceptación: un error atravesando API/cola puede rastrearse sin exponer PII.
 - Verificación: incidente simulado y alerta accionable.
 - Dependencias: APOLLO-014, APOLLO-024.
+
+### APOLLO-026 — Spike Keycloak con Laravel y AureusERP
+
+- Descripción: probar Keycloak autoalojado con login OIDC enlazado al usuario canónico de AureusERP, sin modificar el núcleo, y decidir qué sobrevive de `modules/Apollo/Identity` (spike S1 del traspaso).
+- Aceptación: nota en `docs/audits/` con lo que se elimina, adapta o conserva de Identity; el modelo de membresía, capacidades, alcance y políticas contextuales se conserva; ADR si cambia la arquitectura.
+- Verificación: prueba local desechable con login, MFA, revocación de sesión y una ruta protegida por capacidad, sin datos reales ni secretos.
+- Dependencias: ninguna. Desbloquea APOLLO-020 y APOLLO-068.
+
+### APOLLO-027 — Spike R2 y Sentry en capa gratuita
+
+- Descripción: confirmar límites vigentes de las capas gratuitas de Cloudflare R2 y Sentry, retención y filtrado de datos personales; elegir el monitor externo de disponibilidad (spike S2).
+- Aceptación: nota en `docs/audits/` con fuentes oficiales fechadas; respaldo cifrado con restic o pgBackRest y clave fuera del VPS; evento de Sentry sin PII visible.
+- Verificación: evento sintético filtrado y restauración en destino vacío con datos sintéticos; sin gasto.
+- Dependencias: ninguna. Redefine el cierre de APOLLO-021 y APOLLO-025.
 
 ## Checkpoint de salida M1
 
@@ -173,6 +197,7 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 
 ### APOLLO-033 — Documento financiero mínimo
 
+- Alcance vigente (ADR-0029/0030): pasa al Tramo 2 (finanzas básicas). Solo registro de pagos recibidos por transferencia, efectivo o terminal, sin pasarela.
 - Descripción: registrar condición de cobro y pagos, y convertir la reserva en factura/costo sin duplicidad.
 - Aceptación: pagado se deriva del total aplicado; crédito y gratuidad quedan explícitos; Reservaciones no puede reembolsar.
 - Verificación: asiento balanceado, idempotencia, conciliación y pruebas negativas de permisos.
@@ -303,6 +328,7 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 
 ### APOLLO-059 — Agrupación y asignación asistidas
 
+- Alcance vigente (ADR-0029/0030): diferida (optimización avanzada posterior al MVP). En el Tramo 1 la asignación es manual.
 - Descripción: aplicar restricciones duras, generar alternativas factibles, puntuar y explicar sugerencias sin ejecución automática en el MVP.
 - Aceptación: respeta privados, capacidad/equipaje, vuelos, ventanas, máximos de desvío/viaje, habilitación y proveedores; el coordinador aprueba.
 - Verificación: casos dorados/adversos, comparación con coordinadores, explicación reproducible y cero violaciones duras.
@@ -347,6 +373,7 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 
 ### APOLLO-064 — Cotización turística versionada
 
+- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: crear opciones y líneas de traslado/excursión desde catálogo y precios, con moneda, impuestos, vigencia, condiciones, disponibilidad, PDF/correo y evidencia de aceptación.
 - Aceptación: emitir congela una versión; cambios crean otra; solo una versión/opción se acepta; la vista externa nunca muestra costo, margen, proveedor o notas internas ni promete cupo no retenido.
 - Verificación: casos dorados B2B/B2C/grupo, comparación de versiones, expiración, permisos, snapshot del documento y pruebas de disponibilidad indicativa/retenida.
@@ -354,6 +381,7 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 
 ### APOLLO-065 — Reglas comerciales, factibilidad y aprobaciones
 
+- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: aplicar pisos de margen, descuentos, crédito, gratuidad y condiciones por operador/cuenta/producto/moneda/monto; enrutar servicios sin tarifa o especiales a factibilidad.
 - Aceptación: ninguna excepción se emite sin la aprobación requerida; la factibilidad conserva respuesta, vigencia y restricciones sin exponer proveedor a usuarios externos.
 - Verificación: matriz de políticas/roles, doble control, vencimiento, rechazo, auditoría anterior/propuesto y pruebas negativas de bypass.
@@ -361,6 +389,7 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 
 ### APOLLO-066 — Traspaso comercial a Reservaciones
 
+- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: construir el expediente y checklist por traslado, excursión y grupo; Reservaciones puede devolver con motivos o aceptar y convertir mediante su contrato.
 - Aceptación: la aceptación comercial no crea reservas; los faltantes bloquean cada conversión; cada reserva prevista nace una sola vez después de la aceptación de Reservaciones y queda enlazada bidireccionalmente con la venta maestra.
 - Verificación: contract tests CRM↔Reservaciones, E2E de devolución/corrección/aceptación, reintentos idempotentes, concurrencia, titular obligatorio y pruebas negativas de edición posterior.
@@ -368,12 +397,24 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 
 ### APOLLO-067 — Desarrollo de cuentas y analítica comercial
 
+- Alcance vigente (ADR-0029/0030): diferida. En el MVP Reservaciones crea la reserva directamente; ADR-0009 se conserva como diseño futuro.
 - Descripción: planes de cuenta, prospección, segmentación, revisiones, postventa, reactivación, cross-sell/upsell, pipeline, forecast, conversión, velocidad, margen y atribución.
 - Aceptación: los reportes distinguen cotizado, aceptado, reservado, facturado y cobrado; campañas exigen consentimiento y las cifras financieras provienen de proyecciones autorizadas.
 - Verificación: reconciliación de métricas con fuentes dueñas, aging/forecast, trazabilidad de atribución, rendimiento, privacidad y escenarios de venta adicional sobre reserva existente.
 - Dependencias: APOLLO-025, APOLLO-033, APOLLO-060, APOLLO-063, APOLLO-066.
 
+### APOLLO-068 — Spike Krayin con Keycloak y membresías
+
+- Descripción: instalar Krayin (MIT, Laravel) y medir si cubre leads, cuentas, contactos y actividades conectado a Keycloak y al modelo de membresías (spike S3).
+- Aceptación: se adopta si no requiere parches grandes; si no, CRM esencial propio con patrones de Atomic CRM. Nota en `docs/audits/`, licencia y SBOM revisados, ADR si se adopta.
+- Verificación: instalación local desechable con login vía Keycloak y una prueba negativa de membresía.
+- Dependencias: APOLLO-026.
+
 ## Checkpoint: CRM Comercial/Ventas completo
+
+Ajuste 2026-12-16 (ADR-0029/0030): el MVP cierra M5 con el CRM esencial (leads, cuentas,
+contactos y actividades). Las casillas siguientes sobre propuesta, traspaso y reportes
+comerciales aplican cuando se retomen APOLLO-064 a APOLLO-067.
 
 - [ ] Los 18 escenarios de `docs/product/commercial-crm-operating-model.md` pasan.
 - [ ] Comercial valida `Mi trabajo`, pipeline, oportunidad, propuesta, traspaso y cuenta 360° con casos B2B/B2C reales anonimizados.
@@ -413,6 +454,7 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 
 ### APOLLO-075 — Tesorería, caja, pagos y conciliación
 
+- Alcance vigente (ADR-0029/0030): Tramo 2 sin pasarela: solo pagos recibidos por transferencia, efectivo o terminal y conciliación básica. La pasarela se decide en APOLLO-093.
 - Descripción: bancos/cajas por moneda, recibos, desembolsos, transferencias, cierres de caja, pasarelas, extractos, partidas no identificadas, reembolsos y conciliación.
 - Aceptación: banco y libros permanecen separados hasta conciliar; las sugerencias explican su coincidencia; reversar compensa sin borrar; posición, flujo contable y conciliación muestran diferencias trazables.
 - Verificación: E2E uno-a-uno, uno-a-varios, depósitos en tránsito, comisión, reverso, pago no identificado y cierre de caja; concurrencia, idempotencia, doble control y reconciliación matemática.
@@ -471,10 +513,18 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 - Verificación: E2E de alta, creación, edición dentro/fuera de ventana, aislamiento entre agencias, permisos negativos, accesibilidad y auditoría.
 - Dependencias: APOLLO-020, APOLLO-022, APOLLO-042, APOLLO-043, APOLLO-045.
 
+### APOLLO-093 — Spike AZUL y decisión de pasarela
+
+- Descripción: comparar AZUL u otro adquirente local (Alcega ya tiene afiliación con AZUL), Stripe mediante empresa estadounidense y un procesador intermedio, antes del portal de agencias o la venta B2C (spike S5).
+- Aceptación: nota en `docs/audits/` y ADR con la decisión del mantenedor; la vía de Stripe exige dictamen de contador o abogado.
+- Verificación: fuentes oficiales fechadas y, si existe, sandbox sin datos de tarjetas reales.
+- Dependencias: antes de APOLLO-091 y APOLLO-092.
+
 ## Fase 8 — Finanzas avanzadas y cumplimiento fiscal
 
 ### APOLLO-073 — Localización dominicana y e-CF
 
+- Alcance vigente (ADR-0029/0030): proveedor certificado detrás del adaptador (Mseller; respaldos DGMax y Alanube). Se descarta certificar un emisor propio. Activación tras APOLLO-081.
 - Descripción: activar el adaptador versionado para tipos de comprobante, firma, envío, respuestas, acuses, rechazo, contingencia, anulación y correlación DGII cuando exista proveedor o ruta de certificación aprobada.
 - Aceptación: una solicitud/respuesta repetida no duplica emisión; un e-CF aceptado es inmutable; los esquemas vigentes y el proceso real quedan validados por especialista y certificación/proveedor autorizado.
 - Verificación: contract tests por versión XSD/API, sandbox o certificación, casos aceptado/rechazado/error/timeout/contingencia, reintentos y auditoría completa.
@@ -500,6 +550,13 @@ Gate de entrada: CP3 y cierre verificado de M1. La reorganización no adelanta M
 - Aceptación: reportes por agencia/canal/reserva/servicio/ruta/excursión/zona/proveedor cuadran con el libro; vendido, reservado, operado, facturado y cobrado no se mezclan; reapertura exige autorización.
 - Verificación: los 22 escenarios de `docs/product/finance-operating-model.md`, cierre diario/mensual, reapertura, pruebas negativas multioperador y conciliación independiente de métricas.
 - Dependencias: APOLLO-071, APOLLO-072, APOLLO-073, APOLLO-074, APOLLO-075, APOLLO-076, APOLLO-077, APOLLO-078, APOLLO-079.
+
+### APOLLO-081 — Spike proveedor e-CF certificado
+
+- Descripción: verificar que Mseller, DGMax y Alanube figuren en el listado oficial de la DGII, y confirmar soporte ante cambios de norma, API, sandbox y planes (spike S4).
+- Aceptación: nota en `docs/audits/`; el adaptador de APOLLO-073 queda como puerto independiente del proveedor.
+- Verificación: fuentes oficiales fechadas y sandbox sin datos fiscales reales, si el proveedor lo ofrece.
+- Dependencias: no bloquea el MVP; bloquea la activación de APOLLO-073.
 
 ## Fase 9 — Migración y lanzamiento de Alcega
 
