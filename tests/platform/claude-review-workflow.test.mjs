@@ -348,7 +348,9 @@ test('publishReview y el CLI fallan en rojo cuando falta salida o falla la API',
   const dir = mkdtempSync(join(tmpdir(), 'apollo-claude-review-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const diffFile = join(dir, 'review.diff');
+  const omittedFile = join(dir, 'omitted.json');
   writeFileSync(diffFile, SAMPLE_DIFF, 'utf8');
+  writeFileSync(omittedFile, '[]', 'utf8');
 
   await assert.rejects(
     () => runFromEnv({
@@ -356,6 +358,24 @@ test('publishReview y el CLI fallan en rojo cuando falta salida o falla la API',
       PR_NUMBER: '190',
       HEAD_SHA,
       DIFF_FILE: diffFile,
+      GH_TOKEN: 'ghs_synthetic_token',
+      CLAUDE_REVIEW_OUTPUT: JSON.stringify({
+        verdict: 'sin_bloqueantes',
+        complete: true,
+        summary: 'Limpio.',
+        findings: [],
+      }),
+    }),
+    /OMITTED_FILES_FILE/,
+  );
+
+  await assert.rejects(
+    () => runFromEnv({
+      GITHUB_REPOSITORY: 'IngBisono/apollo-erp',
+      PR_NUMBER: '190',
+      HEAD_SHA,
+      DIFF_FILE: diffFile,
+      OMITTED_FILES_FILE: omittedFile,
       GH_TOKEN: 'ghs_synthetic_token',
       CLAUDE_REVIEW_OUTPUT: '',
     }),
@@ -370,6 +390,7 @@ test('publishReview y el CLI fallan en rojo cuando falta salida o falla la API',
         PR_NUMBER: '190',
         HEAD_SHA,
         DIFF_FILE: diffFile,
+        OMITTED_FILES_FILE: omittedFile,
         GH_TOKEN: 'ghs_synthetic_token',
         CLAUDE_REVIEW_OUTPUT: '{invalid',
       },

@@ -502,11 +502,13 @@ export async function runFromEnv(env = process.env, deps = {}) {
   if (!diffPath) {
     throw new Error('Falta DIFF_FILE en el entorno.');
   }
+  const omittedPath = env.OMITTED_FILES_FILE;
+  if (!omittedPath) {
+    throw new Error('Falta OMITTED_FILES_FILE en el entorno.');
+  }
   const read = deps.readFileSync ?? readFileSync;
   const diffText = read(diffPath, 'utf8');
-  const omittedFiles = env.OMITTED_FILES_FILE
-    ? parseOmittedFiles(read(env.OMITTED_FILES_FILE, 'utf8'))
-    : [];
+  const omittedFiles = parseOmittedFiles(read(omittedPath, 'utf8'));
   const review = parseReviewOutput(env.CLAUDE_REVIEW_OUTPUT);
   return publishReview({
     repository: env.GITHUB_REPOSITORY,
