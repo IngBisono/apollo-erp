@@ -16,6 +16,12 @@ En una PR lista para revisión, `ci-required` consolida los jobs ejecutados y om
 
 Para CP3, usar **Actions → CI → Run workflow**, elegir la rama con la revisión integrada que se quiere aceptar y marcar `full`. Con GitHub CLI, usar `gh workflow run ci.yml --ref <rama> -f full=true`. Verificar el SHA y el resultado individual de todos los jobs de la ejecución. En un dispatch, la compatibilidad de contratos toma como referencia el SHA de la rama predeterminada resuelto al hacer checkout. GitHub requiere que el workflow exista en la rama predeterminada para ofrecer el disparo manual. La primera PR de restauración ejecuta todos los jobs por tocar la infraestructura de CI. Sin `full`, el disparo manual ejecuta solo la base Linux y la infraestructura del workflow.
 
+## Revisión de Claude
+
+Claude revisa PR abiertas, listas y de ramas del repositorio al abrirlas, reabrirlas o marcarlas listas para revisión. Dependabot queda excluido. El comentario final identifica el SHA revisado y el veredicto.
+Una vez disponible en la rama predeterminada, ejecuta `gh workflow run claude-review.yml -f pr=123` para revisar el último commit de la PR 123. En el disparo manual, los hallazgos indican archivo y línea en el comentario final.
+El propietario instala la app Claude y configura el secreto `CLAUDE_CODE_OAUTH_TOKEN`. Sin el secreto, el job falla con un diagnóstico. `ci-required` sigue siendo el único check requerido.
+
 ## PR de Dependabot
 
 Dependabot no regenera el SBOM ni el inventario legal. Cuando su PR cambia `apps/backoffice/package-lock.json` o `tools/api-contracts/package-lock.json`, el job Legal falla de forma intencionada. El mantenedor revisa el cambio de dependencias, hace checkout de la rama del bot, prepara la composición Core aprobada y las dependencias bloqueadas siguiendo [Reproducir el inventario legal](../licensing/README.md#reproducir) (como mínimo `node scripts/setup-core.mjs` y `npm ci --ignore-scripts` en `apps/backoffice` y `tools/api-contracts`), ejecuta `node scripts/frontend-sbom.mjs`, `node scripts/legal/collect-evidence.mjs` y `node scripts/legal-inventory.mjs --write`, revisa el diff resultante y lo sube a esa rama. No se relajan las verificaciones de procedencia.
