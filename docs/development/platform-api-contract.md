@@ -2,8 +2,8 @@
 
 Contrato API v1 de APOLLO-022 (#11), iniciado en PR #83 y ampliado con las rutas de
 soporte y recuperación de APOLLO-020. `docs/contracts/platform-v1.openapi.json`
-describe **58 operaciones** de sesión (10), identidad y soporte (17), catálogo
-(10), terceros (15) y tarifas de traslado (6). El catálogo interno ofrece zonas y lugares con lecturas por capacidad y
+describe **65 operaciones** de sesión (10), identidad y soporte (17), catálogo
+(10), terceros (15), tarifas de traslado (6) y reservaciones de llegada (7). El catálogo interno ofrece zonas y lugares con lecturas por capacidad y
 escrituras con `configuration.manage`. Los listados admiten filtros explícitos y
 25 registros por página. Un duplicado devuelve `409 catalog_duplicate` con el
 ID del registro del mismo operador. Las agencias, sus contactos y proveedores

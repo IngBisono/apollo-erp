@@ -525,6 +525,69 @@ route('get', ratePath + '/{id}/history', async local => {
 }, (local, other) => equivalent(id => admin(local, 'get', ratePath + '/' + id + '/history'),
   other.rates.id, absent.membership, 404, 'not_found'));
 
+const reservationPath = '/reservations';
+const reservationBody = (fixture, revision = 0) => ({
+  operation_id: randomUUID(), expected_revision: revision,
+  holder_name: 'Synthetic Isolation Holder',
+  ...(revision > 0 ? { email: null, phone: null, members: [], language: null, public_notes: null, internal_notes: null } : {}),
+  adults: 2, children: 0, infants: 0, source: 'office',
+  routes: [{
+    origin_id: fixture.origin, destination_id: fixture.destination,
+    scheduled_at: '2031-01-01T14:00:00-04:00', mode: 'private',
+    ...(revision > 0 ? { flight: null } : {}),
+    rate: revision === 0
+      ? { choice: 'authorized', id: fixture.rateId, revision: fixture.rateRevision }
+      : { choice: 'keep' },
+  }],
+});
+const reservationEntry = installation => reservationPath + '/' + installation.reservations.id;
+route('post', reservationPath, async local => {
+  const destination = expect(await admin(local, 'post', '/catalog/places', {
+    operation_id: randomUUID(), expected_revision: 0, name: 'Synthetic isolation lodging',
+    type: 'lodging', active: true, zone_assignment: { zone_id: local.rates.zone, starts_on: '2031-01-01' },
+  }), 200).id;
+  const fixture = { origin: local.rates.origin, destination, rateId: local.rates.id, rateRevision: 2 };
+  const input = reservationBody(fixture);
+  const created = expect(await admin(local, 'post', reservationPath, input), 200);
+  assert.equal(created.id, input.operation_id);
+  assert.equal(created.code, 'R-000001');
+  local.reservations = { ...fixture, id: created.id, code: created.code };
+}, async (local, other) => {
+  await foreignActor('post', reservationPath, () => reservationBody(local.reservations))(local, other);
+  await equivalent(id => admin(local, 'post', reservationPath, reservationBody({ ...local.reservations, origin: id })),
+    other.reservations.origin, absent.membership, 422, 'validation_failed');
+  await equivalent(id => admin(local, 'post', reservationPath, reservationBody({ ...local.reservations, destination: id })),
+    other.reservations.destination, absent.membership, 422, 'validation_failed');
+  await equivalent(id => admin(local, 'post', reservationPath, reservationBody({ ...local.reservations, rateId: id })),
+    other.reservations.rateId, absent.membership, 409, 'rate_changed');
+});
+route('get', reservationPath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', reservationPath), 200).map(row => row.id), [local.reservations.id]);
+}, foreignActor('get', reservationPath));
+route('get', reservationPath + '/representatives', async local => {
+  const rows = expect(await admin(local, 'get', reservationPath + '/representatives'), 200);
+  assert.ok(rows.some(row => row.id === local.users.admin.id));
+  assert.ok(rows.every(row => Object.keys(row).sort().join(',') === 'id,name'));
+}, foreignActor('get', reservationPath + '/representatives'));
+route('get', reservationPath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'get', reservationEntry(local)), 200).id, local.reservations.id);
+}, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id),
+  other.reservations.id, absent.membership, 404, 'not_found'));
+route('patch', reservationPath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'patch', reservationEntry(local), reservationBody(local.reservations, 1)), 200).revision, 2);
+}, (local, other) => equivalent(id => admin(local, 'patch', reservationPath + '/' + id, reservationBody(local.reservations, 1)),
+  other.reservations.id, absent.membership, 404, 'not_found'));
+route('get', reservationPath + '/{id}/voucher', async local => {
+  assert.equal(expect(await admin(local, 'get', reservationEntry(local) + '/voucher'), 200).code, local.reservations.code);
+}, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/voucher'),
+  other.reservations.id, absent.membership, 404, 'not_found'));
+route('get', reservationPath + '/{id}/history', async local => {
+  const history = expect(await admin(local, 'get', reservationEntry(local) + '/history'), 200);
+  assert.equal(history.length, 2);
+  assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+}, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/history'),
+  other.reservations.id, absent.membership, 404, 'not_found'));
+
 await withInstallationPair(async (pair, signal) => {
   const routeKeys = [...cases.keys()].sort();
   for (const installation of pair) {
