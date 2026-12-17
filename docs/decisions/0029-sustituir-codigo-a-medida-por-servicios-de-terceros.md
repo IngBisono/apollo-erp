@@ -81,3 +81,8 @@ Varias piezas escritas a mano, o planificadas a mano, ya existen como servicio o
 4. **Spike de Krayin.** Instalación, conexión a Keycloak y mapeo a membresías. Se buscó una alternativa con licencia permisiva y no se encontró evidencia de una mejor.
 5. **Spike de AZUL y decisión de pasarela,** antes de iniciar el portal de agencias o la venta B2C.
 6. **Licencias del frontend.** Confirmar la licencia de cada librería en el inventario legal.
+
+### Precisión del propietario (2026-12-17) — Spike S1
+
+- Con base en [la nota del spike S1](../audits/keycloak-spike-2026-12.md), se **aplaza Keycloak**: `modules/Apollo/Identity` se conserva en el Tramo 1 y lo pendiente de APOLLO-020 sigue detenido hasta que el propietario lo reactive.
+- La adopción de Keycloak se reevalúa únicamente cuando se incorpore Krayin (spike S3, `#184`) o al abrir portales externos (B2B/B2C).

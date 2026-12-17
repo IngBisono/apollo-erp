@@ -80,15 +80,15 @@ Se conservan las seis issues y sus criterios; GitHub muestra su avance. Frente A
 entregable y CP3 verifica el candidato completo. No crear subtareas remotas por
 cada clase/prueba ni repetir implementación ya integrada.
 
-Ajuste 2026-12-16 (ADR-0029/0030): M1 se cierra con criterios reducidos y forma la
-plataforma mínima del Tramo 1. #9 espera el spike Keycloak (APOLLO-026), #10 se
+Ajuste 2026-12-16 (ADR-0029/0030) y precisión 2026-12-17 (S1): M1 se cierra con criterios reducidos y forma la
+plataforma mínima del Tramo 1. Con `docs/audits/keycloak-spike-2026-12.md`, Keycloak queda aplazado hasta incorporar Krayin o portales externos: #9 conserva `modules/Apollo/Identity` en el Tramo 1 y deja de esperar a APOLLO-026 (lo pendiente sigue detenido), #10 se
 limita a respaldos, #11 y #13 se conservan, #12 se limita a tokens y componentes
 mínimos y #14 pasa a Sentry y monitor externo (APOLLO-027). Un solo cierre
 integral (CP3) con evidencia en la PR.
 
 ### APOLLO-020 — Identidad, roles y permisos
 
-- Alcance vigente (ADR-0029/0030): en espera del spike Keycloak (APOLLO-026, #182). Se detiene lo pendiente (ejecutor del rescate del propietario, entrega de autorizaciones, limpieza periódica e identidades externas de agencias); lo integrado no se borra hasta que el spike decida. El Tramo 1 consume el contrato de identidad existente sin esperar el cierre.
+- Alcance vigente (ADR-0029/0030 y precisión 2026-12-17): tras el spike S1 (`docs/audits/keycloak-spike-2026-12.md`), se aplaza Keycloak hasta incorporar Krayin o portales externos; `modules/Apollo/Identity` se conserva en el Tramo 1 y #9 deja de esperar a APOLLO-026 (#182). Lo pendiente de Identidad sigue detenido hasta que el propietario lo reactive; #9 permanece abierto y el Tramo 1 consume el contrato de identidad existente.
 - Estado de cierre (frente A, auditoría CP2 del 2026-12-02): integrados #126 (pantalla MFA administrativa), #123 (autoridad OS, observación del lector Unix resuelta), #132 (ejecutor y entrega privada del rescate del propietario), #129 (mantenimiento acotado de desafíos MFA), #131 (matriz de autorización con negativos API/navegador de los perfiles) y #133 (soporte técnico temporal). La segregación financiera se verifica con capacidades y casos sintéticos, sin construir el módulo financiero antes de M2/M6. La auditoría no halló brechas funcionales ni de pruebas; queda la aceptación conjunta humana de #9 (checklist de cierre, aceptación visual de apariencia, lector de pantalla y rescate en Windows real si aplica).
 - Recuperación personal: ADR-0021, inscripción #116/#118/#119, dominio/persistencia #120, registro #121, lector Windows #122, autoridad #123, interfaz #126 y ejecutor #132 integrados. El mantenimiento (#129) resolvió el bloqueo previo a timeout y la espera acotada de pruebas; tres seguimientos no bloqueantes se registran para #10/#13.
 - Cierre: un único recorrido de administración, recuperación completa y autorización aceptado; no cerrar #9 por una PR parcial ni usar su permanencia abierta para detener diseño o preparación de aislamiento.
@@ -151,10 +151,11 @@ integral (CP3) con evidencia en la PR.
 
 ### APOLLO-026 — Spike Keycloak con Laravel y AureusERP
 
+- Estado (2026-12-17): spike completado en `docs/audits/keycloak-spike-2026-12.md`. El propietario decidió aplazar Keycloak hasta incorporar Krayin o portales externos y conservar `modules/Apollo/Identity` en el Tramo 1; #9 deja de esperar este spike.
 - Descripción: probar Keycloak autoalojado con login OIDC enlazado al usuario canónico de AureusERP, sin modificar el núcleo, y decidir qué sobrevive de `modules/Apollo/Identity` (spike S1 del traspaso).
 - Aceptación: nota en `docs/audits/` con lo que se elimina, adapta o conserva de Identity; el modelo de membresía, capacidades, alcance y políticas contextuales se conserva; ADR si cambia la arquitectura.
 - Verificación: prueba local desechable con login, MFA, revocación de sesión y una ruta protegida por capacidad, sin datos reales ni secretos.
-- Dependencias: ninguna. Desbloquea APOLLO-020 y APOLLO-068.
+- Dependencias: ninguna. Completado; #9 deja de esperarlo y APOLLO-068 reevaluará Keycloak si adopta Krayin.
 
 ### APOLLO-027 — Spike R2 y Sentry en capa gratuita
 
@@ -417,10 +418,10 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 
 ### APOLLO-068 — Spike Krayin con Keycloak y membresías
 
-- Descripción: instalar Krayin (MIT, Laravel) y medir si cubre leads, cuentas, contactos y actividades conectado a Keycloak y al modelo de membresías (spike S3).
-- Aceptación: se adopta si no requiere parches grandes; si no, CRM esencial propio con patrones de Atomic CRM. Nota en `docs/audits/`, licencia y SBOM revisados, ADR si se adopta.
-- Verificación: instalación local desechable con login vía Keycloak y una prueba negativa de membresía.
-- Dependencias: APOLLO-026.
+- Descripción: instalar Krayin (MIT, Laravel) y medir si cubre leads, cuentas, contactos y actividades con el modelo de membresías de Apollo (spike S3). Probar primero con el acceso actual (`modules/Apollo/Identity`) y evaluar si hace falta un SSO; si hace falta, usar un Keycloak desechable con el patrón de `docs/audits/keycloak-spike-2026-12.md`.
+- Aceptación: se adopta Krayin si no requiere parches grandes; si no, CRM esencial propio con patrones de Atomic CRM. Ese resultado define si hace falta SSO y es el que reabre la decisión sobre Keycloak. Nota en `docs/audits/`, licencia y SBOM revisados, ADR si se adopta o se reabre Keycloak.
+- Verificación: instalación local desechable con el acceso actual de Apollo y una prueba negativa de membresía; si requiere SSO, añadir prueba desechable con Keycloak siguiendo el patrón de S1.
+- Dependencias: APOLLO-026 (completado en `docs/audits/keycloak-spike-2026-12.md`; Keycloak aplazado el 2026-12-17 y sujeto a reapertura aquí si Krayin requiere SSO).
 
 ## Checkpoint: CRM Comercial/Ventas completo
 
