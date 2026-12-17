@@ -12,9 +12,11 @@ import {
 } from "lucide-react";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -25,24 +27,30 @@ import { es } from "../i18n/es";
 import { AppearanceControl } from "../theme/AppearanceControl";
 import type { AuthGateway } from "./auth-gateway";
 import { type BusinessSectionId, visibleBusinessSections } from "./navigation";
+import { UnsavedChangesProvider, useUnsavedChangesController } from "./unsaved-changes";
 
-const RouteFocusContext = createContext<{ shouldFocusHeading: boolean }>({
-  shouldFocusHeading: false,
+const RouteFocusContext = createContext<{
+  pendingFocusPath: string | null;
+  markRouteFocusConsumed: (pathname: string) => void;
+}>({
+  pendingFocusPath: null,
+  markRouteFocusConsumed: () => {},
 });
 
 export function useRouteMetadata(title: string) {
-  const { shouldFocusHeading } = useContext(RouteFocusContext);
+  const { pendingFocusPath, markRouteFocusConsumed } = useContext(RouteFocusContext);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     document.title = `${title} · ${es.routes.titleSuffix}`;
   }, [title]);
 
-  useEffect(() => {
-    if (shouldFocusHeading) {
-      headingRef.current?.focus();
+  useLayoutEffect(() => {
+    if (pendingFocusPath && headingRef.current) {
+      headingRef.current.focus();
+      markRouteFocusConsumed(pendingFocusPath);
     }
-  }, [shouldFocusHeading]);
+  }, [pendingFocusPath, markRouteFocusConsumed]);
 
   return headingRef;
 }
@@ -66,6 +74,21 @@ export function BusinessLayout({
   authGateway: AuthGateway;
   onNavigateExternal: (to: string, options?: { replace?: boolean }) => void;
 }) {
+  return (
+    <UnsavedChangesProvider>
+      <BusinessLayoutInner authGateway={authGateway} onNavigateExternal={onNavigateExternal} />
+    </UnsavedChangesProvider>
+  );
+}
+
+function BusinessLayoutInner({
+  authGateway,
+  onNavigateExternal,
+}: {
+  authGateway: AuthGateway;
+  onNavigateExternal: (to: string, options?: { replace?: boolean }) => void;
+}) {
+  const unsaved = useUnsavedChangesController();
   const snapshot = useSyncExternalStore(
     authGateway.subscribe,
     authGateway.getSnapshot,
@@ -79,23 +102,51 @@ export function BusinessLayout({
   const sidebarId = useId();
   const membershipSelectId = useId();
   const toggleButtonRef = useRef<HTMLButtonElement>(null);
-  const previousPathRef = useRef<string | null>(null);
-  const [shouldFocusHeading, setShouldFocusHeading] = useState(false);
+  const membershipSelectRef = useRef<HTMLSelectElement>(null);
+  const restoreSelectFocusRef = useRef(false);
+  const lastPathnameRef = useRef<string | null>(null);
+  const pendingFocusPathRef = useRef<string | null>(null);
+  const consumedPathRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (previousPathRef.current === null) {
-      previousPathRef.current = location.pathname;
-      setShouldFocusHeading(false);
+  const isNewRouteNavigation =
+    lastPathnameRef.current !== null && lastPathnameRef.current !== location.pathname;
+  const pendingFocusPath = isNewRouteNavigation ? location.pathname : pendingFocusPathRef.current;
+
+  const markRouteFocusConsumed = useCallback((pathname: string) => {
+    consumedPathRef.current = pathname;
+    if (pendingFocusPathRef.current === pathname) {
+      pendingFocusPathRef.current = null;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (lastPathnameRef.current === null) {
+      lastPathnameRef.current = location.pathname;
       return;
     }
-    if (previousPathRef.current !== location.pathname) {
-      previousPathRef.current = location.pathname;
-      setShouldFocusHeading(true);
+    if (lastPathnameRef.current !== location.pathname) {
+      lastPathnameRef.current = location.pathname;
+      // Preserve pending focus only if the route's heading did not already mount and consume it
+      // (for example, a React.lazy route suspended on first render).
+      if (consumedPathRef.current !== location.pathname) {
+        pendingFocusPathRef.current = location.pathname;
+      }
+      consumedPathRef.current = null;
       if (!matchesDesktopBreakpoint()) {
         setSidebarOpen(false);
       }
     }
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!switchingMembership && restoreSelectFocusRef.current) {
+      restoreSelectFocusRef.current = false;
+      const active = document.activeElement;
+      if (!active || active === document.body || active === membershipSelectRef.current) {
+        membershipSelectRef.current?.focus();
+      }
+    }
+  }, [switchingMembership]);
 
   useEffect(() => {
     const media = window.matchMedia?.("(min-width: 901px)");
@@ -114,8 +165,7 @@ export function BusinessLayout({
   const { identity, membership } = snapshot;
   const sections = visibleBusinessSections(membership);
 
-  async function handleMembershipChange(nextId: string) {
-    if (!nextId || nextId === membership.id || switchingMembership) return;
+  async function performMembershipChange(nextId: string) {
     setSwitchingMembership(true);
     setSwitchNotice("");
     setSwitchError("");
@@ -140,12 +190,23 @@ export function BusinessLayout({
     }
   }
 
+  function handleMembershipChange(nextId: string) {
+    if (!nextId || nextId === membership.id || switchingMembership) return;
+    const initiatedFromSelect = document.activeElement === membershipSelectRef.current;
+    unsaved.requestLeaveConfirmation(() => {
+      restoreSelectFocusRef.current = initiatedFromSelect;
+      void performMembershipChange(nextId);
+    });
+  }
+
   function handleLogout() {
-    void authGateway.logout();
+    unsaved.requestLeaveConfirmation(() => {
+      void authGateway.logout();
+    });
   }
 
   return (
-    <RouteFocusContext.Provider value={{ shouldFocusHeading }}>
+    <RouteFocusContext.Provider value={{ pendingFocusPath, markRouteFocusConsumed }}>
       <a href="#main" className="skip-link">
         {es.brand.skipToContent}
       </a>
@@ -176,11 +237,12 @@ export function BusinessLayout({
             <label className="appearance-control" htmlFor={membershipSelectId}>
               {es.auth.switchMembershipLabel}
               <select
+                ref={membershipSelectRef}
                 id={membershipSelectId}
                 className="input"
                 value={membership.id}
                 disabled={switchingMembership}
-                onChange={(event) => void handleMembershipChange(event.target.value)}
+                onChange={(event) => handleMembershipChange(event.target.value)}
               >
                 {identity.memberships.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -243,7 +305,9 @@ export function BusinessLayout({
               className="sidebar-secondary-link"
               onClick={(event) => {
                 event.preventDefault();
-                onNavigateExternal("/access");
+                unsaved.requestLeaveConfirmation(() => {
+                  onNavigateExternal("/access");
+                });
               }}
             >
               <Shield aria-hidden="true" />

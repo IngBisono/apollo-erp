@@ -15,8 +15,14 @@ export const businessSections = [
     id: "catalog" as const,
     to: "/app/catalogo" as const,
     label: es.routes.catalog.title,
-    requiredCapabilities: ["configuration.manage", "catalog.view"] as readonly string[],
-    hasScreen: false,
+    requiredCapabilities: [
+      "reservations.view",
+      "operations.view",
+      "sales.view",
+      "finance.view",
+      "configuration.manage",
+    ] as readonly string[],
+    hasScreen: true,
   },
   {
     id: "reservations" as const,
@@ -41,6 +47,10 @@ export function hasSectionAccess(membership: Membership, sectionId: BusinessSect
   return section.requiredCapabilities.some((capability) =>
     membership.capabilities.includes(capability),
   );
+}
+
+export function hasCapability(membership: Membership, capability: string): boolean {
+  return membership.capabilities.includes(capability);
 }
 
 export function visibleBusinessSections(membership: Membership) {

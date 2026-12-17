@@ -10,6 +10,15 @@ export type FilterStatusOption = {
   label: string;
 };
 
+export type FilterSelectConfig = {
+  key: string;
+  label: string;
+  value: string;
+  defaultValue?: string;
+  options: readonly FilterStatusOption[];
+  onChange: (value: string) => void;
+};
+
 type Props = {
   values: UrlListFilters;
   onChange: (next: UrlListFilters) => void;
@@ -17,6 +26,8 @@ type Props = {
   searchLabel?: string;
   searchPlaceholder?: string;
   statusLabel?: string;
+  extraSelects?: readonly FilterSelectConfig[];
+  onClearAll?: () => void;
   disabled?: boolean;
 };
 
@@ -24,13 +35,15 @@ export function FilterBar({
   values,
   onChange,
   statusOptions = [
-    { value: "all", label: "Todos" },
-    { value: "active", label: "Activos" },
-    { value: "inactive", label: "Inactivos" },
+    { value: "all", label: es.patterns.filters.statusAll },
+    { value: "active", label: es.patterns.filters.statusActive },
+    { value: "inactive", label: es.patterns.filters.statusInactive },
   ],
   searchLabel = es.patterns.filters.searchLabel,
   searchPlaceholder = es.patterns.filters.searchPlaceholder,
-  statusLabel = "Estado",
+  statusLabel = es.patterns.filters.statusLabel,
+  extraSelects = [],
+  onClearAll,
   disabled = false,
 }: Props) {
   const [draftQuery, setDraftQuery] = useState(values.q);
@@ -41,7 +54,11 @@ export function FilterBar({
     setDraftQuery(values.q);
   }, [values.q]);
 
-  const activeCount = countActiveFilters(values);
+  const extraActiveCount = extraSelects.reduce(
+    (sum, item) => (item.value !== (item.defaultValue ?? "all") ? sum + 1 : sum),
+    0,
+  );
+  const activeCount = countActiveFilters(values) + extraActiveCount;
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,13 +80,17 @@ export function FilterBar({
 
   function clearFilters() {
     setDraftQuery("");
+    if (onClearAll) {
+      onClearAll();
+      return;
+    }
     onChange({ ...defaultUrlListFilters });
   }
 
   return (
-    <form className="filter-bar" aria-label="Filtros del listado" onSubmit={submitSearch}>
+    <form className="filter-bar" aria-label={es.patterns.filters.ariaLabel} onSubmit={submitSearch}>
       <fieldset className="filter-bar-fields" disabled={disabled}>
-        <legend className="sr-only">Filtros del listado</legend>
+        <legend className="sr-only">{es.patterns.filters.ariaLabel}</legend>
         <div className="filter-field filter-search">
           <label htmlFor={searchId}>{searchLabel}</label>
           <Input
@@ -96,6 +117,26 @@ export function FilterBar({
             ))}
           </select>
         </div>
+        {extraSelects.map((selectConfig) => {
+          const selectId = `${statusId}-${selectConfig.key}`;
+          return (
+            <div key={selectConfig.key} className="filter-field filter-status">
+              <label htmlFor={selectId}>{selectConfig.label}</label>
+              <select
+                id={selectId}
+                className="input"
+                value={selectConfig.value}
+                onChange={(event) => selectConfig.onChange(event.target.value)}
+              >
+                {selectConfig.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          );
+        })}
         <div className="filter-actions">
           <Button type="submit" variant="primary">
             <Search aria-hidden="true" />
