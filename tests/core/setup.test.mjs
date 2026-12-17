@@ -48,6 +48,7 @@ describe('setup composition', { concurrency: false }, () => {
   let cleanComposition;
   let trackedAssets;
   let newAssets;
+  let compositionPaths;
 
   before(() => {
     const fixtures = join(root, '.apollo');
@@ -63,6 +64,7 @@ describe('setup composition', { concurrency: false }, () => {
     const assets = [...readAssetPatchBlobs(readFileSync(assetPatch, 'utf8'), pinned).keys()];
     trackedAssets = assets.filter(path => pinned.has(path));
     newAssets = assets.filter(path => !pinned.has(path));
+    compositionPaths = [...fixturePaths, ...trackedAssets, ...newAssets];
     for (const [revision, sha256] of Object.entries(previousPatchHashes)) {
       // 5f4eece and c30250f share one dependency patch; c30250f also had the published assets.
       const file = revision === '5f4eece' ? 'c30250f' : revision;
@@ -71,7 +73,7 @@ describe('setup composition', { concurrency: false }, () => {
       previous.set(revision, bytes.toString('utf8') + (withAssets.has(revision) ? readFileSync(assetPatch, 'utf8') : ''));
     }
     prepareCoreComposition(directory);
-    cleanComposition = [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(directory, path)));
+    cleanComposition = compositionBytes();
   });
 
   beforeEach(() => {
@@ -88,8 +90,15 @@ describe('setup composition', { concurrency: false }, () => {
     git(['apply', '-'], { input: previous.get(revision) });
   }
 
-  function compositionBytes(checkout = directory) {
-    return [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(checkout, path)));
+  function compositionBytes() {
+    return compositionPaths.map(path => readFileSync(join(directory, path)));
+  }
+
+  function assertCompositionBytes(expected, checkout = directory) {
+    // Keep failure diagnostics bounded even for large lockfiles and binary assets.
+    for (const [index, path] of compositionPaths.entries()) {
+      assert.ok(readFileSync(join(checkout, path)).equals(expected[index]), `Composition bytes differ: ${path}`);
+    }
   }
 
   test('upgrades the exact previous composition under local Git settings and preserves ignored configuration', t => {
@@ -109,7 +118,7 @@ describe('setup composition', { concurrency: false }, () => {
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(compositionBytes(), cleanComposition);
+    assertCompositionBytes(cleanComposition);
     assertCoreComposition(directory);
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
@@ -122,7 +131,7 @@ describe('setup composition', { concurrency: false }, () => {
 
       prepareCoreComposition(directory);
       assert.ok(statSync(join(directory, repeater)).size > 0);
-      assert.deepEqual(compositionBytes(), cleanComposition);
+      assertCompositionBytes(cleanComposition);
       prepareCoreComposition(directory);
       assertCoreComposition(directory);
     });
@@ -248,7 +257,7 @@ describe('setup composition', { concurrency: false }, () => {
     verify(unavailable);
     assert.deepEqual(list(temporary), before.temp);
     assert.deepEqual(list(gitDirectory), before.git);
-    assert.deepEqual(readFileSync(index), before.index);
+    assert.ok(readFileSync(index).equals(before.index), 'Git index bytes changed');
   });
 
   test('leaves a checkout with the current composition unchanged on repeat setup', () => {
@@ -257,7 +266,7 @@ describe('setup composition', { concurrency: false }, () => {
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(compositionBytes(), before);
+    assertCompositionBytes(before);
   });
 
   test('ignores inherited Git pathspec modes when verifying an approved checkout', t => {
@@ -405,7 +414,7 @@ describe('setup composition', { concurrency: false }, () => {
     }
     assertCoreComposition(directory);
     assert.deepEqual(readdirSync(gitDirectory).sort(), before.entries);
-    assert.deepEqual(readFileSync(index), before.index);
+    assert.ok(readFileSync(index).equals(before.index), 'Git index bytes changed');
   });
 
   test('upgrades and verifies a checkout with spaces and a semicolon in its path', t => {
@@ -415,7 +424,7 @@ describe('setup composition', { concurrency: false }, () => {
     t.after(() => renameSync(specialPath, directory));
     prepareCoreComposition(specialPath);
     assertCoreComposition(specialPath);
-    assert.deepEqual(compositionBytes(specialPath), cleanComposition);
+    assertCompositionBytes(cleanComposition, specialPath);
   });
 });
 
