@@ -256,7 +256,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   }), reservation.revision), 409);
   assert.equal(blockedCompleted.error.code, 'service_in_progress');
 
-  // Events audit endpoint: actor_name resolved, no fingerprint/actor_membership_id/PII/prices, exact changed_fields.
+  // Events audit endpoint: actor_name resolved, supplier_name resolved/null, no fingerprint/actor_membership_id/PII/prices, exact changed_fields.
   const eventsPage = await ops(`${base}/services/${mainRow.id}/events`);
   assert.equal(eventsPage.data.length, 13);
   assert.equal(eventsPage.data[0].actor_name, 'Synthetic session user');
@@ -264,6 +264,11 @@ export async function checkOperationsHttp(client, users, fixture) {
   for (const ev of eventsPage.data) {
     assert.deepEqual(ev.changed_fields, ev.event_type === 'route_changed' ? ['scheduled_at'] : []);
   }
+  const supAssignEv = eventsPage.data.find(ev => ev.after.assignment?.kind === 'supplier');
+  const ownAssignEv = eventsPage.data.find(ev => ev.after.assignment?.kind === 'own');
+  assert.equal(supAssignEv.after.assignment.supplier_name, 'Transporte Ops Activo');
+  assert.equal(ownAssignEv.after.assignment.supplier_name, null);
+  assert.ok('supplier_name' in ownAssignEv.after.assignment);
   const eventsText = JSON.stringify(eventsPage.data);
   assert.doesNotMatch(eventsText, /99\.99|holder-private@example\.invalid|NOTA-MODIFICADA-EN-RUTA|809-555-0188/);
 
