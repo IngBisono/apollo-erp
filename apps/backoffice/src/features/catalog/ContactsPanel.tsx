@@ -435,7 +435,7 @@ export function ContactsPanel({
     const applySearch = () => {
       handleDirtyChange(false);
       setEditorState({ mode: "closed" });
-      setFilters({ q: suggestedNameQuery, status: "all", page: 1 });
+      setFilters({ q: suggestedNameQuery.slice(0, 100), status: "all", page: 1 });
     };
     if (editorState.mode === "edit") {
       unsaved.requestLeaveConfirmation(applySearch);
