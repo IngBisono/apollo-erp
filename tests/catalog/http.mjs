@@ -104,7 +104,9 @@ export async function checkCatalogHttp(client, users, fixture) {
   assert.equal((await send(places + '?zone_id=' + other.id)).data[0].id, created.id);
   const history = (await send(hotelPath + '/history?page=1')).data;
   assert.equal(history.length, 2);
-  assert.equal(history[0].actor_membership_id, users.administrator.membership);
+  assert.equal(history[0].actor_name, 'Synthetic session user');
+  assert.equal(history[0].actor_user_id, users.administrator.id);
+  assert.ok(!('actor_membership_id' in history[0]) && !('fingerprint' in history[0]));
   assert.equal(history[0].before.zone_assignments[0].zone_id, coast.id);
   assert.equal(history[0].after.zone_assignments[0].ends_on, '2001-01-01');
   assert.equal(history[0].after.zone_assignments[1].zone_id, other.id);
@@ -132,6 +134,11 @@ export async function checkCatalogHttp(client, users, fixture) {
   assert.deepEqual((await send(hotelPath)).data, future);
   assert.equal((await send(places + '?zone_id=' + coast.id)).data[0].id, created.id);
   assert.equal((await send(places + '?zone_id=' + other.id)).data.length, 0);
+  const sameDate = (await send(hotelPath, 'PATCH', { ...correction, expected_revision: 4, operation_id: randomUUID(),
+    zone_assignment: future.zone_assignments[0] })).data;
+  assert.deepEqual(sameDate.zone_assignments, future.zone_assignments);
+  const [noChange] = (await send(hotelPath + '/history')).data;
+  assert.deepEqual(noChange.before.zone_assignments, noChange.after.zone_assignments);
 
   fixture('catalog-limit', users.administrator.id);
   await send(zones, 'POST', zone, 429);

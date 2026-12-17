@@ -133,8 +133,8 @@ final readonly class PostgresCatalogStore implements CatalogStore
     private function change(stdClass $row): array
     {
         return [
-            'operation_id' => $row->operation_id, 'actor_user_id' => (int) $row->actor_user_id, 'actor_membership_id' => $row->actor_membership_id,
-            'entity'       => $row->entity, 'entity_id' => $row->entity_id, 'fingerprint' => $row->fingerprint,
+            'operation_id' => $row->operation_id, 'actor_user_id' => (int) $row->actor_user_id,
+            'entity'       => $row->entity, 'entity_id' => $row->entity_id,
             'before'       => $row->before === null ? null : json_decode($row->before, true, flags: JSON_THROW_ON_ERROR),
             'after'        => json_decode($row->after, true, flags: JSON_THROW_ON_ERROR),
             'occurred_at'  => (new DateTimeImmutable($row->occurred_at))->format('c'),
@@ -145,7 +145,7 @@ final readonly class PostgresCatalogStore implements CatalogStore
     {
         $row = $this->changes($operatorId)->where('operation_id', $operationId)->first();
 
-        return $row === null ? null : $this->change($row);
+        return $row === null ? null : [...$this->change($row), 'actor_membership_id' => $row->actor_membership_id, 'fingerprint' => $row->fingerprint];
     }
 
     public function duplicate(CatalogResource $resource, string $operatorId, string $id, array $details): ?string

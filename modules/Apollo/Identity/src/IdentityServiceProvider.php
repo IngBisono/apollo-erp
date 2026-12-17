@@ -15,6 +15,7 @@ use Apollo\Identity\Application\MfaRecoveryStore;
 use Apollo\Identity\Application\SecurityEventQueryStore;
 use Apollo\Identity\Application\UserOnboardingStore;
 use Apollo\Identity\Console\BootstrapAdministratorCommand;
+use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\Infrastructure\AureusIdentityDirectory;
 use Apollo\Identity\Infrastructure\CanonicalMfaRecoveryActivation;
@@ -54,6 +55,7 @@ final class IdentityServiceProvider extends ServiceProvider
     {
         $this->app->bind(OperatorAccess::class, SessionOperatorAccess::class);
         $this->app->bind(IdentityDirectory::class, fn (): AureusIdentityDirectory => new AureusIdentityDirectory(DB::connection()));
+        $this->app->bind(ActorNames::class, fn (): AureusIdentityDirectory => new AureusIdentityDirectory(DB::connection()));
         $this->app->bind(MembershipAdministrationStore::class,
             fn (): PostgresMembershipAdministrationStore => new PostgresMembershipAdministrationStore(DB::connection()));
         $this->app->bind(MembershipQueryStore::class,

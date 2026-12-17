@@ -101,7 +101,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Create a catalog place
-         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.
          */
         readonly post: operations["createCatalogPlace"];
         readonly delete?: never;
@@ -125,7 +125,7 @@ export interface paths {
         };
         /**
          * Read a catalog place
-         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.
          */
         readonly get: operations["getCatalogPlace"];
         readonly put?: never;
@@ -135,7 +135,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise a catalog place
-         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.
          */
         readonly patch: operations["reviseCatalogPlace"];
         readonly trace?: never;
@@ -690,14 +690,14 @@ export interface components {
         readonly CatalogZoneChange: {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly actor_user_id: number;
-            readonly actor_membership_id: components["schemas"]["Uuid"];
             /** @constant */
             readonly entity: "zones";
             readonly entity_id: components["schemas"]["Uuid"];
-            readonly fingerprint: string;
             readonly before: components["schemas"]["CatalogZone"] | null;
             readonly after: components["schemas"]["CatalogZone"];
             readonly occurred_at: components["schemas"]["Instant"];
+            /** @description Current display name of the actor, or null if the identity is unavailable. */
+            readonly actor_name: string | null;
         };
         readonly CatalogZoneHistory: {
             readonly data: readonly components["schemas"]["CatalogZoneChange"][];
@@ -741,14 +741,14 @@ export interface components {
         readonly CatalogPlaceChange: {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly actor_user_id: number;
-            readonly actor_membership_id: components["schemas"]["Uuid"];
             /** @constant */
             readonly entity: "places";
             readonly entity_id: components["schemas"]["Uuid"];
-            readonly fingerprint: string;
             readonly before: components["schemas"]["CatalogPlace"] | null;
             readonly after: components["schemas"]["CatalogPlace"];
             readonly occurred_at: components["schemas"]["Instant"];
+            /** @description Current display name of the actor, or null if the identity is unavailable. */
+            readonly actor_name: string | null;
         };
         readonly CatalogPlaceHistory: {
             readonly data: readonly components["schemas"]["CatalogPlaceChange"][];

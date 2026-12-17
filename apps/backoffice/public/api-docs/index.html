@@ -889,7 +889,7 @@ pre {
 <section class="api-operation" aria-labelledby="createCatalogPlace">
 <h2 id="createCatalogPlace" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/catalog/places</h2>
 <p><code>createCatalogPlace</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.</p>
+<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -946,7 +946,7 @@ pre {
 <section class="api-operation" aria-labelledby="getCatalogPlace">
 <h2 id="getCatalogPlace" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/catalog/places/{id}</h2>
 <p><code>getCatalogPlace</code> · Sesión autenticada</p>
-<p lang="en">Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.</p>
+<p lang="en">Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -982,7 +982,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviseCatalogPlace">
 <h2 id="reviseCatalogPlace" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/catalog/places/{id}</h2>
 <p><code>reviseCatalogPlace</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.</p>
+<p lang="en">Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval. An identical current or latest assignment preserves the schedule. Earlier starting changes conflict.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -2648,13 +2648,12 @@ pre {
   &quot;required&quot;: [
     &quot;operation_id&quot;,
     &quot;actor_user_id&quot;,
-    &quot;actor_membership_id&quot;,
     &quot;entity&quot;,
     &quot;entity_id&quot;,
-    &quot;fingerprint&quot;,
     &quot;before&quot;,
     &quot;after&quot;,
-    &quot;occurred_at&quot;
+    &quot;occurred_at&quot;,
+    &quot;actor_name&quot;
   ],
   &quot;properties&quot;: {
     &quot;operation_id&quot;: {
@@ -2664,18 +2663,11 @@ pre {
       &quot;type&quot;: &quot;integer&quot;,
       &quot;minimum&quot;: 1
     },
-    &quot;actor_membership_id&quot;: {
-      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
-    },
     &quot;entity&quot;: {
       &quot;const&quot;: &quot;zones&quot;
     },
     &quot;entity_id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
-    },
-    &quot;fingerprint&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
     },
     &quot;before&quot;: {
       &quot;anyOf&quot;: [
@@ -2692,6 +2684,13 @@ pre {
     },
     &quot;occurred_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;actor_name&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ],
+      &quot;description&quot;: &quot;Current display name of the actor, or null if the identity is unavailable.&quot;
     }
   }
 }</code></pre></details></div>
@@ -2902,13 +2901,12 @@ pre {
   &quot;required&quot;: [
     &quot;operation_id&quot;,
     &quot;actor_user_id&quot;,
-    &quot;actor_membership_id&quot;,
     &quot;entity&quot;,
     &quot;entity_id&quot;,
-    &quot;fingerprint&quot;,
     &quot;before&quot;,
     &quot;after&quot;,
-    &quot;occurred_at&quot;
+    &quot;occurred_at&quot;,
+    &quot;actor_name&quot;
   ],
   &quot;properties&quot;: {
     &quot;operation_id&quot;: {
@@ -2918,18 +2916,11 @@ pre {
       &quot;type&quot;: &quot;integer&quot;,
       &quot;minimum&quot;: 1
     },
-    &quot;actor_membership_id&quot;: {
-      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
-    },
     &quot;entity&quot;: {
       &quot;const&quot;: &quot;places&quot;
     },
     &quot;entity_id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
-    },
-    &quot;fingerprint&quot;: {
-      &quot;type&quot;: &quot;string&quot;,
-      &quot;pattern&quot;: &quot;^[a-f0-9]{64}$&quot;
     },
     &quot;before&quot;: {
       &quot;anyOf&quot;: [
@@ -2946,6 +2937,13 @@ pre {
     },
     &quot;occurred_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    },
+    &quot;actor_name&quot;: {
+      &quot;type&quot;: [
+        &quot;string&quot;,
+        &quot;null&quot;
+      ],
+      &quot;description&quot;: &quot;Current display name of the actor, or null if the identity is unavailable.&quot;
     }
   }
 }</code></pre></details></div>

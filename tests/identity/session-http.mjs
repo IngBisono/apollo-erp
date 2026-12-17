@@ -40,7 +40,8 @@ function sessionClient(base, password, initialCookies = []) {
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        if (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path)) assert.ok(!text.includes('Synthetic session user'));
+        const publicActorName = method === 'GET' && status === 200 && /^\/catalog\/(?:zones|places)\/[^/]+\/history(?:\?|$)/.test(path);
+        if (!publicActorName && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');
           cookies.set(pair.slice(0, position), pair.slice(position + 1));

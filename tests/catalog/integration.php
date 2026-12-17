@@ -7,6 +7,7 @@ use Apollo\Catalog\Application\CatalogCommand;
 use Apollo\Catalog\Application\CatalogStore;
 use Apollo\Catalog\Domain\CatalogConflict;
 use Apollo\Catalog\Domain\CatalogResource;
+use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Illuminate\Contracts\Console\Kernel;
@@ -32,7 +33,7 @@ $actor = new class implements OperatorAccess
         return new AuthorizedActor(12, 'a00ab997-5ae8-45b2-9f3b-435992d21848', 'operator-a', null);
     }
 };
-$catalog = new Catalog($actor, $app->make(CatalogStore::class));
+$catalog = new Catalog($actor, $app->make(CatalogStore::class), $app->make(ActorNames::class));
 
 if (($argv[1] ?? '') === 'contender') {
     $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
