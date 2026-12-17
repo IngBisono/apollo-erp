@@ -14,6 +14,11 @@ Lucide existentes. No cambia contratos HTTP, permisos ni lógica de reservas.
   autocompletado, identificadores explícitos y descripciones externas.
 - `StatePanel`: carga, vacío y error con texto e iconos de la misma familia.
   Anuncia estado/error y ofrece reintento cuando existe una acción explícita.
+- Patrones de negocio (U1): `DataTable` (carga/vacío/error/paginación), `FilterBar`
+  (filtros sincronizados con URL), `useServerValidatedForm` + `FormErrorSummary`
+  (errores 422 junto al campo con React Hook Form), `RevisionConflictBanner`
+  (conflicto 409 sin perder lo escrito) y `ConfirmDialog` (diálogo accesible aislado
+  sobre `@radix-ui/react-alert-dialog`), con historias en Storybook.
 
 El laboratorio de zonas usa campo, botón y estados compartidos. La entrada de
 credenciales para configurar MFA usa campo/botón; conserva nombres, atributos,

@@ -1,0 +1,39 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { RevisionConflictBanner } from "./RevisionConflictBanner";
+
+const meta = {
+  id: "apollo-conflict",
+  title: "Patrones/Conflicto de revisión 409",
+  component: RevisionConflictBanner,
+  args: {
+    expectedRevision: 3,
+    currentRevision: 4,
+    focusOnMount: false,
+  },
+} satisfies Meta<typeof RevisionConflictBanner>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {
+  render: function ConflictExample() {
+    const [status, setStatus] = useState("");
+    return (
+      <div className="story-stack">
+        <RevisionConflictBanner
+          expectedRevision={3}
+          currentRevision={4}
+          focusOnMount={false}
+          onReloadLatest={() => setStatus("Versión 4 consultada sin perder el borrador.")}
+          onDismiss={() => setStatus("Edición manual conservada.")}
+        />
+        {status && (
+          <p className="help" role="status">
+            {status}
+          </p>
+        )}
+      </div>
+    );
+  },
+};

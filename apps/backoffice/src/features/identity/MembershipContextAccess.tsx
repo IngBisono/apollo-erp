@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
+import type { Identity, Membership } from "../../api/identity-response";
 import type { SupportApi } from "../../api/support-api";
 import { AdministrationQueries } from "./AdministrationQueries";
 import { AdministrationWorkspace } from "./AdministrationWorkspace";
@@ -19,6 +20,8 @@ export function MembershipContextAccess({
   supportApi,
   onProtectionChange,
   onSupportWriteChange,
+  onContextSync,
+  onOpenBusinessApp,
 }: {
   api: IdentityApi;
   administrationApi?: AdministrationQueriesApi;
@@ -27,6 +30,8 @@ export function MembershipContextAccess({
   supportApi?: SupportApi;
   onProtectionChange?: (protection: MfaRecoveryProtection) => void;
   onSupportWriteChange?: (state: SupportWriteState) => void;
+  onContextSync?: (identity: Identity | null, membership: Membership | null) => void;
+  onOpenBusinessApp?: () => void;
 }) {
   const { state, refresh, select, open, retire } = useMembershipContext(api);
   const [mfaCritical, setMfaCritical] = useState(false);
@@ -70,6 +75,9 @@ export function MembershipContextAccess({
   }, [state.notice, state.area]);
   const membership = state.membership;
   const identity = state.identity;
+  useEffect(() => {
+    onContextSync?.(identity, membership);
+  }, [identity, membership, onContextSync]);
   const verifyMfaAccess = useCallback(
     async (signal: AbortSignal) => {
       if (!identity || !membership) throw new IdentityApiError("api", 403, "access_denied");
@@ -180,6 +188,21 @@ export function MembershipContextAccess({
             ))}
           </nav>
           {allowed.length === 0 && <p role="status">Este perfil no tiene áreas habilitadas.</p>}
+          {onOpenBusinessApp && (
+            <p className="actions">
+              <a
+                href="/app"
+                className="module-link-action"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onOpenBusinessApp();
+                }}
+              >
+                Abrir espacio de negocio
+                <ArrowRight aria-hidden="true" />
+              </a>
+            </p>
+          )}
         </>
       )}
       {state.area && (

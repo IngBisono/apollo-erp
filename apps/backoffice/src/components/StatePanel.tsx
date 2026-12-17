@@ -7,9 +7,10 @@ type Props = {
   title: string;
   description?: string;
   onRetry?: () => void;
+  secondaryAction?: { label: string; onClick: () => void };
 };
 
-export function StatePanel({ kind, title, description, onRetry }: Props) {
+export function StatePanel({ kind, title, description, onRetry, secondaryAction }: Props) {
   const Icon = kind === "error" ? CircleAlert : Inbox;
   return (
     <div className="state-panel">
@@ -23,7 +24,14 @@ export function StatePanel({ kind, title, description, onRetry }: Props) {
           {description && <p className="muted">{description}</p>}
         </div>
       </div>
-      {kind === "error" && onRetry && <Button onClick={onRetry}>Reintentar</Button>}
+      {kind === "error" && (onRetry || secondaryAction) && (
+        <div className="actions">
+          {onRetry && <Button onClick={onRetry}>Reintentar</Button>}
+          {secondaryAction && (
+            <Button onClick={secondaryAction.onClick}>{secondaryAction.label}</Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
