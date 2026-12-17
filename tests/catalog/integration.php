@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
 require dirname(__DIR__).'/identity/support.php';
+require dirname(__DIR__).'/core/postgres-contention.php';
 $app = require $root.'/apps/apollo/bootstrap.php';
 $app->make(Kernel::class)->bootstrap();
 set_exception_handler(function (Throwable $error): void {
@@ -66,30 +67,8 @@ function race(Catalog $catalog, CatalogCommand $winner, CatalogCommand $contende
         'connection' => $connection, 'id' => $contender->id, 'operation' => $contender->operationId,
         'revision'   => $contender->expectedRevision, 'details' => $contender->details,
     ], JSON_THROW_ON_ERROR), timeout: 45);
-    try {
-        DB::transaction(function () use ($catalog, $winner, $process, $connection): void {
-            $catalog->apply($winner);
-            $process->start();
-            $deadline = microtime(true) + 25;
-            do {
-                DB::select('SELECT pg_stat_clear_snapshot()');
-                $session = DB::selectOne('SELECT wait_event FROM pg_stat_activity WHERE application_name = ?', [$connection]);
-                if ($session?->wait_event === 'advisory') {
-                    return;
-                }
-                usleep(50000);
-            } while ($process->isRunning() && microtime(true) < $deadline);
-            check(false, 'The independent PostgreSQL writer must actually wait on the advisory transaction lock');
-        });
-        $process->wait();
-        check($process->isSuccessful() && $process->getErrorOutput() === '', 'Concurrent writer failed');
 
-        return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
-    } finally {
-        if ($process->isRunning()) {
-            $process->stop();
-        }
-    }
+    return json_decode(postgresContender($process, $connection, fn () => $catalog->apply($winner)), true, flags: JSON_THROW_ON_ERROR);
 }
 
 $zone = (string) Str::uuid();

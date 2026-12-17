@@ -1,5 +1,261 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/parties/agencies": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List agency profiles
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.
+         */
+        readonly get: operations["listPartyAgencies"];
+        readonly put?: never;
+        /**
+         * Create agency profile
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.
+         */
+        readonly post: operations["createPartyAgency"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/agencies/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read agency profile
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.
+         */
+        readonly get: operations["getPartyAgency"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise agency profile
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.
+         */
+        readonly patch: operations["revisePartyAgency"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/agencies/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read agency history
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.
+         */
+        readonly get: operations["getPartyAgencyHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/agencies/{agency}/contacts": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List contact profiles
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.
+         */
+        readonly get: operations["listPartyContacts"];
+        readonly put?: never;
+        /**
+         * Create contact profile
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.
+         */
+        readonly post: operations["createPartyContact"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/agencies/{agency}/contacts/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read contact profile
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.
+         */
+        readonly get: operations["getPartyContact"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise contact profile
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.
+         */
+        readonly patch: operations["revisePartyContact"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/agencies/{agency}/contacts/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read contact history
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.
+         */
+        readonly get: operations["getPartyContactHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/suppliers": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List supplier profiles
+         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.
+         */
+        readonly get: operations["listPartySuppliers"];
+        readonly put?: never;
+        /**
+         * Create supplier profile
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.
+         */
+        readonly post: operations["createPartySupplier"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/suppliers/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read supplier profile
+         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.
+         */
+        readonly get: operations["getPartySupplier"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise supplier profile
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.
+         */
+        readonly patch: operations["revisePartySupplier"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/parties/suppliers/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read supplier history
+         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.
+         */
+        readonly get: operations["getPartySupplierHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/catalog/zones": {
         readonly parameters: {
             readonly query?: never;
@@ -647,6 +903,256 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
+        readonly PartyReferencePolicy: "required" | "optional" | "unused";
+        /** @enum {string} */
+        readonly PartyService: "transport" | "excursion";
+        readonly PartyCompanyInput: {
+            readonly name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+            readonly tax_id?: string | null;
+        };
+        readonly PartyContactInput: {
+            readonly name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+        };
+        readonly PartyConflict: {
+            readonly error: {
+                /** @constant */
+                readonly code: "conflict";
+                readonly message: string;
+            } | {
+                /** @constant */
+                readonly code: "party_duplicate";
+                readonly message: string;
+                readonly existing_partner_id: number;
+            };
+        };
+        readonly PartyAgencyProfile: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly partner_id: number;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly reference_policy: components["schemas"]["PartyReferencePolicy"];
+        };
+        readonly PartyAgencyRead: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly partner_id: number;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly reference_policy: components["schemas"]["PartyReferencePolicy"];
+            readonly name: string | null;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly tax_id: string | null;
+            readonly partner_version: string | null;
+            /** @enum {string} */
+            readonly partner_status: "available" | "archived" | "unavailable";
+            readonly available: boolean;
+        };
+        readonly PartyAgencyProfileResponse: {
+            readonly data: components["schemas"]["PartyAgencyProfile"];
+        };
+        readonly PartyAgencyResponse: {
+            readonly data: components["schemas"]["PartyAgencyRead"];
+        };
+        readonly PartyAgencyPage: {
+            readonly data: readonly components["schemas"]["PartyAgencyRead"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly PartyAgencyChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly before: components["schemas"]["PartyAgencyProfile"] | null;
+            readonly after: components["schemas"]["PartyAgencyProfile"];
+            readonly canonical_fields: readonly ("name" | "tax_id" | "email" | "phone")[];
+            readonly occurred_at: components["schemas"]["Instant"];
+            readonly actor_name: string | null;
+        };
+        readonly PartyAgencyHistory: {
+            readonly data: readonly components["schemas"]["PartyAgencyChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly PartyAgencyCreateInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly active: boolean;
+            readonly reference_policy: components["schemas"]["PartyReferencePolicy"];
+            readonly partner: components["schemas"]["PartyCompanyInput"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly active: boolean;
+            readonly reference_policy: components["schemas"]["PartyReferencePolicy"];
+            readonly partner_id: number;
+        };
+        readonly PartyAgencyReviseInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly active: boolean;
+            readonly reference_policy: components["schemas"]["PartyReferencePolicy"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly active: boolean;
+            readonly reference_policy: components["schemas"]["PartyReferencePolicy"];
+            readonly partner: components["schemas"]["PartyCompanyInput"];
+            readonly expected_partner_version: string;
+        };
+        readonly PartyContactProfile: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly partner_id: number;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly agency_id: components["schemas"]["Uuid"];
+        };
+        readonly PartyContactRead: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly partner_id: number;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly agency_id: components["schemas"]["Uuid"];
+            readonly name: string | null;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly partner_version: string | null;
+            /** @enum {string} */
+            readonly partner_status: "available" | "archived" | "unavailable";
+            readonly available: boolean;
+        };
+        readonly PartyContactProfileResponse: {
+            readonly data: components["schemas"]["PartyContactProfile"];
+        };
+        readonly PartyContactResponse: {
+            readonly data: components["schemas"]["PartyContactRead"];
+        };
+        readonly PartyContactPage: {
+            readonly data: readonly components["schemas"]["PartyContactRead"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly PartyContactChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly before: components["schemas"]["PartyContactProfile"] | null;
+            readonly after: components["schemas"]["PartyContactProfile"];
+            readonly canonical_fields: readonly ("name" | "tax_id" | "email" | "phone")[];
+            readonly occurred_at: components["schemas"]["Instant"];
+            readonly actor_name: string | null;
+        };
+        readonly PartyContactHistory: {
+            readonly data: readonly components["schemas"]["PartyContactChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly PartyContactCreateInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly active: boolean;
+            readonly partner: components["schemas"]["PartyContactInput"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly active: boolean;
+            readonly partner_id: number;
+        };
+        readonly PartyContactReviseInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly active: boolean;
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly active: boolean;
+            readonly partner: components["schemas"]["PartyContactInput"];
+            readonly expected_partner_version: string;
+        };
+        readonly PartySupplierProfile: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly partner_id: number;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly services: readonly components["schemas"]["PartyService"][];
+        };
+        readonly PartySupplierRead: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly partner_id: number;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly services: readonly components["schemas"]["PartyService"][];
+            readonly name: string | null;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly tax_id: string | null;
+            readonly partner_version: string | null;
+            /** @enum {string} */
+            readonly partner_status: "available" | "archived" | "unavailable";
+            readonly available: boolean;
+        };
+        readonly PartySupplierProfileResponse: {
+            readonly data: components["schemas"]["PartySupplierProfile"];
+        };
+        readonly PartySupplierResponse: {
+            readonly data: components["schemas"]["PartySupplierRead"];
+        };
+        readonly PartySupplierPage: {
+            readonly data: readonly components["schemas"]["PartySupplierRead"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly PartySupplierChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly before: components["schemas"]["PartySupplierProfile"] | null;
+            readonly after: components["schemas"]["PartySupplierProfile"];
+            readonly canonical_fields: readonly ("name" | "tax_id" | "email" | "phone")[];
+            readonly occurred_at: components["schemas"]["Instant"];
+            readonly actor_name: string | null;
+        };
+        readonly PartySupplierHistory: {
+            readonly data: readonly components["schemas"]["PartySupplierChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly PartySupplierCreateInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly active: boolean;
+            readonly services: readonly components["schemas"]["PartyService"][];
+            readonly partner: components["schemas"]["PartyCompanyInput"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly active: boolean;
+            readonly services: readonly components["schemas"]["PartyService"][];
+            readonly partner_id: number;
+        };
+        readonly PartySupplierReviseInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly active: boolean;
+            readonly services: readonly components["schemas"]["PartyService"][];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly active: boolean;
+            readonly services: readonly components["schemas"]["PartyService"][];
+            readonly partner: components["schemas"]["PartyCompanyInput"];
+            readonly expected_partner_version: string;
+        };
+        /** @enum {string} */
         readonly CatalogPlaceType: "airport" | "seaport" | "lodging" | "point_of_interest";
         readonly CatalogAssignment: {
             readonly zone_id: components["schemas"]["Uuid"];
@@ -1106,6 +1612,18 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Opaque tourism profile ID. */
+        readonly PartyId: components["schemas"]["Uuid"];
+        /** @description Agency profile that owns the contact. */
+        readonly PartyAgencyId: components["schemas"]["Uuid"];
+        /** @description Effective availability, including the canonical partner and the parent agency. */
+        readonly PartyActive: "true" | "false";
+        /** @description Literal normalized substring of the canonical name. */
+        readonly PartyText: string;
+        /** @description Filter by agency reference policy. */
+        readonly PartyReferencePolicy: components["schemas"]["PartyReferencePolicy"];
+        /** @description Filter by supplier service. */
+        readonly PartyService: components["schemas"]["PartyService"];
         /** @description Catalog record visible to the current operator. */
         readonly CatalogId: components["schemas"]["Uuid"];
         /** @description Filter by record activation status. */
@@ -1130,6 +1648,529 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listPartyAgencies: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                /** @description Effective availability, including the canonical partner and the parent agency. */
+                readonly active?: components["parameters"]["PartyActive"];
+                /** @description Literal normalized substring of the canonical name. */
+                readonly q?: components["parameters"]["PartyText"];
+                /** @description Filter by agency reference policy. */
+                readonly reference_policy?: components["parameters"]["PartyReferencePolicy"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List agency profiles */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyAgencyPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createPartyAgency: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PartyAgencyCreateInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Create agency profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyAgencyProfileResponse"];
+                };
+            };
+            /** @description Conflict or matching canonical partner ID */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getPartyAgency: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read agency profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyAgencyResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly revisePartyAgency: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PartyAgencyReviseInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise agency profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyAgencyProfileResponse"];
+                };
+            };
+            /** @description Conflict or matching canonical partner ID */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getPartyAgencyHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read agency history */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyAgencyHistory"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listPartyContacts: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                /** @description Effective availability, including the canonical partner and the parent agency. */
+                readonly active?: components["parameters"]["PartyActive"];
+                /** @description Literal normalized substring of the canonical name. */
+                readonly q?: components["parameters"]["PartyText"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List contact profiles */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyContactPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createPartyContact: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PartyContactCreateInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Create contact profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyContactProfileResponse"];
+                };
+            };
+            /** @description Conflict or matching canonical partner ID */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getPartyContact: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read contact profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyContactResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly revisePartyContact: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PartyContactReviseInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise contact profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyContactProfileResponse"];
+                };
+            };
+            /** @description Conflict or matching canonical partner ID */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getPartyContactHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Agency profile that owns the contact. */
+                readonly agency: components["parameters"]["PartyAgencyId"];
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read contact history */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyContactHistory"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listPartySuppliers: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                /** @description Effective availability, including the canonical partner and the parent agency. */
+                readonly active?: components["parameters"]["PartyActive"];
+                /** @description Literal normalized substring of the canonical name. */
+                readonly q?: components["parameters"]["PartyText"];
+                /** @description Filter by supplier service. */
+                readonly service?: components["parameters"]["PartyService"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List supplier profiles */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartySupplierPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createPartySupplier: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PartySupplierCreateInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Create supplier profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartySupplierProfileResponse"];
+                };
+            };
+            /** @description Conflict or matching canonical partner ID */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getPartySupplier: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read supplier profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartySupplierResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly revisePartySupplier: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["PartySupplierReviseInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise supplier profile */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartySupplierProfileResponse"];
+                };
+            };
+            /** @description Conflict or matching canonical partner ID */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartyConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getPartySupplierHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Opaque tourism profile ID. */
+                readonly id: components["parameters"]["PartyId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read supplier history */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["PartySupplierHistory"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listCatalogZones: {
         readonly parameters: {
             readonly query?: {

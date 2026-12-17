@@ -8,12 +8,12 @@ import { basename, dirname, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { waitForPostgres } from './core/postgres.mjs';
 import { assertCheckout, core, php, root, run } from './core/runtime.mjs';
-import { checkCatalogSessions, checkSessions } from '../tests/identity/session-http.mjs';
+import { checkCatalogSessions, checkPartySessions, checkSessions } from '../tests/identity/session-http.mjs';
 import { smtpSink } from '../tests/identity/smtp-sink.mjs';
 import { sessionDiagnostic } from '../tests/identity/diagnostic-record.mjs';
 
 assert.equal(process.argv[2], 'integration');
-assert.ok(process.argv[3] === undefined || ['password', 'administration', 'catalog', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
+assert.ok(process.argv[3] === undefined || ['password', 'administration', 'catalog', 'parties', 'contracts', 'ui', 'fencing', 'mfa-administration', 'mfa-recovery', 'support', 'support-ui'].includes(process.argv[3]), 'Only known diagnostic phases are supported');
 const supportOnly = process.argv[3] === 'support';
 const mfaRecoveryOnly = process.argv[3] === 'mfa-recovery';
 const mfaAdministrationOnly = process.argv[3] === 'mfa-administration';
@@ -22,10 +22,11 @@ const passwordOnly = process.argv[3] === 'password';
 const administrationOnly = process.argv[3] === 'administration';
 const contractMode = process.argv[3] === 'contracts';
 const catalogOnly = process.argv[3] === 'catalog';
+const partiesOnly = process.argv[3] === 'parties';
 const supportBrowserOnly = process.argv[3] === 'support-ui';
 const browserMode = process.argv[3] === 'ui' || supportBrowserOnly;
 let responseContract;
-if (contractMode || catalogOnly) {
+if (contractMode || catalogOnly || partiesOnly) {
   const { createResponseContract } = await import('../tools/api-contracts/response-contract.mjs');
   responseContract = createResponseContract(JSON.parse(readFileSync(resolve(root, 'docs/contracts/platform-v1.openapi.json'), 'utf8')), { validateRequests: true });
 }
@@ -161,17 +162,22 @@ try {
     if (['code', 'enrollment-code', 'mfa-recovery-code'].includes(action)) assert.ok(/^[0-9]{6}$/.test(result), `Fixture ${action} must return a valid code only`);
     else if (action === 'authorization-state') assert.match(result, /^[a-f0-9]{64}$/);
     else if (action === 'password-literal') assert.match(result, /^\$2y\$04\$.{53}$/);
-    else if (!['seed', 'password-state', 'mfa-admin-state', 'catalog-fixtures'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
+    else if (!['seed', 'password-state', 'mfa-admin-state', 'catalog-fixtures', 'parties-seed'].includes(action)) assert.ok(result.endsWith('Fixture action verified'), 'Fixture did not complete its assertions');
     if (['audit-restore', 'mfa-admin-restore-grant'].includes(action)) { expectedAuditFailure = false; assert.ok(observedAuditFailure, 'Expected atomicity failure must be observed'); }
     return result;
   };
   assert.throws(() => fixture('oracle-fail'), 'Failed PHP assertions must not certify an empty result');
-  if (catalogOnly) {
+  if (catalogOnly || contractMode) {
     const result = run(php, [resolve(root, 'tests/catalog/integration.php')], { env });
     assert.match(result, /Apollo catalog PostgreSQL restrictions and concurrency verified/);
     console.log(result);
   }
-  const users = JSON.parse(fixture('seed', catalogOnly ? 'catalog' : undefined));
+  if (partiesOnly || contractMode) {
+    const result = run(php, [resolve(root, 'tests/parties/integration.php')], { env });
+    assert.match(result, /Apollo parties PostgreSQL partner integrity, concurrency and audit verified/);
+    console.log(result);
+  }
+  const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly ? 'catalog' : undefined));
   const base = `http://127.0.0.1:${await port()}`;
   const frontend = browserMode ? `http://127.0.0.1:${await port()}` : base;
   // The HTTP server and separate worker must share the trusted origin too.
@@ -193,7 +199,7 @@ try {
       const { checkSessionBrowser } = await import('../tests/identity/session-browser.mjs');
       await checkSessionBrowser({ root, backend: base, origin: frontend, users, password: loginPassword, fixture,
         mail: { drain: drainMail, messages: smtp.messages }, supportOnly: supportBrowserOnly });
-    } else if (!catalogOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
+    } else if (!catalogOnly && !partiesOnly) await checkSessions(base, users, loginPassword, fixture, async (overrides = {}) => {
       if (overrides.MAIL_MAILER === 'log' || overrides.MAIL_URL === 'log://localhost') {
         expectedRecoveryUnavailable = true; observedRecoveryUnavailable = false;
       }
@@ -206,6 +212,10 @@ try {
     if (contractMode || catalogOnly) {
       const catalogUsers = catalogOnly ? users : JSON.parse(fixture('seed', 'catalog'));
       await checkCatalogSessions(base, catalogUsers, loginPassword, fixture);
+    }
+    if (contractMode || partiesOnly) {
+      const partyUsers = partiesOnly ? users : JSON.parse(fixture('seed', 'catalog'));
+      await checkPartySessions(base, partyUsers, loginPassword, fixture);
     }
     if (contractMode) contractCoverage = responseContract.assertCoverage();
   } finally { globalThis.fetch = originalFetch; }
