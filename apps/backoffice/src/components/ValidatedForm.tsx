@@ -248,6 +248,9 @@ export function ValidatedForm<
   controller,
   onReloadLatest,
   conflictCurrentRevision,
+  conflictTitle,
+  conflictDescription,
+  conflictReloadLabel,
   conflictComparison,
   conflictComparisonLoading = false,
   conflictComparisonError,
@@ -260,6 +263,9 @@ export function ValidatedForm<
   controller: ServerValidatedFormController<TFieldValues, TResult, TCommandPayload>;
   onReloadLatest?: () => void;
   conflictCurrentRevision?: number;
+  conflictTitle?: string;
+  conflictDescription?: string;
+  conflictReloadLabel?: string;
   conflictComparison?: readonly ConflictFieldComparison[];
   conflictComparisonLoading?: boolean;
   conflictComparisonError?: string;
@@ -281,6 +287,8 @@ export function ValidatedForm<
       )}
       {controller.conflict && (
         <RevisionConflictBanner
+          title={conflictTitle}
+          description={conflictDescription}
           expectedRevision={controller.conflict.expectedRevision}
           currentRevision={conflictCurrentRevision ?? controller.conflict.currentRevision}
           comparison={conflictComparison}
@@ -288,6 +296,7 @@ export function ValidatedForm<
           comparisonError={conflictComparisonError}
           focusOnMount={conflictFocusOnMount}
           onReloadLatest={onReloadLatest}
+          reloadActionLabel={conflictReloadLabel}
           onDismiss={controller.dismissConflict}
         />
       )}

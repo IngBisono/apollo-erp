@@ -311,3 +311,95 @@ export function serializeReservationsUrlSearch(
 
   return out;
 }
+
+export type OperationsUrlSearch = {
+  date: string;
+  planning_status: "all" | "unassigned" | "assigned";
+  execution_status: "all" | "pending" | "in_progress" | "completed";
+  mode: "all" | "private" | "shared";
+  page: number;
+};
+
+const OPERATION_PLANNING_STATUSES = ["unassigned", "assigned"] as const;
+const OPERATION_EXECUTION_STATUSES = ["pending", "in_progress", "completed"] as const;
+
+export function createDefaultOperationsUrlSearch(): OperationsUrlSearch {
+  return {
+    date: todayInSantoDomingo(),
+    planning_status: "all",
+    execution_status: "all",
+    mode: "all",
+    page: 1,
+  };
+}
+
+export function parseOperationsUrlSearch(
+  search: URLSearchParams | Record<string, unknown> | string,
+): OperationsUrlSearch {
+  const get = (key: string): string | null => {
+    if (typeof search === "string") {
+      return new URLSearchParams(search).get(key);
+    }
+    if (search instanceof URLSearchParams) {
+      return search.get(key);
+    }
+    const raw = search[key];
+    return typeof raw === "string" || typeof raw === "number" ? String(raw) : null;
+  };
+
+  const rawDate = (get("date") ?? "").trim();
+  const date = isValidCalendarDate(rawDate) ? rawDate : todayInSantoDomingo();
+
+  const rawPlanning = (get("planning_status") ?? "").trim();
+  const planning_status = (OPERATION_PLANNING_STATUSES as readonly string[]).includes(rawPlanning)
+    ? (rawPlanning as OperationsUrlSearch["planning_status"])
+    : "all";
+
+  const rawExecution = (get("execution_status") ?? "").trim();
+  const execution_status = (OPERATION_EXECUTION_STATUSES as readonly string[]).includes(
+    rawExecution,
+  )
+    ? (rawExecution as OperationsUrlSearch["execution_status"])
+    : "all";
+
+  const rawMode = (get("mode") ?? "").trim();
+  const mode = (RATE_MODES as readonly string[]).includes(rawMode)
+    ? (rawMode as OperationsUrlSearch["mode"])
+    : "all";
+
+  const rawPage = Number(get("page") ?? "1");
+  const page = Number.isSafeInteger(rawPage) && rawPage >= 1 && rawPage <= 1000 ? rawPage : 1;
+
+  return {
+    date,
+    planning_status,
+    execution_status,
+    mode,
+    page,
+  };
+}
+
+export function serializeOperationsUrlSearch(
+  search: OperationsUrlSearch,
+): Partial<Record<keyof OperationsUrlSearch, string | number>> {
+  const out: Partial<Record<keyof OperationsUrlSearch, string | number>> = {};
+  const today = todayInSantoDomingo();
+
+  if (search.date && search.date !== today) {
+    out.date = search.date;
+  }
+  if (search.planning_status !== "all") {
+    out.planning_status = search.planning_status;
+  }
+  if (search.execution_status !== "all") {
+    out.execution_status = search.execution_status;
+  }
+  if (search.mode !== "all") {
+    out.mode = search.mode;
+  }
+  if (search.page > 1) {
+    out.page = search.page;
+  }
+
+  return out;
+}

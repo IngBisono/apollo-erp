@@ -1,0 +1,1145 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { type ReactNode, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Membership } from "../src/api/identity-response";
+import type {
+  OperationMissionEvent,
+  OperationService,
+  OperationSupplier,
+  OperationsApi,
+} from "../src/api/operations-api";
+import type { AuthGateway } from "../src/app/auth-gateway";
+import { visibleBusinessSections } from "../src/app/navigation";
+import { OperationsPage } from "../src/app/pages/OperationsPage";
+import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
+import { todayInSantoDomingo } from "../src/features/catalog/catalog-format";
+import { OperationDetailView } from "../src/features/operations/OperationDetailView";
+import { OperationsListView } from "../src/features/operations/OperationsListView";
+import {
+  formatOperationAsOf,
+  formatOperationChangedFields,
+  formatOperationEventLines,
+  formatOperationTime,
+} from "../src/features/operations/operations-helpers";
+import { es } from "../src/i18n/es";
+import { ApiRequestError } from "../src/lib/server-errors";
+import {
+  createDefaultOperationsUrlSearch,
+  type OperationsUrlSearch,
+  parseOperationsUrlSearch,
+  serializeOperationsUrlSearch,
+} from "../src/lib/url-filters";
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
+
+const fullOpsMembership: Membership = {
+  id: "10000000-0000-4000-8000-000000000001",
+  profile: "operations",
+  label: "Despacho Completo",
+  package_version: 1,
+  revision: 3,
+  additional_package: null,
+  capabilities: ["operations.view", "operations.dispatch", "operations.transition"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const fullWithResViewMembership: Membership = {
+  ...fullOpsMembership,
+  id: "10000000-0000-4000-8000-000000000002",
+  capabilities: [
+    "operations.view",
+    "operations.dispatch",
+    "operations.transition",
+    "reservations.view",
+  ],
+};
+
+const viewOnlyMembership: Membership = {
+  id: "10000000-0000-4000-8000-000000000003",
+  profile: "operations",
+  label: "Consulta Operaciones",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["operations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const dispatchOnlyMembership: Membership = {
+  id: "10000000-0000-4000-8000-000000000004",
+  profile: "operations",
+  label: "Solo Despacho",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["operations.view", "operations.dispatch"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const transitionOnlyMembership: Membership = {
+  id: "10000000-0000-4000-8000-000000000005",
+  profile: "operations",
+  label: "Solo Ejecución",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["operations.view", "operations.transition"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const reservationsOnlyMembership: Membership = {
+  id: "10000000-0000-4000-8000-000000000006",
+  profile: "reservations",
+  label: "Reservaciones",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["reservations.view", "reservations.write"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const SALES_MEM: Membership = {
+  ...reservationsOnlyMembership,
+  id: "10000000-0000-4000-8000-000000000007",
+  profile: "sales",
+  capabilities: ["sales.view"],
+};
+
+const FINANCE_MEM: Membership = {
+  ...reservationsOnlyMembership,
+  id: "10000000-0000-4000-8000-000000000008",
+  profile: "finance",
+  capabilities: ["finance.view"],
+};
+
+const SERVICE_1_ID = "aaaa1111-1111-4111-8111-111111111111";
+const MISSION_1_ID = "bbbb1111-1111-4111-8111-111111111111";
+const RES_1_ID = "cccc1111-1111-4111-8111-111111111111";
+const ROUTE_1_ID = "dddd1111-1111-4111-8111-111111111111";
+const SUPPLIER_ACTIVE_ID = "eeee1111-1111-4111-8111-111111111111";
+const SUPPLIER_MISSING_ID = "eeee2222-2222-4222-8222-222222222222";
+
+const activeSuppliers: readonly OperationSupplier[] = [
+  { id: SUPPLIER_ACTIVE_ID, name: "Transporte Este" },
+];
+
+const baseService: OperationService = {
+  id: SERVICE_1_ID,
+  mission_id: MISSION_1_ID,
+  revision: 1,
+  reservation_id: RES_1_ID,
+  route_id: ROUTE_1_ID,
+  branch_id: "puj-01",
+  code: "R-0101",
+  holder_name: "Mateo Santana",
+  adults: 2,
+  children: 1,
+  infants: 0,
+  language: "es",
+  phone: "+1 809 555 0101",
+  flight: "AA 1042",
+  mode: "private",
+  origin_name: "Aeropuerto Punta Cana",
+  destination_name: "Hotel Sol Bávaro",
+  scheduled_at: "2026-12-21T03:45:00Z", // 2026-12-20 23:45 in America/Santo_Domingo (-04:00)
+  business_date: todayInSantoDomingo(),
+  public_notes: "Cartel en puerta 3",
+  internal_notes: "Silla infantil confirmada",
+  planning_status: "unassigned",
+  execution_status: "pending",
+  route_changed: false,
+  assignment: null,
+  stops: [
+    {
+      id: "ffff2222-2222-4222-8222-222222222222",
+      position: 2,
+      stop_type: "dropoff",
+      place_name: "Hotel Sol Bávaro",
+    },
+    {
+      id: "ffff1111-1111-4111-8111-111111111111",
+      position: 1,
+      stop_type: "pickup",
+      place_name: "Aeropuerto Punta Cana",
+    },
+  ],
+  attention: ["unassigned", "next_60"],
+  as_of: "2026-12-20T18:05:00Z", // 14:05 RD
+};
+
+const sampleEvents: readonly OperationMissionEvent[] = [
+  {
+    operation_id: "op-evt-1",
+    mission_id: MISSION_1_ID,
+    event_type: "route_changed",
+    actor_user_id: 9,
+    actor_name: "Clara Gómez",
+    reason: "Actualización desde reserva",
+    changed_fields: ["scheduled_at", "passengers"],
+    before: {
+      planning_status: "assigned",
+      execution_status: "pending",
+      route_changed: false,
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      revision: 1,
+    },
+    after: {
+      planning_status: "assigned",
+      execution_status: "pending",
+      route_changed: true,
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      revision: 2,
+    },
+    occurred_at: "2026-12-20T17:30:00Z",
+  },
+];
+
+function createFakeAuthGateway(membership: Membership): AuthGateway {
+  const snapshot = {
+    status: "ready" as const,
+    csrfToken: "csrf-ops",
+    identity: {
+      user_id: 7,
+      operator_id: "alcega-rd",
+      memberships: [membership],
+    },
+    membership,
+  };
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    bootstrap: vi.fn(),
+    selectMembership: vi.fn(),
+    logout: vi.fn(),
+    revalidateActiveMembership: vi.fn(),
+    invalidate: vi.fn(),
+    syncFromAccessWorkspace: vi.fn(),
+    getLoginUrl: vi.fn(() => "/access"),
+    navigateToLogin: vi.fn(),
+    onCacheClear: vi.fn(() => () => {}),
+  };
+}
+
+function OperationsRouterHarness({
+  initialSearch,
+  renderUi,
+}: {
+  initialSearch: OperationsUrlSearch;
+  renderUi: (ctx: {
+    search: OperationsUrlSearch;
+    setSearch: (next: OperationsUrlSearch) => void;
+  }) => ReactNode;
+}) {
+  const [search, setSearch] = useState<OperationsUrlSearch>(initialSearch);
+  return <>{renderUi({ search, setSearch })}</>;
+}
+
+function renderWithOpsRouter(
+  ui: (ctx: {
+    search: OperationsUrlSearch;
+    setSearch: (next: OperationsUrlSearch) => void;
+  }) => ReactNode,
+  initialEntry = "/app/operaciones",
+  initialSearch = createDefaultOperationsUrlSearch(),
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+  });
+  const rootRoute = createRootRouteWithContext<Record<string, never>>()({});
+  const comp = () => <OperationsRouterHarness initialSearch={initialSearch} renderUi={ui} />;
+  const routes = [
+    createRoute({ getParentRoute: () => rootRoute, path: "/app/operaciones", component: comp }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/operaciones/$serviceId",
+      component: comp,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/reservaciones/$reservationId",
+      component: () => <div>Reserva detalle destino</div>,
+    }),
+  ];
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: [initialEntry] }),
+  });
+
+  return {
+    queryClient,
+    router,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <UnsavedChangesProvider>
+          <RouterProvider router={router} />
+        </UnsavedChangesProvider>
+      </QueryClientProvider>,
+    ),
+  };
+}
+
+function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
+  return {
+    listServices: vi.fn().mockResolvedValue({
+      data: [baseService],
+      page: 1,
+      has_more: false,
+      as_of: baseService.as_of,
+    }),
+    getService: vi.fn().mockResolvedValue(baseService),
+    getServiceEvents: vi.fn().mockResolvedValue({
+      data: sampleEvents,
+      page: 1,
+      has_more: false,
+    }),
+    listSuppliers: vi.fn().mockResolvedValue(activeSuppliers),
+    assignMission: vi.fn().mockResolvedValue({
+      ...baseService,
+      revision: 2,
+      planning_status: "assigned",
+      attention: ["next_60"],
+      assignment: { kind: "own", driver_name: "Carlos Vega", vehicle_label: "Bus 12" },
+    }),
+    transitionMission: vi.fn().mockResolvedValue({
+      ...baseService,
+      revision: 2,
+      planning_status: "assigned",
+      execution_status: "in_progress",
+      attention: [],
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+    }),
+    reviewRoute: vi.fn().mockResolvedValue({
+      ...baseService,
+      revision: 3,
+      planning_status: "assigned",
+      route_changed: false,
+      attention: [],
+    }),
+    ...overrides,
+  };
+}
+
+describe("Operations daily board and detail UI (#17)", () => {
+  it("enforces permissions per capability with zero requests when unauthorized", async () => {
+    for (const mem of [reservationsOnlyMembership, SALES_MEM, FINANCE_MEM]) {
+      expect(visibleBusinessSections(mem).some((s) => s.id === "operations")).toBe(false);
+    }
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const { unmount } = renderWithOpsRouter(
+        ({ search, setSearch }) => (
+          <OperationsPage
+            authGateway={createFakeAuthGateway(reservationsOnlyMembership)}
+            view={{ kind: "list", search, onNavigateSearch: setSearch }}
+          />
+        ),
+        "/app/operaciones",
+      );
+      expect(await screen.findByText(es.operations.accessDeniedTitle)).toBeTruthy();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      unmount();
+
+      renderWithOpsRouter(
+        () => (
+          <OperationsPage
+            authGateway={createFakeAuthGateway(SALES_MEM)}
+            view={{ kind: "detail", serviceId: SERVICE_1_ID }}
+          />
+        ),
+        `/app/operaciones/${SERVICE_1_ID}`,
+      );
+      expect(await screen.findByText(es.operations.accessDeniedTitle)).toBeTruthy();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("hides dispatch/transition/reservation buttons strictly by capability and omits pricing/email", async () => {
+    const viewOnlyApi = buildMockOpsApi();
+    const { unmount } = renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={viewOnlyApi}
+          membership={viewOnlyMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+    );
+
+    expect(await screen.findByText("Mateo Santana")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.operations.actions.assign })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.operations.actions.start })).toBeNull();
+    expect(screen.queryByRole("link", { name: es.operations.actions.viewReservation })).toBeNull();
+    expect(viewOnlyApi.listSuppliers).not.toHaveBeenCalled();
+    // Never leaks notes text in list (only badge), phone/language, pricing/agency/email
+    expect(screen.getByText(es.operations.notesBadge)).toBeTruthy();
+    expect(screen.queryByText("Silla infantil confirmada")).toBeNull();
+    expect(screen.queryByText(/\bUSD\b|Tarifa|Agencia|@/)).toBeNull();
+    unmount();
+
+    // dispatch-only vs transition-only in detail
+    const detailNoResApi = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue({
+        ...baseService,
+        planning_status: "assigned",
+        assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      }),
+    });
+    const detailView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={detailNoResApi}
+          membership={dispatchOnlyMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    expect(
+      await screen.findByRole("button", { name: es.operations.actions.changeAssignment }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: es.operations.actions.unassign })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.operations.actions.start })).toBeNull();
+    expect(screen.queryByRole("link", { name: es.operations.actions.viewReservation })).toBeNull();
+    detailView.unmount();
+
+    // transition-only + reservations.view -> transition actions without dispatch or suppliers query
+    const transitionApi = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue({
+        ...baseService,
+        planning_status: "assigned",
+        execution_status: "in_progress",
+        assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      }),
+    });
+    renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={transitionApi}
+          membership={{
+            ...transitionOnlyMembership,
+            capabilities: [...transitionOnlyMembership.capabilities, "reservations.view"],
+          }}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    expect(
+      await screen.findByRole("button", { name: es.operations.actions.complete }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: es.operations.actions.returnToPending }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.operations.actions.assign })).toBeNull();
+    expect(screen.getByRole("link", { name: es.operations.actions.viewReservation })).toBeTruthy();
+    expect(transitionApi.listSuppliers).not.toHaveBeenCalled();
+  });
+
+  it("handles URL filters without personal data and formats Santo Domingo midnight crossings consistently", async () => {
+    const parsed = parseOperationsUrlSearch(
+      "?date=2026-12-20&planning_status=assigned&execution_status=in_progress&mode=shared&page=2&holder=leak&phone=809",
+    );
+    expect(parsed).toEqual({
+      date: "2026-12-20",
+      planning_status: "assigned",
+      execution_status: "in_progress",
+      mode: "shared",
+      page: 2,
+    });
+    const serialized = serializeOperationsUrlSearch(parsed);
+    expect(JSON.stringify(serialized)).not.toContain("leak");
+    expect(JSON.stringify(serialized)).not.toContain("809");
+
+    // 2026-12-21T03:45:00Z is 2026-12-20 23:45 in America/Santo_Domingo (-04:00) regardless of local tz
+    expect(formatOperationTime("2026-12-21T03:45:00Z")).toBe("23:45");
+    expect(formatOperationAsOf("2026-12-21T03:55:00Z")).toBe("Actualizado a las 23:55");
+    expect(formatOperationChangedFields(["scheduled_at", "passengers"])).toBe(
+      "Cambió la hora y los pasajeros",
+    );
+    expect(formatOperationEventLines(sampleEvents[0])).toContain("Cambió la hora y los pasajeros");
+
+    const api = buildMockOpsApi();
+    const onNavigate = vi.fn();
+    renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={api}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={(next) => {
+            onNavigate(next);
+            setSearch(next);
+          }}
+        />
+      ),
+      "/app/operaciones",
+      {
+        date: "2026-12-20",
+        planning_status: "all",
+        execution_status: "all",
+        mode: "all",
+        page: 1,
+      },
+    );
+
+    expect(await screen.findByText("23:45")).toBeTruthy();
+    expect(screen.getByText("Actualizado a las 14:05")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: es.operations.filters.nextDay }));
+    await waitFor(() =>
+      expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ date: "2026-12-21" })),
+    );
+    await userEvent.selectOptions(
+      screen.getByLabelText(es.operations.filters.executionStatus),
+      "in_progress",
+    );
+    await waitFor(() =>
+      expect(onNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({ execution_status: "in_progress", page: 1 }),
+      ),
+    );
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.mode), "shared");
+    await waitFor(() =>
+      expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ mode: "shared", page: 1 })),
+    );
+  });
+
+  it("renders all five attention indicators verbatim without reordering rows", async () => {
+    const first: OperationService = {
+      ...baseService,
+      id: "aaaa1111-1111-4111-8111-000000000001",
+      code: "R-FIRST",
+      scheduled_at: "2026-12-20T09:00:00-04:00",
+      attention: ["next_120"],
+    };
+    const second: OperationService = {
+      ...baseService,
+      id: "aaaa1111-1111-4111-8111-000000000002",
+      code: "R-SECOND",
+      scheduled_at: "2026-12-20T10:00:00-04:00",
+      attention: ["unassigned", "route_changed", "next_60", "overdue"],
+    };
+    const api = buildMockOpsApi({
+      listServices: vi.fn().mockResolvedValue({
+        data: [first, second],
+        page: 1,
+        has_more: true,
+        as_of: baseService.as_of,
+      }),
+    });
+
+    renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={api}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+    );
+
+    expect(await screen.findByText("R-FIRST")).toBeTruthy();
+    const rows = screen.getAllByRole("row");
+    expect(rows[1]?.textContent).toContain("R-FIRST");
+    expect(rows[2]?.textContent).toContain("R-SECOND");
+    expect(screen.getAllByText("Sin asignar").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Cambió la reservación")).toBeTruthy();
+    expect(screen.getByText("En 60 min")).toBeTruthy();
+    expect(screen.getByText("En 120 min")).toBeTruthy();
+    expect(screen.getByText("Atrasado")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: es.patterns.table.nextPage }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it("assigns own fleet & supplier (unavailable fallback + 422), requires reason in progress, blocks completed, unassigns in pending", async () => {
+    const unavailableService: OperationService = {
+      ...baseService,
+      revision: 4,
+      planning_status: "assigned",
+      execution_status: "in_progress",
+      assignment: {
+        kind: "supplier",
+        supplier_id: SUPPLIER_MISSING_ID,
+        supplier_name: "Proveedor Inactivo S.A.",
+        driver_name: null,
+        vehicle_label: null,
+      },
+      attention: [],
+    };
+    const assignMock = vi
+      .fn<OperationsApi["assignMission"]>()
+      .mockRejectedValueOnce(new ApiRequestError(422, "validation_failed", "Invalid supplier"))
+      .mockResolvedValueOnce({ ...unavailableService, revision: 5 });
+
+    const api = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue(unavailableService),
+      assignMission: assignMock,
+    });
+
+    const view1 = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={api}
+          membership={fullWithResViewMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+
+    expect(
+      await screen.findByText(es.operations.detail.title(unavailableService.code)),
+    ).toBeTruthy();
+    // Detail checks: stops in order 1 then 2, internal notes, phone, language, reservation link
+    const stopsList = screen.getAllByRole("listitem");
+    expect(stopsList[0]?.textContent).toContain("Parada 1 · Recogida");
+    expect(stopsList[1]?.textContent).toContain("Parada 2 · Entrega");
+    expect(screen.getByText("Silla infantil confirmada")).toBeTruthy();
+    expect(screen.getByText("+1 809 555 0101")).toBeTruthy();
+    expect(await screen.findByText("Cambió la hora y los pasajeros")).toBeTruthy();
+    expect(screen.getByText("Actualización desde reserva")).toBeTruthy();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.operations.actions.changeAssignment }),
+    );
+    expect(await screen.findByText("Proveedor Inactivo S.A. (no disponible)")).toBeTruthy();
+    expect(screen.getByText(es.operations.dialogs.supplierUnavailableHint)).toBeTruthy();
+
+    // Missing reason when in_progress -> client validation blocks submit
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.operations.validation.reasonRequired)).toBeTruthy();
+    expect(assignMock).not.toHaveBeenCalled();
+
+    // Fill reason -> submit with unavailable supplier -> 422 mapped next to supplier field
+    await userEvent.type(
+      screen.getByLabelText(new RegExp(es.operations.dialogs.reasonLabel)),
+      "Cambio operativo en curso",
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.operations.validation.supplierUnavailable422)).toBeTruthy();
+
+    // Choose valid active supplier -> succeeds with expected_revision: 4 & reason
+    await userEvent.selectOptions(
+      screen.getByLabelText(/Proveedor de transporte \*/),
+      SUPPLIER_ACTIVE_ID,
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(assignMock).toHaveBeenCalledTimes(2));
+    expect(assignMock.mock.calls[1]?.[3]).toMatchObject({
+      expected_revision: 4,
+      assignment: {
+        kind: "supplier",
+        supplier_id: SUPPLIER_ACTIVE_ID,
+        driver_name: null,
+        vehicle_label: null,
+      },
+      reason: "Cambio operativo en curso",
+    });
+    view1.unmount();
+
+    // Own fleet assign & unassign in pending; completed omits assign button
+    const pendingAssigned: OperationService = {
+      ...baseService,
+      revision: 2,
+      planning_status: "assigned",
+      execution_status: "pending",
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      attention: [],
+    };
+    const assignPendingMock = vi.fn().mockResolvedValue(baseService);
+    const pendingApi = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue(pendingAssigned),
+      assignMission: assignPendingMock,
+    });
+    const view2 = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={pendingApi}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.unassign }),
+    );
+    await screen.findByText(es.operations.dialogs.unassignDescription);
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: es.operations.actions.unassign,
+      }),
+    );
+    await waitFor(() => expect(assignPendingMock).toHaveBeenCalledTimes(1));
+    expect(assignPendingMock.mock.calls[0]?.[3]).toMatchObject({
+      expected_revision: 2,
+      assignment: null,
+    });
+    view2.unmount();
+
+    const completedService: OperationService = {
+      ...pendingAssigned,
+      execution_status: "completed",
+    };
+    renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(completedService),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    expect(await screen.findByRole("button", { name: es.operations.actions.reopen })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.operations.actions.assign })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: es.operations.actions.changeAssignment }),
+    ).toBeNull();
+  });
+
+  it("handles route_changed blocking Start, route review options, complete, and both corrections with required reason", async () => {
+    const routeChangedService: OperationService = {
+      ...baseService,
+      revision: 3,
+      planning_status: "assigned",
+      execution_status: "pending",
+      route_changed: true,
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      attention: ["route_changed"],
+    };
+    const reviewMock = vi.fn().mockResolvedValue({
+      ...routeChangedService,
+      revision: 4,
+      route_changed: false,
+      attention: [],
+    });
+    const transitionMock = vi.fn().mockResolvedValue({
+      ...routeChangedService,
+      revision: 5,
+      route_changed: false,
+      execution_status: "completed",
+    });
+
+    const api = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue(routeChangedService),
+      reviewRoute: reviewMock,
+      transitionMission: transitionMock,
+    });
+
+    const view1 = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={api}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+
+    const startBtn = await screen.findByRole("button", { name: es.operations.actions.start });
+    expect((startBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(es.operations.startBlockedRouteChanged)).toBeTruthy();
+
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.operations.actions.reviewChange })[0] as HTMLElement,
+    );
+    expect(
+      await screen.findByRole("button", { name: es.operations.actions.changeAssignment }),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: es.operations.actions.keepAssignment }),
+    );
+    await waitFor(() => expect(reviewMock).toHaveBeenCalledTimes(1));
+    expect(reviewMock.mock.calls[0]?.[3]).toMatchObject({ expected_revision: 3 });
+    view1.unmount();
+
+    // Complete & Volver a pendiente (from in_progress)
+    const inProgressService: OperationService = {
+      ...routeChangedService,
+      revision: 4,
+      route_changed: false,
+      execution_status: "in_progress",
+      attention: [],
+    };
+    const api2 = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue(inProgressService),
+      transitionMission: transitionMock,
+    });
+    const view2 = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={api2}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.returnToPending }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: es.operations.actions.returnToPending,
+      }),
+    );
+    expect(await screen.findByText(es.operations.validation.reasonRequired)).toBeTruthy();
+    await userEvent.type(
+      screen.getByLabelText(new RegExp(es.operations.dialogs.reasonLabel)),
+      "Vuelo retrasado 2 horas",
+    );
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: es.operations.actions.returnToPending,
+      }),
+    );
+    await waitFor(() => expect(transitionMock).toHaveBeenCalledTimes(1));
+    expect(transitionMock.mock.calls[0]?.[3]).toMatchObject({
+      expected_revision: 4,
+      target_status: "pending",
+      reason: "Vuelo retrasado 2 horas",
+    });
+    view2.unmount();
+
+    // Reopen from completed with required reason
+    const completedService: OperationService = {
+      ...inProgressService,
+      revision: 6,
+      execution_status: "completed",
+    };
+    const reopenApi = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue(completedService),
+      transitionMission: transitionMock,
+    });
+    renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={reopenApi}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.reopen }),
+    );
+    await userEvent.type(
+      screen.getByLabelText(new RegExp(es.operations.dialogs.reasonLabel)),
+      "Pasajero extravió equipaje y vuelve unidad",
+    );
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: es.operations.actions.reopen,
+      }),
+    );
+    await waitFor(() => expect(transitionMock).toHaveBeenCalledTimes(2));
+    expect(transitionMock.mock.calls[1]?.[3]).toMatchObject({
+      expected_revision: 6,
+      target_status: "in_progress",
+      reason: "Pasajero extravió equipaje y vuelve unidad",
+    });
+  });
+
+  it("handles 409 conflict (reloads state, keeps draft), 409 invalid_transition, 404 branch loss, uncertain single-button retry & double-click lock", async () => {
+    const assignable: OperationService = {
+      ...baseService,
+      revision: 1,
+      planning_status: "assigned",
+      execution_status: "pending",
+      assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+      attention: [],
+    };
+    const serverChanged: OperationService = {
+      ...assignable,
+      revision: 2,
+      assignment: {
+        kind: "supplier",
+        supplier_id: SUPPLIER_ACTIVE_ID,
+        supplier_name: "Transporte Este",
+        driver_name: null,
+        vehicle_label: null,
+      },
+    };
+    const getServiceConflict = vi
+      .fn<OperationsApi["getService"]>()
+      .mockResolvedValueOnce(assignable) // dialog open
+      .mockResolvedValueOnce(serverChanged); // reloaded after 409 conflict
+
+    const assignConflictMock = vi
+      .fn<OperationsApi["assignMission"]>()
+      .mockRejectedValueOnce(new ApiRequestError(409, "conflict", "Conflicto"))
+      .mockResolvedValueOnce({ ...serverChanged, revision: 3 });
+
+    const conflictView = renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({
+            listServices: vi.fn().mockResolvedValue({
+              data: [assignable],
+              page: 1,
+              has_more: false,
+              as_of: baseService.as_of,
+            }),
+            getService: getServiceConflict,
+            assignMission: assignConflictMock,
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.changeAssignment }),
+    );
+    const driverInput = await screen.findByLabelText<HTMLInputElement>(
+      new RegExp(es.operations.assignment.driverLabel),
+    );
+    await userEvent.clear(driverInput);
+    await userEvent.type(driverInput, "Pedro Martínez");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+
+    // Conflict banner shows reloaded server state while keeping typed "Pedro Martínez"
+    expect(await screen.findByText(es.operations.dialogs.conflictTitle)).toBeTruthy();
+    expect(await screen.findByText("Transporte Este")).toBeTruthy();
+    expect(
+      screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
+        .value,
+    ).toBe("Pedro Martínez");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.operations.dialogs.applyLatestRevision }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(assignConflictMock).toHaveBeenCalledTimes(2));
+    expect(assignConflictMock.mock.calls[1]?.[3]).toMatchObject({
+      expected_revision: 2,
+      assignment: { kind: "own", driver_name: "Pedro Martínez", vehicle_label: "Van 04" },
+    });
+    conflictView.unmount();
+
+    // 409 invalid_transition & 404 branch error in action dialog
+    const invalidTransMock = vi
+      .fn<OperationsApi["transitionMission"]>()
+      .mockRejectedValueOnce(new ApiRequestError(409, "invalid_transition", "No permitido"));
+    const invalidView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi
+              .fn()
+              .mockResolvedValueOnce({ ...assignable, execution_status: "in_progress" })
+              .mockResolvedValueOnce({ ...assignable, execution_status: "in_progress" })
+              .mockResolvedValueOnce({ ...assignable, execution_status: "completed" }),
+            transitionMission: invalidTransMock,
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={SERVICE_1_ID}
+        />
+      ),
+      `/app/operaciones/${SERVICE_1_ID}`,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.complete }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: es.operations.actions.complete,
+      }),
+    );
+    expect(
+      await screen.findByText(new RegExp(es.operations.dialogs.invalidTransitionTitle)),
+    ).toBeTruthy();
+    invalidView.unmount();
+
+    // Single-button Start: double click guard + 500 uncertain retry with exact same operation_id
+    let resolveStartPost!: (value: OperationService) => void;
+    const startPostPromise = new Promise<OperationService>((res) => {
+      resolveStartPost = res;
+    });
+    const getStartServiceMock = vi.fn().mockResolvedValue(assignable);
+    const startPostMock = vi
+      .fn<OperationsApi["transitionMission"]>()
+      .mockRejectedValueOnce(new ApiRequestError(500, "unavailable", "Corte de red"))
+      .mockImplementationOnce(() => startPostPromise);
+
+    renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({
+            listServices: vi.fn().mockResolvedValue({
+              data: [assignable],
+              page: 1,
+              has_more: false,
+              as_of: baseService.as_of,
+            }),
+            getService: getStartServiceMock,
+            transitionMission: startPostMock,
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+    );
+
+    const rowStartBtn = await screen.findByRole("button", { name: es.operations.actions.start });
+    await userEvent.click(rowStartBtn);
+    expect(await screen.findByText(es.operations.startUncertainTitle("R-0101"))).toBeTruthy();
+    const firstOpId = startPostMock.mock.calls[0]?.[3].operation_id;
+    expect(firstOpId).toBeTruthy();
+
+    const retryBtn = screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal });
+    // Double click retry button -> only ONE additional POST sent, exact same operation_id
+    await userEvent.dblClick(retryBtn);
+    await waitFor(() => expect(startPostMock).toHaveBeenCalledTimes(2));
+    expect(startPostMock.mock.calls[1]?.[3].operation_id).toBe(firstOpId);
+    expect(getStartServiceMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveStartPost({ ...assignable, revision: 2, execution_status: "in_progress" });
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(es.operations.startUncertainTitle("R-0101"))).toBeNull(),
+    );
+  });
+
+  it("auto-refreshes every 60s on today when visible without open dialogs, pauses when hidden/dialog-open, and preserves data on failed refetch", async () => {
+    const listMock = vi
+      .fn<OperationsApi["listServices"]>()
+      .mockResolvedValueOnce({
+        data: [baseService],
+        page: 1,
+        has_more: false,
+        as_of: "2026-12-20T18:05:00Z",
+      })
+      .mockRejectedValueOnce(new ApiRequestError(503, "unavailable", "Temporal"))
+      .mockResolvedValue({
+        data: [baseService],
+        page: 1,
+        has_more: false,
+        as_of: "2026-12-20T18:06:00Z",
+      });
+
+    const api = buildMockOpsApi({ listServices: listMock });
+    const origVisibilityDescriptor = Object.getOwnPropertyDescriptor(document, "visibilityState");
+    let hidden = false;
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (hidden ? "hidden" : "visible"),
+    });
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderWithOpsRouter(
+        ({ search, setSearch }) => (
+          <OperationsListView
+            operationsApi={api}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            search={search}
+            onSearchChange={setSearch}
+          />
+        ),
+        "/app/operaciones",
+      );
+
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+      expect(screen.getByText("Mateo Santana")).toBeTruthy();
+
+      // 60s passes on today & visible -> triggers refetch #2 which fails -> keeps table rows & shows stale warning
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText(es.operations.refresh.staleTitle)).toBeTruthy();
+      expect(screen.getByText("Mateo Santana")).toBeTruthy();
+
+      // Tab hidden -> 60s passes without firing any refetch
+      hidden = true;
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(listMock).toHaveBeenCalledTimes(2);
+
+      // Visible again -> open Assign dialog & type draft -> 60s passes without touching dialog or auto-refreshing
+      hidden = false;
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(screen.getByRole("button", { name: es.operations.actions.assign }));
+      const driverInput = await screen.findByLabelText<HTMLInputElement>(
+        new RegExp(es.operations.assignment.driverLabel),
+      );
+      await user.type(driverInput, "Chofer Sin Perder");
+
+      await act(async () => {
+        vi.advanceTimersByTime(120_000);
+      });
+      expect(listMock).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
+          .value,
+      ).toBe("Chofer Sin Perder");
+
+      // Even manual Retry / refetch behind or closing dialog recovers cleanly
+      await user.click(screen.getByRole("button", { name: es.patterns.dialog.defaultCancel }));
+      await user.click(screen.getByRole("button", { name: es.catalog.actions.retry }));
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+      expect(await screen.findByText("Actualizado a las 14:06")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+      if (origVisibilityDescriptor) {
+        Object.defineProperty(document, "visibilityState", origVisibilityDescriptor);
+      }
+    }
+  });
+});

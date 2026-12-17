@@ -28,6 +28,7 @@ const stories = [
   "apollo-confirm-dialog--interactive",
   "apollo-confirm-dialog--open-dialog",
   "apollo-reservationvoucher--client-voucher",
+  "apollo-operation-attention--all-flags",
 ];
 
 test("Storybook's built manager opens the real catalog without external requests", async ({

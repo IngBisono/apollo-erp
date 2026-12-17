@@ -18,6 +18,7 @@ type Props = {
   comparisonLoading?: boolean;
   comparisonError?: string;
   onReloadLatest?: () => void;
+  reloadActionLabel?: string;
   onDismiss?: () => void;
   reloadDisabled?: boolean;
   focusOnMount?: boolean;
@@ -32,6 +33,7 @@ export function RevisionConflictBanner({
   comparisonLoading = false,
   comparisonError,
   onReloadLatest,
+  reloadActionLabel = es.patterns.conflict.reloadAction,
   onDismiss,
   reloadDisabled = false,
   focusOnMount = true,
@@ -94,7 +96,7 @@ export function RevisionConflictBanner({
           {onReloadLatest && (
             <Button variant="primary" disabled={reloadDisabled} onClick={onReloadLatest}>
               <RefreshCw aria-hidden="true" />
-              {es.patterns.conflict.reloadAction}
+              {reloadActionLabel}
             </Button>
           )}
           {onDismiss && <Button onClick={onDismiss}>{es.patterns.conflict.dismissAction}</Button>}
