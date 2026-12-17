@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Apollo\Reservations\Application\ReservationCommand;
+use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
@@ -168,5 +169,10 @@ check(! str_contains($encodedVoucher, 'INTERNAL-SENTINEL-SECRET')
     && ! str_contains($encodedVoucher, 'IGNORED-REF')
     && ! str_contains($encodedVoucher, $id)
     && ! str_contains($encodedVoucher, $otherId), 'Voucher leaks no private, commercial or internal values');
+
+$syncReq = new ArrivalRouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['origin', 'scheduled_at', 'passengers'], '2026-12-20T00:00:00+00:00');
+check($syncReq->changedFields === ['origin', 'scheduled_at', 'passengers'], 'ArrivalRouteSyncRequest accepts valid changed fields');
+fails(fn () => new ArrivalRouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['scheduled_at', 'scheduled_at'], '2026-12-20T00:00:00+00:00'), InvalidArgumentException::class);
+fails(fn () => new ArrivalRouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['holder_name'], '2026-12-20T00:00:00+00:00'), InvalidArgumentException::class);
 
 echo "Apollo reservations domain verified\n";

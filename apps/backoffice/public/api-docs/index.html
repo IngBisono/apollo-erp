@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-QEXJZ5bRvO0jvqOyThOnvI8bSyZNrQb1o3jWkL9NFro='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-UZjTuB6Q6iCWtDlHP6mkDW4ViBsJi4GnjGJrxHB/6N4='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -674,26 +674,6 @@ footer {
 .filter-status {
   flex: 0 1 180px;
 }
-.filter-date {
-  flex: 0 1 250px;
-}
-.filter-date-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.filter-date-row .input {
-  flex: 1 1 140px;
-  min-width: 0;
-}
-.tabular-amount {
-  font-variant-numeric: tabular-nums;
-}
-.amount-input {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
 .filter-field label {
   margin: 0 0 6px;
 }
@@ -886,8 +866,6 @@ footer {
 .badge {
   display: inline-flex;
   align-items: center;
-  width: fit-content;
-  max-width: 100%;
   padding: 2px 8px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -967,159 +945,11 @@ textarea.input {
 .place-name-cell,
 .place-zone-cell {
   display: grid;
-  justify-items: start;
   gap: 4px;
   min-width: 0;
 }
 .place-aliases-summary {
   margin: 0;
-}
-.party-services-fieldset {
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 10px 12px;
-  margin: 12px 0;
-  display: grid;
-  gap: 6px;
-}
-.party-services-fieldset legend {
-  font-weight: 600;
-  padding: 0 4px;
-}
-.party-services-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-.import-summary-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.button-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--control-line);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 500;
-  text-decoration: none;
-}
-.button-link:hover {
-  background: var(--subtle);
-}
-.button-link.primary {
-  background: var(--action);
-  color: var(--on-action);
-  border-color: var(--action);
-}
-.reservations-route-root,
-.reservation-form-stack {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  min-width: 0;
-}
-.reservation-form-stack fieldset.editor {
-  margin: 0;
-}
-.reservation-form-stack fieldset.editor > legend {
-  font-weight: 650;
-  padding: 0 6px;
-}
-.reservation-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 14px;
-  min-width: 0;
-}
-.members-list {
-  display: grid;
-  gap: 10px;
-}
-.member-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-}
-.member-row > .field {
-  flex: 1 1 220px;
-}
-.source-selector-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-.rate-frozen-box,
-.rate-options-box,
-.rate-options-list {
-  display: grid;
-  gap: 10px;
-}
-.rate-option-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 1px solid var(--control-line);
-  border-radius: 5px;
-  background: var(--canvas);
-  cursor: pointer;
-}
-.internal-note-box {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--subtle);
-}
-.voucher-section {
-  display: grid;
-  gap: 12px;
-}
-.voucher-card {
-  display: grid;
-  gap: 14px;
-  padding: 18px;
-  border: 1px solid var(--control-line);
-  border-radius: 6px;
-  background: var(--surface);
-}
-.voucher-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-.voucher-header h2,
-.voucher-header h1 {
-  margin: 0;
-}
-.voucher-routes {
-  display: grid;
-  gap: 10px;
-}
-.voucher-route-card {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--canvas);
-}
-.voucher-public-notes {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-.voucher-public-notes h3 {
-  margin: 0 0 6px;
-  font-size: 14px;
 }
 @media (max-width: 900px) {
   .business-shell {
@@ -1143,8 +973,7 @@ textarea.input {
     padding: 14px;
   }
   .filter-search,
-  .filter-status,
-  .filter-date {
+  .filter-status {
     flex: 1 1 100%;
   }
   .data-table-responsive thead {
@@ -1188,7 +1017,6 @@ textarea.input {
     border: 0;
     text-align: left;
     white-space: normal;
-    overflow-wrap: anywhere;
   }
   .data-table-responsive td[data-label]::before {
     content: attr(data-label);
@@ -1204,9 +1032,6 @@ textarea.input {
   .data-table-responsive td.data-cell-actions .catalog-row-actions {
     justify-content: flex-start;
   }
-  .badge {
-    white-space: normal;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .dialog-overlay,
@@ -1214,27 +1039,6 @@ textarea.input {
   .business-sidebar {
     animation: none;
     transition: none;
-  }
-}
-@media print {
-  body > .app-header,
-  body > .skip-link,
-  body > footer,
-  .business-shell > .business-sidebar,
-  .business-main .no-print {
-    display: none;
-  }
-  .business-shell {
-    display: block;
-    border: 0;
-  }
-  .business-main {
-    padding: 0;
-  }
-  .print-voucher-only {
-    border: 1px solid var(--text);
-    box-shadow: none;
-    break-inside: avoid;
   }
 }
 
@@ -5794,6 +5598,7 @@ pre {
     &quot;actor_user_id&quot;,
     &quot;actor_name&quot;,
     &quot;reason&quot;,
+    &quot;changed_fields&quot;,
     &quot;before&quot;,
     &quot;after&quot;,
     &quot;occurred_at&quot;
@@ -5841,6 +5646,21 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;changed_fields&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 5,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;enum&quot;: [
+          &quot;origin&quot;,
+          &quot;destination&quot;,
+          &quot;scheduled_at&quot;,
+          &quot;mode&quot;,
+          &quot;passengers&quot;
+        ]
+      }
     },
     &quot;before&quot;: {
       &quot;anyOf&quot;: [

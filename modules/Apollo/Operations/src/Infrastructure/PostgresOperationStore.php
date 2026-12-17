@@ -154,6 +154,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'actor_membership_id' => $actor->membershipId,
                 'fingerprint'         => $fingerprint,
                 'reason'              => $reason,
+                'changed_fields'      => '[]',
                 'before'              => json_encode(OperationServiceProjection::eventState($beforeMission), JSON_THROW_ON_ERROR),
                 'after'               => json_encode(OperationServiceProjection::eventState($afterMission), JSON_THROW_ON_ERROR),
                 'occurred_at'         => gmdate('c'),
@@ -285,14 +286,15 @@ final readonly class PostgresOperationStore implements OperationStore
     private function event(stdClass $row): array
     {
         return [
-            'operation_id'  => (string) $row->operation_id,
-            'mission_id'    => (string) $row->mission_id,
-            'event_type'    => (string) $row->event_type,
-            'actor_user_id' => (int) $row->actor_user_id,
-            'reason'        => $row->reason === null ? null : (string) $row->reason,
-            'before'        => $row->before === null ? null : json_decode((string) $row->before, true, flags: JSON_THROW_ON_ERROR),
-            'after'         => json_decode((string) $row->after, true, flags: JSON_THROW_ON_ERROR),
-            'occurred_at'   => (new DateTimeImmutable((string) $row->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),
+            'operation_id'   => (string) $row->operation_id,
+            'mission_id'     => (string) $row->mission_id,
+            'event_type'     => (string) $row->event_type,
+            'actor_user_id'  => (int) $row->actor_user_id,
+            'reason'         => $row->reason === null ? null : (string) $row->reason,
+            'changed_fields' => json_decode((string) $row->changed_fields, true, flags: JSON_THROW_ON_ERROR),
+            'before'         => $row->before === null ? null : json_decode((string) $row->before, true, flags: JSON_THROW_ON_ERROR),
+            'after'          => json_decode((string) $row->after, true, flags: JSON_THROW_ON_ERROR),
+            'occurred_at'    => (new DateTimeImmutable((string) $row->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),
         ];
     }
 

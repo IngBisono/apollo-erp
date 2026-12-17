@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Apollo\Catalog\CatalogServiceProvider;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
+use Apollo\Identity\IdentityServiceProvider;
 use Apollo\Operations\Application\OperationConflict;
 use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Domain\AssignmentInput;
@@ -14,9 +16,12 @@ use Apollo\Parties\Application\PartyCommand;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyKind;
+use Apollo\Parties\PartiesServiceProvider;
+use Apollo\Platform\PlatformServiceProvider;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Application\TransferRates;
 use Apollo\Rates\Domain\TransferTerms;
+use Apollo\Rates\RatesServiceProvider;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
@@ -26,7 +31,9 @@ use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\ReservationsServiceProvider;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -105,14 +112,14 @@ if (($argv[1] ?? '') === 'assign-contender') {
     exit;
 }
 
-function opsReservationCommand(string $id, string $operation, int $expectedRevision, string $instant, int $adults = 2, string $originId = OPS_AIRPORT, string $mode = 'private', string $notes = 'Nota inicial'): ReservationCommand
+function opsReservationCommand(string $id, string $operation, int $expectedRevision, string $instant, int $adults = 2, string $originId = OPS_AIRPORT, string $mode = 'private', string $notes = 'Nota inicial', string $rateId = OPS_RATE): ReservationCommand
 {
     return new ReservationCommand(
         $id,
         $operation,
         $expectedRevision,
         new ReservationHeaderInput('Titular Ops', 'ops-private@example.invalid', '809-555-0144', $adults, 0, 0, [], 'es', 'Public '.$notes, 'Internal '.$notes, 'office', null, null, null, false, null),
-        new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, 'AA900', RateChoice::authorized(OPS_RATE, 1)),
+        new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, 'AA900', RateChoice::authorized($rateId, 1)),
     );
 }
 
@@ -153,6 +160,16 @@ check(array_column($supplierDirectory->transportSuppliers(OPS_OPERATOR), 'id') =
 check($supplierDirectory->transportSuppliers('operator-other') === [], 'Foreign operator suppliers isolated');
 check($supplierDirectory->supplier(OPS_OPERATOR, $excursionSupplierId) === ['name' => 'Excursiones Solo', 'available' => true, 'transport' => false], 'Excursion-only supplier flagged');
 check($supplierDirectory->supplier(OPS_OPERATOR, $inactiveSupplierId)['available'] === false, 'Inactive supplier flagged');
+
+// 0. Without OperationsServiceProvider registered, Reservations fails loudly instead of silently skipping sync.
+$appWithoutOps = require $root.'/apps/core/bootstrap/app.php';
+$appWithoutOps->register(PlatformServiceProvider::class);
+$appWithoutOps->register(IdentityServiceProvider::class);
+$appWithoutOps->register(CatalogServiceProvider::class);
+$appWithoutOps->register(PartiesServiceProvider::class);
+$appWithoutOps->register(RatesServiceProvider::class);
+$appWithoutOps->register(ReservationsServiceProvider::class);
+fails(fn () => $appWithoutOps->make(Reservations::class), BindingResolutionException::class);
 
 // 1. Atomic rollback test: if Operations sync fails, Reservation is NOT saved either.
 $failingSync = new class implements ArrivalRouteSync
@@ -221,7 +238,61 @@ check($operations->findService($svcId)['attention'] === ['unassigned'], '120m01s
 $clockRef->now = new DateTimeImmutable('2032-01-15T13:00:01-04:00'); // -1s overdue
 check($operations->findService($svcId)['attention'] === ['unassigned', 'overdue'], '1s past pending service emits overdue');
 
-// 6. Simultaneous assignment with same expected_revision: one wins, one gets conflict with no losing event.
+// 6. Unassigned schedule/route edit advances mission revision, keeps route_changed=false and records changed_fields.
+$unassignedEditResId = (string) Str::uuid();
+$reservations->apply(opsReservationCommand($unassignedEditResId, $unassignedEditResId, 0, '2032-01-16T14:00:00-04:00'));
+$unassignedSvcId = (string) DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $unassignedEditResId)->value('id');
+$unassignedMissionId = $operations->findService($unassignedSvcId)['mission_id'];
+$reservations->apply(opsReservationCommand($unassignedEditResId, (string) Str::uuid(), 1, '2032-01-16T16:00:00-04:00', 3, OPS_AIRPORT_B, 'private', 'Nota inicial', $rateB));
+$unassignedAfterEdit = $operations->findService($unassignedSvcId);
+check($unassignedAfterEdit['revision'] === 2 && $unassignedAfterEdit['route_changed'] === false && $unassignedAfterEdit['planning_status'] === 'unassigned',
+    'Unassigned route edit bumps revision keeping route_changed=false');
+$unassignedEvents = $operations->events($unassignedSvcId, 1)['data'];
+check($unassignedEvents[0]['event_type'] === 'route_changed'
+    && $unassignedEvents[0]['changed_fields'] === ['origin', 'scheduled_at', 'passengers']
+    && $unassignedEvents[1]['changed_fields'] === [],
+    'Unassigned route_changed event records changed_fields only');
+try {
+    $operations->assign($unassignedMissionId, (string) Str::uuid(), 1, AssignmentInput::own('Old View', 'Van 1'), null);
+    check(false, 'Assigning unassigned mission with pre-edit revision must fail');
+} catch (OperationConflict $conflict) {
+    check($conflict->errorCode === 'conflict', 'Stale revision on unassigned mission returns conflict');
+}
+$freshAssigned = $operations->assign($unassignedMissionId, (string) Str::uuid(), 2, AssignmentInput::own('Fresh View', 'Van 2'), null);
+check($freshAssigned['revision'] === 3 && $freshAssigned['planning_status'] === 'assigned', 'Assigning with updated revision succeeds');
+
+// 6b. Legacy route created without an operations service is backfilled on first reservation edit.
+$legacyResId = (string) Str::uuid();
+$legacyRouteId = (string) Str::uuid();
+$legacySeq = (int) DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->value('last_number') + 1;
+DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->update(['last_number' => $legacySeq]);
+DB::table('apollo_reservations')->insert([
+    'operator_id'            => OPS_OPERATOR, 'id' => $legacyResId, 'branch_id' => null,
+    'code'                   => 'R-'.str_pad((string) $legacySeq, 6, '0', STR_PAD_LEFT), 'type' => 'transfer',
+    'holder_name'            => 'Legacy Route', 'email' => null, 'phone' => null,
+    'adults'                 => 2, 'children' => 0, 'infants' => 0, 'language' => null,
+    'public_notes'           => null, 'internal_notes' => null, 'source' => 'office',
+    'agency_id'              => null, 'contact_id' => null, 'agency_reference' => null,
+    'representative_user_id' => null, 'revision' => 1,
+]);
+DB::table('apollo_reservation_routes')->insert([
+    'operator_id'         => OPS_OPERATOR, 'id' => $legacyRouteId, 'reservation_id' => $legacyResId, 'position' => 1,
+    'origin_id'           => OPS_AIRPORT, 'destination_id' => OPS_LODGING, 'classification' => 'arrival', 'mode' => 'private',
+    'scheduled_at'        => '2032-01-17T18:00:00Z', 'business_date' => '2032-01-17', 'flight' => null,
+    'zone_id'             => OPS_ZONE, 'rate_status' => 'authorized', 'rate_id' => OPS_RATE, 'rate_revision' => 1,
+    'rate_amount'         => '99.99', 'rate_charge_unit' => 'service', 'rate_currency' => 'USD', 'rate_vehicle' => 'SUV',
+    'rate_max_passengers' => 6, 'total_amount' => '99.99', 'total_status' => 'calculated',
+]);
+check(DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('route_id', $legacyRouteId)->doesntExist(),
+    'Pre-existing route initially has no operational service');
+$reservations->apply(opsReservationCommand($legacyResId, (string) Str::uuid(), 1, '2032-01-17T15:00:00-04:00'));
+$legacySvc = DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('route_id', $legacyRouteId)->first();
+check($legacySvc !== null, 'Editing route without service backfills operational service');
+$legacyView = $operations->findService((string) $legacySvc->id);
+check(count($legacyView['stops']) === 2 && $operations->events((string) $legacySvc->id, 1)['data'][0]['event_type'] === 'mission_created',
+    'Backfilled route creates mission, two stops and mission_created event');
+
+// 6c. Simultaneous assignment with same expected_revision: one wins, one gets conflict with no losing event.
 $assignConn = 'apollo-ops-assign-'.Str::uuid();
 $loserOp = (string) Str::uuid();
 $assignProc = new Process([PHP_BINARY, __FILE__, 'assign-contender'], input: json_encode([

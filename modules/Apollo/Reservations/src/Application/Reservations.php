@@ -134,16 +134,26 @@ final readonly class Reservations
             $rate = $this->resolveRate($operator, $command, $before, $destinationZoneId);
             $after = $this->store->save($current, $command, $rate, $before);
             $afterRoute = $after['routes'][0];
-            $operationalDetailsChanged = false;
+            $changedFields = [];
             if ($before !== null) {
                 $beforeRoute = $before['routes'][0];
-                $operationalDetailsChanged = $beforeRoute['origin_id'] !== $afterRoute['origin_id']
-                    || $beforeRoute['destination_id'] !== $afterRoute['destination_id']
-                    || $beforeRoute['scheduled_at'] !== $afterRoute['scheduled_at']
-                    || $beforeRoute['mode'] !== $afterRoute['mode']
-                    || $before['adults'] !== $after['adults']
+                if ($beforeRoute['origin_id'] !== $afterRoute['origin_id']) {
+                    $changedFields[] = 'origin';
+                }
+                if ($beforeRoute['destination_id'] !== $afterRoute['destination_id']) {
+                    $changedFields[] = 'destination';
+                }
+                if ($beforeRoute['scheduled_at'] !== $afterRoute['scheduled_at']) {
+                    $changedFields[] = 'scheduled_at';
+                }
+                if ($beforeRoute['mode'] !== $afterRoute['mode']) {
+                    $changedFields[] = 'mode';
+                }
+                if ($before['adults'] !== $after['adults']
                     || $before['children'] !== $after['children']
-                    || $before['infants'] !== $after['infants'];
+                    || $before['infants'] !== $after['infants']) {
+                    $changedFields[] = 'passengers';
+                }
             }
             try {
                 $this->routeSync->syncRoute(new ArrivalRouteSyncRequest(
@@ -155,7 +165,7 @@ final readonly class Reservations
                     $after['id'],
                     $afterRoute['id'],
                     $before === null,
-                    $operationalDetailsChanged,
+                    $changedFields,
                     gmdate('c'),
                 ));
             } catch (OperationalServiceInProgress) {

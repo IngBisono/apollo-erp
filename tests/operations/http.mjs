@@ -66,10 +66,10 @@ export async function checkOperationsHttp(client, users, fixture) {
   });
 
   let reservation = (await resActor(resBase, 'POST', cmd(resPayload()))).data;
-  await resActor(resBase, 'POST', cmd(resPayload({
+  let lateNightRes = (await resActor(resBase, 'POST', cmd(resPayload({
     header: { holder_name: 'Medianoche Prev' },
     route: { scheduled_at: '2033-01-15T03:59:59Z', flight: 'UA001' },
-  })));
+  })))).data;
   await resActor(resBase, 'POST', cmd(resPayload({
     header: { holder_name: 'Medianoche Sig' },
     route: { scheduled_at: '2033-01-15T04:00:00Z', flight: 'UA002' },
@@ -110,6 +110,25 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.equal(jan14.length, 1);
   assert.equal(jan14[0].holder_name, 'Medianoche Prev');
   assert.equal(jan14[0].scheduled_at, '2033-01-14T23:59:59-04:00');
+
+  // Unassigned reservation edit increments mission revision keeping route_changed=false and changed_fields.
+  lateNightRes = (await resActor(`${resBase}/${lateNightRes.id}`, 'PATCH', cmd(patchResPayload(lateNightRes, {
+    route: { scheduled_at: '2033-01-14T22:30:00-04:00' },
+  }), lateNightRes.revision))).data;
+  assert.equal((await ops(`${base}/missions/${jan14[0].mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Visto Viejo', vehicle_label: 'Van V' },
+  }, 1), 409)).error.code, 'conflict');
+  const jan14Updated = (await ops(`${base}/services/${jan14[0].id}`)).data;
+  assert.equal(jan14Updated.revision, 2);
+  assert.equal(jan14Updated.route_changed, false);
+  const jan14Assigned = (await ops(`${base}/missions/${jan14[0].mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Visto Nuevo', vehicle_label: 'Van N' },
+  }, 2))).data;
+  assert.equal(jan14Assigned.revision, 3);
+  const jan14Events = (await ops(`${base}/services/${jan14[0].id}/events`)).data;
+  assert.equal(jan14Events[1].event_type, 'route_changed');
+  assert.deepEqual(jan14Events[1].changed_fields, ['scheduled_at']);
+  assert.deepEqual(jan14Events[0].changed_fields, []);
 
   const jan15Page = await ops(`${base}/services?date=2033-01-15&planning_status=unassigned&execution_status=pending&mode=private`);
   assert.match(jan15Page.as_of, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-04:00$/);
@@ -237,11 +256,14 @@ export async function checkOperationsHttp(client, users, fixture) {
   }), reservation.revision), 409);
   assert.equal(blockedCompleted.error.code, 'service_in_progress');
 
-  // Events audit endpoint: actor_name resolved, no fingerprint/actor_membership_id/PII/prices.
+  // Events audit endpoint: actor_name resolved, no fingerprint/actor_membership_id/PII/prices, exact changed_fields.
   const eventsPage = await ops(`${base}/services/${mainRow.id}/events`);
   assert.equal(eventsPage.data.length, 13);
   assert.equal(eventsPage.data[0].actor_name, 'Synthetic session user');
   assert.ok(eventsPage.data.every(ev => !('fingerprint' in ev) && !('actor_membership_id' in ev)));
+  for (const ev of eventsPage.data) {
+    assert.deepEqual(ev.changed_fields, ev.event_type === 'route_changed' ? ['scheduled_at'] : []);
+  }
   const eventsText = JSON.stringify(eventsPage.data);
   assert.doesNotMatch(eventsText, /99\.99|holder-private@example\.invalid|NOTA-MODIFICADA-EN-RUTA|809-555-0188/);
 

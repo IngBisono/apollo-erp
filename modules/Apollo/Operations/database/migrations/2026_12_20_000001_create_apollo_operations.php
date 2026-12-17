@@ -93,6 +93,12 @@ return new class extends Migration
                 fingerprint varchar(64) NOT NULL CHECK (fingerprint ~ '^[a-f0-9]{64}$'),
                 reason varchar(500) CHECK (reason IS NULL OR (apollo_operations_normalize(reason) <> ''
                     AND reason !~ '[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]')),
+                changed_fields jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(changed_fields) = 'array'
+                    AND changed_fields <@ '["origin","destination","scheduled_at","mode","passengers"]'::jsonb
+                    AND CASE
+                        WHEN event_type = 'route_changed' THEN jsonb_array_length(changed_fields) BETWEEN 1 AND 5
+                        ELSE changed_fields = '[]'::jsonb
+                    END),
                 before jsonb CHECK (before IS NULL OR jsonb_typeof(before) = 'object'),
                 after jsonb NOT NULL CHECK (jsonb_typeof(after) = 'object'),
                 revision integer GENERATED ALWAYS AS ((after->>'revision')::integer) STORED NOT NULL CHECK (revision > 0),
