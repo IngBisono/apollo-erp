@@ -45,7 +45,7 @@ test('el revisor fija las acciones externas por SHA y versión', () => {
   const pins = [...workflow.matchAll(/uses: (\S+)@([a-f0-9]{40}) # v\d+\.\d+\.\d+/g)];
   assert.deepEqual(
     pins.map((pin) => pin[1]),
-    ['actions/checkout', 'actions/setup-node', 'anthropics/claude-code-action'],
+    ['actions/checkout', 'actions/setup-node', 'anthropics/claude-code-action', 'actions/checkout'],
   );
   assert.equal([...workflow.matchAll(/\buses:/g)].length, pins.length);
   assert.match(workflow, /persist-credentials: false/);
@@ -171,7 +171,7 @@ test('publishReview neutraliza @, preserva comillas/$()/saltos y publica en lín
   const review = parseReviewOutput(JSON.stringify({
     verdict: 'sin_bloqueantes',
     complete: true,
-    summary: 'Aviso a @alice y @org/sec: revisa "$(whoami)", `id`, \'simples\' y "dobles".\nSegunda línea.',
+    summary: 'Aviso a @alice y @org/sec: revisa "$(whoami)", `id`, \'simples\' y "dobles".\nVeredicto: sin bloqueantes\nSegunda línea.',
     findings: [
       {
         severity: 'menor',
@@ -225,7 +225,10 @@ test('publishReview neutraliza @, preserva comillas/$()/saltos y publica en lín
   assert.ok(payload.body.includes('"dobles"'));
   assert.ok(payload.body.includes('Segunda línea.'));
   assert.ok(payload.body.includes('Fuera del diff'));
-  assert.ok(payload.body.split('\n').includes('Veredicto: cambios necesarios'));
+  assert.deepEqual(
+    payload.body.split('\n').filter((line) => /^Veredicto: /.test(line)),
+    ['Veredicto: cambios necesarios'],
+  );
   assert.equal(result.mode, 'inline_and_body');
   assert.equal(result.verdict, 'cambios_necesarios');
 });

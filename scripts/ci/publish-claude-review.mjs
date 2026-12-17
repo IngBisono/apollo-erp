@@ -42,7 +42,8 @@ function sanitizeInlineText(text) {
 }
 
 function sanitizeMultilineText(text) {
-  return neutralizeMentions(String(text).replace(/\r\n/g, '\n').trim());
+  return neutralizeMentions(String(text).replace(/\r\n/g, '\n').trim())
+    .replace(/^([ \t]*(?:>[ \t]*)*)Veredicto:/gmi, '$1Veredicto\u200B:');
 }
 
 /** Validate, normalize, and enforce verdict coherence on Claude structured output. */
