@@ -153,7 +153,7 @@ function buildServerStateComparison(
         ? es.operations.dialogs.booleanYes
         : es.operations.dialogs.booleanNo,
     },
-  ];
+  ].filter((row) => row.serverValue !== row.draftValue);
 }
 
 function ServerStateSnapshotBox({ service, title }: { service: OperationService; title: string }) {
@@ -457,6 +457,7 @@ function AssignActionForm({
       conflictCurrentRevision={feedback.serverSnapshot?.revision}
       conflictComparison={buildServerStateComparison(feedback.serverSnapshot, baseService)}
       conflictComparisonLoading={feedback.conflictLoading}
+      conflictDraftColumnLabel={es.operations.dialogs.conflictInitialColumn}
       onReloadLatest={
         feedback.serverSnapshot
           ? () => {
@@ -737,6 +738,7 @@ function SimpleReasonCommandForm({
       conflictCurrentRevision={feedback.serverSnapshot?.revision}
       conflictComparison={buildServerStateComparison(feedback.serverSnapshot, baseService)}
       conflictComparisonLoading={feedback.conflictLoading}
+      conflictDraftColumnLabel={es.operations.dialogs.conflictInitialColumn}
       onReloadLatest={
         feedback.serverSnapshot
           ? () => {

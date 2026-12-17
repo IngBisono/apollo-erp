@@ -254,6 +254,7 @@ export function ValidatedForm<
   conflictComparison,
   conflictComparisonLoading = false,
   conflictComparisonError,
+  conflictDraftColumnLabel,
   conflictFocusOnMount = true,
   extraFeedback,
   className,
@@ -269,6 +270,7 @@ export function ValidatedForm<
   conflictComparison?: readonly ConflictFieldComparison[];
   conflictComparisonLoading?: boolean;
   conflictComparisonError?: string;
+  conflictDraftColumnLabel?: string;
   conflictFocusOnMount?: boolean;
   extraFeedback?: ReactNode;
   className?: string;
@@ -294,6 +296,7 @@ export function ValidatedForm<
           comparison={conflictComparison}
           comparisonLoading={conflictComparisonLoading}
           comparisonError={conflictComparisonError}
+          draftColumnLabel={conflictDraftColumnLabel}
           focusOnMount={conflictFocusOnMount}
           onReloadLatest={onReloadLatest}
           reloadActionLabel={conflictReloadLabel}

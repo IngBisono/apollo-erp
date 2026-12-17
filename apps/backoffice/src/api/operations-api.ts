@@ -10,38 +10,16 @@ export type OperationStop = components["schemas"]["OperationStop"];
 export type OperationAssignmentOwn = components["schemas"]["OperationAssignmentOwn"];
 export type OperationAssignmentSupplier = components["schemas"]["OperationAssignmentSupplier"];
 export type OperationAssignment = OperationAssignmentOwn | OperationAssignmentSupplier | null;
-export type OperationEventAssignment =
-  | OperationAssignmentOwn
-  | {
-      readonly kind: "supplier";
-      readonly supplier_id: string;
-      readonly supplier_name?: string | null;
-      readonly driver_name: string | null;
-      readonly vehicle_label: string | null;
-    }
-  | null;
+export type OperationEventAssignment = components["schemas"]["OperationEventAssignment"];
 export type OperationAssignInput = components["schemas"]["OperationAssignInput"];
 export type OperationTransitionInput = components["schemas"]["OperationTransitionInput"];
 export type OperationRouteReviewInput = components["schemas"]["OperationRouteReviewInput"];
 export type OperationSupplier = components["schemas"]["OperationSupplier"];
 export type OperationSupplierList = components["schemas"]["OperationSupplierList"];
-export type OperationEventMissionState = Omit<
-  components["schemas"]["OperationEventMissionState"],
-  "assignment"
-> & {
-  readonly assignment: OperationEventAssignment;
-};
-export type OperationMissionEvent = Omit<
-  components["schemas"]["OperationMissionEvent"],
-  "before" | "after"
-> & {
-  readonly before: OperationEventMissionState | null;
-  readonly after: OperationEventMissionState;
-};
+export type OperationEventMissionState = components["schemas"]["OperationEventMissionState"];
+export type OperationMissionEvent = components["schemas"]["OperationMissionEvent"];
 export type OperationChangedField = OperationMissionEvent["changed_fields"][number];
-export type OperationEventPage = Omit<components["schemas"]["OperationEventPage"], "data"> & {
-  readonly data: readonly OperationMissionEvent[];
-};
+export type OperationEventPage = components["schemas"]["OperationEventPage"];
 
 export type OperationAttentionFlag = OperationService["attention"][number];
 export type OperationPlanningStatus = OperationService["planning_status"];

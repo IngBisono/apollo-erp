@@ -222,14 +222,24 @@ async function installMockOperationsBackend(
             planning_status: "assigned",
             execution_status: "pending",
             route_changed: false,
-            assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+            assignment: {
+              kind: "own",
+              driver_name: "Luis Soto",
+              vehicle_label: "Van 04",
+              supplier_name: null,
+            },
             revision: 1,
           },
           after: {
             planning_status: "assigned",
             execution_status: "pending",
             route_changed: true,
-            assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+            assignment: {
+              kind: "own",
+              driver_name: "Luis Soto",
+              vehicle_label: "Van 04",
+              supplier_name: null,
+            },
             revision: 2,
           },
           occurred_at: "2026-12-20T17:15:00Z",
@@ -625,6 +635,17 @@ test("operations assign 409 conflict comparison shows server changes, preserves 
   await dialog.getByRole("button", { name: "Guardar" }).click();
 
   await expect(dialog.getByText("Otra persona cambió este servicio")).toBeVisible();
+  await expect(dialog.getByRole("columnheader", { name: "Lo que veías al abrir" })).toBeVisible();
+  await expect(dialog.getByRole("columnheader", { name: "Tu borrador actual" })).toHaveCount(0);
+  await expect(dialog.getByRole("rowheader", { name: "Fecha y hora (RD)" })).toBeVisible();
+  await expect(dialog.getByRole("rowheader", { name: "Pasajeros" })).toBeVisible();
+  await expect(dialog.getByRole("rowheader", { name: "Vuelo" })).toBeVisible();
+  await expect(dialog.getByRole("rowheader", { name: "Planificación" })).toBeVisible();
+  await expect(dialog.getByRole("rowheader", { name: "Asignación" })).toBeVisible();
+  await expect(dialog.getByRole("rowheader", { name: "Ruta" })).toHaveCount(0);
+  await expect(dialog.getByRole("rowheader", { name: "Modalidad" })).toHaveCount(0);
+  await expect(dialog.getByRole("rowheader", { name: "Ejecución" })).toHaveCount(0);
+  await expect(dialog.getByRole("rowheader", { name: "Cambió la reservación" })).toHaveCount(0);
   await expect(dialog.getByText("21 dic de 2026 · 00:15")).toBeVisible();
   await expect(dialog.getByText("4 pax (3 ad, 1 ni)")).toBeVisible();
   await expect(dialog.getByText("AA 2099")).toBeVisible();

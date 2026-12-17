@@ -363,7 +363,7 @@ export function OperationsListView({
         : "ready";
   const isStaleError = Boolean(servicesQuery.isError && hasLoadedData);
   const isDefaultToday = search.date === currentToday;
-  const dayChangedNotice = currentToday !== openedToday && search.date !== currentToday;
+  const dayChangedNotice = currentToday !== openedToday && search.date === openedToday;
 
   return (
     <div className="business-page">

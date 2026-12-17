@@ -1275,6 +1275,7 @@ export const es = {
       conflictDescription:
         "El servicio fue actualizado en el servidor mientras tenías esta acción abierta. Conservamos lo que escribiste para que revises el estado actual antes de decidir.",
       conflictServerStateTitle: "Estado actual en el servidor",
+      conflictInitialColumn: "Lo que veías al abrir",
       applyLatestRevision: "Adoptar revisión actual y conservar lo escrito",
       invalidTransitionTitle: "El estado actual ya no permite esta acción",
       invalidTransitionDescription:

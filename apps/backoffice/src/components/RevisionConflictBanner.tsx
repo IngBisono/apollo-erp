@@ -17,6 +17,7 @@ type Props = {
   comparison?: readonly ConflictFieldComparison[];
   comparisonLoading?: boolean;
   comparisonError?: string;
+  draftColumnLabel?: string;
   onReloadLatest?: () => void;
   reloadActionLabel?: string;
   onDismiss?: () => void;
@@ -32,6 +33,7 @@ export function RevisionConflictBanner({
   comparison,
   comparisonLoading = false,
   comparisonError,
+  draftColumnLabel = es.patterns.conflict.draftColumn,
   onReloadLatest,
   reloadActionLabel = es.patterns.conflict.reloadAction,
   onDismiss,
@@ -74,7 +76,7 @@ export function RevisionConflictBanner({
               <tr>
                 <th scope="col">{es.patterns.conflict.fieldColumn}</th>
                 <th scope="col">{es.patterns.conflict.serverColumn}</th>
-                <th scope="col">{es.patterns.conflict.draftColumn}</th>
+                <th scope="col">{draftColumnLabel}</th>
               </tr>
             </thead>
             <tbody>
@@ -84,7 +86,7 @@ export function RevisionConflictBanner({
                     {row.label}
                   </th>
                   <td data-label={es.patterns.conflict.serverColumn}>{row.serverValue}</td>
-                  <td data-label={es.patterns.conflict.draftColumn}>{row.draftValue}</td>
+                  <td data-label={draftColumnLabel}>{row.draftValue}</td>
                 </tr>
               ))}
             </tbody>

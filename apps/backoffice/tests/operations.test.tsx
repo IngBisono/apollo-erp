@@ -1008,10 +1008,52 @@ describe("Operations daily board and detail UI (#17)", () => {
     await userEvent.type(driverInput, "Pedro Martínez");
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
 
-    // Conflict banner shows full reloaded server comparison (schedule, pax, flight, assignment) while keeping "Pedro Martínez"
+    // Conflict banner shows only changed server rows titled "Lo que veías al abrir" while keeping "Pedro Martínez" in draft
     expect(await screen.findByText(es.operations.dialogs.conflictTitle)).toBeTruthy();
     const conflictDialog = screen.getByRole("alertdialog");
     expect(await within(conflictDialog).findByText("Transporte Este")).toBeTruthy();
+    expect(
+      within(conflictDialog).getByRole("columnheader", {
+        name: es.operations.dialogs.conflictInitialColumn,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(conflictDialog).queryByRole("columnheader", {
+        name: es.patterns.conflict.draftColumn,
+      }),
+    ).toBeNull();
+    expect(
+      within(conflictDialog).getByRole("rowheader", {
+        name: es.operations.detail.scheduledAtLabel,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(conflictDialog).getByRole("rowheader", { name: es.operations.columns.passengers }),
+    ).toBeTruthy();
+    expect(
+      within(conflictDialog).getByRole("rowheader", { name: es.operations.columns.flight }),
+    ).toBeTruthy();
+    expect(
+      within(conflictDialog).getByRole("rowheader", { name: es.operations.columns.assignment }),
+    ).toBeTruthy();
+    expect(within(conflictDialog).getByText("Flota propia · Luis Soto · Van 04")).toBeTruthy();
+    expect(
+      within(conflictDialog).queryByRole("rowheader", { name: es.operations.columns.route }),
+    ).toBeNull();
+    expect(
+      within(conflictDialog).queryByRole("rowheader", { name: es.operations.columns.mode }),
+    ).toBeNull();
+    expect(
+      within(conflictDialog).queryByRole("rowheader", { name: es.operations.detail.planningLabel }),
+    ).toBeNull();
+    expect(
+      within(conflictDialog).queryByRole("rowheader", {
+        name: es.operations.detail.executionLabel,
+      }),
+    ).toBeNull();
+    expect(
+      within(conflictDialog).queryByRole("rowheader", { name: es.operations.routeChangedBadge }),
+    ).toBeNull();
     expect(within(conflictDialog).getByText("21 dic de 2026 · 00:15")).toBeTruthy();
     expect(within(conflictDialog).getByText("4 pax (4 ad)")).toBeTruthy();
     expect(within(conflictDialog).getByText("JB 205")).toBeTruthy();
@@ -1345,5 +1387,63 @@ describe("Operations daily board and detail UI (#17)", () => {
     expect(formatOperationEventLines(evtWithoutSupplier)[0]).toContain(
       es.operations.assignment.supplierKind,
     );
+  });
+
+  it("shows 'Ver hoy' after midnight ONLY when viewing the date that was today on open, not a future date", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const origVisibilityDescriptor = Object.getOwnPropertyDescriptor(document, "visibilityState");
+    try {
+      let currentVisibility: DocumentVisibilityState = "visible";
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => currentVisibility,
+      });
+
+      // Board opens on 2026-12-20 RD while looking at a future date 2026-12-25
+      vi.setSystemTime(new Date("2026-12-20T18:05:00Z"));
+      const futureListMock = vi.fn().mockImplementation(async (_actor, filters) => ({
+        data: [],
+        page: 1,
+        has_more: false,
+        as_of: `${filters.date}T18:05:00Z`,
+      }));
+
+      renderWithOpsRouter(
+        ({ search, setSearch }) => (
+          <OperationsListView
+            operationsApi={buildMockOpsApi({ listServices: futureListMock })}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            search={search}
+            onSearchChange={setSearch}
+          />
+        ),
+        "/app/operaciones?date=2026-12-25",
+        { ...createDefaultOperationsUrlSearch(), date: "2026-12-25" },
+      );
+
+      await waitFor(() => expect(futureListMock).toHaveBeenCalledTimes(1));
+      expect(futureListMock.mock.calls[0]?.[1].date).toBe("2026-12-25");
+
+      // Cross Santo Domingo midnight to 2026-12-21 and return to tab visibility
+      currentVisibility = "hidden";
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      vi.setSystemTime(new Date("2026-12-21T04:01:00Z")); // 2026-12-21 00:01 RD
+      currentVisibility = "visible";
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      // Viewing 2026-12-25 must NOT show the misleading "día anterior" / "Ver hoy" prompt
+      expect(screen.queryByText(es.operations.refresh.dayChangedDescription)).toBeNull();
+      expect(screen.queryByRole("button", { name: es.operations.refresh.viewToday })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      if (origVisibilityDescriptor) {
+        Object.defineProperty(document, "visibilityState", origVisibilityDescriptor);
+      }
+    }
   });
 });
