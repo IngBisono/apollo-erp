@@ -7,6 +7,8 @@ use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\Contracts\OperatorMembers;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Application\TransferRates;
+use Apollo\Rates\Contracts\TransferRateOptions;
+use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\TransferTerms;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
@@ -138,6 +140,11 @@ DB::table('apollo_catalog_place_zones')->insert([
 $app->make(TransferRates::class)->apply(new TransferRateCommand(RES_RATE, RES_RATE, 0, new TransferTerms(
     RES_AIRPORT, RES_ZONE, 'private', 'SUV', 4, 'service', 'USD', '75.00', '2031-01-01', '2031-02-01', null, true,
 )));
+$rateOptions = $app->make(TransferRateOptions::class);
+check(count($rateOptions->options(RES_OPERATOR, new TransferRateSearch(RES_AIRPORT, RES_ZONE, '2031-01-01', 'private', 2))) === 1,
+    'Own operator TransferRateOptions returns matching rate');
+check($rateOptions->options('operator-other', new TransferRateSearch(RES_AIRPORT, RES_ZONE, '2031-01-01', 'private', 2)) === [],
+    'Foreign operator TransferRateOptions returns empty list');
 
 // Midnight boundary in America/Santo_Domingo: 2031-01-01T03:59:59Z is 2030-12-31 (no zone/rate -> pending allowed, authorized rejected).
 $midnightAuthOp = (string) Str::uuid();

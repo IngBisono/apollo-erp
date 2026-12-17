@@ -18,7 +18,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Create an arrival transfer reservation
-         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Saves actor branchId and freezes route zone, rate snapshot and exact decimal total.
+         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Creating with an already used reservation id returns a generic 409 conflict without exposing details of the existing reservation. Saves actor branchId and freezes route zone, rate snapshot and exact decimal total.
          */
         readonly post: operations["createReservation"];
         readonly delete?: never;
@@ -1147,7 +1147,7 @@ export interface components {
         readonly ReservationBusinessInstant: string;
         /**
          * Format: date-time
-         * @description RFC 3339 instant with mandatory timezone offset.
+         * @description RFC 3339 instant with mandatory timezone offset whose America/Santo_Domingo business date is between 2000-01-01 and 2099-12-31.
          */
         readonly ReservationInstantInput: string;
         readonly ReservationRateChoiceCreate: {
@@ -2428,7 +2428,7 @@ export interface operations {
                     readonly "application/json": components["schemas"]["ReservationResponse"];
                 };
             };
-            /** @description Revision, operation or rate resolution conflict */
+            /** @description Generic revision, existing id, operation or rate resolution conflict without exposing another reservation's data */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;

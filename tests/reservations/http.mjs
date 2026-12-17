@@ -105,6 +105,8 @@ export async function checkReservationsHttp(client, users, fixture) {
     basePayload({ routes: [baseRoute({ origin_id: lodging, destination_id: airport })] }),
     basePayload({ routes: [baseRoute({ origin_id: inactiveAirport, rate: { choice: 'pending' } })] }),
     basePayload({ routes: [baseRoute({ scheduled_at: '2030-01-15T14:30:00' })] }),
+    basePayload({ routes: [baseRoute({ scheduled_at: '0001-01-01T00:00:00Z', rate: { choice: 'pending' } })] }),
+    basePayload({ routes: [baseRoute({ scheduled_at: '9999-12-31T23:59:59-12:00', rate: { choice: 'pending' } })] }),
     basePayload({ routes: [baseRoute({ rate: { choice: 'keep' } })] }),
   ]) {
     const err = await resActor(base, 'POST', cmd(bad), 422);
@@ -131,9 +133,10 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.equal(b2bRes.routes[0].total_status, 'calculated');
   assert.deepEqual(b2bRes.members, ['Pasajero Uno', 'Pasajero Dos', 'Pasajero Tres']);
 
-  // Idempotent retry & conflict with altered body.
+  // Idempotent retry & conflict checks: altered body, different actor with reservations.write, PATCH reusing create operation_id.
   assert.deepEqual((await resActor(base, 'POST', b2bCreate)).data, b2bRes);
   await resActor(base, 'POST', { ...b2bCreate, holder_name: 'Otro Titular' }, 409);
+  await admin(base, 'POST', b2bCreate, 409);
 
   // Optional and unused agency policies.
   const optRes = (await resActor(base, 'POST', cmd(basePayload({ source: 'agency', agency_id: agencyOpt })))).data;
@@ -235,6 +238,11 @@ export async function checkReservationsHttp(client, users, fixture) {
   }), 2))).data;
   assert.equal(reselected.routes[0].rate.amount, '90.00');
   assert.equal(reselected.routes[0].total, '90.00');
+  await resActor(`${base}/${b2bRes.id}`, 'PATCH', {
+    ...patchPayload(reselected),
+    operation_id: b2bCreate.operation_id,
+    expected_revision: 3,
+  }, 409);
 
   // History check: before/after and actor_name without fingerprint or actor_membership_id.
   const history = (await resActor(`${base}/${b2bRes.id}/history`)).data;
@@ -288,6 +296,28 @@ export async function checkReservationsHttp(client, users, fixture) {
   await branchBClient.request(`${base}/${branchRes.id}`, 'GET', undefined, 404, { 'X-Apollo-Membership': branchBMembership });
   await branchBClient.request(`${base}/${branchRes.id}`, 'PATCH', cmd(patchPayload(adminEditedBranch), 2), 404, { 'X-Apollo-Membership': branchBMembership });
   assert.deepEqual((await branchBClient.request(base, 'GET', undefined, 200, { 'X-Apollo-Membership': branchBMembership })).data, []);
+
+  // Idempotent replay after narrowing the same membership to another branch reaches 404.
+  const narrowedGrant = {
+    operation_id: randomUUID(), user_id: users.reservations.id, profile: 'reservations',
+    package_version: 1, branch_id: null, active: true,
+    starts_at: '2026-01-01T00:00:00+00:00', expected_revision: 0, reason: 'Branchless membership for replay branch-narrow check',
+  };
+  const narrowedMembership = (await admin('/identity/memberships', 'POST', narrowedGrant)).data.id;
+  const replayCmd = cmd(basePayload({
+    holder_name: 'Reintento Sucursal',
+    routes: [baseRoute({ scheduled_at: '2030-01-12T10:00:00-04:00', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
+  }));
+  const beforeNarrow = (await branchBClient.request(base, 'POST', replayCmd, 200, { 'X-Apollo-Membership': narrowedMembership })).data;
+  assert.equal(beforeNarrow.branch_id, null);
+  await admin(`/identity/memberships/${narrowedMembership}`, 'PATCH', {
+    ...narrowedGrant,
+    operation_id: randomUUID(),
+    branch_id: 'branch-b',
+    expected_revision: 1,
+    reason: 'Restrict membership branch after reservation creation',
+  });
+  await branchBClient.request(base, 'POST', replayCmd, 404, { 'X-Apollo-Membership': narrowedMembership });
 
   // Deactivated references do not block editing a reservation that keeps them.
   await admin(`/catalog/places/${airport}`, 'PATCH', cmd({ name: 'Punta Cana Res Airport', type: 'airport', active: false }, 1));

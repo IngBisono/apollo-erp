@@ -29,6 +29,43 @@ fails(fn () => ReservationText::parseInstant('2026-12-20T03:59:59'), InvalidArgu
 fails(fn () => ReservationText::parseInstant('2026-02-30T10:00:00Z'), InvalidArgumentException::class);
 fails(fn () => ReservationText::parseInstant('2026-12-20T10:00:00+25:00'), InvalidArgumentException::class);
 
+$minBoundary = new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('2000-01-01T00:00:00-04:00'),
+    'private',
+    null,
+    RateChoice::pending(),
+);
+check($minBoundary->businessDate === '2000-01-01', 'Minimum allowed Santo Domingo business date');
+
+$maxBoundary = new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('2099-12-31T23:59:59-04:00'),
+    'private',
+    null,
+    RateChoice::pending(),
+);
+check($maxBoundary->businessDate === '2099-12-31', 'Maximum allowed Santo Domingo business date');
+
+fails(fn () => new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('0001-01-01T00:00:00Z'),
+    'private',
+    null,
+    RateChoice::pending(),
+), InvalidArgumentException::class);
+fails(fn () => new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('9999-12-31T23:59:59-12:00'),
+    'private',
+    null,
+    RateChoice::pending(),
+), InvalidArgumentException::class);
+
 // Exact fixed-point decimal pricing without float.
 check(TransferTotalCalculator::calculate('service', '45.00', 0, 2, 1) === ['total' => '45.00', 'total_status' => 'calculated'], 'Service rate total');
 check(TransferTotalCalculator::calculate('person', '12.34', 3, 0, 0) === ['total' => '37.02', 'total_status' => 'calculated'], 'Person rate adults only');
