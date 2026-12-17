@@ -408,6 +408,12 @@ export const es = {
       duplicateAlreadyInListTitle: "Este registro ya está en este listado",
       duplicateAlreadyInListDescription:
         "Ya existe un perfil asociado a esa entidad en este listado. Si la coincidencia fue por RNC con otro nombre, buscar por el nombre que escribiste podría no encontrarlo: prueba buscarlo por su nombre guardado o revisa el listado completo.",
+      editDuplicateTitle: "Ya existe otro registro con el mismo nombre o RNC",
+      editDuplicateTitleWithoutTaxId: "Ya existe otro registro con el mismo nombre",
+      editDuplicateDescription:
+        "No se guardó ningún cambio. Cambia el nombre o el RNC por valores distintos, o cancela para conservar los datos actuales.",
+      editDuplicateDescriptionWithoutTaxId:
+        "No se guardó ningún cambio. Cambia el nombre por uno distinto, o cancela para conservar los datos actuales.",
       archivedBadge: "Archivado en AureusERP",
       unavailableBadge: "No disponible",
       archivedExplanation: "Este registro está archivado en AureusERP. Solo puedes desactivarlo.",
@@ -417,6 +423,9 @@ export const es = {
         "No se pudo verificar la versión actual en AureusERP para editar estos datos; solo puedes modificar la configuración operativa.",
       postSaveFetchFailed:
         "Los cambios se guardaron correctamente, pero no se pudo recargar la ficha al momento. Si no ves los datos actualizados, reintenta cargar el listado.",
+      taxIdFormatOnlyNotice: (name: string) =>
+        `No se aplicaron cambios en "${name}": el sistema conserva el formato original del RNC (guiones y mayúsculas).`,
+      noChangesNotice: (name: string) => `No hubo cambios que guardar en "${name}".`,
       nameRequired: "El nombre es obligatorio.",
       emailInvalid: "Indica un correo electrónico válido o deja el campo vacío.",
       phoneInvalid:
@@ -427,7 +436,8 @@ export const es = {
       nameLabel: "Nombre",
       nameHint: "Nombre visible para operaciones y facturación (máx. 160 caracteres).",
       taxIdLabel: "RNC",
-      taxIdHint: "Identificación fiscal o tributaria. Opcional.",
+      taxIdHint:
+        "Identificación fiscal o tributaria (opcional). Cambiar solo guiones o mayúsculas en un RNC existente conserva el formato original.",
       emailLabel: "Correo electrónico",
       emailHint: "Opcional.",
       phoneLabel: "Teléfono",
