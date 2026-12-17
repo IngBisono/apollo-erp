@@ -1,0 +1,113 @@
+import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
+
+export type ServerFieldErrors = Record<string, string>;
+
+export class ApiRequestError extends Error {
+  public readonly uncertain: boolean;
+
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    options?: {
+      fieldErrors?: ServerFieldErrors;
+      currentRevision?: number;
+      uncertain?: boolean;
+    },
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.fieldErrors = options?.fieldErrors;
+    this.currentRevision = options?.currentRevision;
+    this.uncertain = options?.uncertain ?? status >= 500;
+  }
+
+  public readonly fieldErrors?: ServerFieldErrors;
+  public readonly currentRevision?: number;
+}
+
+function firstErrorMessage(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (Array.isArray(value)) {
+    const first = value.find((item) => typeof item === "string" && item.trim());
+    return typeof first === "string" ? first.trim() : null;
+  }
+  return null;
+}
+
+/**
+ * Extracts normalized field errors from Laravel-style (`{ errors: { field: [...] } }`)
+ * or Apollo envelope (`{ error: { fields: { field: ... } } }`) validation responses.
+ */
+export function extractServerFieldErrors(payload: unknown): ServerFieldErrors {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return {};
+  }
+  const record = payload as Record<string, unknown>;
+  const rawFields =
+    typeof record.errors === "object" && record.errors !== null && !Array.isArray(record.errors)
+      ? (record.errors as Record<string, unknown>)
+      : typeof record.error === "object" &&
+          record.error !== null &&
+          !Array.isArray(record.error) &&
+          typeof (record.error as Record<string, unknown>).fields === "object" &&
+          (record.error as Record<string, unknown>).fields !== null &&
+          !Array.isArray((record.error as Record<string, unknown>).fields)
+        ? ((record.error as Record<string, unknown>).fields as Record<string, unknown>)
+        : null;
+
+  if (!rawFields) return {};
+
+  const result: ServerFieldErrors = {};
+  for (const [field, value] of Object.entries(rawFields)) {
+    const message = firstErrorMessage(value);
+    if (message) {
+      result[field] = message;
+    }
+  }
+  return result;
+}
+
+/**
+ * Maps server validation errors onto React Hook Form fields and returns any
+ * unmapped messages so the form can display them in a top-level alert.
+ */
+export function applyServerValidationErrors<TFieldValues extends FieldValues>(
+  setError: UseFormSetError<TFieldValues>,
+  fieldErrors: ServerFieldErrors,
+  allowedFields?: ReadonlySet<Path<TFieldValues>>,
+): string[] {
+  const unmapped: string[] = [];
+  for (const [field, message] of Object.entries(fieldErrors)) {
+    if (!allowedFields || allowedFields.has(field as Path<TFieldValues>)) {
+      setError(field as Path<TFieldValues>, { type: "server", message });
+    } else {
+      unmapped.push(message);
+    }
+  }
+  return unmapped;
+}
+
+export function isRevisionConflictError(error: unknown): error is ApiRequestError {
+  return error instanceof ApiRequestError && error.status === 409;
+}
+
+export function isAuthInvalidationError(
+  error: unknown,
+): { reason: "unauthorized" | "membership_lost" } | null {
+  if (typeof error !== "object" || error === null) return null;
+  const status = "status" in error && typeof error.status === "number" ? error.status : undefined;
+  const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
+
+  if (status === 401 || code === "unauthenticated") {
+    return { reason: "unauthorized" };
+  }
+  if (
+    code === "invalid_membership" ||
+    code === "membership_conflict" ||
+    (error.constructor?.name === "IdentityApiError" && (status === 403 || status === 409))
+  ) {
+    return { reason: "membership_lost" };
+  }
+  return null;
+}

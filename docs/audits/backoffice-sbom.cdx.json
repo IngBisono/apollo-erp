@@ -4530,6 +4530,567 @@
       ]
     },
     {
+      "bom-ref": "@radix-ui/react-alert-dialog@1.2.5",
+      "type": "library",
+      "name": "@radix-ui/react-alert-dialog",
+      "version": "1.2.5",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-alert-dialog@1.2.5",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-alert-dialog"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-alert-dialog/-/react-alert-dialog-1.2.5.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b2e7b226753de316d839aa26d544a18c75fe8e5078ff672c8959db48d9dd8681e6fb85f1ae8047f361f60551cdc04d3cc8dad59dd50c8c4ac897c52e6e8f5845"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-compose-refs@1.1.7",
+      "type": "library",
+      "name": "@radix-ui/react-compose-refs",
+      "version": "1.1.7",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-compose-refs@1.1.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-compose-refs"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-compose-refs/-/react-compose-refs-1.1.7.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7ba83d6a87978246668578d002011811f669f4f9fbc6efd1aae248d92911f90bc0672eab30fdb351c649397726cc02f6fdaaf042bc7af4bfb729f909b2a346ed"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-context@1.3.2",
+      "type": "library",
+      "name": "@radix-ui/react-context",
+      "version": "1.3.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-context@1.3.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-context"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-context/-/react-context-1.3.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a6113ad2d6deadc1e6c0deaecbc8911294c255c21125cdde8a18f7365c1b54f38be1c74ed335a5800bb90a5f6dac5cf69664615c65b66abd483f2be435cf37db"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-dialog@1.3.5",
+      "type": "library",
+      "name": "@radix-ui/react-dialog",
+      "version": "1.3.5",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-dialog@1.3.5",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-dialog"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.5.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "80fe9781cacbf90dc35ee66f8360ede8e1b7bb524a51380bf4f83a57747ede72cee98c5ec737d995ed26831ae7fb09432d050951a6d88576c851d09562b106b9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-dismissable-layer@1.2.4",
+      "type": "library",
+      "name": "@radix-ui/react-dismissable-layer",
+      "version": "1.2.4",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-dismissable-layer@1.2.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-dismissable-layer"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0e984257f14c0f50cf23dfa21bf747de8ed73e04d707a8449755044dc0eb18fd89b790d710f02b28c0bd86c493d93429d900f853e70d750056534b99e6fc7944"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-focus-guards@1.2.2",
+      "type": "library",
+      "name": "@radix-ui/react-focus-guards",
+      "version": "1.2.2",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-focus-guards@1.2.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-focus-guards"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-focus-guards/-/react-focus-guards-1.2.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fcea1fc9b1f411e3065cc14c385d5d1258f449121b0898eae7832c1974802230e3bd45a82db7652ba6c2bb80ad5de3650ef3a0128c9f635dc5b249b24014b799"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-focus-scope@1.3.4",
+      "type": "library",
+      "name": "@radix-ui/react-focus-scope",
+      "version": "1.3.4",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-focus-scope@1.3.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-focus-scope"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "7483cb6164bfdf15f2238a6ce200e328356f272ae8852d232cda95f900994e5ed9c125af29823e7ead75593089bf0142beeef3808dd98b9939b37e80cb6975f8"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-id@1.1.7",
+      "type": "library",
+      "name": "@radix-ui/react-id",
+      "version": "1.1.7",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-id@1.1.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-id"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-id/-/react-id-1.1.7.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "202120ff1fc60e973c48ff5e1b64e816bf4087d1563fa8545307661705781da97e6538680b98e37ebb9632dd7b4fd4495e74710da8e824a47e0fe7ffc6996091"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-portal@1.3.0",
+      "type": "library",
+      "name": "@radix-ui/react-portal",
+      "version": "1.3.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-portal@1.3.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-portal"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.3.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "93164ae32b3f6c4c41482a0d2522f1968960bba612d0768e101232fa6684782d90b2f057a89bd782d5009cbaeb9a7b749d568c14ab0572e6e12766ca41d7bdc3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-presence@1.1.14",
+      "type": "library",
+      "name": "@radix-ui/react-presence",
+      "version": "1.1.14",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-presence@1.1.14",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-presence"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.14.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4527c6201667ebb7297e50645c0f82f5cdafdf7a172ad0b1efefbf215960e59f537da3c5d1b5d09a5978f1ca3359eafdeb4f59b464a2fec472a0b47e7ce7c849"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-primitive@2.2.3",
+      "type": "library",
+      "name": "@radix-ui/react-primitive",
+      "version": "2.2.3",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-primitive@2.2.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-primitive"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "663cd0e83cf363371d44362af48b80e6c8de7bb3cdf9ad3f5af1737d3ba1ad693c295499ce1797fbd14a8b9832b629c5d160dfef62cb3f9c65c8383a76576e22"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-slot@1.5.3",
+      "type": "library",
+      "name": "@radix-ui/react-slot",
+      "version": "1.5.3",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-slot@1.5.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-slot"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3d40b35fb3ccefd545b7e8cc2e264665ceb3518aec96b5af52de9aa83649987f3fe4996de2b8a8e9cb58ec845e0f75328e7f305b5d71a2b06ec17f1bbdbc4bd5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-use-callback-ref@1.1.7",
+      "type": "library",
+      "name": "@radix-ui/react-use-callback-ref",
+      "version": "1.1.7",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-use-callback-ref@1.1.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-use-callback-ref"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-callback-ref/-/react-use-callback-ref-1.1.7.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c2eea5e326761059b8515981b34c83db262cbd3d67fdc395daddd104eef6a8eefa0ec40e245a1bb00180d72a1c30de1d60f4ef9ba42be854766a2bbebb19784e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-use-controllable-state@1.3.3",
+      "type": "library",
+      "name": "@radix-ui/react-use-controllable-state",
+      "version": "1.3.3",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-use-controllable-state@1.3.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-use-controllable-state"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "edf84c154fdc1f40bfdfb5316b9b9743b381cbf25eeea0c470323f82395d1bd7dab08fe10d9a7fb695dd63d2d52eb521e35585a53e94bdb7239c07680a50d300"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-use-effect-event@0.0.7",
+      "type": "library",
+      "name": "@radix-ui/react-use-effect-event",
+      "version": "0.0.7",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-use-effect-event@0.0.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-use-effect-event"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-effect-event/-/react-use-effect-event-0.0.7.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b9c3dbcf37bc04e599ae1f8dd47bea45c0695b961f2f79ac2b28b248912b8c084f5750308f2c530e52b6ed3ca65e88920e543f0281c65260f03138e8ea019077"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/react-use-layout-effect@1.1.6",
+      "type": "library",
+      "name": "@radix-ui/react-use-layout-effect",
+      "version": "1.1.6",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/react-use-layout-effect@1.1.6",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/react-use-layout-effect"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/react-use-layout-effect/-/react-use-layout-effect-1.1.6.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9a747a40d77346099b41d194aac5fcec47ca0bee31630ace25c44d00907c3f81ab34e3c1a2f2c2fb444da980ac298f70572d9492520bf9d9ea47d83758110c0d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@radix-ui/utils@0.0.5",
+      "type": "library",
+      "name": "@radix-ui/utils",
+      "version": "0.0.5",
+      "scope": "required",
+      "purl": "pkg:npm/%40radix-ui/utils@0.0.5",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@radix-ui/utils"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@radix-ui/utils/-/utils-0.0.5.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a160fc8abe24c2f8e75b7424e8d24b4526319f365e416b8b5f5b86bb95f7451dc85cca06206462a4a2e85405e9604d001a3648b37ac8408fcb4e337eeff66678"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@rolldown/binding-android-arm-eabi@1.3.4",
       "type": "library",
       "name": "@rolldown/binding-android-arm-eabi",
@@ -5455,6 +6016,237 @@
       ]
     },
     {
+      "bom-ref": "@tanstack/history@1.162.5",
+      "type": "library",
+      "name": "@tanstack/history",
+      "version": "1.162.5",
+      "scope": "required",
+      "purl": "pkg:npm/%40tanstack/history@1.162.5",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tanstack/history"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/history/-/history-1.162.5.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c35f98bf0993930b799fcc94a841f721667d0ec9a8ac2656fc44372981e7a8480890e6691f9e0dbd6ebf129ab70f36fc1f489f21e617f0f131beb34b207e4520"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tanstack/query-core@5.108.7",
+      "type": "library",
+      "name": "@tanstack/query-core",
+      "version": "5.108.7",
+      "scope": "required",
+      "purl": "pkg:npm/%40tanstack/query-core@5.108.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tanstack/query-core"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/query-core/-/query-core-5.108.7.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c6d285f620e77ec840bfd3c2cad18b023b7b0a664048f8432dafbb09a72baefbc0a3864433222563133485c5c7b168e83336cbb8f96a720ba781089ba5a0ecc8"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tanstack/react-query@5.108.7",
+      "type": "library",
+      "name": "@tanstack/react-query",
+      "version": "5.108.7",
+      "scope": "required",
+      "purl": "pkg:npm/%40tanstack/react-query@5.108.7",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tanstack/react-query"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/react-query/-/react-query-5.108.7.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bccdd45a7ed0fb41985ab625de28f024cafa33beed6d97f13598e7b204f6c9801baf70f98cbec9a9f2d2ff25822027807374d62c222fb214f11f48b7fafa8be4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tanstack/react-router@1.171.0",
+      "type": "library",
+      "name": "@tanstack/react-router",
+      "version": "1.171.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40tanstack/react-router@1.171.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tanstack/react-router"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/react-router/-/react-router-1.171.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0a42672b5a483a2b3b20f91ae422f963068b4d04dfe53720c35c89ab4c5404d20eadddb32d8f46fd257c5fbdb2426b93f0cce17a7b02ae818fc43c8a4e391cf2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tanstack/react-store@0.11.4",
+      "type": "library",
+      "name": "@tanstack/react-store",
+      "version": "0.11.4",
+      "scope": "required",
+      "purl": "pkg:npm/%40tanstack/react-store@0.11.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tanstack/react-store"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/react-store/-/react-store-0.11.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "240433ecb70005545bc59eaa09de2efcaa836aa05cd6a99c396cfb5c14dd6afd486f7eb71d0762842405d40ef9e670e1a22f5511de94a99e6d85654a4f02085f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tanstack/router-core@1.172.0",
+      "type": "library",
+      "name": "@tanstack/router-core",
+      "version": "1.172.0",
+      "scope": "required",
+      "purl": "pkg:npm/%40tanstack/router-core@1.172.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tanstack/router-core"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/router-core/-/router-core-1.172.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "16d61ba6441807710ad9331eda0bbfe2fcf914cd580925a62e3f1fe35facc7a23744693f29e959d997e65eb4edaa446fcf9186fbf8107ab00c7b609dcc00f40a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@tanstack/store@0.11.3",
+      "type": "library",
+      "name": "@tanstack/store",
+      "version": "0.11.3",
+      "scope": "required",
+      "purl": "pkg:npm/%40tanstack/store@0.11.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@tanstack/store"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@tanstack/store/-/store-0.11.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "fccb7787641eebb1e644c739489fbc8ccd85a7b3b87c16f03a54b4ba352fc77e0a800be4bdd2d21eb25ab6fd0f246e5f6ef943b000936b030c638a6d0a9548f3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "@testing-library/dom@10.4.2",
       "type": "library",
       "name": "@testing-library/dom",
@@ -6090,10 +6882,6 @@
         {
           "name": "cdx:npm:package:path",
           "value": "node_modules/@types/react-dom"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
         }
       ],
       "externalReferences": [
@@ -7819,6 +8607,39 @@
       ]
     },
     {
+      "bom-ref": "cookie-es@3.1.1",
+      "type": "library",
+      "name": "cookie-es",
+      "version": "3.1.1",
+      "scope": "required",
+      "purl": "pkg:npm/cookie-es@3.1.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/cookie-es"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/cookie-es/-/cookie-es-3.1.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "51a5f1c0849824f4ebf61c10c4c15867b90d8525dba0c5cff99dd3457e9fd7f3726863dfb8d5193963f5a5411bef90761e37e494860b5517d6885649c82e8da6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "css-tree@3.2.1",
       "type": "library",
       "name": "css-tree",
@@ -8254,6 +9075,39 @@
         {
           "license": {
             "id": "Apache-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "detect-node-es@1.1.0",
+      "type": "library",
+      "name": "detect-node-es",
+      "version": "1.1.0",
+      "scope": "required",
+      "purl": "pkg:npm/detect-node-es@1.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/detect-node-es"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/detect-node-es/-/detect-node-es-1.1.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ca9766254fd36c16f2d83c626eebfb64b5b706cd5012633b9c78c400d7e88492ef1345d5ba38ac9f5a8f25c67183ea83b9cb2bf9b3fa7cb0f5acf4b702127b11"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
           }
         }
       ]
@@ -8888,6 +9742,39 @@
       ]
     },
     {
+      "bom-ref": "get-nonce@1.0.1",
+      "type": "library",
+      "name": "get-nonce",
+      "version": "1.0.1",
+      "scope": "required",
+      "purl": "pkg:npm/get-nonce@1.0.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/get-nonce"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/get-nonce/-/get-nonce-1.0.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "1498584680da89ab5f12450af072a589c9aeff7486143e75ab78ad2831a8493cac4090677ce7315391b19e113513ab2807be8c6d3d0c06d9ca26e5f2031fbde9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "glob@14.0.6",
       "type": "library",
       "name": "glob",
@@ -9216,6 +10103,39 @@
         {
           "license": {
             "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "isbot@5.2.6",
+      "type": "library",
+      "name": "isbot",
+      "version": "5.2.6",
+      "scope": "required",
+      "purl": "pkg:npm/isbot@5.2.6",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/isbot"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/isbot/-/isbot-5.2.6.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a3642f360a4491b50152215a434ac9c85578640acd3456a5005a9b2b47ca30b02ce227019c3619406a701758e0e0893095313a0d5705489060f529d74b87cd5b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Unlicense"
           }
         }
       ]
@@ -11162,6 +12082,39 @@
       ]
     },
     {
+      "bom-ref": "react-hook-form@7.93.0",
+      "type": "library",
+      "name": "react-hook-form",
+      "version": "7.93.0",
+      "scope": "required",
+      "purl": "pkg:npm/react-hook-form@7.93.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react-hook-form"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-hook-form/-/react-hook-form-7.93.0.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "d9238219e3b0a3a97d7bdced163e3759aa9fc47626ba6d213ed112a9b7cbc4c25575c0ed1e4e92534269e44ac10cd6229423ba85125e32eefd72a66e310021b0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "react-is@17.0.2",
       "type": "library",
       "name": "react-is",
@@ -11188,6 +12141,105 @@
         {
           "alg": "SHA-512",
           "content": "c361accae90beb62099e569f7ff9d17a03d047de02fd75da9af3169921d1278cbb4ecff8a1c1919931ef3acf0f484ea90777563ab0ff9ee7ae539b1db81b10e3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "react-remove-scroll@2.7.2",
+      "type": "library",
+      "name": "react-remove-scroll",
+      "version": "2.7.2",
+      "scope": "required",
+      "purl": "pkg:npm/react-remove-scroll@2.7.2",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react-remove-scroll"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-remove-scroll/-/react-remove-scroll-2.7.2.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "22a6fd3630824ede877febce74d21919d4e21f5412aabdbb1ff124f6cbff6bdee07ee788ff9875b37c918b59e783331468e393a229f9748d5d5ca757885faed1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "react-remove-scroll-bar@2.3.9",
+      "type": "library",
+      "name": "react-remove-scroll-bar",
+      "version": "2.3.9",
+      "scope": "required",
+      "purl": "pkg:npm/react-remove-scroll-bar@2.3.9",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react-remove-scroll-bar"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-remove-scroll-bar/-/react-remove-scroll-bar-2.3.9.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "53a6f0e35cbec047d0d1c224a00b103a3261d57ef73b8400f47ba40d4637c05785c8559f28c1ede0fee5e3885f33a59eb1678e1f7811df31f22271cdbca29c5e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "react-style-singleton@2.2.3",
+      "type": "library",
+      "name": "react-style-singleton",
+      "version": "2.2.3",
+      "scope": "required",
+      "purl": "pkg:npm/react-style-singleton@2.2.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/react-style-singleton"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/react-style-singleton/-/react-style-singleton-2.2.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "6fa8d2bf1bd59f2a6d0222e36e458b13f94e9d1e257d3b43025f9e502ed1672f9041673ac11cc8576084eb106e3260f1736a888a1b430990f934f38597b7d105"
         }
       ],
       "licenses": [
@@ -11560,6 +12612,72 @@
         {
           "license": {
             "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "seroval@1.9.4",
+      "type": "library",
+      "name": "seroval",
+      "version": "1.9.4",
+      "scope": "required",
+      "purl": "pkg:npm/seroval@1.9.4",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/seroval"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/seroval/-/seroval-1.9.4.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0499094db5549646d084fe44d88b482f951de706f7c29253042d2ed528c3fc66bae2b85dd69139337bd4b1ff0c8cd1be9de160268774cd8a1bad6f35e6a3b0e3"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "seroval-plugins@1.9.1",
+      "type": "library",
+      "name": "seroval-plugins",
+      "version": "1.9.1",
+      "scope": "required",
+      "purl": "pkg:npm/seroval-plugins@1.9.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/seroval-plugins"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/seroval-plugins/-/seroval-plugins-1.9.1.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "b6ee4bd367b4f9e6e1269c3b383c35d2652f1a2462009c6cc1f5bcaaa344c8203e1635c63aeb46e3c7b7b29fe490c63d16cf71ac156cf8923de1236cb514e90f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
           }
         }
       ]
@@ -12346,16 +13464,12 @@
       "type": "library",
       "name": "tslib",
       "version": "2.8.1",
-      "scope": "optional",
+      "scope": "required",
       "purl": "pkg:npm/tslib@2.8.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
           "value": "node_modules/tslib"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
         }
       ],
       "externalReferences": [
@@ -12527,20 +13641,82 @@
       ]
     },
     {
+      "bom-ref": "use-callback-ref@1.3.3",
+      "type": "library",
+      "name": "use-callback-ref",
+      "version": "1.3.3",
+      "scope": "required",
+      "purl": "pkg:npm/use-callback-ref@1.3.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/use-callback-ref"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/use-callback-ref/-/use-callback-ref-1.3.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "8d02f79519e871a16dbb7574d094e8633ff8424356b30c628c368254d6518914cedc74032ec76ed59b66214bd5e323e9fabbd69b98f4cb44c6fd2eb572e8a34e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "use-sidecar@1.1.3",
+      "type": "library",
+      "name": "use-sidecar",
+      "version": "1.1.3",
+      "scope": "required",
+      "purl": "pkg:npm/use-sidecar@1.1.3",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/use-sidecar"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/use-sidecar/-/use-sidecar-1.1.3.tgz"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "15e770d1a66f921ca7a0f625039597acc080326fa7496759b7a973250ece93c4ba43e56c1e61e94569dd55127c05ed196e47cf7392d1607fb95ebcd770478b45"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "use-sync-external-store@1.7.0",
       "type": "library",
       "name": "use-sync-external-store",
       "version": "1.7.0",
-      "scope": "optional",
+      "scope": "required",
       "purl": "pkg:npm/use-sync-external-store@1.7.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
           "value": "node_modules/use-sync-external-store"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
         }
       ],
       "externalReferences": [
@@ -13012,10 +14188,14 @@
     {
       "ref": "@apollo/backoffice@0.1.0",
       "dependsOn": [
+        "@radix-ui/react-alert-dialog@1.2.5",
+        "@tanstack/react-query@5.108.7",
+        "@tanstack/react-router@1.171.0",
         "lucide-react@1.87.0",
         "openapi-fetch@0.17.0",
         "react@19.3.1",
         "react-dom@19.3.1",
+        "react-hook-form@7.93.0",
         "@axe-core/playwright@4.14.1",
         "@biomejs/biome@2.6.10",
         "@playwright/test@1.65.2",
@@ -13665,6 +14845,180 @@
       ]
     },
     {
+      "ref": "@radix-ui/react-alert-dialog@1.2.5",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@radix-ui/react-compose-refs@1.1.7",
+        "@radix-ui/react-context@1.3.2",
+        "@radix-ui/react-dialog@1.3.5",
+        "@radix-ui/react-primitive@2.2.3",
+        "@radix-ui/utils@0.0.5"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-compose-refs@1.1.7",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-context@1.3.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-dialog@1.3.5",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@radix-ui/react-compose-refs@1.1.7",
+        "@radix-ui/react-context@1.3.2",
+        "@radix-ui/react-dismissable-layer@1.2.4",
+        "@radix-ui/react-focus-guards@1.2.2",
+        "@radix-ui/react-focus-scope@1.3.4",
+        "@radix-ui/react-id@1.1.7",
+        "@radix-ui/react-portal@1.3.0",
+        "@radix-ui/react-presence@1.1.14",
+        "@radix-ui/react-primitive@2.2.3",
+        "@radix-ui/react-slot@1.5.3",
+        "@radix-ui/react-use-controllable-state@1.3.3",
+        "@radix-ui/react-use-layout-effect@1.1.6",
+        "@radix-ui/utils@0.0.5",
+        "react-remove-scroll@2.7.2"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-dismissable-layer@1.2.4",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@radix-ui/react-compose-refs@1.1.7",
+        "@radix-ui/react-primitive@2.2.3",
+        "@radix-ui/react-use-callback-ref@1.1.7",
+        "@radix-ui/react-use-effect-event@0.0.7",
+        "@radix-ui/utils@0.0.5"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-focus-guards@1.2.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-focus-scope@1.3.4",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@radix-ui/react-compose-refs@1.1.7",
+        "@radix-ui/react-primitive@2.2.3",
+        "@radix-ui/react-use-callback-ref@1.1.7"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-id@1.1.7",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "@radix-ui/react-use-layout-effect@1.1.6"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-portal@1.3.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@radix-ui/react-primitive@2.2.3",
+        "@radix-ui/react-use-layout-effect@1.1.6"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-presence@1.1.14",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@radix-ui/react-use-layout-effect@1.1.6"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-primitive@2.2.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "@radix-ui/react-slot@1.5.3"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-slot@1.5.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "@radix-ui/react-compose-refs@1.1.7",
+        "@radix-ui/utils@0.0.5"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-use-callback-ref@1.1.7",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "@radix-ui/react-use-layout-effect@1.1.6"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-use-controllable-state@1.3.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "@radix-ui/react-use-effect-event@0.0.7",
+        "@radix-ui/react-use-layout-effect@1.1.6",
+        "@radix-ui/utils@0.0.5"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-use-effect-event@0.0.7",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "@radix-ui/react-use-layout-effect@1.1.6"
+      ]
+    },
+    {
+      "ref": "@radix-ui/react-use-layout-effect@1.1.6",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3"
+      ]
+    },
+    {
+      "ref": "@radix-ui/utils@0.0.5",
+      "dependsOn": [
+        "@types/react@19.3.3",
+        "@types/react-dom@19.3.0",
+        "react@19.3.1",
+        "react-dom@19.3.1"
+      ]
+    },
+    {
       "ref": "@rolldown/binding-android-arm-eabi@1.3.4",
       "dependsOn": []
     },
@@ -13807,6 +15161,56 @@
         "@types/react@19.3.3",
         "@types/react-dom@19.3.0"
       ]
+    },
+    {
+      "ref": "@tanstack/history@1.162.5",
+      "dependsOn": []
+    },
+    {
+      "ref": "@tanstack/query-core@5.108.7",
+      "dependsOn": []
+    },
+    {
+      "ref": "@tanstack/react-query@5.108.7",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "@tanstack/query-core@5.108.7"
+      ]
+    },
+    {
+      "ref": "@tanstack/react-router@1.171.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@tanstack/history@1.162.5",
+        "@tanstack/react-store@0.11.4",
+        "@tanstack/router-core@1.172.0",
+        "isbot@5.2.6"
+      ]
+    },
+    {
+      "ref": "@tanstack/react-store@0.11.4",
+      "dependsOn": [
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "@types/react@19.3.3",
+        "@tanstack/store@0.11.3",
+        "use-sync-external-store@1.7.0"
+      ]
+    },
+    {
+      "ref": "@tanstack/router-core@1.172.0",
+      "dependsOn": [
+        "@tanstack/history@1.162.5",
+        "cookie-es@3.1.1",
+        "seroval@1.9.4",
+        "seroval-plugins@1.9.1"
+      ]
+    },
+    {
+      "ref": "@tanstack/store@0.11.3",
+      "dependsOn": []
     },
     {
       "ref": "@testing-library/dom@10.4.2",
@@ -14159,6 +15563,10 @@
       "dependsOn": []
     },
     {
+      "ref": "cookie-es@3.1.1",
+      "dependsOn": []
+    },
+    {
       "ref": "css-tree@3.2.1",
       "dependsOn": [
         "mdn-data@2.27.1",
@@ -14215,6 +15623,10 @@
     },
     {
       "ref": "detect-libc@2.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "detect-node-es@1.1.0",
       "dependsOn": []
     },
     {
@@ -14319,6 +15731,10 @@
       "dependsOn": []
     },
     {
+      "ref": "get-nonce@1.0.1",
+      "dependsOn": []
+    },
+    {
       "ref": "glob@14.0.6",
       "dependsOn": [
         "minimatch@11.0.10",
@@ -14367,6 +15783,10 @@
       "dependsOn": [
         "is-inside-container@1.0.0"
       ]
+    },
+    {
+      "ref": "isbot@5.2.6",
+      "dependsOn": []
     },
     {
       "ref": "js-tokens@4.0.0",
@@ -14703,8 +16123,45 @@
       ]
     },
     {
+      "ref": "react-hook-form@7.93.0",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3"
+      ]
+    },
+    {
       "ref": "react-is@17.0.2",
       "dependsOn": []
+    },
+    {
+      "ref": "react-remove-scroll@2.7.2",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "react-remove-scroll-bar@2.3.9",
+        "react-style-singleton@2.2.3",
+        "tslib@2.8.1",
+        "use-callback-ref@1.3.3",
+        "use-sidecar@1.1.3"
+      ]
+    },
+    {
+      "ref": "react-remove-scroll-bar@2.3.9",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "react-style-singleton@2.2.3",
+        "tslib@2.8.1"
+      ]
+    },
+    {
+      "ref": "react-style-singleton@2.2.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "get-nonce@1.0.1",
+        "tslib@2.8.1"
+      ]
     },
     {
       "ref": "recast@0.23.21",
@@ -14782,6 +16239,16 @@
     {
       "ref": "semver@6.3.2",
       "dependsOn": []
+    },
+    {
+      "ref": "seroval@1.9.4",
+      "dependsOn": []
+    },
+    {
+      "ref": "seroval-plugins@1.9.1",
+      "dependsOn": [
+        "seroval@1.9.4"
+      ]
     },
     {
       "ref": "source-map@0.6.1",
@@ -14944,6 +16411,23 @@
         "browserslist@4.29.6",
         "escalade@3.2.0",
         "picocolors@1.1.1"
+      ]
+    },
+    {
+      "ref": "use-callback-ref@1.3.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "tslib@2.8.1"
+      ]
+    },
+    {
+      "ref": "use-sidecar@1.1.3",
+      "dependsOn": [
+        "react@19.3.1",
+        "@types/react@19.3.3",
+        "detect-node-es@1.1.0",
+        "tslib@2.8.1"
       ]
     },
     {
