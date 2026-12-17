@@ -25,8 +25,12 @@ set_exception_handler(function (Throwable $error): void {
 check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-'), 'Disposable session runner required');
 check(DB::getDriverName() === 'pgsql' && DB::getDatabaseName() === 'apollo_session_test', 'Disposable database required');
 $action = $argv[1] ?? '';
+if (in_array($action, ['catalog-fixtures', 'catalog-verify-move'], true)) {
+    require dirname(__DIR__).'/catalog/fixture.php';
+}
 if ($action === 'seed') {
     $data = [];
+    $catalogProfiles = ['reservations', 'operations', 'sales', 'administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'];
     foreach (['reservations', 'operations', 'sales', 'administrator', 'finance', 'unenrolled', 'disabled', 'unassigned',
         'enroll-expire', 'enroll-password', 'enroll-membership', 'enroll-disabled', 'enroll-rate', 'enroll-rollback',
         'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target',
@@ -43,6 +47,9 @@ if ($action === 'seed') {
         'mfa-negative-reservations', 'mfa-negative-operations', 'mfa-negative-sales', 'mfa-negative-finance',
         'mfa-negative-technical-support', 'mfa-admin-matrix-target',
         'support-enrolled', 'support-unenrolled', 'support-foreign', 'support-hybrid', 'support-admin'] as $profile) {
+        if (($argv[2] ?? null) === 'catalog' && ! in_array($profile, $catalogProfiles, true)) {
+            continue;
+        }
         $mfa = AppAuthentication::make()->recoverable();
         $user = User::withoutEvents(fn (): User => User::query()->forceCreate([
             'name'                      => 'Synthetic session user', 'email' => Str::uuid().'@example.invalid',

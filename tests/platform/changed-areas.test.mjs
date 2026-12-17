@@ -173,3 +173,11 @@ test('appearance coverage catalog and its unit test select Core', () => {
     assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
   }
 });
+
+test('the tourism catalog and its executable verification select Core', () => {
+  for (const path of ['modules/Apollo/Catalog/src/Interfaces/CatalogController.php',
+    'modules/Apollo/Catalog/database/migrations/2026_12_16_000001_create_apollo_catalog.php',
+    'tests/catalog/http.mjs', 'scripts/verify-catalog.mjs', 'apps/apollo/session-test-router.php']) {
+    assert.deepEqual(classifyPaths([path]), { ...none, core: true }, path);
+  }
+});

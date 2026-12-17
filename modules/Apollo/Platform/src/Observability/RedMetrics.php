@@ -13,7 +13,7 @@ final class RedMetrics
     public const ROUTES = ['session_show', 'session_login', 'session_logout', 'session_revoke',
         'mfa_enroll', 'mfa_confirm', 'password_request', 'password_reset', 'identity_show',
         'identity_context', 'identity_area', 'membership_create', 'membership_directory',
-        'membership_history', 'membership_revise', 'user_invite', 'security_events', 'other', 'queue'];
+        'membership_history', 'membership_revise', 'user_invite', 'security_events', 'catalog', 'other', 'queue'];
 
     public static function route(string $path, string $method = 'GET'): string
     {
@@ -31,6 +31,17 @@ final class RedMetrics
         $key = $method.' '.rtrim($relative, '/');
         if (isset($routes[$key])) {
             return $routes[$key];
+        }
+        // The rolling metrics file has a fixed size budget across all labels.
+        $catalog = 'catalog/(?:zones|places)';
+        $catalogPath = match ($method) {
+            'GET'   => $catalog.'(?:/[^/]+(?:/history)?)?',
+            'POST'  => $catalog,
+            'PATCH' => $catalog.'/[^/]+',
+            default => null,
+        };
+        if ($catalogPath !== null && preg_match('~\A'.$catalogPath.'\z~', rtrim($relative, '/'))) {
+            return 'catalog';
         }
         foreach (['GET identity/areas/[^/]+'         => 'identity_area',
             'GET identity/memberships/[^/]+/history' => 'membership_history',

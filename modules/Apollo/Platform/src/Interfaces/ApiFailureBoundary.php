@@ -18,6 +18,7 @@ final class ApiFailureBoundary
         'not_found'               => 'Recurso no encontrado.',
         'method_not_allowed'      => 'Método no admitido.',
         'conflict'                => 'La solicitud entra en conflicto con el estado actual.',
+        'catalog_duplicate'       => 'Ya existe un registro de catálogo con ese nombre o código.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',
@@ -63,7 +64,12 @@ final class ApiFailureBoundary
         // Public codes are allowlisted. Never forward exception text, validation
         // values, unknown codes or debug fields, even when APP_DEBUG is enabled.
         $code = $status < 500 && is_string($candidate) && isset(self::MESSAGES[$candidate]) ? $candidate : $fallback;
-        $failure = new JsonResponse(['error' => ['code' => $code, 'message' => self::MESSAGES[$code]]], $status);
+        $publicError = ['code' => $code, 'message' => self::MESSAGES[$code]];
+        if ($status === 409 && $code === 'catalog_duplicate' && $request->is('api/apollo/v1/catalog/*') &&
+            is_string($error['existing_id'] ?? null) && preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D', $error['existing_id'])) {
+            $publicError['existing_id'] = $error['existing_id'];
+        }
+        $failure = new JsonResponse(['error' => $publicError], $status);
         foreach (['Retry-After', 'Allow', 'WWW-Authenticate'] as $header) {
             if ($response->headers->has($header)) {
                 $failure->headers->set($header, $response->headers->all($header));

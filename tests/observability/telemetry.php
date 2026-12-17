@@ -28,6 +28,9 @@ foreach (['signature', 'trace_id', 'entry_point', 'schema_version'] as $field) {
 }
 telemetryCheck(! $trace->receive($signed, 'another-operator-key'));
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private/history') === 'membership_history');
+telemetryCheck(RedMetrics::route('api/apollo/v1/catalog/places/private/history') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/catalog/zones/private', 'PATCH') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/catalog/private/private', 'PATCH') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');
 telemetryCheck(RedMetrics::route('api/apollo/v1/private@example.invalid') === 'other');
 $rejected = false;

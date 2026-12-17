@@ -403,6 +403,37 @@ route('post', logout, async local => {
   }
 }, { crossFirst: true });
 
+for (const resource of ['zones', 'places']) {
+  const collection = '/catalog/' + resource;
+  const command = (revision = 0) => ({
+    operation_id: randomUUID(), expected_revision: revision, name: 'Synthetic isolation ' + resource,
+    active: revision === 0, ...(resource === 'zones' ? { code: 'ISOLATION' } : { type: 'lodging' }),
+  });
+  const entry = installation => collection + '/' + installation.catalog[resource];
+  route('post', collection, async local => {
+    local.catalog ??= {};
+    const input = command();
+    const created = expect(await admin(local, 'post', collection, input), 200);
+    assert.equal(created.id, input.operation_id);
+    local.catalog[resource] = created.id;
+  }, foreignActor('post', collection, () => command()));
+  route('get', collection, async local => {
+    assert.ok(expect(await admin(local, 'get', collection), 200).some(record => record.id === local.catalog[resource]));
+  }, foreignActor('get', collection));
+  route('get', collection + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'get', entry(local)), 200).id, local.catalog[resource]);
+  }, (local, other) => equivalent(id => admin(local, 'get', collection + '/' + id),
+    other.catalog[resource], absent.membership, 404, 'not_found'));
+  route('patch', collection + '/{id}', async local => {
+    assert.equal(expect(await admin(local, 'patch', entry(local), command(1)), 200).revision, 2);
+  }, (local, other) => equivalent(id => admin(local, 'patch', collection + '/' + id, command(1)),
+    other.catalog[resource], absent.membership, 404, 'not_found'));
+  route('get', collection + '/{id}/history', async local => {
+    assert.equal(expect(await admin(local, 'get', entry(local) + '/history'), 200).length, 2);
+  }, (local, other) => equivalent(id => admin(local, 'get', collection + '/' + id + '/history'),
+    other.catalog[resource], absent.membership, 404, 'not_found'));
+}
+
 await withInstallationPair(async (pair, signal) => {
   const routeKeys = [...cases.keys()].sort();
   for (const installation of pair) {

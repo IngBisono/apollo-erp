@@ -5,6 +5,14 @@ const now = Date.now(); const minute = String(Math.floor(now / 60000));
 const sample = () => ({ requests: 20, errors: 2,
   histogram: { 50: 10, 100: 15, 250: 19, 500: 19, 1000: 19, 2500: 19, 5000: 19 }, over_5000: 1 });
 const state = () => ({ schema_version: 1, minutes: { [minute]: { session_show: sample() } }, alert_active: false, alerts: [] });
+
+test('catalog metrics aggregate without identifiers', () => {
+  const record = state();
+  record.minutes[minute].catalog = sample();
+  assert.equal(summarizeMetrics(record).requests, 40);
+  record.minutes[minute].catalog_places = sample();
+  assert.throws(() => validateMetrics(record), /Invalid private observation record/);
+});
 test('RED reports bounded cumulative histograms rather than averages', () => {
   assert.deepEqual(summarizeMetrics(state(), now), { requests: 20, errors: 2, requests_per_second: 20 / 300,
     error_fraction: 0.1, p50_ms_upper_bound: '50', p95_ms_upper_bound: '250', p99_ms_upper_bound: '>5000', alert_active: false });

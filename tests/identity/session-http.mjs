@@ -6,13 +6,13 @@ import { checkRecoveryFencing } from './mfa-recovery-fencing-http.mjs';
 import { checkMfaAdministration } from './mfa-administration-http.mjs';
 import { checkMfaRecoveryEnrollment } from './mfa-recovery-enrollment-http.mjs';
 import { checkTemporarySupport } from './temporary-support-http.mjs';
+import { checkCatalogHttp } from '../catalog/http.mjs';
 
-export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false, fencingOnly = false, mfaAdministrationOnly = false, mfaRecoveryOnly = false, supportOnly = false) {
-  function client(initialCookies = []) {
+function sessionClient(base, password, initialCookies = []) {
     const cookies = new Map(initialCookies);
     let csrf;
     return {
-      clone: () => client(cookies),
+      clone: () => sessionClient(base, password, cookies),
       async request(path = '/session', method = 'GET', body, status = 200, headers = {}) {
         const response = await fetch(`${base}/api/apollo/v1${path}`, {
           method, headers: { Accept: 'application/json', 'Content-Type': 'application/json',
@@ -32,7 +32,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
         assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
         if (status >= 400) {
           assert.deepEqual(Object.keys(value), ['error']);
-          assert.deepEqual(Object.keys(value.error), ['code', 'message']);
+          const duplicate = path.startsWith('/catalog/') && status === 409 && value.error.code === 'catalog_duplicate';
+          assert.deepEqual(Object.keys(value.error), duplicate ? ['code', 'message', 'existing_id'] : ['code', 'message']);
           assert.equal(typeof value.error.message, 'string');
           assert.ok(value.error.message.length > 0 && value.error.message.length <= 256);
         }
@@ -56,6 +57,8 @@ export async function checkSessions(base, users, password, fixture, restart, mai
       },
     };
   }
+export async function checkSessions(base, users, password, fixture, restart, mail, passwordOnly = false, administrationOnly = false, fencingOnly = false, mfaAdministrationOnly = false, mfaRecoveryOnly = false, supportOnly = false) {
+  const client = () => sessionClient(base, password);
   if (supportOnly) {
     await checkTemporarySupport(client, users, password, fixture, mail, base);
     return;
@@ -196,6 +199,10 @@ export async function checkSessions(base, users, password, fixture, restart, mai
   await checkMfaRecoveryEnrollment(client, users, password, fixture, restart, mail);
   fixture('clear-limits');
   await checkTemporarySupport(client, users, password, fixture, mail, base);
+}
+
+export function checkCatalogSessions(base, users, password, fixture) {
+  return checkCatalogHttp(() => sessionClient(base, password), users, fixture);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {
