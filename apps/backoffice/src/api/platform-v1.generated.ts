@@ -1,5 +1,111 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/rates/transfers": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List transfer rates
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Sorted by canonical origin and zone names, then mode, normalized vehicle, start date and ID. Up to 25 per page. valid_on filters the date interval; active filters the stored state.
+         */
+        readonly get: operations["listTransferRates"];
+        readonly put?: never;
+        /**
+         * Create transfer rate
+         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive.
+         */
+        readonly post: operations["createTransferRate"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/transfers/options": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Find authorized transfer rate options
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates valid on the service date and able to carry the passenger total. Compatible agency rates take precedence; otherwise the general rates apply. An empty list means rate pending. The result does not select a rate or calculate totals.
+         */
+        readonly get: operations["getTransferRateOptions"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/transfers/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read transfer rate
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates.
+         */
+        readonly get: operations["getTransferRate"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise transfer rate
+         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive.
+         */
+        readonly patch: operations["reviseTransferRate"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/rates/transfers/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List transfer rate changes
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns recorded before and after snapshots and the visible actor name.
+         */
+        readonly get: operations["getTransferRateHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/parties/agencies": {
         readonly parameters: {
             readonly query?: never;
@@ -902,6 +1008,148 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        readonly TransferRate: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+            /**
+             * @description service charges the whole vehicle or service. person charges each person.
+             * @enum {string}
+             */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on: string | null;
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            readonly active: boolean;
+            readonly revision: number;
+        };
+        readonly TransferRateCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+            /**
+             * @description service charges the whole vehicle or service. person charges each person.
+             * @enum {string}
+             */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on?: string | null;
+            readonly agency_id?: components["schemas"]["Uuid"] | null;
+            readonly active: boolean;
+            /** @constant */
+            readonly expected_revision: 0;
+        };
+        readonly TransferRateRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly zone_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+            /**
+             * @description service charges the whole vehicle or service. person charges each person.
+             * @enum {string}
+             */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            /**
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /** Format: date */
+            readonly starts_on: string;
+            /** @description Exclusive end date. Must follow starts_on. Null means open-ended. */
+            readonly ends_on?: string | null;
+            readonly agency_id?: components["schemas"]["Uuid"] | null;
+            readonly active: boolean;
+            readonly expected_revision: number;
+        };
+        readonly TransferRateResponse: {
+            readonly data: components["schemas"]["TransferRate"];
+        };
+        readonly TransferRatePage: {
+            readonly data: readonly components["schemas"]["TransferRate"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly TransferRateChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["TransferRate"] | null;
+            readonly after: components["schemas"]["TransferRate"];
+            readonly occurred_at: components["schemas"]["Instant"];
+        };
+        readonly TransferRateHistoryPage: {
+            readonly data: readonly components["schemas"]["TransferRateChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly TransferRateOption: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            /**
+             * @example 0.10
+             * @example 9999999999.99
+             */
+            readonly amount: string;
+            /**
+             * @description service charges the whole vehicle or service. person charges each person.
+             * @enum {string}
+             */
+            readonly charge_unit: "service" | "person";
+            /** @enum {string} */
+            readonly currency: "USD" | "DOP" | "EUR";
+            readonly vehicle: string;
+            readonly max_passengers: number;
+        };
+        readonly TransferRateOptions: {
+            readonly data: readonly components["schemas"]["TransferRateOption"][];
+        };
+        readonly TransferRateConflict: {
+            readonly error: {
+                /** @constant */
+                readonly code: "conflict";
+                readonly message: string;
+            };
+        } | {
+            readonly error: {
+                /** @constant */
+                readonly code: "rate_overlap";
+                readonly message: string;
+                readonly existing_id: components["schemas"]["Uuid"];
+            };
+        };
         /** @enum {string} */
         readonly PartyReferencePolicy: "required" | "optional" | "unused";
         /** @enum {string} */
@@ -1659,6 +1907,209 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listTransferRates: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly origin_id?: components["schemas"]["Uuid"];
+                readonly zone_id?: components["schemas"]["Uuid"];
+                readonly mode?: "private" | "shared";
+                readonly agency_id?: components["schemas"]["Uuid"];
+                /** @description Effective availability, including the canonical partner and the parent agency. */
+                readonly active?: components["parameters"]["PartyActive"];
+                readonly valid_on?: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List transfer rates */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRatePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createTransferRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["TransferRateCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Create transfer rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getTransferRateOptions: {
+        readonly parameters: {
+            readonly query: {
+                readonly origin_id: components["schemas"]["Uuid"];
+                readonly zone_id: components["schemas"]["Uuid"];
+                readonly mode: "private" | "shared";
+                readonly agency_id?: components["schemas"]["Uuid"];
+                readonly date: string;
+                readonly passengers: number;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Find authorized transfer rate options */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRateOptions"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getTransferRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Read transfer rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRateResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseTransferRate: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["TransferRateRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Revise transfer rate */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRateResponse"];
+                };
+            };
+            /** @description Revision or operation conflict, or an overlapping active rate with existing_id */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRateConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getTransferRateHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List transfer rate changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["TransferRateHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listPartyAgencies: {
         readonly parameters: {
             readonly query?: {

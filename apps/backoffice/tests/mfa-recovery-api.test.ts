@@ -272,35 +272,54 @@ describe("personally authorized MFA recovery client", () => {
   it.each(["start", "confirm"] as const)(
     "keeps dispatched cancellation and timeout uncertain for %s",
     async (action) => {
-      vi.useFakeTimers();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds) => {
         const controller = new AbortController();
         setTimeout(() => controller.abort("private-transport"), milliseconds);
         return controller.signal;
       });
-      const transport = vi.fn<typeof fetch>().mockImplementation(
-        (request) =>
-          new Promise((_resolve, reject) => {
-            (request as Request).signal.addEventListener("abort", () => reject(new Error(secret)), {
+      try {
+        let onDispatched: (() => void) | undefined;
+        const transport = vi.fn<typeof fetch>().mockImplementation((request) => {
+          onDispatched?.();
+          onDispatched = undefined;
+          const signal = (request as Request).signal;
+          if (signal.aborted) {
+            return Promise.reject(new Error(secret));
+          }
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () => reject(new Error(secret)), {
               once: true,
             });
-          }),
-      );
-      const controller = new AbortController();
-      const cancelled = invoke(action, transport, controller.signal).catch(
-        (error: unknown) => error,
-      );
-      controller.abort(input.authorization_token);
-      const cancellation = await cancelled;
-      privateError(cancellation);
-      expect(cancellation).toMatchObject({ kind: "unavailable", uncertain: true });
-      const timed = invoke(action, transport).catch((error: unknown) => error);
-      await vi.advanceTimersByTimeAsync(15000);
-      const timedOut = await timed;
-      privateError(timedOut);
-      expect(timedOut).toMatchObject({ kind: "unavailable", uncertain: true });
-      expect(timeout).toHaveBeenCalledWith(15000);
-      expect(transport).toHaveBeenCalledTimes(2);
+          });
+        });
+        const waitForDispatch = () =>
+          new Promise<void>((resolve) => {
+            onDispatched = resolve;
+          });
+        const controller = new AbortController();
+        const firstDispatch = waitForDispatch();
+        const cancelled = invoke(action, transport, controller.signal).catch(
+          (error: unknown) => error,
+        );
+        await firstDispatch;
+        controller.abort(input.authorization_token);
+        const cancellation = await cancelled;
+        privateError(cancellation);
+        expect(cancellation).toMatchObject({ kind: "unavailable", uncertain: true });
+        const secondDispatch = waitForDispatch();
+        const timed = invoke(action, transport).catch((error: unknown) => error);
+        await secondDispatch;
+        await vi.advanceTimersByTimeAsync(15000);
+        const timedOut = await timed;
+        privateError(timedOut);
+        expect(timedOut).toMatchObject({ kind: "unavailable", uncertain: true });
+        expect(timeout).toHaveBeenCalledWith(15000);
+        expect(transport).toHaveBeenCalledTimes(2);
+      } finally {
+        timeout.mockRestore();
+        vi.useRealTimers();
+      }
     },
   );
 });
