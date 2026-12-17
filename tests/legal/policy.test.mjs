@@ -75,15 +75,22 @@ test('Unlicense and 0BSD owner exceptions are confined to exact pinned version a
   assert.throws(() => selectLicense({ ...isbotItem, scope: 'tooling' }, [], [isbotException]));
   assert.throws(() => selectLicense({ id: 'npm:other@1.0.0', scope: 'runtime', declaredLicense: 'Unlicense' }, [], [isbotException]));
 
-  const tslibException = {
+  const tslibRuntimeException = {
     id: 'npm:tslib@2.8.1',
     scope: 'runtime',
     license: '0BSD',
     reason: 'Owner explicitly approved on 2026-12-17 for Radix alert-dialog helper',
   };
-  const tslibItem = { id: tslibException.id, scope: 'runtime', declaredLicense: '0BSD' };
-  assert.deepEqual(selectLicense(tslibItem, [], [tslibException]), ['0BSD']);
+  const tslibToolingException = {
+    id: 'npm:tslib@2.8.1',
+    scope: 'tooling',
+    license: '0BSD',
+    reason: 'Dormant Aureus npm tooling dependency',
+  };
+  const tslibItem = { id: 'npm:tslib@2.8.1', scope: 'runtime', declaredLicense: '0BSD' };
+  assert.deepEqual(selectLicense(tslibItem, [], [tslibToolingException, tslibRuntimeException]), ['0BSD']);
+  assert.deepEqual(selectLicense({ ...tslibItem, scope: 'tooling' }, [], [tslibToolingException, tslibRuntimeException]), ['0BSD']);
   assert.throws(() => selectLicense(tslibItem));
-  assert.throws(() => selectLicense({ ...tslibItem, id: 'npm:tslib@2.8.2' }, [], [tslibException]));
-  assert.throws(() => selectLicense({ ...tslibItem, scope: 'tooling' }, [], [tslibException]));
+  assert.throws(() => selectLicense({ ...tslibItem, id: 'npm:tslib@2.8.2' }, [], [tslibToolingException, tslibRuntimeException]));
+  assert.throws(() => selectLicense(tslibItem, [], [tslibToolingException]));
 });

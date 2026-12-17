@@ -347,6 +347,8 @@ export function createApolloAuthGateway(options: {
     const base = snapshot;
     const opGen = ++generation;
     userActionDepth += 1;
+    // Deliberate: clear cached business data immediately so nothing remains visible while signing out;
+    // if logout fails transiently, `logout_failed` lets the user retry or return to work via bootstrap().
     clearCache("logout");
     updateSnapshot({
       status: "logging_out",

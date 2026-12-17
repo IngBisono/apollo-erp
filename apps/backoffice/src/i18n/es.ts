@@ -28,6 +28,7 @@ export const es = {
     logoutFailedTitle: "No se pudo confirmar el cierre de sesión",
     logoutFailed:
       "La sesión podría seguir abierta en el servidor. Comprueba tu conexión y reintenta cerrar sesión.",
+    returnToWork: "Volver al trabajo",
     manageAccess: "Gestionar acceso y MFA",
     openBusinessShell: "Abrir espacio de negocio",
     allOperator: "Todo el operador",

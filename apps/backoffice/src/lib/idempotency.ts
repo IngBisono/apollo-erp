@@ -112,6 +112,22 @@ export function createIdempotentCommandTracker<TPayload = unknown>(
   };
 }
 
+function isNetworkOrTimeoutError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const name = "name" in error && typeof error.name === "string" ? error.name : "";
+  if (name === "AbortError" || name === "TimeoutError") {
+    return true;
+  }
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  if (
+    name === "TypeError" &&
+    /failed to fetch|networkerror|load failed|fetch failed|network request failed/i.test(message)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function isUncertainWriteOutcome(error: unknown): boolean {
   if (typeof error === "object" && error !== null) {
     if ("uncertain" in error && typeof error.uncertain === "boolean") {
@@ -121,7 +137,7 @@ export function isUncertainWriteOutcome(error: unknown): boolean {
       return error.status >= 500;
     }
   }
-  return true;
+  return isNetworkOrTimeoutError(error);
 }
 
 export type CommandSubmitOutcome<TPayload, TResult> =
@@ -130,6 +146,9 @@ export type CommandSubmitOutcome<TPayload, TResult> =
       result: TResult;
       operationId: string;
       isRetry: boolean;
+    }
+  | {
+      status: "in_flight";
     }
   | {
       status: "blocked_by_uncertain";
@@ -191,7 +210,7 @@ export function useIdempotentCommand<TPayload, TResult>(
   const submit = useCallback(
     async (payload: TPayload): Promise<CommandSubmitOutcome<TPayload, TResult>> => {
       if (inFlightRef.current) {
-        throw new Error("Ya hay una operación en curso.");
+        return { status: "in_flight" };
       }
       const tracker = trackerRef.current ?? createIdempotentCommandTracker<TPayload>();
       trackerRef.current = tracker;
@@ -209,7 +228,7 @@ export function useIdempotentCommand<TPayload, TResult>(
 
   const retryOriginal = useCallback(async () => {
     if (inFlightRef.current) {
-      throw new Error("Ya hay una operación en curso.");
+      return { status: "in_flight" as const };
     }
     const tracker = trackerRef.current;
     const active = tracker?.getUncertainOperation();

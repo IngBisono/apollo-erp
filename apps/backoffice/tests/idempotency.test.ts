@@ -123,4 +123,45 @@ describe("useIdempotentCommand", () => {
     });
     expect(sent[4].operationId).not.toBe(sent[3].operationId);
   });
+
+  it("ignores concurrent duplicate submit without throwing or setting uncertain, and treats local programming errors as certain", async () => {
+    let resolvePending!: (val: string) => void;
+    const pendingExecute = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolvePending = resolve;
+        }),
+    );
+
+    const first = renderHook(() => useIdempotentCommand(pendingExecute));
+    let firstPromise!: Promise<unknown>;
+    act(() => {
+      firstPromise = first.result.current.submit({ code: "A1" });
+    });
+    expect(first.result.current.pending).toBe(true);
+
+    // Simultaneous double submit returns in_flight cleanly instead of throwing or marking uncertain
+    await act(async () => {
+      const outcome = await first.result.current.submit({ code: "A1" });
+      expect(outcome).toEqual({ status: "in_flight" });
+    });
+    expect(first.result.current.uncertain).toBe(false);
+    expect(pendingExecute).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolvePending("done");
+      await firstPromise;
+    });
+
+    // Local programming error (e.g. null dereference TypeError / generic Error) does NOT trigger uncertain
+    const bugHook = renderHook(() =>
+      useIdempotentCommand(async () => {
+        throw new TypeError("Cannot read properties of undefined (reading 'id')");
+      }),
+    );
+    await act(async () => {
+      await expect(bugHook.result.current.submit({ code: "BUG" })).rejects.toThrow("Cannot read");
+    });
+    expect(bugHook.result.current.uncertain).toBe(false);
+  });
 });
