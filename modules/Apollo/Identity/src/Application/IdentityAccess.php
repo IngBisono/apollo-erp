@@ -65,4 +65,14 @@ final readonly class IdentityAccess
 
         return $membership;
     }
+
+    /** @param list<Capability> $capabilities */
+    public function authorizeOperatorCatalog(int $userId, string $operatorId, string $membershipId, array $capabilities, DateTimeImmutable $now): Membership
+    {
+        $membership = $this->select($userId, $operatorId, $membershipId, $now);
+        // Shared master data has neither a branch nor a salesperson assignment.
+        $this->authorization->requireAnyCapability($membership, $capabilities, $operatorId, $now);
+
+        return $membership;
+    }
 }

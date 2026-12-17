@@ -22,10 +22,7 @@ final class Authorization
         ResourceScope $resource,
         DateTimeImmutable $now,
     ): void {
-        $this->requireCurrent($membership, $resource->operatorId, $now);
-        if (! in_array($capability, $membership->capabilities(), true)) {
-            throw new AccessDenied;
-        }
+        $this->requireAnyCapability($membership, [$capability], $resource->operatorId, $now);
         if ($membership->branchId !== null && $membership->branchId !== $resource->branchId) {
             throw new AccessDenied;
         }
@@ -33,5 +30,18 @@ final class Authorization
         if ($membership->profile === WorkProfile::Sales && $resource->assignedUserId !== $membership->userId) {
             throw new AccessDenied;
         }
+    }
+
+    /** @param list<Capability> $capabilities */
+    public function requireAnyCapability(Membership $membership, array $capabilities, string $operatorId, DateTimeImmutable $now): void
+    {
+        $this->requireCurrent($membership, $operatorId, $now);
+        foreach ($capabilities as $capability) {
+            if (in_array($capability, $membership->capabilities(), true)) {
+                return;
+            }
+        }
+
+        throw new AccessDenied;
     }
 }

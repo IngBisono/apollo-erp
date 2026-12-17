@@ -1,7 +1,7 @@
 const ROUTES = new Set(['session_show', 'session_login', 'session_logout', 'session_revoke',
   'mfa_enroll', 'mfa_confirm', 'password_request', 'password_reset', 'identity_show',
   'identity_context', 'identity_area', 'membership_create', 'membership_directory',
-  'membership_history', 'membership_revise', 'user_invite', 'security_events', 'other', 'queue']);
+  'membership_history', 'membership_revise', 'user_invite', 'security_events', 'catalog', 'other', 'queue']);
 const BUCKETS = ['50', '100', '250', '500', '1000', '2500', '5000'];
 const fail = () => { throw new Error('Invalid private observation record.'); };
 function exact(value, keys) {

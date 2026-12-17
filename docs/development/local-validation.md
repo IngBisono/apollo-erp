@@ -157,6 +157,9 @@ node scripts/verify-identity.mjs unit
 node --test tests/identity/administrative-attempts.test.mjs
 node scripts/verify-identity.mjs quality
 node scripts/verify-identity.mjs integration
+node scripts/verify-catalog.mjs unit
+node scripts/verify-catalog.mjs quality
+node scripts/verify-catalog.mjs integration
 node tests/identity/mfa-recovery-challenge-runtime.mjs
 node scripts/verify-identity-maintenance.mjs unit
 node scripts/verify-identity-maintenance.mjs quality

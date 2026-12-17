@@ -60,6 +60,11 @@ try {
   await runIdentityFixture(source.descriptorFile, 'canonical-user.php');
   stage = 'seed-canonical';
   const seed = canonical(source, 'seed');
+  source.sql("INSERT INTO apollo_catalog_zones (operator_id,id,code,name,active,revision) VALUES ('operator-i21','10000000-0000-4000-a000-000000000001','SYNTHETIC','Synthetic zone',true,1);" +
+    "INSERT INTO apollo_catalog_places (operator_id,id,type,name,aliases,active,revision) VALUES ('operator-i21','10000000-0000-4000-a000-000000000002','lodging','Synthetic place','[]',true,1);" +
+    "INSERT INTO apollo_catalog_place_zones (operator_id,place_id,zone_id,starts_on) VALUES ('operator-i21','10000000-0000-4000-a000-000000000002','10000000-0000-4000-a000-000000000001','2026-01-01');" +
+    "INSERT INTO apollo_catalog_changes (operator_id,operation_id,actor_user_id,actor_membership_id,entity,entity_id,fingerprint,after,occurred_at) " +
+    "SELECT z.operator_id,z.id,1,'10000000-0000-4000-a000-000000000003','zones',z.id,repeat('a',64),to_jsonb(z) - 'operator_id' - 'normalized_name',now() FROM apollo_catalog_zones z;");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
