@@ -231,7 +231,11 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page).toHaveTitle("Inicio · Apollo Backoffice");
   await expect(page.getByText("alcega-rd", { exact: true })).toBeVisible();
   await expect(page.getByText("puj-01", { exact: true })).toBeVisible();
-  await expect(page.getByText("En preparación")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Secciones disponibles" })
+      .getByRole("link", { name: "Reservaciones" }),
+  ).toBeVisible();
   await expect(page.getByText("reservations.view")).toHaveCount(0);
   await expect(page.locator("aside.business-sidebar")).not.toContainText("Operador: alcega-rd");
 

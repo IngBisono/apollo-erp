@@ -9,7 +9,7 @@ type MembershipFixture = {
   revision: number;
   additional_package: null;
   capabilities: string[];
-  scope: { operator_id: string; branch_id: string | null; assigned_user_id: null };
+  scope: { operator_id: string; branch_id: string | null; assigned_user_id: number | null };
 };
 
 const adminMembership: MembershipFixture = {
@@ -38,7 +38,7 @@ const salesMembership: MembershipFixture = {
   revision: 1,
   additional_package: null,
   capabilities: ["sales.view"],
-  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: 7 },
 };
 
 const AIRPORT_ID = "11111111-1111-4111-8111-111111111111";
@@ -472,6 +472,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/reservaciones");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
   await expect(page.getByRole("heading", { name: "Reservaciones" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Elena Navarro" })).toBeVisible();
   await expect(page.getByText("55.00 USD")).toBeVisible();
@@ -500,7 +501,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await page.getByRole("button", { name: "Guardar" }).click();
 
   await expect(page.getByRole("heading", { name: /Reservación registrada: R-0099/ })).toBeVisible();
-  await page.getByRole("link", { name: "Ver" }).click();
+  await page.getByRole("link", { name: "Ver", exact: true }).click();
 
   // Detail + Voucher isolation + print media verification
   await expect(page.getByRole("heading", { name: "Reservación R-0099" })).toBeVisible();
@@ -514,7 +515,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await page.emulateMedia({ media: "screen" });
 
   // Accessibility + 320px dark mode check
-  await page.goto("/app/reservaciones");
+  await page.getByRole("link", { name: "Volver al listado" }).click();
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "dark";
   });
