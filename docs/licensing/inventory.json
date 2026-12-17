@@ -21206,8 +21206,10 @@
       "distribution": "https://registry.npmjs.org/isbot/-/isbot-5.2.6.tgz",
       "integrity": "sha512-o2QvNgpEkbUBUiFaQ0rJyFV4ZArNNFalAFqbK0fKMLAs4icBnDYZQGpwF1jg4IkwlTE6DVcFSJBg9SnXS4fNWw==",
       "dormant": false,
-      "selectedLicenses": [],
-      "decision": "blocked",
+      "selectedLicenses": [
+        "Unlicense"
+      ],
+      "decision": "permitted-for-local-development",
       "notices": [
         {
           "origin": "https://registry.npmjs.org/isbot/-/isbot-5.2.6.tgz#package/LICENSE",
@@ -21221,9 +21223,7 @@
       "obligations": [
         "Retain applicable copyright, license and notice texts with any redistribution."
       ],
-      "errors": [
-        "Blocked or unreviewed license Unlicense: npm:isbot@5.2.6"
-      ]
+      "errors": []
     },
     {
       "id": "npm:jiti@2.7.0",
@@ -26517,8 +26517,10 @@
       "distribution": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
       "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
       "dormant": true,
-      "selectedLicenses": [],
-      "decision": "blocked",
+      "selectedLicenses": [
+        "0BSD"
+      ],
+      "decision": "permitted-for-local-development",
       "notices": [
         {
           "origin": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz#package/LICENSE.txt",
@@ -26532,9 +26534,7 @@
       "obligations": [
         "Retain applicable copyright, license and notice texts with any redistribution."
       ],
-      "errors": [
-        "Blocked or unreviewed license 0BSD: npm:tslib@2.8.1"
-      ]
+      "errors": []
     },
     {
       "id": "npm:type-fest@4.41.0",
@@ -27682,20 +27682,7 @@
       "errors": []
     }
   ],
-  "findings": [
-    {
-      "id": "npm:isbot@5.2.6",
-      "errors": [
-        "Blocked or unreviewed license Unlicense: npm:isbot@5.2.6"
-      ]
-    },
-    {
-      "id": "npm:tslib@2.8.1",
-      "errors": [
-        "Blocked or unreviewed license 0BSD: npm:tslib@2.8.1"
-      ]
-    }
-  ],
+  "findings": [],
   "inputs": [
     {
       "path": "apps/core/composer.lock",
@@ -27715,7 +27702,7 @@
     },
     {
       "path": "config/licensing-policy.json",
-      "sha256": "b797611bb5c42b3f568cb27a1fec8f223f8e5cd3e5e5e5304c85467a9689e39b"
+      "sha256": "44014a7ccce9dcbad8c4611984bb016862d1ada5570be578cd7c38cda296ddaa"
     },
     {
       "path": "config/legal-source-pins.json",
