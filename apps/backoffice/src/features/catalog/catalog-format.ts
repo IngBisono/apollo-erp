@@ -6,6 +6,14 @@ import type {
   CatalogZone,
   CatalogZoneChange,
 } from "../../api/catalog-api";
+import type {
+  PartyAgencyChange,
+  PartyCanonicalField,
+  PartyContactChange,
+  PartyReferencePolicy,
+  PartyService,
+  PartySupplierChange,
+} from "../../api/parties-api";
 import { es } from "../../i18n/es";
 
 const SANTO_DOMINGO_TIMEZONE = "America/Santo_Domingo";
@@ -315,4 +323,154 @@ export function describePlaceStatusText(place: Pick<CatalogPlace, "active">): st
 export function formatCatalogActorLabel(actorUserId: number, actorName?: string | null): string {
   const cleaned = typeof actorName === "string" ? actorName.trim() : "";
   return cleaned || es.catalog.history.actorUser(actorUserId);
+}
+
+export function formatPartyReferencePolicyLabel(policy: PartyReferencePolicy): string {
+  return es.catalog.parties.policies[policy];
+}
+
+export function formatPartyServiceLabel(service: PartyService): string {
+  return es.catalog.parties.services[service];
+}
+
+export function formatPartyServicesList(services: readonly PartyService[]): string {
+  if (services.length === 0) return es.catalog.parties.emptyText;
+  return [...services]
+    .sort()
+    .map((service) => formatPartyServiceLabel(service))
+    .join(", ");
+}
+
+function formatCanonicalChangedLine(fields: readonly PartyCanonicalField[]): string | null {
+  if (fields.length === 0) return null;
+  const labels = fields.map((field) => es.catalog.history.canonicalFields[field]);
+  return es.catalog.history.canonicalChangedList(labels.join(", "));
+}
+
+export function formatAgencyChangeSummary(entry: PartyAgencyChange): readonly string[] {
+  const lines: string[] = [];
+  const before = entry.before;
+  const after = entry.after;
+
+  if (before === null) {
+    lines.push(es.catalog.history.createdEntry);
+    const canonicalLine = formatCanonicalChangedLine(entry.canonical_fields);
+    if (canonicalLine) lines.push(canonicalLine);
+    lines.push(
+      es.catalog.history.fieldInitial(
+        es.catalog.parties.fields.reference_policy,
+        formatPartyReferencePolicyLabel(after.reference_policy),
+      ),
+    );
+    lines.push(
+      es.catalog.history.fieldInitial(
+        es.catalog.parties.fields.active,
+        after.active ? es.catalog.agencies.statusActive : es.catalog.agencies.statusInactive,
+      ),
+    );
+    return lines;
+  }
+
+  const canonicalLine = formatCanonicalChangedLine(entry.canonical_fields);
+  if (canonicalLine) lines.push(canonicalLine);
+  if (before.reference_policy !== after.reference_policy) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.parties.fields.reference_policy,
+        formatPartyReferencePolicyLabel(before.reference_policy),
+        formatPartyReferencePolicyLabel(after.reference_policy),
+      ),
+    );
+  }
+  if (before.active !== after.active) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.parties.fields.active,
+        before.active ? es.catalog.agencies.statusActive : es.catalog.agencies.statusInactive,
+        after.active ? es.catalog.agencies.statusActive : es.catalog.agencies.statusInactive,
+      ),
+    );
+  }
+  return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
+}
+
+export function formatContactChangeSummary(entry: PartyContactChange): readonly string[] {
+  const lines: string[] = [];
+  const before = entry.before;
+  const after = entry.after;
+
+  if (before === null) {
+    lines.push(es.catalog.history.createdEntry);
+    const canonicalLine = formatCanonicalChangedLine(entry.canonical_fields);
+    if (canonicalLine) lines.push(canonicalLine);
+    lines.push(
+      es.catalog.history.fieldInitial(
+        es.catalog.parties.fields.active,
+        formatPlaceBooleanValue(after.active),
+      ),
+    );
+    return lines;
+  }
+
+  const canonicalLine = formatCanonicalChangedLine(entry.canonical_fields);
+  if (canonicalLine) lines.push(canonicalLine);
+  if (before.active !== after.active) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.parties.fields.active,
+        formatPlaceBooleanValue(before.active),
+        formatPlaceBooleanValue(after.active),
+      ),
+    );
+  }
+  return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
+}
+
+export function formatSupplierChangeSummary(entry: PartySupplierChange): readonly string[] {
+  const lines: string[] = [];
+  const before = entry.before;
+  const after = entry.after;
+
+  if (before === null) {
+    lines.push(es.catalog.history.createdEntry);
+    const canonicalLine = formatCanonicalChangedLine(entry.canonical_fields);
+    if (canonicalLine) lines.push(canonicalLine);
+    lines.push(
+      es.catalog.history.fieldInitial(
+        es.catalog.parties.fields.services,
+        formatPartyServicesList(after.services),
+      ),
+    );
+    lines.push(
+      es.catalog.history.fieldInitial(
+        es.catalog.parties.fields.active,
+        formatPlaceBooleanValue(after.active),
+      ),
+    );
+    return lines;
+  }
+
+  const canonicalLine = formatCanonicalChangedLine(entry.canonical_fields);
+  if (canonicalLine) lines.push(canonicalLine);
+  const beforeServices = formatPartyServicesList(before.services);
+  const afterServices = formatPartyServicesList(after.services);
+  if (beforeServices !== afterServices) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.parties.fields.services,
+        beforeServices,
+        afterServices,
+      ),
+    );
+  }
+  if (before.active !== after.active) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.parties.fields.active,
+        formatPlaceBooleanValue(before.active),
+        formatPlaceBooleanValue(after.active),
+      ),
+    );
+  }
+  return lines.length > 0 ? lines : [es.catalog.history.noFieldDiff];
 }

@@ -297,11 +297,23 @@ export function ZonesSection({
     setNotice(es.catalog.zones.reloadedNotice(fresh.name));
   }
 
-  async function handleOpenExisting(existingId: string) {
+  async function openExistingZone(existingId: string) {
     const existing = await catalogApi.getZone(membership, existingId);
     setFormDirty(false);
     setEditorState({ mode: "edit", zone: existing, reloadSeq: 1 });
     setNotice("");
+  }
+
+  async function handleOpenExisting(existingId: string) {
+    if (editorState.mode === "edit") {
+      unsaved.requestLeaveConfirmation(() => {
+        void openExistingZone(existingId).catch((error) => {
+          setNotice(error instanceof Error ? error.message : es.catalog.zones.errorTitle);
+        });
+      });
+      return;
+    }
+    await openExistingZone(existingId);
   }
 
   const columns: readonly DataTableColumn<CatalogZone>[] = [

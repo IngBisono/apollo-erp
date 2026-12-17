@@ -174,6 +174,7 @@ export function CatalogEditorSection<
   buildConflictComparison,
   onReloadRecord,
   onOpenExisting,
+  extraFeedback,
   children,
 }: {
   heading: string;
@@ -184,7 +185,8 @@ export function CatalogEditorSection<
   fetchLatest: (id: string, signal?: AbortSignal) => Promise<TRecord>;
   buildConflictComparison: (serverRecord: TRecord) => readonly ConflictFieldComparison[];
   onReloadRecord: (fresh: TRecord) => void;
-  onOpenExisting: (existingId: string) => Promise<void>;
+  onOpenExisting?: (existingId: string) => Promise<void>;
+  extraFeedback?: ReactNode;
   children: (state: { disabling: boolean }) => ReactNode;
 }) {
   const [reloadError, setReloadError] = useState("");
@@ -247,7 +249,7 @@ export function CatalogEditorSection<
   }
 
   async function handleOpenExisting() {
-    if (!duplicateExistingId) return;
+    if (!duplicateExistingId || !onOpenExisting) return;
     setReloadError("");
     setOpeningExisting(true);
     try {
@@ -281,26 +283,31 @@ export function CatalogEditorSection<
           mode === "edit" && editingRecord ? () => void handleReloadLatest() : undefined
         }
         extraFeedback={
-          duplicateExistingId ? (
-            <div className="conflict-banner" role="alert">
-              <div className="conflict-banner-body">
-                <div>
-                  <p className="state-title">{es.catalog.errors.duplicateTitle}</p>
-                  <p>{es.catalog.errors.duplicateDescription}</p>
+          <>
+            {duplicateExistingId && (
+              <div className="conflict-banner" role="alert">
+                <div className="conflict-banner-body">
+                  <div>
+                    <p className="state-title">{es.catalog.errors.duplicateTitle}</p>
+                    <p>{es.catalog.errors.duplicateDescription}</p>
+                  </div>
                 </div>
+                {onOpenExisting && (
+                  <div className="actions">
+                    <Button
+                      variant="primary"
+                      disabled={openingExisting}
+                      onClick={() => void handleOpenExisting()}
+                    >
+                      <ExternalLink aria-hidden="true" />
+                      {es.catalog.actions.openExisting}
+                    </Button>
+                  </div>
+                )}
               </div>
-              <div className="actions">
-                <Button
-                  variant="primary"
-                  disabled={openingExisting}
-                  onClick={() => void handleOpenExisting()}
-                >
-                  <ExternalLink aria-hidden="true" />
-                  {es.catalog.actions.openExisting}
-                </Button>
-              </div>
-            </div>
-          ) : null
+            )}
+            {extraFeedback}
+          </>
         }
       >
         {children({ disabling: pending || reloading })}

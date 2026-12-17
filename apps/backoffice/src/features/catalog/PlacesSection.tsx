@@ -601,7 +601,6 @@ function PlaceZoneAssignmentPanel({
         },
       ]}
       onReloadRecord={onReloadPlace}
-      onOpenExisting={async () => {}}
     >
       {({ disabling }) => (
         <fieldset disabled={disabling}>
@@ -841,11 +840,23 @@ export function PlacesSection({
     setNotice(es.catalog.places.reloadedNotice(fresh.name));
   }
 
-  async function handleOpenExisting(existingId: string) {
+  async function openExistingPlace(existingId: string) {
     const existing = await catalogApi.getPlace(membership, existingId);
     setFormDirty(false);
     setPanelState({ mode: "edit", place: existing, reloadSeq: 1 });
     setNotice("");
+  }
+
+  async function handleOpenExisting(existingId: string) {
+    if (panelState.mode === "edit") {
+      unsaved.requestLeaveConfirmation(() => {
+        void openExistingPlace(existingId).catch((error) => {
+          setNotice(error instanceof Error ? error.message : es.catalog.places.errorTitle);
+        });
+      });
+      return;
+    }
+    await openExistingPlace(existingId);
   }
 
   const zoneFilterOptions = useMemo(() => {
