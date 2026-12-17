@@ -32,6 +32,7 @@ import {
   buildCanonicalConflictRows,
   buildCompanyPartnerPayload,
   didCompanyCanonicalChange,
+  isTaxIdFormatOnlyChange,
   supplierPartnerFieldAliases,
 } from "./parties-helpers";
 import {
@@ -39,6 +40,7 @@ import {
   PartyCanonicalFields,
   PartyContactCell,
   PartyDuplicateBanner,
+  PartyEditDuplicateNotice,
   PartyIdentityCell,
   PartyPartnerStatusNotice,
   PartyStatusBadges,
@@ -56,6 +58,7 @@ type SupplierFormValues = {
 type SupplierWriteResult = {
   record: PartySupplierRead;
   refreshFailed: boolean;
+  noChangeNotice?: string;
 };
 
 type SupplierEditorState =
@@ -189,6 +192,25 @@ function SupplierEditorForm({
     fieldAliases: supplierPartnerFieldAliases,
     expectedRevision: mode === "edit" && editingSupplier ? editingSupplier.revision : 0,
     onSubmitCommand: async (values, operationId) => {
+      if (mode === "edit" && editingSupplier) {
+        const canonicalChanged = didCompanyCanonicalChange(values, editingSupplier);
+        const nextServices = normalizeServices(values.services);
+        const prevServices = normalizeServices(editingSupplier.services);
+        const servicesChanged =
+          nextServices.length !== prevServices.length ||
+          nextServices.some((service, idx) => service !== prevServices[idx]);
+        const operationalChanged = values.active !== editingSupplier.active || servicesChanged;
+        if (!canonicalChanged && !operationalChanged) {
+          const displayName = editingSupplier.name ?? es.catalog.parties.emptyText;
+          return {
+            record: editingSupplier,
+            refreshFailed: false,
+            noChangeNotice: isTaxIdFormatOnlyChange(values, editingSupplier)
+              ? es.catalog.parties.taxIdFormatOnlyNotice(displayName)
+              : es.catalog.parties.noChangesNotice(displayName),
+          };
+        }
+      }
       const profile = await writeMutation.mutateAsync({ values, operationId });
       const partnerPayload = buildCompanyPartnerPayload(values);
       return hydrateWrittenParty(
@@ -326,7 +348,9 @@ function SupplierEditorForm({
             onLinkedSuccess={(result) => onSaved(result, false)}
             onSearchExisting={onSearchExisting}
           />
-        ) : undefined
+        ) : (
+          <PartyEditDuplicateNotice visible={duplicateExistingPartnerId !== null} />
+        )
       }
     >
       {({ disabling }) => (
@@ -497,6 +521,10 @@ export function SuppliersSection({
   function handleSaved(result: SupplierWriteResult, wasEdit: boolean) {
     setFormDirty(false);
     setEditorState({ mode: "closed" });
+    if (result.noChangeNotice) {
+      setNotice(result.noChangeNotice);
+      return;
+    }
     const displayName = result.record.name ?? es.catalog.parties.emptyText;
     const baseNotice = wasEdit
       ? es.catalog.suppliers.updatedNotice(displayName)
