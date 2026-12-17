@@ -69,6 +69,11 @@ final readonly class AureusPartnerDirectory implements PartnerDirectory
         return $query->toBase();
     }
 
+    public function listingNames(PartyKind $kind, ?int $parentId): QueryBuilder
+    {
+        return $this->eligibleIds($kind, $parentId)->selectRaw('apollo_parties_normalize(name) AS normalized_name');
+    }
+
     /** @param Builder<CorePartner> $query
      * @return Builder<CorePartner>
      */

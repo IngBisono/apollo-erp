@@ -5,10 +5,13 @@ declare(strict_types=1);
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Application\Parties;
+use Apollo\Parties\Application\PartnerDirectory;
 use Apollo\Parties\Application\PartyCommand;
+use Apollo\Parties\Application\PartyStore;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyConflict;
 use Apollo\Parties\Domain\PartyKind;
+use Apollo\Parties\Domain\PartyProfile;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -128,6 +131,52 @@ try {
     DB::statement('ALTER TABLE apollo_parties_changes DROP CONSTRAINT apollo_party_fixture_failure');
 }
 
+$directory = $app->make(PartnerDirectory::class);
+$store = $app->make(PartyStore::class);
+$parent = $directory->create(PartyKind::Agency, null, new PartnerDetails('Synthetic parent agency', null, null, null), $userId);
+$parentId = (string) Str::uuid();
+$store->save(PARTY_OPERATOR, new PartyProfile(PartyKind::Agency, $parentId, $parent->id, null, true, 1, 'optional', []));
+
+foreach (PartyKind::cases() as $index => $kind) {
+    $agencyId = $kind === PartyKind::Contact ? $parentId : null;
+    $canonicalParentId = $agencyId === null ? null : $parent->id;
+    $idsByRank = [];
+    foreach ([...range(26, 0), 25] as $rank) {
+        $name = sprintf('%s  %02d', $rank % 2 === 0 ? 'PÁGING' : 'pâging', $rank);
+        $partner = $directory->create($kind, $canonicalParentId, new PartnerDetails($name, null, null, null), $userId);
+        $profileId = (string) Str::uuid();
+        $store->save(PARTY_OPERATOR, new PartyProfile($kind, $profileId, $partner->id, $agencyId, true, 1,
+            $kind === PartyKind::Agency ? 'optional' : null, $kind === PartyKind::Supplier ? ['transport'] : []));
+        $idsByRank[$rank][] = $profileId;
+        if ($rank === 0) {
+            Partner::query()->whereKey($partner->id)->firstOrFail()->deleteQuietly();
+        }
+    }
+    $archivedId = $idsByRank[0][0];
+    unset($idsByRank[0]);
+    ksort($idsByRank);
+    sort($idsByRank[25], SORT_STRING);
+    $expected = [...array_merge(...$idsByRank), $archivedId];
+    $firstPage = $parties->list($kind, $agencyId, ['q' => 'paging'], 1);
+    $secondPage = $parties->list($kind, $agencyId, ['q' => 'paging'], 2);
+    check($firstPage['has_more'] && ! $secondPage['has_more'] && count($firstPage['data']) === Parties::PAGE_SIZE,
+        'Paging preserves the page boundary for '.$kind->value);
+    check(array_column([...$firstPage['data'], ...$secondPage['data']], 'id') === $expected,
+        'Canonical names sort before pagination, ties cross the boundary by ID and an archived partner sorts last for '.$kind->value);
+    check($secondPage['data'][array_key_last($secondPage['data'])]['partner_status'] === 'archived',
+        'The archived partner remains visible for '.$kind->value);
+
+    $missingId = (string) Str::uuid();
+    $store->save(PARTY_OPERATOR, new PartyProfile($kind, $missingId, 2_000_000_000 + $index, $agencyId, true, 1,
+        $kind === PartyKind::Agency ? 'optional' : null, $kind === PartyKind::Supplier ? ['transport'] : []));
+    $unfiltered = $parties->list($kind, $agencyId, [], 2);
+    $last = array_column(array_slice($unfiltered['data'], -2), 'partner_status', 'id');
+    $unavailable = [$archivedId => 'archived', $missingId => 'unavailable'];
+    ksort($unavailable, SORT_STRING);
+    check($last === $unavailable,
+        'Archived and missing partners sort after all available partners for '.$kind->value);
+}
+
 User::withoutEvents(fn () => User::query()->whereKey($userId)->firstOrFail()->delete());
 check($parties->history(PartyKind::Agency, null, $id, 1)['data'][0]['actor_name'] === null, 'A deleted actor has no display name.');
-echo "Apollo parties PostgreSQL partner integrity, concurrency and audit verified\n";
+echo "Apollo parties PostgreSQL partner integrity, concurrency, audit and canonical paging verified\n";

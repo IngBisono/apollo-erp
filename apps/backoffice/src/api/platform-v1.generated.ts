@@ -12,7 +12,7 @@ export interface paths {
         };
         /**
          * List agency profiles
-         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.
          */
         readonly get: operations["listPartyAgencies"];
         readonly put?: never;
@@ -52,7 +52,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise agency profile
-         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.
          */
         readonly patch: operations["revisePartyAgency"];
         readonly trace?: never;
@@ -98,7 +98,7 @@ export interface paths {
         };
         /**
          * List contact profiles
-         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.
          */
         readonly get: operations["listPartyContacts"];
         readonly put?: never;
@@ -140,7 +140,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise contact profile
-         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.
          */
         readonly patch: operations["revisePartyContact"];
         readonly trace?: never;
@@ -185,7 +185,7 @@ export interface paths {
         };
         /**
          * List supplier profiles
-         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.
+         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.
          */
         readonly get: operations["listPartySuppliers"];
         readonly put?: never;
@@ -225,7 +225,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise supplier profile
-         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.
+         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.
          */
         readonly patch: operations["revisePartySupplier"];
         readonly trace?: never;
@@ -912,10 +912,21 @@ export interface components {
             readonly phone?: string | null;
             readonly tax_id?: string | null;
         };
+        readonly PartyCompanyRevision: {
+            readonly name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly tax_id: string | null;
+        };
         readonly PartyContactInput: {
             readonly name: string;
             readonly email?: string | null;
             readonly phone?: string | null;
+        };
+        readonly PartyContactRevision: {
+            readonly name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
         };
         readonly PartyConflict: {
             readonly error: {
@@ -1002,7 +1013,7 @@ export interface components {
             readonly expected_revision: number;
             readonly active: boolean;
             readonly reference_policy: components["schemas"]["PartyReferencePolicy"];
-            readonly partner: components["schemas"]["PartyCompanyInput"];
+            readonly partner: components["schemas"]["PartyCompanyRevision"];
             readonly expected_partner_version: string;
         };
         readonly PartyContactProfile: {
@@ -1073,7 +1084,7 @@ export interface components {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
             readonly active: boolean;
-            readonly partner: components["schemas"]["PartyContactInput"];
+            readonly partner: components["schemas"]["PartyContactRevision"];
             readonly expected_partner_version: string;
         };
         readonly PartySupplierProfile: {
@@ -1149,7 +1160,7 @@ export interface components {
             readonly expected_revision: number;
             readonly active: boolean;
             readonly services: readonly components["schemas"]["PartyService"][];
-            readonly partner: components["schemas"]["PartyCompanyInput"];
+            readonly partner: components["schemas"]["PartyCompanyRevision"];
             readonly expected_partner_version: string;
         };
         /** @enum {string} */

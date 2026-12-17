@@ -12,6 +12,8 @@ turístico y las lecturas añaden los datos canónicos y la disponibilidad. Edit
 datos canónicos requiere su versión además de la revisión del perfil. El
 historial muestra el nombre visible del actor y los campos canónicos afectados,
 sin copiar sus valores.
+Los datos maestros de catálogo y terceros son comunes a todo el operador y
+`configuration.manage` permite editarlos incluso con una membresía de sucursal.
 Los criterios de #11 se aceptaron en CP2 con CI verde sobre el árbol de `main`
 (run 46970928517); pendiente solo la revisión manual de `/api-docs/index.html` con
 lector de pantalla. CP3 únicamente revalida el candidato combinado; este avance no cierra M1.

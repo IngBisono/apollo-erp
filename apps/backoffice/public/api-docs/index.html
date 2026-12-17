@@ -898,7 +898,7 @@ pre {
 <section class="api-operation" aria-labelledby="listPartyAgencies">
 <h2 id="listPartyAgencies" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies</h2>
 <p><code>listPartyAgencies</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1036,7 +1036,7 @@ pre {
 <section class="api-operation" aria-labelledby="revisePartyAgency">
 <h2 id="revisePartyAgency" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/agencies/{id}</h2>
 <p><code>revisePartyAgency</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1135,7 +1135,7 @@ pre {
 <section class="api-operation" aria-labelledby="listPartyContacts">
 <h2 id="listPartyContacts" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/agencies/{agency}/contacts</h2>
 <p><code>listPartyContacts</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1279,7 +1279,7 @@ pre {
 <section class="api-operation" aria-labelledby="revisePartyContact">
 <h2 id="revisePartyContact" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/agencies/{agency}/contacts/{id}</h2>
 <p><code>revisePartyContact</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1384,7 +1384,7 @@ pre {
 <section class="api-operation" aria-labelledby="listPartySuppliers">
 <h2 id="listPartySuppliers" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers</h2>
 <p><code>listPartySuppliers</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
+<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1522,7 +1522,7 @@ pre {
 <section class="api-operation" aria-labelledby="revisePartySupplier">
 <h2 id="revisePartySupplier" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/suppliers/{id}</h2>
 <p><code>revisePartySupplier</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together.</p>
+<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3582,12 +3582,104 @@ pre {
     }
   }
 }</code></pre></details></div>
+<div id="schemas-PartyCompanyRevision" tabindex="-1"><details><summary>PartyCompanyRevision</summary>
+<pre tabindex="0" aria-label="PartyCompanyRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;name&quot;,
+    &quot;email&quot;,
+    &quot;phone&quot;,
+    &quot;tax_id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;tax_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[A-Za-z0-9][A-Za-z0-9 .-]{0,39}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-PartyContactInput" tabindex="-1"><details><summary>PartyContactInput</summary>
 <pre tabindex="0" aria-label="PartyContactInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
   &quot;required&quot;: [
     &quot;name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-PartyContactRevision" tabindex="-1"><details><summary>PartyContactRevision</summary>
+<pre tabindex="0" aria-label="PartyContactRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;name&quot;,
+    &quot;email&quot;,
+    &quot;phone&quot;
   ],
   &quot;properties&quot;: {
     &quot;name&quot;: {
@@ -4019,7 +4111,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-PartyAgencyReviseInput" tabindex="-1"><details><summary>PartyAgencyReviseInput</summary><p>Referencias: <a href="#schemas-PartyCompanyInput">PartyCompanyInput</a> · <a href="#schemas-PartyReferencePolicy">PartyReferencePolicy</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-PartyAgencyReviseInput" tabindex="-1"><details><summary>PartyAgencyReviseInput</summary><p>Referencias: <a href="#schemas-PartyCompanyRevision">PartyCompanyRevision</a> · <a href="#schemas-PartyReferencePolicy">PartyReferencePolicy</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="PartyAgencyReviseInput: JSON" lang="en"><code>{
   &quot;oneOf&quot;: [
     {
@@ -4075,7 +4167,7 @@ pre {
           &quot;$ref&quot;: &quot;#/components/schemas/PartyReferencePolicy&quot;
         },
         &quot;partner&quot;: {
-          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyInput&quot;
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyRevision&quot;
         },
         &quot;expected_partner_version&quot;: {
           &quot;type&quot;: &quot;string&quot;,
@@ -4409,7 +4501,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-PartyContactReviseInput" tabindex="-1"><details><summary>PartyContactReviseInput</summary><p>Referencias: <a href="#schemas-PartyContactInput">PartyContactInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-PartyContactReviseInput" tabindex="-1"><details><summary>PartyContactReviseInput</summary><p>Referencias: <a href="#schemas-PartyContactRevision">PartyContactRevision</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="PartyContactReviseInput: JSON" lang="en"><code>{
   &quot;oneOf&quot;: [
     {
@@ -4457,7 +4549,7 @@ pre {
           &quot;type&quot;: &quot;boolean&quot;
         },
         &quot;partner&quot;: {
-          &quot;$ref&quot;: &quot;#/components/schemas/PartyContactInput&quot;
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyContactRevision&quot;
         },
         &quot;expected_partner_version&quot;: {
           &quot;type&quot;: &quot;string&quot;,
@@ -4834,7 +4926,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-PartySupplierReviseInput" tabindex="-1"><details><summary>PartySupplierReviseInput</summary><p>Referencias: <a href="#schemas-PartyCompanyInput">PartyCompanyInput</a> · <a href="#schemas-PartyService">PartyService</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-PartySupplierReviseInput" tabindex="-1"><details><summary>PartySupplierReviseInput</summary><p>Referencias: <a href="#schemas-PartyCompanyRevision">PartyCompanyRevision</a> · <a href="#schemas-PartyService">PartyService</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="PartySupplierReviseInput: JSON" lang="en"><code>{
   &quot;oneOf&quot;: [
     {
@@ -4902,7 +4994,7 @@ pre {
           }
         },
         &quot;partner&quot;: {
-          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyInput&quot;
+          &quot;$ref&quot;: &quot;#/components/schemas/PartyCompanyRevision&quot;
         },
         &quot;expected_partner_version&quot;: {
           &quot;type&quot;: &quot;string&quot;,

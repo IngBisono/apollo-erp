@@ -84,10 +84,19 @@ export async function checkPartiesHttp(client, users, fixture) {
   assert.equal((await admin(contactPath + '/history')).data[0].entity_id, contact.id);
   await admin(agencies + '/' + otherAgency.id + '/contacts/' + contact.id, 'GET', undefined, 404);
   await admin(agencies + '/' + otherAgency.id + '/contacts', 'POST', command({ partner_id: contact.partner_id }), 409);
-  const renamedContact = (await admin(contactPath, 'PATCH', command({ partner: { name: 'Contacto actualizado' },
+  for (const field of ['email', 'phone']) {
+    const partner = { name: 'Contacto actualizado', email: person.email, phone: person.phone };
+    delete partner[field];
+    await admin(contactPath, 'PATCH', command({ partner, expected_partner_version: person.partner_version }, 1), 422);
+  }
+  assert.deepEqual((await admin(contactPath)).data, person);
+  const renamedContact = (await admin(contactPath, 'PATCH', command({
+    partner: { name: 'Contacto actualizado', email: null, phone: person.phone },
     expected_partner_version: person.partner_version }, 1))).data;
   assert.equal(renamedContact.revision, 2);
-  assert.equal((await admin(contactPath)).data.email, null);
+  const renamedPerson = (await admin(contactPath)).data;
+  assert.equal(renamedPerson.email, null);
+  assert.equal(renamedPerson.phone, person.phone);
 
   for (const [profile, request] of Object.entries(actors)) {
     const canReadAgency = !['operations', 'support-enrolled'].includes(profile);
@@ -111,12 +120,18 @@ export async function checkPartiesHttp(client, users, fixture) {
       }
     }
   }
-  await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner: { name: 'Cambio sin versión' } }, 1), 422);
-  await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner: { name: 'Cámbio canónico' },
+  const revisedCompany = { name: 'Cámbio canónico', email: read.email, phone: read.phone, tax_id: read.tax_id };
+  for (const field of ['email', 'phone', 'tax_id']) {
+    const partner = { ...revisedCompany };
+    delete partner[field];
+    await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner, expected_partner_version: read.partner_version }, 1), 422);
+  }
+  await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner: revisedCompany }, 1), 422);
+  await admin(agencyPath, 'PATCH', command({ ...profilesOnly, partner: revisedCompany,
     expected_partner_version: read.partner_version }, 1));
   assert.equal((await admin(suppliers + '/' + shared.id)).data.name, 'Cámbio canónico');
   await admin(suppliers + '/' + shared.id, 'PATCH', command({ services: ['excursion'],
-    partner: { name: 'Stale across profiles' }, expected_partner_version: read.partner_version }, 1), 409);
+    partner: { ...revisedCompany, name: 'Stale across profiles' }, expected_partner_version: read.partner_version }, 1), 409);
   await admin(agencyPath, 'PATCH', command({ ...profilesOnly, active: false }, 1), 409);
   await admin(agencyPath, 'PATCH', { ...createAgency, expected_revision: 2, expected_partner_version: read.partner_version }, 409);
   const [change] = (await admin(agencyPath + '/history')).data;
