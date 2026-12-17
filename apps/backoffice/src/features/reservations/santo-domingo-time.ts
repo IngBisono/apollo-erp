@@ -1,4 +1,4 @@
-import type { CatalogPlaceZoneAssignment } from "../../api/catalog-api";
+import type { CatalogAssignment } from "../../api/catalog-api";
 import {
   formatCalendarDate,
   isValidCalendarDate,
@@ -106,7 +106,7 @@ export function formatSantoDomingoDateTime(isoInstant: string): string {
  * Resolves the operative zone assigned to a lodging on a given business date (`[starts_on, ends_on)`).
  */
 export function resolvePlaceZoneOnDate(
-  zoneAssignments: readonly CatalogPlaceZoneAssignment[],
+  zoneAssignments: readonly CatalogAssignment[],
   businessDate: string,
 ): string | null {
   if (!isValidCalendarDate(businessDate)) {

@@ -1179,12 +1179,12 @@ textarea.input {
   }
 }
 @media print {
-  .app-header,
-  .business-sidebar,
-  .skip-link,
-  footer,
-  .no-print {
-    display: none !important;
+  body > .app-header,
+  body > .skip-link,
+  body > footer,
+  .business-shell > .business-sidebar,
+  .business-main .no-print {
+    display: none;
   }
   .business-shell {
     display: block;

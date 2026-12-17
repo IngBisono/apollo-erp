@@ -135,7 +135,8 @@ export function isRateOverlapError(
 export type ReservationRateConflictCode =
   | "rate_changed"
   | "rate_available"
-  | "rate_selection_required";
+  | "rate_selection_required"
+  | "service_in_progress";
 
 export function isReservationRateConflictError(
   error: unknown,
@@ -145,7 +146,8 @@ export function isReservationRateConflictError(
     error.status === 409 &&
     (error.code === "rate_changed" ||
       error.code === "rate_available" ||
-      error.code === "rate_selection_required")
+      error.code === "rate_selection_required" ||
+      error.code === "service_in_progress")
   );
 }
 

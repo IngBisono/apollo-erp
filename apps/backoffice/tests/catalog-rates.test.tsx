@@ -320,6 +320,7 @@ function buildMockApis(overrides?: {
     createTransferRate: vi.fn(),
     reviseTransferRate: vi.fn(),
     getTransferRateHistory: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+    getTransferRateOptions: vi.fn().mockResolvedValue({ data: [] }),
     ...overrides?.rates,
   };
 

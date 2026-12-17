@@ -65,7 +65,7 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
             className="voucher-route-card"
           >
             <p className="state-title">
-              {(route.origin_name ?? es.catalog.rates.directoryUnavailableName)} →{" "}
+              {route.origin_name ?? es.catalog.rates.directoryUnavailableName} →{" "}
               {route.destination_name ?? es.catalog.rates.directoryUnavailableName}
             </p>
             <dl className="context-details">

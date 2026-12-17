@@ -14,13 +14,14 @@ import { es } from "../../i18n/es";
 import { ApiRequestError } from "../../lib/server-errors";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import {
   formatPassengersCompact,
+  formatReservationChangeSummary,
   formatReservationChannelAgency,
   formatReservationRateSummary,
   formatReservationRouteTotal,
 } from "./reservation-helpers";
-import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import { formatSantoDomingoDateTime } from "./santo-domingo-time";
 
 function isNotFoundError(error: unknown): boolean {
@@ -86,7 +87,8 @@ export function ReservationDetailView({
     if (reservation) {
       for (const route of reservation.routes) {
         if (route.origin_name) knownPlaceNames.set(route.origin_id, route.origin_name);
-        if (route.destination_name) knownPlaceNames.set(route.destination_id, route.destination_name);
+        if (route.destination_name)
+          knownPlaceNames.set(route.destination_id, route.destination_name);
       }
     }
 
@@ -159,7 +161,9 @@ export function ReservationDetailView({
   if (!reservation) return null;
 
   const route = reservation.routes[0];
-  const currentZone = route?.zone_id ? zonesDirectoryQuery.data?.byId.get(route.zone_id) : undefined;
+  const currentZone = route?.zone_id
+    ? zonesDirectoryQuery.data?.byId.get(route.zone_id)
+    : undefined;
 
   return (
     <div className="business-page">
@@ -232,7 +236,7 @@ export function ReservationDetailView({
               <>
                 <dt>{es.reservations.columns.route}</dt>
                 <dd>
-                  {(route.origin_name ?? es.catalog.rates.directoryUnavailableName)} →{" "}
+                  {route.origin_name ?? es.catalog.rates.directoryUnavailableName} →{" "}
                   {route.destination_name ?? es.catalog.rates.directoryUnavailableName}
                 </dd>
                 <dt>{es.reservations.columns.scheduledAt}</dt>
@@ -313,18 +317,11 @@ export function ReservationDetailView({
         <div className="no-print">
           <CatalogHistoryPanel<ReservationChange>
             recordName={reservation.code}
-            queryKeyPrefix={scopedQueryKey(
-              membership,
-              "reservations",
-              "history",
-              reservation.id,
-            )}
+            queryKeyPrefix={scopedQueryKey(membership, "reservations", "history", reservation.id)}
             fetchPage={(page, signal) =>
               reservationsApi.getReservationHistory(membership, reservation.id, page, signal)
             }
-            formatEntryChanges={(entry) =>
-              formatReservationChangeSummary(entry, historyResolvers)
-            }
+            formatEntryChanges={(entry) => formatReservationChangeSummary(entry, historyResolvers)}
             onClose={() => setHistoryOpen(false)}
           />
         </div>

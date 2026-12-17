@@ -205,11 +205,7 @@ export function ReservationsListView({
         if (!route) return "—";
         return (
           <span
-            className={
-              route.rate_status === "pending"
-                ? "badge badge-inactive"
-                : "tabular-amount"
-            }
+            className={route.rate_status === "pending" ? "badge badge-inactive" : "tabular-amount"}
           >
             {formatReservationRouteTotal(route)}
           </span>

@@ -92,11 +92,7 @@ export function formatReservationChannelAgency(
   return es.reservations.channels.b2cOffice;
 }
 
-export function formatPassengersCompact(
-  adults: number,
-  children: number,
-  infants: number,
-): string {
+export function formatPassengersCompact(adults: number, children: number, infants: number): string {
   const total = adults + children + infants;
   const parts: string[] = [`${adults} ad`];
   if (children > 0) parts.push(`${children} ni`);
@@ -351,7 +347,15 @@ export function haveReservationPricingInputsChanged(
   existing: Reservation,
   values: Pick<
     ReservationFormValues,
-    "origin_id" | "destination_id" | "date" | "mode" | "adults" | "children" | "infants" | "source" | "agency_id"
+    | "origin_id"
+    | "destination_id"
+    | "date"
+    | "mode"
+    | "adults"
+    | "children"
+    | "infants"
+    | "source"
+    | "agency_id"
   >,
 ): boolean {
   const route = existing.routes[0];
@@ -603,7 +607,9 @@ export function buildReservationConflictComparison(
     {
       label: es.reservations.columns.scheduledAt,
       serverValue: serverRoute ? formatSantoDomingoDateTime(serverRoute.scheduled_at) : "—",
-      draftValue: draftInstant ? formatSantoDomingoDateTime(draftInstant) : `${draft.date} ${draft.time}`,
+      draftValue: draftInstant
+        ? formatSantoDomingoDateTime(draftInstant)
+        : `${draft.date} ${draft.time}`,
     },
     {
       label: fields.mode,
@@ -666,9 +672,7 @@ export function reservationToFormValues(reservation: Reservation): ReservationFo
     contact_id: reservation.contact_id ?? "",
     agency_reference: reservation.agency_reference ?? "",
     representative_user_id:
-      reservation.representative_user_id !== null
-        ? String(reservation.representative_user_id)
-        : "",
+      reservation.representative_user_id !== null ? String(reservation.representative_user_id) : "",
     public_notes: reservation.public_notes ?? "",
     internal_notes: reservation.internal_notes ?? "",
   };

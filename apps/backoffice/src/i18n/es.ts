@@ -851,8 +851,7 @@ export const es = {
     writeDeniedDescription:
       "Tu perfil tiene acceso de solo lectura a reservaciones. Para registrar o editar se requiere permiso de escritura.",
     notFoundTitle: "Reservación no encontrada",
-    notFoundDescription:
-      "La reservación solicitada no existe o no pertenece a tu sucursal activa.",
+    notFoundDescription: "La reservación solicitada no existe o no pertenece a tu sucursal activa.",
     tableTitle: "Listado de reservaciones",
     tableCaption: "Traslados de llegada ordenados por fecha y hora en Santo Domingo",
     loadingTitle: "Cargando reservaciones…",
@@ -860,7 +859,8 @@ export const es = {
     emptyDescription:
       "Prueba cambiar el rango de fechas (por defecto desde hoy en Santo Domingo) o crea una nueva reservación.",
     pendingRateTrayAction: "Tarifa pendiente",
-    pendingRateTrayActiveNotice: "Mostrando bandeja de trabajo: reservaciones con tarifa pendiente.",
+    pendingRateTrayActiveNotice:
+      "Mostrando bandeja de trabajo: reservaciones con tarifa pendiente.",
     allDatesAction: "Todas las fechas",
     fromTodayAction: "Desde hoy (RD)",
     actions: {
@@ -980,7 +980,8 @@ export const es = {
       sourceCleanedNotice: {
         agencyToOther: "Se limpiaron agencia, contacto y referencia al cambiar de procedencia.",
         repToOther: "Se limpió el representante seleccionado al cambiar de procedencia.",
-        agencyChanged: "Se limpió el contacto (y la referencia si no aplica) al cambiar de agencia.",
+        agencyChanged:
+          "Se limpió el contacto (y la referencia si no aplica) al cambiar de agencia.",
       },
       lodgingNoZoneNotice:
         "El alojamiento elegido no tiene zona operativa asignada para esa fecha. La reservación se guardará con tarifa pendiente.",
@@ -1005,6 +1006,8 @@ export const es = {
           "Mientras completabas la reserva apareció al menos una tarifa autorizada disponible para esta ruta. Actualizamos las opciones y conservamos tus datos: elige una antes de guardar.",
         rate_selection_required:
           "Los datos que determinan el precio cambiaron respecto a la versión guardada y ya no se puede conservar la tarifa anterior. Elige una de las opciones actuales y vuelve a guardar.",
+        service_in_progress:
+          "El servicio de esta reservación ya está en curso o completado: no se pueden cambiar fecha, hora, lugares, modalidad ni pasajeros, aunque sí notas, datos de contacto y nombres. Tus cambios siguen en el formulario.",
       },
       validation: {
         originRequired: "Selecciona el aeropuerto o puerto de origen.",

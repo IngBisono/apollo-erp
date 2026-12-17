@@ -1,13 +1,14 @@
-import type { Meta, StoryObj } from "@storybook/react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 
-const meta: Meta<typeof ReservationVoucherPreview> = {
-  title: "Apollo/ReservationVoucher",
+const meta = {
+  id: "apollo-reservationvoucher",
+  title: "Reservas/Voucher de cliente",
   component: ReservationVoucherPreview,
-};
+} satisfies Meta<typeof ReservationVoucherPreview>;
 
 export default meta;
-type Story = StoryObj<typeof ReservationVoucherPreview>;
+type Story = StoryObj<typeof meta>;
 
 export const ClientVoucher: Story = {
   args: {
