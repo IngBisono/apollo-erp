@@ -981,8 +981,8 @@
       ]
     },
     {
-      "id": "composer:guzzlehttp/guzzle@7.17.4",
-      "distribution": "https://api.github.com/repos/guzzle/guzzle/zipball/12219cc5a3dbfa40f1795d1aefc8a610c2be2dc3",
+      "id": "composer:guzzlehttp/guzzle@7.19.1",
+      "distribution": "https://api.github.com/repos/guzzle/guzzle/zipball/b63861354193ae6b39c8fba17338076742d3d38e",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1005,8 +1005,8 @@
       ]
     },
     {
-      "id": "composer:guzzlehttp/psr7@2.13.7",
-      "distribution": "https://api.github.com/repos/guzzle/psr7/zipball/efbd6638fa19e42cefbe89ed4f3467ed473991bb",
+      "id": "composer:guzzlehttp/psr7@2.13.8",
+      "distribution": "https://api.github.com/repos/guzzle/psr7/zipball/18359f9bc85cd6827f5dc59fc820499fc2ddd9f3",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -1546,8 +1546,8 @@
       ]
     },
     {
-      "id": "composer:nette/php-generator@v4.2.2",
-      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/0d7060926f5c3e8c488b9b9ced42d857f12a34b5",
+      "id": "composer:nette/php-generator@v4.2.5",
+      "distribution": "https://api.github.com/repos/nette/php-generator/zipball/b12e0c7a10124c8695dc5bb5d5714403df62567b",
       "declaredLicense": "(BSD-3-Clause) OR (GPL-2.0-only) OR (GPL-3.0-only)",
       "notices": [
         {
@@ -2475,8 +2475,8 @@
       ]
     },
     {
-      "id": "composer:symfony/error-handler@v7.4.17",
-      "distribution": "https://api.github.com/repos/symfony/error-handler/zipball/8373921e231e190a88e2ad526951bbaa791576fa",
+      "id": "composer:symfony/error-handler@v7.4.27",
+      "distribution": "https://api.github.com/repos/symfony/error-handler/zipball/8f4b1a67cce4706fe90e591caaeaf3982697d90b",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2523,8 +2523,8 @@
       ]
     },
     {
-      "id": "composer:symfony/html-sanitizer@v7.4.24",
-      "distribution": "https://api.github.com/repos/symfony/html-sanitizer/zipball/039fc79ded9961cc4d9dd8bc6f871ebb8402d68c",
+      "id": "composer:symfony/html-sanitizer@v7.4.27",
+      "distribution": "https://api.github.com/repos/symfony/html-sanitizer/zipball/7d07cc70e551171e48a9d74bdfaabdf823b0c6a0",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2535,8 +2535,8 @@
       ]
     },
     {
-      "id": "composer:symfony/http-foundation@v7.4.24",
-      "distribution": "https://api.github.com/repos/symfony/http-foundation/zipball/3b6540d9640f5f717c0bac5192748925e81f4533",
+      "id": "composer:symfony/http-foundation@v7.4.27",
+      "distribution": "https://api.github.com/repos/symfony/http-foundation/zipball/fd087d43a4f723090e3675bb20bed43bd0e9c702",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2547,8 +2547,8 @@
       ]
     },
     {
-      "id": "composer:symfony/http-kernel@v7.4.24",
-      "distribution": "https://api.github.com/repos/symfony/http-kernel/zipball/20d99a1a03c36fa1d16b47dd77dc148d2f9f8d82",
+      "id": "composer:symfony/http-kernel@v7.4.27",
+      "distribution": "https://api.github.com/repos/symfony/http-kernel/zipball/1e54aa00c01d804e6ce25be087a71313c75c76f0",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2559,8 +2559,8 @@
       ]
     },
     {
-      "id": "composer:symfony/mailer@v7.4.24",
-      "distribution": "https://api.github.com/repos/symfony/mailer/zipball/19470de2526c9d5cdb136c5574e504024f523882",
+      "id": "composer:symfony/mailer@v7.4.27",
+      "distribution": "https://api.github.com/repos/symfony/mailer/zipball/e3d9a05f226a1359a1b711f5dd886572b058e5e5",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2571,8 +2571,8 @@
       ]
     },
     {
-      "id": "composer:symfony/mime@v7.4.22",
-      "distribution": "https://api.github.com/repos/symfony/mime/zipball/94a4c017435bc515f5ac80421a2c555fb9ca3676",
+      "id": "composer:symfony/mime@v7.4.27",
+      "distribution": "https://api.github.com/repos/symfony/mime/zipball/002f430e3b99a6295979f32ea5b9c735d77ebcb9",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2739,8 +2739,8 @@
       ]
     },
     {
-      "id": "composer:symfony/routing@v7.4.24",
-      "distribution": "https://api.github.com/repos/symfony/routing/zipball/63fd985c6afe7ac69f89fb90a72715ca20cddc08",
+      "id": "composer:symfony/routing@v7.4.27",
+      "distribution": "https://api.github.com/repos/symfony/routing/zipball/5ee3c5828c1ed99e1b2e44b8baff96072d7ac1d1",
       "declaredLicense": "(MIT)",
       "notices": [
         {
@@ -2907,8 +2907,8 @@
       ]
     },
     {
-      "id": "composer:vlucas/phpdotenv@v5.7.0",
-      "distribution": "https://api.github.com/repos/vlucas/phpdotenv/zipball/301c07936b16d88628b126b01d082ba153cf4c40",
+      "id": "composer:vlucas/phpdotenv@v5.8.1",
+      "distribution": "https://api.github.com/repos/phpdotenv/phpdotenv/zipball/ba37876e98122ca15151247ce1187d20ee8bf4e0",
       "declaredLicense": "(BSD-3-Clause)",
       "notices": [
         {
@@ -10545,14 +10545,14 @@
       ]
     },
     {
-      "id": "npm:semver@7.8.5",
-      "distribution": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+      "id": "npm:semver@7.8.6",
+      "distribution": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
       "declaredLicense": "ISC",
       "packageLicense": "ISC",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz#package/LICENSE",
           "file": "docs/licensing/texts/4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b.txt",
           "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
         }

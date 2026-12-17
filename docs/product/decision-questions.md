@@ -38,15 +38,15 @@ No queda una decisión P0 abierta. El inicio de funcionalidad continúa condicio
 
 ### P1 — Reservaciones pendientes de precisión
 
-- **R1.** ¿También debe ser obligatorio al menos un correo o teléfono para los traslados?
-- **R2.** Si no existe tarifa compatible, ¿se bloquea la reserva, se manda a cotización manual o se permite override autorizado?
-- **R3.** ¿La tarifa queda congelada al confirmar o puede recalcularse después de cambios en el tarifario?
+- **R1. Resuelta.** En traslados, correo y teléfono son ambos opcionales por ahora; para excursiones se mantiene el requisito de al menos uno (reglas de Reservaciones, §§5–6).
+- **R2. Resuelta.** Sin tarifa autorizada compatible se permite confirmar excepcionalmente con `tarifa pendiente`, importe vacío, advertencia y confirmación adicional (reglas de Reservaciones, §5 «Resolución de tarifas»).
+- **R3. Resuelta.** La tarifa queda congelada en la revisión confirmada; un cambio posterior requiere una revisión auditable (reglas de Reservaciones, §5 «Resolución de tarifas»).
 - **R4.** ¿Cómo deben verse pagos parciales y reembolsos parciales?
-- **R5.** ¿El voucher muestra precio, condición de cobro o estado financiero?
+- **R5. Resuelta.** El voucher externo no muestra precio, importe, tarifa, condición de cobro ni estado financiero (reglas de Reservaciones, §11 «Voucher»; su PDF corresponde a APOLLO-047).
 - **R6.** Una reserva con rutas en fechas diferentes, ¿aparece una vez por cada ruta en el calendario?
-- **R7.** ¿Puede cancelarse una ruta sin cancelar toda la reserva?
+- **R7. Resuelta.** Una ruta no se cancela ni se suspende por separado. Se elimina en `Editar reserva`, lo que crea una revisión y conserva el historial. La cancelación afecta a la reserva completa y exige justificación (reglas de Reservaciones, §5 y §9).
 - **R8.** ¿Qué rutas adicionales deben existir fuera de la matriz llegada/salida/interhotel/interpuerto?
-- **R9.** ¿Los miembros se guardan como personas separadas o como una línea de texto?
+- **R9. Resuelta.** Cada miembro se guarda como registro separado con nombre; la lista es opcional e independiente de los conteos de adultos, niños e infantes (reglas de Reservaciones, §2 «Miembros de la reserva»).
 - **R10.** ¿Qué representa el número de ticket usado en la búsqueda?
 - **R11.** ¿Qué prioridad tienen los puntos de recogida definidos por hotel, proveedor y excursión?
 - **R12.** ¿Quién puede restaurar una versión y debe escribir una justificación?

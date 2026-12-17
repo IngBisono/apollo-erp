@@ -33,7 +33,8 @@ registrar Barcode. Repetir el instalador es seguro para un checkout aprobado.
 Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
 v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
-`d39a61e` (CommonMark 2.10.3) o `904b3a4` (Pint v1.29.3 y HTML5 2.11.0), ejecuta de nuevo
+`d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0)
+o `7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
 contenido. Si coincide con un árbol histórico aprobado, aplica la transición
@@ -70,7 +71,7 @@ remediación de HTTP Foundation y YAML ante CVE-2026-108082 y CVE-2026-109413.
 [ADR-0024](../decisions/0024-core-composer-security-remediation.md) registra
 la actualización anterior del issue #13. ADR-0026 revisa el pin de Livewire y
 [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md) registra
-las actualizaciones de Laravel. El addendum del 2026-12-10 fija Guzzle 7.17.4,
+las actualizaciones de Laravel. El addendum del 2026-12-10 fijó Guzzle 7.17.4,
 Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2, con cuatro
 dependencias transitivas requeridas por Composer.
 
@@ -93,6 +94,16 @@ Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
 El addendum de [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md)
 fija `laravel/pint` en `v1.32.3` y `masterminds/html5` en `2.12.0`.
 `node scripts/setup-core.mjs` actualiza la composición aprobada de `904b3a4`.
+Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
+`node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
+
+### Addendum 2026-12-16 — Guzzle, Nette, Symfony y phpdotenv
+
+El addendum de [ADR-0028](../decisions/0028-laravel-framework-security-remediation.md)
+fija `guzzlehttp/guzzle` en `7.19.1`, su dependencia `guzzlehttp/psr7` en
+`2.13.8`, `nette/php-generator` en `v4.2.5`, siete componentes Symfony en
+`v7.4.27` y `vlucas/phpdotenv` en `v5.8.1`.
+`node scripts/setup-core.mjs` actualiza el árbol aprobado de `7f45b2c`.
 Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
 `node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
 
