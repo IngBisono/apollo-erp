@@ -203,10 +203,10 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page.getByText("Sección aún no disponible")).toBeVisible();
   await expect(page).toHaveTitle("Reservaciones · Apollo Backoffice");
 
-  // Sidebar only lists Inicio and Reservaciones for this profile.
+  // Sidebar lists Inicio, Catálogo (read-only capability reservations.view) and Reservaciones for this profile.
   const nav = page.getByRole("navigation", { name: "Navegación de negocio" });
   await expect(nav.getByRole("link", { name: "Reservaciones" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Catálogo" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Operaciones" })).toHaveCount(0);
 
   // 3. Navigate to /app home and inspect real context data.
@@ -222,9 +222,9 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page.getByText("reservations.view")).toHaveCount(0);
   await expect(page.locator("aside.business-sidebar")).not.toContainText("Operador: alcega-rd");
 
-  // 4. Switch active membership in header -> capabilities & sidebar update and cache clears.
-  await page.getByLabel("Membresía activa").selectOption(adminMembership.id);
-  await expect(page.getByText("Cambiaste de membresía: se vació la caché")).toBeVisible();
+  // 4. Switch active profile in header -> capabilities & sidebar update and cache clears.
+  await page.getByRole("banner").getByLabel("Perfil").selectOption(adminMembership.id);
+  await expect(page.getByText("Cambiaste de perfil: se vació la caché")).toBeVisible();
   await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Operaciones" })).toBeVisible();
 
@@ -246,7 +246,7 @@ test("protects /app routes, returns to requested route after login, switches mem
 
   // 6. Session expiration (401) while switching membership exits /app back to /access?next=.
   mock.expireSession();
-  await page.getByLabel("Membresía activa").selectOption(reservationsMembership.id);
+  await page.getByRole("banner").getByLabel("Perfil").selectOption(reservationsMembership.id);
   await expect(page).toHaveURL(/\/access\?next=%2Fapp/);
   await expect(page.getByLabel("Correo electrónico")).toBeVisible();
 

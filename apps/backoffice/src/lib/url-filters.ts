@@ -4,6 +4,29 @@ export type UrlListFilters = {
   page: number;
 };
 
+export type CatalogTab = "zonas" | "lugares";
+
+export type CatalogUrlSearch = {
+  tab: CatalogTab;
+  q: string;
+  status: "all" | "active" | "inactive";
+  type: "all" | "airport" | "seaport" | "lodging" | "point_of_interest";
+  zone_id: string;
+  page: number;
+};
+
+export const defaultCatalogUrlSearch: CatalogUrlSearch = {
+  tab: "zonas",
+  q: "",
+  status: "all",
+  type: "all",
+  zone_id: "all",
+  page: 1,
+};
+
+const UUID_RE = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const CATALOG_PLACE_TYPES = ["airport", "seaport", "lodging", "point_of_interest"] as const;
+
 export const defaultUrlListFilters: UrlListFilters = {
   q: "",
   status: "all",
@@ -45,6 +68,65 @@ export function serializeUrlListFilters(filters: UrlListFilters): Record<string,
     result.page = String(filters.page);
   }
   return result;
+}
+
+export function parseCatalogUrlSearch(
+  search: URLSearchParams | Record<string, unknown> | string,
+): CatalogUrlSearch {
+  const get = (key: string): string | null => {
+    if (typeof search === "string") {
+      return new URLSearchParams(search).get(key);
+    }
+    if (search instanceof URLSearchParams) {
+      return search.get(key);
+    }
+    const raw = search[key];
+    return typeof raw === "string" || typeof raw === "number" ? String(raw) : null;
+  };
+
+  const base = parseUrlListFilters(search);
+  const rawTab = (get("tab") ?? "").trim();
+  const tab: CatalogTab = rawTab === "lugares" ? "lugares" : "zonas";
+  const rawType = (get("type") ?? "").trim();
+  const type = (CATALOG_PLACE_TYPES as readonly string[]).includes(rawType)
+    ? (rawType as CatalogUrlSearch["type"])
+    : "all";
+  const rawZoneId = (get("zone_id") ?? "").trim();
+  const zone_id = UUID_RE.test(rawZoneId) ? rawZoneId : "all";
+
+  return {
+    tab,
+    q: base.q,
+    status: base.status as CatalogUrlSearch["status"],
+    type,
+    zone_id,
+    page: base.page,
+  };
+}
+
+export function serializeCatalogUrlSearch(
+  search: CatalogUrlSearch,
+): Partial<Record<keyof CatalogUrlSearch, string | number>> {
+  const out: Partial<Record<keyof CatalogUrlSearch, string | number>> = {};
+  if (search.tab !== "zonas") {
+    out.tab = search.tab;
+  }
+  if (search.q.trim()) {
+    out.q = search.q.trim().slice(0, 100);
+  }
+  if (search.status !== "all") {
+    out.status = search.status;
+  }
+  if (search.tab === "lugares" && search.type !== "all") {
+    out.type = search.type;
+  }
+  if (search.tab === "lugares" && search.zone_id !== "all") {
+    out.zone_id = search.zone_id;
+  }
+  if (search.page > 1) {
+    out.page = search.page;
+  }
+  return out;
 }
 
 export function toUrlQueryString(filters: UrlListFilters): string {

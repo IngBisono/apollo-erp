@@ -13,6 +13,7 @@ export class ApiRequestError extends Error {
     options?: {
       fieldErrors?: ServerFieldErrors;
       currentRevision?: number;
+      existingId?: string;
       uncertain?: boolean;
     },
   ) {
@@ -20,11 +21,13 @@ export class ApiRequestError extends Error {
     this.name = "ApiRequestError";
     this.fieldErrors = options?.fieldErrors;
     this.currentRevision = options?.currentRevision;
+    this.existingId = options?.existingId;
     this.uncertain = options?.uncertain ?? status >= 500;
   }
 
   public readonly fieldErrors?: ServerFieldErrors;
   public readonly currentRevision?: number;
+  public readonly existingId?: string;
 }
 
 function firstErrorMessage(value: unknown): string | null {
@@ -95,6 +98,61 @@ export function isRevisionConflictError(error: unknown): error is ApiRequestErro
     error.status === 409 &&
     (error.code === "conflict" || error.code === "revision_conflict")
   );
+}
+
+export function isCatalogDuplicateError(
+  error: unknown,
+): error is ApiRequestError & { existingId: string } {
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 409 &&
+    error.code === "catalog_duplicate" &&
+    typeof error.existingId === "string" &&
+    error.existingId.length > 0
+  );
+}
+
+export function parseApiFailure(
+  status: number,
+  body: unknown,
+  fallbackMessage: string,
+): ApiRequestError {
+  const fieldErrors = extractServerFieldErrors(body);
+  const record =
+    typeof body === "object" && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : null;
+  const nestedError =
+    record &&
+    typeof record.error === "object" &&
+    record.error !== null &&
+    !Array.isArray(record.error)
+      ? (record.error as Record<string, unknown>)
+      : null;
+
+  const rawCode = nestedError?.code;
+  const code =
+    typeof rawCode === "string" && rawCode.trim()
+      ? rawCode.trim()
+      : status === 422
+        ? "validation_failed"
+        : "unknown_error";
+  const rawMessage = nestedError?.message ?? record?.message;
+  const message =
+    typeof rawMessage === "string" && rawMessage.trim() ? rawMessage.trim() : fallbackMessage;
+  const existingId =
+    typeof nestedError?.existing_id === "string" && nestedError.existing_id.trim()
+      ? nestedError.existing_id.trim()
+      : undefined;
+  const currentRevision =
+    typeof nestedError?.current_revision === "number" ? nestedError.current_revision : undefined;
+
+  return new ApiRequestError(status, code, message, {
+    fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+    existingId,
+    currentRevision,
+    uncertain: status >= 500,
+  });
 }
 
 export function isAuthInvalidationError(

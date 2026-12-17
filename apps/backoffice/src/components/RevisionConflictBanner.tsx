@@ -3,11 +3,20 @@ import { useEffect, useRef } from "react";
 import { es } from "../i18n/es";
 import { Button } from "./Button";
 
+export type ConflictFieldComparison = {
+  label: string;
+  serverValue: string;
+  draftValue: string;
+};
+
 type Props = {
   title?: string;
   description?: string;
   expectedRevision?: number;
   currentRevision?: number;
+  comparison?: readonly ConflictFieldComparison[];
+  comparisonLoading?: boolean;
+  comparisonError?: string;
   onReloadLatest?: () => void;
   onDismiss?: () => void;
   reloadDisabled?: boolean;
@@ -19,6 +28,9 @@ export function RevisionConflictBanner({
   description = es.patterns.conflict.description,
   expectedRevision,
   currentRevision,
+  comparison,
+  comparisonLoading = false,
+  comparisonError,
   onReloadLatest,
   onDismiss,
   reloadDisabled = false,
@@ -44,8 +56,39 @@ export function RevisionConflictBanner({
               {es.patterns.conflict.revisionDetail(expectedRevision, currentRevision)}
             </p>
           )}
+          {comparisonLoading && <p className="help">{es.patterns.conflict.comparisonLoading}</p>}
+          {comparisonError && <p className="help">{comparisonError}</p>}
         </div>
       </div>
+      {comparison && comparison.length > 0 && (
+        <section
+          className="table-scroll conflict-comparison"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Scrollable comparison tables require a keyboard stop when overflowing horizontally.
+          tabIndex={0}
+          aria-label={es.patterns.conflict.serverColumn}
+        >
+          <table className="dense-table data-table-responsive">
+            <thead>
+              <tr>
+                <th scope="col">{es.patterns.conflict.fieldColumn}</th>
+                <th scope="col">{es.patterns.conflict.serverColumn}</th>
+                <th scope="col">{es.patterns.conflict.draftColumn}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparison.map((row) => (
+                <tr key={row.label}>
+                  <th scope="row" data-label={es.patterns.conflict.fieldColumn}>
+                    {row.label}
+                  </th>
+                  <td data-label={es.patterns.conflict.serverColumn}>{row.serverValue}</td>
+                  <td data-label={es.patterns.conflict.draftColumn}>{row.draftValue}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
       {(onReloadLatest || onDismiss) && (
         <div className="actions">
           {onReloadLatest && (

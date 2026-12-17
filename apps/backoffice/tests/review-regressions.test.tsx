@@ -9,11 +9,7 @@ import type { Identity, Membership } from "../src/api/identity-response";
 import { createApolloAuthGateway, type SessionClient } from "../src/app/auth-gateway";
 import { BusinessApp } from "../src/app/BusinessApp";
 import { createBusinessQueryClient } from "../src/app/query-client";
-import {
-  FormErrorSummary,
-  UncertainOperationBanner,
-  useServerValidatedForm,
-} from "../src/components/ValidatedForm";
+import { useServerValidatedForm, ValidatedForm } from "../src/components/ValidatedForm";
 import { es } from "../src/i18n/es";
 import { useIdempotentCommand } from "../src/lib/idempotency";
 import { ApiRequestError, isAuthInvalidationError } from "../src/lib/server-errors";
@@ -227,13 +223,13 @@ describe("Review point 1: async race conditions in authGateway", () => {
     );
 
     await screen.findByRole("heading", { name: "Inicio operativo" });
-    const select = await screen.findByLabelText("Membresía activa");
+    const select = await screen.findByLabelText("Perfil");
 
     await userEvent.selectOptions(select, profileB.id);
 
     // Simulate a late 403 query calling revalidateActiveMembership while profile switch is pending.
     await expect(gateway.revalidateActiveMembership()).resolves.toBe(false);
-    expect(screen.queryByText(/Cambiaste de membresía/)).toBeNull();
+    expect(screen.queryByText(/Cambiaste de perfil/)).toBeNull();
 
     await act(async () => {
       pendingSwitch.resolve(profileB);
@@ -242,7 +238,7 @@ describe("Review point 1: async race conditions in authGateway", () => {
     await waitFor(() => {
       expect(gateway.getSnapshot()).toMatchObject({ status: "ready", membership: profileB });
     });
-    expect(screen.getByText(/Cambiaste de membresía/)).toBeTruthy();
+    expect(screen.getByText(/Cambiaste de perfil/)).toBeTruthy();
   });
 });
 
@@ -554,21 +550,10 @@ function LocalErrorHarness({
     onSuccess,
   });
   return (
-    <div>
-      {formCtrl.uncertain && (
-        <UncertainOperationBanner
-          blockedByEdit={formCtrl.blockedByUncertain}
-          pending={formCtrl.pending}
-          onRetryOriginal={() => void formCtrl.retryOriginal()}
-          onDiscard={formCtrl.discardUncertain}
-        />
-      )}
-      <FormErrorSummary errors={formCtrl.rootErrors} />
-      <form onSubmit={formCtrl.onSubmit} noValidate>
-        <input aria-label="Huésped" {...formCtrl.form.register("guest")} />
-        <button type="submit">Guardar</button>
-      </form>
-    </div>
+    <ValidatedForm controller={formCtrl}>
+      <input aria-label="Huésped" {...formCtrl.form.register("guest")} />
+      <button type="submit">Guardar</button>
+    </ValidatedForm>
   );
 }
 
@@ -692,5 +677,60 @@ describe("Review point 7: uncertain outcome blocks edited submit until retried o
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     const postSaveAlert = await screen.findByRole("alert");
     expect(postSaveAlert.textContent).toContain("Fallo al actualizar la vista local");
+  });
+
+  it("keeps focus on the profile selector after switching profile and focuses headings only on route changes", async () => {
+    const { identity, sessionApi, identityApi } = makeClients([profileA, profileB]);
+    const slowSwitch = deferred<Membership>();
+    vi.mocked(identityApi.context)
+      .mockResolvedValueOnce(profileA)
+      .mockReturnValueOnce(slowSwitch.promise);
+    const navigate = vi.fn();
+    const gateway = createApolloAuthGateway({
+      sessionApi,
+      identityApi,
+      navigate,
+      getCurrentPath: () => "/app",
+    });
+    gateway.syncFromAccessWorkspace("csrf-1", identity, profileA);
+
+    const memoryHistory = createMemoryHistory({ initialEntries: ["/app"] });
+    render(
+      <BusinessApp
+        authGateway={gateway}
+        onNavigateExternal={navigate}
+        currentPath="/app"
+        history={memoryHistory}
+      />,
+    );
+
+    await screen.findByRole("heading", { name: "Inicio operativo" });
+
+    // 1. Navigate to another route -> heading focuses.
+    await userEvent.click(screen.getByRole("link", { name: "Reservaciones" }));
+    const sectionHeading = await screen.findByRole("heading", { name: "Reservaciones" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(sectionHeading);
+    });
+
+    // 2. Focus the profile selector and switch profile -> heading must NOT steal focus!
+    const select = await screen.findByLabelText<HTMLSelectElement>("Perfil");
+    await userEvent.selectOptions(select, profileB.id);
+    await act(async () => {
+      slowSwitch.resolve(profileB);
+    });
+    await screen.findByText(/Cambiaste de perfil/);
+    expect(select.value).toBe(profileB.id);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(select);
+    });
+    expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "Reservaciones" }));
+
+    // 3. Navigate to another route again -> new route heading focuses cleanly.
+    await userEvent.click(screen.getByRole("link", { name: "Inicio" }));
+    const homeHeading = await screen.findByRole("heading", { name: "Inicio operativo" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(homeHeading);
+    });
   });
 });

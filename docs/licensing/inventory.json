@@ -27702,7 +27702,7 @@
     },
     {
       "path": "config/licensing-policy.json",
-      "sha256": "6c912e11c3dca5d181afa2299fd639b7dad18b6aa7a1441e6273a695fe394164"
+      "sha256": "a027c1b8a3ead48979ba2d5a921955ecefbe159b9fc9f006feef21306ac71585"
     },
     {
       "path": "config/legal-source-pins.json",

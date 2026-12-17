@@ -103,7 +103,7 @@ export function DataTable<T>({
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: Scrollable data tables require a keyboard stop when overflowing horizontally.
         <section className="table-scroll" tabIndex={0} aria-label={scrollLabel}>
-          <table className="dense-table">
+          <table className="dense-table data-table-responsive">
             <caption className="sr-only">{caption}</caption>
             <thead>
               <tr>
@@ -122,21 +122,32 @@ export function DataTable<T>({
               {rows.map((row) => (
                 <tr key={getRowKey(row)}>
                   {columns.map((column) => {
+                    const isActions = column.key === "actions";
                     const cellClass = [
                       column.className,
                       column.align === "right" ? "align-right" : undefined,
+                      isActions ? "data-cell-actions" : undefined,
                     ]
                       .filter(Boolean)
                       .join(" ");
                     if (column.isRowHeader) {
                       return (
-                        <th key={column.key} scope="row" className={cellClass || undefined}>
+                        <th
+                          key={column.key}
+                          scope="row"
+                          data-label={column.header}
+                          className={cellClass || undefined}
+                        >
                           {column.render(row)}
                         </th>
                       );
                     }
                     return (
-                      <td key={column.key} className={cellClass || undefined}>
+                      <td
+                        key={column.key}
+                        data-label={isActions ? undefined : column.header}
+                        className={cellClass || undefined}
+                      >
                         {column.render(row)}
                       </td>
                     );
