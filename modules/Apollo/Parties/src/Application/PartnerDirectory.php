@@ -22,5 +22,5 @@ interface PartnerDirectory
 
     public function create(PartyKind $kind, ?int $parentId, PartnerDetails $details, int $actorUserId): Partner;
 
-    public function revise(int $id, PartnerDetails $details): Partner;
+    public function revise(int $id, PartnerDetails $details, bool $preserveTaxId = false): Partner;
 }

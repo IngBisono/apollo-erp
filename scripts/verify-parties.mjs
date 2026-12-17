@@ -34,7 +34,7 @@ if (mode === 'unit') {
   console.log('Apollo parties quality verified');
 } else if (mode === 'integration') {
   const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'parties'], { cwd: root });
-  assert.match(output, /Apollo parties PostgreSQL partner integrity, concurrency and audit verified/);
+  assert.match(output, /Apollo parties PostgreSQL partner integrity, concurrency, audit and canonical paging verified/);
   assert.match(output, /Apollo parties HTTP permissions, partner reuse, privacy and lifecycle verified/);
   console.log(output);
 } else {

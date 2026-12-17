@@ -174,7 +174,7 @@ try {
   }
   if (partiesOnly || contractMode) {
     const result = run(php, [resolve(root, 'tests/parties/integration.php')], { env });
-    assert.match(result, /Apollo parties PostgreSQL partner integrity, concurrency and audit verified/);
+    assert.match(result, /Apollo parties PostgreSQL partner integrity, concurrency, audit and canonical paging verified/);
     console.log(result);
   }
   const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly ? 'catalog' : undefined));
