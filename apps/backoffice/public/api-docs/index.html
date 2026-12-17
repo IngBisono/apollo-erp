@@ -1154,7 +1154,14 @@ pre {
 <h1>Contrato API de plataforma</h1><p>OpenAPI 3.1.0 · Versión 0.1.0</p>
 <p class="lab-notice">Borrador de plataforma interna. No completa M1 ni describe módulos de negocio pendientes. Esta página no ejecuta solicitudes ni solicita credenciales.</p>
 <p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Includes pricing zones, exact places and the tourism profiles of canonical partners. Bootstrapped Apollo v1 failures share error.code and a safe Spanish error.message; original framework messages and field values are never forwarded.</p>
-<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listTransferRates"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers</a></li>
+<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listReservations"><span class="api-method">GET</span> /api/apollo/v1/reservations</a></li>
+<li><a href="#createReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations</a></li>
+<li><a href="#listReservationRepresentatives"><span class="api-method">GET</span> /api/apollo/v1/reservations/representatives</a></li>
+<li><a href="#getReservation"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}</a></li>
+<li><a href="#reviseReservation"><span class="api-method">PATCH</span> /api/apollo/v1/reservations/{id}</a></li>
+<li><a href="#getReservationVoucher"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</a></li>
+<li><a href="#getReservationHistory"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/history</a></li>
+<li><a href="#listTransferRates"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers</a></li>
 <li><a href="#createTransferRate"><span class="api-method">POST</span> /api/apollo/v1/rates/transfers</a></li>
 <li><a href="#getTransferRateOptions"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers/options</a></li>
 <li><a href="#getTransferRate"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers/{id}</a></li>
@@ -1212,6 +1219,375 @@ pre {
 <li><a href="#getMfaRecoveryState"><span class="api-method">GET</span> /api/apollo/v1/identity/users/{user}/mfa-recovery</a></li>
 <li><a href="#authorizeMfaRecovery"><span class="api-method">POST</span> /api/apollo/v1/identity/mfa-recovery/authorizations</a></li>
 <li><a href="#listSecurityEvents"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</a></li></ul><a href="#components">Esquemas y componentes</a></nav>
+<section class="api-operation" aria-labelledby="listReservations">
+<h2 id="listReservations" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations</h2>
+<p><code>listReservations</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view. Operations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator reservations. Sorted by scheduled_at and id, up to 25 per page with batch-resolved place and agency names.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;name&quot;: &quot;date_from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;date_to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;code&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 32
+    }
+  },
+  {
+    &quot;name&quot;: &quot;holder&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    }
+  },
+  {
+    &quot;name&quot;: &quot;agency_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;mode&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;private&quot;,
+        &quot;shared&quot;
+      ]
+    }
+  },
+  {
+    &quot;name&quot;: &quot;rate_status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;authorized&quot;,
+        &quot;pending&quot;
+      ]
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationPage">ReservationPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List arrival reservations&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createReservation">
+<h2 id="createReservation" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/reservations</h2>
+<p><code>createReservation</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Creating with an already used reservation id returns a generic 409 conflict without exposing details of the existing reservation. Saves actor branchId and freezes route zone, rate snapshot and exact decimal total.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ReservationCreate">ReservationCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Created arrival reservation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Generic revision, existing id, operation or rate resolution conflict without exposing another reservation&#39;s data&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listReservationRepresentatives">
+<h2 id="listReservationRepresentatives" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/representatives</h2>
+<p><code>listReservationRepresentatives</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.write. Returns active internal members of the operator (excluding temporary technical support) with ID and visible name only.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationRepresentativeList">ReservationRepresentativeList</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Active operator representatives&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationRepresentativeList&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getReservation">
+<h2 id="getReservation" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}</h2>
+<p><code>getReservation</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view. Branch-scoped memberships receive 404 for reservations outside their branch.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Arrival reservation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseReservation">
+<h2 id="reviseReservation" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/reservations/{id}</h2>
+<p><code>reviseReservation</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.write and explicit canonical fields. Preserves original branch and route ID. Replay with identical actor and intent returns the recorded snapshot.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ReservationRevision">ReservationRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revised arrival reservation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation or rate resolution conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getReservationVoucher">
+<h2 id="getReservationVoucher" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</h2>
+<p><code>getReservationVoucher</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Built strictly by allowlist without internal notes, rates, totals, sellers, suppliers, internal IDs or contact details.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationVoucherResponse">ReservationVoucherResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Allowlisted external voucher projection&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getReservationHistory">
+<h2 id="getReservationHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/history</h2>
+<p><code>getReservationHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view. Branch-scoped memberships receive 404 outside their branch. Returns recorded before and after snapshots and the visible actor name.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationHistoryPage">ReservationHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List reservation changes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listTransferRates">
 <h2 id="listTransferRates" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers</h2>
 <p><code>listTransferRates</code> · Sesión autenticada</p>
@@ -4199,6 +4575,2115 @@ pre {
   }
 }</code></pre></details></div></section>
 <section aria-labelledby="components-schemas"><h3 id="components-schemas">schemas</h3>
+<div id="schemas-ReservationBusinessInstant" tabindex="-1"><details><summary>ReservationBusinessInstant</summary>
+<pre tabindex="0" aria-label="ReservationBusinessInstant: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;format&quot;: &quot;date-time&quot;,
+  &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}-04:00$&quot;,
+  &quot;description&quot;: &quot;Instant projected in America/Santo_Domingo.&quot;
+}</code></pre></details></div>
+<div id="schemas-ReservationInstantInput" tabindex="-1"><details><summary>ReservationInstantInput</summary>
+<pre tabindex="0" aria-label="ReservationInstantInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;format&quot;: &quot;date-time&quot;,
+  &quot;pattern&quot;: &quot;^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})$&quot;,
+  &quot;description&quot;: &quot;RFC 3339 instant with mandatory timezone offset whose America/Santo_Domingo business date is between 2000-01-01 and 2099-12-31.&quot;
+}</code></pre></details></div>
+<div id="schemas-ReservationRateChoiceCreate" tabindex="-1"><details><summary>ReservationRateChoiceCreate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRateChoiceCreate: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;,
+        &quot;id&quot;,
+        &quot;revision&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;authorized&quot;
+        },
+        &quot;id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;pending&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationRateChoiceRevision" tabindex="-1"><details><summary>ReservationRateChoiceRevision</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRateChoiceRevision: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;,
+        &quot;id&quot;,
+        &quot;revision&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;authorized&quot;
+        },
+        &quot;id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;pending&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;choice&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;choice&quot;: {
+          &quot;const&quot;: &quot;keep&quot;
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationRouteInput" tabindex="-1"><details><summary>ReservationRouteInput</summary><p>Referencias: <a href="#schemas-ReservationInstantInput">ReservationInstantInput</a> · <a href="#schemas-ReservationRateChoiceCreate">ReservationRateChoiceCreate</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRouteInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;origin_id&quot;,
+    &quot;destination_id&quot;,
+    &quot;scheduled_at&quot;,
+    &quot;mode&quot;,
+    &quot;rate&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;origin_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;destination_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;scheduled_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationInstantInput&quot;
+    },
+    &quot;mode&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;private&quot;,
+        &quot;shared&quot;
+      ]
+    },
+    &quot;flight&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationRateChoiceCreate&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationRouteRevisionInput" tabindex="-1"><details><summary>ReservationRouteRevisionInput</summary><p>Referencias: <a href="#schemas-ReservationInstantInput">ReservationInstantInput</a> · <a href="#schemas-ReservationRateChoiceRevision">ReservationRateChoiceRevision</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRouteRevisionInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;origin_id&quot;,
+    &quot;destination_id&quot;,
+    &quot;scheduled_at&quot;,
+    &quot;mode&quot;,
+    &quot;flight&quot;,
+    &quot;rate&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;origin_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;destination_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;scheduled_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationInstantInput&quot;
+    },
+    &quot;mode&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;private&quot;,
+        &quot;shared&quot;
+      ]
+    },
+    &quot;flight&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationRateChoiceRevision&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationFrozenRate" tabindex="-1"><details><summary>ReservationFrozenRate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationFrozenRate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;revision&quot;,
+    &quot;amount&quot;,
+    &quot;charge_unit&quot;,
+    &quot;currency&quot;,
+    &quot;vehicle&quot;,
+    &quot;max_passengers&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\\.[0-9]{2})$&quot;
+    },
+    &quot;charge_unit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;service&quot;,
+        &quot;person&quot;
+      ]
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;,
+        &quot;EUR&quot;
+      ]
+    },
+    &quot;vehicle&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;max_passengers&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationRouteSnapshot" tabindex="-1"><details><summary>ReservationRouteSnapshot</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationFrozenRate">ReservationFrozenRate</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRouteSnapshot: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;origin_id&quot;,
+    &quot;destination_id&quot;,
+    &quot;classification&quot;,
+    &quot;mode&quot;,
+    &quot;scheduled_at&quot;,
+    &quot;business_date&quot;,
+    &quot;flight&quot;,
+    &quot;zone_id&quot;,
+    &quot;rate_status&quot;,
+    &quot;rate&quot;,
+    &quot;total&quot;,
+    &quot;total_status&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;origin_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;destination_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;classification&quot;: {
+      &quot;const&quot;: &quot;arrival&quot;
+    },
+    &quot;mode&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;private&quot;,
+        &quot;shared&quot;
+      ]
+    },
+    &quot;scheduled_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+    },
+    &quot;business_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;flight&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;zone_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;rate_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;authorized&quot;,
+        &quot;pending&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationFrozenRate&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;total&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,12}\\.[0-9]{2})$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;total_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;calculated&quot;,
+        &quot;rule_pending&quot;,
+        &quot;rate_pending&quot;
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationRoute" tabindex="-1"><details><summary>ReservationRoute</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationFrozenRate">ReservationFrozenRate</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRoute: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;origin_id&quot;,
+    &quot;origin_name&quot;,
+    &quot;destination_id&quot;,
+    &quot;destination_name&quot;,
+    &quot;classification&quot;,
+    &quot;mode&quot;,
+    &quot;scheduled_at&quot;,
+    &quot;business_date&quot;,
+    &quot;flight&quot;,
+    &quot;zone_id&quot;,
+    &quot;rate_status&quot;,
+    &quot;rate&quot;,
+    &quot;total&quot;,
+    &quot;total_status&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;origin_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;origin_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;destination_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;destination_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;classification&quot;: {
+      &quot;const&quot;: &quot;arrival&quot;
+    },
+    &quot;mode&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;private&quot;,
+        &quot;shared&quot;
+      ]
+    },
+    &quot;scheduled_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+    },
+    &quot;business_date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;flight&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;zone_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;rate_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;authorized&quot;,
+        &quot;pending&quot;
+      ]
+    },
+    &quot;rate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationFrozenRate&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;total&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,12}\\.[0-9]{2})$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;total_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;calculated&quot;,
+        &quot;rule_pending&quot;,
+        &quot;rate_pending&quot;
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationSnapshot" tabindex="-1"><details><summary>ReservationSnapshot</summary><p>Referencias: <a href="#schemas-ReservationRouteSnapshot">ReservationRouteSnapshot</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationSnapshot: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;code&quot;,
+    &quot;type&quot;,
+    &quot;branch_id&quot;,
+    &quot;holder_name&quot;,
+    &quot;email&quot;,
+    &quot;phone&quot;,
+    &quot;adults&quot;,
+    &quot;children&quot;,
+    &quot;infants&quot;,
+    &quot;members&quot;,
+    &quot;language&quot;,
+    &quot;public_notes&quot;,
+    &quot;internal_notes&quot;,
+    &quot;source&quot;,
+    &quot;channel&quot;,
+    &quot;agency_id&quot;,
+    &quot;contact_id&quot;,
+    &quot;agency_reference&quot;,
+    &quot;representative_user_id&quot;,
+    &quot;revision&quot;,
+    &quot;routes&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;code&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+    },
+    &quot;type&quot;: {
+      &quot;const&quot;: &quot;transfer&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;holder_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;adults&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;children&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;infants&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;members&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 200,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;minLength&quot;: 1,
+        &quot;maxLength&quot;: 160
+      }
+    },
+    &quot;language&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;public_notes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;internal_notes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;source&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;agency&quot;,
+        &quot;representative&quot;,
+        &quot;office&quot;
+      ]
+    },
+    &quot;channel&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;b2b&quot;,
+        &quot;b2c&quot;
+      ]
+    },
+    &quot;agency_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;contact_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agency_reference&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 120
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;representative_user_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;routes&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteSnapshot&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-Reservation" tabindex="-1"><details><summary>Reservation</summary><p>Referencias: <a href="#schemas-ReservationRoute">ReservationRoute</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Reservation: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;code&quot;,
+    &quot;type&quot;,
+    &quot;branch_id&quot;,
+    &quot;holder_name&quot;,
+    &quot;email&quot;,
+    &quot;phone&quot;,
+    &quot;adults&quot;,
+    &quot;children&quot;,
+    &quot;infants&quot;,
+    &quot;members&quot;,
+    &quot;language&quot;,
+    &quot;public_notes&quot;,
+    &quot;internal_notes&quot;,
+    &quot;source&quot;,
+    &quot;channel&quot;,
+    &quot;agency_id&quot;,
+    &quot;agency_name&quot;,
+    &quot;contact_id&quot;,
+    &quot;agency_reference&quot;,
+    &quot;representative_user_id&quot;,
+    &quot;revision&quot;,
+    &quot;routes&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;code&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+    },
+    &quot;type&quot;: {
+      &quot;const&quot;: &quot;transfer&quot;
+    },
+    &quot;branch_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ScopeId&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;holder_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;email&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;email&quot;,
+          &quot;maxLength&quot;: 254
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;adults&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;children&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;infants&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;members&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 200,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;minLength&quot;: 1,
+        &quot;maxLength&quot;: 160
+      }
+    },
+    &quot;language&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;public_notes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;internal_notes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;source&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;agency&quot;,
+        &quot;representative&quot;,
+        &quot;office&quot;
+      ]
+    },
+    &quot;channel&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;b2b&quot;,
+        &quot;b2c&quot;
+      ]
+    },
+    &quot;agency_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agency_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;contact_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agency_reference&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 120
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;representative_user_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;routes&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationRoute&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationCreate" tabindex="-1"><details><summary>ReservationCreate</summary><p>Referencias: <a href="#schemas-ReservationRouteInput">ReservationRouteInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationCreate: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;holder_name&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;,
+        &quot;source&quot;,
+        &quot;agency_id&quot;,
+        &quot;routes&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;const&quot;: 0
+        },
+        &quot;holder_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;email&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;format&quot;: &quot;email&quot;,
+              &quot;maxLength&quot;: 254
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;phone&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;members&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;maxItems&quot;: 200,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;minLength&quot;: 1,
+            &quot;maxLength&quot;: 160,
+            &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+          }
+        },
+        &quot;language&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;public_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;internal_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;source&quot;: {
+          &quot;const&quot;: &quot;agency&quot;
+        },
+        &quot;agency_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;contact_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;agency_reference&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 120,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;routes&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 1,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteInput&quot;
+          }
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;holder_name&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;,
+        &quot;source&quot;,
+        &quot;representative_user_id&quot;,
+        &quot;routes&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;const&quot;: 0
+        },
+        &quot;holder_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;email&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;format&quot;: &quot;email&quot;,
+              &quot;maxLength&quot;: 254
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;phone&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;members&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;maxItems&quot;: 200,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;minLength&quot;: 1,
+            &quot;maxLength&quot;: 160,
+            &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+          }
+        },
+        &quot;language&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;public_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;internal_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;source&quot;: {
+          &quot;const&quot;: &quot;representative&quot;
+        },
+        &quot;representative_user_id&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        &quot;routes&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 1,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteInput&quot;
+          }
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;holder_name&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;,
+        &quot;source&quot;,
+        &quot;routes&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;const&quot;: 0
+        },
+        &quot;holder_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;email&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;format&quot;: &quot;email&quot;,
+              &quot;maxLength&quot;: 254
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;phone&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;members&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;maxItems&quot;: 200,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;minLength&quot;: 1,
+            &quot;maxLength&quot;: 160,
+            &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+          }
+        },
+        &quot;language&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;public_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;internal_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;source&quot;: {
+          &quot;const&quot;: &quot;office&quot;
+        },
+        &quot;routes&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 1,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteInput&quot;
+          }
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationRevision" tabindex="-1"><details><summary>ReservationRevision</summary><p>Referencias: <a href="#schemas-ReservationRouteRevisionInput">ReservationRouteRevisionInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRevision: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;holder_name&quot;,
+        &quot;email&quot;,
+        &quot;phone&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;,
+        &quot;members&quot;,
+        &quot;language&quot;,
+        &quot;public_notes&quot;,
+        &quot;internal_notes&quot;,
+        &quot;source&quot;,
+        &quot;agency_id&quot;,
+        &quot;contact_id&quot;,
+        &quot;routes&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;holder_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;email&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;format&quot;: &quot;email&quot;,
+              &quot;maxLength&quot;: 254
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;phone&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;members&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;maxItems&quot;: 200,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;minLength&quot;: 1,
+            &quot;maxLength&quot;: 160,
+            &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+          }
+        },
+        &quot;language&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;public_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;internal_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;source&quot;: {
+          &quot;const&quot;: &quot;agency&quot;
+        },
+        &quot;agency_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;contact_id&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;agency_reference&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 120,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;routes&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 1,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteRevisionInput&quot;
+          }
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;holder_name&quot;,
+        &quot;email&quot;,
+        &quot;phone&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;,
+        &quot;members&quot;,
+        &quot;language&quot;,
+        &quot;public_notes&quot;,
+        &quot;internal_notes&quot;,
+        &quot;source&quot;,
+        &quot;representative_user_id&quot;,
+        &quot;routes&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;holder_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;email&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;format&quot;: &quot;email&quot;,
+              &quot;maxLength&quot;: 254
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;phone&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;members&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;maxItems&quot;: 200,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;minLength&quot;: 1,
+            &quot;maxLength&quot;: 160,
+            &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+          }
+        },
+        &quot;language&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;public_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;internal_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;source&quot;: {
+          &quot;const&quot;: &quot;representative&quot;
+        },
+        &quot;representative_user_id&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483647
+        },
+        &quot;routes&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 1,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteRevisionInput&quot;
+          }
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;operation_id&quot;,
+        &quot;expected_revision&quot;,
+        &quot;holder_name&quot;,
+        &quot;email&quot;,
+        &quot;phone&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;,
+        &quot;members&quot;,
+        &quot;language&quot;,
+        &quot;public_notes&quot;,
+        &quot;internal_notes&quot;,
+        &quot;source&quot;,
+        &quot;routes&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;operation_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;expected_revision&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        &quot;holder_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;email&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;format&quot;: &quot;email&quot;,
+              &quot;maxLength&quot;: 254
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;phone&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;members&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;maxItems&quot;: 200,
+          &quot;items&quot;: {
+            &quot;type&quot;: &quot;string&quot;,
+            &quot;minLength&quot;: 1,
+            &quot;maxLength&quot;: 160,
+            &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+          }
+        },
+        &quot;language&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;public_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;internal_notes&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 2000,
+              &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;source&quot;: {
+          &quot;const&quot;: &quot;office&quot;
+        },
+        &quot;routes&quot;: {
+          &quot;type&quot;: &quot;array&quot;,
+          &quot;minItems&quot;: 1,
+          &quot;maxItems&quot;: 1,
+          &quot;items&quot;: {
+            &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteRevisionInput&quot;
+          }
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationResponse" tabindex="-1"><details><summary>ReservationResponse</summary><p>Referencias: <a href="#schemas-Reservation">Reservation</a></p>
+<pre tabindex="0" aria-label="ReservationResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Reservation&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationPage" tabindex="-1"><details><summary>ReservationPage</summary><p>Referencias: <a href="#schemas-Reservation">Reservation</a></p>
+<pre tabindex="0" aria-label="ReservationPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Reservation&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationChange" tabindex="-1"><details><summary>ReservationChange</summary><p>Referencias: <a href="#schemas-ReservationSnapshot">ReservationSnapshot</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ReservationSnapshot&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationSnapshot&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationHistoryPage" tabindex="-1"><details><summary>ReservationHistoryPage</summary><p>Referencias: <a href="#schemas-ReservationChange">ReservationChange</a></p>
+<pre tabindex="0" aria-label="ReservationHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationRepresentative" tabindex="-1"><details><summary>ReservationRepresentative</summary>
+<pre tabindex="0" aria-label="ReservationRepresentative: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationRepresentativeList" tabindex="-1"><details><summary>ReservationRepresentativeList</summary><p>Referencias: <a href="#schemas-ReservationRepresentative">ReservationRepresentative</a></p>
+<pre tabindex="0" aria-label="ReservationRepresentativeList: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationRepresentative&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationVoucherRoute" tabindex="-1"><details><summary>ReservationVoucherRoute</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a></p>
+<pre tabindex="0" aria-label="ReservationVoucherRoute: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;classification&quot;,
+    &quot;mode&quot;,
+    &quot;origin_name&quot;,
+    &quot;destination_name&quot;,
+    &quot;scheduled_at&quot;,
+    &quot;flight&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;classification&quot;: {
+      &quot;const&quot;: &quot;arrival&quot;
+    },
+    &quot;mode&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;private&quot;,
+        &quot;shared&quot;
+      ]
+    },
+    &quot;origin_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;destination_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;scheduled_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationBusinessInstant&quot;
+    },
+    &quot;flight&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationVoucher" tabindex="-1"><details><summary>ReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationVoucherRoute">ReservationVoucherRoute</a></p>
+<pre tabindex="0" aria-label="ReservationVoucher: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;code&quot;,
+    &quot;revision&quot;,
+    &quot;holder_name&quot;,
+    &quot;members&quot;,
+    &quot;adults&quot;,
+    &quot;children&quot;,
+    &quot;infants&quot;,
+    &quot;public_notes&quot;,
+    &quot;agency_name&quot;,
+    &quot;agency_reference&quot;,
+    &quot;routes&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;code&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;holder_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;members&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 200,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;minLength&quot;: 1,
+        &quot;maxLength&quot;: 160
+      }
+    },
+    &quot;adults&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;children&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;infants&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;maximum&quot;: 999
+    },
+    &quot;public_notes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agency_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;agency_reference&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 120
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;routes&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucherRoute&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationVoucherResponse" tabindex="-1"><details><summary>ReservationVoucherResponse</summary><p>Referencias: <a href="#schemas-ReservationVoucher">ReservationVoucher</a></p>
+<pre tabindex="0" aria-label="ReservationVoucherResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationVoucher&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationConflict" tabindex="-1"><details><summary>ReservationConflict</summary>
+<pre tabindex="0" aria-label="ReservationConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;description&quot;: &quot;Conflict envelope for reservations. service_in_progress is returned when the reservation&#39;s operational service is already in progress or completed.&quot;,
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;,
+        &quot;message&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;conflict&quot;,
+            &quot;rate_changed&quot;,
+            &quot;rate_available&quot;,
+            &quot;rate_selection_required&quot;,
+            &quot;service_in_progress&quot;
+          ]
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-TransferRate" tabindex="-1"><details><summary>TransferRate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="TransferRate: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,

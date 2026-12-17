@@ -1,0 +1,294 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Apollo\Reservations\Interfaces;
+
+use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Reservations\Application\ReservationCommand;
+use Apollo\Reservations\Application\ReservationConflict;
+use Apollo\Reservations\Application\ReservationNotFound;
+use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Domain\RateChoice;
+use Apollo\Reservations\Domain\ReservationHeaderInput;
+use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationText;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use JsonException;
+use stdClass;
+
+final readonly class ReservationController
+{
+    private const MAX_BODY_BYTES = 131072;
+
+    private const UUID_RULE = 'regex:/^'.ReservationText::UUID.'$/D';
+
+    private const SINGLE_LINE = 'regex:/^[^\x00-\x1f\x7f-\x9f]+$/uD';
+
+    private const MULTILINE = 'regex:/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]*$/uD';
+
+    private const NONBLANK = 'regex:/[^\s\p{Z}\p{M}]/u';
+
+    public function __construct(private Reservations $reservations) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, [
+                'date_from'   => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+                'date_to'     => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+                'code'        => ['sometimes', 'required', 'string', 'max:32', self::SINGLE_LINE, self::NONBLANK],
+                'holder'      => ['sometimes', 'required', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
+                'agency_id'   => $this->idRules(),
+                'mode'        => ['sometimes', 'required', Rule::in(ReservationRouteInput::MODES)],
+                'rate_status' => ['sometimes', 'required', Rule::in(['authorized', 'pending'])],
+                'page'        => $this->pageRules(),
+            ]);
+            foreach (['date_from', 'date_to'] as $key) {
+                if (isset($params[$key]) && ! ReservationText::isDate($params[$key])) {
+                    throw new InvalidArgumentException('Invalid business date filter.');
+                }
+            }
+            if (isset($params['date_from'], $params['date_to']) && $params['date_from'] > $params['date_to']) {
+                throw new InvalidArgumentException('Invalid date range.');
+            }
+
+            return $this->reservations->list($params, (int) ($params['page'] ?? 1));
+        });
+    }
+
+    public function representatives(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $this->query($request, []);
+
+            return ['data' => $this->reservations->representatives()];
+        });
+    }
+
+    public function show(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $this->query($request, []);
+
+            return ['data' => $this->reservations->find($id)];
+        });
+    }
+
+    public function voucher(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $this->query($request, []);
+
+            return ['data' => $this->reservations->voucher($id)];
+        });
+    }
+
+    public function history(Request $request, string $id): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $params = $this->query($request, ['page' => $this->pageRules()]);
+
+            return $this->reservations->history($id, (int) ($params['page'] ?? 1));
+        });
+    }
+
+    public function change(Request $request, ?string $id = null): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id): array {
+            $creating = $id === null;
+            if ($request->query() !== [] || ! $request->isJson() || strlen($request->getContent()) > self::MAX_BODY_BYTES) {
+                throw new InvalidArgumentException('A JSON command is required.');
+            }
+            $body = json_decode($request->getContent(), false, 16, JSON_THROW_ON_ERROR);
+            if (! $body instanceof stdClass) {
+                throw new InvalidArgumentException('Invalid command body.');
+            }
+            $raw = (array) $body;
+            $source = $raw['source'] ?? null;
+            if (! is_string($source) || ! in_array($source, ReservationHeaderInput::SOURCES, true)) {
+                throw new InvalidArgumentException('Invalid reservation source.');
+            }
+
+            $rules = $this->headerRules($creating, $source);
+            $hasAgencyReference = array_key_exists('agency_reference', $raw);
+            $input = $this->validate($raw, $rules);
+
+            $routeRaw = $raw['routes'][0] ?? null;
+            if (! $routeRaw instanceof stdClass || ! property_exists($routeRaw, 'rate') || ! $routeRaw->rate instanceof stdClass) {
+                throw new InvalidArgumentException('Exactly one route with explicit rate choice is required.');
+            }
+            $routeInput = $this->validateRoute((array) $routeRaw, $creating);
+            $rateChoice = $this->parseRateChoice((array) $routeRaw->rate, $creating);
+
+            $header = new ReservationHeaderInput(
+                $input['holder_name'],
+                $input['email'] ?? null,
+                $input['phone'] ?? null,
+                $input['adults'],
+                $input['children'],
+                $input['infants'],
+                $input['members'] ?? [],
+                $input['language'] ?? null,
+                $input['public_notes'] ?? null,
+                $input['internal_notes'] ?? null,
+                $source,
+                $input['agency_id'] ?? null,
+                $input['contact_id'] ?? null,
+                $input['agency_reference'] ?? null,
+                $hasAgencyReference,
+                $input['representative_user_id'] ?? null,
+            );
+            $route = new ReservationRouteInput(
+                $routeInput['origin_id'],
+                $routeInput['destination_id'],
+                ReservationText::parseInstant($routeInput['scheduled_at']),
+                $routeInput['mode'],
+                $routeInput['flight'] ?? null,
+                $rateChoice,
+            );
+            $operation = $input['operation_id'];
+
+            return ['data' => $this->reservations->apply(new ReservationCommand(
+                $id ?? $operation,
+                $operation,
+                $input['expected_revision'],
+                $header,
+                $route,
+            ))];
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function headerRules(bool $creating, string $source): array
+    {
+        $req = $creating ? ['sometimes', 'nullable'] : ['present', 'nullable'];
+        $rules = [
+            'operation_id'      => $this->idRules(required: true),
+            'expected_revision' => ['required', 'integer:strict', $creating ? 'in:0' : 'between:1,2147483646'],
+            'holder_name'       => ['required', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
+            'email'             => [...$req, 'string', 'email:rfc', 'max:254'],
+            'phone'             => [...$req, 'string', 'regex:'.ReservationText::PHONE_PATTERN],
+            'adults'            => ['required', 'integer:strict', 'between:0,999'],
+            'children'          => ['required', 'integer:strict', 'between:0,999'],
+            'infants'           => ['required', 'integer:strict', 'between:0,999'],
+            'members'           => [$creating ? 'sometimes' : 'present', 'array', 'list', 'max:200'],
+            'members.*'         => ['required', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
+            'language'          => [...$req, 'string', 'regex:'.ReservationText::LANGUAGE_PATTERN],
+            'public_notes'      => [...$req, 'string', 'max:2000', self::MULTILINE],
+            'internal_notes'    => [...$req, 'string', 'max:2000', self::MULTILINE],
+            'source'            => ['required', Rule::in(ReservationHeaderInput::SOURCES)],
+            'routes'            => ['required', 'array', 'list', 'size:1'],
+        ];
+
+        if ($source === 'agency') {
+            $rules += [
+                'agency_id'        => $this->idRules(required: true),
+                'contact_id'       => [...$req, 'string', self::UUID_RULE],
+                'agency_reference' => ['sometimes', 'nullable', 'string', 'max:120', self::SINGLE_LINE, self::NONBLANK],
+            ];
+        } elseif ($source === 'representative') {
+            $rules['representative_user_id'] = ['required', 'integer:strict', 'between:1,2147483647'];
+        }
+
+        return $rules;
+    }
+
+    /** @param array<string, mixed> $routeInput @return array<string, mixed> */
+    private function validateRoute(array $routeInput, bool $creating): array
+    {
+        return $this->validate($routeInput, [
+            'origin_id'      => $this->idRules(required: true),
+            'destination_id' => $this->idRules(required: true),
+            'scheduled_at'   => ['required', 'string', 'max:64'],
+            'mode'           => ['required', Rule::in(ReservationRouteInput::MODES)],
+            'flight'         => [$creating ? 'sometimes' : 'present', 'nullable', 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
+            'rate'           => ['required'],
+        ]);
+    }
+
+    /** @param array<string, mixed> $rate */
+    private function parseRateChoice(array $rate, bool $creating): RateChoice
+    {
+        $choice = $rate['choice'] ?? null;
+        if (! is_string($choice) || ! in_array($choice, RateChoice::CHOICES, true)) {
+            throw new InvalidArgumentException('Invalid rate choice.');
+        }
+        if ($choice === 'keep') {
+            if ($creating) {
+                throw new InvalidArgumentException('Keep choice is not valid on creation.');
+            }
+            $this->validate($rate, ['choice' => ['required', 'in:keep']]);
+
+            return RateChoice::keep();
+        }
+        if ($choice === 'pending') {
+            $this->validate($rate, ['choice' => ['required', 'in:pending']]);
+
+            return RateChoice::pending();
+        }
+
+        $validated = $this->validate($rate, [
+            'choice'   => ['required', 'in:authorized'],
+            'id'       => $this->idRules(required: true),
+            'revision' => ['required', 'integer:strict', 'between:1,2147483647'],
+        ]);
+
+        return RateChoice::authorized($validated['id'], $validated['revision']);
+    }
+
+    /** @param array<string, mixed> $rules @return array<string, mixed> */
+    private function query(Request $request, array $rules): array
+    {
+        if ($request->getContent() !== '') {
+            throw new InvalidArgumentException('A read request cannot contain a body.');
+        }
+
+        return $this->validate($request->query(), $rules);
+    }
+
+    /** @param array<string, mixed> $input @param array<string, mixed> $rules @return array<string, mixed> */
+    private function validate(array $input, array $rules): array
+    {
+        $topLevel = array_filter($rules, static fn ($_, string $key): bool => ! str_contains($key, '.'), ARRAY_FILTER_USE_BOTH);
+        if (array_diff_key($input, $topLevel) !== []) {
+            throw new InvalidArgumentException('Unknown fields.');
+        }
+
+        return Validator::make($input, $rules)->validate();
+    }
+
+    /** @return list<string> */
+    private function pageRules(): array
+    {
+        return ['sometimes', 'required', 'string', 'regex:/^[1-9][0-9]{0,3}$/D', 'numeric', 'max:'.Reservations::MAX_PAGE];
+    }
+
+    /** @return list<string> */
+    private function idRules(bool $required = false): array
+    {
+        return $required
+            ? ['required', 'string', self::UUID_RULE]
+            : ['sometimes', 'required', 'string', self::UUID_RULE];
+    }
+
+    private function respond(callable $operation): JsonResponse
+    {
+        try {
+            return response()->json($operation());
+        } catch (AccessDenied) {
+            return response()->json(['error' => ['code' => 'access_denied']], 403);
+        } catch (ReservationNotFound) {
+            return response()->json(['error' => ['code' => 'not_found']], 404);
+        } catch (ReservationConflict $conflict) {
+            return response()->json(['error' => ['code' => $conflict->errorCode]], 409);
+        } catch (InvalidArgumentException|JsonException|ValidationException) {
+            return response()->json(['error' => ['code' => 'validation_failed']], 422);
+        }
+    }
+}
