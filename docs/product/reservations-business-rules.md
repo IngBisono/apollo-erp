@@ -30,13 +30,13 @@ La selección carga el formulario correspondiente. Una reserva no puede cambiar 
 | Niños | Cantidad entera no negativa y sujeta a restricciones del producto. |
 | Infantes | Cantidad entera no negativa y sujeta a restricciones del producto. |
 | Idioma | Opcional; sirve para preparación operativa o del representante. |
-| Miembros/pasajeros | Lista opcional de nombres, aplicable a traslados y excursiones. |
+| Miembros/pasajeros | Lista opcional de miembros con nombre, aplicable a traslados y excursiones. |
 | Observaciones públicas | Visibles en el voucher. |
 | Observaciones internas | Solo para empleados autorizados; nunca aparecen en voucher o salida externa. |
 
 ### Miembros de la reserva
 
-- Los nombres de los miembros son opcionales.
+- La lista de miembros es opcional. Cada miembro registrado se guarda por separado y lleva nombre.
 - Si existen, el voucher los presenta separados de forma legible, inicialmente por comas.
 - Si no existen, el campo `Miembros` del voucher muestra `—`.
 - El conteo de adultos, niños e infantes es independiente de que se hayan escrito todos los nombres.
@@ -97,6 +97,8 @@ Cada pago agregado deberá conservar como mínimo importe, moneda, fecha, métod
 El estado mostrado debe ser una proyección de la condición comercial y los movimientos, no un texto que cualquier usuario pueda cambiar libremente. Finanzas admite pagos parciales de facturas para generalizar el producto; cualquier reembolso, total o parcial, pertenece a Contabilidad y no se ejecuta desde Reservaciones.
 
 ## 5. Reservas de traslado
+
+El correo y el teléfono son opcionales para traslados; pueden faltar ambos.
 
 ### Itinerario con múltiples rutas
 
@@ -394,7 +396,7 @@ La matriz final dependerá de los cargos reales que se definan en RBAC.
 
 1. ¿Una reserva de traslado multifecha aparece una vez por cada ruta en el calendario o solo bajo una fecha principal?
 2. ¿Qué combinaciones adicionales de origen/destino deben admitirse y cómo se clasifican?
-3. ¿Los nombres de miembros serán campos separados por persona o un único texto libre?
+3. **Resuelta.** Cada miembro registrado se guarda por separado con su nombre (§2).
 4. ¿Qué representa exactamente el `número de ticket` usado en la búsqueda?
 5. ¿Qué regla decide la prioridad entre punto de recogida del hotel, del proveedor y de la excursión?
 6. ¿Quiénes pueden restaurar versiones y cuándo se exige justificación además de confirmación?

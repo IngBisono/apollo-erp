@@ -43,13 +43,19 @@ Cambia la forma de documentar y verificar, no el nivel de seguridad.
 Se conservan sin cambios:
 
 - `ci-required` como único check requerido (ADR-0025), PR con conversaciones resueltas, sin bypass, sin force-push ni borrado de `main`.
-- Aprobación del propietario para fusionar PR, cerrar issues, integrar dependencias de peso o declarar completo un milestone.
+- Se puede fusionar una PR con `ci-required` en verde y la revisión independiente de Claude mediante GitHub Actions sin hallazgos bloqueantes sobre la revisión exacta. Requieren aprobación expresa del propietario las dependencias de peso, ADR y gobernanza, el cierre de issues y milestones, y las demás acciones protegidas enumeradas en §4.
 - Sin acciones de producción, sin gasto, sin creación de runners, sin activar secretos, sin datos reales de pasajeros y sin borrar originales locales sin autorización.
 - Inventario SBOM y de licencias para toda dependencia nueva.
 - No modificar el núcleo de AureusERP.
 - Pruebas de autorización, aislamiento, idempotencia y auditoría proporcionales al riesgo.
 
 Recortar los filtros de los workflows de GitHub Actions queda como un spike aparte, con aprobación del propietario. Este ADR no modifica ningún workflow.
+
+### Precisiones del propietario (2026-12-16)
+
+- El Tramo 1 empieza por el corte vertical de llegada (#15 → #16 → #17) y después amplía catálogo, reservaciones y operaciones.
+- M4 se reduce a «operaciones manuales»: #27, #28, #29 y, de #33, no-show, go-show y servicio urgente. Se difieren #30, #31, #32, #34 y el resto de #33.
+- Claude mediante GitHub Actions es el revisor independiente de las PR; la revisión debe corresponder a la revisión exacta. Siguen requiriendo aprobación expresa del propietario las dependencias de peso, ADR y gobernanza, el cierre de issues y milestones, y todo lo demás ya enumerado en §4: producción, gasto, secretos, datos reales de pasajeros y borrado de originales locales.
 
 ## Consecuencias
 
