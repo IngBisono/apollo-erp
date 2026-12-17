@@ -132,6 +132,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.equal(b2bRes.routes[0].total, '65.00');
   assert.equal(b2bRes.routes[0].total_status, 'calculated');
   assert.deepEqual(b2bRes.members, ['Pasajero Uno', 'Pasajero Dos', 'Pasajero Tres']);
+  assert.deepEqual((await resActor(`${base}/${b2bRes.id}`)).data, b2bRes);
 
   // Idempotent retry & conflict checks: altered body, different actor with reservations.write, PATCH reusing create operation_id.
   assert.deepEqual((await resActor(base, 'POST', b2bCreate)).data, b2bRes);
@@ -238,6 +239,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   }), 2))).data;
   assert.equal(reselected.routes[0].rate.amount, '90.00');
   assert.equal(reselected.routes[0].total, '90.00');
+  assert.deepEqual((await resActor(`${base}/${b2bRes.id}`)).data, reselected);
   await resActor(`${base}/${b2bRes.id}`, 'PATCH', {
     ...patchPayload(reselected),
     operation_id: b2bCreate.operation_id,
@@ -274,6 +276,8 @@ export async function checkReservationsHttp(client, users, fixture) {
     routes: [baseRoute({ scheduled_at: '2030-01-10T09:00:00-04:00', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
   })))).data;
   assert.equal(branchRes.branch_id, branchAUser.branch_id ?? 'branch-a');
+  assert.deepEqual((await branchActor(`${base}/${branchRes.id}`)).data, branchRes);
+  assert.deepEqual((await admin(`${base}/${branchRes.id}`)).data, branchRes);
   await branchActor(`${base}/${b2bRes.id}`, 'GET', undefined, 404);
   await branchActor(`${base}/${b2bRes.id}/voucher`, 'GET', undefined, 404);
   await branchActor(`${base}/${b2bRes.id}/history`, 'GET', undefined, 404);
@@ -284,6 +288,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   // Branchless admin edits branch-a reservation -> branch_id preserved!
   const adminEditedBranch = (await admin(`${base}/${branchRes.id}`, 'PATCH', cmd(patchPayload(branchRes, { holder_name: 'Sucursal A Editado' }), 1))).data;
   assert.equal(adminEditedBranch.branch_id, 'branch-a');
+  assert.deepEqual((await branchActor(`${base}/${branchRes.id}`)).data, adminEditedBranch);
 
   // Another branch (branch-b) receives 404 on branch-a reservation and does not list it.
   const branchBMembership = (await admin('/identity/memberships', 'POST', {
