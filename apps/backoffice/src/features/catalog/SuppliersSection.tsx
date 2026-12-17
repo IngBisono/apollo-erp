@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, Pencil, Plus, Power, Truck } from "lucide-react";
+import { History, Pencil, Plus, Power, Truck, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import type {
@@ -28,6 +28,8 @@ import {
   useCatalogActivationToggle,
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
+import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createSupplierDuplicateVerifier } from "./import/duplicate-verifiers";
 import {
   buildCanonicalConflictRows,
   buildCompanyPartnerPayload,
@@ -437,8 +439,10 @@ export function SuppliersSection({
   const [historySupplier, setHistorySupplier] = useState<PartySupplierRead | null>(null);
   const [notice, setNotice] = useState("");
   const [formDirty, setFormDirty] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty = editorState.mode !== "closed" && formDirty;
+  const isDirty = (editorState.mode !== "closed" && formDirty) || (importOpen && importDirty);
   const unsaved = useUnsavedChangesRegistry("catalog-suppliers", isDirty);
   const blocker = useCatalogUnsavedBlocker(isDirty);
 
@@ -626,6 +630,8 @@ export function SuppliersSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
                     setEditorState({ mode: "edit", supplier: row, reloadSeq: 0 });
                   })
                 }
@@ -686,6 +692,29 @@ export function SuppliersSection({
         <p className="error" role="alert">
           {toggle.errorMessage}
         </p>
+      )}
+
+      {importOpen && canWrite && (
+        <CatalogImportPanel
+          kind="suppliers"
+          executeCreate={(payload, operationId, signal) =>
+            partiesApi.createSupplier(
+              membership,
+              csrfToken,
+              { ...payload, operation_id: operationId },
+              signal,
+            )
+          }
+          verifyDuplicate={createSupplierDuplicateVerifier(partiesApi, membership)}
+          onAnyCreated={() => void invalidateSuppliersCache()}
+          onDirtyChange={setImportDirty}
+          onRequestClose={() =>
+            unsaved.requestLeaveConfirmation(() => {
+              setImportDirty(false);
+              setImportOpen(false);
+            })
+          }
+        />
       )}
 
       {editorState.mode !== "closed" && canWrite && (
@@ -762,18 +791,35 @@ export function SuppliersSection({
         onRetry={() => void suppliersQuery.refetch()}
         toolbarActions={
           canWrite ? (
-            <Button
-              variant="primary"
-              onClick={() =>
-                unsaved.requestLeaveConfirmation(() => {
-                  setNotice("");
-                  setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
-                })
-              }
-            >
-              <Plus aria-hidden="true" />
-              {es.catalog.actions.createSupplier}
-            </Button>
+            <div className="actions">
+              <Button
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setFormDirty(false);
+                    setEditorState({ mode: "closed" });
+                    setImportOpen(true);
+                  })
+                }
+              >
+                <Upload aria-hidden="true" />
+                {es.catalog.actions.importAction}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
+                    setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
+                  })
+                }
+              >
+                <Plus aria-hidden="true" />
+                {es.catalog.actions.createSupplier}
+              </Button>
+            </div>
           ) : undefined
         }
         pagination={

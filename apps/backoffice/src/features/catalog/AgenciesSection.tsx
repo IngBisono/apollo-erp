@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, History, Pencil, Plus, Power, Users } from "lucide-react";
+import { Building2, History, Pencil, Plus, Power, Upload, Users } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import type {
@@ -29,6 +29,8 @@ import {
   useCatalogActivationToggle,
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
+import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createAgencyDuplicateVerifier } from "./import/duplicate-verifiers";
 import {
   agencyPartnerFieldAliases,
   buildCanonicalConflictRows,
@@ -407,8 +409,13 @@ export function AgenciesSection({
   const [notice, setNotice] = useState("");
   const [agencyFormDirty, setAgencyFormDirty] = useState(false);
   const [contactFormDirty, setContactFormDirty] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty = (editorState.mode !== "closed" && agencyFormDirty) || contactFormDirty;
+  const isDirty =
+    (editorState.mode !== "closed" && agencyFormDirty) ||
+    contactFormDirty ||
+    (importOpen && importDirty);
   const unsaved = useUnsavedChangesRegistry("catalog-agencies", isDirty);
   const blocker = useCatalogUnsavedBlocker(isDirty);
 
@@ -624,6 +631,8 @@ export function AgenciesSection({
               onClick={() =>
                 unsaved.requestLeaveConfirmation(() => {
                   setNotice("");
+                  setImportDirty(false);
+                  setImportOpen(false);
                   setEditorState({ mode: "closed" });
                   setAgencyFormDirty(false);
                   setSelectedAgency(row);
@@ -638,6 +647,8 @@ export function AgenciesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
                     setEditorState({ mode: "edit", agency: row, reloadSeq: 0 });
                   })
                 }
@@ -698,6 +709,29 @@ export function AgenciesSection({
         <p className="error" role="alert">
           {toggle.errorMessage}
         </p>
+      )}
+
+      {importOpen && canWrite && (
+        <CatalogImportPanel
+          kind="agencies"
+          executeCreate={(payload, operationId, signal) =>
+            partiesApi.createAgency(
+              membership,
+              csrfToken,
+              { ...payload, operation_id: operationId },
+              signal,
+            )
+          }
+          verifyDuplicate={createAgencyDuplicateVerifier(partiesApi, membership)}
+          onAnyCreated={() => void invalidateAgenciesCache()}
+          onDirtyChange={setImportDirty}
+          onRequestClose={() =>
+            unsaved.requestLeaveConfirmation(() => {
+              setImportDirty(false);
+              setImportOpen(false);
+            })
+          }
+        />
       )}
 
       {editorState.mode !== "closed" && canWrite && (
@@ -777,18 +811,35 @@ export function AgenciesSection({
         onRetry={() => void agenciesQuery.refetch()}
         toolbarActions={
           canWrite ? (
-            <Button
-              variant="primary"
-              onClick={() =>
-                unsaved.requestLeaveConfirmation(() => {
-                  setNotice("");
-                  setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
-                })
-              }
-            >
-              <Plus aria-hidden="true" />
-              {es.catalog.actions.createAgency}
-            </Button>
+            <div className="actions">
+              <Button
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setAgencyFormDirty(false);
+                    setEditorState({ mode: "closed" });
+                    setImportOpen(true);
+                  })
+                }
+              >
+                <Upload aria-hidden="true" />
+                {es.catalog.actions.importAction}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
+                    setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
+                  })
+                }
+              >
+                <Plus aria-hidden="true" />
+                {es.catalog.actions.createAgency}
+              </Button>
+            </div>
           ) : undefined
         }
         pagination={

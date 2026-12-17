@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, MapPin, Pencil, Plus, Power } from "lucide-react";
+import { History, MapPin, Pencil, Plus, Power, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { CatalogApi, CatalogZone } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
@@ -22,6 +22,8 @@ import {
   useCatalogActivationToggle,
   useCatalogUnsavedBlocker,
 } from "./catalog-shared";
+import { CatalogImportPanel } from "./import/CatalogImportPanel";
+import { createZoneDuplicateVerifier } from "./import/duplicate-verifiers";
 
 type ZoneFormValues = {
   code: string;
@@ -217,8 +219,10 @@ export function ZonesSection({
   const [historyZone, setHistoryZone] = useState<CatalogZone | null>(null);
   const [notice, setNotice] = useState("");
   const [formDirty, setFormDirty] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty = editorState.mode !== "closed" && formDirty;
+  const isDirty = (editorState.mode !== "closed" && formDirty) || (importOpen && importDirty);
   const unsaved = useUnsavedChangesRegistry("catalog-zones", isDirty);
   const blocker = useCatalogUnsavedBlocker(isDirty);
 
@@ -350,6 +354,8 @@ export function ZonesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
                     setEditorState({ mode: "edit", zone: row, reloadSeq: 0 });
                   })
                 }
@@ -403,6 +409,29 @@ export function ZonesSection({
         <p className="error" role="alert">
           {toggle.errorMessage}
         </p>
+      )}
+
+      {importOpen && canWrite && (
+        <CatalogImportPanel
+          kind="zones"
+          executeCreate={(payload, operationId, signal) =>
+            catalogApi.createZone(
+              membership,
+              csrfToken,
+              { ...payload, operation_id: operationId },
+              signal,
+            )
+          }
+          verifyDuplicate={createZoneDuplicateVerifier(catalogApi, membership)}
+          onAnyCreated={() => void invalidateZonesCache()}
+          onDirtyChange={setImportDirty}
+          onRequestClose={() =>
+            unsaved.requestLeaveConfirmation(() => {
+              setImportDirty(false);
+              setImportOpen(false);
+            })
+          }
+        />
       )}
 
       {editorState.mode !== "closed" && canWrite && (
@@ -478,18 +507,35 @@ export function ZonesSection({
         onRetry={() => void zonesQuery.refetch()}
         toolbarActions={
           canWrite ? (
-            <Button
-              variant="primary"
-              onClick={() =>
-                unsaved.requestLeaveConfirmation(() => {
-                  setNotice("");
-                  setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
-                })
-              }
-            >
-              <Plus aria-hidden="true" />
-              {es.catalog.actions.createZone}
-            </Button>
+            <div className="actions">
+              <Button
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setFormDirty(false);
+                    setEditorState({ mode: "closed" });
+                    setImportOpen(true);
+                  })
+                }
+              >
+                <Upload aria-hidden="true" />
+                {es.catalog.actions.importAction}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() =>
+                  unsaved.requestLeaveConfirmation(() => {
+                    setNotice("");
+                    setImportDirty(false);
+                    setImportOpen(false);
+                    setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
+                  })
+                }
+              >
+                <Plus aria-hidden="true" />
+                {es.catalog.actions.createZone}
+              </Button>
+            </div>
           ) : undefined
         }
         pagination={
