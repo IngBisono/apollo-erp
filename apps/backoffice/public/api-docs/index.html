@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-UZjTuB6Q6iCWtDlHP6mkDW4ViBsJi4GnjGJrxHB/6N4='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-ZZ445s0TUIfzOkYc5rjLVq72nQzb7WekpX/7O4JIyd8='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -951,6 +951,23 @@ textarea.input {
 .place-aliases-summary {
   margin: 0;
 }
+.party-services-fieldset {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  display: grid;
+  gap: 6px;
+}
+.party-services-fieldset legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.party-services-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -1017,6 +1034,7 @@ textarea.input {
     border: 0;
     text-align: left;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   .data-table-responsive td[data-label]::before {
     content: attr(data-label);

@@ -165,13 +165,18 @@ export const es = {
   catalog: {
     eyebrow: "CONFIGURACIÓN / CATÁLOGO",
     heading: "Catálogo operativo",
-    subtitle: "Zonas y lugares operativos para traslados y excursiones.",
+    subtitle: "Zonas, lugares, agencias y proveedores operativos para traslados y excursiones.",
     tabsLabel: "Apartados del catálogo",
     readOnlyNotice:
       "Tu perfil tiene acceso de solo lectura al catálogo. Para crear o modificar registros se requiere el permiso de gestión de configuración.",
+    tabAccessDeniedTitle: "No tienes permiso para ver este apartado",
+    tabAccessDeniedDescription:
+      "Tu perfil activo no incluye permisos de lectura para esta pestaña del catálogo.",
     tabs: {
       zonas: "Zonas",
       lugares: "Lugares",
+      agencias: "Agencias",
+      proveedores: "Proveedores",
     },
     statuses: {
       all: "Todos",
@@ -181,6 +186,11 @@ export const es = {
     actions: {
       createZone: "Nueva zona",
       createPlace: "Nuevo lugar",
+      createAgency: "Nueva agencia",
+      createContact: "Nuevo contacto",
+      createSupplier: "Nuevo proveedor",
+      contacts: "Contactos",
+      backToAgencies: "Volver a agencias",
       edit: "Editar",
       assignZone: "Asignar zona",
       activate: "Activar",
@@ -191,6 +201,9 @@ export const es = {
       saveZoneAssignment: "Guardar asignación de zona",
       closeHistory: "Cerrar historial",
       openExisting: "Abrir registro existente",
+      useExistingPartner: "Usar el registro existente",
+      searchInList: "Buscar en el listado",
+      goToZones: "Ir a Zonas",
       retry: "Reintentar",
       dismiss: "Cerrar",
     },
@@ -373,11 +386,182 @@ export const es = {
       actorUser: (userId: number) => `Usuario #${userId}`,
       createdEntry: "Registro inicial creado",
       noFieldDiff: "Revisión confirmada sin cambios visibles en los campos mostrados.",
+      canonicalFields: {
+        name: "nombre",
+        tax_id: "RNC",
+        email: "correo",
+        phone: "teléfono",
+      },
+      canonicalChangedList: (fields: string) => `Cambió: ${fields}`,
       valueActive: "Activa",
       valueInactive: "Inactiva",
       valueEmpty: "Vacío",
       fieldChange: (label: string, from: string, to: string) => `${label}: ${from} → ${to}`,
       fieldInitial: (label: string, value: string) => `${label}: ${value}`,
+    },
+    parties: {
+      searchPlaceholder: "Buscar por nombre…",
+      duplicateTitle: "Ya existe un registro en el directorio",
+      duplicateDescription:
+        "Si eliges usar el registro existente, se guardarán los datos actuales ya almacenados en el directorio y se descartarán los que escribiste.",
+      duplicateAlreadyInListTitle: "Este registro ya está en este listado",
+      duplicateAlreadyInListDescription:
+        "Ya existe un perfil vinculado a esa entidad en este listado. Puedes buscarlo para revisarlo o editarlo.",
+      archivedBadge: "Archivado en el directorio",
+      unavailableBadge: "No disponible",
+      archivedExplanation:
+        "El registro canónico base está archivado: solo se permite desactivar este perfil mientras siga activo.",
+      unavailableExplanation:
+        "El registro canónico base no está disponible: solo se permite desactivar este perfil mientras siga activo.",
+      partnerMissingVersionNotice:
+        "No se pudo verificar la versión del registro base para modificar sus datos canónicos; solo puedes ajustar los datos propios del perfil.",
+      postSaveFetchFailed:
+        "Los cambios se guardaron correctamente, pero no se pudo recargar la ficha al momento. Si no ves los datos actualizados, reintenta cargar el listado.",
+      nameRequired: "El nombre es obligatorio.",
+      emailInvalid: "Indica un correo electrónico válido o deja el campo vacío.",
+      phoneInvalid:
+        "El teléfono solo admite números, espacios, +, -, paréntesis, puntos y # (máx. 40 caracteres).",
+      taxIdInvalid:
+        "El RNC solo admite letras, números, espacios, puntos y guiones, empezando por letra o dígito.",
+      serviceRequired: "Selecciona al menos un servicio ofrecido (transporte o excursión).",
+      nameLabel: "Nombre",
+      nameHint: "Nombre visible para operaciones y facturación (máx. 160 caracteres).",
+      taxIdLabel: "RNC",
+      taxIdHint: "Identificación fiscal o tributaria. Opcional.",
+      emailLabel: "Correo electrónico",
+      emailHint: "Opcional. Se guarda en el directorio canónico.",
+      phoneLabel: "Teléfono",
+      phoneHint: "Opcional. Se guarda en el directorio canónico.",
+      emptyText: "Sin especificar",
+      policies: {
+        required: "Obligatoria",
+        optional: "Opcional",
+        unused: "No utilizada",
+      },
+      services: {
+        transport: "Transporte",
+        excursion: "Excursión",
+      },
+      fields: {
+        name: "Nombre",
+        tax_id: "RNC",
+        email: "Correo",
+        phone: "Teléfono",
+        reference_policy: "Política de referencia",
+        services: "Servicios",
+        active: "Estado",
+      },
+    },
+    agencies: {
+      tableTitle: "Listado de agencias",
+      tableCaption: "Agencias operativas vinculadas al directorio del operador",
+      loadingTitle: "Cargando agencias…",
+      emptyTitle: "Aún no hay agencias registradas",
+      emptyDescription:
+        "Registra agencias compradoras o vincula una ya existente en el directorio.",
+      emptyFilteredTitle: "No hay agencias que coincidan con los filtros",
+      emptyFilteredDescription: "Prueba limpiando el filtro de nombre, política o estado.",
+      errorTitle: "No se pudieron cargar las agencias",
+      createHeading: "Nueva agencia",
+      editHeading: (name: string) => `Editar agencia: ${name}`,
+      statusActive: "Activa",
+      statusInactive: "Inactiva",
+      statusFilterAll: "Todas",
+      statusFilterActive: "Activas",
+      statusFilterInactive: "Inactivas",
+      policyFilterLabel: "Política de referencia",
+      policyFilterAll: "Todas las políticas",
+      policyLabel: "Política de referencia",
+      policyHint:
+        "Define si se exige una referencia externa al crear reservaciones de esta agencia.",
+      activeCheckboxLabel: "Agencia activa para operaciones",
+      createdNotice: (name: string) => `Agencia "${name}" registrada correctamente.`,
+      updatedNotice: (name: string) => `Agencia "${name}" actualizada correctamente.`,
+      reloadedNotice: (name: string) => `Se cargó la última versión de "${name}".`,
+      confirmToggleTitle: (active: boolean) => (active ? "Desactivar agencia" : "Activar agencia"),
+      confirmToggleDescription: (name: string, active: boolean) =>
+        active
+          ? `¿Confirmas que deseas desactivar "${name}"? Sus contactos figurarán como no disponibles y no podrán crearse nuevos mientras permanezca inactiva.`
+          : `¿Confirmas que deseas volver a activar "${name}"?`,
+      confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+      columns: {
+        name: "Nombre / RNC",
+        contact: "Contacto",
+        policy: "Referencia",
+        status: "Estado",
+        actions: "Acciones",
+      },
+    },
+    contacts: {
+      sectionTitle: (agencyName: string) => `Contactos de ${agencyName}`,
+      tableTitle: "Listado de contactos",
+      tableCaption: "Personas de contacto asociadas a la agencia seleccionada",
+      loadingTitle: "Cargando contactos…",
+      emptyTitle: "Esta agencia aún no tiene contactos registrados",
+      emptyDescription:
+        "Registra las personas de contacto operativas o comerciales de esta agencia.",
+      emptyFilteredTitle: "No hay contactos que coincidan con los filtros",
+      emptyFilteredDescription: "Prueba cambiando el nombre buscado o el estado.",
+      errorTitle: "No se pudieron cargar los contactos",
+      agencyInactiveNotice:
+        "Esta agencia no está disponible en este momento; sus contactos aparecen como no disponibles y no se pueden crear nuevos ni editarlos.",
+      createHeading: "Nuevo contacto",
+      editHeading: (name: string) => `Editar contacto: ${name}`,
+      statusActive: "Activo",
+      statusInactive: "Inactivo",
+      activeCheckboxLabel: "Contacto activo para esta agencia",
+      createdNotice: (name: string) => `Contacto "${name}" registrado correctamente.`,
+      updatedNotice: (name: string) => `Contacto "${name}" actualizado correctamente.`,
+      reloadedNotice: (name: string) => `Se cargó la última versión de "${name}".`,
+      confirmToggleTitle: (active: boolean) =>
+        active ? "Desactivar contacto" : "Activar contacto",
+      confirmToggleDescription: (name: string, active: boolean) =>
+        active
+          ? `¿Confirmas que deseas desactivar a "${name}"?`
+          : `¿Confirmas que deseas volver a activar a "${name}"?`,
+      confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+      columns: {
+        name: "Nombre",
+        contact: "Correo y teléfono",
+        status: "Estado",
+        actions: "Acciones",
+      },
+    },
+    suppliers: {
+      tableTitle: "Listado de proveedores",
+      tableCaption: "Proveedores operativos de transporte o excursiones",
+      loadingTitle: "Cargando proveedores…",
+      emptyTitle: "Aún no hay proveedores registrados",
+      emptyDescription: "Registra proveedores de transporte o excursiones para operaciones.",
+      emptyFilteredTitle: "No hay proveedores que coincidan con los filtros",
+      emptyFilteredDescription: "Prueba limpiando el filtro de nombre, servicio o estado.",
+      errorTitle: "No se pudieron cargar los proveedores",
+      createHeading: "Nuevo proveedor",
+      editHeading: (name: string) => `Editar proveedor: ${name}`,
+      statusActive: "Activo",
+      statusInactive: "Inactivo",
+      serviceFilterLabel: "Servicio",
+      serviceFilterAll: "Todos los servicios",
+      servicesLabel: "Servicios que ofrece",
+      servicesHint: "Marca al menos uno: transporte, excursión o ambos.",
+      activeCheckboxLabel: "Proveedor activo para asignaciones operativas",
+      createdNotice: (name: string) => `Proveedor "${name}" registrado correctamente.`,
+      updatedNotice: (name: string) => `Proveedor "${name}" actualizado correctamente.`,
+      reloadedNotice: (name: string) => `Se cargó la última versión de "${name}".`,
+      confirmToggleTitle: (active: boolean) =>
+        active ? "Desactivar proveedor" : "Activar proveedor",
+      confirmToggleDescription: (name: string, active: boolean) =>
+        active
+          ? `¿Confirmas que deseas desactivar a "${name}"?`
+          : `¿Confirmas que deseas volver a activar a "${name}"?`,
+      confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+      columns: {
+        name: "Nombre / RNC",
+        contact: "Contacto",
+        services: "Servicios",
+        status: "Estado",
+        actions: "Acciones",
+      },
     },
   },
 } as const;

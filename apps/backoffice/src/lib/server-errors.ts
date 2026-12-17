@@ -14,6 +14,7 @@ export class ApiRequestError extends Error {
       fieldErrors?: ServerFieldErrors;
       currentRevision?: number;
       existingId?: string;
+      existingPartnerId?: number;
       uncertain?: boolean;
     },
   ) {
@@ -22,12 +23,14 @@ export class ApiRequestError extends Error {
     this.fieldErrors = options?.fieldErrors;
     this.currentRevision = options?.currentRevision;
     this.existingId = options?.existingId;
+    this.existingPartnerId = options?.existingPartnerId;
     this.uncertain = options?.uncertain ?? status >= 500;
   }
 
   public readonly fieldErrors?: ServerFieldErrors;
   public readonly currentRevision?: number;
   public readonly existingId?: string;
+  public readonly existingPartnerId?: number;
 }
 
 function firstErrorMessage(value: unknown): string | null {
@@ -80,11 +83,13 @@ export function applyServerValidationErrors<TFieldValues extends FieldValues>(
   setError: UseFormSetError<TFieldValues>,
   fieldErrors: ServerFieldErrors,
   allowedFields?: ReadonlySet<Path<TFieldValues>>,
+  fieldAliases?: Readonly<Record<string, Path<TFieldValues>>>,
 ): string[] {
   const unmapped: string[] = [];
   for (const [field, message] of Object.entries(fieldErrors)) {
-    if (!allowedFields || allowedFields.has(field as Path<TFieldValues>)) {
-      setError(field as Path<TFieldValues>, { type: "server", message });
+    const mappedField = fieldAliases?.[field] ?? (field as Path<TFieldValues>);
+    if (!allowedFields || allowedFields.has(mappedField)) {
+      setError(mappedField, { type: "server", message });
     } else {
       unmapped.push(message);
     }
@@ -109,6 +114,19 @@ export function isCatalogDuplicateError(
     error.code === "catalog_duplicate" &&
     typeof error.existingId === "string" &&
     error.existingId.length > 0
+  );
+}
+
+export function isPartyDuplicateError(
+  error: unknown,
+): error is ApiRequestError & { existingPartnerId: number } {
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 409 &&
+    error.code === "party_duplicate" &&
+    typeof error.existingPartnerId === "number" &&
+    Number.isInteger(error.existingPartnerId) &&
+    error.existingPartnerId > 0
   );
 }
 
@@ -144,12 +162,19 @@ export function parseApiFailure(
     typeof nestedError?.existing_id === "string" && nestedError.existing_id.trim()
       ? nestedError.existing_id.trim()
       : undefined;
+  const existingPartnerId =
+    typeof nestedError?.existing_partner_id === "number" &&
+    Number.isInteger(nestedError.existing_partner_id) &&
+    nestedError.existing_partner_id > 0
+      ? nestedError.existing_partner_id
+      : undefined;
   const currentRevision =
     typeof nestedError?.current_revision === "number" ? nestedError.current_revision : undefined;
 
   return new ApiRequestError(status, code, message, {
     fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
     existingId,
+    existingPartnerId,
     currentRevision,
     uncertain: status >= 500,
   });

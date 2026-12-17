@@ -147,6 +147,7 @@ describe("Catalog helpers and contract client", () => {
       `?tab=lugares&q=%20Hard%20Rock%20&status=inactive&type=lodging&zone_id=${sampleZone.id}&page=3`,
     );
     expect(parsed).toEqual({
+      ...defaultCatalogUrlSearch,
       tab: "lugares",
       q: "Hard Rock",
       status: "inactive",

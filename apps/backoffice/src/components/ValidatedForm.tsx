@@ -17,6 +17,7 @@ import {
   ApiRequestError,
   applyServerValidationErrors,
   isCatalogDuplicateError,
+  isPartyDuplicateError,
   isRevisionConflictError,
 } from "../lib/server-errors";
 import { Button } from "./Button";
@@ -36,16 +37,25 @@ export function useServerValidatedForm<
 >(options: {
   defaultValues: DefaultValues<TFieldValues>;
   allowedFields?: ReadonlySet<Path<TFieldValues>>;
+  fieldAliases?: Readonly<Record<string, Path<TFieldValues>>>;
   expectedRevision?: number;
   onSubmitCommand: (values: TFieldValues, operationId: string) => Promise<TResult>;
   onSuccess?: (result: TResult, values: TFieldValues) => void;
 }) {
-  const { defaultValues, allowedFields, expectedRevision, onSubmitCommand, onSuccess } = options;
+  const {
+    defaultValues,
+    allowedFields,
+    fieldAliases,
+    expectedRevision,
+    onSubmitCommand,
+    onSuccess,
+  } = options;
 
   const form = useForm<TFieldValues>({ defaultValues });
   const [rootErrors, setRootErrors] = useState<string[]>([]);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [duplicateExistingId, setDuplicateExistingId] = useState<string | null>(null);
+  const [duplicateExistingPartnerId, setDuplicateExistingPartnerId] = useState<number | null>(null);
   const [lastOperationId, setLastOperationId] = useState<string | null>(null);
 
   const command = useIdempotentCommand<TFieldValues, TResult>(onSubmitCommand);
@@ -54,6 +64,10 @@ export function useServerValidatedForm<
     (error: unknown, values: TFieldValues, commandUncertain: boolean) => {
       if (isCatalogDuplicateError(error)) {
         setDuplicateExistingId(error.existingId);
+        return;
+      }
+      if (isPartyDuplicateError(error)) {
+        setDuplicateExistingPartnerId(error.existingPartnerId);
         return;
       }
       if (isRevisionConflictError(error)) {
@@ -70,6 +84,7 @@ export function useServerValidatedForm<
           form.setError,
           error.fieldErrors,
           allowedFields,
+          fieldAliases,
         );
         if (unmapped.length > 0) {
           setRootErrors(unmapped);
@@ -94,7 +109,7 @@ export function useServerValidatedForm<
       setRootErrors([es.patterns.form.validationSummary]);
       void values;
     },
-    [allowedFields, expectedRevision, form.setError],
+    [allowedFields, expectedRevision, fieldAliases, form.setError],
   );
 
   const handleValidSubmit: SubmitHandler<TFieldValues> = useCallback(
@@ -103,6 +118,7 @@ export function useServerValidatedForm<
       setRootErrors([]);
       setConflict(null);
       setDuplicateExistingId(null);
+      setDuplicateExistingPartnerId(null);
 
       let outcome: CommandSubmitOutcome<TFieldValues, TResult>;
       try {
@@ -129,6 +145,7 @@ export function useServerValidatedForm<
     setRootErrors([]);
     setConflict(null);
     setDuplicateExistingId(null);
+    setDuplicateExistingPartnerId(null);
     const original = command.uncertainOriginalPayload;
     if (!original) return;
     let outcome: CommandSubmitOutcome<TFieldValues, TResult> | null;
@@ -149,11 +166,15 @@ export function useServerValidatedForm<
   }, [command, form, handleFailure, onSuccess]);
 
   const dismissConflict = useCallback(() => setConflict(null), []);
-  const clearDuplicate = useCallback(() => setDuplicateExistingId(null), []);
+  const clearDuplicate = useCallback(() => {
+    setDuplicateExistingId(null);
+    setDuplicateExistingPartnerId(null);
+  }, []);
   const resetFeedback = useCallback(() => {
     setRootErrors([]);
     setConflict(null);
     setDuplicateExistingId(null);
+    setDuplicateExistingPartnerId(null);
   }, []);
 
   return {
@@ -171,6 +192,7 @@ export function useServerValidatedForm<
     conflict,
     dismissConflict,
     duplicateExistingId,
+    duplicateExistingPartnerId,
     clearDuplicate,
     resetFeedback,
     lastOperationId,

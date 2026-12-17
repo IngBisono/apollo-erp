@@ -913,6 +913,23 @@ textarea.input {
 .place-aliases-summary {
   margin: 0;
 }
+.party-services-fieldset {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  display: grid;
+  gap: 6px;
+}
+.party-services-fieldset legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.party-services-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -979,6 +996,7 @@ textarea.input {
     border: 0;
     text-align: left;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
   .data-table-responsive td[data-label]::before {
     content: attr(data-label);
