@@ -316,13 +316,11 @@ describe("catalog parties helpers, history & access rules", () => {
       "?tab=agencias&q=Sol&status=active&reference_policy=required&page=2&email=bad@example.com",
     );
     expect(parsedAgency).toEqual({
+      ...defaultCatalogUrlSearch,
       tab: "agencias",
       q: "Sol",
       status: "active",
-      type: "all",
-      zone_id: "all",
       reference_policy: "required",
-      service: "all",
       page: 2,
     });
     expect(serializeCatalogUrlSearch(parsedAgency)).toEqual({

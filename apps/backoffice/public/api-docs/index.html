@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-FYrViICf+U1Tcue4rxKUG4Bk/iJKDBNg7BUNnRiTlt0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-s9zKu5VfZw5bIpbT5dKjESSKerEL4RlYj+OgSNUlCxQ='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -674,6 +674,26 @@ footer {
 .filter-status {
   flex: 0 1 180px;
 }
+.filter-date {
+  flex: 0 1 250px;
+}
+.filter-date-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.filter-date-row .input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.tabular-amount {
+  font-variant-numeric: tabular-nums;
+}
+.amount-input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .filter-field label {
   margin: 0 0 6px;
 }
@@ -999,7 +1019,8 @@ textarea.input {
     padding: 14px;
   }
   .filter-search,
-  .filter-status {
+  .filter-status,
+  .filter-date {
     flex: 1 1 100%;
   }
   .data-table-responsive thead {

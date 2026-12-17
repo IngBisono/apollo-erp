@@ -18,6 +18,7 @@ import {
   applyServerValidationErrors,
   isCatalogDuplicateError,
   isPartyDuplicateError,
+  isRateOverlapError,
   isRevisionConflictError,
 } from "../lib/server-errors";
 import { Button } from "./Button";
@@ -56,6 +57,7 @@ export function useServerValidatedForm<
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [duplicateExistingId, setDuplicateExistingId] = useState<string | null>(null);
   const [duplicateExistingPartnerId, setDuplicateExistingPartnerId] = useState<number | null>(null);
+  const [rateOverlapExistingId, setRateOverlapExistingId] = useState<string | null>(null);
   const [lastOperationId, setLastOperationId] = useState<string | null>(null);
 
   const command = useIdempotentCommand<TFieldValues, TResult>(onSubmitCommand);
@@ -68,6 +70,10 @@ export function useServerValidatedForm<
       }
       if (isPartyDuplicateError(error)) {
         setDuplicateExistingPartnerId(error.existingPartnerId);
+        return;
+      }
+      if (isRateOverlapError(error)) {
+        setRateOverlapExistingId(error.existingId);
         return;
       }
       if (isRevisionConflictError(error)) {
@@ -119,6 +125,7 @@ export function useServerValidatedForm<
       setConflict(null);
       setDuplicateExistingId(null);
       setDuplicateExistingPartnerId(null);
+      setRateOverlapExistingId(null);
 
       let outcome: CommandSubmitOutcome<TFieldValues, TResult>;
       try {
@@ -146,6 +153,7 @@ export function useServerValidatedForm<
     setConflict(null);
     setDuplicateExistingId(null);
     setDuplicateExistingPartnerId(null);
+    setRateOverlapExistingId(null);
     const original = command.uncertainOriginalPayload;
     if (!original) return;
     let outcome: CommandSubmitOutcome<TFieldValues, TResult> | null;
@@ -169,12 +177,14 @@ export function useServerValidatedForm<
   const clearDuplicate = useCallback(() => {
     setDuplicateExistingId(null);
     setDuplicateExistingPartnerId(null);
+    setRateOverlapExistingId(null);
   }, []);
   const resetFeedback = useCallback(() => {
     setRootErrors([]);
     setConflict(null);
     setDuplicateExistingId(null);
     setDuplicateExistingPartnerId(null);
+    setRateOverlapExistingId(null);
   }, []);
 
   return {
@@ -193,6 +203,7 @@ export function useServerValidatedForm<
     dismissConflict,
     duplicateExistingId,
     duplicateExistingPartnerId,
+    rateOverlapExistingId,
     clearDuplicate,
     resetFeedback,
     lastOperationId,

@@ -1,0 +1,829 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { type ReactNode, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CatalogApi, CatalogPlace, CatalogZone } from "../src/api/catalog-api";
+import type { Membership } from "../src/api/identity-response";
+import type { PartiesApi, PartyAgencyRead } from "../src/api/parties-api";
+import type { RatesApi, TransferRate } from "../src/api/rates-api";
+import type { AuthGateway } from "../src/app/auth-gateway";
+import { hasCatalogTabAccess } from "../src/app/navigation";
+import { CatalogPage } from "../src/app/pages/CatalogPage";
+import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
+import {
+  exclusiveEndToInclusiveLastDay,
+  inclusiveLastDayToExclusiveEnd,
+  isValidCalendarDate,
+} from "../src/features/catalog/catalog-format";
+import {
+  formatTransferAmountDisplay,
+  formatTransferRateChangeSummary,
+  formatTransferValidityWindow,
+  normalizeDecimalAmountInput,
+  parsePositivePassengerCount,
+} from "../src/features/catalog/rates-helpers";
+import { TransferRatesSection } from "../src/features/catalog/TransferRatesSection";
+import { es } from "../src/i18n/es";
+import { ApiRequestError } from "../src/lib/server-errors";
+import {
+  type CatalogUrlSearch,
+  defaultCatalogUrlSearch,
+  parseCatalogUrlSearch,
+  serializeCatalogUrlSearch,
+} from "../src/lib/url-filters";
+
+afterEach(cleanup);
+
+const adminMembership: Membership = {
+  id: "12345678-1234-1234-1234-123456789abc",
+  profile: "administrator",
+  label: "Administración General",
+  package_version: 1,
+  revision: 4,
+  additional_package: null,
+  capabilities: [
+    "configuration.manage",
+    "reservations.view",
+    "sales.view",
+    "finance.view",
+    "operations.view",
+  ],
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+};
+
+const reservationsMembership: Membership = {
+  id: "22345678-1234-1234-1234-123456789abc",
+  profile: "reservations",
+  label: "Reservaciones",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["reservations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const salesMembership: Membership = {
+  id: "32345678-1234-1234-1234-123456789abc",
+  profile: "sales",
+  label: "Ventas",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["sales.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const financeMembership: Membership = {
+  id: "42345678-1234-1234-1234-123456789abc",
+  profile: "finance",
+  label: "Finanzas",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["finance.view"],
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+};
+
+const operationsMembership: Membership = {
+  id: "52345678-1234-1234-1234-123456789abc",
+  profile: "operations",
+  label: "Operaciones",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["operations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+};
+
+const activeAirport: CatalogPlace = {
+  id: "11111111-1111-4111-8111-111111111111",
+  type: "airport",
+  name: "Aeropuerto Punta Cana",
+  iata_code: "PUJ",
+  aliases: [],
+  access_instructions: null,
+  active: true,
+  revision: 1,
+  zone_assignments: [],
+};
+
+const inactiveSeaport: CatalogPlace = {
+  id: "11111111-1111-4111-8111-111111111112",
+  type: "seaport",
+  name: "Puerto Antiguo",
+  iata_code: null,
+  aliases: [],
+  access_instructions: null,
+  active: false,
+  revision: 2,
+  zone_assignments: [],
+};
+
+const activeZone: CatalogZone = {
+  id: "22222222-2222-4222-8222-222222222221",
+  code: "PUJ-NORTE",
+  name: "Bávaro Norte",
+  active: true,
+  revision: 1,
+};
+
+const inactiveZone: CatalogZone = {
+  id: "22222222-2222-4222-8222-222222222222",
+  code: "Z-OLD",
+  name: "Zona Retirada",
+  active: false,
+  revision: 3,
+};
+
+const activeAgency: PartyAgencyRead = {
+  id: "33333333-3333-4333-8333-333333333331",
+  partner_id: 101,
+  active: true,
+  revision: 1,
+  reference_policy: "optional",
+  name: "Viajes Caribe",
+  email: null,
+  phone: null,
+  tax_id: "101202303",
+  partner_version: "v1",
+  partner_status: "available",
+  available: true,
+};
+
+const inactiveAgency: PartyAgencyRead = {
+  id: "33333333-3333-4333-8333-333333333332",
+  partner_id: 102,
+  active: false,
+  revision: 2,
+  reference_policy: "optional",
+  name: "Agencia Cerrada",
+  email: null,
+  phone: null,
+  tax_id: null,
+  partner_version: "v1",
+  partner_status: "available",
+  available: false,
+};
+
+const baseRate: TransferRate = {
+  id: "44444444-4444-4444-8444-444444444441",
+  origin_id: activeAirport.id,
+  zone_id: activeZone.id,
+  mode: "private",
+  vehicle: "Sedán 1–3 pax",
+  max_passengers: 3,
+  charge_unit: "service",
+  currency: "USD",
+  amount: "45.00",
+  starts_on: "2026-12-01",
+  ends_on: null,
+  agency_id: null,
+  active: true,
+  revision: 1,
+};
+
+function createFakeAuthGateway(membership: Membership): AuthGateway {
+  const snapshot = {
+    status: "ready" as const,
+    csrfToken: "synthetic-csrf",
+    identity: {
+      user_id: 7,
+      operator_id: "alcega-rd",
+      memberships: [membership],
+    },
+    membership,
+  };
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    bootstrap: vi.fn(),
+    selectMembership: vi.fn(),
+    logout: vi.fn(),
+    revalidateActiveMembership: vi.fn(),
+    invalidate: vi.fn(),
+    syncFromAccessWorkspace: vi.fn(),
+    getLoginUrl: vi.fn(() => "/access"),
+    navigateToLogin: vi.fn(),
+    onCacheClear: vi.fn(() => () => {}),
+  };
+}
+
+function RatesRouterHarness({
+  initialSearch,
+  uiFactory,
+}: {
+  initialSearch: CatalogUrlSearch;
+  uiFactory: (ctx: {
+    search: CatalogUrlSearch;
+    setSearch: (next: CatalogUrlSearch) => void;
+  }) => ReactNode;
+}) {
+  const [search, setSearch] = useState<CatalogUrlSearch>(initialSearch);
+  return <>{uiFactory({ search, setSearch })}</>;
+}
+
+function renderWithRatesRouter(
+  uiFactory: (ctx: {
+    search: CatalogUrlSearch;
+    setSearch: (next: CatalogUrlSearch) => void;
+  }) => ReactNode,
+  initialSearch: CatalogUrlSearch = { ...defaultCatalogUrlSearch, tab: "tarifas" },
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false },
+    },
+  });
+  const rootRoute = createRootRouteWithContext<Record<string, never>>()({});
+  const catalogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/app/catalogo",
+    component: () => <RatesRouterHarness initialSearch={initialSearch} uiFactory={uiFactory} />,
+  });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([catalogRoute]),
+    history: createMemoryHistory({ initialEntries: ["/app/catalogo?tab=tarifas"] }),
+  });
+
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <UnsavedChangesProvider>
+          <RouterProvider router={router} />
+        </UnsavedChangesProvider>
+      </QueryClientProvider>,
+    ),
+  };
+}
+
+function buildMockApis(overrides?: {
+  rates?: Partial<RatesApi>;
+  catalog?: Partial<CatalogApi>;
+  parties?: Partial<PartiesApi>;
+}) {
+  const catalogApi: CatalogApi = {
+    listZones: vi.fn().mockResolvedValue({ data: [activeZone], page: 1, has_more: false }),
+    getZone: vi.fn().mockResolvedValue(activeZone),
+    createZone: vi.fn(),
+    reviseZone: vi.fn(),
+    getZoneHistory: vi.fn(),
+    listPlaces: vi.fn().mockImplementation(async (_actor, filters) => {
+      if (filters.type === "airport") {
+        return { data: [activeAirport], page: 1, has_more: false };
+      }
+      if (filters.type === "seaport") {
+        return { data: [], page: 1, has_more: false };
+      }
+      return { data: [activeAirport], page: 1, has_more: false };
+    }),
+    getPlace: vi.fn().mockResolvedValue(activeAirport),
+    createPlace: vi.fn(),
+    revisePlace: vi.fn(),
+    getPlaceHistory: vi.fn(),
+    ...overrides?.catalog,
+  };
+
+  const partiesApi: PartiesApi = {
+    listAgencies: vi.fn().mockResolvedValue({ data: [activeAgency], page: 1, has_more: false }),
+    getAgency: vi.fn().mockResolvedValue(activeAgency),
+    createAgency: vi.fn(),
+    reviseAgency: vi.fn(),
+    getAgencyHistory: vi.fn(),
+    listContacts: vi.fn(),
+    getContact: vi.fn(),
+    createContact: vi.fn(),
+    reviseContact: vi.fn(),
+    getContactHistory: vi.fn(),
+    listSuppliers: vi.fn(),
+    getSupplier: vi.fn(),
+    createSupplier: vi.fn(),
+    reviseSupplier: vi.fn(),
+    getSupplierHistory: vi.fn(),
+    ...overrides?.parties,
+  };
+
+  const ratesApi: RatesApi = {
+    listTransferRates: vi.fn().mockResolvedValue({ data: [baseRate], page: 1, has_more: false }),
+    getTransferRate: vi.fn().mockResolvedValue(baseRate),
+    createTransferRate: vi.fn(),
+    reviseTransferRate: vi.fn(),
+    getTransferRateHistory: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+    ...overrides?.rates,
+  };
+
+  return { catalogApi, partiesApi, ratesApi };
+}
+
+describe("transfer rates pure helpers: amount strings, calendar boundaries, URL filters & history", () => {
+  it("normalizes decimal amount strings strictly without floats and rejects commas/separators", () => {
+    expect(normalizeDecimalAmountInput("45")).toEqual({ ok: true, value: "45.00" });
+    expect(normalizeDecimalAmountInput("45.5")).toEqual({ ok: true, value: "45.50" });
+    expect(normalizeDecimalAmountInput("0.5")).toEqual({ ok: true, value: "0.50" });
+    expect(normalizeDecimalAmountInput("0.05")).toEqual({ ok: true, value: "0.05" });
+    expect(normalizeDecimalAmountInput("9999999999.99")).toEqual({
+      ok: true,
+      value: "9999999999.99",
+    });
+
+    expect(normalizeDecimalAmountInput("45,50")).toEqual({
+      ok: false,
+      error: es.catalog.rates.amountNoComma,
+    });
+    expect(normalizeDecimalAmountInput("1,250.00")).toEqual({
+      ok: false,
+      error: es.catalog.rates.amountNoComma,
+    });
+    expect(normalizeDecimalAmountInput("1.250.00")).toEqual({
+      ok: false,
+      error: es.catalog.rates.amountInvalidFormat,
+    });
+    expect(normalizeDecimalAmountInput("1 250.00")).toEqual({
+      ok: false,
+      error: es.catalog.rates.amountNoSpaces,
+    });
+    expect(normalizeDecimalAmountInput("0.00")).toEqual({
+      ok: false,
+      error: es.catalog.rates.amountPositive,
+    });
+    expect(normalizeDecimalAmountInput("12.345")).toEqual({
+      ok: false,
+      error: es.catalog.rates.amountTooManyDecimals,
+    });
+
+    expect(parsePositivePassengerCount("6")).toEqual({ ok: true, value: 6 });
+    expect(parsePositivePassengerCount("0").ok).toBe(false);
+    expect(formatTransferAmountDisplay(baseRate)).toBe("45.00 USD por vehículo");
+    expect(
+      formatTransferAmountDisplay({ ...baseRate, charge_unit: "person", amount: "18.50" }),
+    ).toBe("18.50 USD por persona");
+  });
+
+  it("converts inclusive last valid day <-> exclusive API end date across month-ends, leap years, and single-day rates", () => {
+    // Month-end & year-end transitions
+    expect(inclusiveLastDayToExclusiveEnd("2026-01-31")).toBe("2026-02-01");
+    expect(exclusiveEndToInclusiveLastDay("2026-02-01")).toBe("2026-01-31");
+    expect(inclusiveLastDayToExclusiveEnd("2026-12-31")).toBe("2027-01-01");
+    expect(exclusiveEndToInclusiveLastDay("2027-01-01")).toBe("2026-12-31");
+
+    // Leap year 2024 vs non-leap year 2026
+    expect(isValidCalendarDate("2024-02-29")).toBe(true);
+    expect(isValidCalendarDate("2026-02-29")).toBe(false);
+    expect(inclusiveLastDayToExclusiveEnd("2024-02-28")).toBe("2024-02-29");
+    expect(inclusiveLastDayToExclusiveEnd("2024-02-29")).toBe("2024-03-01");
+    expect(exclusiveEndToInclusiveLastDay("2024-03-01")).toBe("2024-02-29");
+    expect(inclusiveLastDayToExclusiveEnd("2026-02-28")).toBe("2026-03-01");
+    expect(exclusiveEndToInclusiveLastDay("2026-03-01")).toBe("2026-02-28");
+
+    // Single-day validity: inclusive 2026-07-15..2026-07-15 => exclusive ends_on 2026-07-16
+    expect(inclusiveLastDayToExclusiveEnd("2026-07-15")).toBe("2026-07-16");
+    expect(exclusiveEndToInclusiveLastDay("2026-07-16")).toBe("2026-07-15");
+    expect(formatTransferValidityWindow("2026-07-15", "2026-07-16")).toBe(
+      "Del 15 jul 2026 al 15 jul 2026",
+    );
+
+    // Open-ended
+    expect(inclusiveLastDayToExclusiveEnd("")).toBeNull();
+    expect(exclusiveEndToInclusiveLastDay(null)).toBeNull();
+    expect(formatTransferValidityWindow("2026-12-01", null)).toBe(
+      "Desde 1 dic 2026 (Sin fecha de fin)",
+    );
+  });
+
+  it("parses/serializes rate URL filters safely and formats history with actor_name", () => {
+    const parsed = parseCatalogUrlSearch(
+      `?tab=tarifas&origin_id=${activeAirport.id}&zone_id=${activeZone.id}&mode=shared&agency_id=${activeAgency.id}&status=active&valid_on=2026-12-20&page=2&q=ignored`,
+    );
+    expect(parsed).toEqual({
+      ...defaultCatalogUrlSearch,
+      tab: "tarifas",
+      q: "ignored",
+      status: "active",
+      origin_id: activeAirport.id,
+      zone_id: activeZone.id,
+      mode: "shared",
+      agency_id: activeAgency.id,
+      valid_on: "2026-12-20",
+      page: 2,
+    });
+    expect(serializeCatalogUrlSearch(parsed)).toEqual({
+      tab: "tarifas",
+      status: "active",
+      origin_id: activeAirport.id,
+      zone_id: activeZone.id,
+      mode: "shared",
+      agency_id: activeAgency.id,
+      valid_on: "2026-12-20",
+      page: 2,
+    });
+    expect(parseCatalogUrlSearch("?tab=tarifas&valid_on=2026-02-29").valid_on).toBe("");
+
+    const summary = formatTransferRateChangeSummary(
+      {
+        operation_id: "55555555-5555-4555-8555-555555555551",
+        entity_id: baseRate.id,
+        actor_user_id: 9,
+        actor_name: "Lucía Gómez",
+        before: baseRate,
+        after: {
+          ...baseRate,
+          amount: "55.00",
+          ends_on: "2027-01-01",
+        },
+        occurred_at: "2026-12-17T10:00:00Z",
+      },
+      {
+        resolveOriginName: () => activeAirport.name,
+        resolveZoneName: () => activeZone.name,
+        resolveAgencyName: () => es.catalog.rates.generalAgency,
+      },
+    );
+    expect(summary).toEqual([
+      "Importe: 45.00 USD por vehículo → 55.00 USD por vehículo",
+      "Vigencia: Desde 1 dic 2026 (Sin fecha de fin) → Del 1 dic 2026 al 31 dic 2026",
+    ]);
+  });
+
+  it("enforces exact tab capabilities: read roles allowed, operations denied without requests", () => {
+    expect(hasCatalogTabAccess(reservationsMembership, "tarifas")).toBe(true);
+    expect(hasCatalogTabAccess(salesMembership, "tarifas")).toBe(true);
+    expect(hasCatalogTabAccess(financeMembership, "tarifas")).toBe(true);
+    expect(hasCatalogTabAccess(adminMembership, "tarifas")).toBe(true);
+    expect(hasCatalogTabAccess(operationsMembership, "tarifas")).toBe(false);
+  });
+});
+
+describe("CatalogPage & TransferRatesSection UI behaviors", () => {
+  it("hides Tarifas tab and fires zero requests for Operations on direct /app/catalogo?tab=tarifas URL", async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new Error("Should never fetch"));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const rootRoute = createRootRouteWithContext<Record<string, never>>()({});
+    const catalogRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/catalogo",
+      component: () => (
+        <CatalogPage
+          authGateway={createFakeAuthGateway(operationsMembership)}
+          search={{ ...defaultCatalogUrlSearch, tab: "tarifas" }}
+          onNavigateSearch={() => {}}
+        />
+      ),
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([catalogRoute]),
+      history: createMemoryHistory({ initialEntries: ["/app/catalogo?tab=tarifas"] }),
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <UnsavedChangesProvider>
+          <RouterProvider router={router} />
+        </UnsavedChangesProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(es.catalog.tabAccessDeniedTitle)).toBeTruthy();
+    const subnav = screen.getByRole("navigation", { name: es.catalog.tabsLabel });
+    expect(within(subnav).queryByRole("link", { name: es.catalog.tabs.tarifas })).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads list as Reservations without write buttons and allows create with normalized amount & exclusive end date + handles 409 rate_overlap preserving draft", async () => {
+    const { catalogApi, partiesApi, ratesApi } = buildMockApis();
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={ratesApi}
+        catalogApi={catalogApi}
+        partiesApi={partiesApi}
+        membership={reservationsMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    expect(await screen.findByText("45.00 USD por vehículo")).toBeTruthy();
+    expect(screen.getByText(es.catalog.rates.generalAgency)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.createRate })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.edit })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.newValidity })).toBeNull();
+
+    // Admin can create, hits 409 rate_overlap, preserves draft, and can open overlapping rate
+    cleanup();
+    const overlappingRate: TransferRate = {
+      ...baseRate,
+      id: "99999999-9999-4999-8999-999999999991",
+      vehicle: "Van Solapada",
+      amount: "65.00",
+      starts_on: "2024-02-01",
+      ends_on: "2024-03-01",
+    };
+    const createRateMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "rate_overlap", "Solape", {
+          existingId: overlappingRate.id,
+          uncertain: false,
+        }),
+      )
+      .mockResolvedValueOnce({ ...baseRate, id: "new-id", amount: "45.50" });
+
+    const adminMocks = buildMockApis({
+      rates: {
+        createTransferRate: createRateMock,
+        getTransferRate: vi.fn().mockResolvedValue(overlappingRate),
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={adminMocks.ratesApi}
+        catalogApi={adminMocks.catalogApi}
+        partiesApi={adminMocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("45.00 USD por vehículo");
+
+    // Quick "Hoy" filter button sets valid_on in URL state
+    const filterRegion = screen.getByRole("form", { name: es.patterns.filters.ariaLabel });
+    await userEvent.click(
+      within(filterRegion).getByRole("button", { name: es.catalog.rates.applyTodayFilter }),
+    );
+    expect(
+      (within(filterRegion).getByLabelText(es.catalog.rates.fields.valid_on) as HTMLInputElement)
+        .value,
+    ).toMatch(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.createRate }));
+
+    const editor = await screen.findByRole("region", { name: es.catalog.rates.createHeading });
+    await userEvent.selectOptions(
+      within(editor).getByLabelText(es.catalog.rates.fields.origin_id),
+      activeAirport.id,
+    );
+    await waitFor(() =>
+      expect(
+        (
+          within(editor).getByLabelText(
+            es.catalog.places.zonePickerSelectLabel,
+          ) as HTMLSelectElement
+        ).disabled,
+      ).toBe(false),
+    );
+    await userEvent.selectOptions(
+      within(editor).getByLabelText(es.catalog.places.zonePickerSelectLabel),
+      activeZone.id,
+    );
+    await userEvent.type(within(editor).getByLabelText(es.catalog.rates.fields.vehicle), "SUV VIP");
+    await userEvent.clear(within(editor).getByLabelText(es.catalog.rates.fields.amount));
+    await userEvent.type(within(editor).getByLabelText(es.catalog.rates.fields.amount), "45.5");
+
+    // Server search inside AgencyPicker
+    const agencySearch = within(editor).getByLabelText(es.catalog.rates.agencyPickerSearchLabel);
+    await userEvent.type(agencySearch, "Caribe");
+    await waitFor(() =>
+      expect(adminMocks.partiesApi.listAgencies).toHaveBeenCalledWith(
+        adminMembership,
+        expect.objectContaining({ active: "true", q: "Caribe" }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    const startsInput = within(editor).getByLabelText(es.catalog.rates.fields.starts_on);
+    const lastValidInput = within(editor).getByLabelText(es.catalog.rates.fields.last_valid_on);
+    fireEvent.change(startsInput, { target: { value: "2024-02-28" } });
+    fireEvent.change(lastValidInput, { target: { value: "2024-02-29" } });
+
+    await userEvent.click(within(editor).getByRole("button", { name: es.catalog.actions.save }));
+
+    // Verify canonical normalized amount string & inclusive -> exclusive leap-day conversion
+    expect(createRateMock).toHaveBeenCalledTimes(1);
+    expect(createRateMock.mock.calls[0][2]).toMatchObject({
+      amount: "45.50",
+      starts_on: "2024-02-28",
+      ends_on: "2024-03-01",
+    });
+
+    // Overlap banner shows existing rate details without losing draft values!
+    expect(await screen.findByText(es.catalog.rates.overlapBannerTitle)).toBeTruthy();
+    expect(
+      await screen.findByText(/Van Solapada .* Del 1 feb 2024 al 29 feb 2024 .* 65\.00 USD/),
+    ).toBeTruthy();
+    expect(
+      (within(editor).getByLabelText(es.catalog.rates.fields.vehicle) as HTMLInputElement).value,
+    ).toBe("SUV VIP");
+    expect(
+      (within(editor).getByLabelText(es.catalog.rates.fields.amount) as HTMLInputElement).value,
+    ).toBe("45.5");
+
+    await userEvent.click(
+      within(editor).getByRole("button", { name: es.catalog.rates.openOverlappingRate }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: /Editar tarifa:.*Van Solapada/ }),
+    ).toBeTruthy();
+  });
+
+  it("executes two-step Nueva vigencia: preserves same operation_id when Step 2 fails & shows that Step 1 closed clearly", async () => {
+    const step2OpIds: string[] = [];
+    const reviseRateMock = vi.fn().mockResolvedValue({
+      ...baseRate,
+      ends_on: "2027-02-01",
+      revision: 2,
+    });
+    const createRateMock = vi.fn(async (_actor, _csrf, input: { operation_id: string }) => {
+      step2OpIds.push(input.operation_id);
+      if (step2OpIds.length === 1) {
+        throw new ApiRequestError(503, "unavailable", "Red caída", { uncertain: true });
+      }
+      return {
+        ...baseRate,
+        id: "new-validity-id",
+        amount: "55.00",
+        starts_on: "2027-02-01",
+        ends_on: null,
+        revision: 1,
+      };
+    });
+
+    const mocks = buildMockApis({
+      rates: {
+        reviseTransferRate: reviseRateMock,
+        createTransferRate: createRateMock,
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.newValidity }));
+
+    const amountInput = screen.getByLabelText(/Importe/i);
+    const startInput = screen.getByLabelText(es.catalog.rates.fields.starts_on);
+    await userEvent.type(amountInput, "55");
+    fireEvent.change(startInput, { target: { value: "2027-02-01" } });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+
+    // Step 1 closed previous rate the day before (exclusive ends_on = 2027-02-01), Step 2 failed
+    expect(await screen.findByText(es.catalog.rates.newValidityStep1ClosedTitle)).toBeTruthy();
+    expect(screen.getByText(/La tarifa anterior cerró el 31 ene 2027 \(revisión 2\)/)).toBeTruthy();
+    expect(reviseRateMock).toHaveBeenCalledTimes(1);
+    expect(reviseRateMock.mock.calls[0][3]).toMatchObject({
+      expected_revision: 1,
+      ends_on: "2027-02-01",
+      amount: "45.00",
+    });
+    expect(createRateMock).toHaveBeenCalledTimes(1);
+
+    // Retry ONLY Step 2 with EXACT SAME operation_id (never re-running Step 1)
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityRetrySecondStep }),
+    );
+    await screen.findByText(/31 ene 2027 y la nueva inicia el 1 feb 2027/);
+    expect(reviseRateMock).toHaveBeenCalledTimes(1);
+    expect(createRateMock).toHaveBeenCalledTimes(2);
+    expect(step2OpIds[0]).toBe(step2OpIds[1]);
+  });
+
+  it("shows inactive origin/zone/agency with status when editing a rate and allows deactivating it + renders history with actor_name", async () => {
+    const rateWithInactiveRefs: TransferRate = {
+      ...baseRate,
+      id: "77777777-7777-4777-8777-777777777771",
+      origin_id: inactiveSeaport.id,
+      zone_id: inactiveZone.id,
+      agency_id: inactiveAgency.id,
+      active: true,
+      revision: 3,
+    };
+
+    const reviseRateMock = vi.fn().mockResolvedValue({
+      ...rateWithInactiveRefs,
+      active: false,
+      revision: 4,
+    });
+
+    const mocks = buildMockApis({
+      catalog: {
+        listZones: vi
+          .fn()
+          .mockResolvedValue({ data: [activeZone, inactiveZone], page: 1, has_more: false }),
+        listPlaces: vi.fn().mockImplementation(async (_actor, filters) => {
+          if (filters.type === "airport") {
+            return { data: [activeAirport], page: 1, has_more: false };
+          }
+          return { data: [inactiveSeaport], page: 1, has_more: false };
+        }),
+      },
+      parties: {
+        listAgencies: vi.fn().mockImplementation(async (_actor, filters) => {
+          if (filters.active === "true") {
+            return { data: [activeAgency], page: 1, has_more: false };
+          }
+          return { data: [activeAgency, inactiveAgency], page: 1, has_more: false };
+        }),
+      },
+      rates: {
+        listTransferRates: vi
+          .fn()
+          .mockResolvedValue({ data: [rateWithInactiveRefs], page: 1, has_more: false }),
+        reviseTransferRate: reviseRateMock,
+        getTransferRateHistory: vi.fn().mockResolvedValue({
+          data: [
+            {
+              operation_id: "88888888-8888-4888-8888-888888888881",
+              entity_id: rateWithInactiveRefs.id,
+              actor_user_id: 14,
+              actor_name: "Carlos Medina",
+              before: null,
+              after: rateWithInactiveRefs,
+              occurred_at: "2026-12-17T12:30:00Z",
+            },
+          ],
+          page: 1,
+          has_more: false,
+        }),
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    expect(
+      await screen.findByRole("rowheader", { name: /Puerto Antiguo \(Inactivo\)/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("cell", { name: /Agencia Cerrada \(Inactiva\)/ })).toBeTruthy();
+
+    // History shows visible actor_name and Spanish diff
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText("Carlos Medina")).toBeTruthy();
+
+    // Edit rate with inactive references -> displays inactive status notices & lets user deactivate cleanly
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    expect(
+      await screen.findByText(es.catalog.rates.inactiveOriginNotice("Puerto Antiguo")),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(es.catalog.places.inactiveCurrentZoneNotice("Z-OLD · Zona Retirada")),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        es.catalog.rates.inactiveAgencyNotice(
+          "Agencia Cerrada",
+          es.catalog.agencies.statusInactive,
+        ),
+      ),
+    ).toBeTruthy();
+
+    const activeCheckbox = screen.getByLabelText(es.catalog.rates.activeCheckboxLabel);
+    await userEvent.click(activeCheckbox);
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+
+    await waitFor(() => expect(reviseRateMock).toHaveBeenCalledTimes(1));
+    expect(reviseRateMock.mock.calls[0][3]).toMatchObject({
+      origin_id: inactiveSeaport.id,
+      zone_id: inactiveZone.id,
+      agency_id: inactiveAgency.id,
+      active: false,
+    });
+  });
+});

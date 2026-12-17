@@ -373,3 +373,44 @@ export function createPartiesApi(
 }
 
 export type PartiesApi = ReturnType<typeof createPartiesApi>;
+
+const MAX_AGENCY_DIRECTORY_PAGES = 20;
+
+export type AgencyDirectory = {
+  agencies: readonly PartyAgencyRead[];
+  byId: ReadonlyMap<string, PartyAgencyRead>;
+  truncated: boolean;
+};
+
+/**
+ * Loads operator agencies using bounded pagination so rate listings can resolve
+ * agency names and status without issuing one GET per rate row.
+ */
+export async function loadAgenciesDirectory(
+  partiesApi: PartiesApi,
+  actor: Membership,
+  signal?: AbortSignal,
+): Promise<AgencyDirectory> {
+  const byId = new Map<string, PartyAgencyRead>();
+  const agencies: PartyAgencyRead[] = [];
+  let page = 1;
+  let hasMore = true;
+
+  while (hasMore && page <= MAX_AGENCY_DIRECTORY_PAGES) {
+    const response = await partiesApi.listAgencies(actor, { page }, signal);
+    for (const agency of response.data) {
+      if (!byId.has(agency.id)) {
+        byId.set(agency.id, agency);
+        agencies.push(agency);
+      }
+    }
+    hasMore = response.has_more;
+    page += 1;
+  }
+
+  return {
+    agencies,
+    byId,
+    truncated: hasMore,
+  };
+}

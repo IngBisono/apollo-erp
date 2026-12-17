@@ -636,6 +636,26 @@ footer {
 .filter-status {
   flex: 0 1 180px;
 }
+.filter-date {
+  flex: 0 1 250px;
+}
+.filter-date-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.filter-date-row .input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.tabular-amount {
+  font-variant-numeric: tabular-nums;
+}
+.amount-input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .filter-field label {
   margin: 0 0 6px;
 }
@@ -961,7 +981,8 @@ textarea.input {
     padding: 14px;
   }
   .filter-search,
-  .filter-status {
+  .filter-status,
+  .filter-date {
     flex: 1 1 100%;
   }
   .data-table-responsive thead {

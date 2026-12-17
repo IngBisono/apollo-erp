@@ -70,7 +70,7 @@ export function ZonePicker({
   const hasMultiplePages = page > 1 || Boolean(zonesQuery.data?.has_more);
 
   const activeZones = (zonesQuery.data?.data ?? []).filter((zone) => zone.active);
-  const options =
+  const withSelectedActive =
     value &&
     selectedSnapshot &&
     selectedSnapshot.id === value &&
@@ -78,6 +78,13 @@ export function ZonePicker({
     !activeZones.some((zone) => zone.id === value)
       ? [selectedSnapshot, ...activeZones]
       : activeZones;
+  const options =
+    currentInactiveZone &&
+    !currentInactiveZone.active &&
+    value === currentInactiveZone.id &&
+    !withSelectedActive.some((zone) => zone.id === currentInactiveZone.id)
+      ? [currentInactiveZone, ...withSelectedActive]
+      : withSelectedActive;
 
   function handleSelectChange(nextId: string) {
     const match = options.find((zone) => zone.id === nextId) ?? null;
@@ -151,6 +158,7 @@ export function ZonePicker({
           {options.map((zone) => (
             <option key={zone.id} value={zone.id}>
               {zone.code} · {zone.name}
+              {!zone.active ? ` (${es.catalog.zones.statusInactive})` : ""}
             </option>
           ))}
         </select>
