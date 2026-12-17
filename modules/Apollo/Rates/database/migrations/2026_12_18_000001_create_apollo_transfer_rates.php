@@ -23,7 +23,7 @@ return new class extends Migration
                 origin_id uuid NOT NULL,
                 zone_id uuid NOT NULL,
                 mode varchar(7) NOT NULL CHECK (mode IN ('private', 'shared')),
-                vehicle varchar(80) NOT NULL CHECK (apollo_rates_normalize(vehicle) <> '' AND vehicle !~ '[[:cntrl:]]'),
+                vehicle varchar(80) NOT NULL CHECK (apollo_rates_normalize(vehicle) <> '' AND vehicle !~ '[\u0000-\u001f\u007f-\u009f]'),
                 normalized_vehicle text GENERATED ALWAYS AS (apollo_rates_normalize(vehicle)) STORED NOT NULL,
                 max_passengers integer NOT NULL CHECK (max_passengers > 0),
                 charge_unit varchar(7) NOT NULL CHECK (charge_unit IN ('service', 'person')),

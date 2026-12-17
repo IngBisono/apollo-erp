@@ -38,7 +38,7 @@ final readonly class TransferTerms
             || ! in_array($currency, self::CURRENCIES, true) || $maxPassengers < 1 || $maxPassengers > 2147483647
             || preg_match('/^'.self::AMOUNT.'$/D', $amount) !== 1
             || mb_strlen($vehicle) > 80 || preg_match('/[^\s\p{Z}\p{M}]/u', $vehicle) !== 1
-            || preg_match('/[\x00-\x1f\x7f]/', $vehicle) === 1 || ! self::isDate($startsOn)
+            || preg_match('/[\x{0000}-\x{001f}\x{007f}-\x{009f}]/u', $vehicle) === 1 || ! self::isDate($startsOn)
             || ($endsOn !== null && (! self::isDate($endsOn) || $endsOn <= $startsOn))) {
             throw new InvalidArgumentException('Invalid transfer rate terms.');
         }
