@@ -1,0 +1,347 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
+const base = '/reservations';
+const cmd = (fields, expected_revision = 0) => ({
+  operation_id: randomUUID(), expected_revision, ...fields,
+});
+const member = user => ({ 'X-Apollo-Membership': user.membership });
+
+export async function checkReservationsHttp(client, users, fixture) {
+  fixture('clear-limits');
+  const guest = client();
+  const missing = randomUUID();
+  for (const route of [base, base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+    await guest.request(route, 'GET', undefined, 401);
+  }
+  await guest.request(base, 'POST', {}, 419);
+  await guest.request(base + '/' + missing, 'PATCH', {}, 419);
+
+  const actors = {};
+  const profiles = ['administrator', 'reservations', 'operations', 'sales', 'finance', 'support-enrolled', 'mfa-admin-branch'];
+  for (const profile of profiles) {
+    const user = users[profile];
+    const actor = client();
+    const needsMfa = ['administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'].includes(profile);
+    await actor.login(user, needsMfa ? { code: fixture('code', user.id) } : {});
+    actors[profile] = (route, method = 'GET', body, status = 200) => actor.request(route, method, body, status, member(user));
+  }
+  const admin = actors.administrator;
+  const resActor = actors.reservations;
+
+  // Create branch-b membership via API to test cross-branch isolation among branch-scoped memberships.
+  const branchBUser = (await admin('/identity/users/invite', 'POST', {
+    operation_id: randomUUID(), name: 'Synthetic Branch B Rep', email: `${randomUUID()}@example.invalid`,
+    profile: 'reservations', branch_id: 'branch-b', reason: 'Reservations branch test',
+  })).data;
+  const branchAUser = users['mfa-admin-branch'];
+
+  // Master data setup: places, zones, agencies (required, optional, unused), contacts, rates.
+  const airport = (await admin('/catalog/places', 'POST', cmd({ name: 'Punta Cana Res Airport', type: 'airport', active: true }))).data.id;
+  const seaport = (await admin('/catalog/places', 'POST', cmd({ name: 'La Romana Res Port', type: 'seaport', active: true }))).data.id;
+  const inactiveAirport = (await admin('/catalog/places', 'POST', cmd({ name: 'Closed Res Airport', type: 'airport', active: false }))).data.id;
+  const zone = (await admin('/catalog/zones', 'POST', cmd({ name: 'Bavaro Res Zone', code: 'RES-BAV', active: true }))).data.id;
+  const lodging = (await admin('/catalog/places', 'POST', cmd({
+    name: 'Hotel Res Brisas', type: 'lodging', active: true,
+    zone_assignment: { zone_id: zone, starts_on: '2030-01-01', ends_on: '2030-02-01' },
+  }))).data.id;
+  const unzonedLodging = (await admin('/catalog/places', 'POST', cmd({ name: 'Hotel Sin Zona', type: 'lodging', active: true }))).data.id;
+
+  const agencyReq = (await admin('/parties/agencies', 'POST', cmd({ reference_policy: 'required', active: true, partner: { name: 'Agencia Ref Requerida' } }))).data.id;
+  const agencyOpt = (await admin('/parties/agencies', 'POST', cmd({ reference_policy: 'optional', active: true, partner: { name: 'Agencia Ref Opcional' } }))).data.id;
+  const agencyUnused = (await admin('/parties/agencies', 'POST', cmd({ reference_policy: 'unused', active: true, partner: { name: 'Agencia Sin Ref' } }))).data.id;
+  const contactReq = (await admin(`/parties/agencies/${agencyReq}/contacts`, 'POST', cmd({ active: true, partner: { name: 'Contacto Req' } }))).data.id;
+  const contactOther = (await admin(`/parties/agencies/${agencyOpt}/contacts`, 'POST', cmd({ active: true, partner: { name: 'Contacto Opt' } }))).data.id;
+
+  const serviceRate = (await admin('/rates/transfers', 'POST', cmd({
+    origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Res', max_passengers: 6,
+    charge_unit: 'service', currency: 'USD', amount: '65.00', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
+  }))).data;
+  const personRate = (await admin('/rates/transfers', 'POST', cmd({
+    origin_id: seaport, zone_id: zone, mode: 'shared', vehicle: 'Bus Res', max_passengers: 20,
+    charge_unit: 'person', currency: 'DOP', amount: '450.50', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
+  }))).data;
+
+  // Representatives endpoint: reservations.write only, never email/role/membership, excludes technical-support.
+  const reps = (await resActor(base + '/representatives')).data;
+  assert.ok(reps.some(r => r.id === users.reservations.id));
+  assert.ok(reps.some(r => r.id === branchBUser.user_id));
+  assert.ok(!reps.some(r => r.id === users['support-enrolled'].id), 'Technical support excluded from representatives');
+  assert.ok(reps.every(r => Object.keys(r).sort().join(',') === 'id,name'), 'Representative projection exposes only id and name');
+
+  const baseRoute = (overrides = {}) => ({
+    origin_id: airport, destination_id: lodging, scheduled_at: '2030-01-15T14:30:00-04:00',
+    mode: 'private', rate: { choice: 'authorized', id: serviceRate.id, revision: serviceRate.revision }, ...overrides,
+  });
+  const basePayload = (overrides = {}) => ({
+    holder_name: 'José   Peña', adults: 2, children: 0, infants: 0, source: 'office',
+    routes: [baseRoute()], ...overrides,
+  });
+
+  // Permission denials (operations, sales, finance, support-enrolled receive 403).
+  for (const role of ['operations', 'sales', 'finance', 'support-enrolled']) {
+    for (const path of [base, base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+      assert.deepEqual(await actors[role](path, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
+    }
+    await actors[role](base, 'POST', cmd(basePayload()), 403);
+    await actors[role](base + '/' + missing, 'PATCH', cmd(basePayload({
+      email: null, phone: null, members: [], language: null, public_notes: null, internal_notes: null,
+      routes: [baseRoute({ flight: null, rate: { choice: 'keep' } })],
+    }), 1), 403);
+  }
+  await resActor(base + '/' + missing, 'GET', undefined, 404);
+
+  // Validation 422 checks (missing holder, invalid places, inactive origin, bad contact, non-arrival, missing offset, keep on create).
+  for (const bad of [
+    basePayload({ holder_name: '' }),
+    basePayload({ holder_name: '   ' }),
+    basePayload({ holder_name: 'Ana\u0085' }),
+    basePayload({ adults: 0, children: 0, infants: 0 }),
+    basePayload({ source: 'office', agency_id: agencyOpt }),
+    basePayload({ source: 'office', representative_user_id: users.reservations.id }),
+    basePayload({ source: 'representative', representative_user_id: users['support-enrolled'].id }),
+    basePayload({ source: 'agency', agency_id: agencyReq, contact_id: contactOther, agency_reference: 'REF-1' }),
+    basePayload({ channel: 'b2b' }),
+    basePayload({ routes: [baseRoute({ origin_id: lodging, destination_id: airport })] }),
+    basePayload({ routes: [baseRoute({ origin_id: inactiveAirport, rate: { choice: 'pending' } })] }),
+    basePayload({ routes: [baseRoute({ scheduled_at: '2030-01-15T14:30:00' })] }),
+    basePayload({ routes: [baseRoute({ scheduled_at: '0001-01-01T00:00:00Z', rate: { choice: 'pending' } })] }),
+    basePayload({ routes: [baseRoute({ scheduled_at: '9999-12-31T23:59:59-12:00', rate: { choice: 'pending' } })] }),
+    basePayload({ routes: [baseRoute({ rate: { choice: 'keep' } })] }),
+  ]) {
+    const err = await resActor(base, 'POST', cmd(bad), 422);
+    assert.doesNotMatch(JSON.stringify(err), /José|Peña|REF-1/, '422 errors must not echo input values');
+  }
+
+  // Three agency reference policies.
+  await resActor(base, 'POST', cmd(basePayload({ source: 'agency', agency_id: agencyReq })), 422);
+  await resActor(base, 'POST', cmd(basePayload({ source: 'agency', agency_id: agencyReq, agency_reference: null })), 422);
+  const b2bCreate = cmd(basePayload({
+    source: 'agency', agency_id: agencyReq, contact_id: contactReq, agency_reference: 'AG-2030-01',
+    email: 'holder-private@example.invalid', phone: '809-555-0123', language: 'es',
+    members: ['Pasajero Uno', 'Pasajero Dos', 'Pasajero Tres'],
+    public_notes: 'Recoger en puerta A\nEsperar cartel', internal_notes: 'INTERNAL-SENTINEL-DO-NOT-PRINT',
+    routes: [baseRoute({ flight: 'AA1234' })],
+  }));
+  const b2bRes = (await resActor(base, 'POST', b2bCreate)).data;
+  assert.equal(b2bRes.channel, 'b2b');
+  assert.equal(b2bRes.agency_name, 'Agencia Ref Requerida');
+  assert.equal(b2bRes.routes[0].origin_name, 'Punta Cana Res Airport');
+  assert.equal(b2bRes.routes[0].destination_name, 'Hotel Res Brisas');
+  assert.equal(b2bRes.routes[0].classification, 'arrival');
+  assert.equal(b2bRes.routes[0].total, '65.00');
+  assert.equal(b2bRes.routes[0].total_status, 'calculated');
+  assert.deepEqual(b2bRes.members, ['Pasajero Uno', 'Pasajero Dos', 'Pasajero Tres']);
+  assert.deepEqual((await resActor(`${base}/${b2bRes.id}`)).data, b2bRes);
+
+  // Idempotent retry & conflict checks: altered body, different actor with reservations.write, PATCH reusing create operation_id.
+  assert.deepEqual((await resActor(base, 'POST', b2bCreate)).data, b2bRes);
+  await resActor(base, 'POST', { ...b2bCreate, holder_name: 'Otro Titular' }, 409);
+  await admin(base, 'POST', b2bCreate, 409);
+
+  // Optional and unused agency policies.
+  const optRes = (await resActor(base, 'POST', cmd(basePayload({ source: 'agency', agency_id: agencyOpt })))).data;
+  assert.equal(optRes.agency_reference, null);
+  await resActor(base, 'POST', cmd(basePayload({ source: 'agency', agency_id: agencyUnused, agency_reference: 'NOPE' })), 422);
+  await resActor(base, 'POST', cmd(basePayload({ source: 'agency', agency_id: agencyUnused, agency_reference: null })), 422);
+  const unusedRes = (await resActor(base, 'POST', cmd(basePayload({ source: 'agency', agency_id: agencyUnused })))).data;
+  assert.equal(unusedRes.agency_reference, null);
+
+  // Representative source (b2c).
+  const repRes = (await resActor(base, 'POST', cmd(basePayload({ source: 'representative', representative_user_id: users.reservations.id })))).data;
+  assert.equal(repRes.channel, 'b2c');
+
+  // Person pricing: adults only vs with children/infants.
+  const personAdultsOnly = (await resActor(base, 'POST', cmd(basePayload({
+    adults: 3, children: 0, infants: 0,
+    routes: [baseRoute({ origin_id: seaport, mode: 'shared', rate: { choice: 'authorized', id: personRate.id, revision: personRate.revision } })],
+  })))).data;
+  assert.equal(personAdultsOnly.routes[0].total, '1351.50');
+  assert.equal(personAdultsOnly.routes[0].total_status, 'calculated');
+
+  const personWithChild = (await resActor(base, 'POST', cmd(basePayload({
+    adults: 2, children: 1, infants: 0,
+    routes: [baseRoute({ origin_id: seaport, mode: 'shared', rate: { choice: 'authorized', id: personRate.id, revision: personRate.revision } })],
+  })))).data;
+  assert.equal(personWithChild.routes[0].total, null);
+  assert.equal(personWithChild.routes[0].total_status, 'rule_pending');
+
+  // Pending with rate available -> 409 rate_available.
+  const availConflict = await resActor(base, 'POST', cmd(basePayload({ routes: [baseRoute({ rate: { choice: 'pending' } })] })), 409);
+  assert.equal(availConflict.error.code, 'rate_available');
+
+  // Unzoned lodging -> pending succeeds.
+  const pendingRes = (await resActor(base, 'POST', cmd(basePayload({
+    holder_name: 'Carlos Pendiente',
+    routes: [baseRoute({ destination_id: unzonedLodging, scheduled_at: '2030-01-15T10:00:00-04:00', rate: { choice: 'pending' } })],
+  })))).data;
+  assert.equal(pendingRes.routes[0].rate_status, 'pending');
+  assert.equal(pendingRes.routes[0].total, null);
+  assert.equal(pendingRes.routes[0].total_status, 'rate_pending');
+
+  // Midnight boundary in America/Santo_Domingo around exclusive end date 2030-02-01.
+  const beforeEndMidnight = (await resActor(base, 'POST', cmd(basePayload({
+    routes: [baseRoute({ scheduled_at: '2030-02-01T03:59:59Z' })],
+  })))).data;
+  assert.equal(beforeEndMidnight.routes[0].scheduled_at, '2030-01-31T23:59:59-04:00');
+  assert.equal(beforeEndMidnight.routes[0].business_date, '2030-01-31');
+
+  const atEndConflict = await resActor(base, 'POST', cmd(basePayload({
+    routes: [baseRoute({ scheduled_at: '2030-02-01T04:00:00Z' })],
+  })), 409);
+  assert.equal(atEndConflict.error.code, 'rate_changed');
+
+  // Rate revision changes between choice and save -> 409 rate_changed.
+  const bumpedRate = (await admin('/rates/transfers/' + serviceRate.id, 'PATCH', cmd({
+    origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Res', max_passengers: 6,
+    charge_unit: 'service', currency: 'USD', amount: '90.00', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
+  }, 1))).data;
+  const staleRateErr = await resActor(base, 'POST', cmd(basePayload()), 409);
+  assert.equal(staleRateErr.error.code, 'rate_changed');
+
+  // PATCH: keep preserves frozen 65.00 after rate increased to 90.00; changing pax with keep -> 409 rate_selection_required.
+  const patchPayload = (res, overrides = {}) => ({
+    holder_name: res.holder_name, email: res.email, phone: res.phone,
+    adults: res.adults, children: res.children, infants: res.infants,
+    members: res.members, language: res.language, public_notes: res.public_notes, internal_notes: res.internal_notes,
+    source: res.source,
+    ...(res.source === 'agency' ? { agency_id: res.agency_id, contact_id: res.contact_id, ...(res.agency_reference !== null ? { agency_reference: res.agency_reference } : {}) } : {}),
+    routes: [{
+      origin_id: res.routes[0].origin_id, destination_id: res.routes[0].destination_id,
+      scheduled_at: res.routes[0].scheduled_at, mode: res.routes[0].mode, flight: res.routes[0].flight,
+      rate: { choice: 'keep' },
+    }],
+    ...overrides,
+  });
+
+  // Explicit canonical fields on PATCH (omitting email or flight -> 422).
+  const missingEmailPatch = patchPayload(b2bRes);
+  delete missingEmailPatch.email;
+  await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(missingEmailPatch, 1), 422);
+
+  // Optional agency PATCH requires explicit agency_reference (null or string).
+  await resActor(`${base}/${optRes.id}`, 'PATCH', cmd(patchPayload(optRes), 1), 422);
+  await resActor(`${base}/${optRes.id}`, 'PATCH', cmd(patchPayload(optRes, { agency_reference: null }), 1));
+
+  const keepEdit = (await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(b2bRes, { public_notes: 'Updated public note' }), 1))).data;
+  assert.equal(keepEdit.revision, 2);
+  assert.equal(keepEdit.routes[0].id, b2bRes.routes[0].id, 'Route ID stays stable across edits');
+  assert.equal(keepEdit.routes[0].rate.amount, '65.00', 'Keep preserves original frozen amount despite rate hike to 90.00');
+  assert.equal(keepEdit.routes[0].total, '65.00');
+
+  const paxChangeKeep = await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(keepEdit, { adults: 3 }), 2), 409);
+  assert.equal(paxChangeKeep.error.code, 'rate_selection_required');
+
+  // Re-selecting new rate revision succeeds.
+  const reselected = (await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(keepEdit, {
+    adults: 3,
+    routes: [baseRoute({ flight: 'AA1234', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
+  }), 2))).data;
+  assert.equal(reselected.routes[0].rate.amount, '90.00');
+  assert.equal(reselected.routes[0].total, '90.00');
+  assert.deepEqual((await resActor(`${base}/${b2bRes.id}`)).data, reselected);
+  await resActor(`${base}/${b2bRes.id}`, 'PATCH', {
+    ...patchPayload(reselected),
+    operation_id: b2bCreate.operation_id,
+    expected_revision: 3,
+  }, 409);
+
+  // History check: before/after and actor_name without fingerprint or actor_membership_id.
+  const history = (await resActor(`${base}/${b2bRes.id}/history`)).data;
+  assert.equal(history.length, 3);
+  assert.equal(history[0].actor_name, 'Synthetic session user');
+  assert.equal(history[0].before.routes[0].rate.amount, '65.00');
+  assert.equal(history[0].after.routes[0].rate.amount, '90.00');
+  assert.ok(history.every(ev => !('fingerprint' in ev) && !('actor_membership_id' in ev)));
+
+  // Voucher check: exact key set and sentinel internal_notes/email/phone/rates absent everywhere.
+  const voucher = (await resActor(`${base}/${b2bRes.id}/voucher`)).data;
+  assert.deepEqual(Object.keys(voucher).sort(), [
+    'adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name',
+    'infants', 'members', 'public_notes', 'revision', 'routes',
+  ]);
+  assert.deepEqual(Object.keys(voucher.routes[0]).sort(), [
+    'classification', 'destination_name', 'flight', 'mode', 'origin_name', 'scheduled_at',
+  ]);
+  assert.equal(voucher.agency_name, 'Agencia Ref Requerida');
+  assert.equal(voucher.agency_reference, 'AG-2030-01');
+  const voucherText = JSON.stringify(voucher);
+  assert.doesNotMatch(voucherText, /INTERNAL-SENTINEL-DO-NOT-PRINT|holder-private@example\.invalid|809-555-0123|90\.00|65\.00|SUV Res/);
+
+  // Branch scope: mfa-admin-branch (branch-a) creates a reservation; branchless admin sees/edits it preserving branch_id;
+  // branch-a actor gets 404 on branchless reservation; list excludes foreign branch.
+  const branchActor = actors['mfa-admin-branch'];
+  const branchRes = (await branchActor(base, 'POST', cmd(basePayload({
+    holder_name: 'Sucursal A Titular',
+    routes: [baseRoute({ scheduled_at: '2030-01-10T09:00:00-04:00', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
+  })))).data;
+  assert.equal(branchRes.branch_id, branchAUser.branch_id ?? 'branch-a');
+  assert.deepEqual((await branchActor(`${base}/${branchRes.id}`)).data, branchRes);
+  assert.deepEqual((await admin(`${base}/${branchRes.id}`)).data, branchRes);
+  await branchActor(`${base}/${b2bRes.id}`, 'GET', undefined, 404);
+  await branchActor(`${base}/${b2bRes.id}/voucher`, 'GET', undefined, 404);
+  await branchActor(`${base}/${b2bRes.id}/history`, 'GET', undefined, 404);
+  await branchActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(reselected), 3), 404);
+  const branchList = (await branchActor(base)).data;
+  assert.deepEqual(branchList.map(r => r.id), [branchRes.id]);
+
+  // Branchless admin edits branch-a reservation -> branch_id preserved!
+  const adminEditedBranch = (await admin(`${base}/${branchRes.id}`, 'PATCH', cmd(patchPayload(branchRes, { holder_name: 'Sucursal A Editado' }), 1))).data;
+  assert.equal(adminEditedBranch.branch_id, 'branch-a');
+  assert.deepEqual((await branchActor(`${base}/${branchRes.id}`)).data, adminEditedBranch);
+
+  // Another branch (branch-b) receives 404 on branch-a reservation and does not list it.
+  const branchBMembership = (await admin('/identity/memberships', 'POST', {
+    operation_id: randomUUID(), user_id: users.reservations.id, profile: 'reservations',
+    package_version: 1, branch_id: 'branch-b', active: true,
+    starts_at: '2026-01-01T00:00:00+00:00', expected_revision: 0, reason: 'Cross-branch reservations test',
+  })).data.id;
+  const branchBClient = client();
+  await branchBClient.login(users.reservations);
+  await branchBClient.request(`${base}/${branchRes.id}`, 'GET', undefined, 404, { 'X-Apollo-Membership': branchBMembership });
+  await branchBClient.request(`${base}/${branchRes.id}`, 'PATCH', cmd(patchPayload(adminEditedBranch), 2), 404, { 'X-Apollo-Membership': branchBMembership });
+  assert.deepEqual((await branchBClient.request(base, 'GET', undefined, 200, { 'X-Apollo-Membership': branchBMembership })).data, []);
+
+  // Idempotent replay after narrowing the same membership to another branch reaches 404.
+  const narrowedGrant = {
+    operation_id: randomUUID(), user_id: users.reservations.id, profile: 'reservations',
+    package_version: 1, branch_id: null, active: true,
+    starts_at: '2026-01-01T00:00:00+00:00', expected_revision: 0, reason: 'Branchless membership for replay branch-narrow check',
+  };
+  const narrowedMembership = (await admin('/identity/memberships', 'POST', narrowedGrant)).data.id;
+  const replayCmd = cmd(basePayload({
+    holder_name: 'Reintento Sucursal',
+    routes: [baseRoute({ scheduled_at: '2030-01-12T10:00:00-04:00', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
+  }));
+  const beforeNarrow = (await branchBClient.request(base, 'POST', replayCmd, 200, { 'X-Apollo-Membership': narrowedMembership })).data;
+  assert.equal(beforeNarrow.branch_id, null);
+  await admin(`/identity/memberships/${narrowedMembership}`, 'PATCH', {
+    ...narrowedGrant,
+    operation_id: randomUUID(),
+    branch_id: 'branch-b',
+    expected_revision: 1,
+    reason: 'Restrict membership branch after reservation creation',
+  });
+  await branchBClient.request(base, 'POST', replayCmd, 404, { 'X-Apollo-Membership': narrowedMembership });
+
+  // Deactivated references do not block editing a reservation that keeps them.
+  await admin(`/catalog/places/${airport}`, 'PATCH', cmd({ name: 'Punta Cana Res Airport', type: 'airport', active: false }, 1));
+  const keptInactive = (await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(reselected, { language: 'en' }), 3))).data;
+  assert.equal(keptInactive.language, 'en');
+
+  // List filters and ordering (scheduled_at, id).
+  const byHolder = (await resActor(`${base}?holder=jose%20pena`)).data;
+  assert.ok(byHolder.some(r => r.id === b2bRes.id));
+  const byCode = (await resActor(`${base}?code=${encodeURIComponent(b2bRes.code)}`)).data;
+  assert.deepEqual(byCode.map(r => r.id), [b2bRes.id]);
+  const byPending = (await resActor(`${base}?rate_status=pending`)).data;
+  assert.deepEqual(byPending.map(r => r.id), [pendingRes.id]);
+  const byAgencyModeDates = (await resActor(`${base}?agency_id=${agencyReq}&mode=private&date_from=2030-01-15&date_to=2030-01-15`)).data;
+  assert.deepEqual(byAgencyModeDates.map(r => r.id), [b2bRes.id]);
+  const ordered = (await resActor(`${base}?date_from=2030-01-10&date_to=2030-01-31`)).data;
+  for (let i = 1; i < ordered.length; i++) {
+    assert.ok(ordered[i - 1].routes[0].scheduled_at <= ordered[i].routes[0].scheduled_at);
+  }
+
+  console.log('Apollo reservations HTTP, pricing, branch scope and voucher verified');
+}

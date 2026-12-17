@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+use Apollo\Reservations\Application\ReservationCommand;
+use Apollo\Reservations\Domain\FrozenRate;
+use Apollo\Reservations\Domain\RateChoice;
+use Apollo\Reservations\Domain\ReservationHeaderInput;
+use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Domain\TransferTotalCalculator;
+use Apollo\Reservations\Domain\VoucherProjection;
+
+require dirname(__DIR__).'/identity/support.php';
+$loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
+
+$id = '00000000-0000-4000-8000-000000000013';
+$otherId = '00000000-0000-4000-8000-000000000014';
+
+// Midnight boundary in America/Santo_Domingo (always UTC-4).
+$beforeMidnight = ReservationText::parseInstant('2026-12-20T03:59:59Z');
+$atMidnight = ReservationText::parseInstant('2026-12-20T04:00:00Z');
+check(ReservationText::businessDate($beforeMidnight) === '2026-12-19', '03:59:59Z is 23:59:59-04:00 previous business date');
+check(ReservationText::formatBusinessInstant($beforeMidnight) === '2026-12-19T23:59:59-04:00', 'Santo Domingo offset before midnight');
+check(ReservationText::businessDate($atMidnight) === '2026-12-20', '04:00:00Z is 00:00:00-04:00 next business date');
+check(ReservationText::formatBusinessInstant($atMidnight) === '2026-12-20T00:00:00-04:00', 'Santo Domingo offset at midnight');
+
+fails(fn () => ReservationText::parseInstant('2026-12-20T03:59:59'), InvalidArgumentException::class);
+fails(fn () => ReservationText::parseInstant('2026-02-30T10:00:00Z'), InvalidArgumentException::class);
+fails(fn () => ReservationText::parseInstant('2026-12-20T10:00:00+25:00'), InvalidArgumentException::class);
+
+$minBoundary = new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('2000-01-01T00:00:00-04:00'),
+    'private',
+    null,
+    RateChoice::pending(),
+);
+check($minBoundary->businessDate === '2000-01-01', 'Minimum allowed Santo Domingo business date');
+
+$maxBoundary = new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('2099-12-31T23:59:59-04:00'),
+    'private',
+    null,
+    RateChoice::pending(),
+);
+check($maxBoundary->businessDate === '2099-12-31', 'Maximum allowed Santo Domingo business date');
+
+fails(fn () => new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('0001-01-01T00:00:00Z'),
+    'private',
+    null,
+    RateChoice::pending(),
+), InvalidArgumentException::class);
+fails(fn () => new ReservationRouteInput(
+    $id,
+    $otherId,
+    ReservationText::parseInstant('9999-12-31T23:59:59-12:00'),
+    'private',
+    null,
+    RateChoice::pending(),
+), InvalidArgumentException::class);
+
+// Exact fixed-point decimal pricing without float.
+check(TransferTotalCalculator::calculate('service', '45.00', 0, 2, 1) === ['total' => '45.00', 'total_status' => 'calculated'], 'Service rate total');
+check(TransferTotalCalculator::calculate('person', '12.34', 3, 0, 0) === ['total' => '37.02', 'total_status' => 'calculated'], 'Person rate adults only');
+check(TransferTotalCalculator::calculate('person', '9999999999.99', 999, 0, 0) === ['total' => '9989999999990.01', 'total_status' => 'calculated'], 'Exact large integer multiplication without float');
+check(TransferTotalCalculator::calculate('person', '12.34', 2, 1, 0) === ['total' => null, 'total_status' => 'rule_pending'], 'Person rate with children is rule_pending');
+check(TransferTotalCalculator::calculate('person', '12.34', 2, 0, 1) === ['total' => null, 'total_status' => 'rule_pending'], 'Person rate with infants is rule_pending');
+
+// Header invariants: missing contact allowed, counts independent of members, C1 rejected, multiline notes allowed.
+$header = new ReservationHeaderInput(
+    'Ana María Pérez',
+    null,
+    null,
+    2,
+    0,
+    0,
+    ['Member One', 'Member Two', 'Member Three'],
+    'es',
+    "Line 1\nLine 2",
+    "Internal\nSecret",
+    'office',
+    null,
+    null,
+    null,
+    false,
+    null,
+);
+check($header->channel === 'b2c' && $header->totalPassengers() === 2, 'Office derives b2c and member count is independent');
+fails(fn () => new ReservationHeaderInput("Ana\u{0085}", null, null, 1, 0, 0, [], null, null, null, 'office', null, null, null, false, null), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('   ', null, null, 1, 0, 0, [], null, null, null, 'office', null, null, null, false, null), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('Ana', null, null, 0, 0, 0, [], null, null, null, 'office', null, null, null, false, null), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('Ana', null, null, 1, 0, 0, array_fill(0, 201, 'Guest'), null, null, null, 'office', null, null, null, false, null), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('Ana', null, null, 1, 0, 0, ["Guest\u{0085}"], null, null, null, 'office', null, null, null, false, null), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('Ana', null, null, 1, 0, 0, [], null, "Bad\u{0085}", null, 'office', null, null, null, false, null), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('Ana', null, null, 1, 0, 0, [], null, null, null, 'office', $id, null, null, false, null), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('Ana', null, null, 1, 0, 0, [], null, null, null, 'representative', $id, null, null, false, 1), InvalidArgumentException::class);
+fails(fn () => new ReservationHeaderInput('Ana', null, null, 1, 0, 0, [], null, null, null, 'agency', $id, null, null, false, 1), InvalidArgumentException::class);
+
+$routeA = new ReservationRouteInput($id, $otherId, $beforeMidnight, 'private', 'AA100', RateChoice::authorized($id, 1));
+$routeB = new ReservationRouteInput($id, $otherId, $beforeMidnight, 'private', 'AA101', RateChoice::authorized($id, 1));
+check((new ReservationCommand($id, $id, 0, $header, $routeA))->fingerprint()
+    !== (new ReservationCommand($id, $id, 0, $header, $routeB))->fingerprint(), 'Flight is part of command fingerprint');
+
+$frozen = FrozenRate::authorized($id, [
+    'id'             => $id,
+    'revision'       => 1,
+    'amount'         => '50.00',
+    'charge_unit'    => 'service',
+    'currency'       => 'USD',
+    'vehicle'        => 'SUV',
+    'max_passengers' => 4,
+], 2, 0, 0);
+check($frozen->total === '50.00' && $frozen->totalStatus === 'calculated', 'Frozen rate computes total');
+
+$voucher = VoucherProjection::fromReservation([
+    'id'                     => $id,
+    'code'                   => 'R-000001',
+    'revision'               => 2,
+    'branch_id'              => 'branch-a',
+    'holder_name'            => 'Ana María Pérez',
+    'email'                  => 'private-email@example.invalid',
+    'phone'                  => '809-555-0199',
+    'members'                => [],
+    'adults'                 => 2,
+    'children'               => 0,
+    'infants'                => 0,
+    'public_notes'           => 'Public note',
+    'internal_notes'         => 'INTERNAL-SENTINEL-SECRET',
+    'source'                 => 'representative',
+    'agency_id'              => null,
+    'agency_name'            => 'Ignored Agency',
+    'agency_reference'       => 'IGNORED-REF',
+    'representative_user_id' => 42,
+    'routes'                 => [[
+        'id'               => $otherId,
+        'origin_id'        => $id,
+        'destination_id'   => $otherId,
+        'origin_name'      => 'PUJ Airport',
+        'destination_name' => 'Synthetic Lodging',
+        'classification'   => 'arrival',
+        'mode'             => 'private',
+        'scheduled_at'     => '2026-12-19T23:59:59-04:00',
+        'flight'           => 'AA100',
+        'rate'             => ['amount' => '50.00'],
+        'total'            => '50.00',
+    ]],
+]);
+$expectedVoucherKeys = ['adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name', 'infants', 'members', 'public_notes', 'revision', 'routes'];
+$voucherKeys = array_keys($voucher);
+sort($voucherKeys);
+check($voucherKeys === $expectedVoucherKeys, 'Voucher matches exact allowlist keys');
+$routeKeys = array_keys($voucher['routes'][0]);
+sort($routeKeys);
+check($routeKeys === ['classification', 'destination_name', 'flight', 'mode', 'origin_name', 'scheduled_at'], 'Voucher route matches exact allowlist keys');
+$encodedVoucher = json_encode($voucher, JSON_THROW_ON_ERROR);
+check(! str_contains($encodedVoucher, 'INTERNAL-SENTINEL-SECRET')
+    && ! str_contains($encodedVoucher, 'private-email@example.invalid')
+    && ! str_contains($encodedVoucher, '809-555-0199')
+    && ! str_contains($encodedVoucher, '50.00')
+    && ! str_contains($encodedVoucher, 'Ignored Agency')
+    && ! str_contains($encodedVoucher, 'IGNORED-REF')
+    && ! str_contains($encodedVoucher, $id)
+    && ! str_contains($encodedVoucher, $otherId), 'Voucher leaks no private, commercial or internal values');
+
+echo "Apollo reservations domain verified\n";
