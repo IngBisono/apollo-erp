@@ -21,10 +21,11 @@ const previousPatchHashes = {
   '4c1b526': 'e3ce69d56588fe31b8cc34c046b5ce06f3bac9863f8c20995add39d41b446f24',
   d39a61e: '0d88aa5c14b4bc9f5355567e1009ac7f39237c0fcbeb61f04fecec7f6ac84249',
   '904b3a4': '5112ed45f6894343e09eef47186267a94c1ad904ab25df05c7d57d2a37a3ae63',
+  '7f45b2c': '06ae2574369ef8b8770d962e7fe2765aff312a1f80470db5a06fc8b97c46acf2',
 };
 
 // Compositions from c30250f onwards already contain the published Filament v5.12.1 assets.
-const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4']);
+const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c']);
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const repeater = 'public/js/filament/forms/components/repeater.js';
@@ -47,6 +48,7 @@ describe('setup composition', { concurrency: false }, () => {
   let cleanComposition;
   let trackedAssets;
   let newAssets;
+  let compositionPaths;
 
   before(() => {
     const fixtures = join(root, '.apollo');
@@ -62,6 +64,7 @@ describe('setup composition', { concurrency: false }, () => {
     const assets = [...readAssetPatchBlobs(readFileSync(assetPatch, 'utf8'), pinned).keys()];
     trackedAssets = assets.filter(path => pinned.has(path));
     newAssets = assets.filter(path => !pinned.has(path));
+    compositionPaths = [...fixturePaths, ...trackedAssets, ...newAssets];
     for (const [revision, sha256] of Object.entries(previousPatchHashes)) {
       // 5f4eece and c30250f share one dependency patch; c30250f also had the published assets.
       const file = revision === '5f4eece' ? 'c30250f' : revision;
@@ -70,7 +73,7 @@ describe('setup composition', { concurrency: false }, () => {
       previous.set(revision, bytes.toString('utf8') + (withAssets.has(revision) ? readFileSync(assetPatch, 'utf8') : ''));
     }
     prepareCoreComposition(directory);
-    cleanComposition = [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(directory, path)));
+    cleanComposition = compositionBytes();
   });
 
   beforeEach(() => {
@@ -87,8 +90,15 @@ describe('setup composition', { concurrency: false }, () => {
     git(['apply', '-'], { input: previous.get(revision) });
   }
 
-  function compositionBytes(checkout = directory) {
-    return [...fixturePaths, ...trackedAssets, ...newAssets].map(path => readFileSync(join(checkout, path)));
+  function compositionBytes() {
+    return compositionPaths.map(path => readFileSync(join(directory, path)));
+  }
+
+  function assertCompositionBytes(expected, checkout = directory) {
+    // Keep failure diagnostics bounded even for large lockfiles and binary assets.
+    for (const [index, path] of compositionPaths.entries()) {
+      assert.ok(readFileSync(join(checkout, path)).equals(expected[index]), `Composition bytes differ: ${path}`);
+    }
   }
 
   test('upgrades the exact previous composition under local Git settings and preserves ignored configuration', t => {
@@ -108,12 +118,12 @@ describe('setup composition', { concurrency: false }, () => {
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(compositionBytes(), cleanComposition);
+    assertCompositionBytes(cleanComposition);
     assertCoreComposition(directory);
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
@@ -121,7 +131,7 @@ describe('setup composition', { concurrency: false }, () => {
 
       prepareCoreComposition(directory);
       assert.ok(statSync(join(directory, repeater)).size > 0);
-      assert.deepEqual(compositionBytes(), cleanComposition);
+      assertCompositionBytes(cleanComposition);
       prepareCoreComposition(directory);
       assertCoreComposition(directory);
     });
@@ -247,7 +257,7 @@ describe('setup composition', { concurrency: false }, () => {
     verify(unavailable);
     assert.deepEqual(list(temporary), before.temp);
     assert.deepEqual(list(gitDirectory), before.git);
-    assert.deepEqual(readFileSync(index), before.index);
+    assert.ok(readFileSync(index).equals(before.index), 'Git index bytes changed');
   });
 
   test('leaves a checkout with the current composition unchanged on repeat setup', () => {
@@ -256,7 +266,7 @@ describe('setup composition', { concurrency: false }, () => {
 
     prepareCoreComposition(directory);
 
-    assert.deepEqual(compositionBytes(), before);
+    assertCompositionBytes(before);
   });
 
   test('ignores inherited Git pathspec modes when verifying an approved checkout', t => {
@@ -404,7 +414,7 @@ describe('setup composition', { concurrency: false }, () => {
     }
     assertCoreComposition(directory);
     assert.deepEqual(readdirSync(gitDirectory).sort(), before.entries);
-    assert.deepEqual(readFileSync(index), before.index);
+    assert.ok(readFileSync(index).equals(before.index), 'Git index bytes changed');
   });
 
   test('upgrades and verifies a checkout with spaces and a semicolon in its path', t => {
@@ -414,7 +424,7 @@ describe('setup composition', { concurrency: false }, () => {
     t.after(() => renameSync(specialPath, directory));
     prepareCoreComposition(specialPath);
     assertCoreComposition(specialPath);
-    assert.deepEqual(compositionBytes(specialPath), cleanComposition);
+    assertCompositionBytes(cleanComposition, specialPath);
   });
 });
 
@@ -482,18 +492,12 @@ test('pins the corrected Filament family and preserves password reauthentication
   }
 });
 
-test('preserves the Core dependency pins from ADR-0024 that ADR-0026 did not revise', () => {
+test('preserves the Core dependency pins from ADR-0024 that later addenda did not revise', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const expectedVersions = {
     'laravel/prompts': 'v0.3.25',
     'league/csv': '9.28.1',
     'phpoffice/phpspreadsheet': '1.30.7',
-    'symfony/html-sanitizer': 'v7.4.24',
-    'symfony/http-foundation': 'v7.4.24',
-    'symfony/http-kernel': 'v7.4.24',
-    'symfony/mailer': 'v7.4.24',
-    'symfony/mime': 'v7.4.22',
-    'symfony/routing': 'v7.4.24',
     'symfony/yaml': 'v7.4.23',
   };
   for (const [name, expected] of Object.entries(expectedVersions)) {
@@ -511,9 +515,7 @@ test('pins the patched Composer graph from the 2026-12-10 ADR-0028 addendum', ()
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   const expected = {
     packages: {
-      'guzzlehttp/guzzle': '7.17.4',
       'guzzlehttp/promises': '2.6.2',
-      'guzzlehttp/psr7': '2.13.7',
       'laravel/framework': 'v13.46.0',
       'nesbot/carbon': '3.15.2',
       'symfony/polyfill-time': 'v1.42.0',
@@ -540,6 +542,27 @@ test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
   const lock = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
   assert.equal(lock['packages-dev'].find(item => item.name === 'laravel/pint')?.version, 'v1.32.3');
   assert.equal(lock.packages.find(item => item.name === 'masterminds/html5')?.version, '2.12.0');
+});
+
+test('pins the patched Composer graph from the 2026-12-16 ADR-0028 addendum', () => {
+  const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
+  const expected = {
+    'guzzlehttp/guzzle': '7.19.1',
+    'guzzlehttp/psr7': '2.13.8',
+    'nette/php-generator': 'v4.2.5',
+    'symfony/error-handler': 'v7.4.27',
+    'symfony/html-sanitizer': 'v7.4.27',
+    'symfony/http-foundation': 'v7.4.27',
+    'symfony/http-kernel': 'v7.4.27',
+    'symfony/mailer': 'v7.4.27',
+    'symfony/mime': 'v7.4.27',
+    'symfony/routing': 'v7.4.27',
+    'vlucas/phpdotenv': 'v5.8.1',
+  };
+  const versions = new Map(packages.map(({ name, version }) => [name, version]));
+  for (const [name, version] of Object.entries(expected)) {
+    assert.equal(versions.get(name), version, name);
+  }
 });
 
 test('rejects a missing dedicated checkout', () => {
