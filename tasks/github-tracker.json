@@ -14,7 +14,7 @@
     {
       "key": "M1",
       "title": "M1 · Plataforma segura",
-      "description": "Plataforma mínima del Tramo 1 (ADR-0029/0030). Criterios reducidos: #9 en espera del spike Keycloak (#182); #10 limitado a respaldos con restic hacia R2; #11 y #13 se conservan; #12 limitado a tokens y componentes mínimos; #14 reemplazado por Sentry y monitor externo (spike #183). Aislamiento multioperador diferido a M10. Gobernanza ligera: evidencia en la PR con ci-required y un solo cierre integral (CP3). El Tramo 1 consume el contrato de identidad existente sin esperar el cierre total de Identidad.",
+      "description": "Plataforma mínima del Tramo 1 (ADR-0029/0030). Criterios reducidos: #9 conserva modules/Apollo/Identity tras el spike Keycloak (#182, aplazado el 2026-12-17 hasta Krayin o portales externos) y lo pendiente sigue detenido; #10 limitado a respaldos con restic hacia R2; #11 y #13 se conservan; #12 limitado a tokens y componentes mínimos; #14 reemplazado por Sentry y monitor externo (spike #183). Aislamiento multioperador diferido a M10. Gobernanza ligera: evidencia en la PR con ci-required y un solo cierre integral (CP3). El Tramo 1 consume el contrato de identidad existente sin esperar el cierre total de Identidad.",
       "number": 2,
       "url": "https://github.com/IngBisono/apollo-erp/milestone/2"
     },

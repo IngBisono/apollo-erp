@@ -3,7 +3,7 @@
 Última actualización: 2026-10-29
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
-Actualización 2026-12-16: ADR-0029 y ADR-0030 reducen el alcance (identidad con Keycloak pendiente de spike, respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Punto de partida: `docs/project/claude-code-handoff.md`.
+Actualización 2026-12-17: ADR-0029 y ADR-0030 reducen el alcance (spike S1 completado en `docs/audits/keycloak-spike-2026-12.md`: Keycloak aplazado hasta incorporar Krayin o portales externos y `modules/Apollo/Identity` conservado en el Tramo 1, con lo pendiente detenido; respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Punto de partida: `docs/project/claude-code-handoff.md`.
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. ADR-0025 restablece GitHub Actions como autoridad de integración, con filtros rápidos antes del push. El ruleset 24605906 de `main` debe requerir únicamente `ci-required` como check y exigir ramas actualizadas. Se conservan PR, conversaciones resueltas, ausencia de bypass y restricciones de borrado y force-push. La evidencia histórica de M0 permanece en `docs/project/m0-verification-2026-10-06.md`.
 
