@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+use Apollo\Rates\Application\TransferRateCommand;
+use Apollo\Rates\Contracts\TransferRateSearch;
+use Apollo\Rates\Domain\TransferTerms;
+
+require dirname(__DIR__).'/identity/support.php';
+$loader->addPsr4('Apollo\\Rates\\', $root.'/modules/Apollo/Rates/src');
+
+$id = '00000000-0000-4000-8000-000000000013';
+$terms = fn (string $amount, ?string $end = '2030-03-02'): TransferTerms => new TransferTerms(
+    $id, $id, 'private', 'SUV', 4, 'service', 'USD', $amount, '2030-03-01', $end, null, true,
+);
+foreach (['0.10', '9999999999.99'] as $amount) {
+    check($terms($amount)->fields()['amount'] === $amount, 'Exact fixed-point string');
+}
+foreach (['0.00', '-0.10', '1e2', '01.00', '45', '10000000000.00'] as $invalid) {
+    fails(fn () => $terms($invalid), InvalidArgumentException::class);
+}
+fails(fn () => $terms('2.50', '2030-03-01'), InvalidArgumentException::class);
+fails(fn () => $terms('2.50', '2030-02-29'), InvalidArgumentException::class);
+fails(fn () => new TransferRateSearch($id, $id, '2030-03-01', 'private', 0), InvalidArgumentException::class);
+fails(fn () => new TransferRateSearch($id, $id, "2030-03-01\0", 'private', 4), InvalidArgumentException::class);
+$command = new TransferRateCommand($id, $id, 0, $terms('0.10'));
+check($command->fingerprint() !== (new TransferRateCommand($id, $id, 0, $terms('0.11')))->fingerprint(), 'Amount is part of intent.');
+
+echo "Apollo transfer rates domain verified\n";

@@ -475,6 +475,56 @@ for (const kind of ['agencies', 'contacts', 'suppliers']) {
   }, (local, other) => rejectTarget(local, other, 'get', '/history'));
 }
 
+const ratePath = '/rates/transfers';
+const rateBody = (fixture, revision = 0) => ({
+  operation_id: randomUUID(), expected_revision: revision, active: true,
+  origin_id: fixture.origin, zone_id: fixture.zone, mode: 'private', vehicle: 'Synthetic Van',
+  max_passengers: 4, charge_unit: 'service', currency: 'USD', amount: revision === 0 ? '0.10' : '0.20',
+  starts_on: '2031-01-01', ends_on: '2031-02-01',
+});
+const rateEntry = installation => ratePath + '/' + installation.rates.id;
+const rateOptions = (origin, zone) => ratePath + '/options?' + new URLSearchParams({
+  origin_id: origin, zone_id: zone, mode: 'private', date: '2031-01-01', passengers: '4',
+});
+route('post', ratePath, async local => {
+  const catalogCommand = fields => ({ operation_id: randomUUID(), expected_revision: 0, active: true, ...fields });
+  const origin = expect(await admin(local, 'post', '/catalog/places',
+    catalogCommand({ name: 'Synthetic isolation port', type: 'seaport' })), 200).id;
+  const zone = expect(await admin(local, 'post', '/catalog/zones',
+    catalogCommand({ name: 'Synthetic isolation rate zone', code: 'ISO-RATE' })), 200).id;
+  const input = rateBody({ origin, zone });
+  const created = expect(await admin(local, 'post', ratePath, input), 200);
+  assert.equal(created.id, input.operation_id);
+  local.rates = { id: created.id, origin, zone };
+}, async (local, other) => {
+  await foreignActor('post', ratePath, () => rateBody(local.rates))(local, other);
+  await equivalent(id => admin(local, 'post', ratePath, rateBody({ origin: id, zone: local.rates.zone })),
+    other.rates.origin, absent.membership, 422, 'validation_failed');
+});
+route('get', ratePath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', ratePath), 200).map(row => row.id), [local.rates.id]);
+}, foreignActor('get', ratePath));
+route('get', ratePath + '/options', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', rateOptions(local.rates.origin, local.rates.zone)), 200).map(row => row.id), [local.rates.id]);
+}, async (local, other) => {
+  await foreignActor('get', rateOptions(local.rates.origin, local.rates.zone))(local, other);
+  assert.deepEqual(expect(await admin(local, 'get', rateOptions(other.rates.origin, other.rates.zone)), 200), []);
+});
+route('get', ratePath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'get', rateEntry(local)), 200).amount, '0.10');
+}, (local, other) => equivalent(id => admin(local, 'get', ratePath + '/' + id),
+  other.rates.id, absent.membership, 404, 'not_found'));
+route('patch', ratePath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'patch', rateEntry(local), rateBody(local.rates, 1)), 200).revision, 2);
+}, (local, other) => equivalent(id => admin(local, 'patch', ratePath + '/' + id, rateBody(local.rates, 1)),
+  other.rates.id, absent.membership, 404, 'not_found'));
+route('get', ratePath + '/{id}/history', async local => {
+  const history = expect(await admin(local, 'get', rateEntry(local) + '/history'), 200);
+  assert.equal(history.length, 2);
+  assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+}, (local, other) => equivalent(id => admin(local, 'get', ratePath + '/' + id + '/history'),
+  other.rates.id, absent.membership, 404, 'not_found'));
+
 await withInstallationPair(async (pair, signal) => {
   const routeKeys = [...cases.keys()].sort();
   for (const installation of pair) {
