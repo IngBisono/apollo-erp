@@ -432,9 +432,16 @@ export function ContactsPanel({
   }
 
   function handleSearchExisting(suggestedNameQuery: string) {
-    handleDirtyChange(false);
-    setEditorState({ mode: "closed" });
-    setFilters({ q: suggestedNameQuery, status: "all", page: 1 });
+    const applySearch = () => {
+      handleDirtyChange(false);
+      setEditorState({ mode: "closed" });
+      setFilters({ q: suggestedNameQuery, status: "all", page: 1 });
+    };
+    if (editorState.mode === "edit") {
+      unsaved.requestLeaveConfirmation(applySearch);
+      return;
+    }
+    applySearch();
   }
 
   const columns: readonly DataTableColumn<PartyContactRead>[] = [

@@ -518,15 +518,22 @@ export function SuppliersSection({
   }
 
   function handleSearchExisting(suggestedNameQuery: string) {
-    setFormDirty(false);
-    setEditorState({ mode: "closed" });
-    onSearchChange({
-      ...search,
-      q: suggestedNameQuery.slice(0, 100),
-      status: "all",
-      service: "all",
-      page: 1,
-    });
+    const applySearch = () => {
+      setFormDirty(false);
+      setEditorState({ mode: "closed" });
+      onSearchChange({
+        ...search,
+        q: suggestedNameQuery.slice(0, 100),
+        status: "all",
+        service: "all",
+        page: 1,
+      });
+    };
+    if (editorState.mode === "edit") {
+      unsaved.requestLeaveConfirmation(applySearch);
+      return;
+    }
+    applySearch();
   }
 
   const extraSelects: readonly FilterSelectConfig[] = [

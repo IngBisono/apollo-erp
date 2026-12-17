@@ -497,15 +497,22 @@ export function AgenciesSection({
   }
 
   function handleSearchExisting(suggestedNameQuery: string) {
-    setAgencyFormDirty(false);
-    setEditorState({ mode: "closed" });
-    onSearchChange({
-      ...search,
-      q: suggestedNameQuery.slice(0, 100),
-      status: "all",
-      reference_policy: "all",
-      page: 1,
-    });
+    const applySearch = () => {
+      setAgencyFormDirty(false);
+      setEditorState({ mode: "closed" });
+      onSearchChange({
+        ...search,
+        q: suggestedNameQuery.slice(0, 100),
+        status: "all",
+        reference_policy: "all",
+        page: 1,
+      });
+    };
+    if (editorState.mode === "edit") {
+      unsaved.requestLeaveConfirmation(applySearch);
+      return;
+    }
+    applySearch();
   }
 
   if (selectedAgency) {
