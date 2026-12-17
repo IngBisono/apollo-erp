@@ -1204,14 +1204,23 @@ export function TransferRatesSection({
   }
 
   async function openRateById(id: string) {
-    try {
-      const fresh = await ratesApi.getTransferRate(membership, id);
-      setFormDirty(false);
-      setFeedbackMessage(es.catalog.rates.reloadedNotice);
-      setEditorState({ mode: "edit", rate: fresh, reloadSeq: 0 });
-    } catch (error) {
-      setFeedbackMessage(error instanceof Error ? error.message : es.catalog.rates.errorTitle);
+    const loadAndOpen = async () => {
+      try {
+        const fresh = await ratesApi.getTransferRate(membership, id);
+        setFormDirty(false);
+        setFeedbackMessage(es.catalog.rates.reloadedNotice);
+        setEditorState({ mode: "edit", rate: fresh, reloadSeq: 0 });
+      } catch (error) {
+        setFeedbackMessage(error instanceof Error ? error.message : es.catalog.rates.errorTitle);
+      }
+    };
+    if (editorState.mode === "edit") {
+      unsaved.requestLeaveConfirmation(() => {
+        void loadAndOpen();
+      });
+      return;
     }
+    await loadAndOpen();
   }
 
   function openHistory(rate: TransferRate) {
