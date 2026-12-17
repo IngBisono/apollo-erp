@@ -6,8 +6,10 @@ namespace Apollo\Parties;
 
 use Apollo\Parties\Application\PartnerDirectory;
 use Apollo\Parties\Application\PartyStore;
+use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Parties\Domain\PartyKind;
 use Apollo\Parties\Infrastructure\AureusPartnerDirectory;
+use Apollo\Parties\Infrastructure\PostgresAgencyDirectory;
 use Apollo\Parties\Infrastructure\PostgresPartyStore;
 use Apollo\Parties\Interfaces\PartyController;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +22,7 @@ final class PartiesServiceProvider extends ServiceProvider
     {
         $this->app->bind(AureusPartnerDirectory::class, fn () => new AureusPartnerDirectory(DB::connection()));
         $this->app->bind(PartnerDirectory::class, AureusPartnerDirectory::class);
+        $this->app->bind(AgencyDirectory::class, fn () => new PostgresAgencyDirectory(DB::connection(), $this->app->make(PartnerDirectory::class)));
         $this->app->bind(PartyStore::class, fn () => new PostgresPartyStore(DB::connection(), $this->app->make(AureusPartnerDirectory::class)));
     }
 

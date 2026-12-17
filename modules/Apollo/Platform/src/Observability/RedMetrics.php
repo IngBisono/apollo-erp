@@ -32,15 +32,19 @@ final class RedMetrics
         if (isset($routes[$key])) {
             return $routes[$key];
         }
+        if ($key === 'GET rates/transfers/options') {
+            return 'catalog';
+        }
         // The rolling metrics file has a fixed size budget across all labels.
-        $catalog = '(?:catalog/(?:zones|places)|parties/(?:agencies/[^/]+/contacts|agencies|suppliers))';
+        $catalog = '(?:catalog/(?:zones|places)|parties/(?:agencies/[^/]+/contacts|agencies|suppliers)|rates/transfers)';
         $catalogPath = match ($method) {
             'GET'   => $catalog.'(?:/[^/]+(?:/history)?)?',
             'POST'  => $catalog,
             'PATCH' => $catalog.'/[^/]+',
             default => null,
         };
-        if ($catalogPath !== null && preg_match('~\A'.$catalogPath.'\z~', rtrim($relative, '/'))) {
+        if ($catalogPath !== null && rtrim($relative, '/') !== 'rates/transfers/options' &&
+            preg_match('~\A'.$catalogPath.'\z~', rtrim($relative, '/'))) {
             return 'catalog';
         }
         foreach (['GET identity/areas/[^/]+'         => 'identity_area',
