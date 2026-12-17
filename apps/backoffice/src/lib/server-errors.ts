@@ -15,6 +15,7 @@ export class ApiRequestError extends Error {
       currentRevision?: number;
       existingId?: string;
       existingPartnerId?: number;
+      retryAfterMs?: number;
       uncertain?: boolean;
     },
   ) {
@@ -24,6 +25,7 @@ export class ApiRequestError extends Error {
     this.currentRevision = options?.currentRevision;
     this.existingId = options?.existingId;
     this.existingPartnerId = options?.existingPartnerId;
+    this.retryAfterMs = options?.retryAfterMs;
     this.uncertain = options?.uncertain ?? status >= 500;
   }
 
@@ -31,6 +33,7 @@ export class ApiRequestError extends Error {
   public readonly currentRevision?: number;
   public readonly existingId?: string;
   public readonly existingPartnerId?: number;
+  public readonly retryAfterMs?: number;
 }
 
 function firstErrorMessage(value: unknown): string | null {
@@ -130,10 +133,26 @@ export function isPartyDuplicateError(
   );
 }
 
+export function parseRetryAfterMs(headerValue: string | null): number | undefined {
+  if (!headerValue) return undefined;
+  const trimmed = headerValue.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Math.min(Math.max(seconds * 1000, 0), 300_000);
+  }
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isNaN(timestamp)) {
+    return Math.min(Math.max(timestamp - Date.now(), 0), 300_000);
+  }
+  return undefined;
+}
+
 export function parseApiFailure(
   status: number,
   body: unknown,
   fallbackMessage: string,
+  extra?: { retryAfterMs?: number },
 ): ApiRequestError {
   const fieldErrors = extractServerFieldErrors(body);
   const record =
@@ -176,6 +195,7 @@ export function parseApiFailure(
     existingId,
     existingPartnerId,
     currentRevision,
+    retryAfterMs: extra?.retryAfterMs,
     uncertain: status >= 500,
   });
 }

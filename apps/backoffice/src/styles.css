@@ -933,6 +933,12 @@ textarea.input {
   flex-wrap: wrap;
   gap: 14px;
 }
+.import-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);

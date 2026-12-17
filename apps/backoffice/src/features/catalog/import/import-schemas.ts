@@ -1,0 +1,527 @@
+import type {
+  CatalogPlaceCreateInput,
+  CatalogPlaceType,
+  CatalogZone,
+  CatalogZoneCreateInput,
+} from "../../../api/catalog-api";
+import type {
+  PartyAgencyCreateInput,
+  PartyReferencePolicy,
+  PartyService,
+  PartySupplierCreateInput,
+} from "../../../api/parties-api";
+import { es } from "../../../i18n/es";
+import { isHubPlaceType, todayInSantoDomingo } from "../catalog-format";
+import {
+  buildCompanyPartnerPayload,
+  EMAIL_REGEX,
+  normalizeTaxIdForCompare,
+  PHONE_REGEX,
+  TAX_ID_REGEX,
+} from "../parties-helpers";
+import type { ParsedTabularRow } from "./tabular-parser";
+
+export type CatalogImportKind = "zones" | "places" | "agencies" | "suppliers";
+
+export type CatalogImportPayloadByKind = {
+  zones: Omit<CatalogZoneCreateInput, "operation_id">;
+  places: Omit<CatalogPlaceCreateInput, "operation_id">;
+  agencies: Omit<Extract<PartyAgencyCreateInput, { partner: unknown }>, "operation_id">;
+  suppliers: Omit<Extract<PartySupplierCreateInput, { partner: unknown }>, "operation_id">;
+};
+
+export type PreparedImportRow<K extends CatalogImportKind = CatalogImportKind> = {
+  id: string;
+  operationId: string;
+  lineNumber: number;
+  rawCells: string[];
+  summaryText: string;
+  initialStatus: "ready" | "error" | "duplicate_in_file";
+  errorMessage?: string;
+  payload?: CatalogImportPayloadByKind[K];
+};
+
+export type PreparedImportSheet<K extends CatalogImportKind = CatalogImportKind> = {
+  rawHeaders: string[];
+  ignoredColumns: string[];
+  missingColumnsError?: string;
+  rows: PreparedImportRow<K>[];
+};
+
+const ZONE_CODE_RE = /^[A-Z0-9_-]{1,32}$/;
+
+const CANONICAL_HEADERS: Record<CatalogImportKind, readonly string[]> = {
+  zones: ["Código", "Nombre"],
+  places: ["Tipo", "Nombre", "Código IATA", "Otros nombres", "Instrucciones de acceso", "Zona"],
+  agencies: ["Nombre", "RNC", "Correo", "Teléfono", "Política de referencia"],
+  suppliers: ["Nombre", "RNC", "Correo", "Teléfono", "Servicios"],
+};
+
+const HEADER_ALIASES: Record<CatalogImportKind, Readonly<Record<string, string>>> = {
+  zones: {
+    codigo: "code",
+    code: "code",
+    nombre: "name",
+    name: "name",
+  },
+  places: {
+    tipo: "type",
+    "tipo de lugar": "type",
+    type: "type",
+    nombre: "name",
+    name: "name",
+    "codigo iata": "iata_code",
+    iata: "iata_code",
+    "otros nombres": "aliases",
+    alias: "aliases",
+    "alias alternativos": "aliases",
+    "instrucciones de acceso": "access_instructions",
+    instrucciones: "access_instructions",
+    zona: "zone",
+  },
+  agencies: {
+    nombre: "name",
+    name: "name",
+    rnc: "tax_id",
+    correo: "email",
+    "correo electronico": "email",
+    email: "email",
+    telefono: "phone",
+    phone: "phone",
+    "politica de referencia": "reference_policy",
+    politica: "reference_policy",
+    referencia: "reference_policy",
+  },
+  suppliers: {
+    nombre: "name",
+    name: "name",
+    rnc: "tax_id",
+    correo: "email",
+    "correo electronico": "email",
+    email: "email",
+    telefono: "phone",
+    phone: "phone",
+    servicios: "services",
+    servicio: "services",
+    services: "services",
+  },
+};
+
+const REQUIRED_FIELDS: Record<CatalogImportKind, ReadonlyArray<{ key: string; label: string }>> = {
+  zones: [
+    { key: "code", label: "Código" },
+    { key: "name", label: "Nombre" },
+  ],
+  places: [
+    { key: "type", label: "Tipo" },
+    { key: "name", label: "Nombre" },
+  ],
+  agencies: [{ key: "name", label: "Nombre" }],
+  suppliers: [
+    { key: "name", label: "Nombre" },
+    { key: "services", label: "Servicios" },
+  ],
+};
+
+export function normalizeImportKey(value: string): string {
+  return value
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .toLocaleLowerCase("es")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+export function getCanonicalHeadersText(kind: CatalogImportKind): string {
+  return CANONICAL_HEADERS[kind].join("\t");
+}
+
+function parsePlaceType(raw: string): CatalogPlaceType | null {
+  const norm = normalizeImportKey(raw);
+  if (norm === "aeropuerto" || norm === "airport") return "airport";
+  if (norm === "puerto" || norm === "puerto maritimo" || norm === "seaport") return "seaport";
+  if (
+    norm === "hotel" ||
+    norm === "alojamiento" ||
+    norm === "hotel / alojamiento" ||
+    norm === "lodging"
+  ) {
+    return "lodging";
+  }
+  if (norm === "punto de interes" || norm === "punto interes" || norm === "point_of_interest") {
+    return "point_of_interest";
+  }
+  return null;
+}
+
+function parseReferencePolicy(raw: string): PartyReferencePolicy | null {
+  const norm = normalizeImportKey(raw);
+  if (!norm || norm === "opcional" || norm === "optional") return "optional";
+  if (norm === "obligatoria" || norm === "required") return "required";
+  if (norm === "no utilizada" || norm === "no usada" || norm === "unused") return "unused";
+  return null;
+}
+
+function parseSupplierServices(raw: string): { services?: PartyService[]; error?: string } {
+  const parts = raw
+    .split(/[,;|]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return { error: es.catalog.parties.serviceRequired };
+  }
+  const set = new Set<PartyService>();
+  for (const part of parts) {
+    const norm = normalizeImportKey(part);
+    if (norm === "transporte" || norm === "transport") {
+      set.add("transport");
+    } else if (norm === "excursion") {
+      set.add("excursion");
+    } else {
+      return { error: es.catalog.import.validation.serviceInvalid(part) };
+    }
+  }
+  return { services: [...set].sort() as PartyService[] };
+}
+
+function resolveExactActiveZone(
+  rawZone: string,
+  activeZones: readonly CatalogZone[],
+): { zoneId?: string; error?: string } {
+  const needle = normalizeImportKey(rawZone);
+  const matches = activeZones.filter(
+    (zone) =>
+      zone.active &&
+      (normalizeImportKey(zone.code) === needle || normalizeImportKey(zone.name) === needle),
+  );
+  const uniqueIds = [...new Set(matches.map((zone) => zone.id))];
+  if (uniqueIds.length === 0) {
+    return { error: es.catalog.import.validation.placeZoneNotFound(rawZone.trim()) };
+  }
+  if (uniqueIds.length > 1) {
+    return { error: es.catalog.import.validation.placeZoneAmbiguous(rawZone.trim()) };
+  }
+  return { zoneId: uniqueIds[0] };
+}
+
+export function prepareCatalogImportRows<K extends CatalogImportKind>(options: {
+  kind: K;
+  headers: readonly string[];
+  rows: readonly ParsedTabularRow[];
+  activeZones?: readonly CatalogZone[];
+  today?: string;
+}): PreparedImportSheet<K> {
+  const { kind, headers, rows, activeZones = [], today = todayInSantoDomingo() } = options;
+  const aliases = HEADER_ALIASES[kind];
+
+  const columnMap = new Map<string, number>();
+  const ignoredColumns: string[] = [];
+
+  headers.forEach((rawHeader, index) => {
+    const normalized = normalizeImportKey(rawHeader);
+    const canonicalField = aliases[normalized];
+    if (canonicalField && !columnMap.has(canonicalField)) {
+      columnMap.set(canonicalField, index);
+    } else if (rawHeader.trim()) {
+      ignoredColumns.push(rawHeader.trim());
+    }
+  });
+
+  const missing = REQUIRED_FIELDS[kind]
+    .filter((req) => !columnMap.has(req.key))
+    .map((req) => req.label);
+
+  if (missing.length > 0) {
+    return {
+      rawHeaders: [...headers],
+      ignoredColumns,
+      missingColumnsError: es.catalog.import.missingHeadersError(missing.join(", ")),
+      rows: [],
+    };
+  }
+
+  const readField = (row: ParsedTabularRow, field: string): string => {
+    const colIndex = columnMap.get(field);
+    if (colIndex === undefined) return "";
+    return (row.cells[colIndex] ?? "").trim();
+  };
+
+  const seenPrimaryKeys = new Map<string, number>();
+  const seenSecondaryKeys = new Map<string, number>();
+
+  const prepared: PreparedImportRow<K>[] = [];
+
+  for (const row of rows) {
+    const id = crypto.randomUUID();
+    const operationId = crypto.randomUUID();
+
+    if (kind === "zones") {
+      const code = readField(row, "code").toUpperCase();
+      const name = readField(row, "name");
+      const summaryText = [code || "—", name || "—"].join(" · ");
+
+      let error: string | undefined;
+      if (!code) error = es.catalog.import.validation.zoneCodeRequired;
+      else if (!ZONE_CODE_RE.test(code)) error = es.catalog.import.validation.zoneCodeInvalid;
+      else if (!name) error = es.catalog.places.nameRequired;
+      else if (name.length > 160) error = es.catalog.import.validation.zoneNameTooLong;
+
+      if (error) {
+        prepared.push({
+          id,
+          operationId,
+          lineNumber: row.lineNumber,
+          rawCells: row.cells,
+          summaryText,
+          initialStatus: "error",
+          errorMessage: error,
+        });
+        continue;
+      }
+
+      const codeKey = normalizeImportKey(code);
+      const nameKey = normalizeImportKey(name);
+      const dupLine = seenPrimaryKeys.get(codeKey) ?? seenSecondaryKeys.get(nameKey);
+      if (dupLine !== undefined) {
+        prepared.push({
+          id,
+          operationId,
+          lineNumber: row.lineNumber,
+          rawCells: row.cells,
+          summaryText,
+          initialStatus: "duplicate_in_file",
+          errorMessage: es.catalog.import.duplicateInFileReason(dupLine),
+        });
+        continue;
+      }
+      seenPrimaryKeys.set(codeKey, row.lineNumber);
+      seenSecondaryKeys.set(nameKey, row.lineNumber);
+
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "ready",
+        payload: {
+          expected_revision: 0,
+          code,
+          name,
+          active: true,
+        } as unknown as CatalogImportPayloadByKind[K],
+      });
+      continue;
+    }
+
+    if (kind === "places") {
+      const rawType = readField(row, "type");
+      const name = readField(row, "name");
+      const rawIata = readField(row, "iata_code").toUpperCase();
+      const rawAliases = readField(row, "aliases");
+      const instructions = readField(row, "access_instructions");
+      const rawZone = readField(row, "zone");
+      const summaryText = [name || "—", rawType || "—"].join(" · ");
+
+      let error: string | undefined;
+      const placeType = rawType ? parsePlaceType(rawType) : null;
+      if (!rawType) error = es.catalog.import.validation.placeTypeRequired;
+      else if (!placeType) error = es.catalog.import.validation.placeTypeInvalid(rawType);
+      else if (!name) error = es.catalog.places.nameRequired;
+      else if (name.length > 160) error = es.catalog.import.validation.zoneNameTooLong;
+      else if (rawIata && placeType !== "airport") {
+        error = es.catalog.import.validation.placeIataNonAirport;
+      } else if (placeType === "airport" && rawIata && !/^[A-Z]{3}$/.test(rawIata)) {
+        error = es.catalog.places.iataInvalid;
+      } else if (instructions.length > 500) {
+        error = es.catalog.places.instructionsHint;
+      }
+
+      const aliasesList = rawAliases
+        ? rawAliases
+            .split(/[,|]/)
+            .map((item) => item.trim())
+            .filter(Boolean)
+        : [];
+      if (!error && aliasesList.length > 5) {
+        error = es.catalog.places.aliasesTooMany;
+      } else if (!error && aliasesList.some((item) => item.length > 80)) {
+        error = es.catalog.places.aliasTooLong;
+      }
+
+      let resolvedZoneId: string | undefined;
+      if (!error && placeType && rawZone) {
+        if (isHubPlaceType(placeType)) {
+          error = es.catalog.import.validation.placeHubNoZone;
+        } else {
+          const zoneResolution = resolveExactActiveZone(rawZone, activeZones);
+          if (zoneResolution.error) error = zoneResolution.error;
+          else resolvedZoneId = zoneResolution.zoneId;
+        }
+      }
+
+      if (error || !placeType) {
+        prepared.push({
+          id,
+          operationId,
+          lineNumber: row.lineNumber,
+          rawCells: row.cells,
+          summaryText,
+          initialStatus: "error",
+          errorMessage: error,
+        });
+        continue;
+      }
+
+      const nameKey = normalizeImportKey(name);
+      const dupLine = seenPrimaryKeys.get(nameKey);
+      if (dupLine !== undefined) {
+        prepared.push({
+          id,
+          operationId,
+          lineNumber: row.lineNumber,
+          rawCells: row.cells,
+          summaryText,
+          initialStatus: "duplicate_in_file",
+          errorMessage: es.catalog.import.duplicateInFileReason(dupLine),
+        });
+        continue;
+      }
+      seenPrimaryKeys.set(nameKey, row.lineNumber);
+
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "ready",
+        payload: {
+          expected_revision: 0,
+          type: placeType,
+          name,
+          iata_code: placeType === "airport" && rawIata ? rawIata : null,
+          aliases: aliasesList,
+          access_instructions: instructions || null,
+          active: true,
+          ...(resolvedZoneId
+            ? {
+                zone_assignment: {
+                  zone_id: resolvedZoneId,
+                  starts_on: today,
+                },
+              }
+            : {}),
+        } as unknown as CatalogImportPayloadByKind[K],
+      });
+      continue;
+    }
+
+    // Agencies or Suppliers
+    const name = readField(row, "name");
+    const taxId = readField(row, "tax_id");
+    const email = readField(row, "email");
+    const phone = readField(row, "phone");
+    const summaryText = [name || "—", taxId || ""].filter(Boolean).join(" · ");
+
+    let error: string | undefined;
+    if (!name) error = es.catalog.parties.nameRequired;
+    else if (name.length > 160) error = es.catalog.import.validation.zoneNameTooLong;
+    else if (taxId && !TAX_ID_REGEX.test(taxId)) error = es.catalog.parties.taxIdInvalid;
+    else if (email && (email.length > 254 || !EMAIL_REGEX.test(email))) {
+      error = es.catalog.parties.emailInvalid;
+    } else if (phone && !PHONE_REGEX.test(phone)) error = es.catalog.parties.phoneInvalid;
+
+    let policy: PartyReferencePolicy | null = null;
+    let supplierServices: PartyService[] | undefined;
+
+    if (!error && kind === "agencies") {
+      const rawPolicy = readField(row, "reference_policy");
+      policy = parseReferencePolicy(rawPolicy);
+      if (!policy) {
+        error = es.catalog.import.validation.policyInvalid(rawPolicy);
+      }
+    }
+
+    if (!error && kind === "suppliers") {
+      const parsedServices = parseSupplierServices(readField(row, "services"));
+      if (parsedServices.error) {
+        error = parsedServices.error;
+      } else {
+        supplierServices = parsedServices.services;
+      }
+    }
+
+    if (error) {
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "error",
+        errorMessage: error,
+      });
+      continue;
+    }
+
+    const nameKey = normalizeImportKey(name);
+    const taxKey = normalizeTaxIdForCompare(taxId);
+    const dupLine =
+      seenPrimaryKeys.get(nameKey) ?? (taxKey ? seenSecondaryKeys.get(taxKey) : undefined);
+    if (dupLine !== undefined) {
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "duplicate_in_file",
+        errorMessage: es.catalog.import.duplicateInFileReason(dupLine),
+      });
+      continue;
+    }
+    seenPrimaryKeys.set(nameKey, row.lineNumber);
+    if (taxKey) seenSecondaryKeys.set(taxKey, row.lineNumber);
+
+    const partner = buildCompanyPartnerPayload({ name, tax_id: taxId, email, phone });
+    if (kind === "agencies") {
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "ready",
+        payload: {
+          expected_revision: 0,
+          active: true,
+          reference_policy: policy ?? "optional",
+          partner,
+        } as unknown as CatalogImportPayloadByKind[K],
+      });
+    } else {
+      prepared.push({
+        id,
+        operationId,
+        lineNumber: row.lineNumber,
+        rawCells: row.cells,
+        summaryText,
+        initialStatus: "ready",
+        payload: {
+          expected_revision: 0,
+          active: true,
+          services: supplierServices ?? [],
+          partner,
+        } as unknown as CatalogImportPayloadByKind[K],
+      });
+    }
+  }
+
+  return {
+    rawHeaders: [...headers],
+    ignoredColumns,
+    rows: prepared,
+  };
+}

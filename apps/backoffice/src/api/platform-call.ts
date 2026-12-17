@@ -1,5 +1,5 @@
 import { es } from "../i18n/es";
-import { ApiRequestError, parseApiFailure } from "../lib/server-errors";
+import { ApiRequestError, parseApiFailure, parseRetryAfterMs } from "../lib/server-errors";
 import type { Membership } from "./identity-response";
 
 export type PlatformFetchResult = {
@@ -44,7 +44,9 @@ export async function runPlatformCall<T>(
     }
 
     if (!response.ok) {
-      throw parseApiFailure(response.status, error, fallbackMessage);
+      throw parseApiFailure(response.status, error, fallbackMessage, {
+        retryAfterMs: parseRetryAfterMs(response.headers.get("Retry-After")),
+      });
     }
 
     if (data === undefined) {
