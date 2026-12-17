@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import type { IdentityApi } from "../../api/identity-api";
+import type { Identity, Membership } from "../../api/identity-response";
 import type { createSessionApi } from "../../api/session-api";
 import type { SupportApi } from "../../api/support-api";
 import { MfaEnrollment } from "./MfaEnrollment";
@@ -19,6 +20,12 @@ export function AccessWorkspace({
   administrationWrites?: AdministrationWritesApi;
   supportApi?: SupportApi;
   initialContext?: "business" | "support";
+  onAuthSync?: (
+    csrfToken: string | null,
+    identity: Identity | null,
+    membership: Membership | null,
+  ) => void;
+  onOpenBusinessApp?: () => void;
 }) {
   const [mode, setMode] = useState<"access" | "mfa" | "recovery" | "mfa-recovery">("access");
   // Different screens unmount their requests and secrets before the next read.

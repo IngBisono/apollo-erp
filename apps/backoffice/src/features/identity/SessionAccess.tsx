@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AdministrationQueriesApi } from "../../api/administration-api";
 import type { AdministrationWritesApi } from "../../api/administration-write-api";
 import { type IdentityApi, IdentityApiError } from "../../api/identity-api";
+import type { Identity, Membership } from "../../api/identity-response";
 import type { LoginInput } from "../../api/session-api";
 import type { SupportApi } from "../../api/support-api";
 import { Input } from "../../components/Input";
@@ -22,6 +23,8 @@ export function SessionAccess({
   onConfigureMfa,
   onRecoverPassword,
   onRecoverMfa,
+  onAuthSync,
+  onOpenBusinessApp,
 }: {
   api: SessionApi;
   identityApi?: IdentityApi;
@@ -32,6 +35,12 @@ export function SessionAccess({
   onConfigureMfa?: () => void;
   onRecoverPassword?: () => void;
   onRecoverMfa?: () => void;
+  onAuthSync?: (
+    csrfToken: string | null,
+    identity: Identity | null,
+    membership: Membership | null,
+  ) => void;
+  onOpenBusinessApp?: () => void;
 }) {
   const { state, check, login, logout } = useSessionAccess(api);
   const supportFailure = useCallback(
@@ -67,6 +76,18 @@ export function SessionAccess({
   const previouslyAuthenticated = useRef(false);
   const focusAfterCheck = useRef(false);
   const authenticated = state.session?.authenticated === true;
+  const activeCsrf = state.session?.csrf_token ?? null;
+  const handleContextSync = useCallback(
+    (identity: Identity | null, membership: Membership | null) => {
+      onAuthSync?.(activeCsrf, identity, membership);
+    },
+    [activeCsrf, onAuthSync],
+  );
+  useEffect(() => {
+    if (!authenticated) {
+      onAuthSync?.(null, null, null);
+    }
+  }, [authenticated, onAuthSync]);
   useEffect(() => {
     if (state.notice) alert.current?.focus();
     else if (state.phase === "submitting") progress.current?.focus();
@@ -218,6 +239,8 @@ export function SessionAccess({
                 supportApi={supportApi}
                 onProtectionChange={changeMfaProtection}
                 onSupportWriteChange={changeSupportWrite}
+                onContextSync={onAuthSync ? handleContextSync : undefined}
+                onOpenBusinessApp={onOpenBusinessApp}
               />
             )}
             <button

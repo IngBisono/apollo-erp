@@ -15,9 +15,9 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
   `apps/backoffice/public/licenses/shadcn-ui.txt`. Fuente original, cambios,
   dependencias y huellas se conservan en `docs/licensing/21st-spinner.md` y ledger/SBOM.
 
-- Storybook y `@storybook/react-vite` 10.6.3: MIT, herramientas locales de desarrollo,
+- Storybook y `@storybook/react-vite` 10.6.10: MIT, herramientas locales de desarrollo,
   sin incorporar su runtime al bundle de Apollo. Aviso de Storybook conservado
-  desde el commit de publicación `9b4e295a7f994b6496cb1fdd50b436dd64925cca`.
+  desde el commit de publicación `faf4fd8abe2ca638c7a3693bca7b666f404e2bcf`.
   Procedencia, utilidades transitivas y alcance en `docs/development/design-catalog.md`;
   textos completos, fuentes fijadas e integridades en el inventario legal.
 
@@ -26,6 +26,7 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Atomic CRM `1c3155af107646c9a1d55ba4dcd284f69e2e8903`: MIT; copyright 2024-present, Francois Zaninotto, Marmelab. Adaptación de `src/components/ui/input.tsx` a `apps/backoffice/src/components/Input.tsx`.
 - Texto íntegro en `apps/backoffice/public/licenses/atomic-crm.txt`; procedencia y modificaciones en `docs/audits/atomic-frontend.md`.
 - React/ReactDOM: MIT. Lucide: ISC con avisos MIT de Feather para iconos derivados. El build conserva los textos en `dist/licenses/dependencies.md`.
+- Dependencias de aplicación del shell de negocio (ADR-0029): `@tanstack/react-router` 1.171.0 (MIT), `@tanstack/react-query` 5.108.7 (MIT), `react-hook-form` 7.93.0 (MIT) y `@radix-ui/react-alert-dialog` 1.2.5 (MIT, aislado en `apps/backoffice/src/components/ConfirmDialog.tsx`). Sus dependencias transitivas `isbot` 5.2.6 (`Unlicense`, solo entrada SSR de `@tanstack/react-router`, excluida del bundle cliente por tree-shaking) y `tslib` 2.8.1 (`0BSD`, usada por `react-remove-scroll` bajo `@radix-ui/react-dialog`) cuentan con excepciones aprobadas por el propietario el 2026-12-17 acotadas a versión y ámbito en `config/licensing-policy.json` y `scripts/legal/policy.mjs`, conservando sus avisos e integridades en el inventario legal y SBOM.
 - Cliente API `openapi-fetch` 0.17.0: MIT, copyright 2023 Drew Powers; dependencia runtime fijada en el lock. Tipos propios generados desde el contrato Apollo con `openapi-typescript` 7.13.0 (MIT, copyright 2020 Drew Powers), herramienta aislada en `tools/api-contracts`, sin modificar código upstream. Su compilador TypeScript 5.9.3 (Apache-2.0) no sustituye TypeScript 7 del frontend ni se distribuye como runtime. Textos completos e integridades en el inventario legal.
 - ADR-0020 registra la excepción autorizada para argparse 2.0.1/Python-2.0 exclusivamente tooling y los avisos fijados de change-case y uri-js-replace. Este último conserva MIT declarado y MIT-0 efectivo según el aviso del mantenedor, con resolución ligada al SRI; no se aprueba otra versión o uso runtime.
 - Ajv 8.20.0 y ajv-formats 3.0.1: MIT; validación de contratos solo durante pruebas en `tools/api-contracts`, no en el runtime ni en el bundle del frontend. Avisos completos del paquete publicado, integridades y dependencias transitivas en el inventario legal.
@@ -39,8 +40,24 @@ Apollo incorpora codigo de composicion propio que utiliza AureusERP como depende
 - Revision: `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`.
 - Licencia raiz: MIT; copyright 2010–2025, Webkul Software.
 - Aviso conservado: `apps/core/LICENSE` tras instalar.
-- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Fija CommonMark 2.10.9 (BSD-3-Clause) y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1. El addendum del 2026-12-10 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Guzzle 7.17.4, Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2. El [inventario](docs/licensing/inventory.json) registra las distribuciones y los avisos MIT de los cinco paquetes y sus cuatro cambios transitivos.
-- El addendum del 2026-12-13 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija `laravel/pint` v1.32.2 (desarrollo) y `masterminds/html5` 2.12.0 (ejecución). El [inventario](docs/licensing/inventory.json) registra sus distribuciones y avisos MIT.
+- Modificación autorizada: `patches/aureuserp/070cacc4-apollo-composition.patch`. Fija CommonMark 2.10.9 (BSD-3-Clause) y Excel 3.1.70, excluye las dependencias móviles y desregistra Barcode para el MVP. ADR-0019 documenta la corrección MFA de Filament y ADR-0022 y ADR-0024 registran remediaciones anteriores de Composer. [ADR-0026](docs/decisions/0026-filament-security-remediation.md) fija los doce paquetes Filament en v5.12.1. El addendum del 2026-12-10 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija Laravel v13.46.0, Boost v2.9.0, MCP v1.2.1 y Carbon 3.15.2. El [inventario](docs/licensing/inventory.json) registra sus distribuciones y avisos MIT.
+- El addendum del 2026-12-13 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija `laravel/pint` v1.32.3 (desarrollo) y `masterminds/html5` 2.12.0 (ejecución). El [inventario](docs/licensing/inventory.json) registra sus distribuciones y avisos MIT.
+- El addendum del 2026-12-16 de [ADR-0028](docs/decisions/0028-laravel-framework-security-remediation.md) fija estas dependencias de ejecución. El [inventario](docs/licensing/inventory.json) y el [SBOM](docs/licensing/apollo-m0-sbom.cdx.json) registran la procedencia y los avisos de las versiones publicadas.
+
+  | Paquete | Versión | Licencia elegida |
+  | --- | --- | --- |
+  | `guzzlehttp/guzzle` | `7.19.1` | MIT |
+  | `guzzlehttp/psr7` | `2.13.8` | MIT |
+  | `nette/php-generator` | `v4.2.5` | BSD-3-Clause |
+  | `symfony/error-handler` | `v7.4.27` | MIT |
+  | `symfony/html-sanitizer` | `v7.4.27` | MIT |
+  | `symfony/http-foundation` | `v7.4.27` | MIT |
+  | `symfony/http-kernel` | `v7.4.27` | MIT |
+  | `symfony/mailer` | `v7.4.27` | MIT |
+  | `symfony/mime` | `v7.4.27` | MIT |
+  | `symfony/routing` | `v7.4.27` | MIT |
+  | `vlucas/phpdotenv` | `v5.8.1` | BSD-3-Clause |
+
 - Procedencia y adopcion: `docs/audits/aureus-adoption.md`; no se copian fragmentos upstream a los modulos propios.
 
 ## Dependencias que requieren seguimiento de cumplimiento
@@ -59,7 +76,7 @@ El SBOM registra los requisitos de host y el mínimo de glibc que exige el ELF.
 - systemd y sudo, herramientas del host. [systemd](https://systemd.io/) · [sudo](https://www.sudo.ws/).
 
 
-El lock de esta entrega contiene 161 dependencias runtime y 47 de desarrollo. Sus fuentes, versiones y licencias declaradas permanecen en `apps/core/composer.lock`; los textos de licencia permanecen en `vendor`. Esta lista no reemplaza el SBOM y la verificación legal automatizada de APOLLO-015, obligatorios antes de distribución.
+El lock de esta entrega contiene 163 dependencias runtime y 47 de desarrollo. Sus fuentes, versiones y licencias declaradas permanecen en `apps/core/composer.lock`; los textos de licencia permanecen en `vendor`. Esta lista no reemplaza el SBOM y la verificación legal automatizada de APOLLO-015, obligatorios antes de distribución.
 
 | Dependencia runtime | Version | Licencia declarada |
 | --- | --- | --- |

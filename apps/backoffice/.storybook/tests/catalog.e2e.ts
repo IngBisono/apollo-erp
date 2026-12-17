@@ -15,6 +15,18 @@ const stories = [
   "apollo-state--empty",
   "apollo-state--failure",
   "apollo-state--retry",
+  "apollo-table--loaded",
+  "apollo-table--loading",
+  "apollo-table--empty",
+  "apollo-table--error-state",
+  "apollo-filters--interactive",
+  "apollo-filters--with-active-filters",
+  "apollo-conflict--default",
+  "apollo-form--server-validation",
+  "apollo-form--conflict-409-preserves-input",
+  "apollo-form--uncertain-outcome-guard",
+  "apollo-confirm-dialog--interactive",
+  "apollo-confirm-dialog--open-dialog",
 ];
 
 test("Storybook's built manager opens the real catalog without external requests", async ({
@@ -71,7 +83,14 @@ for (const theme of ["light", "dark"]) {
         if (
           story === "apollo-field--invalid" ||
           story === "apollo-state--failure" ||
-          story === "apollo-spinner--default"
+          story === "apollo-spinner--default" ||
+          story === "apollo-table--loaded" ||
+          story === "apollo-filters--with-active-filters" ||
+          story === "apollo-conflict--default" ||
+          story === "apollo-form--server-validation" ||
+          story === "apollo-form--conflict-409-preserves-input" ||
+          story === "apollo-form--uncertain-outcome-guard" ||
+          story === "apollo-confirm-dialog--open-dialog"
         ) {
           await page.screenshot({
             path: info.outputPath(`${story}-${theme}-${width}.png`),
@@ -87,7 +106,7 @@ for (const theme of ["light", "dark"]) {
 
 test("keyboard operates controls; pending actions and invalid fields retain their semantics", async ({
   page,
-}) => {
+}, info) => {
   await page.goto("/iframe.html?id=apollo-state--retry&viewMode=story");
   const retry = page.getByRole("button", { name: "Reintentar" });
   await retry.focus();
@@ -102,6 +121,49 @@ test("keyboard operates controls; pending actions and invalid fields retain thei
   await expect(input).toBeFocused();
   await expect(input).toHaveAttribute("aria-invalid", "true");
   await expect(input).toHaveAccessibleDescription(/Usa letras, números o guiones/);
+
+  await page.goto("/iframe.html?id=apollo-confirm-dialog--interactive&viewMode=story");
+  const trigger = page.getByRole("button", { name: "Anular asignación" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("alertdialog", { name: "Anular asignación pendiente" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await page.goto("/iframe.html?id=apollo-form--server-validation&viewMode=story");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByLabel("Código")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByText("El código debe usar entre 2 y 12 letras o números.")).toBeVisible();
+
+  await page.goto("/iframe.html?id=apollo-form--conflict-409-preserves-input&viewMode=story");
+  await page.getByLabel("Nombre").fill("Traslado Editado");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("alert")).toContainText("Conflicto de revisión (409)");
+  await expect(page.getByLabel("Nombre")).toHaveValue("Traslado Editado");
+
+  await page.goto("/iframe.html?id=apollo-form--uncertain-outcome-guard&viewMode=story");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("alert")).toContainText("Resultado incierto en el envío anterior");
+  await page.getByLabel("Nombre").fill("Traslado Editado Tras Incierto");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Editaste los datos después de un envío con resultado incierto",
+  );
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.screenshot({
+    path: info.outputPath("uncertain-outcome-notice-1440.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.screenshot({
+    path: info.outputPath("uncertain-outcome-notice-320.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Reintentar envío original" }).click();
+  await expect(page.getByRole("status")).toContainText("Guardado correcto");
 });
 
 test("loading indicators respect reduced motion and decorative use is not announced twice", async ({

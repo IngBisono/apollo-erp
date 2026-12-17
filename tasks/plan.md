@@ -3,7 +3,7 @@
 Última actualización: 2026-10-29
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
-Actualización 2026-12-16: ADR-0029 y ADR-0030 reducen el alcance (identidad con Keycloak pendiente de spike, respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Punto de partida: `docs/project/claude-code-handoff.md`.
+Actualización 2026-12-17: ADR-0029 y ADR-0030 reducen el alcance (spike S1 completado en `docs/audits/keycloak-spike-2026-12.md`: Keycloak aplazado hasta incorporar Krayin o portales externos y `modules/Apollo/Identity` conservado en el Tramo 1, con lo pendiente detenido; respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Punto de partida: `docs/project/claude-code-handoff.md`.
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. ADR-0025 restablece GitHub Actions como autoridad de integración, con filtros rápidos antes del push. El ruleset 24605906 de `main` debe requerir únicamente `ci-required` como check y exigir ramas actualizadas. Se conservan PR, conversaciones resueltas, ausencia de bypass y restricciones de borrado y force-push. La evidencia histórica de M0 permanece en `docs/project/m0-verification-2026-10-06.md`.
 
@@ -16,7 +16,7 @@ aprobado el 2026-10-23. Hay tres frentes: A Identidad (#9), B Diseño/Aislamient
 (#12/#10) y C Contratos/Aceptación de plataforma (#11/#13/#14). Diseño y preparación
 de aislamiento pueden avanzar con sus contratos actuales; su aceptación conjunta
 sí verifica las rutas finales. CP1 consolida cambios pendientes, CP2 acepta cada
-uno de los seis entregables y CP3 valida el candidato completo antes de iniciar M2.
+uno de los seis entregables y CP3 valida el candidato completo de M1; M2 puede iniciarse sin esperar ese cierre (ADR-0030).
 Se conservan todos los requisitos y gates originales; no se crean nuevos milestones.
 
 Base integrada: sesiones, administración, recuperación de contraseña e inscripción
@@ -435,15 +435,12 @@ de tokens/componentes o fixtures de aislamiento. No se difiere seguridad aprobad
 
 ### Fase 4 — Operaciones internas del MVP
 
-- Servicio operativo, misión, parada, asignación y eventos como fundamento.
-- Torre de control manual, línea de tiempo, alertas, riesgos y control de concurrencia.
-- Disponibilidad, elegibilidad y conflictos de choferes, vehículos y proveedores.
-- Planificación D-7/D-2, coordinación D-1, despacho diario y cierre.
-- Costos estimados, comprometidos y reales; reparto y entrega controlada a Contabilidad.
-- Cascada y confirmaciones auditables de proveedores externos.
-- Servicios no previstos, incidencias, no-show y go-show.
-- Agrupación/asignación asistidas, explicables y aprobadas por una persona.
-- Manifiestos, exportaciones, KPIs y comunicación operacional.
+M4 se reduce a operaciones manuales #27–#29 (APOLLO-050–052) y, de #33 (APOLLO-057), no-show, go-show y servicio urgente. Se difieren #30 (APOLLO-053), #31 (APOLLO-054), #32 (APOLLO-056), #34 (APOLLO-058) y el resto de APOLLO-057.
+
+- Servicio operativo, misión, parada, asignación y eventos manuales como fundamento (#27/APOLLO-050).
+- Torre de control manual con lista diaria y asignación manual, incluido el proveedor externo cuando corresponda (#28/APOLLO-051 y #29/APOLLO-052).
+- No-show, go-show y servicio urgente (#33/APOLLO-057).
+- Se difieren planificación D-7/D-2, costos/cierre operacional, cascada y confirmación de proveedores externos, alertas en vivo, incidencias restantes, agrupación/asignación asistidas, manifiestos, exportaciones, KPIs y comunicación operacional.
 
 La optimización avanzada, el GPS permanente en segundo plano y la comunicación predictiva al pasajero se incorporan solo después de validar datos, reglas, privacidad y retorno operativo.
 
@@ -804,7 +801,7 @@ Las decisiones P0 están aprobadas y registradas en `docs/product/decision-quest
 
 GitHub Issues es la fuente de estado diario. Cada tarea `APOLLO-*` tiene un issue único y un milestone de entrega; `tasks/github-tracker.json` conserva la correspondencia. Este plan mantiene arquitectura, orden y riesgos, mientras `tasks/todo.md` conserva aceptación, verificación y dependencias. Ramas, commits y pull requests deben referenciar el issue activo. No se asignan fechas objetivo sin aprobación del propietario.
 
-M1 conserva las issues #9–#14 y M2 su gate de entrada tras CP3. El cuerpo de cada
+M1 conserva las issues #9–#14 y M2 puede comenzar sin esperar CP3. El cuerpo de cada
 issue mantiene base integrada, siguiente acción, dependencia real y evidencia de
 cierre. Las reservas de archivos se limitan al incremento; los archivos compartidos
 se integran secuencialmente. Una PR por flujo coherente, sin dividirlo por clase o

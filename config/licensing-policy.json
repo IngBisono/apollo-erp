@@ -252,6 +252,18 @@
       "reason": "Permissive build helper in the dormant Aureus npm graph; retain its upstream notices."
     },
     {
+      "id": "npm:tslib@2.8.1",
+      "scope": "runtime",
+      "license": "0BSD",
+      "reason": "Owner explicitly approved on 2026-12-17: transitive helper for react-remove-scroll under @radix-ui/react-alert-dialog; retain upstream notices. Exact pinned version only."
+    },
+    {
+      "id": "npm:isbot@5.2.6",
+      "scope": "runtime",
+      "license": "Unlicense",
+      "reason": "Owner explicitly approved on 2026-12-17: transitive dependency of @tanstack/react-router SSR entry, tree-shaken out of the client bundle; retain complete upstream notice. Exact pinned version and scope only."
+    },
+    {
       "id": "npm:caniuse-lite@1.0.30001737",
       "scope": "tooling",
       "license": "CC-BY-4.0",
