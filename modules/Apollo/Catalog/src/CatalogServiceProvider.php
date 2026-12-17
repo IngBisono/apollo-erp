@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Apollo\Catalog;
 
 use Apollo\Catalog\Application\CatalogStore;
+use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Catalog\Domain\CatalogResource;
+use Apollo\Catalog\Infrastructure\PostgresCatalogDirectory;
 use Apollo\Catalog\Infrastructure\PostgresCatalogStore;
 use Apollo\Catalog\Interfaces\CatalogController;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,7 @@ final class CatalogServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(CatalogStore::class, fn (): PostgresCatalogStore => new PostgresCatalogStore(DB::connection()));
+        $this->app->bind(CatalogDirectory::class, fn () => new PostgresCatalogDirectory(DB::connection()));
     }
 
     public function boot(): void

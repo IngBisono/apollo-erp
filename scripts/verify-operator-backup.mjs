@@ -65,6 +65,14 @@ try {
     "INSERT INTO apollo_catalog_place_zones (operator_id,place_id,zone_id,starts_on) VALUES ('operator-i21','10000000-0000-4000-a000-000000000002','10000000-0000-4000-a000-000000000001','2026-01-01');" +
     "INSERT INTO apollo_catalog_changes (operator_id,operation_id,actor_user_id,actor_membership_id,entity,entity_id,fingerprint,after,occurred_at) " +
     "SELECT z.operator_id,z.id,1,'10000000-0000-4000-a000-000000000003','zones',z.id,repeat('a',64),to_jsonb(z) - 'operator_id' - 'normalized_name',now() FROM apollo_catalog_zones z;");
+  source.sql("INSERT INTO apollo_catalog_places (operator_id,id,type,name,aliases,active,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000004','seaport','Synthetic transfer port','[]',true,1);" +
+    "INSERT INTO apollo_rates_transfers (operator_id,id,origin_id,zone_id,mode,vehicle,max_passengers,charge_unit,currency,amount,starts_on,active,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000005','10000000-0000-4000-a000-000000000004'," +
+    "'10000000-0000-4000-a000-000000000001','private','Synthetic van',4,'service','USD',0.10,'2031-01-01',true,1);" +
+    "INSERT INTO apollo_rates_transfer_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
+    "SELECT r.operator_id,r.id,r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
+    "(to_jsonb(r) - 'operator_id' - 'normalized_vehicle' - 'amount') || jsonb_build_object('amount',r.amount::text),now() FROM apollo_rates_transfers r;");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
@@ -189,6 +197,12 @@ try {
   assert.equal(target.sql("SELECT NOT has_table_privilege('i21_runtime', 'apollo_platform.restored_job_quarantine', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_any_column_privilege('i21_runtime', 'apollo_platform.restore_activations', 'INSERT,UPDATE,REFERENCES')"), 't');
   stage = 'recovered-canonical-key-and-privileges';
   assert.equal(target.sql("SELECT has_table_privilege('i21_runtime','apollo_platform.installation_binding','SELECT') AND NOT has_table_privilege('i21_runtime','apollo_platform.installation_binding','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_database_privilege('i21_runtime','postgres','CONNECT')"), 't');
+  assert.equal(target.sql("SELECT has_column_privilege('i21_runtime','public.apollo_rates_transfers','amount','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_rates_transfers','operator_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfers','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_transfer_changes','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','DELETE,TRUNCATE')"), 't');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
   stage = 'activated-http-and-worker';
   target.sql('ALTER ROLE i21_runtime LOGIN;');
