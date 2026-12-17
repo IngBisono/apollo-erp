@@ -873,6 +873,7 @@ export const es = {
       "Mostrando bandeja de trabajo: reservaciones con tarifa pendiente.",
     allDatesAction: "Todas las fechas",
     fromTodayAction: "Desde hoy (RD)",
+    unavailableLabel: "No disponible",
     actions: {
       create: "Nueva reservación",
       view: "Ver",
@@ -883,6 +884,7 @@ export const es = {
       printVoucher: "Imprimir voucher",
       consultCurrentRates: "Consultar tarifas actuales",
       keepFrozenRate: "Conservar tarifa congelada",
+      keepPendingRate: "Seguir con tarifa pendiente",
       addMember: "Añadir acompañante",
       removeMember: "Quitar",
     },
@@ -954,6 +956,7 @@ export const es = {
         holder_name: "Nombre completo del titular",
         email: "Correo electrónico (opcional)",
         phone: "Teléfono (opcional)",
+        language: "Idioma del pasajero",
         adults: "Adultos",
         children: "Niños",
         infants: "Infantes",
@@ -968,6 +971,7 @@ export const es = {
       },
       timeZoneHint: "Hora de Santo Domingo (UTC-04:00), sin depender de la zona de tu navegador.",
       flightHint: "Máximo 20 caracteres.",
+      languageHint: "Opcional. Código de 2 letras (ejemplo: es, en, fr).",
       passengersExplanation: (holderName: string, expectedCompanions: number, total: number) =>
         `Total: ${total} pasajero(s). El titular (${holderName || "por definir"}) no se repite aquí: se esperan ${expectedCompanions} acompañante(s). Puedes guardar aunque falten nombres ahora.`,
       membersMatchesHolderNotice:
@@ -977,6 +981,9 @@ export const es = {
       memberLabel: (index: number) => `Acompañante ${index + 1}`,
       memberPlaceholder: "Nombre y apellido del acompañante",
       noContactOption: "Sin contacto específico",
+      selectAgencyOption: "Selecciona una agencia",
+      agencyPolicyLoading: "Consultando la política de referencia de la agencia…",
+      agencyPolicyError: "No se pudo consultar la política de referencia de la agencia.",
       contactsLoading: "Cargando contactos de la agencia…",
       contactsError: "No se pudieron cargar los contactos de la agencia.",
       representativesLoading: "Cargando representantes activos…",
@@ -997,6 +1004,8 @@ export const es = {
         "El alojamiento elegido no tiene zona operativa asignada para esa fecha. La reservación se guardará con tarifa pendiente.",
       keepFrozenNotice:
         "Se conserva la tarifa congelada de la reservación. Si el catálogo cambió desde que se creó, el precio guardado no cambia solo.",
+      keepPendingNotice:
+        "Esta reservación sigue con tarifa pendiente. Puedes guardar otros cambios o consultar si ya existen tarifas vigentes.",
       rateChangedParamsNotice:
         "Cambiaron datos que afectan el precio; debes seleccionar una tarifa vigente o guardar con tarifa pendiente.",
       optionsPromptNotice:
@@ -1028,6 +1037,8 @@ export const es = {
         emailInvalid: "Indica un correo electrónico válido o déjalo vacío.",
         phoneInvalid:
           "El teléfono solo admite números, espacios, +, -, paréntesis, puntos y # (máx. 40 caracteres).",
+        languageInvalid:
+          "Indica un código de idioma de 2 letras (ejemplo: es, en, fr) o déjalo vacío.",
         passengersMinOne: "Debe viajar al menos 1 pasajero (adultos + niños + infantes).",
         agencyRequired: "Selecciona una agencia para procedencia B2B.",
         agencyReferenceRequired: "Esta agencia exige escribir una referencia externa.",
@@ -1036,6 +1047,18 @@ export const es = {
       createdTitle: (code: string) => `Reservación registrada: ${code}`,
       createdDescription:
         "La reservación quedó guardada en el servidor con hora de Santo Domingo y precio congelado.",
+      createdDescriptionFor: (
+        rateStatus: "authorized" | "pending" | undefined,
+        totalStatus: "calculated" | "rate_pending" | "rule_pending" | undefined,
+      ) => {
+        if (rateStatus === "pending") {
+          return "La reservación quedó guardada en el servidor con hora de Santo Domingo y tarifa pendiente por asignar.";
+        }
+        if (totalStatus === "rule_pending") {
+          return "La reservación quedó guardada en el servidor con hora de Santo Domingo y tarifa aplicada; el total definitivo queda pendiente por definir reglas para niños e infantes.";
+        }
+        return "La reservación quedó guardada en el servidor con hora de Santo Domingo y precio congelado.";
+      },
       updatedNotice: "Reservación actualizada correctamente.",
       reloadedNotice: "Se cargó la última versión de la reservación.",
     },

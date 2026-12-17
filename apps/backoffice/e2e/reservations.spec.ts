@@ -347,9 +347,12 @@ async function installMockReservationsBackend(page: Page) {
 
     if (url.pathname === "/api/apollo/v1/reservations" && request.method() === "GET") {
       const rateStatus = url.searchParams.get("rate_status");
-      const filtered = rateStatus
-        ? records.filter((item) => item.routes[0]?.rate_status === rateStatus)
-        : records;
+      const holder = url.searchParams.get("holder")?.toLowerCase();
+      const filtered = records.filter((item) => {
+        if (rateStatus && item.routes[0]?.rate_status !== rateStatus) return false;
+        if (holder && !item.holder_name.toLowerCase().includes(holder)) return false;
+        return true;
+      });
       await route.fulfill({
         status: 200,
         headers,
@@ -365,6 +368,7 @@ async function installMockReservationsBackend(page: Page) {
         id: "77777777-7777-4777-8777-777777777799",
         code: "R-0099",
         holder_name: String(body.holder_name ?? "Nuevo Titular"),
+        language: (body.language as string | null) ?? null,
         public_notes: (body.public_notes as string | null) ?? null,
         internal_notes: (body.internal_notes as string | null) ?? null,
       };
@@ -482,6 +486,15 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
     contentType: "image/png",
   });
 
+  // Filter Titular with a space and submit with Enter
+  const holderFilter = page.getByLabel("Titular");
+  await holderFilter.fill("Elena Navarro");
+  await expect(holderFilter).toHaveValue("Elena Navarro");
+  await holderFilter.press("Enter");
+  await expect(page.getByRole("cell", { name: "Elena Navarro" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Roberto Díaz" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Limpiar filtros" }).click();
+
   // Switch to pending rate tray
   await page.getByRole("button", { name: "Tarifa pendiente" }).click();
   await expect(page.getByRole("cell", { name: "Roberto Díaz" })).toBeVisible();
@@ -493,6 +506,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await page.getByLabel("Origen (aeropuerto o puerto)").selectOption(AIRPORT_ID);
   await page.getByLabel("Hotel o alojamiento de destino").selectOption(LODGING_ID);
   await page.getByLabel("Nombre completo del titular").fill("Carlos Valdés");
+  await page.getByLabel("Idioma del pasajero").fill("fr");
   await page.getByLabel("Agencia aplicable").selectOption(AGENCY_ID);
   await page.getByLabel(/Referencia de la agencia/).fill("AG-2026-99");
   await page.getByLabel("Notas públicas (visibles en el voucher)").fill("Bienvenido Carlos.");
@@ -505,6 +519,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
 
   // Detail + Voucher isolation + print media verification
   await expect(page.getByRole("heading", { name: "Reservación R-0099" })).toBeVisible();
+  await expect(page.getByText("fr", { exact: true })).toBeVisible();
   const voucherArticle = page.getByRole("article", { name: "R-0099" });
   await expect(voucherArticle).toContainText("Bienvenido Carlos.");
   await expect(voucherArticle).not.toContainText("NOTA SECRETA E2E");

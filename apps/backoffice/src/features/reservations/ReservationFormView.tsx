@@ -31,19 +31,27 @@ import { AgencyPicker, type AgencyPickerRef } from "../catalog/AgencyPicker";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 import { LodgingPicker } from "./LodgingPicker";
 import {
-  buildCreateReservationPayload,
+  attachOperationIdToCreateBody,
+  attachOperationIdToRevisionBody,
+  buildCreateReservationBody,
   buildReservationConflictComparison,
-  buildReviseReservationPayload,
+  buildReviseReservationBody,
   formatPreSaveOptionDisplay,
   formatReservationRateSummary,
   formatReservationRouteTotal,
   haveReservationPricingInputsChanged,
   parsePassengerField,
+  type ReservationCreateBody,
   type ReservationFormValues,
+  type ReservationRevisionBody,
   reservationToFormValues,
   validateReservationFormDraft,
 } from "./reservation-helpers";
 import { resolvePlaceZoneOnDate, todayInSantoDomingo } from "./santo-domingo-time";
+
+type PreparedReservationCommand =
+  | { mode: "create"; body: ReservationCreateBody }
+  | { mode: "edit"; reservationId: string; body: ReservationRevisionBody };
 
 const allowedReservationFields = new Set<keyof ReservationFormValues>([
   "origin_id",
@@ -55,6 +63,7 @@ const allowedReservationFields = new Set<keyof ReservationFormValues>([
   "holder_name",
   "email",
   "phone",
+  "language",
   "adults",
   "children",
   "infants",
@@ -149,6 +158,7 @@ function ReservationFormInner({
             holder_name: "",
             email: "",
             phone: "",
+            language: "",
             adults: "1",
             children: "0",
             infants: "0",
@@ -192,51 +202,19 @@ function ReservationFormInner({
   });
 
   const writeMutation = useMutation({
-    mutationFn: async (vars: {
-      values: ReservationFormValues;
-      operationId: string;
-      scheduledAt: string;
-      adults: number;
-      children: number;
-      infants: number;
-      members: string[];
-      rateChoice: ReservationRateChoiceCreate | ReservationRateChoiceRevision;
-      agencyPolicy: "required" | "optional" | "unused" | null;
-    }) => {
-      if (mode === "edit" && existingReservation) {
+    mutationFn: async (vars: { prepared: PreparedReservationCommand; operationId: string }) => {
+      if (vars.prepared.mode === "edit") {
         return reservationsApi.reviseReservation(
           membership,
           csrfToken,
-          existingReservation.id,
-          buildReviseReservationPayload({
-            operationId: vars.operationId,
-            expectedRevision: existingReservation.revision,
-            values: vars.values,
-            scheduledAt: vars.scheduledAt,
-            adults: vars.adults,
-            children: vars.children,
-            infants: vars.infants,
-            members: vars.members,
-            rateChoice: vars.rateChoice as ReservationRateChoiceRevision,
-            agencyPolicy: vars.agencyPolicy,
-            existingLanguage: existingReservation.language,
-          }),
+          vars.prepared.reservationId,
+          attachOperationIdToRevisionBody(vars.prepared.body, vars.operationId),
         );
       }
       return reservationsApi.createReservation(
         membership,
         csrfToken,
-        buildCreateReservationPayload({
-          operationId: vars.operationId,
-          values: vars.values,
-          scheduledAt: vars.scheduledAt,
-          adults: vars.adults,
-          children: vars.children,
-          infants: vars.infants,
-          members: vars.members,
-          rateChoice: vars.rateChoice as ReservationRateChoiceCreate,
-          agencyPolicy: vars.agencyPolicy,
-        }),
+        attachOperationIdToCreateBody(vars.prepared.body, vars.operationId),
       );
     },
   });
@@ -248,6 +226,8 @@ function ReservationFormInner({
     options: readonly TransferRateOption[];
     destinationZoneId: string | null;
     resolvedAgencyPolicy: "required" | "optional" | "unused" | null;
+    agencyPolicyPending: boolean;
+    agencyPolicyError: boolean;
     pricingInputsChanged: boolean;
   }>({
     isPending: false,
@@ -255,22 +235,68 @@ function ReservationFormInner({
     options: [],
     destinationZoneId: null,
     resolvedAgencyPolicy: null,
+    agencyPolicyPending: false,
+    agencyPolicyError: false,
     pricingInputsChanged: false,
   });
   const bypassBlockerRef = useRef(false);
 
-  const controller = useServerValidatedForm<ReservationFormValues, Reservation>({
+  const originalSchedule = useMemo(
+    () =>
+      mode === "edit" && existingRoute
+        ? {
+            date: defaultFormValues.date,
+            time: defaultFormValues.time,
+            scheduledAt: existingRoute.scheduled_at,
+          }
+        : null,
+    [defaultFormValues.date, defaultFormValues.time, existingRoute, mode],
+  );
+
+  const controller = useServerValidatedForm<
+    ReservationFormValues,
+    Reservation,
+    PreparedReservationCommand
+  >({
     defaultValues: defaultFormValues,
     allowedFields: allowedReservationFields,
     expectedRevision: mode === "edit" && existingReservation ? existingReservation.revision : 0,
-    onSubmitCommand: async (values, operationId) => {
+    prepareCommandPayload: (values) => {
       setRateConflictCode(null);
       setRateSelectionError("");
 
       const latestOptionsState = optionsStateRef.current;
+      if (values.source === "agency" && values.agency_id.trim()) {
+        if (latestOptionsState.agencyPolicyPending) {
+          throw new ApiRequestError(
+            422,
+            "validation_failed",
+            es.reservations.form.agencyPolicyLoading,
+            {
+              fieldErrors: { agency_id: es.reservations.form.agencyPolicyLoading },
+              uncertain: false,
+            },
+          );
+        }
+        if (
+          latestOptionsState.agencyPolicyError ||
+          latestOptionsState.resolvedAgencyPolicy === null
+        ) {
+          throw new ApiRequestError(
+            422,
+            "validation_failed",
+            es.reservations.form.agencyPolicyError,
+            {
+              fieldErrors: { agency_id: es.reservations.form.agencyPolicyError },
+              uncertain: false,
+            },
+          );
+        }
+      }
+
       const draftAgencyPolicy =
         values.source === "agency" ? latestOptionsState.resolvedAgencyPolicy : null;
-      const check = validateReservationFormDraft(values, draftAgencyPolicy);
+      const check = validateReservationFormDraft(values, draftAgencyPolicy, originalSchedule);
       if (Object.keys(check.fieldErrors).length > 0 || !check.scheduledAt) {
         const firstMsg = Object.values(check.fieldErrors)[0] ?? es.patterns.form.validationSummary;
         throw new ApiRequestError(422, "validation_failed", firstMsg, {
@@ -279,7 +305,7 @@ function ReservationFormInner({
         });
       }
 
-      // Resolve rate choice
+      // Resolve rate choice at attempt preparation time so retries reuse the exact frozen payload.
       let rateChoice: ReservationRateChoiceCreate | ReservationRateChoiceRevision;
       if (mode === "edit" && keepFrozenRate && !latestOptionsState.pricingInputsChanged) {
         rateChoice = { choice: "keep" };
@@ -315,18 +341,43 @@ function ReservationFormInner({
         };
       }
 
-      try {
-        return await writeMutation.mutateAsync({
+      if (mode === "edit" && existingReservation) {
+        return {
+          mode: "edit",
+          reservationId: existingReservation.id,
+          body: buildReviseReservationBody({
+            expectedRevision: existingReservation.revision,
+            values,
+            scheduledAt: check.scheduledAt,
+            adults: check.adults,
+            children: check.children,
+            infants: check.infants,
+            members: check.members,
+            rateChoice: rateChoice as ReservationRateChoiceRevision,
+            agencyPolicy: draftAgencyPolicy,
+          }),
+        };
+      }
+
+      return {
+        mode: "create",
+        body: buildCreateReservationBody({
           values,
-          operationId,
           scheduledAt: check.scheduledAt,
           adults: check.adults,
           children: check.children,
           infants: check.infants,
           members: check.members,
-          rateChoice,
+          rateChoice: rateChoice as ReservationRateChoiceCreate,
           agencyPolicy: draftAgencyPolicy,
-        });
+        }),
+      };
+    },
+    onSubmitCommand: async (prepared, operationId) => {
+      setRateConflictCode(null);
+      setRateSelectionError("");
+      try {
+        return await writeMutation.mutateAsync({ prepared, operationId });
       } catch (error) {
         if (isReservationRateConflictError(error)) {
           setRateConflictCode(error.code);
@@ -393,6 +444,12 @@ function ReservationFormInner({
     }
     return selectedAgencyPolicy;
   }, [agencyDetailQuery.data, draftValues.agency_id, draftValues.source, selectedAgencyPolicy]);
+
+  useEffect(() => {
+    if (resolvedAgencyPolicy !== null) {
+      clearErrors("agency_id");
+    }
+  }, [clearErrors, resolvedAgencyPolicy]);
 
   // Agency contacts
   const contactsQuery = useQuery({
@@ -557,6 +614,16 @@ function ReservationFormInner({
     options: availableOptions,
     destinationZoneId,
     resolvedAgencyPolicy,
+    agencyPolicyPending:
+      draftValues.source === "agency" &&
+      Boolean(draftValues.agency_id) &&
+      resolvedAgencyPolicy === null &&
+      agencyDetailQuery.isPending,
+    agencyPolicyError:
+      draftValues.source === "agency" &&
+      Boolean(draftValues.agency_id) &&
+      resolvedAgencyPolicy === null &&
+      agencyDetailQuery.isError,
     pricingInputsChanged,
   };
 
@@ -619,13 +686,18 @@ function ReservationFormInner({
       resolvePlaceName: (placeId: string) =>
         originsDirectoryQuery.data?.byId.get(placeId)?.name ??
         (effectiveDestinationPlace?.id === placeId ? effectiveDestinationPlace.name : undefined) ??
-        es.catalog.rates.directoryUnavailableName,
+        es.reservations.unavailableLabel,
       resolveAgencyName: (agencyId: string | null) =>
         !agencyId
           ? es.catalog.rates.generalAgency
           : agencyDetailQuery.data?.id === agencyId
-            ? (agencyDetailQuery.data.name ?? es.catalog.rates.directoryUnavailableName)
-            : es.catalog.rates.directoryUnavailableName,
+            ? (agencyDetailQuery.data.name ?? es.reservations.unavailableLabel)
+            : es.reservations.unavailableLabel,
+      resolveContactName: (contactId: string | null) =>
+        !contactId
+          ? es.catalog.history.valueEmpty
+          : (contactOptions.find((item) => item.id === contactId)?.name ??
+            es.reservations.unavailableLabel),
       resolveRepresentativeName: (userId: number | null) =>
         userId
           ? (representativesQuery.data?.find((r) => r.id === userId)?.name ??
@@ -634,6 +706,7 @@ function ReservationFormInner({
     }),
     [
       agencyDetailQuery.data,
+      contactOptions,
       effectiveDestinationPlace,
       originsDirectoryQuery.data?.byId,
       representativesQuery.data,
@@ -933,6 +1006,14 @@ function ReservationFormInner({
               error={errors.phone?.message}
               {...register("phone")}
             />
+            <FormField
+              label={es.reservations.form.fields.language}
+              maxLength={2}
+              placeholder="es"
+              hint={es.reservations.form.languageHint}
+              error={errors.language?.message}
+              {...register("language")}
+            />
           </div>
         </fieldset>
 
@@ -1065,7 +1146,7 @@ function ReservationFormInner({
                 partiesApi={partiesApi}
                 membership={membership}
                 value={draftValues.agency_id}
-                emptyLabel={es.reservations.filters.allAgencies}
+                emptyLabel={es.reservations.form.selectAgencyOption}
                 selectedAgency={
                   agencyDetailQuery.data?.id === draftValues.agency_id
                     ? agencyDetailQuery.data
@@ -1112,7 +1193,23 @@ function ReservationFormInner({
                     )}
                   </div>
 
-                  {resolvedAgencyPolicy === "unused" ? (
+                  {resolvedAgencyPolicy === null ? (
+                    <div className="field">
+                      <span className="label">{es.reservations.form.fields.agency_reference}</span>
+                      {agencyDetailQuery.isPending ? (
+                        <p className="help" role="status">
+                          {es.reservations.form.agencyPolicyLoading}
+                        </p>
+                      ) : (
+                        <div className="zone-picker-error" role="alert">
+                          <span>{es.reservations.form.agencyPolicyError}</span>
+                          <Button onClick={() => void agencyDetailQuery.refetch()}>
+                            {es.catalog.actions.retry}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ) : resolvedAgencyPolicy === "unused" ? (
                     <div className="field">
                       <p className="help" role="status">
                         {es.reservations.form.agencyReferenceUnusedNotice}
@@ -1212,7 +1309,9 @@ function ReservationFormInner({
           {mode === "edit" && keepFrozenRate && !pricingInputsChanged && existingRoute && (
             <div className="rate-frozen-box">
               <p className="status lab-notice" role="status">
-                {es.reservations.form.keepFrozenNotice}
+                {existingRoute.rate_status === "pending"
+                  ? es.reservations.form.keepPendingNotice
+                  : es.reservations.form.keepFrozenNotice}
               </p>
               <dl className="context-details">
                 <dt>{es.reservations.detail.appliedRateLabel}</dt>
@@ -1251,7 +1350,9 @@ function ReservationFormInner({
                       setRateSelectionError("");
                     }}
                   >
-                    {es.reservations.actions.keepFrozenRate}
+                    {existingRoute?.rate_status === "pending"
+                      ? es.reservations.actions.keepPendingRate
+                      : es.reservations.actions.keepFrozenRate}
                   </Button>
                 </div>
               )}
@@ -1409,6 +1510,53 @@ function ReservationFormInner({
   );
 }
 
+function ReservationEditHost({
+  initialRecord,
+  onSuccessSaved,
+  reservationsApi,
+  catalogApi,
+  partiesApi,
+  ratesApi,
+  membership,
+  csrfToken,
+  headingRef,
+}: {
+  initialRecord: Reservation;
+  onSuccessSaved: (saved: Reservation) => void;
+  reservationsApi: ReservationsApi;
+  catalogApi: CatalogApi;
+  partiesApi: PartiesApi;
+  ratesApi: RatesApi;
+  membership: Membership;
+  csrfToken: string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
+  // Pin the edit base record on mount so background refetches preserve typed draft,
+  // idempotency state, and expected_revision until "Cargar última versión" is requested.
+  const [baseRecord, setBaseRecord] = useState<Reservation>(initialRecord);
+  const [reloadSeq, setReloadSeq] = useState(0);
+
+  return (
+    <ReservationFormInner
+      key={`edit:${baseRecord.id}:${reloadSeq}`}
+      mode="edit"
+      existingReservation={baseRecord}
+      onReloadExisting={(fresh) => {
+        setBaseRecord(fresh);
+        setReloadSeq((n) => n + 1);
+      }}
+      onSuccessSaved={onSuccessSaved}
+      reservationsApi={reservationsApi}
+      catalogApi={catalogApi}
+      partiesApi={partiesApi}
+      ratesApi={ratesApi}
+      membership={membership}
+      csrfToken={csrfToken}
+      headingRef={headingRef}
+    />
+  );
+}
+
 export function ReservationFormView({
   mode,
   reservationId,
@@ -1434,8 +1582,6 @@ export function ReservationFormView({
   const queryClient = useQueryClient();
   const [formInstance, setFormInstance] = useState(0);
   const [createdReservation, setCreatedReservation] = useState<Reservation | null>(null);
-  const [reloadSeq, setReloadSeq] = useState(0);
-  const [reloadedRecord, setReloadedRecord] = useState<Reservation | null>(null);
 
   const existingQuery = useQuery({
     queryKey: scopedQueryKey(membership, "reservations", "detail", reservationId ?? ""),
@@ -1460,6 +1606,7 @@ export function ReservationFormView({
   );
 
   if (mode === "create" && createdReservation) {
+    const createdRoute = createdReservation.routes[0];
     return (
       <div className="business-page">
         <section className="editor home-card" role="status" aria-live="polite">
@@ -1470,7 +1617,12 @@ export function ReservationFormView({
                 <CheckCircle2 aria-hidden="true" />{" "}
                 {es.reservations.form.createdTitle(createdReservation.code)}
               </h1>
-              <p className="muted">{es.reservations.form.createdDescription}</p>
+              <p className="muted">
+                {es.reservations.form.createdDescriptionFor(
+                  createdRoute?.rate_status,
+                  createdRoute?.total_status,
+                )}
+              </p>
             </div>
           </div>
           <div className="actions">
@@ -1539,18 +1691,13 @@ export function ReservationFormView({
         </div>
       );
     }
-    const activeRecord = reloadedRecord ?? existingQuery.data;
-    if (!activeRecord) return null;
+    const initialRecord = existingQuery.data;
+    if (!initialRecord) return null;
 
     return (
-      <ReservationFormInner
-        key={`edit:${activeRecord.id}:${activeRecord.revision}:${reloadSeq}`}
-        mode="edit"
-        existingReservation={activeRecord}
-        onReloadExisting={(fresh) => {
-          setReloadedRecord(fresh);
-          setReloadSeq((n) => n + 1);
-        }}
+      <ReservationEditHost
+        key={initialRecord.id}
+        initialRecord={initialRecord}
         onSuccessSaved={handleSuccessSaved}
         reservationsApi={reservationsApi}
         catalogApi={catalogApi}

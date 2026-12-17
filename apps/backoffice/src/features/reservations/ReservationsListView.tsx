@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Eye, Filter, Pencil, Plus } from "lucide-react";
-import { type RefObject, useId, useMemo } from "react";
+import { type RefObject, useEffect, useId, useMemo, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
 import type { Reservation, ReservationsApi } from "../../api/reservations-api";
@@ -45,6 +45,26 @@ export function ReservationsListView({
   const dateToId = useId();
   const codeFilterId = useId();
   const holderFilterId = useId();
+  const [draftCode, setDraftCode] = useState(search.code);
+  const [draftHolder, setDraftHolder] = useState(search.holder);
+
+  useEffect(() => {
+    setDraftCode(search.code);
+  }, [search.code]);
+
+  useEffect(() => {
+    setDraftHolder(search.holder);
+  }, [search.holder]);
+
+  function commitSearch(patch: Partial<ReservationsUrlSearch>) {
+    onSearchChange({
+      ...search,
+      code: draftCode.trim().slice(0, 32),
+      holder: draftHolder.trim().slice(0, 160),
+      ...patch,
+      page: patch.page ?? 1,
+    });
+  }
 
   const agenciesDirectoryQuery = useQuery({
     queryKey: scopedQueryKey(membership, "reservations", "agencies-directory"),
@@ -99,7 +119,14 @@ export function ReservationsListView({
             label: agency.name ?? es.catalog.rates.directoryUnavailableName,
           })),
         ],
-        onChange: (agency_id) => onSearchChange({ ...search, agency_id, page: 1 }),
+        onChange: (agency_id) =>
+          onSearchChange({
+            ...search,
+            code: draftCode.trim().slice(0, 32),
+            holder: draftHolder.trim().slice(0, 160),
+            agency_id,
+            page: 1,
+          }),
       },
       {
         key: "mode",
@@ -113,6 +140,8 @@ export function ReservationsListView({
         onChange: (mode) =>
           onSearchChange({
             ...search,
+            code: draftCode.trim().slice(0, 32),
+            holder: draftHolder.trim().slice(0, 160),
             mode: mode as ReservationsUrlSearch["mode"],
             page: 1,
           }),
@@ -129,12 +158,14 @@ export function ReservationsListView({
         onChange: (rate_status) =>
           onSearchChange({
             ...search,
+            code: draftCode.trim().slice(0, 32),
+            holder: draftHolder.trim().slice(0, 160),
             rate_status: rate_status as ReservationsUrlSearch["rate_status"],
             page: 1,
           }),
       },
     ],
-    [agencies, onSearchChange, search],
+    [agencies, draftCode, draftHolder, onSearchChange, search],
   );
 
   const extraActiveCount =
@@ -300,11 +331,10 @@ export function ReservationsListView({
               <Input
                 id={codeFilterId}
                 type="search"
-                value={search.code}
+                value={draftCode}
+                maxLength={32}
                 placeholder={es.reservations.filters.codePlaceholder}
-                onChange={(event) =>
-                  onSearchChange({ ...search, code: event.target.value, page: 1 })
-                }
+                onChange={(event) => setDraftCode(event.target.value)}
               />
             </div>
 
@@ -313,11 +343,10 @@ export function ReservationsListView({
               <Input
                 id={holderFilterId}
                 type="search"
-                value={search.holder}
+                value={draftHolder}
+                maxLength={160}
                 placeholder={es.reservations.filters.holderPlaceholder}
-                onChange={(event) =>
-                  onSearchChange({ ...search, holder: event.target.value, page: 1 })
-                }
+                onChange={(event) => setDraftHolder(event.target.value)}
               />
             </div>
 
@@ -332,22 +361,18 @@ export function ReservationsListView({
                     const nextVal = isValidCalendarDate(event.target.value)
                       ? event.target.value
                       : "";
-                    onSearchChange({
-                      ...search,
+                    commitSearch({
                       date_from: nextVal,
                       all_dates: !nextVal,
-                      page: 1,
                     });
                   }}
                 />
                 {search.date_from ? (
                   <Button
                     onClick={() =>
-                      onSearchChange({
-                        ...search,
+                      commitSearch({
                         date_from: "",
                         all_dates: true,
-                        page: 1,
                       })
                     }
                   >
@@ -356,11 +381,9 @@ export function ReservationsListView({
                 ) : (
                   <Button
                     onClick={() =>
-                      onSearchChange({
-                        ...search,
+                      commitSearch({
                         date_from: todayInSantoDomingo(),
                         all_dates: false,
-                        page: 1,
                       })
                     }
                   >
@@ -377,10 +400,8 @@ export function ReservationsListView({
                 type="date"
                 value={search.date_to}
                 onChange={(event) =>
-                  onSearchChange({
-                    ...search,
+                  commitSearch({
                     date_to: isValidCalendarDate(event.target.value) ? event.target.value : "",
-                    page: 1,
                   })
                 }
               />
@@ -388,12 +409,15 @@ export function ReservationsListView({
           </>
         }
         onChange={(next) =>
-          onSearchChange({
-            ...search,
+          commitSearch({
             page: next.page,
           })
         }
-        onClearAll={() => onSearchChange(createDefaultReservationsUrlSearch())}
+        onClearAll={() => {
+          setDraftCode("");
+          setDraftHolder("");
+          onSearchChange(createDefaultReservationsUrlSearch());
+        }}
         disabled={reservationsQuery.isPending}
       />
 

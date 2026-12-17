@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, History, Pencil, Printer } from "lucide-react";
-import { type RefObject, useMemo, useState } from "react";
+import { type RefObject, useCallback, useMemo, useState } from "react";
 import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
@@ -45,6 +45,7 @@ export function ReservationDetailView({
 }) {
   const canWrite = hasCapability(membership, "reservations.write");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyEntries, setHistoryEntries] = useState<readonly ReservationChange[]>([]);
 
   const detailQuery = useQuery({
     queryKey: scopedQueryKey(membership, "reservations", "detail", reservationId),
@@ -77,6 +78,49 @@ export function ReservationDetailView({
 
   const reservation = detailQuery.data;
 
+  const representativesQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "reservations", "representatives"),
+    queryFn: ({ signal }) => reservationsApi.listRepresentatives(membership, signal),
+    enabled: Boolean(reservation?.source === "representative" || historyOpen),
+  });
+
+  const contactPairs = useMemo(() => {
+    const unique = new Map<string, { agencyId: string; contactId: string }>();
+    const addPair = (agencyId: string | null | undefined, contactId: string | null | undefined) => {
+      if (agencyId && contactId) {
+        unique.set(`${agencyId}:${contactId}`, { agencyId, contactId });
+      }
+    };
+    if (reservation?.source === "agency") {
+      addPair(reservation.agency_id, reservation.contact_id);
+    }
+    if (historyOpen) {
+      for (const entry of historyEntries) {
+        addPair(entry.before?.agency_id, entry.before?.contact_id);
+        addPair(entry.after.agency_id, entry.after.contact_id);
+      }
+    }
+    return [...unique.values()];
+  }, [historyEntries, historyOpen, reservation]);
+
+  const contactQueries = useQueries({
+    queries: contactPairs.map((pair) => ({
+      queryKey: scopedQueryKey(
+        membership,
+        "parties",
+        "contact-detail",
+        pair.agencyId,
+        pair.contactId,
+      ),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        partiesApi.getContact(membership, pair.agencyId, pair.contactId, signal),
+    })),
+  });
+
+  const handleHistoryEntriesLoaded = useCallback((entries: readonly ReservationChange[]) => {
+    setHistoryEntries(entries);
+  }, []);
+
   const historyResolvers = useMemo(() => {
     const knownPlaceNames = new Map<string, string>();
     if (originsDirectoryQuery.data?.places) {
@@ -92,12 +136,24 @@ export function ReservationDetailView({
       }
     }
 
+    const contactStatusByPair = new Map<
+      string,
+      { isPending: boolean; name: string | null | undefined }
+    >();
+    contactPairs.forEach((pair, index) => {
+      const result = contactQueries[index];
+      contactStatusByPair.set(`${pair.agencyId}:${pair.contactId}`, {
+        isPending: Boolean(result?.isPending),
+        name: result?.data?.name,
+      });
+    });
+
     return {
       resolvePlaceName: (placeId: string) =>
         knownPlaceNames.get(placeId) ??
         (originsDirectoryQuery.isPending
           ? es.catalog.rates.directoryLoadingLabel
-          : es.catalog.rates.directoryUnavailableName),
+          : es.reservations.unavailableLabel),
       resolveAgencyName: (agencyId: string | null) => {
         if (!agencyId) return es.catalog.rates.generalAgency;
         if (reservation?.agency_id === agencyId && reservation.agency_name) {
@@ -107,16 +163,33 @@ export function ReservationDetailView({
         if (match?.name) return match.name;
         return agenciesDirectoryQuery.isPending
           ? es.catalog.rates.directoryLoadingLabel
-          : es.catalog.rates.directoryUnavailableName;
+          : es.reservations.unavailableLabel;
       },
-      resolveRepresentativeName: (userId: number | null) =>
-        userId ? es.catalog.history.actorUser(userId) : "—",
+      resolveContactName: (contactId: string | null, agencyId: string | null) => {
+        if (!contactId) return es.catalog.history.valueEmpty;
+        if (!agencyId) return es.reservations.unavailableLabel;
+        const status = contactStatusByPair.get(`${agencyId}:${contactId}`);
+        if (status?.name) return status.name;
+        if (status?.isPending) return es.catalog.rates.directoryLoadingLabel;
+        return es.reservations.unavailableLabel;
+      },
+      resolveRepresentativeName: (userId: number | null) => {
+        if (!userId) return es.catalog.history.valueEmpty;
+        const match = representativesQuery.data?.find((rep) => rep.id === userId);
+        if (match?.name) return match.name;
+        if (representativesQuery.isPending) return es.catalog.rates.directoryLoadingLabel;
+        return es.catalog.history.actorUser(userId);
+      },
     };
   }, [
     agenciesDirectoryQuery.data?.byId,
     agenciesDirectoryQuery.isPending,
+    contactPairs,
+    contactQueries,
     originsDirectoryQuery.data?.places,
     originsDirectoryQuery.isPending,
+    representativesQuery.data,
+    representativesQuery.isPending,
     reservation,
   ]);
 
@@ -218,6 +291,8 @@ export function ReservationDetailView({
             <dd>{reservation.email ?? es.catalog.history.valueEmpty}</dd>
             <dt>{es.reservations.form.fields.phone}</dt>
             <dd>{reservation.phone ?? es.catalog.history.valueEmpty}</dd>
+            <dt>{es.reservations.form.fields.language}</dt>
+            <dd>{reservation.language ?? es.catalog.history.valueEmpty}</dd>
             <dt>{es.reservations.columns.passengers}</dt>
             <dd>
               {formatPassengersCompact(
@@ -236,8 +311,8 @@ export function ReservationDetailView({
               <>
                 <dt>{es.reservations.columns.route}</dt>
                 <dd>
-                  {route.origin_name ?? es.catalog.rates.directoryUnavailableName} →{" "}
-                  {route.destination_name ?? es.catalog.rates.directoryUnavailableName}
+                  {route.origin_name ?? es.reservations.unavailableLabel} →{" "}
+                  {route.destination_name ?? es.reservations.unavailableLabel}
                 </dd>
                 <dt>{es.reservations.columns.scheduledAt}</dt>
                 <dd>{formatSantoDomingoDateTime(route.scheduled_at)}</dd>
@@ -249,6 +324,27 @@ export function ReservationDetailView({
             )}
             <dt>{es.reservations.columns.channelAgency}</dt>
             <dd>{formatReservationChannelAgency(reservation)}</dd>
+            {reservation.source === "agency" && (
+              <>
+                <dt>{es.reservations.form.fields.contact_id}</dt>
+                <dd>
+                  {reservation.contact_id
+                    ? historyResolvers.resolveContactName(
+                        reservation.contact_id,
+                        reservation.agency_id,
+                      )
+                    : es.reservations.form.noContactOption}
+                </dd>
+              </>
+            )}
+            {reservation.source === "representative" && (
+              <>
+                <dt>{es.reservations.form.fields.representative_user_id}</dt>
+                <dd>
+                  {historyResolvers.resolveRepresentativeName(reservation.representative_user_id)}
+                </dd>
+              </>
+            )}
             {reservation.agency_reference && (
               <>
                 <dt>{es.reservations.form.fields.agency_reference}</dt>
@@ -322,6 +418,7 @@ export function ReservationDetailView({
               reservationsApi.getReservationHistory(membership, reservation.id, page, signal)
             }
             formatEntryChanges={(entry) => formatReservationChangeSummary(entry, historyResolvers)}
+            onEntriesLoaded={handleHistoryEntriesLoaded}
             onClose={() => setHistoryOpen(false)}
           />
         </div>
