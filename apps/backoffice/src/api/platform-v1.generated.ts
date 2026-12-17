@@ -1461,10 +1461,11 @@ export interface components {
         readonly ReservationVoucherResponse: {
             readonly data: components["schemas"]["ReservationVoucher"];
         };
+        /** @description Conflict envelope for reservations. service_in_progress is returned when the reservation's operational service is already in progress or completed. */
         readonly ReservationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required";
+                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress";
                 readonly message: string;
             };
         };
