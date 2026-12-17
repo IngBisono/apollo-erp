@@ -31,6 +31,8 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private/his
 telemetryCheck(RedMetrics::route('api/apollo/v1/catalog/places/private/history') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/catalog/zones/private', 'PATCH') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/catalog/private/private', 'PATCH') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/parties/agencies/private/contacts/private/history') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/parties/agencies/private/suppliers/private', 'GET') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');
 telemetryCheck(RedMetrics::route('api/apollo/v1/private@example.invalid') === 'other');
 $rejected = false;

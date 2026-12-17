@@ -7,6 +7,7 @@ import { checkMfaAdministration } from './mfa-administration-http.mjs';
 import { checkMfaRecoveryEnrollment } from './mfa-recovery-enrollment-http.mjs';
 import { checkTemporarySupport } from './temporary-support-http.mjs';
 import { checkCatalogHttp } from '../catalog/http.mjs';
+import { checkPartiesHttp } from '../parties/http.mjs';
 
 function sessionClient(base, password, initialCookies = []) {
     const cookies = new Map(initialCookies);
@@ -33,14 +34,16 @@ function sessionClient(base, password, initialCookies = []) {
         if (status >= 400) {
           assert.deepEqual(Object.keys(value), ['error']);
           const duplicate = path.startsWith('/catalog/') && status === 409 && value.error.code === 'catalog_duplicate';
-          assert.deepEqual(Object.keys(value.error), duplicate ? ['code', 'message', 'existing_id'] : ['code', 'message']);
+          const partyDuplicate = path.startsWith('/parties/') && status === 409 && value.error.code === 'party_duplicate';
+          assert.deepEqual(Object.keys(value.error), ['code', 'message',
+            ...(duplicate ? ['existing_id'] : partyDuplicate ? ['existing_partner_id'] : [])]);
           assert.equal(typeof value.error.message, 'string');
           assert.ok(value.error.message.length > 0 && value.error.message.length <= 256);
         }
         assert.ok(!text.includes(password), 'Password must never be reflected');
         assert.doesNotMatch(text, /exception|stack trace|app_authentication_secret|remember_token/);
         // Only the authorized administrative directory may disclose canonical account names.
-        const publicActorName = method === 'GET' && status === 200 && /^\/catalog\/(?:zones|places)\/[^/]+\/history(?:\?|$)/.test(path);
+        const publicActorName = method === 'GET' && status === 200 && /^\/(?:catalog\/(?:zones|places)|parties\/(?:agencies\/[^/]+\/contacts|agencies|suppliers))\/[^/]+\/history(?:\?|$)/.test(path);
         if (!publicActorName && (method !== 'GET' || !/^\/identity\/(?:support\/)?memberships(?:\?|$)/.test(path))) assert.ok(!text.includes('Synthetic session user'));
         for (const value of response.headers.getSetCookie()) {
           const pair = value.split(';')[0]; const position = pair.indexOf('=');
@@ -204,6 +207,10 @@ export async function checkSessions(base, users, password, fixture, restart, mai
 
 export function checkCatalogSessions(base, users, password, fixture) {
   return checkCatalogHttp(() => sessionClient(base, password), users, fixture);
+}
+
+export function checkPartySessions(base, users, password, fixture) {
+  return checkPartiesHttp(() => sessionClient(base, password), users, fixture);
 }
 
 async function checkEnrollment(client, users, password, fixture, restart) {

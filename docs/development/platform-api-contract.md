@@ -2,11 +2,18 @@
 
 Contrato API v1 de APOLLO-022 (#11), iniciado en PR #83 y ampliado con las rutas de
 soporte y recuperación de APOLLO-020. `docs/contracts/platform-v1.openapi.json`
-describe **37 operaciones** de sesión (10), identidad y soporte (17) y catálogo
-(10). El catálogo interno ofrece zonas y lugares con lecturas por capacidad y
+describe **52 operaciones** de sesión (10), identidad y soporte (17), catálogo
+(10) y terceros (15). El catálogo interno ofrece zonas y lugares con lecturas por capacidad y
 escrituras con `configuration.manage`. Los listados admiten filtros explícitos y
 25 registros por página. Un duplicado devuelve `409 catalog_duplicate` con el
-ID del registro del mismo operador.
+ID del registro del mismo operador. Las agencias, sus contactos y proveedores
+referencian el partner canónico de AureusERP. Las escrituras devuelven el perfil
+turístico y las lecturas añaden los datos canónicos y la disponibilidad. Editar
+datos canónicos requiere su versión además de la revisión del perfil. El
+historial muestra el nombre visible del actor y los campos canónicos afectados,
+sin copiar sus valores.
+Los datos maestros de catálogo y terceros son comunes a todo el operador y
+`configuration.manage` permite editarlos incluso con una membresía de sucursal.
 Los criterios de #11 se aceptaron en CP2 con CI verde sobre el árbol de `main`
 (run 46970928517); pendiente solo la revisión manual de `/api-docs/index.html` con
 lector de pantalla. CP3 únicamente revalida el candidato combinado; este avance no cierra M1.
@@ -62,7 +69,7 @@ solo incluyen operación, estado y clase de incumplimiento, nunca cuerpos o
 credenciales. La ejecución local completa del 2026-10-07 aprobó los controles
 de respuestas positivas y negativas de las 17 operaciones entonces vigentes, junto con
 generación/compilación, rutas reales y licencias (histórico: el contrato actual
-tiene 37 operaciones y `assertCoverage` exige respuesta positiva y negativa para
+tiene 52 operaciones y `assertCoverage` exige respuesta positiva y negativa para
 cada una).
 El número de observaciones se mide
 durante cada ejecución, no se fija como su propio criterio de aceptación.

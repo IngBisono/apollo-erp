@@ -166,6 +166,9 @@ node scripts/verify-identity.mjs integration
 node scripts/verify-catalog.mjs unit
 node scripts/verify-catalog.mjs quality
 node scripts/verify-catalog.mjs integration
+node scripts/verify-parties.mjs unit
+node scripts/verify-parties.mjs quality
+node scripts/verify-parties.mjs integration
 node tests/identity/mfa-recovery-challenge-runtime.mjs
 node scripts/verify-identity-maintenance.mjs unit
 node scripts/verify-identity-maintenance.mjs quality

@@ -33,7 +33,7 @@ final class RedMetrics
             return $routes[$key];
         }
         // The rolling metrics file has a fixed size budget across all labels.
-        $catalog = 'catalog/(?:zones|places)';
+        $catalog = '(?:catalog/(?:zones|places)|parties/(?:agencies/[^/]+/contacts|agencies|suppliers))';
         $catalogPath = match ($method) {
             'GET'   => $catalog.'(?:/[^/]+(?:/history)?)?',
             'POST'  => $catalog,
