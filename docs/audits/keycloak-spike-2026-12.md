@@ -2,13 +2,13 @@
 
 Fecha: 2026-12-16. Referencias: `#182`, [traspaso](../project/claude-code-handoff.md), [ADR-0029 §1](../decisions/0029-sustituir-codigo-a-medida-por-servicios-de-terceros.md), [ADR-0030](../decisions/0030-mvp-en-dos-tramos-y-gobernanza-ligera.md) y [ADR-0021](../decisions/0021-personally-verified-mfa-recovery.md).
 
-## Recomendación
+## Decisión tomada (2026-12-17)
 
-**Seguir con el login actual (`modules/Apollo/Identity`) durante el Tramo 1 y diferir la adopción de Keycloak hasta evaluar S3 (Krayin, `#184`) o la apertura de portales externos.**
+**Aplazar Keycloak y conservar `modules/Apollo/Identity` durante el Tramo 1 (decisión del propietario del 2026-12-17, alineada con este spike).** Lo pendiente de Identidad permanece detenido hasta nueva orden del propietario.
 
 Razón principal: `modules/Apollo/Identity` (86 archivos, 4.125 líneas) y sus pantallas de backoffice (35 archivos, 4.510 líneas) ya están integrados y probados en PostgreSQL y navegador sin brechas funcionales en #9, con **0 MiB** adicionales de RAM ni parches JVM propios. Aunque el spike demuestra que Keycloak `26.8.3` funciona limpiamente por OIDC + PKCE conservando intacta la autorización por membresías de Apollo, introduce un consumo medido de **567–728,5 MiB de RAM** (con límite de 1 GiB) y **~928 MB de disco** por operador, obliga a mantener parches de Keycloak/Quarkus y respaldo de realm, **no revoca sesiones Apollo al deshabilitar un usuario en Keycloak si no se invoca explícitamente `/logout`**, debilita las garantías de verificación personal de ADR-0021 si se habilita autoservicio estándar y añade 3–4 PR de migración antes de construir el flujo turístico del Tramo 1 (`#15 → #16 → #17`).
 
-Condición de reapertura: si el spike S3 adopta Krayin como aplicación separada que requiera SSO real con Apollo, o cuando entren los portales B2B/B2C posteriores al MVP, conviene activar Keycloak con el patrón validado aquí.
+Condiciones para reabrirla: cuando se incorpore Krayin (spike S3, `#184`) como aplicación separada que requiera SSO real con Apollo, o cuando se abran portales externos (B2B/B2C) posteriores al MVP; en cualquiera de esos casos se retomará el patrón validado en esta nota.
 
 ---
 
