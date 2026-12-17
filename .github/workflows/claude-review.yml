@@ -24,8 +24,8 @@ jobs:
        !github.event.pull_request.draft &&
        github.event.pull_request.user.login != 'dependabot[bot]' &&
        github.actor != 'dependabot[bot]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     concurrency:
       group: claude-review-${{ github.event.pull_request.number || inputs.pr }}
       cancel-in-progress: true
@@ -84,7 +84,7 @@ jobs:
           allow_fork_prs: false
           claude_args: >-
             --model claude-sonnet-5-5
-            --max-turns 20
+            --max-turns 60
             --permission-mode dontAsk
             --setting-sources ""
             --tools "Read,Glob,Grep,Bash"
