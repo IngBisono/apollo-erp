@@ -590,3 +590,19 @@ test('explicitly rejects AureusERP checkouts with a SHA-256 object format', t =>
   run('git', ['init', '--quiet', '--object-format=sha256'], { cwd: directory });
   assert.throws(() => assertCheckout(directory), /Unsupported AureusERP Git object format: sha256; expected SHA-1/);
 });
+
+test('deployment migrator includes every Apollo module migration directory', () => {
+  const migrate = readFileSync(join(root, 'modules/Apollo/Platform/src/Runtime/migrate.php'), 'utf8');
+  const match = migrate.match(/\$paths\s*=\s*\[(.*?)\];/s);
+  assert.ok(match, 'Expected $paths array in migrate.php');
+  const modules = readdirSync(join(root, 'modules/Apollo'), { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && existsSync(join(root, 'modules/Apollo', entry.name, 'database/migrations')))
+    .map(entry => entry.name);
+  assert.ok(modules.length > 0, 'Expected Apollo modules with migrations');
+  for (const name of modules) {
+    assert.ok(
+      match[1].includes(`'/modules/Apollo/${name}/database/migrations'`),
+      `migrate.php $paths must include modules/Apollo/${name}/database/migrations`,
+    );
+  }
+});

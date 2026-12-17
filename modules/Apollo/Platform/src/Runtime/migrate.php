@@ -100,6 +100,7 @@ try {
         $root.'/modules/Apollo/Identity/database/migrations',
         $root.'/modules/Apollo/Catalog/database/migrations',
         $root.'/modules/Apollo/Parties/database/migrations',
+        $root.'/modules/Apollo/Rates/database/migrations',
     ];
     $role = $runtime['DB_USERNAME'];
     if (! preg_match('/\A[A-Za-z_][A-Za-z0-9_$]{0,62}\z/', $role)) {
