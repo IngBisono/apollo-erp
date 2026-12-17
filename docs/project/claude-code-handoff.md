@@ -11,7 +11,7 @@ Fecha: 2026-12-16. Autoridad: [ADR-0029](../decisions/0029-sustituir-codigo-a-me
 ## Reglas que no cambian
 
 - Sin acciones de producción, gasto, datos reales de pasajeros, secretos en el repositorio ni cambios manuales en `apps/core`.
-- El mantenedor aprueba fusiones, cierre de issues, dependencias de peso y la declaración de milestones completos.
+- La revisión independiente de las PR la realiza Claude mediante GitHub Actions. Una PR puede fusionarse con `ci-required` verde y sin hallazgos bloqueantes sobre la revisión exacta; el propietario conserva aprobación expresa para dependencias de peso, ADR y gobernanza, cierre de issues y milestones, producción, gasto, secretos, datos reales y borrado de originales.
 - Travel Easy sigue siendo el sistema oficial hasta una migración aprobada.
 - `ci-required` sigue siendo el único check requerido (ADR-0025).
 - Cada dependencia nueva lleva revisión de licencia e inventario SBOM.
@@ -20,7 +20,7 @@ Fecha: 2026-12-16. Autoridad: [ADR-0029](../decisions/0029-sustituir-codigo-a-me
 
 Orden sugerido, un incremento coherente por PR:
 
-1. **Plataforma mínima.** Consumir el contrato de identidad existente. El mantenedor decide con el spike S1 si sigue el login actual o Keycloak.
+1. **Corte vertical de llegada (#15 → #16 → #17), consumiendo el contrato de identidad existente.** El mantenedor decide con el spike S1 si sigue el login actual o Keycloak.
 2. **Catálogo y tarifas.** Servicios, rutas, zonas, vehículos y tarifas autorizadas, con la excepción auditable de `tarifa pendiente`.
 3. **Reservaciones.** Traslados y excursiones, titular principal obligatorio y creación directa (sin traspaso comercial).
 4. **Operaciones manuales.** Asignación de unidades, listas de salidas y estados.
