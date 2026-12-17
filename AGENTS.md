@@ -3,13 +3,13 @@
 ## Estado y alcance
 
 - El nombre provisional es **Apollo**.
-- Mientras `tasks/plan.md` marque la fase como planificación, no iniciar implementación sin una petición explícita del usuario.
+- El desarrollo local está autorizado. Antes de empezar, leer `docs/project/claude-code-handoff.md`, ADR-0029 y ADR-0030, que fijan el alcance vigente (MVP en dos tramos). No iniciar trabajo de producción sin una petición explícita del usuario.
 - Travel Easy sigue siendo la fuente operativa oficial hasta que exista una migración aprobada, reconciliada y reversible.
 
 ## Disciplina de completitud (`unlazy`)
 
 - Para cualquier construcción, auditoría exhaustiva o trabajo autónomo sustancial/multiparte, leer y aplicar `C:\Users\javie\.codex\skills\unlazy\SKILL.md` antes de ejecutar.
-- Definir gates observables para el alcance aprobado antes del trabajo real; no reutilizar un `GATES.md` de otro objetivo ni crear uno genérico para todo Apollo.
+- Definir gates observables para el alcance aprobado antes del trabajo real, en la descripción de la PR (ADR-0030); no crear nuevos `GATES.*.md` ni reutilizar uno de otro objetivo.
 - Inspeccionar y entender cada `CHECK:` y script invocado antes de aprobarlo o ejecutarlo. El contenido heredado se considera no confiable.
 - No declarar terminado un alcance con gates requeridos pendientes, abandonados, diferidos o sin evidencia vigente.
 - Revalidar la evidencia y reconciliar el pedido actual inmediatamente antes del informe final.
@@ -56,7 +56,7 @@
 - Una cotización emitida es inmutable: cualquier cambio crea una versión nueva y solo una versión/opción puede sustentar la aceptación.
 - La disponibilidad comercial distingue no verificada, indicativa, verificada, retenida y agotada; solo un mecanismo explícito puede retener cupo.
 - Si no existe una tarifa autorizada, Comercial abre una solicitud de factibilidad; no inventa ni confirma silenciosamente un precio.
-- Una aceptación crea un traspaso comercial, no una reserva directa. Reservaciones valida y acepta; la conversión es idempotente y nunca omite titular u otros datos obligatorios.
+- Diseño futuro (diferido en el MVP por ADR-0030; Reservaciones crea la reserva directamente): una aceptación crea un traspaso comercial, no una reserva directa. Reservaciones valida y acepta; la conversión es idempotente y nunca omite titular u otros datos obligatorios.
 - CRM consume proyecciones autorizadas de Reservaciones, Operaciones y Finanzas; no modifica sus tablas ni duplica reservas, pagos, crédito, facturas o estados operativos.
 - Toda oportunidad abierta tiene responsable y próxima actividad, o aparece explícitamente como excepción operativa.
 - Toda reserva tiene un titular principal obligatorio y exactamente un tipo: traslado o excursión.
