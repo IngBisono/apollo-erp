@@ -72,7 +72,7 @@ export interface paths {
         };
         /**
          * Read catalog zone history
-         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Changes are append-only and shown newest first, up to 25 entries per page.
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. Changes are append-only and shown newest first, up to 25 entries per page. Historical snapshots retain the recorded schedule.
          */
         readonly get: operations["getCatalogZoneHistory"];
         readonly put?: never;
@@ -101,7 +101,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Create a catalog place
-         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. The snapshot shows the latest scheduled assignment; omit zone_assignment to preserve the schedule.
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Start with expected_revision 0. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.
          */
         readonly post: operations["createCatalogPlace"];
         readonly delete?: never;
@@ -125,7 +125,7 @@ export interface paths {
         };
         /**
          * Read a catalog place
-         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. The snapshot shows the latest scheduled assignment; omit zone_assignment to preserve the schedule.
+         * @description Operator catalog. Requires a current membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage, including branch-scoped memberships. Safe to retry. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.
          */
         readonly get: operations["getCatalogPlace"];
         readonly put?: never;
@@ -135,7 +135,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise a catalog place
-         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. The snapshot shows the latest scheduled assignment; omit zone_assignment to preserve the schedule.
+         * @description Requires configuration.manage. Explicit desired state for record fields. Reuse the original operation ID for an identical retry; changes to the command or stale revisions return 409. Duplicate codes or normalized names return the existing record ID. Set active to false to deactivate. A zone assignment is explicit, uses an inclusive start and exclusive end, and closes an overlapping prior assignment. Hubs reject assignments. Place responses include current and scheduled assignments in start-date order, using today in America/Santo_Domingo. Omit zone_assignment to preserve the schedule. Reusing the latest start date corrects that interval; earlier starts conflict.
          */
         readonly patch: operations["reviseCatalogPlace"];
         readonly trace?: never;
@@ -728,7 +728,7 @@ export interface components {
             readonly aliases: readonly string[];
             readonly access_instructions: string | null;
             readonly revision: number;
-            readonly zone_assignment: components["schemas"]["CatalogAssignment"] | null;
+            readonly zone_assignments: readonly components["schemas"]["CatalogAssignment"][];
         };
         readonly CatalogPlaceResponse: {
             readonly data: components["schemas"]["CatalogPlace"];

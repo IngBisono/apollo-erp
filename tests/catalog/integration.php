@@ -8,7 +8,7 @@ use Apollo\Catalog\Application\CatalogStore;
 use Apollo\Catalog\Domain\CatalogConflict;
 use Apollo\Catalog\Domain\CatalogResource;
 use Apollo\Identity\Contracts\AuthorizedActor;
-use Apollo\Identity\Contracts\OperatorCatalogAccess;
+use Apollo\Identity\Contracts\OperatorAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +25,7 @@ set_exception_handler(function (Throwable $error): void {
 check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-') &&
     DB::getDriverName() === 'pgsql' && DB::getDatabaseName() === 'apollo_session_test', 'Disposable PostgreSQL required');
 
-$actor = new class implements OperatorCatalogAccess
+$actor = new class implements OperatorAccess
 {
     public function authorizeAny(array $capabilities): AuthorizedActor
     {

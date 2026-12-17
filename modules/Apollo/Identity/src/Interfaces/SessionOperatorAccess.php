@@ -7,12 +7,12 @@ namespace Apollo\Identity\Interfaces;
 use Apollo\Identity\Application\IdentityAccess;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
-use Apollo\Identity\Contracts\OperatorCatalogAccess;
+use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\Domain\Capability;
 use DateTimeImmutable;
 use Illuminate\Http\Request;
 
-final readonly class SessionOperatorCatalogAccess implements OperatorCatalogAccess
+final readonly class SessionOperatorAccess implements OperatorAccess
 {
     public function __construct(private Request $request, private IdentityAccess $access) {}
 
@@ -27,7 +27,7 @@ final readonly class SessionOperatorCatalogAccess implements OperatorCatalogAcce
             throw new AccessDenied;
         }
 
-        $membership = $this->access->authorizeOperatorCatalog($userId, $operatorId, $membershipId,
+        $membership = $this->access->authorizeOperator($userId, $operatorId, $membershipId,
             array_map(Capability::from(...), $capabilities), new DateTimeImmutable);
 
         return new AuthorizedActor($membership->userId, $membership->id, $membership->operatorId, $membership->branchId);

@@ -67,7 +67,7 @@ final readonly class IdentityAccess
     }
 
     /** @param list<Capability> $capabilities */
-    public function authorizeOperatorCatalog(int $userId, string $operatorId, string $membershipId, array $capabilities, DateTimeImmutable $now): Membership
+    public function authorizeOperator(int $userId, string $operatorId, string $membershipId, array $capabilities, DateTimeImmutable $now): Membership
     {
         $membership = $this->select($userId, $operatorId, $membershipId, $now);
         // Shared master data has neither a branch nor a salesperson assignment.

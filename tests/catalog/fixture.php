@@ -3,7 +3,16 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+
+if ($action === 'catalog-limit') {
+    $user = (int) ($argv[2] ?? 0);
+    check($user > 0, 'Synthetic administrator required');
+    RateLimiter::increment(md5('apollo-business-write'.$user), 60, 120);
+    echo 'Fixture action verified';
+    exit;
+}
 
 if ($action === 'catalog-fixtures') {
     $zone = (string) Str::uuid();

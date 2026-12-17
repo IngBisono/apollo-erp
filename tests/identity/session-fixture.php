@@ -25,7 +25,7 @@ set_exception_handler(function (Throwable $error): void {
 check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-'), 'Disposable session runner required');
 check(DB::getDriverName() === 'pgsql' && DB::getDatabaseName() === 'apollo_session_test', 'Disposable database required');
 $action = $argv[1] ?? '';
-if (in_array($action, ['catalog-fixtures', 'catalog-verify-move'], true)) {
+if (in_array($action, ['catalog-fixtures', 'catalog-verify-move', 'catalog-limit'], true)) {
     require dirname(__DIR__).'/catalog/fixture.php';
 }
 if ($action === 'seed') {

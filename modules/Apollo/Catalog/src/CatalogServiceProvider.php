@@ -27,9 +27,9 @@ final class CatalogServiceProvider extends ServiceProvider
                 Route::get('/', [CatalogController::class, 'index'])->defaults('catalog_resource', $resource->value);
                 Route::get('/{id}', [CatalogController::class, 'show'])->where('id', CatalogController::UUID)->defaults('catalog_resource', $resource->value);
                 Route::get('/{id}/history', [CatalogController::class, 'history'])->where('id', CatalogController::UUID)->defaults('catalog_resource', $resource->value);
-                Route::post('/', [CatalogController::class, 'create'])->middleware('throttle:apollo-session')->defaults('catalog_resource', $resource->value);
+                Route::post('/', [CatalogController::class, 'create'])->middleware('throttle:apollo-business-write')->defaults('catalog_resource', $resource->value);
                 Route::patch('/{id}', [CatalogController::class, 'revise'])->where('id', CatalogController::UUID)
-                    ->middleware('throttle:apollo-session')->defaults('catalog_resource', $resource->value);
+                    ->middleware('throttle:apollo-business-write')->defaults('catalog_resource', $resource->value);
             });
         }
     }
