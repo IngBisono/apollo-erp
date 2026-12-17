@@ -3,6 +3,8 @@
 Última actualización: 2026-10-29
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
+Actualización 2026-12-16: ADR-0029 y ADR-0030 reducen el alcance (identidad con Keycloak pendiente de spike, respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Punto de partida: `docs/project/claude-code-handoff.md`.
+
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. ADR-0025 restablece GitHub Actions como autoridad de integración, con filtros rápidos antes del push. El ruleset 24605906 de `main` debe requerir únicamente `ci-required` como check y exigir ramas actualizadas. Se conservan PR, conversaciones resueltas, ausencia de bypass y restricciones de borrado y force-push. La evidencia histórica de M0 permanece en `docs/project/m0-verification-2026-10-06.md`.
 
 APOLLO-012/014 están integrados mediante PR #67/#68: React → OpenAPI → PHP → PostgreSQL → outbox desechable, con contrato, arquitectura y navegador verificados en `main` tras la corrección #70. Los issues #5 y #7 están cerrados. Véanse `docs/development/persistent-laboratory.md` y `docs/audits/atomic-frontend.md`; esto no constituye el catálogo turístico. APOLLO-015 quedó integrado mediante PR #69: ADR-0018 excluye temporalmente NativePHP/Barcode y el inventario, SBOM, fuentes, calidad, seguridad e integración quedaron verificados. El issue #8 está cerrado.

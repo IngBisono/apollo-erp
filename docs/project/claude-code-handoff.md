@@ -1,0 +1,57 @@
+# Traspaso a Claude Code: arranque del desarrollo
+
+Fecha: 2026-12-16. Autoridad: [ADR-0029](../decisions/0029-sustituir-codigo-a-medida-por-servicios-de-terceros.md) y [ADR-0030](../decisions/0030-mvp-en-dos-tramos-y-gobernanza-ligera.md), aceptados por el mantenedor. Si este documento y un ADR anterior difieren, mandan 0029 y 0030.
+
+## Lectura obligatoria, en orden
+
+1. `AGENTS.md` y `CONTRIBUTING.md` (reglas de seguridad y flujo).
+2. ADR-0029 y ADR-0030 (qué cambió).
+3. `README.md`, `tasks/plan.md` y `tasks/github-tracker.json` (contexto y numeración APOLLO-xxx).
+
+## Reglas que no cambian
+
+- Sin acciones de producción, gasto, datos reales de pasajeros, secretos en el repositorio ni cambios manuales en `apps/core`.
+- El mantenedor aprueba fusiones, cierre de issues, dependencias de peso y la declaración de milestones completos.
+- Travel Easy sigue siendo el sistema oficial hasta una migración aprobada.
+- `ci-required` sigue siendo el único check requerido (ADR-0025).
+- Cada dependencia nueva lleva revisión de licencia e inventario SBOM.
+
+## Qué se construye (Tramo 1)
+
+Orden sugerido, un incremento coherente por PR:
+
+1. **Plataforma mínima.** Consumir el contrato de identidad existente. El mantenedor decide con el spike S1 si sigue el login actual o Keycloak.
+2. **Catálogo y tarifas.** Servicios, rutas, zonas, vehículos y tarifas autorizadas, con la excepción auditable de `tarifa pendiente`.
+3. **Reservaciones.** Traslados y excursiones, titular principal obligatorio y creación directa (sin traspaso comercial).
+4. **Operaciones manuales.** Asignación de unidades, listas de salidas y estados.
+
+Después, el Tramo 2: CRM esencial y finanzas básicas sin pasarela (ADR-0030).
+
+## Qué ya no se construye
+
+- Del código pendiente de APOLLO-020: ejecutor del rescate del propietario, entrega de autorizaciones, limpieza periódica e identidades externas de agencias.
+- Formato de respaldo propio con cifrado a mano (APOLLO-021) y almacén de métricas RED propio (APOLLO-025).
+- Cotización versionada, factibilidad, traspaso a Reservaciones y analítica comercial (APOLLO-064 a 067), pasarela de pago, avisos por WhatsApp.
+- Aislamiento y despliegue multioperador (cuentas de sistema por instalación, ADR-0027) hasta M10.
+
+No se borra el código integrado hasta que lo decida el spike S1.
+
+## Spikes, en este orden de prioridad
+
+| Id | Spike | Resultado esperado |
+|---|---|---|
+| S1 | Keycloak con Laravel/AureusERP | Decide qué sobrevive de `modules/Apollo/Identity` |
+| S2 | R2 y Sentry, capas gratuitas | Límites vigentes (Sentry 5.000 frente a 50.000 errores al mes) y filtrado de datos personales |
+| S3 | Krayin con Keycloak y membresías | Adoptar Krayin o construir el CRM esencial propio |
+| S4 | Proveedor e-CF (Mseller; respaldos DGMax y Alanube) | Verificar contra el listado de la DGII y el soporte |
+| S5 | AZUL y decisión de pasarela | Antes del portal de agencias o B2C. Alcega ya tiene afiliación con AZUL |
+
+Cada spike se documenta en una nota breve en `docs/audits/` y, si cambia la arquitectura, en un ADR.
+
+## Servicios elegidos
+
+Respaldos con restic o pgBackRest hacia Cloudflare R2; Sentry y monitor externo; Resend para correo; Google Maps Routes (tiempos, sin mapa) detrás de un puerto propio; frontend nuevo con TanStack Router y Query, React Hook Form y Radix o shadcn.
+
+## Seguimiento pendiente en GitHub
+
+Esta copia del repositorio era de solo lectura, así que las issues no se tocaron. El mantenedor o Claude Code debe actualizar APOLLO-020, 021, 025, 059, 064 a 067, 073 y 075 según este documento, y ajustar `tasks/github-tracker.json` y `tasks/todo.md` en una PR.
