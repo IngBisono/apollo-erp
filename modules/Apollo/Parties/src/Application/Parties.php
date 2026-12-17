@@ -8,6 +8,7 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Domain\Partner;
+use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyConflict;
 use Apollo\Parties\Domain\PartyKind;
 use Apollo\Parties\Domain\PartyProfile;
@@ -141,10 +142,14 @@ final readonly class Parties
             throw new PartyConflict;
         }
         $changed = array_keys(array_filter($details->fields($command->kind),
-            fn ($value, string $field): bool => $value !== $partner->fields[$field], ARRAY_FILTER_USE_BOTH));
+            fn ($value, string $field): bool => $value !== ($field === 'tax_id'
+                ? PartnerDetails::normalizeTaxId($partner->fields['tax_id'])
+                : $partner->fields[$field]),
+            ARRAY_FILTER_USE_BOTH));
         if ($changed !== []) {
+            $preserveTaxId = $command->kind !== PartyKind::Contact && ! in_array('tax_id', $changed, true);
             $this->requireUnique($operator, $command->kind, $parentId, $details->name, $details->taxId, $id);
-            $this->partners->revise($id, $details);
+            $this->partners->revise($id, $details, $preserveTaxId);
         }
 
         return [$id, $changed];

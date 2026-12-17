@@ -23,7 +23,9 @@ check(! in_array('operations.view', PartyKind::Agency->readCapabilities(), true)
     PartyKind::Agency->readCapabilities() === PartyKind::Contact->readCapabilities(), 'Agencies and contacts share their policy.');
 
 $details = new PartnerDetails('Company', '10-2 0', 'synthetic@example.invalid', null);
-check($details->taxId === '1020' && ! array_key_exists('tax_id', $details->fields(PartyKind::Contact)), 'Tax identity belongs to company updates.');
+check($details->taxId === '1020' && PartnerDetails::normalizeTaxId('1-01-12345-6') === '101123456' &&
+    PartnerDetails::normalizeTaxId(null) === null && ! array_key_exists('tax_id', $details->fields(PartyKind::Contact)),
+    'Tax identity belongs to company updates.');
 fails(fn () => new PartnerDetails(' ', null, null, null), InvalidArgumentException::class);
 fails(fn () => new PartnerDetails('Synthetic', '--', null, null), InvalidArgumentException::class);
 $supplier = new PartyProfile(PartyKind::Supplier, 'profile', 7, null, true, 1, null, ['excursion', 'transport']);

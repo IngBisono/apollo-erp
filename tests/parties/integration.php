@@ -179,4 +179,22 @@ foreach (PartyKind::cases() as $index => $kind) {
 
 User::withoutEvents(fn () => User::query()->whereKey($userId)->firstOrFail()->delete());
 check($parties->history(PartyKind::Agency, null, $id, 1)['data'][0]['actor_name'] === null, 'A deleted actor has no display name.');
+
+$rawPartner = Partner::withoutEvents(fn () => Partner::query()->create([
+    'name' => 'Synthetic raw tax partner', 'account_type' => 'company', 'tax_id' => '1-01-12345-6',
+]));
+$rawAgencyId = (string) Str::uuid();
+$parties->apply(new PartyCommand(PartyKind::Agency, null, $rawAgencyId, $rawAgencyId, 0, true, 'optional', [], (int) $rawPartner->getKey(), null, null));
+$rawProfile = $parties->find(PartyKind::Agency, null, $rawAgencyId);
+$parties->apply(new PartyCommand(PartyKind::Agency, null, $rawAgencyId, (string) Str::uuid(), 1, true, 'required', [], null,
+    new PartnerDetails('Synthetic raw tax partner', '1-01-12345-6', null, null), $rawProfile['partner_version']));
+check(Partner::query()->whereKey($rawPartner->getKey())->value('tax_id') === '1-01-12345-6', 'Formatted tax ID is preserved when only normalization differs.');
+check($parties->history(PartyKind::Agency, null, $rawAgencyId, 1)['data'][0]['canonical_fields'] === [], 'Resending formatted tax ID logs no canonical change.');
+check($parties->find(PartyKind::Agency, null, $rawAgencyId)['partner_version'] === $rawProfile['partner_version'], 'Resending formatted tax ID keeps canonical version.');
+$parties->apply(new PartyCommand(PartyKind::Agency, null, $rawAgencyId, (string) Str::uuid(), 2, true, 'required', [], null,
+    new PartnerDetails('Synthetic renamed tax partner', '1-01-12345-6', null, null), $rawProfile['partner_version']));
+check(Partner::query()->whereKey($rawPartner->getKey())->value('name') === 'Synthetic renamed tax partner', 'Other canonical edits still apply.');
+check(Partner::query()->whereKey($rawPartner->getKey())->value('tax_id') === '1-01-12345-6', 'Formatted tax ID stays preserved when another field changes.');
+check($parties->history(PartyKind::Agency, null, $rawAgencyId, 1)['data'][0]['canonical_fields'] === ['name'], 'Only the actually changed canonical field is audited.');
+
 echo "Apollo parties PostgreSQL partner integrity, concurrency, audit and canonical paging verified\n";

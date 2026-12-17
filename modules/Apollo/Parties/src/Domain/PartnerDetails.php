@@ -12,10 +12,15 @@ final readonly class PartnerDetails
 
     public function __construct(public string $name, ?string $taxId, public ?string $email, public ?string $phone)
     {
-        $this->taxId = $taxId === null ? null : preg_replace('/[^A-Z0-9]/', '', strtoupper($taxId));
+        $this->taxId = self::normalizeTaxId($taxId);
         if (preg_match('/[^\s\p{Z}\p{M}]/u', $name) !== 1 || $this->taxId === '') {
             throw new InvalidArgumentException('Invalid canonical partner details.');
         }
+    }
+
+    public static function normalizeTaxId(?string $taxId): ?string
+    {
+        return $taxId === null ? null : preg_replace('/[^A-Z0-9]/', '', strtoupper($taxId));
     }
 
     public function fields(PartyKind $kind): array

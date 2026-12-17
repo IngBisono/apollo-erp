@@ -114,10 +114,14 @@ final readonly class AureusPartnerDirectory implements PartnerDirectory
         return $this->project($row);
     }
 
-    public function revise(int $id, PartnerDetails $details): Partner
+    public function revise(int $id, PartnerDetails $details, bool $preserveTaxId = false): Partner
     {
         $row = $this->query()->whereKey($id)->firstOrFail();
-        $row->fill($details->fields($row->getAttribute('account_type') === AccountType::INDIVIDUAL ? PartyKind::Contact : PartyKind::Agency));
+        $fields = $details->fields($row->getAttribute('account_type') === AccountType::INDIVIDUAL ? PartyKind::Contact : PartyKind::Agency);
+        if ($preserveTaxId) {
+            unset($fields['tax_id']);
+        }
+        $row->fill($fields);
         $this->save($row);
 
         return $this->project($row);
