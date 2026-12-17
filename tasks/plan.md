@@ -438,9 +438,9 @@ de tokens/componentes o fixtures de aislamiento. No se difiere seguridad aprobad
 M4 se reduce a operaciones manuales #27–#29 (APOLLO-050–052) y, de #33 (APOLLO-057), no-show, go-show y servicio urgente. Se difieren #30 (APOLLO-053), #31 (APOLLO-054), #32 (APOLLO-056), #34 (APOLLO-058) y el resto de APOLLO-057.
 
 - Servicio operativo, misión, parada, asignación y eventos manuales como fundamento (#27/APOLLO-050).
-- Torre de control manual con lista diaria y asignación manual (#28/APOLLO-051 y #29/APOLLO-052).
+- Torre de control manual con lista diaria y asignación manual, incluido el proveedor externo cuando corresponda (#28/APOLLO-051 y #29/APOLLO-052).
 - No-show, go-show y servicio urgente (#33/APOLLO-057).
-- Se difieren planificación D-7/D-2, costos/cierre operacional, proveedores externos, alertas en vivo, incidencias restantes, agrupación/asignación asistidas, manifiestos, exportaciones, KPIs y comunicación operacional.
+- Se difieren planificación D-7/D-2, costos/cierre operacional, cascada y confirmación de proveedores externos, alertas en vivo, incidencias restantes, agrupación/asignación asistidas, manifiestos, exportaciones, KPIs y comunicación operacional.
 
 La optimización avanzada, el GPS permanente en segundo plano y la comunicación predictiva al pasajero se incorporan solo después de validar datos, reglas, privacidad y retorno operativo.
 

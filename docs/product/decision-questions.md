@@ -44,7 +44,7 @@ No queda una decisión P0 abierta. El inicio de funcionalidad continúa condicio
 - **R4.** ¿Cómo deben verse pagos parciales y reembolsos parciales?
 - **R5. Resuelta.** El voucher externo no muestra precio, importe, tarifa, condición de cobro ni estado financiero (reglas de Reservaciones, §11 «Voucher»; su PDF corresponde a APOLLO-047).
 - **R6.** Una reserva con rutas en fechas diferentes, ¿aparece una vez por cada ruta en el calendario?
-- **R7. Resuelta.** No se cancela una ruta individual: cancelar afecta a la reserva completa y exige justificación (reglas de Reservaciones, §9 «Propiedad de estados y permisos»).
+- **R7. Resuelta.** Una ruta no se cancela ni se suspende por separado. Se elimina en `Editar reserva`, lo que crea una revisión y conserva el historial. La cancelación afecta a la reserva completa y exige justificación (reglas de Reservaciones, §5 y §9).
 - **R8.** ¿Qué rutas adicionales deben existir fuera de la matriz llegada/salida/interhotel/interpuerto?
 - **R9. Resuelta.** Cada miembro se guarda como registro separado con nombre; la lista es opcional e independiente de los conteos de adultos, niños e infantes (reglas de Reservaciones, §2 «Miembros de la reserva»).
 - **R10.** ¿Qué representa el número de ticket usado en la búsqueda?

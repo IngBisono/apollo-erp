@@ -282,7 +282,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 ### APOLLO-051 — Torre de control manual
 
 - Descripción: construir línea de tiempo/tabla, filtros, detalle contextual y prioridades 60/120 minutos para transporte y excursiones.
-- Aceptación: muestra sin asignar/confirmar, riesgo, retraso, incidentes, no-show/go-show y costo diario sin depender del mapa.
+- Aceptación: muestra sin asignar/confirmar, riesgo, retraso, incidentes y no-show/go-show sin depender del mapa. El costo diario se difiere junto con APOLLO-054.
 - Verificación: E2E, accesibilidad/teclado, prueba visual y rendimiento superior al día pico conocido.
 - Dependencias: APOLLO-050, APOLLO-025.
 

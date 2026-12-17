@@ -30,14 +30,13 @@ La selección carga el formulario correspondiente. Una reserva no puede cambiar 
 | Niños | Cantidad entera no negativa y sujeta a restricciones del producto. |
 | Infantes | Cantidad entera no negativa y sujeta a restricciones del producto. |
 | Idioma | Opcional; sirve para preparación operativa o del representante. |
-| Miembros/pasajeros | Lista opcional de nombres, aplicable a traslados y excursiones. |
+| Miembros/pasajeros | Lista opcional de miembros con nombre, aplicable a traslados y excursiones. |
 | Observaciones públicas | Visibles en el voucher. |
 | Observaciones internas | Solo para empleados autorizados; nunca aparecen en voucher o salida externa. |
 
 ### Miembros de la reserva
 
-- Cada miembro se guarda como un registro separado con su propio nombre.
-- Los nombres de los miembros son opcionales.
+- La lista de miembros es opcional. Cada miembro registrado se guarda por separado y lleva nombre.
 - Si existen, el voucher los presenta separados de forma legible, inicialmente por comas.
 - Si no existen, el campo `Miembros` del voucher muestra `—`.
 - El conteo de adultos, niños e infantes es independiente de que se hayan escrito todos los nombres.
@@ -151,8 +150,6 @@ Los servicios privados no pueden agruparse automáticamente en Operaciones.
 
 ### Resolución de tarifas
 
-Cuando exista cobertura, la tarifa mínima autorizada disponible es `hub → zona`; sin ella se permite únicamente la excepción auditable `tarifa pendiente`.
-
 Al elegir modalidad, Apollo solo muestra tarifarios compatibles con esa modalidad. La búsqueda de tarifa debe considerar como mínimo:
 
 - agencia/cliente directo y su catálogo aplicable;
@@ -167,8 +164,6 @@ El cálculo es automático y debe mostrar un desglose explicable. Cambiar modali
 Si no existe una tarifa autorizada, Reservaciones puede confirmar el servicio después de una advertencia y una confirmación adicional. La ruta queda marcada como `tarifa pendiente`, aparece en una bandeja visible para el encargado de tarifarios y conserva su importe vacío hasta que se registre el precio acordado. Esta excepción no escala automáticamente a Administración y nunca inventa un valor.
 
 La tarifa finalmente asociada queda congelada en la revisión de esa reserva. Un cambio posterior del tarifario no recalcula silenciosamente reservas existentes; cualquier modificación crea una revisión auditable.
-
-La tarifa queda congelada al confirmar; un cambio posterior crea una revisión auditable (R3).
 
 ## 6. Reservas de excursión
 
@@ -271,8 +266,6 @@ Seleccionar una reserva abre una ventana emergente con apariencia de pseudo-vouc
 En traslados, agregar, modificar o eliminar rutas forma parte de `Editar reserva`. No existe una acción de suspender ruta ni una acción rápida `Agregar ruta`. En excursiones tampoco existe el concepto de ruta.
 
 ## 9. Propiedad de estados y permisos
-
-Cancelar una ruta individual no está permitido: la cancelación afecta a la reserva completa y exige justificación, según las reglas de este apartado (R7).
 
 ### Estado de vigencia de la reserva
 
@@ -403,7 +396,7 @@ La matriz final dependerá de los cargos reales que se definan en RBAC.
 
 1. ¿Una reserva de traslado multifecha aparece una vez por cada ruta en el calendario o solo bajo una fecha principal?
 2. ¿Qué combinaciones adicionales de origen/destino deben admitirse y cómo se clasifican?
-3. ¿Los nombres de miembros serán campos separados por persona o un único texto libre?
+3. **Resuelta.** Cada miembro registrado se guarda por separado con su nombre (§2).
 4. ¿Qué representa exactamente el `número de ticket` usado en la búsqueda?
 5. ¿Qué regla decide la prioridad entre punto de recogida del hotel, del proveedor y de la excursión?
 6. ¿Quiénes pueden restaurar versiones y cuándo se exige justificación además de confirmación?
