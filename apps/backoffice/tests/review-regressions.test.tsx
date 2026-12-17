@@ -10,6 +10,7 @@ import { createApolloAuthGateway, type SessionClient } from "../src/app/auth-gat
 import { BusinessApp } from "../src/app/BusinessApp";
 import { createBusinessQueryClient } from "../src/app/query-client";
 import { useServerValidatedForm, ValidatedForm } from "../src/components/ValidatedForm";
+import { es } from "../src/i18n/es";
 import { useIdempotentCommand } from "../src/lib/idempotency";
 import { ApiRequestError, isAuthInvalidationError } from "../src/lib/server-errors";
 
@@ -538,12 +539,15 @@ describe("Review point 6: scoped query keys, atomic switch, and onCacheClear cle
 
 function LocalErrorHarness({
   execute,
+  onSuccess,
 }: {
   execute: (payload: { guest: string }, operationId: string) => Promise<string>;
+  onSuccess?: (result: string) => void;
 }) {
-  const formCtrl = useServerValidatedForm<{ guest: string }>({
+  const formCtrl = useServerValidatedForm<{ guest: string }, string>({
     defaultValues: { guest: "Ana" },
     onSubmitCommand: execute,
+    onSuccess,
   });
   return (
     <ValidatedForm controller={formCtrl}>
@@ -615,14 +619,24 @@ describe("Review point 7: uncertain outcome blocks edited submit until retried o
     expect(sent[3].operationId).not.toBe(martaId);
   });
 
-  it("surfaces local programming errors as message instead of swallowing as uncertain, and ignores simultaneous double submit", async () => {
+  it("ignores simultaneous double submit, shows a single uncertain notice on unknown execute errors without duplicating, and always shows a message on definitive or post-save errors", async () => {
     const pending = deferred<string>();
+    const sentIds: string[] = [];
     const execute = vi
       .fn<(payload: { guest: string }, operationId: string) => Promise<string>>()
       .mockReturnValueOnce(pending.promise)
-      .mockRejectedValueOnce(new Error("Error de programación local"));
+      .mockRejectedValueOnce(new Error("Error de programación local"))
+      .mockRejectedValueOnce({ status: 400 })
+      .mockResolvedValueOnce("saved");
 
-    render(<LocalErrorHarness execute={execute} />);
+    render(
+      <LocalErrorHarness
+        execute={async (payload, operationId) => {
+          sentIds.push(operationId);
+          return execute(payload, operationId);
+        }}
+      />,
+    );
     const submitBtn = screen.getByRole("button", { name: "Guardar" });
 
     // Simultaneous double submit: only 1 execute call, no error or uncertain alert shown
@@ -635,10 +649,33 @@ describe("Review point 7: uncertain outcome blocks edited submit until retried o
       pending.resolve("ok");
     });
 
-    // Next submit triggers local non-network error -> shows explicit error message, NOT uncertain banner!
+    // Unknown/programming error in execute -> shows UncertainOperationBanner once (not duplicated with FormErrorSummary)
     await userEvent.click(submitBtn);
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("Error de programación local");
-    expect(alert.textContent).not.toContain("Resultado incierto");
+    const uncertainAlerts = await screen.findAllByRole("alert");
+    expect(uncertainAlerts).toHaveLength(1);
+    expect(uncertainAlerts[0].textContent).toContain(es.patterns.form.uncertainTitle);
+
+    // Retry reuses exact same operation_id; HTTP 400 settles and falls back to visible default summary (never blank!)
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    expect(sentIds[2]).toBe(sentIds[1]);
+    const fallbackAlerts = await screen.findAllByRole("alert");
+    expect(fallbackAlerts).toHaveLength(1);
+    expect(fallbackAlerts[0].textContent).toContain(es.patterns.form.validationSummary);
+
+    // Also verify an error inside onSuccess after a settled save never gets swallowed silently
+    cleanup();
+    render(
+      <LocalErrorHarness
+        execute={execute}
+        onSuccess={() => {
+          throw new Error("Fallo al actualizar la vista local");
+        }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const postSaveAlert = await screen.findByRole("alert");
+    expect(postSaveAlert.textContent).toContain("Fallo al actualizar la vista local");
   });
 });

@@ -112,32 +112,24 @@ export function createIdempotentCommandTracker<TPayload = unknown>(
   };
 }
 
-function isNetworkOrTimeoutError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const name = "name" in error && typeof error.name === "string" ? error.name : "";
-  if (name === "AbortError" || name === "TimeoutError") {
-    return true;
-  }
-  const message = "message" in error && typeof error.message === "string" ? error.message : "";
-  if (
-    name === "TypeError" &&
-    /failed to fetch|networkerror|load failed|fetch failed|network request failed/i.test(message)
-  ) {
-    return true;
-  }
-  return false;
-}
-
+/**
+ * Determines whether a write failure leaves the server outcome unknown.
+ * Fail closed: any error without an explicit `uncertain` flag from the API layer
+ * or an HTTP status `< 500` (including Safari/browser-specific network messages,
+ * timeouts, and failures while reading or parsing an HTTP 200 response) may have
+ * occurred after the server processed the mutation, so the same `operation_id`
+ * must be preserved to prevent duplicate records.
+ */
 export function isUncertainWriteOutcome(error: unknown): boolean {
   if (typeof error === "object" && error !== null) {
     if ("uncertain" in error && typeof error.uncertain === "boolean") {
       return error.uncertain;
     }
-    if ("status" in error && typeof error.status === "number") {
+    if ("status" in error && typeof error.status === "number" && Number.isFinite(error.status)) {
       return error.status >= 500;
     }
   }
-  return isNetworkOrTimeoutError(error);
+  return true;
 }
 
 export type CommandSubmitOutcome<TPayload, TResult> =
@@ -252,9 +244,8 @@ export function useIdempotentCommand<TPayload, TResult>(
   }, []);
 
   const isUncertainFor = useCallback(
-    (payload: TPayload) =>
-      uncertain ? (trackerRef.current?.isUncertainFor(payload) ?? false) : false,
-    [uncertain],
+    (payload: TPayload) => trackerRef.current?.isUncertainFor(payload) ?? false,
+    [],
   );
 
   return {

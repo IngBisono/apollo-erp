@@ -8,7 +8,11 @@ import {
   useForm,
 } from "react-hook-form";
 import { es } from "../i18n/es";
-import { isUncertainWriteOutcome, useIdempotentCommand } from "../lib/idempotency";
+import {
+  type CommandSubmitOutcome,
+  isUncertainWriteOutcome,
+  useIdempotentCommand,
+} from "../lib/idempotency";
 import {
   ApiRequestError,
   applyServerValidationErrors,
@@ -47,7 +51,7 @@ export function useServerValidatedForm<
   const command = useIdempotentCommand<TFieldValues, TResult>(onSubmitCommand);
 
   const handleFailure = useCallback(
-    (error: unknown, values: TFieldValues) => {
+    (error: unknown, values: TFieldValues, commandUncertain: boolean) => {
       if (isCatalogDuplicateError(error)) {
         setDuplicateExistingId(error.existingId);
         return;
@@ -70,15 +74,17 @@ export function useServerValidatedForm<
         if (unmapped.length > 0) {
           setRootErrors(unmapped);
         } else if (Object.keys(error.fieldErrors).length === 0) {
-          setRootErrors([error.message]);
+          setRootErrors([error.message.trim() || es.patterns.form.validationSummary]);
         }
         return;
       }
       if (error instanceof ApiRequestError && error.status === 409) {
-        setRootErrors([error.message]);
+        setRootErrors([error.message.trim() || es.patterns.form.validationSummary]);
         return;
       }
-      if (isUncertainWriteOutcome(error)) {
+      // Only suppress rootErrors when the idempotent command itself entered
+      // uncertain state (so UncertainOperationBanner is shown); otherwise surface an error.
+      if (commandUncertain && isUncertainWriteOutcome(error)) {
         return;
       }
       if (error instanceof Error && error.message.trim()) {
@@ -98,15 +104,21 @@ export function useServerValidatedForm<
       setConflict(null);
       setDuplicateExistingId(null);
 
+      let outcome: CommandSubmitOutcome<TFieldValues, TResult>;
       try {
-        const outcome = await command.submit(values);
-        if (outcome.status === "blocked_by_uncertain" || outcome.status === "in_flight") {
-          return;
-        }
-        setLastOperationId(outcome.operationId);
+        outcome = await command.submit(values);
+      } catch (error) {
+        handleFailure(error, values, command.isUncertainFor(values));
+        return;
+      }
+      if (outcome.status === "blocked_by_uncertain" || outcome.status === "in_flight") {
+        return;
+      }
+      setLastOperationId(outcome.operationId);
+      try {
         onSuccess?.(outcome.result, values);
       } catch (error) {
-        handleFailure(error, values);
+        handleFailure(error, values, false);
       }
     },
     [command, form, handleFailure, onSuccess],
@@ -119,14 +131,20 @@ export function useServerValidatedForm<
     setDuplicateExistingId(null);
     const original = command.uncertainOriginalPayload;
     if (!original) return;
+    let outcome: CommandSubmitOutcome<TFieldValues, TResult> | null;
     try {
-      const outcome = await command.retryOriginal();
-      if (outcome && outcome.status === "succeeded") {
-        setLastOperationId(outcome.operationId);
-        onSuccess?.(outcome.result, original);
-      }
+      outcome = await command.retryOriginal();
     } catch (error) {
-      handleFailure(error, original);
+      handleFailure(error, original, command.isUncertainFor(original));
+      return;
+    }
+    if (outcome && outcome.status === "succeeded") {
+      setLastOperationId(outcome.operationId);
+      try {
+        onSuccess?.(outcome.result, original);
+      } catch (error) {
+        handleFailure(error, original, false);
+      }
     }
   }, [command, form, handleFailure, onSuccess]);
 
