@@ -11,7 +11,7 @@ import {
 import type { Membership } from "../../api/identity-response";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
-import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
+import { useUnsavedChangesController, useUnsavedChangesRegistry } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar, type FilterSelectConfig } from "../../components/FilterBar";
@@ -101,7 +101,6 @@ function PlaceEditorForm({
   onCancel,
   onReloadPlace,
   onOpenExisting,
-  onDirtyChange,
 }: {
   catalogApi: CatalogApi;
   membership: Membership;
@@ -112,7 +111,6 @@ function PlaceEditorForm({
   onCancel: () => void;
   onReloadPlace: (place: CatalogPlace) => void;
   onOpenExisting: (existingId: string) => Promise<void>;
-  onDirtyChange: (dirty: boolean) => void;
 }) {
   const typeSelectId = useId();
   const instructionsId = useId();
@@ -241,10 +239,7 @@ function PlaceEditorForm({
     mode === "edit" && (editingPlace?.zone_assignments.length ?? 0) > 0;
   const invalidHubConversion = isHubPlaceType(currentType) && hasExistingAssignments;
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+  useUnsavedChangesRegistry("catalog-places-editor", isDirty);
 
   useEffect(() => {
     const previousType = prevTypeRef.current;
@@ -472,7 +467,6 @@ function PlaceZoneAssignmentPanel({
   onSaved,
   onCancel,
   onReloadPlace,
-  onDirtyChange,
 }: {
   catalogApi: CatalogApi;
   membership: Membership;
@@ -483,7 +477,6 @@ function PlaceZoneAssignmentPanel({
   onSaved: (place: CatalogPlace) => void;
   onCancel: () => void;
   onReloadPlace: (place: CatalogPlace) => void;
-  onDirtyChange: (dirty: boolean) => void;
 }) {
   const defaultStartsOn = todayInSantoDomingo();
   const lastAssignment = place.zone_assignments[place.zone_assignments.length - 1] ?? null;
@@ -568,10 +561,7 @@ function PlaceZoneAssignmentPanel({
   const selectedZoneId = watch("zone_id");
   const startsOn = watch("starts_on");
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+  useUnsavedChangesRegistry("catalog-places-zone", isDirty);
 
   const isCorrectionSameStart =
     Boolean(lastAssignment) && Boolean(startsOn) && startsOn === lastAssignment?.starts_on;
@@ -725,13 +715,10 @@ export function PlacesSection({
   >({ mode: "closed" });
   const [historyPlace, setHistoryPlace] = useState<CatalogPlace | null>(null);
   const [notice, setNotice] = useState("");
-  const [formDirty, setFormDirty] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty = (panelState.mode !== "closed" && formDirty) || (importOpen && importDirty);
-  const unsaved = useUnsavedChangesRegistry("catalog-places", isDirty);
-  const blocker = useCatalogUnsavedBlocker(isDirty);
+  const unsaved = useUnsavedChangesController();
+  const blocker = useCatalogUnsavedBlocker();
 
   const zonesDirectoryQuery = useQuery({
     queryKey: scopedQueryKey(membership, "catalog", "zones-directory"),
@@ -817,7 +804,6 @@ export function PlacesSection({
   );
 
   function handlePlaceSaved(saved: CatalogPlace, wasEdit: boolean) {
-    setFormDirty(false);
     setPanelState({ mode: "closed" });
     setNotice(
       wasEdit
@@ -828,14 +814,12 @@ export function PlacesSection({
   }
 
   function handleZoneAssigned(saved: CatalogPlace) {
-    setFormDirty(false);
     setPanelState({ mode: "closed" });
     setNotice(es.catalog.places.zoneAssignedNotice(saved.name));
     void invalidatePlacesCache(saved.id);
   }
 
   function handleReloadPlace(fresh: CatalogPlace) {
-    setFormDirty(false);
     setPanelState((prev) => ({
       mode: prev.mode === "assign_zone" ? "assign_zone" : "edit",
       place: fresh,
@@ -846,7 +830,6 @@ export function PlacesSection({
 
   async function openExistingPlace(existingId: string) {
     const existing = await catalogApi.getPlace(membership, existingId);
-    setFormDirty(false);
     setPanelState({ mode: "edit", place: existing, reloadSeq: 1 });
     setNotice("");
   }
@@ -1001,7 +984,6 @@ export function PlacesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setPanelState({ mode: "edit", place: row, reloadSeq: 0 });
                   })
@@ -1015,7 +997,6 @@ export function PlacesSection({
                   onClick={() =>
                     unsaved.requestLeaveConfirmation(() => {
                       setNotice("");
-                      setImportDirty(false);
                       setImportOpen(false);
                       setPanelState({ mode: "assign_zone", place: row, reloadSeq: 0 });
                     })
@@ -1119,10 +1100,8 @@ export function PlacesSection({
           }
           verifyDuplicate={createPlaceDuplicateVerifier(catalogApi, membership)}
           onAnyCreated={() => void invalidatePlacesCache()}
-          onDirtyChange={setImportDirty}
           onRequestClose={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setImportDirty(false);
               setImportOpen(false);
             })
           }
@@ -1144,13 +1123,11 @@ export function PlacesSection({
           onSaved={handlePlaceSaved}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setFormDirty(false);
               setPanelState({ mode: "closed" });
             })
           }
           onReloadPlace={handleReloadPlace}
           onOpenExisting={handleOpenExisting}
-          onDirtyChange={setFormDirty}
         />
       )}
 
@@ -1166,12 +1143,10 @@ export function PlacesSection({
           onSaved={handleZoneAssigned}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setFormDirty(false);
               setPanelState({ mode: "closed" });
             })
           }
           onReloadPlace={handleReloadPlace}
-          onDirtyChange={setFormDirty}
         />
       )}
 
@@ -1233,7 +1208,6 @@ export function PlacesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setFormDirty(false);
                     setPanelState({ mode: "closed" });
                     setImportOpen(true);
                   })
@@ -1247,7 +1221,6 @@ export function PlacesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setPanelState({ mode: "create", instanceKey: crypto.randomUUID() });
                   })

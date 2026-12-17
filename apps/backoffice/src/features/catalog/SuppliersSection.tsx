@@ -11,7 +11,7 @@ import type {
 } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
-import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
+import { useUnsavedChangesController, useUnsavedChangesRegistry } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar, type FilterSelectConfig } from "../../components/FilterBar";
@@ -118,7 +118,6 @@ function SupplierEditorForm({
   onCancel,
   onReloadSupplier,
   onSearchExisting,
-  onDirtyChange,
 }: {
   partiesApi: PartiesApi;
   membership: Membership;
@@ -129,7 +128,6 @@ function SupplierEditorForm({
   onCancel: () => void;
   onReloadSupplier: (supplier: PartySupplierRead) => void;
   onSearchExisting: (suggestedNameQuery: string) => void;
-  onDirtyChange: (dirty: boolean) => void;
 }) {
   const isRestrictedPartner =
     mode === "edit" && editingSupplier !== null && editingSupplier.partner_status !== "available";
@@ -259,10 +257,7 @@ function SupplierEditorForm({
     });
   }, [register]);
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+  useUnsavedChangesRegistry("catalog-suppliers-editor", isDirty);
 
   const heading =
     mode === "edit" && editingSupplier
@@ -438,13 +433,10 @@ export function SuppliersSection({
   const [editorState, setEditorState] = useState<SupplierEditorState>({ mode: "closed" });
   const [historySupplier, setHistorySupplier] = useState<PartySupplierRead | null>(null);
   const [notice, setNotice] = useState("");
-  const [formDirty, setFormDirty] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty = (editorState.mode !== "closed" && formDirty) || (importOpen && importDirty);
-  const unsaved = useUnsavedChangesRegistry("catalog-suppliers", isDirty);
-  const blocker = useCatalogUnsavedBlocker(isDirty);
+  const unsaved = useUnsavedChangesController();
+  const blocker = useCatalogUnsavedBlocker();
 
   const activeFilter =
     search.status === "active" ? "true" : search.status === "inactive" ? "false" : undefined;
@@ -523,7 +515,6 @@ export function SuppliersSection({
   });
 
   function handleSaved(result: SupplierWriteResult, wasEdit: boolean) {
-    setFormDirty(false);
     setEditorState({ mode: "closed" });
     if (result.noChangeNotice) {
       setNotice(result.noChangeNotice);
@@ -540,7 +531,6 @@ export function SuppliersSection({
   }
 
   function handleReloadSupplier(fresh: PartySupplierRead) {
-    setFormDirty(false);
     setEditorState((prev) => ({
       mode: "edit",
       supplier: fresh,
@@ -551,7 +541,6 @@ export function SuppliersSection({
 
   function handleSearchExisting(suggestedNameQuery: string) {
     const applySearch = () => {
-      setFormDirty(false);
       setEditorState({ mode: "closed" });
       onSearchChange({
         ...search,
@@ -630,7 +619,6 @@ export function SuppliersSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setEditorState({ mode: "edit", supplier: row, reloadSeq: 0 });
                   })
@@ -707,10 +695,8 @@ export function SuppliersSection({
           }
           verifyDuplicate={createSupplierDuplicateVerifier(partiesApi, membership)}
           onAnyCreated={() => void invalidateSuppliersCache()}
-          onDirtyChange={setImportDirty}
           onRequestClose={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setImportDirty(false);
               setImportOpen(false);
             })
           }
@@ -732,13 +718,11 @@ export function SuppliersSection({
           onSaved={handleSaved}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setFormDirty(false);
               setEditorState({ mode: "closed" });
             })
           }
           onReloadSupplier={handleReloadSupplier}
           onSearchExisting={handleSearchExisting}
-          onDirtyChange={setFormDirty}
         />
       )}
 
@@ -796,7 +780,6 @@ export function SuppliersSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setFormDirty(false);
                     setEditorState({ mode: "closed" });
                     setImportOpen(true);
                   })
@@ -810,7 +793,6 @@ export function SuppliersSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
                   })

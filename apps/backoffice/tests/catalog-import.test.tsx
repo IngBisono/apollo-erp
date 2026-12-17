@@ -322,7 +322,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           kind="zones"
           executeCreate={executeCreate}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -374,7 +373,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           kind="zones"
           executeCreate={duplicateExecute}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -406,7 +404,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           kind="zones"
           executeCreate={executeStoppable}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -438,7 +435,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           kind="zones"
           executeCreate={authFailExecute}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -699,7 +695,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           executeCreate={executeZone409}
           verifyDuplicate={createZoneDuplicateVerifier(mockCatalogApi, adminMembership)}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -736,7 +731,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           executeCreate={executeZone409}
           verifyDuplicate={slowVerify}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -773,7 +767,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           kind="zones"
           executeCreate={executeRateLimit}
           onAnyCreated={onAnyCreated}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -803,7 +796,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           kind="zones"
           executeCreate={executeBatch}
           onAnyCreated={onCreatedBatch}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -829,7 +821,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           zoneDirectoryState={{ zones: [], status: "loading", truncated: false, onRetry }}
           executeCreate={noopCreate}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -860,7 +851,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           zoneDirectoryState={{ zones: [zoneActive], status: "ready", truncated: false, onRetry }}
           executeCreate={noopCreate}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -879,7 +869,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           zoneDirectoryState={{ zones: [], status: "error", truncated: false, onRetry }}
           executeCreate={noopCreate}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,
@@ -901,7 +890,6 @@ describe("CatalogImportPanel execution, retries, 429 wait, stop, and privacy", (
           zoneDirectoryState={{ zones: [zoneActive], status: "ready", truncated: true, onRetry }}
           executeCreate={noopCreate}
           onAnyCreated={() => {}}
-          onDirtyChange={() => {}}
           onRequestClose={() => {}}
         />
       </UnsavedChangesProvider>,

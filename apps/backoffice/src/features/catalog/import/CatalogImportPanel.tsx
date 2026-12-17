@@ -1,6 +1,7 @@
 import { Copy, FileSpreadsheet, Play, RotateCw, Square, X } from "lucide-react";
 import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import type { CatalogZone } from "../../../api/catalog-api";
+import { useUnsavedChangesRegistry } from "../../../app/unsaved-changes";
 import { Button } from "../../../components/Button";
 import { es } from "../../../i18n/es";
 import {
@@ -53,7 +54,6 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
   executeCreate,
   verifyDuplicate,
   onAnyCreated,
-  onDirtyChange,
   onRequestClose,
 }: {
   kind: K;
@@ -62,7 +62,6 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
   executeCreate: ExecuteImportCreate<K>;
   verifyDuplicate?: VerifyImportDuplicate<K>;
   onAnyCreated: () => void;
-  onDirtyChange: (busyOrUnconfirmed: boolean) => void;
   onRequestClose: () => void;
 }) {
   const headingId = useId();
@@ -101,10 +100,7 @@ export function CatalogImportPanel<K extends CatalogImportKind>({
   });
 
   const needsLeaveGuard = runner.running || runner.summary.unconfirmed > 0;
-  useEffect(() => {
-    onDirtyChange(needsLeaveGuard);
-    return () => onDirtyChange(false);
-  }, [needsLeaveGuard, onDirtyChange]);
+  useUnsavedChangesRegistry(`catalog-import-${kind}`, needsLeaveGuard);
 
   // Recalculate Places preview automatically when the active-zone directory completes or reloads.
   useEffect(() => {
