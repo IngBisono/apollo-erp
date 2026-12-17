@@ -74,8 +74,11 @@ final readonly class PostgresPartyStore implements PartyStore
             }
         }
 
-        return $query->orderBy('id')->offset(($page - 1) * Parties::PAGE_SIZE)
-            ->limit(Parties::PAGE_SIZE + 1)->get()->map($this->hydrate(...))->all();
+        return $query->leftJoinSub($this->partners->listingNames($kind, $agency?->partnerId), 'canonical_order',
+            'apollo_parties_profiles.partner_id', '=', 'canonical_order.id')
+            ->orderByRaw('canonical_order.normalized_name ASC NULLS LAST')->orderBy('apollo_parties_profiles.id')
+            ->offset(($page - 1) * Parties::PAGE_SIZE)->limit(Parties::PAGE_SIZE + 1)
+            ->get(['apollo_parties_profiles.*'])->map($this->hydrate(...))->all();
     }
 
     private function hydrate(stdClass $row): PartyProfile

@@ -109,7 +109,7 @@ final readonly class PartyController
             'operation_id'      => ['required', 'string', self::UUID_RULE],
             'expected_revision' => ['required', 'integer:strict', $creating ? 'in:0' : 'between:1,2147483646'],
             'active'            => ['required', 'boolean:strict'],
-            'partner'           => ['sometimes', 'required', 'array:'.$fields, 'required_array_keys:name'],
+            'partner'           => ['sometimes', 'required', 'array:'.$fields, 'required_array_keys:'.($creating ? 'name' : $fields)],
             'partner.name'      => ['required_with:partner', 'string', 'max:160', self::TEXT, self::NONBLANK],
             'partner.email'     => ['nullable', 'string', 'email:rfc', 'max:254'],
             'partner.phone'     => ['nullable', 'string', 'regex:/^[0-9+(). xX#-]{1,40}$/D'],
