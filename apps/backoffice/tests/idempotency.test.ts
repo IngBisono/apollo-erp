@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   canonicalSerialize,
   createIdempotentCommandTracker,
+  isUncertainWriteOutcome,
   useIdempotentCommand,
 } from "../src/lib/idempotency";
 import { ApiRequestError } from "../src/lib/server-errors";
@@ -124,7 +125,7 @@ describe("useIdempotentCommand", () => {
     expect(sent[4].operationId).not.toBe(sent[3].operationId);
   });
 
-  it("ignores concurrent duplicate submit without throwing or setting uncertain, and treats local programming errors as certain", async () => {
+  it("ignores concurrent duplicate submit without throwing or setting uncertain", async () => {
     let resolvePending!: (val: string) => void;
     const pendingExecute = vi.fn(
       () =>
@@ -152,16 +153,83 @@ describe("useIdempotentCommand", () => {
       resolvePending("done");
       await firstPromise;
     });
+  });
 
-    // Local programming error (e.g. null dereference TypeError / generic Error) does NOT trigger uncertain
-    const bugHook = renderHook(() =>
-      useIdempotentCommand(async () => {
-        throw new TypeError("Cannot read properties of undefined (reading 'id')");
+  it("treats unknown errors, HTTP 200 parse failures, and Safari network errors as uncertain and preserves operation_id on retry", async () => {
+    expect(isUncertainWriteOutcome(new Error("Fallo inesperado"))).toBe(true);
+    expect(isUncertainWriteOutcome(new TypeError("The network connection was lost"))).toBe(true);
+    expect(isUncertainWriteOutcome(new SyntaxError("Unexpected end of JSON input"))).toBe(true);
+    expect(
+      isUncertainWriteOutcome(
+        new ApiRequestError(200, "invalid_response", "Respuesta inválida", { uncertain: true }),
+      ),
+    ).toBe(true);
+    expect(isUncertainWriteOutcome({ status: Number.NaN })).toBe(true);
+
+    expect(isUncertainWriteOutcome({ uncertain: false })).toBe(false);
+    expect(isUncertainWriteOutcome({ status: 422 })).toBe(false);
+    expect(
+      isUncertainWriteOutcome(
+        new ApiRequestError(409, "conflict", "Conflicto", { uncertain: false }),
+      ),
+    ).toBe(false);
+    expect(isUncertainWriteOutcome({ status: 503 })).toBe(true);
+
+    const sent: Array<{ code: string; operationId: string }> = [];
+    const execute = vi
+      .fn<(payload: { code: string }, operationId: string) => Promise<string>>()
+      // 1. Unknown error (e.g. local programming bug) -> uncertain, keep id
+      .mockRejectedValueOnce(new TypeError("Cannot read properties of undefined (reading 'id')"))
+      .mockResolvedValueOnce("recovered-unknown")
+      // 2. HTTP 200 JSON parse failure after commit -> uncertain, keep id
+      .mockRejectedValueOnce(new SyntaxError("Unexpected token '<', \"<html>\" is not valid JSON"))
+      .mockResolvedValueOnce("recovered-parse-200")
+      // 3. Safari / OS-specific network drop wording -> uncertain, keep id
+      .mockRejectedValueOnce(new TypeError("The network connection was lost"))
+      .mockResolvedValueOnce("recovered-safari");
+
+    const { result } = renderHook(() =>
+      useIdempotentCommand(async (payload: { code: string }, operationId: string) => {
+        sent.push({ code: payload.code, operationId });
+        return execute(payload, operationId);
       }),
     );
+
+    // Case 1: unknown error
     await act(async () => {
-      await expect(bugHook.result.current.submit({ code: "BUG" })).rejects.toThrow("Cannot read");
+      await expect(result.current.submit({ code: "UNK" })).rejects.toThrow("Cannot read");
     });
-    expect(bugHook.result.current.uncertain).toBe(false);
+    expect(result.current.uncertain).toBe(true);
+    await act(async () => {
+      await result.current.retryOriginal();
+    });
+    expect(sent[1].operationId).toBe(sent[0].operationId);
+    expect(result.current.uncertain).toBe(false);
+
+    // Case 2: 200 response parse failure
+    await act(async () => {
+      await expect(result.current.submit({ code: "PARSE200" })).rejects.toThrow("Unexpected token");
+    });
+    expect(result.current.uncertain).toBe(true);
+    await act(async () => {
+      await result.current.retryOriginal();
+    });
+    expect(sent[3].operationId).toBe(sent[2].operationId);
+    expect(sent[2].operationId).not.toBe(sent[0].operationId);
+    expect(result.current.uncertain).toBe(false);
+
+    // Case 3: Safari network wording
+    await act(async () => {
+      await expect(result.current.submit({ code: "SAFARI" })).rejects.toThrow(
+        "The network connection was lost",
+      );
+    });
+    expect(result.current.uncertain).toBe(true);
+    await act(async () => {
+      await result.current.retryOriginal();
+    });
+    expect(sent[5].operationId).toBe(sent[4].operationId);
+    expect(sent[4].operationId).not.toBe(sent[2].operationId);
+    expect(result.current.uncertain).toBe(false);
   });
 });
