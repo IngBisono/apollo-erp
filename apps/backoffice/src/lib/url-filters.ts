@@ -6,7 +6,13 @@ export type UrlListFilters = {
   page: number;
 };
 
-export type CatalogTab = "zonas" | "lugares" | "agencias" | "proveedores" | "tarifas";
+export type CatalogTab =
+  | "zonas"
+  | "lugares"
+  | "agencias"
+  | "proveedores"
+  | "tarifas"
+  | "excursiones";
 
 export type CatalogUrlSearch = {
   tab: CatalogTab;
@@ -20,6 +26,7 @@ export type CatalogUrlSearch = {
   mode: "all" | "private" | "shared";
   agency_id: string;
   valid_on: string;
+  excursion_id?: string;
   page: number;
 };
 
@@ -107,7 +114,8 @@ export function parseCatalogUrlSearch(
     rawTab === "lugares" ||
     rawTab === "agencias" ||
     rawTab === "proveedores" ||
-    rawTab === "tarifas"
+    rawTab === "tarifas" ||
+    rawTab === "excursiones"
       ? rawTab
       : "zonas";
   const rawType = (get("type") ?? "").trim();
@@ -134,6 +142,8 @@ export function parseCatalogUrlSearch(
   const agency_id = UUID_RE.test(rawAgencyId) ? rawAgencyId : "all";
   const rawValidOn = (get("valid_on") ?? "").trim();
   const valid_on = isValidCalendarDate(rawValidOn) ? rawValidOn : "";
+  const rawExcursionId = (get("excursion_id") ?? "").trim().toLowerCase();
+  const excursion_id = UUID_RE.test(rawExcursionId) ? rawExcursionId : "";
 
   return {
     tab,
@@ -147,6 +157,7 @@ export function parseCatalogUrlSearch(
     mode,
     agency_id,
     valid_on,
+    ...(excursion_id ? { excursion_id } : {}),
     page: base.page,
   };
 }
@@ -181,6 +192,9 @@ export function serializeCatalogUrlSearch(
     if (search.mode !== "all") out.mode = search.mode;
     if (search.agency_id !== "all") out.agency_id = search.agency_id;
     if (search.valid_on) out.valid_on = search.valid_on;
+  }
+  if (search.tab === "excursiones" && search.excursion_id && UUID_RE.test(search.excursion_id)) {
+    out.excursion_id = search.excursion_id;
   }
   if (search.page > 1) {
     out.page = search.page;
