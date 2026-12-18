@@ -25,8 +25,8 @@ use Apollo\Rates\RatesServiceProvider;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
-use Apollo\Reservations\Contracts\ArrivalRouteSync;
-use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteSync;
+use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
@@ -114,12 +114,15 @@ if (($argv[1] ?? '') === 'assign-contender') {
 
 function opsReservationCommand(string $id, string $operation, int $expectedRevision, string $instant, int $adults = 2, string $originId = OPS_AIRPORT, string $mode = 'private', string $notes = 'Nota inicial', string $rateId = OPS_RATE): ReservationCommand
 {
+    $routeId = $expectedRevision === 0 ? null : DB::table('apollo_reservation_routes')
+        ->where('operator_id', OPS_OPERATOR)->where('reservation_id', $id)->where('position', 1)->value('id');
+
     return new ReservationCommand(
         $id,
         $operation,
         $expectedRevision,
         new ReservationHeaderInput('Titular Ops', 'ops-private@example.invalid', '809-555-0144', $adults, 0, 0, [], 'es', 'Public '.$notes, 'Internal '.$notes, 'office', null, null, null, false, null),
-        new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, 'AA900', RateChoice::authorized($rateId, 1)),
+        [new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, 'AA900', RateChoice::authorized($rateId, 1), $routeId)],
     );
 }
 
@@ -172,15 +175,15 @@ $appWithoutOps->register(ReservationsServiceProvider::class);
 fails(fn () => $appWithoutOps->make(Reservations::class), BindingResolutionException::class);
 
 // 1. Atomic rollback test: if Operations sync fails, Reservation is NOT saved either.
-$failingSync = new class implements ArrivalRouteSync
+$failingSync = new class implements RouteSync
 {
-    public function syncRoute(ArrivalRouteSyncRequest $request): void
+    public function syncRoute(RouteSyncRequest $request): bool
     {
         throw new RuntimeException('Simulated operations failure');
     }
 };
-$originalSync = $app->make(ArrivalRouteSync::class);
-$app->instance(ArrivalRouteSync::class, $failingSync);
+$originalSync = $app->make(RouteSync::class);
+$app->instance(RouteSync::class, $failingSync);
 $rollbackResId = (string) Str::uuid();
 $rollbackReservations = $app->make(Reservations::class);
 try {
@@ -192,7 +195,7 @@ try {
         && DB::table('apollo_operations_services')->where('reservation_id', $rollbackResId)->doesntExist(),
         'Operations failure rolls back reservation and route atomically');
 }
-$app->instance(ArrivalRouteSync::class, $originalSync);
+$app->instance(RouteSync::class, $originalSync);
 
 // 2. Reservation create -> exactly 1 service, 1 mission, 2 stops (pickup, dropoff); replay duplicates nothing.
 $resId = (string) Str::uuid();
@@ -277,7 +280,7 @@ DB::table('apollo_reservations')->insert([
 ]);
 DB::table('apollo_reservation_routes')->insert([
     'operator_id'         => OPS_OPERATOR, 'id' => $legacyRouteId, 'reservation_id' => $legacyResId, 'position' => 1,
-    'origin_id'           => OPS_AIRPORT, 'destination_id' => OPS_LODGING, 'classification' => 'arrival', 'mode' => 'private',
+    'origin_id'           => OPS_AIRPORT, 'destination_id' => OPS_LODGING, 'kind' => 'arrival', 'mode' => 'private',
     'scheduled_at'        => '2032-01-17T18:00:00Z', 'business_date' => '2032-01-17', 'flight' => null,
     'zone_id'             => OPS_ZONE, 'rate_status' => 'authorized', 'rate_id' => OPS_RATE, 'rate_revision' => 1,
     'rate_amount'         => '99.99', 'rate_charge_unit' => 'service', 'rate_currency' => 'USD', 'rate_vehicle' => 'SUV',

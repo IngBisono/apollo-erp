@@ -101,6 +101,8 @@ $projected = OperationServiceProjection::project(
         'branch_id'        => 'branch-a',
         'code'             => 'R-000009',
         'holder_name'      => 'María Gómez',
+        'kind'             => 'arrival',
+        'lead_name'        => 'Encargada de ruta',
         'adults'           => 2,
         'children'         => 1,
         'infants'          => 0,
@@ -131,10 +133,10 @@ $projected = OperationServiceProjection::project(
 $json = json_encode($projected, JSON_THROW_ON_ERROR);
 check(! str_contains($json, '99.99') && ! str_contains($json, 'forbidden-email@example.invalid'), 'Projection excludes pricing and email even if present in source map');
 check(array_keys($projected) === [
-    'id', 'mission_id', 'revision', 'reservation_id', 'route_id', 'branch_id', 'code', 'holder_name',
+    'id', 'mission_id', 'revision', 'reservation_id', 'route_id', 'branch_id', 'code', 'holder_name', 'lead_name', 'kind',
     'adults', 'children', 'infants', 'language', 'phone', 'flight', 'mode', 'origin_name',
     'destination_name', 'scheduled_at', 'business_date', 'public_notes', 'internal_notes',
-    'planning_status', 'execution_status', 'route_changed', 'assignment', 'stops', 'attention', 'as_of',
+    'planning_status', 'execution_status', 'route_changed', 'closed', 'assignment', 'stops', 'attention', 'as_of',
 ], 'Projection key set is exact');
 
 // History event enrichment: resolved supplier, own fleet (null) and unresolvable supplier (null).

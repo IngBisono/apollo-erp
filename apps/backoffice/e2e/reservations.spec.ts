@@ -263,7 +263,7 @@ async function installMockReservationsBackend(page: Page) {
     origin_name: string | null;
     destination_id: string;
     destination_name: string | null;
-    classification: "arrival";
+    kind: "arrival";
     mode: "private" | "shared";
     scheduled_at: string;
     business_date: string;
@@ -332,7 +332,7 @@ async function installMockReservationsBackend(page: Page) {
           origin_name: airport.name,
           destination_id: LODGING_ID,
           destination_name: hotel.name,
-          classification: "arrival",
+          kind: "arrival",
           mode: "private",
           scheduled_at: "2026-12-20T14:30:00-04:00",
           business_date: "2026-12-20",
@@ -375,7 +375,7 @@ async function installMockReservationsBackend(page: Page) {
           origin_name: airport.name,
           destination_id: LODGING_ID,
           destination_name: hotel.name,
-          classification: "arrival",
+          kind: "arrival",
           mode: "shared",
           scheduled_at: "2026-12-21T16:00:00-04:00",
           business_date: "2026-12-21",
@@ -426,7 +426,7 @@ async function installMockReservationsBackend(page: Page) {
           origin_name: airport.name,
           destination_id: LODGING_ID,
           destination_name: hotel.name,
-          classification: "arrival",
+          kind: "arrival",
           mode: "private",
           scheduled_at: "2026-12-22T10:00:00-04:00",
           business_date: "2026-12-22",
@@ -469,7 +469,7 @@ async function installMockReservationsBackend(page: Page) {
           origin_name: airport.name,
           destination_id: LODGING_ID,
           destination_name: hotel.name,
-          classification: "arrival",
+          kind: "arrival",
           mode: "private",
           scheduled_at: "2026-12-23T09:30:00-04:00",
           business_date: "2026-12-23",
@@ -486,7 +486,7 @@ async function installMockReservationsBackend(page: Page) {
           origin_name: hotel.name,
           destination_id: AIRPORT_ID,
           destination_name: airport.name,
-          classification: "arrival",
+          kind: "arrival",
           mode: "shared",
           scheduled_at: "2026-12-29T15:00:00-04:00",
           business_date: "2026-12-29",
@@ -705,7 +705,7 @@ async function installMockReservationsBackend(page: Page) {
             agency_name: found.agency_name,
             agency_reference: found.agency_reference,
             routes: found.routes.map((routeItem) => ({
-              classification: routeItem.classification,
+              kind: routeItem.kind,
               mode: routeItem.mode,
               origin_name: routeItem.origin_name,
               destination_name: routeItem.destination_name,

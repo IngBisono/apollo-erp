@@ -54,12 +54,15 @@ $reservations = $app->make(Reservations::class);
 
 function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder'): ReservationCommand
 {
+    $routeId = $expectedRevision === 0 ? null : DB::table('apollo_reservation_routes')
+        ->where('operator_id', RES_OPERATOR)->where('reservation_id', $id)->where('position', 1)->value('id');
+
     return new ReservationCommand(
         $id,
         $operation,
         $expectedRevision,
         new ReservationHeaderInput($holder, null, null, 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
-        new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant($instant), 'private', null, $choice),
+        [new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant($instant), 'private', null, $choice, $routeId)],
     );
 }
 

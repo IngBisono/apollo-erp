@@ -61,7 +61,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   const personRate = (await admin('/rates/transfers', 'POST', cmd({
     origin_id: seaport, zone_id: zone, mode: 'shared', vehicle: 'Bus Res', max_passengers: 20,
     charge_unit: 'person', currency: 'DOP', amount: '450.50', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
-    applies_both_directions: false,
+    applies_both_directions: true,
   }))).data;
 
   // Representatives endpoint: reservations.write only, never email/role/membership, excludes technical-support.
@@ -104,7 +104,7 @@ export async function checkReservationsHttp(client, users, fixture) {
     basePayload({ source: 'representative', representative_user_id: users['support-enrolled'].id }),
     basePayload({ source: 'agency', agency_id: agencyReq, contact_id: contactOther, agency_reference: 'REF-1' }),
     basePayload({ channel: 'b2b' }),
-    basePayload({ routes: [baseRoute({ origin_id: lodging, destination_id: airport })] }),
+    basePayload({ routes: [baseRoute({ origin_id: airport, destination_id: airport })] }),
     basePayload({ routes: [baseRoute({ origin_id: inactiveAirport, rate: { choice: 'pending' } })] }),
     basePayload({ routes: [baseRoute({ scheduled_at: '2030-01-15T14:30:00' })] }),
     basePayload({ routes: [baseRoute({ scheduled_at: '0001-01-01T00:00:00Z', rate: { choice: 'pending' } })] }),
@@ -130,7 +130,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.equal(b2bRes.agency_name, 'Agencia Ref Requerida');
   assert.equal(b2bRes.routes[0].origin_name, 'Punta Cana Res Airport');
   assert.equal(b2bRes.routes[0].destination_name, 'Hotel Res Brisas');
-  assert.equal(b2bRes.routes[0].classification, 'arrival');
+  assert.equal(b2bRes.routes[0].kind, 'arrival');
   assert.equal(b2bRes.routes[0].total, '65.00');
   assert.equal(b2bRes.routes[0].total_status, 'calculated');
   assert.deepEqual(b2bRes.members, ['Pasajero Uno', 'Pasajero Dos', 'Pasajero Tres']);
@@ -210,7 +210,7 @@ export async function checkReservationsHttp(client, users, fixture) {
     source: res.source,
     ...(res.source === 'agency' ? { agency_id: res.agency_id, contact_id: res.contact_id, ...(res.agency_reference !== null ? { agency_reference: res.agency_reference } : {}) } : {}),
     routes: [{
-      origin_id: res.routes[0].origin_id, destination_id: res.routes[0].destination_id,
+      id: res.routes[0].id, origin_id: res.routes[0].origin_id, destination_id: res.routes[0].destination_id,
       scheduled_at: res.routes[0].scheduled_at, mode: res.routes[0].mode, flight: res.routes[0].flight,
       rate: { choice: 'keep' },
     }],
@@ -238,7 +238,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   // Re-selecting new rate revision succeeds.
   const reselected = (await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(keepEdit, {
     adults: 3,
-    routes: [baseRoute({ flight: 'AA1234', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
+    routes: [baseRoute({ id: keepEdit.routes[0].id, flight: 'AA1234', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
   }), 2))).data;
   assert.equal(reselected.routes[0].rate.amount, '90.00');
   assert.equal(reselected.routes[0].total, '90.00');
@@ -264,7 +264,7 @@ export async function checkReservationsHttp(client, users, fixture) {
     'infants', 'members', 'public_notes', 'revision', 'routes',
   ]);
   assert.deepEqual(Object.keys(voucher.routes[0]).sort(), [
-    'classification', 'destination_name', 'flight', 'mode', 'origin_name', 'scheduled_at',
+    'destination_name', 'flight', 'kind', 'mode', 'origin_name', 'scheduled_at',
   ]);
   assert.equal(voucher.agency_name, 'Agencia Ref Requerida');
   assert.equal(voucher.agency_reference, 'AG-2030-01');
@@ -345,6 +345,64 @@ export async function checkReservationsHttp(client, users, fixture) {
   for (let i = 1; i < ordered.length; i++) {
     assert.ok(ordered[i - 1].routes[0].scheduled_at <= ordered[i].routes[0].scheduled_at);
   }
+
+  // Independent ordered routes, effective pricing and ID ownership.
+  const personChoice = { choice: 'authorized', id: personRate.id, revision: personRate.revision };
+  const pendingChoice = { choice: 'pending' };
+  const arrival = baseRoute({ origin_id: seaport, mode: 'shared', rate: personChoice });
+  const departure = baseRoute({
+    origin_id: lodging, destination_id: seaport, mode: 'shared', rate: personChoice,
+    lead_name: 'Encargada Sintética', adults: 3, children: 0, infants: 0,
+  });
+  const local = baseRoute({ origin_id: unzonedLodging, destination_id: lodging, rate: pendingChoice });
+  const poi = (await admin('/catalog/places', 'POST', cmd({
+    name: 'Lugar de interés sintético', type: 'point_of_interest', active: true,
+  }))).data.id;
+  const activeAirport = (await admin('/catalog/places', 'POST', cmd({
+    name: 'Aeropuerto activo sintético', type: 'airport', active: true,
+  }))).data.id;
+  const interport = baseRoute({ origin_id: seaport, destination_id: activeAirport, rate: pendingChoice });
+  for (const route of [local, interport]) {
+    assert.equal((await resActor(base, 'POST', cmd(basePayload({ routes: [{ ...route, rate: personChoice }] })), 409)).error.code, 'rate_changed');
+  }
+  for (const routes of [[], Array.from({ length: 21 }, () => local), [{ ...arrival, adults: 3 }], [{ ...local, kind: 'local' }]]) {
+    await resActor(base, 'POST', cmd(basePayload({ routes })), 422);
+  }
+  const multiBody = cmd(basePayload({ routes: [arrival, local, departure, interport] }));
+  const multi = (await resActor(base, 'POST', multiBody)).data;
+  assert.deepEqual((await resActor(base, 'POST', multiBody)).data, multi);
+  assert.deepEqual(multi.routes.map(route => route.kind), ['arrival', 'local', 'departure', 'interport']);
+  assert.equal(multi.routes[0].adults, null);
+  assert.equal(multi.routes[0].effective.adults, multi.adults);
+  assert.equal(multi.routes[0].total, '901.00');
+  assert.equal(multi.routes[2].total, '1351.50');
+  assert.deepEqual(multi.routes[2].effective, { lead_name: departure.lead_name, adults: 3, children: 0, infants: 0 });
+  assert.equal(multi.routes[1].rate_status, 'pending');
+  assert.equal(multi.routes[3].rate_status, 'pending');
+
+  const keptDeparture = { ...departure, id: multi.routes[2].id, rate: { choice: 'keep' } };
+  const revisedBody = patchPayload(multi, {
+    adults: 4,
+    routes: [
+      keptDeparture,
+      { ...local, id: multi.routes[1].id, destination_id: poi },
+      { ...arrival, destination_id: poi, rate: pendingChoice },
+    ],
+  });
+  await resActor(base + '/' + multi.id, 'PATCH', cmd({
+    ...revisedBody, routes: [{ ...keptDeparture, id: b2bRes.routes[0].id }],
+  }, 1), 422);
+  await resActor(base + '/' + multi.id, 'PATCH', cmd({
+    ...revisedBody, routes: [keptDeparture, keptDeparture],
+  }, 1), 422);
+  const editedMulti = (await resActor(base + '/' + multi.id, 'PATCH', cmd(revisedBody, 1))).data;
+  assert.deepEqual(editedMulti.routes.slice(0, 2).map(route => route.id), [multi.routes[2].id, multi.routes[1].id]);
+  assert.equal(editedMulti.routes[0].total, '1351.50');
+  assert.equal(editedMulti.routes[2].kind, 'arrival');
+  assert.equal(editedMulti.routes[2].effective.adults, 4);
+  const [revisionEvent] = (await resActor(base + '/' + multi.id + '/history')).data;
+  assert.deepEqual(revisionEvent.before.routes.map(route => route.id), multi.routes.map(route => route.id));
+  assert.deepEqual(revisionEvent.after.routes.map(route => route.id), editedMulti.routes.map(route => route.id));
 
   console.log('Apollo reservations HTTP, pricing, branch scope and voucher verified');
 }

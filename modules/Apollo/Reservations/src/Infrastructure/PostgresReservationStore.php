@@ -9,8 +9,8 @@ use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStore;
-use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Domain\RouteTravelers;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\ConnectionInterface;
@@ -42,8 +42,14 @@ final readonly class PostgresReservationStore implements ReservationStore
     {
         $row = $this->changes($operator)->where('operation_id', $operationId)->first();
 
-        return $row === null ? null : [
+        if ($row === null) {
+            return null;
+        }
+        $snapshot = json_decode($row->after, true, flags: JSON_THROW_ON_ERROR);
+
+        return [
             ...$this->event($row),
+            'legacy_route_id'     => isset($snapshot['routes'][0]['classification']) ? $snapshot['routes'][0]['id'] : null,
             'fingerprint'         => $row->fingerprint,
             'actor_membership_id' => $row->actor_membership_id,
         ];
@@ -114,11 +120,10 @@ final readonly class PostgresReservationStore implements ReservationStore
         ];
     }
 
-    public function save(AuthorizedActor $actor, ReservationCommand $command, FrozenRate $rate, ?array $before): array
+    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before): array
     {
         $operator = $actor->operatorId;
         $header = $command->header;
-        $route = $command->route;
         $revision = $command->expectedRevision + 1;
 
         $headerValues = [
@@ -141,7 +146,6 @@ final readonly class PostgresReservationStore implements ReservationStore
 
         $branchId = $before === null ? $actor->branchId : $before['branch_id'];
         $code = $before === null ? $this->nextCode($operator) : $before['code'];
-        $routeId = $before === null ? (string) Str::uuid() : $before['routes'][0]['id'];
 
         try {
             if ($command->expectedRevision === 0) {
@@ -184,84 +188,51 @@ final readonly class PostgresReservationStore implements ReservationStore
             $this->database->table('apollo_reservation_members')->insert($memberRows);
         }
 
-        $routeValues = [
-            'origin_id'           => $route->originId,
-            'destination_id'      => $route->destinationId,
-            'classification'      => 'arrival',
-            'mode'                => $route->mode,
-            'scheduled_at'        => $route->scheduledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'),
-            'business_date'       => $route->businessDate,
-            'flight'              => $route->flight,
-            'zone_id'             => $rate->zoneId,
-            'rate_status'         => $rate->rateStatus,
-            'rate_id'             => $rate->rate['id'] ?? null,
-            'rate_revision'       => $rate->rate['revision'] ?? null,
-            'rate_amount'         => $rate->rate['amount'] ?? null,
-            'rate_charge_unit'    => $rate->rate['charge_unit'] ?? null,
-            'rate_currency'       => $rate->rate['currency'] ?? null,
-            'rate_vehicle'        => $rate->rate['vehicle'] ?? null,
-            'rate_max_passengers' => $rate->rate['max_passengers'] ?? null,
-            'total_amount'        => $rate->total,
-            'total_status'        => $rate->totalStatus,
-        ];
+        $routes = $this->database->table('apollo_reservation_routes')
+            ->where('operator_id', $operator)
+            ->where('reservation_id', $command->id);
+        if ($before !== null) {
+            // A null position retires omitted routes and frees the unique positions for reordering.
+            (clone $routes)->whereNotNull('position')->update(['position' => null]);
+        }
+        foreach ($command->routes as $index => $route) {
+            ['kind' => $kind, 'rate' => $rate] = $resolved[$index];
+            $routeValues = [
+                'origin_id'           => $route->originId,
+                'destination_id'      => $route->destinationId,
+                'kind'                => $kind->value,
+                ...$route->overrides(),
+                'mode'                => $route->mode,
+                'scheduled_at'        => $route->scheduledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP'),
+                'business_date'       => $route->businessDate,
+                'flight'              => $route->flight,
+                'zone_id'             => $rate->zoneId,
+                'rate_status'         => $rate->rateStatus,
+                'rate_id'             => $rate->rate['id'] ?? null,
+                'rate_revision'       => $rate->rate['revision'] ?? null,
+                'rate_amount'         => $rate->rate['amount'] ?? null,
+                'rate_charge_unit'    => $rate->rate['charge_unit'] ?? null,
+                'rate_currency'       => $rate->rate['currency'] ?? null,
+                'rate_vehicle'        => $rate->rate['vehicle'] ?? null,
+                'rate_max_passengers' => $rate->rate['max_passengers'] ?? null,
+                'total_amount'        => $rate->total,
+                'total_status'        => $rate->totalStatus,
+            ];
 
-        if ($before === null) {
-            $this->database->table('apollo_reservation_routes')->insert([
-                ...$routeValues,
-                'operator_id'    => $operator,
-                'id'             => $routeId,
-                'reservation_id' => $command->id,
-                'position'       => 1,
-            ]);
-        } else {
-            $updated = $this->database->table('apollo_reservation_routes')
-                ->where('operator_id', $operator)
-                ->where('id', $routeId)
-                ->where('reservation_id', $command->id)
-                ->update($routeValues);
-            if ($updated !== 1) {
+            $routeValues['position'] = $index + 1;
+            if ($route->id === null) {
+                $this->database->table('apollo_reservation_routes')->insert([
+                    ...$routeValues,
+                    'operator_id'    => $operator,
+                    'id'             => (string) Str::uuid(),
+                    'reservation_id' => $command->id,
+                ]);
+            } elseif ((clone $routes)->where('id', $route->id)->update($routeValues) !== 1) {
                 throw new ReservationConflict;
             }
         }
 
-        $after = [
-            'id'                     => $command->id,
-            'code'                   => $code,
-            'type'                   => 'transfer',
-            'branch_id'              => $branchId,
-            'holder_name'            => $header->holderName,
-            'email'                  => $header->email,
-            'phone'                  => $header->phone,
-            'adults'                 => $header->adults,
-            'children'               => $header->children,
-            'infants'                => $header->infants,
-            'members'                => $header->members,
-            'language'               => $header->language,
-            'public_notes'           => $header->publicNotes,
-            'internal_notes'         => $header->internalNotes,
-            'source'                 => $header->source,
-            'channel'                => $header->channel,
-            'agency_id'              => $header->agencyId,
-            'contact_id'             => $header->contactId,
-            'agency_reference'       => $header->agencyReference,
-            'representative_user_id' => $header->representativeUserId,
-            'revision'               => $revision,
-            'routes'                 => [[
-                'id'             => $routeId,
-                'origin_id'      => $route->originId,
-                'destination_id' => $route->destinationId,
-                'classification' => 'arrival',
-                'mode'           => $route->mode,
-                'scheduled_at'   => ReservationText::formatBusinessInstant($route->scheduledAt),
-                'business_date'  => $route->businessDate,
-                'flight'         => $route->flight,
-                'zone_id'        => $rate->zoneId,
-                'rate_status'    => $rate->rateStatus,
-                'rate'           => $rate->rate,
-                'total'          => $rate->total,
-                'total_status'   => $rate->totalStatus,
-            ]],
-        ];
+        $after = $this->find($operator, $branchId, $command->id) ?? throw new ReservationConflict;
 
         $this->changes($operator)->insert([
             'operator_id'         => $operator,
@@ -323,6 +294,7 @@ final readonly class PostgresReservationStore implements ReservationStore
         $routeRows = $this->database->table('apollo_reservation_routes')
             ->where('operator_id', $operator)
             ->whereIn('reservation_id', $ids)
+            ->whereNotNull('position')
             ->orderBy('position')
             ->get();
         $routesByReservation = [];
@@ -340,7 +312,11 @@ final readonly class PostgresReservationStore implements ReservationStore
                 'id'             => $route->id,
                 'origin_id'      => $route->origin_id,
                 'destination_id' => $route->destination_id,
-                'classification' => $route->classification,
+                'kind'           => $route->kind,
+                'lead_name'      => $route->lead_name,
+                'adults'         => $route->adults === null ? null : (int) $route->adults,
+                'children'       => $route->children === null ? null : (int) $route->children,
+                'infants'        => $route->infants === null ? null : (int) $route->infants,
                 'mode'           => $route->mode,
                 'scheduled_at'   => ReservationText::formatBusinessInstant(new DateTimeImmutable($route->scheduled_at)),
                 'business_date'  => $route->business_date,
@@ -353,7 +329,7 @@ final readonly class PostgresReservationStore implements ReservationStore
             ];
         }
 
-        return array_map(static fn (stdClass $row): array => [
+        return array_map(static fn (stdClass $row): array => self::withEffectiveTravelers([
             'id'                     => $row->id,
             'code'                   => $row->code,
             'type'                   => $row->type,
@@ -376,7 +352,7 @@ final readonly class PostgresReservationStore implements ReservationStore
             'representative_user_id' => $row->representative_user_id === null ? null : (int) $row->representative_user_id,
             'revision'               => (int) $row->revision,
             'routes'                 => $routesByReservation[$row->id] ?? [],
-        ], $rows);
+        ]), $rows);
     }
 
     /** @return array<string, mixed> */
@@ -386,10 +362,29 @@ final readonly class PostgresReservationStore implements ReservationStore
             'operation_id'  => $row->operation_id,
             'entity_id'     => $row->entity_id,
             'actor_user_id' => (int) $row->actor_user_id,
-            'before'        => $row->before === null ? null : json_decode($row->before, true, flags: JSON_THROW_ON_ERROR),
-            'after'         => json_decode($row->after, true, flags: JSON_THROW_ON_ERROR),
+            'before'        => $row->before === null ? null : self::withEffectiveTravelers(json_decode($row->before, true, flags: JSON_THROW_ON_ERROR)),
+            'after'         => self::withEffectiveTravelers(json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)),
             'occurred_at'   => (new DateTimeImmutable($row->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),
         ];
+    }
+
+    /** @param array<string, mixed> $reservation @return array<string, mixed> */
+    private static function withEffectiveTravelers(array $reservation): array
+    {
+        foreach ($reservation['routes'] as &$route) {
+            // Snapshots predating route overrides are kept intact on disk.
+            $route += [
+                'kind'      => ($route['classification'] ?? null) === 'interhotel' ? 'local' : ($route['classification'] ?? 'arrival'),
+                'lead_name' => null,
+                'adults'    => null,
+                'children'  => null,
+                'infants'   => null,
+            ];
+            unset($route['classification']);
+            $route['effective'] = RouteTravelers::effective($route, $reservation);
+        }
+
+        return $reservation;
     }
 
     private function reservations(string $operator): Builder

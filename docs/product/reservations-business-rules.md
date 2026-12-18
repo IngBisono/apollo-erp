@@ -102,7 +102,8 @@ El correo y el teléfono son opcionales para traslados; pueden faltar ambos.
 
 ### Itinerario con múltiples rutas
 
-- Una reserva de traslado contiene una o más rutas/tramos.
+- El contrato de traslado del Tramo 1 admite de 1 a 20 rutas ordenadas y clasifica cada una según los tipos de lugar en su fecha de negocio.
+- Cada ruta puede heredar o sobrescribir el encargado y el conjunto de pasajeros. Las tarifas se calculan con los pasajeros efectivos. Las rutas locales e interpuerto requieren tarifa pendiente.
 - Las rutas no tienen que ser continuas. Se permite `A → B` y luego `C → D` si el pasajero resuelve `B → C` por su cuenta.
 - Cada ruta conserva su fecha/hora de servicio, origen, destino, modalidad, clasificación, pasajeros aplicables, tarifa y datos operativos relacionados.
 - Agregar, eliminar o modificar rutas se realiza dentro de `Editar reserva`; no existe una acción rápida independiente para agregar rutas.

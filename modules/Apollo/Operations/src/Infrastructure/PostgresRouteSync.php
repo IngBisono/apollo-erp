@@ -5,37 +5,52 @@ declare(strict_types=1);
 namespace Apollo\Operations\Infrastructure;
 
 use Apollo\Operations\Domain\OperationServiceProjection;
-use Apollo\Reservations\Contracts\ArrivalRouteSync;
-use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
+use Apollo\Reservations\Contracts\RouteSync;
+use Apollo\Reservations\Contracts\RouteSyncConflict;
+use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 
-final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
+final readonly class PostgresRouteSync implements RouteSync
 {
     public function __construct(private ConnectionInterface $database) {}
 
-    public function syncRoute(ArrivalRouteSyncRequest $request): void
+    public function syncRoute(RouteSyncRequest $request): bool
     {
-        if ($request->isCreate) {
-            $this->ensureInitialServiceAndMission($request);
+        try {
+            return $this->synchronize($request);
+        } catch (QueryException $error) {
+            if ($error->getCode() === '23505') {
+                throw new RouteSyncConflict(previous: $error);
+            }
 
-            return;
+            throw $error;
         }
+    }
 
+    private function synchronize(RouteSyncRequest $request): bool
+    {
         $serviceId = $this->database->table('apollo_operations_services')
             ->where('operator_id', $request->operatorId)
             ->where('route_id', $request->routeId)
             ->value('id');
         if ($serviceId === null) {
-            // Backfill legacy routes created before Apollo\Operations was installed.
-            $this->ensureInitialServiceAndMission($request);
+            if ($request->isRemoval) {
+                return false;
+            }
+            // Backfill legacy routes created before Operations was installed.
+            $this->createServiceAndMission($request);
 
-            return;
+            return true;
         }
 
-        if ($request->changedFields === []) {
-            return;
+        if ($request->isCreate) {
+            throw new RouteSyncConflict;
+        }
+        if ($request->changedFields === [] && ! $request->isRemoval) {
+            return false;
         }
 
         $missionId = $this->database->table('apollo_operations_mission_services')
@@ -43,7 +58,7 @@ final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
             ->where('service_id', $serviceId)
             ->value('mission_id');
         if ($missionId === null) {
-            return;
+            return false;
         }
 
         $mission = $this->database->table('apollo_operations_missions')
@@ -52,7 +67,7 @@ final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
             ->lockForUpdate()
             ->first();
         if ($mission === null) {
-            return;
+            return false;
         }
 
         if ($mission->execution_status === 'in_progress' || $mission->execution_status === 'completed') {
@@ -60,6 +75,7 @@ final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
         }
 
         $beforeState = [
+            'closed'           => (bool) $mission->closed,
             'planning_status'  => (string) $mission->planning_status,
             'execution_status' => (string) $mission->execution_status,
             'route_changed'    => (bool) $mission->route_changed,
@@ -70,9 +86,10 @@ final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
             'revision'         => (int) $mission->revision,
         ];
         // Unassigned missions must keep route_changed = false, yet advance revision to fence stale views.
-        $nextRouteChanged = $mission->planning_status === 'assigned';
+        $nextRouteChanged = ! $request->isRemoval && $mission->planning_status === 'assigned';
         $afterState = [
             ...$beforeState,
+            'closed'        => $request->isRemoval,
             'route_changed' => $nextRouteChanged,
             'revision'      => $beforeState['revision'] + 1,
         ];
@@ -82,36 +99,32 @@ final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
             ->where('id', $missionId)
             ->where('revision', $beforeState['revision'])
             ->update([
+                'closed'        => $request->isRemoval,
                 'route_changed' => $nextRouteChanged,
                 'revision'      => $afterState['revision'],
             ]);
 
+        $eventType = $request->isRemoval ? 'route_removed' : 'route_changed';
         $this->database->table('apollo_operations_mission_events')->insert([
             'operator_id'         => $request->operatorId,
             'operation_id'        => $request->operationId,
             'mission_id'          => $missionId,
-            'event_type'          => 'route_changed',
+            'event_type'          => $eventType,
             'actor_user_id'       => $request->actorUserId,
             'actor_membership_id' => $request->actorMembershipId,
-            'fingerprint'         => $this->fingerprint($request, (string) $missionId, false),
+            'fingerprint'         => $this->fingerprint($request, (string) $missionId, $eventType),
             'reason'              => null,
             'changed_fields'      => json_encode($request->changedFields, JSON_THROW_ON_ERROR),
             'before'              => json_encode(OperationServiceProjection::eventState($beforeState), JSON_THROW_ON_ERROR),
             'after'               => json_encode(OperationServiceProjection::eventState($afterState), JSON_THROW_ON_ERROR),
             'occurred_at'         => $request->occurredAt,
         ]);
+
+        return true;
     }
 
-    private function ensureInitialServiceAndMission(ArrivalRouteSyncRequest $request): void
+    private function createServiceAndMission(RouteSyncRequest $request): void
     {
-        $existing = $this->database->table('apollo_operations_services')
-            ->where('operator_id', $request->operatorId)
-            ->where('route_id', $request->routeId)
-            ->value('id');
-        if ($existing !== null) {
-            return;
-        }
-
         $serviceId = (string) Str::uuid();
         $missionId = (string) Str::uuid();
         $initialMission = [
@@ -177,7 +190,7 @@ final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
             'event_type'          => 'mission_created',
             'actor_user_id'       => $request->actorUserId,
             'actor_membership_id' => $request->actorMembershipId,
-            'fingerprint'         => $this->fingerprint($request, $missionId, true),
+            'fingerprint'         => $this->fingerprint($request, $missionId, 'mission_created'),
             'reason'              => null,
             'changed_fields'      => '[]',
             'before'              => null,
@@ -186,15 +199,16 @@ final readonly class PostgresArrivalRouteSync implements ArrivalRouteSync
         ]);
     }
 
-    private function fingerprint(ArrivalRouteSyncRequest $request, string $missionId, bool $create): string
+    private function fingerprint(RouteSyncRequest $request, string $missionId, string $eventType): string
     {
         return hash('sha256', json_encode([
-            'sync'           => $create ? 'create' : 'route_changed',
+            'sync'           => $eventType,
             'operation_id'   => $request->operationId,
             'reservation_id' => $request->reservationId,
             'route_id'       => $request->routeId,
+            'kind'           => $request->kind->value,
             'mission_id'     => $missionId,
-            'changed_fields' => $create ? [] : $request->changedFields,
+            'changed_fields' => $eventType === 'mission_created' ? [] : $request->changedFields,
         ], JSON_THROW_ON_ERROR));
     }
 }

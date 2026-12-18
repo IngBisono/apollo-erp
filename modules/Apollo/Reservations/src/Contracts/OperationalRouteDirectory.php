@@ -7,7 +7,7 @@ namespace Apollo\Reservations\Contracts;
 interface OperationalRouteDirectory
 {
     /**
-     * Batch-loads arrival route details (excluding pricing, rates, totals, commercial terms and email)
+     * Batch-loads transfer route details (excluding pricing, rates, totals, commercial terms and email)
      * for a single America/Santo_Domingo business date, keyed by route ID.
      *
      * @return array<string, array{
@@ -16,6 +16,8 @@ interface OperationalRouteDirectory
      *     branch_id: ?string,
      *     code: string,
      *     holder_name: string,
+     *     lead_name: string,
+     *     kind: string,
      *     adults: int,
      *     children: int,
      *     infants: int,
@@ -35,7 +37,7 @@ interface OperationalRouteDirectory
     public function byBusinessDate(string $operator, ?string $branchId, string $businessDate, ?string $mode = null): array;
 
     /**
-     * Batch-loads arrival route details (excluding pricing, rates, totals, commercial terms and email)
+     * Batch-loads transfer route details (excluding pricing, rates, totals, commercial terms and email)
      * for specific route IDs, keyed by route ID.
      *
      * @param  list<string>  $routeIds
@@ -45,6 +47,8 @@ interface OperationalRouteDirectory
      *     branch_id: ?string,
      *     code: string,
      *     holder_name: string,
+     *     lead_name: string,
+     *     kind: string,
      *     adults: int,
      *     children: int,
      *     infants: int,

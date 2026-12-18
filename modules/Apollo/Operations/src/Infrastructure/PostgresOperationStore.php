@@ -63,6 +63,7 @@ final readonly class PostgresOperationStore implements OperationStore
             })
             ->where('svc.operator_id', $operator)
             ->whereIn('svc.route_id', $routeIds)
+            ->where('m.closed', false)
             ->select([
                 'svc.id as service_id',
                 'svc.route_id',
@@ -72,6 +73,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'm.planning_status',
                 'm.execution_status',
                 'm.route_changed',
+                'm.closed',
                 'm.assignment_kind',
                 'm.supplier_id',
                 'm.driver_name',
@@ -208,6 +210,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'm.planning_status',
                 'm.execution_status',
                 'm.route_changed',
+                'm.closed',
                 'm.assignment_kind',
                 'm.supplier_id',
                 'm.driver_name',
@@ -272,6 +275,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'planning_status'  => (string) $row->planning_status,
                 'execution_status' => (string) $row->execution_status,
                 'route_changed'    => (bool) $row->route_changed,
+                'closed'           => (bool) $row->closed,
                 'assignment_kind'  => $row->assignment_kind === null ? null : (string) $row->assignment_kind,
                 'supplier_id'      => $row->supplier_id === null ? null : (string) $row->supplier_id,
                 'driver_name'      => $row->driver_name === null ? null : (string) $row->driver_name,

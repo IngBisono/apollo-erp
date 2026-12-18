@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 use Apollo\Reservations\Application\ReservationCommand;
-use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
@@ -106,8 +107,13 @@ fails(fn () => new ReservationHeaderInput('Ana', null, null, 1, 0, 0, [], null, 
 
 $routeA = new ReservationRouteInput($id, $otherId, $beforeMidnight, 'private', 'AA100', RateChoice::authorized($id, 1));
 $routeB = new ReservationRouteInput($id, $otherId, $beforeMidnight, 'private', 'AA101', RateChoice::authorized($id, 1));
-check((new ReservationCommand($id, $id, 0, $header, $routeA))->fingerprint()
-    !== (new ReservationCommand($id, $id, 0, $header, $routeB))->fingerprint(), 'Flight is part of command fingerprint');
+check((new ReservationCommand($id, $id, 0, $header, [$routeA]))->fingerprint()
+    !== (new ReservationCommand($id, $id, 0, $header, [$routeB]))->fingerprint(), 'Flight is part of command fingerprint');
+$legacyRoute = array_diff_key($routeA->fingerprintData(), ['id' => null, ...$routeA->overrides()]);
+$legacyFingerprint = hash('sha256', json_encode([$id, 0, $header->fingerprintData(), $legacyRoute], JSON_THROW_ON_ERROR));
+check((new ReservationCommand($id, $id, 0, $header, [$routeA]))->matchesFingerprint($legacyFingerprint, $otherId), 'Legacy single-route requests can replay');
+check(! (new ReservationCommand($id, $id, 0, $header, [$routeB]))->matchesFingerprint($legacyFingerprint, $otherId), 'Legacy replay still rejects different flight data');
+
 
 $frozen = FrozenRate::authorized($id, [
     'id'             => $id,
@@ -145,7 +151,7 @@ $voucher = VoucherProjection::fromReservation([
         'destination_id'   => $otherId,
         'origin_name'      => 'PUJ Airport',
         'destination_name' => 'Synthetic Lodging',
-        'classification'   => 'arrival',
+        'kind'             => 'arrival',
         'mode'             => 'private',
         'scheduled_at'     => '2026-12-19T23:59:59-04:00',
         'flight'           => 'AA100',
@@ -159,7 +165,7 @@ sort($voucherKeys);
 check($voucherKeys === $expectedVoucherKeys, 'Voucher matches exact allowlist keys');
 $routeKeys = array_keys($voucher['routes'][0]);
 sort($routeKeys);
-check($routeKeys === ['classification', 'destination_name', 'flight', 'mode', 'origin_name', 'scheduled_at'], 'Voucher route matches exact allowlist keys');
+check($routeKeys === ['destination_name', 'flight', 'kind', 'mode', 'origin_name', 'scheduled_at'], 'Voucher route matches exact allowlist keys');
 $encodedVoucher = json_encode($voucher, JSON_THROW_ON_ERROR);
 check(! str_contains($encodedVoucher, 'INTERNAL-SENTINEL-SECRET')
     && ! str_contains($encodedVoucher, 'private-email@example.invalid')
@@ -170,9 +176,20 @@ check(! str_contains($encodedVoucher, 'INTERNAL-SENTINEL-SECRET')
     && ! str_contains($encodedVoucher, $id)
     && ! str_contains($encodedVoucher, $otherId), 'Voucher leaks no private, commercial or internal values');
 
-$syncReq = new ArrivalRouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['origin', 'scheduled_at', 'passengers'], '2026-12-20T00:00:00+00:00');
-check($syncReq->changedFields === ['origin', 'scheduled_at', 'passengers'], 'ArrivalRouteSyncRequest accepts valid changed fields');
-fails(fn () => new ArrivalRouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['scheduled_at', 'scheduled_at'], '2026-12-20T00:00:00+00:00'), InvalidArgumentException::class);
-fails(fn () => new ArrivalRouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['holder_name'], '2026-12-20T00:00:00+00:00'), InvalidArgumentException::class);
+foreach ([
+    ['airport', 'point_of_interest', TransferRouteKind::Arrival],
+    ['lodging', 'seaport', TransferRouteKind::Departure],
+    ['airport', 'seaport', TransferRouteKind::Interport],
+    ['lodging', 'point_of_interest', TransferRouteKind::Local],
+] as [$from, $to, $kind]) {
+    check(TransferRouteKind::classify($from, $to) === $kind, 'Route kind follows catalog place types');
+}
+fails(fn () => new ReservationRouteInput($id, $id, $beforeMidnight, 'private', null, RateChoice::pending()), InvalidArgumentException::class);
+fails(fn () => new ReservationRouteInput($id, $otherId, $beforeMidnight, 'private', null, RateChoice::pending(), adults: 1), InvalidArgumentException::class);
+
+$syncReq = new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['origin', 'scheduled_at', 'passengers'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival);
+check($syncReq->changedFields === ['origin', 'scheduled_at', 'passengers'], 'RouteSyncRequest accepts valid changed fields');
+fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['scheduled_at', 'scheduled_at'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
+fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['holder_name'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 
 echo "Apollo reservations domain verified\n";
