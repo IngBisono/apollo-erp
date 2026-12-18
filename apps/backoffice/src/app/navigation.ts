@@ -4,6 +4,14 @@ import type { CatalogTab } from "../lib/url-filters";
 
 export type BusinessSectionId = "home" | "catalog" | "reservations" | "operations";
 
+const CATALOG_ALL_CAPABILITIES = [
+  "reservations.view",
+  "operations.view",
+  "sales.view",
+  "finance.view",
+  "configuration.manage",
+] as const;
+
 export const businessSections = [
   {
     id: "home" as const,
@@ -16,13 +24,7 @@ export const businessSections = [
     id: "catalog" as const,
     to: "/app/catalogo" as const,
     label: es.routes.catalog.title,
-    requiredCapabilities: [
-      "reservations.view",
-      "operations.view",
-      "sales.view",
-      "finance.view",
-      "configuration.manage",
-    ] as readonly string[],
+    requiredCapabilities: CATALOG_ALL_CAPABILITIES,
     hasScreen: true,
   },
   {
@@ -55,22 +57,11 @@ export function hasCapability(membership: Membership, capability: string): boole
 }
 
 const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
-  zonas: [
-    "reservations.view",
-    "operations.view",
-    "sales.view",
-    "finance.view",
-    "configuration.manage",
-  ],
-  lugares: [
-    "reservations.view",
-    "operations.view",
-    "sales.view",
-    "finance.view",
-    "configuration.manage",
-  ],
+  zonas: CATALOG_ALL_CAPABILITIES,
+  lugares: CATALOG_ALL_CAPABILITIES,
   agencias: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
   proveedores: ["operations.view", "finance.view", "configuration.manage"],
+  tarifas: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
 };
 
 export function hasCatalogTabAccess(membership: Membership, tab: CatalogTab): boolean {

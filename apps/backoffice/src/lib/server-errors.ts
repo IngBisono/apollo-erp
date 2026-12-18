@@ -120,6 +120,18 @@ export function isCatalogDuplicateError(
   );
 }
 
+export function isRateOverlapError(
+  error: unknown,
+): error is ApiRequestError & { existingId: string } {
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 409 &&
+    error.code === "rate_overlap" &&
+    typeof error.existingId === "string" &&
+    error.existingId.length > 0
+  );
+}
+
 export function isPartyDuplicateError(
   error: unknown,
 ): error is ApiRequestError & { existingPartnerId: number } {

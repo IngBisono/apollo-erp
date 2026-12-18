@@ -274,3 +274,50 @@ export async function loadZonesDirectory(
     truncated: hasMore,
   };
 }
+
+export type OriginDirectory = {
+  places: readonly CatalogPlace[];
+  byId: ReadonlyMap<string, CatalogPlace>;
+  truncated: boolean;
+};
+
+/**
+ * Fetches airport and seaport origins for transfer rate filters, tables and forms
+ * using the standard paginated catalog directory without issuing N+1 per row.
+ */
+export async function loadOriginsDirectory(
+  catalogApi: CatalogApi,
+  actor: Membership,
+  signal?: AbortSignal,
+): Promise<OriginDirectory> {
+  const byId = new Map<string, CatalogPlace>();
+  const places: CatalogPlace[] = [];
+  let truncated = false;
+
+  for (const type of ["airport", "seaport"] as const) {
+    let page = 1;
+    let hasMore = true;
+
+    while (hasMore && page <= MAX_ZONE_DIRECTORY_PAGES) {
+      const response = await catalogApi.listPlaces(actor, { type, page }, signal);
+      for (const place of response.data) {
+        if (!byId.has(place.id)) {
+          byId.set(place.id, place);
+          places.push(place);
+        }
+      }
+      hasMore = response.has_more;
+      page += 1;
+    }
+
+    if (hasMore) {
+      truncated = true;
+    }
+  }
+
+  return {
+    places,
+    byId,
+    truncated,
+  };
+}
