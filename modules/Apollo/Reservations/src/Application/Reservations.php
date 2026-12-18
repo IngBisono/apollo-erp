@@ -13,6 +13,7 @@ use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Reservations\Contracts\ArrivalRouteSync;
+use Apollo\Reservations\Contracts\ArrivalRouteSyncConflict;
 use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Domain\FrozenRate;
@@ -149,6 +150,9 @@ final readonly class Reservations
                 if ($beforeRoute['mode'] !== $afterRoute['mode']) {
                     $changedFields[] = 'mode';
                 }
+                if ($beforeRoute['flight'] !== $afterRoute['flight']) {
+                    $changedFields[] = 'flight';
+                }
                 if ($before['adults'] !== $after['adults']
                     || $before['children'] !== $after['children']
                     || $before['infants'] !== $after['infants']) {
@@ -170,6 +174,8 @@ final readonly class Reservations
                 ));
             } catch (OperationalServiceInProgress) {
                 throw new ReservationConflict('service_in_progress');
+            } catch (ArrivalRouteSyncConflict) {
+                throw new ReservationConflict;
             }
 
             return $after;
