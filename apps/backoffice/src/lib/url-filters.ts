@@ -1,4 +1,4 @@
-import { isValidCalendarDate, todayInSantoDomingo } from "../features/catalog/catalog-format";
+import { isValidCalendarDate, todayInSantoDomingo } from "./calendar-date";
 
 export type UrlListFilters = {
   q: string;

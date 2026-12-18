@@ -81,8 +81,9 @@ export function useCatalogActivationToggle<TRecord extends { id: string }>(optio
   executeToggle: (record: TRecord, nextActive: boolean, operationId: string) => Promise<TRecord>;
   activeOf: (record: TRecord) => boolean;
   onSuccess: (updated: TRecord) => void;
+  onError?: (error: unknown) => void;
 }) {
-  const { executeToggle, activeOf, onSuccess } = options;
+  const { executeToggle, activeOf, onSuccess, onError } = options;
   const [target, setTarget] = useState<TRecord | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -111,6 +112,7 @@ export function useCatalogActivationToggle<TRecord extends { id: string }>(optio
       setTarget(null);
       if (!isUncertainWriteOutcome(error)) {
         setErrorMessage(error instanceof Error ? error.message : es.catalog.errors.unknownFailure);
+        onError?.(error);
       }
     }
   }
@@ -125,6 +127,7 @@ export function useCatalogActivationToggle<TRecord extends { id: string }>(optio
     } catch (error) {
       if (!isUncertainWriteOutcome(error)) {
         setErrorMessage(error instanceof Error ? error.message : es.catalog.errors.unknownFailure);
+        onError?.(error);
       }
     }
   }

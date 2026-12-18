@@ -832,6 +832,13 @@ export const es = {
       newValidityLeaveConfirm: "Salir y dejar sin sustituta",
       newValiditySuccessNotice: (closedLastDay: string, newStart: string) =>
         `Nueva vigencia aplicada: la tarifa anterior cerró el ${closedLastDay} y la nueva inicia el ${newStart}.`,
+      newValidityOverlapBlocked:
+        "No se aplicó ningún cambio: ya existe otra tarifa activa cargada que se solapa en esas fechas.",
+      newValidityInactiveRefsBlocked: (details: string) =>
+        `No se puede aplicar una nueva vigencia porque hay referencias inactivas o no disponibles (${details}). La tarifa actual sigue intacta.`,
+      newValidityInactiveOrigin: "origen inactivo",
+      newValidityInactiveZone: "zona inactiva",
+      newValidityInactiveAgency: "agencia inactiva o no disponible",
       overlapBannerTitle: "Ya existe otra tarifa activa que se solapa en estas fechas",
       overlapBannerLoading: "Consultando los datos de la tarifa en conflicto…",
       overlapBannerDetail: (vehicle: string, validity: string, amount: string, agency: string) =>
