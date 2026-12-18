@@ -1075,10 +1075,21 @@ export const es = {
       channelB2C: "B2C",
       optionLabel: (vehicle: string, maxPax: number, amountDisplay: string) =>
         `${vehicle} (máx. ${maxPax} pax) — ${amountDisplay}`,
+      rateRevisionSuffix: (revision: number) => `(rev. ${revision})`,
+      passengersCompact: (adults: number, children: number, infants: number) => {
+        const total = adults + children + infants;
+        const parts: string[] = [`${adults} ad`];
+        if (children > 0) parts.push(`${children} ni`);
+        if (infants > 0) parts.push(`${infants} inf`);
+        return `${total} pax (${parts.join(", ")})`;
+      },
     },
     detail: {
       title: (code: string) => `Reservación ${code}`,
       dataHeading: "Datos del traslado",
+      routeItemLabel: (index: number) => `Ruta ${index}`,
+      multipleRoutesEditNotice:
+        "Esta reserva tiene varias rutas; su edición llegará con los traslados completos",
       pricingHeading: "Precio y tarifa congelada",
       notesHeading: "Notas",
       historyHeading: "Historial de cambios",

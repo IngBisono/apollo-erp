@@ -65,7 +65,7 @@ export function formatReservationRateChoiceLabel(
   if (!rate) {
     return es.reservations.pricing.ratePendingBadge;
   }
-  return `${rate.vehicle} · ${formatReservationRateSummary(rate)} (rev. ${rate.revision})`;
+  return `${rate.vehicle} · ${formatReservationRateSummary(rate)} ${es.reservations.pricing.rateRevisionSuffix(rate.revision)}`;
 }
 
 export function formatPreSaveOptionDisplay(option: TransferRateOption): string {
@@ -103,11 +103,7 @@ export function formatReservationChannelAgency(
 }
 
 export function formatPassengersCompact(adults: number, children: number, infants: number): string {
-  const total = adults + children + infants;
-  const parts: string[] = [`${adults} ad`];
-  if (children > 0) parts.push(`${children} ni`);
-  if (infants > 0) parts.push(`${infants} inf`);
-  return `${total} pax (${parts.join(", ")})`;
+  return es.reservations.pricing.passengersCompact(adults, children, infants);
 }
 
 export function parsePassengerField(raw: string): number | null {
@@ -627,7 +623,9 @@ export function formatReservationChangeSummary(
         const includeRevision =
           beforeRate?.id === afterRate?.id && beforeRate?.revision !== afterRate?.revision;
         const rateDetail = `${snap.rate.vehicle} · ${formatReservationRateSummary(snap.rate)}${
-          includeRevision ? ` (rev. ${snap.rate.revision})` : ""
+          includeRevision
+            ? ` ${es.reservations.pricing.rateRevisionSuffix(snap.rate.revision)}`
+            : ""
         }`;
         return `${basePrice} (${rateDetail})`;
       };

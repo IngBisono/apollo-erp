@@ -368,12 +368,25 @@ async function installMockReservationsBackend(page: Page) {
         id: "77777777-7777-4777-8777-777777777799",
         code: "R-0099",
         holder_name: String(body.holder_name ?? "Nuevo Titular"),
+        email: (body.email as string | null) ?? null,
         language: (body.language as string | null) ?? null,
         public_notes: (body.public_notes as string | null) ?? null,
         internal_notes: (body.internal_notes as string | null) ?? null,
       };
       records = [...records, created];
       await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: created }) });
+      return;
+    }
+
+    if (
+      url.pathname === "/api/apollo/v1/reservations/representatives" &&
+      request.method() === "GET"
+    ) {
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({ data: [] }),
+      });
       return;
     }
 
@@ -506,6 +519,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await page.getByLabel("Origen (aeropuerto o puerto)").selectOption(AIRPORT_ID);
   await page.getByLabel("Hotel o alojamiento de destino").selectOption(LODGING_ID);
   await page.getByLabel("Nombre completo del titular").fill("Carlos Valdés");
+  await page.getByLabel("Correo electrónico (opcional)").fill("carlos@example.com");
   await page.getByLabel("Idioma del pasajero").fill("fr");
   await page.getByLabel("Agencia aplicable").selectOption(AGENCY_ID);
   await page.getByLabel(/Referencia de la agencia/).fill("AG-2026-99");
@@ -520,13 +534,40 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   // Detail + Voucher isolation + print media verification
   await expect(page.getByRole("heading", { name: "Reservación R-0099" })).toBeVisible();
   await expect(page.getByText("fr", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Historial" }).click();
+  const historyPanel = page.locator(".catalog-history-panel");
+  await expect(historyPanel).toBeVisible();
+
   const voucherArticle = page.getByRole("article", { name: "R-0099" });
   await expect(voucherArticle).toContainText("Bienvenido Carlos.");
   await expect(voucherArticle).not.toContainText("NOTA SECRETA E2E");
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navegación de negocio" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByText("55.00 USD", { exact: true })).toBeVisible();
+  await expect(page.getByText("carlos@example.com", { exact: true })).toBeVisible();
 
   await page.emulateMedia({ media: "print" });
   await expect(voucherArticle).toBeVisible();
+  await expect(page.getByRole("banner")).not.toBeVisible();
+  await expect(page.locator("header.app-header")).not.toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navegación de negocio" })).not.toBeVisible();
+  await expect(page.locator("nav.sidebar-nav")).not.toBeVisible();
+  await expect(page.getByText("Cerrar sesión")).not.toBeVisible();
+  await expect(page.getByRole("contentinfo")).not.toBeVisible();
+  await expect(page.locator("footer")).not.toBeVisible();
+  await expect(page.getByText("55.00 USD", { exact: true })).not.toBeVisible();
+  await expect(page.getByText("carlos@example.com", { exact: true })).not.toBeVisible();
   await expect(page.getByText("NOTA SECRETA E2E")).not.toBeVisible();
+  await expect(historyPanel).not.toBeVisible();
+  const printScreenshot = await page.screenshot({
+    path: testInfo.outputPath("reservations-voucher-print.png"),
+    fullPage: true,
+  });
+  await testInfo.attach("reservations-voucher-print.png", {
+    body: printScreenshot,
+    contentType: "image/png",
+  });
   await page.emulateMedia({ media: "screen" });
 
   // Accessibility + 320px dark mode check

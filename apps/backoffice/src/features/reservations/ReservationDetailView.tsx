@@ -5,7 +5,7 @@ import { type RefObject, useCallback, useMemo, useState } from "react";
 import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
-import type { ReservationChange, ReservationsApi } from "../../api/reservations-api";
+import type { Reservation, ReservationChange, ReservationsApi } from "../../api/reservations-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
@@ -234,14 +234,61 @@ export function ReservationDetailView({
     return null;
   }
 
-  const route = reservation.routes[0];
-  const currentZone = route?.zone_id
-    ? zonesDirectoryQuery.data?.byId.get(route.zone_id)
-    : undefined;
+  const hasMultipleRoutes = reservation.routes.length > 1;
+  const primaryRoute = reservation.routes[0];
+  const currentZone =
+    !hasMultipleRoutes && primaryRoute?.zone_id
+      ? zonesDirectoryQuery.data?.byId.get(primaryRoute.zone_id)
+      : undefined;
+
+  const renderRouteRows = (routeItem: Reservation["routes"][number]) => (
+    <>
+      <dt>{es.reservations.columns.route}</dt>
+      <dd>
+        {routeItem.origin_name ?? es.reservations.unavailableLabel} →{" "}
+        {routeItem.destination_name ?? es.reservations.unavailableLabel}
+      </dd>
+      <dt>{es.reservations.columns.scheduledAt}</dt>
+      <dd>{formatSantoDomingoDateTime(routeItem.scheduled_at)}</dd>
+      <dt>{es.reservations.columns.mode}</dt>
+      <dd>{formatTransferModeLabel(routeItem.mode)}</dd>
+      <dt>{es.reservations.voucher.flightLabel}</dt>
+      <dd>{routeItem.flight ?? es.catalog.history.valueEmpty}</dd>
+    </>
+  );
+
+  const renderChannelRows = () => (
+    <>
+      <dt>{es.reservations.columns.channelAgency}</dt>
+      <dd>{formatReservationChannelAgency(reservation)}</dd>
+      {reservation.source === "agency" && (
+        <>
+          <dt>{es.reservations.form.fields.contact_id}</dt>
+          <dd>
+            {reservation.contact_id
+              ? historyResolvers.resolveContactName(reservation.contact_id, reservation.agency_id)
+              : es.reservations.form.noContactOption}
+          </dd>
+        </>
+      )}
+      {reservation.source === "representative" && (
+        <>
+          <dt>{es.reservations.form.fields.representative_user_id}</dt>
+          <dd>{historyResolvers.resolveRepresentativeName(reservation.representative_user_id)}</dd>
+        </>
+      )}
+      {reservation.agency_reference && (
+        <>
+          <dt>{es.reservations.form.fields.agency_reference}</dt>
+          <dd>{reservation.agency_reference}</dd>
+        </>
+      )}
+    </>
+  );
 
   return (
     <div className="business-page">
-      <div className="page-heading no-print">
+      <div className="page-heading">
         <div>
           <p className="eyebrow">{es.reservations.eyebrow}</p>
           <h1 ref={headingRef} tabIndex={-1}>
@@ -257,16 +304,22 @@ export function ReservationDetailView({
             <ArrowLeft aria-hidden="true" />
             {es.reservations.actions.backToList}
           </Link>
-          {canWrite && (
-            <Link
-              to="/app/reservaciones/$reservationId/editar"
-              params={{ reservationId: reservation.id }}
-              className="button-link primary"
-            >
-              <Pencil aria-hidden="true" />
-              {es.reservations.actions.edit}
-            </Link>
-          )}
+          {canWrite &&
+            (hasMultipleRoutes ? (
+              <Button disabled>
+                <Pencil aria-hidden="true" />
+                {es.reservations.actions.edit}
+              </Button>
+            ) : (
+              <Link
+                to="/app/reservaciones/$reservationId/editar"
+                params={{ reservationId: reservation.id }}
+                className="button-link primary"
+              >
+                <Pencil aria-hidden="true" />
+                {es.reservations.actions.edit}
+              </Link>
+            ))}
           <Button onClick={() => setHistoryOpen((open) => !open)}>
             <History aria-hidden="true" />
             {es.catalog.actions.history}
@@ -280,8 +333,14 @@ export function ReservationDetailView({
         </div>
       </div>
 
+      {canWrite && hasMultipleRoutes && (
+        <p className="status" role="status">
+          {es.reservations.detail.multipleRoutesEditNotice}
+        </p>
+      )}
+
       {detailQuery.isError && (
-        <div className="conflict-banner no-print" role="alert">
+        <div className="conflict-banner" role="alert">
           <div className="conflict-banner-body">
             <div>
               <p className="state-title">{es.reservations.errors.loadDetailFailed}</p>
@@ -296,7 +355,7 @@ export function ReservationDetailView({
         </div>
       )}
 
-      <div className="reservation-detail-grid no-print">
+      <div className="reservation-detail-grid">
         <section className="editor home-card" aria-labelledby="res-data-heading">
           <h2 id="res-data-heading">{es.reservations.detail.dataHeading}</h2>
           <dl className="context-details">
@@ -324,90 +383,73 @@ export function ReservationDetailView({
                 ? reservation.members.join(", ")
                 : es.catalog.history.valueEmpty}
             </dd>
-            {route && (
-              <>
-                <dt>{es.reservations.columns.route}</dt>
-                <dd>
-                  {route.origin_name ?? es.reservations.unavailableLabel} →{" "}
-                  {route.destination_name ?? es.reservations.unavailableLabel}
-                </dd>
-                <dt>{es.reservations.columns.scheduledAt}</dt>
-                <dd>{formatSantoDomingoDateTime(route.scheduled_at)}</dd>
-                <dt>{es.reservations.columns.mode}</dt>
-                <dd>{formatTransferModeLabel(route.mode)}</dd>
-                <dt>{es.reservations.voucher.flightLabel}</dt>
-                <dd>{route.flight ?? es.catalog.history.valueEmpty}</dd>
-              </>
-            )}
-            <dt>{es.reservations.columns.channelAgency}</dt>
-            <dd>{formatReservationChannelAgency(reservation)}</dd>
-            {reservation.source === "agency" && (
-              <>
-                <dt>{es.reservations.form.fields.contact_id}</dt>
-                <dd>
-                  {reservation.contact_id
-                    ? historyResolvers.resolveContactName(
-                        reservation.contact_id,
-                        reservation.agency_id,
-                      )
-                    : es.reservations.form.noContactOption}
-                </dd>
-              </>
-            )}
-            {reservation.source === "representative" && (
-              <>
-                <dt>{es.reservations.form.fields.representative_user_id}</dt>
-                <dd>
-                  {historyResolvers.resolveRepresentativeName(reservation.representative_user_id)}
-                </dd>
-              </>
-            )}
-            {reservation.agency_reference && (
-              <>
-                <dt>{es.reservations.form.fields.agency_reference}</dt>
-                <dd>{reservation.agency_reference}</dd>
-              </>
-            )}
+            {!hasMultipleRoutes && reservation.routes[0] && renderRouteRows(reservation.routes[0])}
+            {!hasMultipleRoutes && renderChannelRows()}
           </dl>
+          {hasMultipleRoutes && (
+            <>
+              {reservation.routes.map((routeItem, index) => (
+                <div key={routeItem.id} className="voucher-route-card">
+                  <p className="state-title">{es.reservations.detail.routeItemLabel(index + 1)}</p>
+                  <dl className="context-details">{renderRouteRows(routeItem)}</dl>
+                </div>
+              ))}
+              <dl className="context-details">{renderChannelRows()}</dl>
+            </>
+          )}
         </section>
 
         <section className="editor home-card" aria-labelledby="res-pricing-heading">
           <h2 id="res-pricing-heading">{es.reservations.detail.pricingHeading}</h2>
-          {route ? (
-            <dl className="context-details">
-              <dt>{es.reservations.filters.rateStatus}</dt>
-              <dd>
-                <span
-                  className={
-                    route.rate_status === "authorized"
-                      ? "badge badge-active"
-                      : "badge badge-inactive"
-                  }
-                >
-                  {route.rate_status === "authorized"
-                    ? es.reservations.pricing.rateAuthorized
-                    : es.reservations.pricing.ratePendingBadge}
-                </span>
-              </dd>
-              <dt>{es.reservations.detail.appliedRateLabel}</dt>
-              <dd>
-                {route.rate
-                  ? `${route.rate.vehicle} (máx. ${route.rate.max_passengers} pax) · ${formatReservationRateSummary(route.rate)}`
-                  : es.reservations.pricing.ratePendingBadge}
-              </dd>
-              <dt>{es.reservations.detail.totalLabel}</dt>
-              <dd>
-                <strong>{formatReservationRouteTotal(route)}</strong>
-              </dd>
-              {currentZone && (
-                <>
-                  <dt>{es.catalog.places.fields.zone_assignment}</dt>
+          {reservation.routes.length > 0 ? (
+            reservation.routes.map((routeItem, index) => (
+              <div
+                key={routeItem.id}
+                className={hasMultipleRoutes ? "voucher-route-card" : undefined}
+              >
+                {hasMultipleRoutes && (
+                  <p className="state-title">{es.reservations.detail.routeItemLabel(index + 1)}</p>
+                )}
+                <dl className="context-details">
+                  <dt>{es.reservations.filters.rateStatus}</dt>
                   <dd>
-                    {currentZone.code} · {currentZone.name}
+                    <span
+                      className={
+                        routeItem.rate_status === "authorized"
+                          ? "badge badge-active"
+                          : "badge badge-inactive"
+                      }
+                    >
+                      {routeItem.rate_status === "authorized"
+                        ? es.reservations.pricing.rateAuthorized
+                        : es.reservations.pricing.ratePendingBadge}
+                    </span>
                   </dd>
-                </>
-              )}
-            </dl>
+                  <dt>{es.reservations.detail.appliedRateLabel}</dt>
+                  <dd>
+                    {routeItem.rate
+                      ? es.reservations.pricing.optionLabel(
+                          routeItem.rate.vehicle,
+                          routeItem.rate.max_passengers,
+                          formatReservationRateSummary(routeItem.rate),
+                        )
+                      : es.reservations.pricing.ratePendingBadge}
+                  </dd>
+                  <dt>{es.reservations.detail.totalLabel}</dt>
+                  <dd>
+                    <strong>{formatReservationRouteTotal(routeItem)}</strong>
+                  </dd>
+                  {!hasMultipleRoutes && currentZone && (
+                    <>
+                      <dt>{es.catalog.places.fields.zone_assignment}</dt>
+                      <dd>
+                        {currentZone.code} · {currentZone.name}
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+            ))
           ) : (
             <p className="muted">—</p>
           )}
@@ -427,7 +469,7 @@ export function ReservationDetailView({
       </div>
 
       {historyOpen && (
-        <div className="no-print">
+        <div>
           <CatalogHistoryPanel<ReservationChange>
             recordName={reservation.code}
             queryKeyPrefix={scopedQueryKey(membership, "reservations", "history", reservation.id)}
@@ -442,25 +484,21 @@ export function ReservationDetailView({
       )}
 
       <section aria-label={es.reservations.voucher.heading} className="voucher-section">
-        <div className="catalog-editor-header no-print">
+        <div className="catalog-editor-header">
           <h2>{es.reservations.voucher.heading}</h2>
         </div>
 
         {voucherQuery.isPending && (
-          <div className="no-print">
-            <StatePanel kind="loading" title={es.reservations.voucher.loading} />
-          </div>
+          <StatePanel kind="loading" title={es.reservations.voucher.loading} />
         )}
 
         {voucherQuery.isError && (
-          <div className="no-print">
-            <StatePanel
-              kind="error"
-              title={es.reservations.voucher.error}
-              description={voucherQuery.error.message}
-              onRetry={() => void voucherQuery.refetch()}
-            />
-          </div>
+          <StatePanel
+            kind="error"
+            title={es.reservations.voucher.error}
+            description={voucherQuery.error.message}
+            onRetry={() => void voucherQuery.refetch()}
+          />
         )}
 
         {voucherQuery.data && <ReservationVoucherPreview voucher={voucherQuery.data} />}

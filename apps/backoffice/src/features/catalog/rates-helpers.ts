@@ -18,11 +18,6 @@ const POSITIVE_INT_RE = /^[1-9][0-9]{0,9}$/;
 const SERVER_AMOUNT_RE = /^(?:0\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\.[0-9]{2})$/;
 const MAX_SAFE_PASSENGERS_TEXT = "2147483647";
 
-/**
- * Validates and normalizes decimal currency strings without ever converting to a
- * JS float (`Number`, `parseFloat`, `Intl`). Accepts `"45"` -> `"45.00"` and
- * `"45.5"` -> `"45.50"`, while rejecting commas and thousands separators.
- */
 export function normalizeRateVehicle(vehicle: string): string {
   return vehicle.trim().replace(/\s+/g, " ").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
@@ -92,6 +87,11 @@ export function findNewValidityInactiveReasons(
   return reasons;
 }
 
+/**
+ * Validates and normalizes decimal currency strings without ever converting to a
+ * JS float (`Number`, `parseFloat`, `Intl`). Accepts `"45"` -> `"45.00"` and
+ * `"45.5"` -> `"45.50"`, while rejecting commas and thousands separators.
+ */
 export function normalizeDecimalAmountInput(
   raw: string,
 ): { ok: true; value: string } | { ok: false; error: string } {
