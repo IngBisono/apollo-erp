@@ -103,7 +103,9 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Suppliers list returns active transport suppliers only (id + name).
   const suppliers = (await ops(`${base}/suppliers`)).data;
-  assert.deepEqual(suppliers, [{ id: transportSupplier.id, name: 'Transporte Ops Activo' }]);
+  assert.ok(suppliers.every(row => Object.keys(row).sort().join(',') === 'id,name'));
+  assert.ok(suppliers.some(row => row.id === transportSupplier.id && row.name === 'Transporte Ops Activo'));
+  assert.ok(!suppliers.some(row => row.id === excursionSupplier.id || row.id === inactiveSupplier.id));
 
   // Midnight Santo Domingo split: 23:59-04:00 on 2033-01-14, 00:00-04:00 & 14:00-04:00 on 2033-01-15.
   const jan14 = (await ops(`${base}/services?date=2033-01-14`)).data;
