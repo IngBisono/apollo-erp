@@ -187,14 +187,14 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * List arrival transfer reservations
-         * @description Requires a current operator membership with reservations.view. Operations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator reservations. Sorted by scheduled_at and id, up to 25 per page with batch-resolved place and agency names.
+         * List transfer reservations
+         * @description Requires a current operator membership with reservations.view. Operations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator reservations. Date, mode and rate status filters use the first route. Sorted by its scheduled_at and reservation id, up to 25 per page with batch-resolved place and agency names.
          */
         readonly get: operations["listReservations"];
         readonly put?: never;
         /**
-         * Create an arrival transfer reservation
-         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Creating with an already used reservation id returns a generic 409 conflict without exposing details of the existing reservation. Saves actor branchId and freezes route zone, rate snapshot and exact decimal total.
+         * Create a transfer reservation
+         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Creating with an already used reservation id returns a generic 409 conflict without exposing details of the existing reservation. Saves the actor branch, classifies each route and freezes its zone, rate snapshot and exact decimal total when available.
          */
         readonly post: operations["createReservation"];
         readonly delete?: never;
@@ -3012,7 +3012,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description List arrival reservations */
+            /** @description List transfer reservations */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3042,7 +3042,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Created arrival reservation */
+            /** @description Created transfer reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3135,7 +3135,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Revised arrival reservation */
+            /** @description Revised transfer reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
