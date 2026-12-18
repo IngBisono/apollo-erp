@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, MapPin, Pencil, Plus, Power, Upload } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { CatalogApi, CatalogZone } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
-import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
+import { useUnsavedChangesController, useUnsavedChangesRegistry } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar } from "../../components/FilterBar";
@@ -43,7 +43,6 @@ function ZoneEditorForm({
   onCancel,
   onReloadZone,
   onOpenExisting,
-  onDirtyChange,
 }: {
   catalogApi: CatalogApi;
   membership: Membership;
@@ -54,7 +53,6 @@ function ZoneEditorForm({
   onCancel: () => void;
   onReloadZone: (zone: CatalogZone) => void;
   onOpenExisting: (existingId: string) => Promise<void>;
-  onDirtyChange: (dirty: boolean) => void;
 }) {
   const writeMutation = useMutation({
     mutationFn: async (vars: { values: ZoneFormValues; operationId: string }) => {
@@ -104,10 +102,7 @@ function ZoneEditorForm({
 
   const draftValues = watch();
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+  useUnsavedChangesRegistry("catalog-zones-editor", isDirty);
 
   const heading =
     mode === "edit" && editingZone
@@ -218,13 +213,10 @@ export function ZonesSection({
   >({ mode: "closed" });
   const [historyZone, setHistoryZone] = useState<CatalogZone | null>(null);
   const [notice, setNotice] = useState("");
-  const [formDirty, setFormDirty] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty = (editorState.mode !== "closed" && formDirty) || (importOpen && importDirty);
-  const unsaved = useUnsavedChangesRegistry("catalog-zones", isDirty);
-  const blocker = useCatalogUnsavedBlocker(isDirty);
+  const unsaved = useUnsavedChangesController();
+  const blocker = useCatalogUnsavedBlocker();
 
   const zonesQuery = useQuery({
     queryKey: scopedQueryKey(membership, "catalog", "zones", search.q, search.status, search.page),
@@ -281,7 +273,6 @@ export function ZonesSection({
   });
 
   function handleSaved(saved: CatalogZone, wasEdit: boolean) {
-    setFormDirty(false);
     setEditorState({ mode: "closed" });
     setNotice(
       wasEdit
@@ -292,7 +283,6 @@ export function ZonesSection({
   }
 
   function handleReloadZone(fresh: CatalogZone) {
-    setFormDirty(false);
     setEditorState((prev) => ({
       mode: "edit",
       zone: fresh,
@@ -303,7 +293,6 @@ export function ZonesSection({
 
   async function openExistingZone(existingId: string) {
     const existing = await catalogApi.getZone(membership, existingId);
-    setFormDirty(false);
     setEditorState({ mode: "edit", zone: existing, reloadSeq: 1 });
     setNotice("");
   }
@@ -354,7 +343,6 @@ export function ZonesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setEditorState({ mode: "edit", zone: row, reloadSeq: 0 });
                   })
@@ -424,10 +412,8 @@ export function ZonesSection({
           }
           verifyDuplicate={createZoneDuplicateVerifier(catalogApi, membership)}
           onAnyCreated={() => void invalidateZonesCache()}
-          onDirtyChange={setImportDirty}
           onRequestClose={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setImportDirty(false);
               setImportOpen(false);
             })
           }
@@ -449,13 +435,11 @@ export function ZonesSection({
           onSaved={handleSaved}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setFormDirty(false);
               setEditorState({ mode: "closed" });
             })
           }
           onReloadZone={handleReloadZone}
           onOpenExisting={handleOpenExisting}
-          onDirtyChange={setFormDirty}
         />
       )}
 
@@ -512,7 +496,6 @@ export function ZonesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setFormDirty(false);
                     setEditorState({ mode: "closed" });
                     setImportOpen(true);
                   })
@@ -526,7 +509,6 @@ export function ZonesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
                   })

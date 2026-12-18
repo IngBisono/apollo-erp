@@ -1,0 +1,2307 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { type ReactNode, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CatalogApi, CatalogPlace } from "../src/api/catalog-api";
+import type { Membership } from "../src/api/identity-response";
+import type { PartiesApi, PartyAgencyRead, PartyContactRead } from "../src/api/parties-api";
+import type { RatesApi, TransferRateOption } from "../src/api/rates-api";
+import type {
+  Reservation,
+  ReservationRepresentative,
+  ReservationSnapshot,
+  ReservationsApi,
+  ReservationVoucher,
+} from "../src/api/reservations-api";
+import type { AuthGateway } from "../src/app/auth-gateway";
+import { visibleBusinessSections } from "../src/app/navigation";
+import { ReservationsPage } from "../src/app/pages/ReservationsPage";
+import { scopedQueryKey } from "../src/app/query-client";
+import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
+import { ReservationDetailView } from "../src/features/reservations/ReservationDetailView";
+import { ReservationFormView } from "../src/features/reservations/ReservationFormView";
+import { ReservationsListView } from "../src/features/reservations/ReservationsListView";
+import { ReservationVoucherPreview } from "../src/features/reservations/ReservationVoucherPreview";
+import {
+  buildReservationConflictComparison,
+  formatReservationChangeSummary,
+  reservationToFormValues,
+} from "../src/features/reservations/reservation-helpers";
+import {
+  composeSantoDomingoInstant,
+  extractSantoDomingoDateTime,
+  formatSantoDomingoDateTime,
+  resolvePlaceZoneOnDate,
+  todayInSantoDomingo,
+} from "../src/features/reservations/santo-domingo-time";
+import { es } from "../src/i18n/es";
+import { ApiRequestError } from "../src/lib/server-errors";
+import {
+  createDefaultReservationsUrlSearch,
+  parseReservationsUrlSearch,
+  type ReservationsUrlSearch,
+  serializeReservationsUrlSearch,
+} from "../src/lib/url-filters";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const adminMembership: Membership = {
+  id: "12345678-1234-4123-8123-123456789abc",
+  profile: "administrator",
+  label: "Administración General",
+  package_version: 1,
+  revision: 4,
+  additional_package: null,
+  capabilities: [
+    "configuration.manage",
+    "reservations.view",
+    "reservations.write",
+    "sales.view",
+    "finance.view",
+    "operations.view",
+  ],
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+};
+
+const reservationsReadOnlyMembership: Membership = {
+  id: "22345678-1234-4123-8123-123456789abc",
+  profile: "reservations",
+  label: "Reservaciones Lectura",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["reservations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const salesMembership: Membership = {
+  id: "32345678-1234-4123-8123-123456789abc",
+  profile: "sales",
+  label: "Ventas",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["sales.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
+const financeMembership: Membership = {
+  id: "42345678-1234-4123-8123-123456789abc",
+  profile: "finance",
+  label: "Finanzas",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["finance.view"],
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+};
+
+const operationsMembership: Membership = {
+  id: "52345678-1234-4123-8123-123456789abc",
+  profile: "operations",
+  label: "Operaciones",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["operations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+};
+
+const airportOrigin: CatalogPlace = {
+  id: "11111111-1111-4111-8111-111111111111",
+  type: "airport",
+  name: "Aeropuerto Punta Cana",
+  iata_code: "PUJ",
+  aliases: [],
+  access_instructions: null,
+  active: true,
+  revision: 1,
+  zone_assignments: [],
+};
+
+const zoneBavaroId = "22222222-2222-4222-8222-222222222221";
+
+const hotelWithZone: CatalogPlace = {
+  id: "11111111-1111-4111-8111-111111111122",
+  type: "lodging",
+  name: "Hotel Sol Bávaro",
+  iata_code: null,
+  aliases: [],
+  access_instructions: "Puerta lobby A",
+  active: true,
+  revision: 1,
+  zone_assignments: [{ zone_id: zoneBavaroId, starts_on: "2026-01-01", ends_on: null }],
+};
+
+const hotelWithoutZone: CatalogPlace = {
+  id: "11111111-1111-4111-8111-111111111133",
+  type: "lodging",
+  name: "Villa Sin Zona",
+  iata_code: null,
+  aliases: [],
+  access_instructions: null,
+  active: true,
+  revision: 1,
+  zone_assignments: [],
+};
+
+const agencyRequired: PartyAgencyRead = {
+  id: "33333333-3333-4333-8333-333333333331",
+  partner_id: 101,
+  active: true,
+  revision: 1,
+  reference_policy: "required",
+  name: "Viajes Caribe",
+  email: null,
+  phone: null,
+  tax_id: "101202303",
+  partner_version: "v1",
+  partner_status: "available",
+  available: true,
+};
+
+const agencyOptional: PartyAgencyRead = {
+  ...agencyRequired,
+  id: "33333333-3333-4333-8333-333333333332",
+  partner_id: 102,
+  reference_policy: "optional",
+  name: "Sol Tours",
+};
+
+const agencyUnused: PartyAgencyRead = {
+  ...agencyRequired,
+  id: "33333333-3333-4333-8333-333333333333",
+  partner_id: 103,
+  reference_policy: "unused",
+  name: "Destinos Directos",
+};
+
+const agencyContact: PartyContactRead = {
+  id: "66666666-6666-4666-8666-666666666661",
+  agency_id: agencyRequired.id,
+  partner_id: 201,
+  active: true,
+  revision: 1,
+  name: "Laura Méndez",
+  email: "laura@example.invalid",
+  phone: "809-555-0100",
+  partner_version: "v1",
+  partner_status: "available",
+  available: true,
+};
+
+const representativeMember: ReservationRepresentative = {
+  id: 19,
+  name: "Diego Morales",
+};
+
+const singleRateOption: TransferRateOption = {
+  id: "44444444-4444-4444-8444-444444444441",
+  revision: 1,
+  amount: "55.00",
+  charge_unit: "service",
+  currency: "USD",
+  vehicle: "Van Ejecutiva",
+  max_passengers: 6,
+};
+
+const sampleReservation: Reservation = {
+  id: "77777777-7777-4777-8777-777777777771",
+  code: "R-0001",
+  type: "transfer",
+  branch_id: "puj-01",
+  holder_name: "Elena Navarro",
+  email: "elena@example.invalid",
+  phone: "809-555-0123",
+  adults: 2,
+  children: 1,
+  infants: 0,
+  members: ["Marco Navarro", "Lucas Navarro"],
+  language: "es",
+  public_notes: "Cartel con nombre en llegada.",
+  internal_notes: "SECRETO INTERNO NO IMPRIMIR",
+  source: "agency",
+  channel: "b2b",
+  agency_id: agencyRequired.id,
+  agency_name: agencyRequired.name,
+  contact_id: agencyContact.id,
+  agency_reference: "REF-884",
+  representative_user_id: null,
+  revision: 1,
+  routes: [
+    {
+      id: "88888888-8888-4888-8888-888888888881",
+      origin_id: airportOrigin.id,
+      origin_name: airportOrigin.name,
+      destination_id: hotelWithZone.id,
+      destination_name: hotelWithZone.name,
+      classification: "arrival",
+      mode: "private",
+      scheduled_at: "2026-12-20T14:30:00-04:00",
+      business_date: "2026-12-20",
+      flight: "AA 1042",
+      zone_id: zoneBavaroId,
+      rate_status: "authorized",
+      rate: {
+        id: singleRateOption.id,
+        revision: 1,
+        amount: "55.00",
+        charge_unit: "service",
+        currency: "USD",
+        vehicle: "Van Ejecutiva",
+        max_passengers: 6,
+      },
+      total: "55.00",
+      total_status: "calculated",
+    },
+  ],
+};
+
+const sampleVoucher: ReservationVoucher = {
+  code: "R-0001",
+  revision: 1,
+  holder_name: "Elena Navarro",
+  members: ["Marco Navarro", "Lucas Navarro"],
+  adults: 2,
+  children: 1,
+  infants: 0,
+  public_notes: "Cartel con nombre en llegada.",
+  agency_name: agencyRequired.name,
+  agency_reference: "REF-884",
+  routes: [
+    {
+      classification: "arrival",
+      mode: "private",
+      origin_name: airportOrigin.name,
+      destination_name: hotelWithZone.name,
+      scheduled_at: "2026-12-20T14:30:00-04:00",
+      flight: "AA 1042",
+    },
+  ],
+};
+
+function createFakeAuthGateway(membership: Membership): AuthGateway {
+  const snapshot = {
+    status: "ready" as const,
+    csrfToken: "csrf-synth",
+    identity: {
+      user_id: 7,
+      operator_id: "alcega-rd",
+      memberships: [membership],
+    },
+    membership,
+  };
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    bootstrap: vi.fn(),
+    selectMembership: vi.fn(),
+    logout: vi.fn(),
+    revalidateActiveMembership: vi.fn(),
+    invalidate: vi.fn(),
+    syncFromAccessWorkspace: vi.fn(),
+    getLoginUrl: vi.fn(() => "/access"),
+    navigateToLogin: vi.fn(),
+    onCacheClear: vi.fn(() => () => {}),
+  };
+}
+
+function ReservationRouterHarness({
+  renderUi,
+}: {
+  renderUi: (ctx: {
+    search: ReservationsUrlSearch;
+    setSearch: (next: ReservationsUrlSearch) => void;
+  }) => ReactNode;
+}) {
+  const [search, setSearch] = useState<ReservationsUrlSearch>(() =>
+    createDefaultReservationsUrlSearch(),
+  );
+  return <>{renderUi({ search, setSearch })}</>;
+}
+
+function renderWithReservationRouter(
+  ui: (ctx: {
+    search: ReservationsUrlSearch;
+    setSearch: (next: ReservationsUrlSearch) => void;
+  }) => ReactNode,
+  initialEntry = "/app/reservaciones",
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+  });
+  const rootRoute = createRootRouteWithContext<Record<string, never>>()({});
+  const renderComponent = () => <ReservationRouterHarness renderUi={ui} />;
+  const routes = [
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/reservaciones",
+      component: renderComponent,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/reservaciones/nueva",
+      component: renderComponent,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/reservaciones/$reservationId",
+      component: renderComponent,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/reservaciones/$reservationId/editar",
+      component: renderComponent,
+    }),
+  ];
+  const router = createRouter({
+    routeTree: rootRoute.addChildren(routes),
+    history: createMemoryHistory({ initialEntries: [initialEntry] }),
+  });
+
+  return {
+    queryClient,
+    router,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <UnsavedChangesProvider>
+          <RouterProvider router={router} />
+        </UnsavedChangesProvider>
+      </QueryClientProvider>,
+    ),
+  };
+}
+
+function buildMockApis(overrides?: {
+  reservations?: Partial<ReservationsApi>;
+  catalog?: Partial<CatalogApi>;
+  parties?: Partial<PartiesApi>;
+  rates?: Partial<RatesApi>;
+}) {
+  const fallbackAgencyDetail: PartyAgencyRead = { ...agencyRequired };
+  const agencies = [agencyRequired, agencyOptional, agencyUnused];
+  const agencyDetails = new Map<string, PartyAgencyRead>(agencies.map((a) => [a.id, a]));
+
+  const catalogApi: CatalogApi = {
+    listZones: vi.fn().mockResolvedValue({
+      data: [{ id: zoneBavaroId, code: "PUJ-BAV", name: "Bávaro", active: true, revision: 1 }],
+      page: 1,
+      has_more: false,
+    }),
+    getZone: vi.fn(),
+    createZone: vi.fn(),
+    reviseZone: vi.fn(),
+    getZoneHistory: vi.fn(),
+    listPlaces: vi.fn().mockImplementation(async (_actor, filters) => {
+      if (filters.type === "airport") return { data: [airportOrigin], page: 1, has_more: false };
+      if (filters.type === "seaport") return { data: [], page: 1, has_more: false };
+      if (filters.type === "lodging") {
+        const list = [hotelWithZone, hotelWithoutZone].filter(
+          (h) => !filters.q || h.name.toLowerCase().includes(filters.q.toLowerCase()),
+        );
+        return { data: list, page: 1, has_more: false };
+      }
+      return { data: [airportOrigin, hotelWithZone, hotelWithoutZone], page: 1, has_more: false };
+    }),
+    getPlace: vi.fn().mockImplementation(async (_actor, id) => {
+      if (id === hotelWithoutZone.id) return hotelWithoutZone;
+      if (id === hotelWithZone.id) return hotelWithZone;
+      return airportOrigin;
+    }),
+    createPlace: vi.fn(),
+    revisePlace: vi.fn(),
+    getPlaceHistory: vi.fn(),
+    ...overrides?.catalog,
+  };
+
+  const partiesApi: PartiesApi = {
+    listAgencies: vi.fn().mockResolvedValue({ data: agencies, page: 1, has_more: false }),
+    getAgency: vi
+      .fn()
+      .mockImplementation(async (_actor, id) => agencyDetails.get(id) ?? fallbackAgencyDetail),
+    createAgency: vi.fn(),
+    reviseAgency: vi.fn(),
+    getAgencyHistory: vi.fn(),
+    listContacts: vi.fn().mockResolvedValue({ data: [agencyContact], page: 1, has_more: false }),
+    getContact: vi.fn().mockResolvedValue(agencyContact),
+    createContact: vi.fn(),
+    reviseContact: vi.fn(),
+    getContactHistory: vi.fn(),
+    listSuppliers: vi.fn(),
+    getSupplier: vi.fn(),
+    createSupplier: vi.fn(),
+    reviseSupplier: vi.fn(),
+    getSupplierHistory: vi.fn(),
+    ...overrides?.parties,
+  };
+
+  const ratesApi: RatesApi = {
+    listTransferRates: vi.fn(),
+    getTransferRate: vi.fn(),
+    createTransferRate: vi.fn(),
+    reviseTransferRate: vi.fn(),
+    getTransferRateHistory: vi.fn(),
+    getTransferRateOptions: vi.fn().mockResolvedValue({ data: [singleRateOption] }),
+    ...overrides?.rates,
+  };
+
+  const reservationsApi: ReservationsApi = {
+    listReservations: vi
+      .fn()
+      .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false }),
+    listRepresentatives: vi.fn().mockResolvedValue([representativeMember]),
+    getReservation: vi.fn().mockResolvedValue(sampleReservation),
+    getReservationVoucher: vi.fn().mockResolvedValue(sampleVoucher),
+    getReservationHistory: vi.fn().mockResolvedValue({
+      data: [
+        {
+          operation_id: "op-hist-1",
+          entity_id: sampleReservation.id,
+          actor_user_id: 7,
+          actor_name: "Sofía Peña",
+          before: null,
+          after: sampleReservation,
+          occurred_at: "2026-12-17T11:00:00Z",
+        },
+      ],
+      page: 1,
+      has_more: false,
+    }),
+    createReservation: vi.fn().mockResolvedValue({ ...sampleReservation, code: "R-0099" }),
+    reviseReservation: vi.fn().mockResolvedValue({ ...sampleReservation, revision: 2 }),
+    ...overrides?.reservations,
+  };
+
+  return { catalogApi, partiesApi, ratesApi, reservationsApi };
+}
+
+describe("F16c pure timezone converter & privacy URL filters", () => {
+  it("handles 23:59, 00:00 and UTC vs UTC-4 day-rollover boundaries in America/Santo_Domingo", () => {
+    expect(composeSantoDomingoInstant("2026-12-20", "23:59")).toBe("2026-12-20T23:59:00-04:00");
+    expect(composeSantoDomingoInstant("2026-12-21", "00:00")).toBe("2026-12-21T00:00:00-04:00");
+    expect(composeSantoDomingoInstant("2026-12-20", "24:00")).toBeNull();
+    expect(composeSantoDomingoInstant("2026-02-30", "12:00")).toBeNull();
+
+    // 03:59Z on Dec 21 is still 23:59 on Dec 20 in Santo Domingo (UTC-4)
+    expect(extractSantoDomingoDateTime("2026-12-21T03:59:00Z")).toEqual({
+      date: "2026-12-20",
+      time: "23:59",
+    });
+    // 04:00Z on Dec 21 rolls over to 00:00 on Dec 21 in Santo Domingo
+    expect(extractSantoDomingoDateTime("2026-12-21T04:00:00Z")).toEqual({
+      date: "2026-12-21",
+      time: "00:00",
+    });
+    // Midnight UTC on Dec 21 is 20:00 on Dec 20 in Santo Domingo
+    expect(extractSantoDomingoDateTime("2026-12-21T00:00:00Z")).toEqual({
+      date: "2026-12-20",
+      time: "20:00",
+    });
+
+    const beforeMidnight = formatSantoDomingoDateTime("2026-12-21T03:59:00Z");
+    const afterMidnight = formatSantoDomingoDateTime("2026-12-21T04:00:00Z");
+    expect(beforeMidnight).toContain("20");
+    expect(beforeMidnight).toMatch(/23:59$/);
+    expect(afterMidnight).toContain("21");
+    expect(afterMidnight).toMatch(/00:00$/);
+
+    expect(
+      resolvePlaceZoneOnDate(
+        [
+          { zone_id: "z-1", starts_on: "2026-12-01", ends_on: "2026-12-20" },
+          { zone_id: "z-2", starts_on: "2026-12-20", ends_on: null },
+        ],
+        "2026-12-19",
+      ),
+    ).toBe("z-1");
+    expect(
+      resolvePlaceZoneOnDate(
+        [
+          { zone_id: "z-1", starts_on: "2026-12-01", ends_on: "2026-12-20" },
+          { zone_id: "z-2", starts_on: "2026-12-20", ends_on: null },
+        ],
+        "2026-12-20",
+      ),
+    ).toBe("z-2");
+  });
+
+  it("defaults date_from to today in Santo Domingo and strips sensitive fields (including holder) from URL search", () => {
+    const today = todayInSantoDomingo();
+    const parsedDefault = parseReservationsUrlSearch(
+      "?email=secret@invalid&phone=8095550000&public_notes=x&internal_notes=y&members=a&holder=Ana&code=R-0001&rate_status=pending",
+    );
+    expect(parsedDefault).toEqual({
+      date_from: today,
+      all_dates: false,
+      date_to: "",
+      code: "R-0001",
+      agency_id: "all",
+      mode: "all",
+      rate_status: "pending",
+      page: 1,
+    });
+    expect("holder" in parsedDefault).toBe(false);
+    const serialized = serializeReservationsUrlSearch(parsedDefault);
+    expect(serialized).toEqual({ code: "R-0001", rate_status: "pending" });
+    expect("holder" in serialized).toBe(false);
+    expect(JSON.stringify(serialized)).not.toContain("Ana");
+    expect(JSON.stringify(serialized)).not.toContain("secret@invalid");
+    expect(JSON.stringify(serialized)).not.toContain("8095550000");
+  });
+});
+
+describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, conflicts, uncertain, edit & voucher print", () => {
+  it("hides Reservaciones from sales, finance and operations and blocks direct URLs with zero requests", async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new Error("Should never fetch"));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    for (const membership of [salesMembership, financeMembership, operationsMembership]) {
+      expect(visibleBusinessSections(membership).some((s) => s.id === "reservations")).toBe(false);
+      renderWithReservationRouter(
+        () => (
+          <ReservationsPage
+            authGateway={createFakeAuthGateway(membership)}
+            view={{ kind: "create" }}
+          />
+        ),
+        "/app/reservaciones/nueva",
+      );
+      expect(await screen.findByText(es.reservations.accessDeniedTitle)).toBeTruthy();
+      cleanup();
+    }
+
+    // Read-only Reservations profile blocked on /nueva and /editar without writes/representatives fetches
+    renderWithReservationRouter(
+      () => (
+        <ReservationsPage
+          authGateway={createFakeAuthGateway(reservationsReadOnlyMembership)}
+          view={{ kind: "create" }}
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    expect(await screen.findByText(es.reservations.writeDeniedTitle)).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("renders list with default RD today filter, Tarifa pendiente shortcut, and rule_pending/rate_pending labels + 404 branch message", async () => {
+    const rulePendingRow: Reservation = {
+      ...sampleReservation,
+      id: "77777777-7777-4777-8777-777777777772",
+      code: "R-0002",
+      routes: [
+        {
+          ...sampleReservation.routes[0],
+          total: null,
+          total_status: "rule_pending",
+        },
+      ],
+    };
+    const ratePendingRow: Reservation = {
+      ...sampleReservation,
+      id: "77777777-7777-4777-8777-777777777773",
+      code: "R-0003",
+      routes: [
+        {
+          ...sampleReservation.routes[0],
+          rate_status: "pending",
+          rate: null,
+          total: null,
+          total_status: "rate_pending",
+        },
+      ],
+    };
+    const mocks = buildMockApis({
+      reservations: {
+        listReservations: vi.fn().mockResolvedValue({
+          data: [sampleReservation, rulePendingRow, ratePendingRow],
+          page: 1,
+          has_more: false,
+        }),
+        getReservation: vi
+          .fn()
+          .mockRejectedValue(new ApiRequestError(404, "not_found", "No encontrado")),
+      },
+    });
+
+    renderWithReservationRouter(({ search, setSearch }) => (
+      <ReservationsListView
+        reservationsApi={mocks.reservationsApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    const tableRegion = await screen.findByRole("region", { name: es.reservations.tableTitle });
+    expect(await within(tableRegion).findByText("55.00 USD")).toBeTruthy();
+    expect(within(tableRegion).getByText(es.reservations.pricing.totalRulePending)).toBeTruthy();
+    expect(within(tableRegion).getByText(es.reservations.pricing.ratePendingBadge)).toBeTruthy();
+    expect(mocks.reservationsApi.listReservations).toHaveBeenCalledWith(
+      adminMembership,
+      expect.objectContaining({ date_from: todayInSantoDomingo() }),
+      expect.any(AbortSignal),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.reservations.pendingRateTrayAction }),
+    );
+    await waitFor(() =>
+      expect(mocks.reservationsApi.listReservations).toHaveBeenLastCalledWith(
+        adminMembership,
+        expect.objectContaining({ rate_status: "pending" }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    cleanup();
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          reservationId="missing-id"
+        />
+      ),
+      "/app/reservaciones/missing-id",
+    );
+    expect(await screen.findByText(es.reservations.notFoundDescription)).toBeTruthy();
+  });
+
+  it("handles B2B 3 reference policies, requires holder, cleans incompatible source fields, does NOT preselect single rate option, invalidates rate on param change, and supports B2C & Crear otra", async () => {
+    const mocks = buildMockApis();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+
+    // Origin + Lodging + save without holder -> blocks client-side
+    const originSelect = await screen.findByLabelText(es.reservations.form.fields.origin_id);
+    await within(originSelect).findByRole("option", { name: airportOrigin.name });
+    await userEvent.selectOptions(originSelect, airportOrigin.id);
+
+    const lodgingSelect = screen.getByLabelText(es.reservations.lodgingPicker.selectLabel);
+    await within(lodgingSelect).findByRole("option", { name: hotelWithZone.name });
+    await userEvent.selectOptions(lodgingSelect, hotelWithZone.id);
+
+    // Agency required -> reference mandatory
+    const agencySelect = screen.getByLabelText(es.catalog.rates.agencyPickerSelectLabel);
+    await within(agencySelect).findByRole("option", { name: agencyRequired.name ?? "" });
+    await userEvent.selectOptions(agencySelect, agencyRequired.id);
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.reservations.form.validation.holderRequired)).toBeTruthy();
+    expect(screen.getByText(es.reservations.form.validation.agencyReferenceRequired)).toBeTruthy();
+    expect(mocks.reservationsApi.createReservation).not.toHaveBeenCalled();
+
+    // Check optional and unused reference policies
+    await userEvent.selectOptions(agencySelect, agencyUnused.id);
+    expect(await screen.findByText(es.reservations.form.agencyReferenceUnusedNotice)).toBeTruthy();
+    expect(screen.queryByLabelText(/Referencia de la agencia/)).toBeNull();
+
+    await userEvent.selectOptions(agencySelect, agencyOptional.id);
+    expect(await screen.findByText(es.reservations.form.agencyReferenceOptionalHint)).toBeTruthy();
+
+    // Switching to Representative cleans agency fields with notice; switching to Office cleans rep
+    await userEvent.click(
+      screen.getByRole("radio", { name: es.reservations.sources.representative }),
+    );
+    expect(
+      await screen.findByText(es.reservations.form.sourceCleanedNotice.agencyToOther),
+    ).toBeTruthy();
+    const repSelect = screen.getByLabelText(es.reservations.form.fields.representative_user_id);
+    await within(repSelect).findByRole("option", { name: representativeMember.name });
+    await userEvent.selectOptions(repSelect, String(representativeMember.id));
+
+    await userEvent.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    expect(
+      await screen.findByText(es.reservations.form.sourceCleanedNotice.repToOther),
+    ).toBeTruthy();
+
+    // Rate options appeared for office -> SINGLE option is NOT preselected!
+    const rateRadio = await screen.findByRole("radio", { name: /Van Ejecutiva/ });
+    expect((rateRadio as HTMLInputElement).checked).toBe(false);
+    await userEvent.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Luis Jiménez",
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(
+      (await screen.findAllByText(es.reservations.form.rateSelectionRequiredError)).length,
+    ).toBeGreaterThan(0);
+
+    // Select the rate, then change passengers -> rate selection invalidates and queries options again!
+    await userEvent.click(rateRadio);
+    expect((rateRadio as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/Tarifa seleccionada: 55\.00 USD por vehículo/)).toBeTruthy();
+    const adultsInput = screen.getByLabelText(es.reservations.form.fields.adults);
+    await userEvent.clear(adultsInput);
+    await userEvent.type(adultsInput, "2");
+    await waitFor(() =>
+      expect(mocks.ratesApi.getTransferRateOptions).toHaveBeenLastCalledWith(
+        adminMembership,
+        expect.objectContaining({ passengers: 2 }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect((screen.getByRole("radio", { name: /Van Ejecutiva/ }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+
+    // Non-blocking companions explanation & submit succeeds -> shows R-0099 & "Crear otra"
+    expect(screen.getByText(/se esperan 1 acompañante\(s\)/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.reservations.form.createdTitle("R-0099"))).toBeTruthy();
+    expect(mocks.reservationsApi.createReservation).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.reservations.actions.createAnother }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: es.reservations.form.createHeading }),
+    ).toBeTruthy();
+  });
+
+  it("handles lodging without zone and empty rate options (pending), all 409 rate conflicts + revision conflict, and uncertain retry with same operation_id", async () => {
+    const createOps: string[] = [];
+    const getOptionsMock = vi
+      .fn<RatesApi["getTransferRateOptions"]>()
+      .mockResolvedValueOnce({ data: [singleRateOption] })
+      .mockResolvedValueOnce({ data: [singleRateOption] })
+      .mockResolvedValue({ data: [] });
+
+    const createReservationMock = vi
+      .fn<ReservationsApi["createReservation"]>()
+      .mockImplementation(async (_a, _c, input) => {
+        createOps.push(input.operation_id);
+        if (createOps.length === 1) {
+          throw new ApiRequestError(409, "rate_changed", "Cambió tarifa");
+        }
+        if (createOps.length === 2) {
+          throw new ApiRequestError(409, "rate_available", "Hay tarifas");
+        }
+        if (createOps.length === 3) {
+          throw new ApiRequestError(503, "unavailable", "Red caída", { uncertain: true });
+        }
+        return { ...sampleReservation, code: "R-0100" };
+      });
+
+    const mocks = buildMockApis({
+      rates: { getTransferRateOptions: getOptionsMock },
+      reservations: { createReservation: createReservationMock },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+
+    const originSelect = await screen.findByLabelText(es.reservations.form.fields.origin_id);
+    await within(originSelect).findByRole("option", { name: airportOrigin.name });
+    await userEvent.selectOptions(originSelect, airportOrigin.id);
+
+    const lodgingSelect = screen.getByLabelText(es.reservations.lodgingPicker.selectLabel);
+    await within(lodgingSelect).findByRole("option", { name: hotelWithoutZone.name });
+    await userEvent.selectOptions(lodgingSelect, hotelWithoutZone.id);
+    expect(await screen.findByText(es.reservations.form.lodgingNoZoneNotice)).toBeTruthy();
+
+    // Switch to lodging with zone
+    await userEvent.selectOptions(lodgingSelect, hotelWithZone.id);
+    await userEvent.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    await userEvent.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Claudia Pérez",
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+
+    // 1st submit -> 409 rate_changed preserves typed holder_name
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(
+      (await screen.findAllByText(es.reservations.form.conflicts.rate_changed)).length,
+    ).toBeGreaterThan(0);
+    expect(
+      (screen.getByLabelText(es.reservations.form.fields.holder_name) as HTMLInputElement).value,
+    ).toBe("Claudia Pérez");
+
+    // 2nd submit with pending after empty options -> mock rate_available -> reloads options
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(
+      (await screen.findAllByText(es.reservations.form.conflicts.rate_available)).length,
+    ).toBeGreaterThan(0);
+
+    // Next options fetch returned [] -> pending mode ready to save -> 503 uncertain -> retry reuses exact operation_id!
+    await screen.findByText(/La reservación se guardará como Tarifa pendiente/);
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.form.uncertainTitle)).toBeTruthy();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    expect(await screen.findByText(es.reservations.form.createdTitle("R-0100"))).toBeTruthy();
+    expect(createOps[2]).toBe(createOps[3]);
+  });
+
+  it("keeps frozen rate on edit when pricing inputs are unchanged, handles rate_selection_required, service_in_progress & conflict 409", async () => {
+    const reviseMock = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockRejectedValueOnce(new ApiRequestError(409, "service_in_progress", "Servicio en curso"))
+      .mockRejectedValueOnce(new ApiRequestError(409, "rate_selection_required", "Requiere elegir"))
+      .mockResolvedValueOnce({ ...sampleReservation, revision: 2 });
+
+    const mocks = buildMockApis({
+      reservations: { reviseReservation: reviseMock },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    expect(await screen.findByText(es.reservations.form.keepFrozenNotice)).toBeTruthy();
+    expect(mocks.ratesApi.getTransferRateOptions).not.toHaveBeenCalled();
+
+    // Edit non-pricing field (flight) -> hits service_in_progress -> explains editable vs locked fields & keeps draft
+    const flightInput = screen.getByLabelText(es.reservations.form.fields.flight);
+    await userEvent.clear(flightInput);
+    await userEvent.type(flightInput, "DL 890");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(reviseMock.mock.calls[0][3].routes[0].rate).toEqual({ choice: "keep" });
+    expect(
+      (await screen.findAllByText(es.reservations.form.conflicts.service_in_progress)).length,
+    ).toBeGreaterThan(0);
+    expect((flightInput as HTMLInputElement).value).toBe("DL 890");
+
+    // Next attempt hits simulated rate_selection_required -> preserves flight, loads options
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(
+      (await screen.findAllByText(es.reservations.form.conflicts.rate_selection_required)).length,
+    ).toBeGreaterThan(0);
+
+    // Choose option and save successfully
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(reviseMock).toHaveBeenCalledTimes(3));
+    expect(reviseMock.mock.calls[2][3].routes[0].rate).toEqual({
+      choice: "authorized",
+      id: singleRateOption.id,
+      revision: 1,
+    });
+  });
+
+  it("handles 409 revision conflict preserving draft, showing comparison and reloading latest version", async () => {
+    const updatedServerReservation: Reservation = {
+      ...sampleReservation,
+      revision: 2,
+      public_notes: "Versión actualizada en servidor",
+    };
+    const getReservationMock = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockResolvedValue(updatedServerReservation);
+
+    const reviseMock = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "conflict", "Conflicto de revisión", { currentRevision: 2 }),
+      )
+      .mockResolvedValueOnce({ ...updatedServerReservation, revision: 3 });
+
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: getReservationMock,
+        reviseReservation: reviseMock,
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    const publicNotesInput = await screen.findByLabelText<HTMLTextAreaElement>(
+      es.reservations.form.fields.public_notes,
+    );
+    await userEvent.clear(publicNotesInput);
+    await userEvent.type(publicNotesInput, "Borrador local del operador");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+
+    expect(await screen.findByText(es.patterns.conflict.title)).toBeTruthy();
+    expect(await screen.findByText("Versión actualizada en servidor")).toBeTruthy();
+    expect(publicNotesInput.value).toBe("Borrador local del operador");
+
+    // Reload latest discards typed draft and updates form to revision 2
+    await userEvent.click(screen.getByRole("button", { name: es.patterns.conflict.reloadAction }));
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText<HTMLTextAreaElement>(es.reservations.form.fields.public_notes).value,
+      ).toBe("Versión actualizada en servidor"),
+    );
+  });
+
+  it("renders voucher preview exclusively from /voucher (no internal notes, prices, or contact emails) with print container isolation", async () => {
+    const mocks = buildMockApis();
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          reservationId={sampleReservation.id}
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}`,
+    );
+
+    // Internal notes appear inside .no-print detail section, NEVER inside .print-voucher-only voucher card
+    expect(await screen.findByText("SECRETO INTERNO NO IMPRIMIR")).toBeTruthy();
+    const voucherSection = await screen.findByRole("article", { name: "R-0001" });
+    expect(voucherSection.classList.contains("print-voucher-only")).toBe(true);
+    expect(within(voucherSection).getByText("Cartel con nombre en llegada.")).toBeTruthy();
+    expect(within(voucherSection).queryByText("SECRETO INTERNO NO IMPRIMIR")).toBeNull();
+    expect(within(voucherSection).queryByText("55.00 USD")).toBeNull();
+    expect(within(voucherSection).queryByText("elena@example.invalid")).toBeNull();
+
+    // History button opens audit log with actor_name
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.history }));
+    expect(await screen.findByText("Sofía Peña")).toBeTruthy();
+  });
+});
+
+describe("Review points 1 to 10 on #203", () => {
+  const secondRateOption: TransferRateOption = {
+    id: "44444444-4444-4444-8444-444444444499",
+    revision: 3,
+    amount: "70.00",
+    charge_unit: "service",
+    currency: "USD",
+    vehicle: "SUV VIP",
+    max_passengers: 4,
+  };
+
+  it("Point 1 (create): retries byte-for-byte identical body when options change/fail after uncertainty, and treats rate-only change as modified content", async () => {
+    const getOptions = vi
+      .fn<RatesApi["getTransferRateOptions"]>()
+      .mockResolvedValueOnce({ data: [singleRateOption, secondRateOption] })
+      .mockRejectedValue(new Error("Fallo de red recargando tarifas"));
+
+    const createReservation = vi
+      .fn<ReservationsApi["createReservation"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(503, "timeout", "Tiempo agotado", { uncertain: true }),
+      )
+      .mockResolvedValueOnce({ ...sampleReservation, code: "R-0101" });
+
+    const mocks = buildMockApis({
+      rates: { getTransferRateOptions: getOptions },
+      reservations: { createReservation },
+    });
+
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+
+    const originSelect = await screen.findByLabelText(es.reservations.form.fields.origin_id);
+    await within(originSelect).findByRole("option", { name: airportOrigin.name });
+    await userEvent.selectOptions(originSelect, airportOrigin.id);
+    const lodgingSelect = screen.getByLabelText(es.reservations.lodgingPicker.selectLabel);
+    await within(lodgingSelect).findByRole("option", { name: hotelWithZone.name });
+    await userEvent.selectOptions(lodgingSelect, hotelWithZone.id);
+    await userEvent.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    await userEvent.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Diego Prueba",
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+
+    expect(await screen.findByText(es.patterns.form.uncertainTitle)).toBeTruthy();
+
+    // Force options query failure/replacement after uncertainty
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "rate-options"),
+    });
+    expect(await screen.findByText(es.reservations.form.optionsError)).toBeTruthy();
+
+    // Retry must succeed with exact byte-for-byte identical body & operation_id
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    await screen.findByText(es.reservations.form.createdTitle("R-0101"));
+    expect(createReservation).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(createReservation.mock.calls[1][2])).toBe(
+      JSON.stringify(createReservation.mock.calls[0][2]),
+    );
+
+    // Second scenario: changing ONLY the rate radio after uncertain must block new dispatch
+    cleanup();
+    const getOptions2 = vi
+      .fn<RatesApi["getTransferRateOptions"]>()
+      .mockResolvedValue({ data: [singleRateOption, secondRateOption] });
+    const createReservation2 = vi
+      .fn<ReservationsApi["createReservation"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "timeout", "Red", { uncertain: true }))
+      .mockResolvedValueOnce({ ...sampleReservation, code: "R-0102" });
+    const mocks2 = buildMockApis({
+      rates: { getTransferRateOptions: getOptions2 },
+      reservations: { createReservation: createReservation2 },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks2.reservationsApi}
+          catalogApi={mocks2.catalogApi}
+          partiesApi={mocks2.partiesApi}
+          ratesApi={mocks2.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+
+    const originSelect2 = await screen.findByLabelText(es.reservations.form.fields.origin_id);
+    await within(originSelect2).findByRole("option", { name: airportOrigin.name });
+    await userEvent.selectOptions(originSelect2, airportOrigin.id);
+    const lodgingSelect2 = screen.getByLabelText(es.reservations.lodgingPicker.selectLabel);
+    await within(lodgingSelect2).findByRole("option", { name: hotelWithZone.name });
+    await userEvent.selectOptions(lodgingSelect2, hotelWithZone.id);
+    await userEvent.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    await userEvent.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "María Tarifa",
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.form.uncertainTitle)).toBeTruthy();
+
+    // Change ONLY selected rate radio and submit -> treated as modified content (blocked, zero POSTs)
+    await userEvent.click(screen.getByRole("radio", { name: /SUV VIP/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.form.uncertainBlockedEdit)).toBeTruthy();
+    expect(createReservation2).toHaveBeenCalledTimes(1);
+  });
+
+  it("Point 1 (edit): retries byte-for-byte identical body when options reload/change, and blocks rate-only change after uncertainty", async () => {
+    const getOptions = vi
+      .fn<RatesApi["getTransferRateOptions"]>()
+      .mockResolvedValueOnce({ data: [singleRateOption, secondRateOption] })
+      .mockResolvedValueOnce({ data: [{ ...secondRateOption, revision: 99 }] });
+
+    const reviseReservation = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "timeout", "Red", { uncertain: true }))
+      .mockResolvedValueOnce({ ...sampleReservation, revision: 2 });
+
+    const mocks = buildMockApis({
+      rates: { getTransferRateOptions: getOptions },
+      reservations: { reviseReservation },
+    });
+
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    await screen.findByText(es.reservations.form.keepFrozenNotice);
+    await userEvent.click(
+      screen.getByRole("button", { name: es.reservations.actions.consultCurrentRates }),
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+
+    expect(await screen.findByText(es.patterns.form.uncertainTitle)).toBeTruthy();
+
+    // Options refresh removes singleRateOption and returns another option
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "rate-options"),
+    });
+    await screen.findByRole("radio", { name: /SUV VIP/ });
+    expect(screen.queryByRole("radio", { name: /Van Ejecutiva/ })).toBeNull();
+
+    // Trying to switch to keepFrozenRate after uncertain is detected as modified content!
+    await userEvent.click(
+      screen.getByRole("button", { name: es.reservations.actions.keepFrozenRate }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.form.uncertainBlockedEdit)).toBeTruthy();
+    expect(reviseReservation).toHaveBeenCalledTimes(1);
+
+    // Retry original sends byte-for-byte identical body with singleRateOption + same operation_id!
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(2));
+    expect(JSON.stringify(reviseReservation.mock.calls[1][3])).toBe(
+      JSON.stringify(reviseReservation.mock.calls[0][3]),
+    );
+  });
+
+  it("Point 2: background detail refetch with revision +1 preserves typed draft and sends pinned base expected_revision", async () => {
+    const getReservation = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockResolvedValue({
+        ...sampleReservation,
+        revision: 2,
+        public_notes: "Otra nota externa",
+      });
+    const reviseReservation = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockResolvedValue({ ...sampleReservation, revision: 3 });
+
+    const mocks = buildMockApis({
+      reservations: { getReservation, reviseReservation },
+    });
+
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    const publicNotes = await screen.findByLabelText<HTMLTextAreaElement>(
+      es.reservations.form.fields.public_notes,
+    );
+    await userEvent.clear(publicNotes);
+    await userEvent.type(publicNotes, "Borrador que no debe perderse");
+
+    // Simulate background refetch returning revision 2
+    await queryClient.invalidateQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    await waitFor(() => expect(getReservation).toHaveBeenCalledTimes(2));
+
+    expect(
+      screen.getByLabelText<HTMLTextAreaElement>(es.reservations.form.fields.public_notes).value,
+    ).toBe("Borrador que no debe perderse");
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
+    expect(reviseReservation.mock.calls[0][3].expected_revision).toBe(1);
+    expect(reviseReservation.mock.calls[0][3].public_notes).toBe("Borrador que no debe perderse");
+  });
+
+  it("Point 3: allows spaces in Titular filter, avoids per-keystroke queries, submits on Enter/Aplicar, and syncs on external clear", async () => {
+    const listReservations = vi
+      .fn<ReservationsApi["listReservations"]>()
+      .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false });
+    const mocks = buildMockApis({ reservations: { listReservations } });
+
+    renderWithReservationRouter(({ search, setSearch }) => (
+      <ReservationsListView
+        reservationsApi={mocks.reservationsApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText(sampleReservation.holder_name);
+    const initialCalls = listReservations.mock.calls.length;
+
+    const holderInput = screen.getByLabelText<HTMLInputElement>(es.reservations.filters.holder);
+    await userEvent.type(holderInput, "Ana María");
+    expect(holderInput.value).toBe("Ana María");
+    // No query launched per keystroke
+    expect(listReservations).toHaveBeenCalledTimes(initialCalls);
+
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(listReservations).toHaveBeenLastCalledWith(
+        adminMembership,
+        expect.objectContaining({ holder: "Ana María" }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    // Clear filters syncs URL back and resets local draft
+    await userEvent.click(screen.getByRole("button", { name: es.patterns.filters.clear }));
+    await waitFor(() => expect(holderInput.value).toBe(""));
+  });
+
+  it("Points 4, 5, 6, 8, 9 & 10: validates/sends language, keeps seconds when time untouched, blocks unknown agency policy, uses 'Selecciona una agencia', pending-rate edit flow, and accurate createdDescription", async () => {
+    // Part A: agency policy loading/error blocks save; 'Selecciona una agencia'; language + createdDescription (rule_pending / pending)
+    const getAgency = vi
+      .fn<PartiesApi["getAgency"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "unavailable", "Error temporal"))
+      .mockResolvedValue(agencyRequired);
+
+    const rulePendingCreated: Reservation = {
+      ...sampleReservation,
+      code: "R-0105",
+      routes: [
+        {
+          ...sampleReservation.routes[0],
+          total: null,
+          total_status: "rule_pending",
+        },
+      ],
+    };
+    const createReservation = vi
+      .fn<ReservationsApi["createReservation"]>()
+      .mockResolvedValueOnce(rulePendingCreated);
+
+    const mocks = buildMockApis({
+      parties: { getAgency },
+      reservations: { createReservation },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+
+    const originSelect = await screen.findByLabelText(es.reservations.form.fields.origin_id);
+    await within(originSelect).findByRole("option", { name: airportOrigin.name });
+    await userEvent.selectOptions(originSelect, airportOrigin.id);
+    const lodgingSelect = screen.getByLabelText(es.reservations.lodgingPicker.selectLabel);
+    await within(lodgingSelect).findByRole("option", { name: hotelWithZone.name });
+    await userEvent.selectOptions(lodgingSelect, hotelWithZone.id);
+
+    // Point 8: agency empty label
+    const agencySelect = screen.getByLabelText(es.catalog.rates.agencyPickerSelectLabel);
+    expect(
+      within(agencySelect).getByRole("option", { name: es.reservations.form.selectAgencyOption }),
+    ).toBeTruthy();
+    expect(
+      within(agencySelect).queryByRole("option", { name: es.reservations.filters.allAgencies }),
+    ).toBeNull();
+
+    // Point 6: agency error inline + Retry blocks save
+    await within(agencySelect).findByRole("option", { name: agencyRequired.name ?? "" });
+    await userEvent.selectOptions(agencySelect, agencyRequired.id);
+    expect(await screen.findByText(es.reservations.form.agencyPolicyError)).toBeTruthy();
+
+    await userEvent.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Claudia Gómez",
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(createReservation).not.toHaveBeenCalled();
+
+    // Retry loads required policy
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.retry }));
+    expect(await screen.findByText(es.reservations.form.agencyReferenceRequiredHint)).toBeTruthy();
+
+    // Point 4: invalid 2-char language blocked; normalized lowercase "fr" sent
+    const langInput = screen.getByLabelText(es.reservations.form.fields.language);
+    await userEvent.type(langInput, "s1");
+    await userEvent.type(screen.getByLabelText(/Referencia de la agencia/), "REF-99");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.reservations.form.validation.languageInvalid)).toBeTruthy();
+    expect(createReservation).not.toHaveBeenCalled();
+
+    await userEvent.clear(langInput);
+    await userEvent.type(langInput, "FR");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+
+    await waitFor(() => expect(createReservation).toHaveBeenCalledTimes(1));
+    expect(createReservation.mock.calls[0][2].language).toBe("fr");
+    // Point 10: rule_pending description (does NOT claim precio congelado!)
+    expect(
+      await screen.findByText(
+        es.reservations.form.createdDescriptionFor("authorized", "rule_pending"),
+      ),
+    ).toBeTruthy();
+    expect(es.reservations.form.createdDescriptionFor("pending", "rate_pending")).not.toContain(
+      "precio congelado",
+    );
+
+    // Part B: Edit pending reservation (Point 5 seconds, Point 4 language edit, Point 9 pending -> consult -> pick OR save pending)
+    cleanup();
+    const pendingWithSeconds: Reservation = {
+      ...sampleReservation,
+      source: "office",
+      channel: "b2c",
+      agency_id: null,
+      agency_name: null,
+      contact_id: null,
+      agency_reference: null,
+      language: "en",
+      routes: [
+        {
+          ...sampleReservation.routes[0],
+          scheduled_at: "2026-12-20T14:30:45-04:00",
+          rate_status: "pending",
+          rate: null,
+          total: null,
+          total_status: "rate_pending",
+        },
+      ],
+    };
+    const getOptionsEdit = vi
+      .fn<RatesApi["getTransferRateOptions"]>()
+      .mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: [singleRateOption] });
+    const reviseReservation = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockResolvedValue({ ...pendingWithSeconds, revision: 2 });
+
+    const editMocks = buildMockApis({
+      rates: { getTransferRateOptions: getOptionsEdit },
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(pendingWithSeconds),
+        reviseReservation,
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={pendingWithSeconds.id}
+          reservationsApi={editMocks.reservationsApi}
+          catalogApi={editMocks.catalogApi}
+          partiesApi={editMocks.partiesApi}
+          ratesApi={editMocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${pendingWithSeconds.id}/editar`,
+    );
+
+    // Point 9: Pending copy shown (NOT frozen rate notice) + consult rates button visible
+    expect(await screen.findByText(es.reservations.form.keepPendingNotice)).toBeTruthy();
+    expect(screen.queryByText(es.reservations.form.keepFrozenNotice)).toBeNull();
+
+    // Consult when still empty -> still allows saving as pending + preserves :45 seconds + updates language!
+    await userEvent.click(
+      screen.getByRole("button", { name: es.reservations.actions.consultCurrentRates }),
+    );
+    expect(
+      await screen.findByText(new RegExp(es.reservations.form.optionsEmptyPendingNotice)),
+    ).toBeTruthy();
+
+    const editLang = screen.getByLabelText(es.reservations.form.fields.language);
+    await userEvent.clear(editLang);
+    await userEvent.type(editLang, "pt");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+
+    await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
+    expect(reviseReservation.mock.calls[0][3].language).toBe("pt");
+    expect(reviseReservation.mock.calls[0][3].routes[0].scheduled_at).toBe(
+      "2026-12-20T14:30:45-04:00",
+    );
+    expect(reviseReservation.mock.calls[0][3].routes[0].rate).toEqual({ choice: "pending" });
+
+    // Re-open pending edit when consult returns rate option -> pick -> save authorized
+    cleanup();
+    const editMocks2 = buildMockApis({
+      rates: {
+        getTransferRateOptions: vi.fn().mockResolvedValue({ data: [singleRateOption] }),
+      },
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(pendingWithSeconds),
+        reviseReservation: vi.fn().mockResolvedValue({ ...sampleReservation, revision: 2 }),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={pendingWithSeconds.id}
+          reservationsApi={editMocks2.reservationsApi}
+          catalogApi={editMocks2.catalogApi}
+          partiesApi={editMocks2.partiesApi}
+          ratesApi={editMocks2.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${pendingWithSeconds.id}/editar`,
+    );
+    await screen.findByText(es.reservations.form.keepPendingNotice);
+    await userEvent.click(
+      screen.getByRole("button", { name: es.reservations.actions.consultCurrentRates }),
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() =>
+      expect(editMocks2.reservationsApi.reviseReservation).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      (editMocks2.reservationsApi.reviseReservation as ReturnType<typeof vi.fn>).mock.calls[0][3]
+        .routes[0].rate,
+    ).toEqual({
+      choice: "authorized",
+      id: singleRateOption.id,
+      revision: 1,
+    });
+  });
+
+  it("Point 7: detail renders language, contact & representative names with 'No disponible' / 'Usuario #N' fallbacks, and history detects contact, same-source rep, language & rate revision/amount diffs", async () => {
+    // 1) Detail renders language + contact name on B2B, and 'No disponible' when unresolved (never UUID!)
+    const failContactMocks = buildMockApis({
+      parties: {
+        getContact: vi.fn().mockRejectedValue(new Error("404")),
+      },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={failContactMocks.reservationsApi}
+          catalogApi={failContactMocks.catalogApi}
+          partiesApi={failContactMocks.partiesApi}
+          membership={adminMembership}
+          reservationId={sampleReservation.id}
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}`,
+    );
+    expect(await screen.findByText("es")).toBeTruthy();
+    expect(await screen.findByText(es.reservations.unavailableLabel)).toBeTruthy();
+    expect(screen.queryByText(agencyContact.id)).toBeNull();
+
+    // 2) Representative detail shows named representative (never 'Usuario #19' when resolved)
+    cleanup();
+    const repReservation: Reservation = {
+      ...sampleReservation,
+      source: "representative",
+      channel: "b2c",
+      agency_id: null,
+      agency_name: null,
+      contact_id: null,
+      agency_reference: null,
+      representative_user_id: representativeMember.id,
+    };
+    const repMocks = buildMockApis({
+      reservations: { getReservation: vi.fn().mockResolvedValue(repReservation) },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={repMocks.reservationsApi}
+          catalogApi={repMocks.catalogApi}
+          partiesApi={repMocks.partiesApi}
+          membership={adminMembership}
+          reservationId={repReservation.id}
+        />
+      ),
+      `/app/reservaciones/${repReservation.id}`,
+    );
+    expect(await screen.findByText(representativeMember.name)).toBeTruthy();
+    expect(screen.queryByText(es.catalog.history.actorUser(representativeMember.id))).toBeNull();
+
+    // 3) History helper detects language, contact_id, same-source representative_user_id, and rate revision/amount with identical total
+    const baseSnapshot: ReservationSnapshot = {
+      id: sampleReservation.id,
+      code: sampleReservation.code,
+      type: "transfer",
+      branch_id: "puj-01",
+      holder_name: sampleReservation.holder_name,
+      email: sampleReservation.email,
+      phone: sampleReservation.phone,
+      adults: 2,
+      children: 0,
+      infants: 0,
+      members: [],
+      language: "es",
+      public_notes: null,
+      internal_notes: null,
+      source: "agency",
+      channel: "b2b",
+      agency_id: agencyRequired.id,
+      contact_id: agencyContact.id,
+      agency_reference: "REF-1",
+      representative_user_id: null,
+      revision: 1,
+      routes: [
+        {
+          id: sampleReservation.routes[0].id,
+          origin_id: airportOrigin.id,
+          destination_id: hotelWithZone.id,
+          classification: "arrival",
+          mode: "private",
+          scheduled_at: "2026-12-20T14:30:00-04:00",
+          business_date: "2026-12-20",
+          flight: null,
+          zone_id: zoneBavaroId,
+          rate_status: "authorized",
+          rate: {
+            id: singleRateOption.id,
+            revision: 1,
+            amount: "25.00",
+            charge_unit: "person",
+            currency: "USD",
+            vehicle: "Sedán",
+            max_passengers: 3,
+          },
+          total: "50.00",
+          total_status: "calculated",
+        },
+      ],
+    };
+
+    const contact2Id = "66666666-6666-4666-8666-666666666669";
+    const afterSameTotalDiff: ReservationSnapshot = {
+      ...baseSnapshot,
+      language: "en",
+      contact_id: contact2Id,
+      revision: 2,
+      routes: [
+        {
+          ...baseSnapshot.routes[0],
+          rate: {
+            id: singleRateOption.id,
+            revision: 2,
+            amount: "50.00",
+            charge_unit: "service",
+            currency: "USD",
+            vehicle: "Van",
+            max_passengers: 6,
+          },
+          total: "50.00",
+        },
+      ],
+    };
+
+    const diffLines1 = formatReservationChangeSummary(
+      {
+        operation_id: "op-1",
+        entity_id: baseSnapshot.id,
+        actor_user_id: 7,
+        actor_name: "Sofía Peña",
+        before: baseSnapshot,
+        after: afterSameTotalDiff,
+        occurred_at: "2026-12-17T12:00:00Z",
+      },
+      {
+        resolvePlaceName: (id) => id,
+        resolveAgencyName: () => agencyRequired.name ?? "Agencia",
+        resolveContactName: (cid) =>
+          cid === agencyContact.id
+            ? (agencyContact.name ?? "Laura Méndez")
+            : es.reservations.unavailableLabel,
+        resolveRepresentativeName: (uid) => (uid ? es.catalog.history.actorUser(uid) : "—"),
+      },
+    );
+
+    expect(diffLines1.some((line) => line.includes("Idioma del pasajero: es → en"))).toBe(true);
+    expect(diffLines1.some((line) => line.includes("Laura Méndez → No disponible"))).toBe(true);
+    expect(diffLines1.some((line) => line.includes("rev. 1") && line.includes("rev. 2"))).toBe(
+      true,
+    );
+
+    // Same-source representative change
+    const repBefore: ReservationSnapshot = {
+      ...baseSnapshot,
+      source: "representative",
+      channel: "b2c",
+      agency_id: null,
+      contact_id: null,
+      agency_reference: null,
+      representative_user_id: representativeMember.id,
+    };
+    const repAfter: ReservationSnapshot = {
+      ...repBefore,
+      representative_user_id: 88,
+      revision: 3,
+    };
+    const diffLines2 = formatReservationChangeSummary(
+      {
+        operation_id: "op-2",
+        entity_id: repBefore.id,
+        actor_user_id: 7,
+        actor_name: "Sofía Peña",
+        before: repBefore,
+        after: repAfter,
+        occurred_at: "2026-12-17T12:05:00Z",
+      },
+      {
+        resolvePlaceName: (id) => id,
+        resolveAgencyName: () => "General",
+        resolveContactName: () => es.reservations.unavailableLabel,
+        resolveRepresentativeName: (uid) =>
+          uid === representativeMember.id
+            ? representativeMember.name
+            : uid
+              ? es.catalog.history.actorUser(uid)
+              : "—",
+      },
+    );
+    expect(
+      diffLines2.some((line) => line.includes("Diego Morales") && line.includes("Usuario #88")),
+    ).toBe(true);
+  });
+
+  it("keeps ReservationFormView mounted with typed draft and allows saving when background refetch fails (500 or 404)", async () => {
+    const getReservationMock = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockRejectedValueOnce(new ApiRequestError(500, "server_error", "Fallo temporal de red"))
+      .mockRejectedValueOnce(new ApiRequestError(404, "not_found", "No encontrada"));
+
+    const reviseMock = vi.fn<ReservationsApi["reviseReservation"]>().mockResolvedValueOnce({
+      ...sampleReservation,
+      holder_name: "Elena Navarro Editada",
+      revision: 2,
+    });
+
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: getReservationMock,
+        reviseReservation: reviseMock,
+      },
+    });
+
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    const holderInput = await screen.findByLabelText<HTMLInputElement>(
+      new RegExp(es.reservations.form.fields.holder_name),
+    );
+    await userEvent.clear(holderInput);
+    await userEvent.type(holderInput, "Elena Navarro Editada");
+
+    // 1) Transient 500 background refetch fails -> form stays mounted with draft
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    await waitFor(() => expect(getReservationMock).toHaveBeenCalledTimes(2));
+    expect(
+      screen.getByLabelText<HTMLInputElement>(new RegExp(es.reservations.form.fields.holder_name))
+        .value,
+    ).toBe("Elena Navarro Editada");
+    expect(screen.queryByText(es.reservations.errors.loadDetailFailed)).toBeNull();
+
+    // 2) 404 background refetch fails -> form still stays mounted; server decides on save
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    await waitFor(() => expect(getReservationMock).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(es.reservations.notFoundTitle)).toBeNull();
+    expect(
+      screen.getByLabelText<HTMLInputElement>(new RegExp(es.reservations.form.fields.holder_name))
+        .value,
+    ).toBe("Elena Navarro Editada");
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(reviseMock).toHaveBeenCalledTimes(1));
+    expect(reviseMock.mock.calls[0]?.[3]).toMatchObject({
+      expected_revision: 1,
+      holder_name: "Elena Navarro Editada",
+    });
+  });
+
+  it("keeps ReservationDetailView data with retry banner on transient refetch failure and shows Not Found on 404 refetch", async () => {
+    const getReservationMock = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockRejectedValueOnce(new ApiRequestError(500, "server_error", "Tiempo de espera agotado"))
+      .mockResolvedValueOnce({ ...sampleReservation, revision: 2 })
+      .mockRejectedValueOnce(new ApiRequestError(404, "not_found", "No encontrada"));
+
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: getReservationMock,
+      },
+    });
+
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          reservationId={sampleReservation.id}
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}`,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: es.reservations.detail.title("R-0001") }),
+    ).toBeTruthy();
+
+    // Transient failure preserves data + shows inline error banner with Retry
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    const alertBanner = await screen.findByRole("alert");
+    expect(within(alertBanner).getByText(es.reservations.errors.loadDetailFailed)).toBeTruthy();
+    expect(within(alertBanner).getByText("Tiempo de espera agotado")).toBeTruthy();
+    expect(screen.getAllByText("Elena Navarro").length).toBeGreaterThanOrEqual(1);
+
+    // Clicking Retry recovers and clears alert
+    await userEvent.click(
+      within(alertBanner).getByRole("button", { name: es.catalog.actions.retry }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(es.reservations.errors.loadDetailFailed)).toBeNull(),
+    );
+    expect(await screen.findByText(/Revisión 2/)).toBeTruthy();
+
+    // 404 on refetch displays Not Found state
+    await queryClient.refetchQueries({
+      queryKey: scopedQueryKey(adminMembership, "reservations", "detail", sampleReservation.id),
+    });
+    expect(await screen.findByText(es.reservations.notFoundTitle)).toBeTruthy();
+  });
+
+  it("shows single-field 409 conflict diffs for phone-only change, contact-only change, and full comparison fields", async () => {
+    const secondContact: PartyContactRead = {
+      ...agencyContact,
+      id: "44444444-4444-4444-8444-444444444499",
+      name: "Carlos Ruiz",
+      email: "carlos@caribe.example",
+      phone: "+1 809 555 0909",
+    };
+
+    // Case A: Server changed ONLY phone
+    const serverPhoneUpdated: Reservation = {
+      ...sampleReservation,
+      revision: 2,
+      phone: "+1 829 555 7777",
+    };
+    const getPhoneRes = vi
+      .fn<ReservationsApi["getReservation"]>()
+      .mockResolvedValueOnce(sampleReservation)
+      .mockResolvedValue(serverPhoneUpdated);
+    const revisePhoneMock = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "conflict", "Conflicto de revisión", { currentRevision: 2 }),
+      );
+
+    const mocksA = buildMockApis({
+      reservations: {
+        getReservation: getPhoneRes,
+        reviseReservation: revisePhoneMock,
+      },
+    });
+
+    const viewA = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocksA.reservationsApi}
+          catalogApi={mocksA.catalogApi}
+          partiesApi={mocksA.partiesApi}
+          ratesApi={mocksA.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    const phoneInput = await screen.findByLabelText<HTMLInputElement>(
+      es.reservations.form.fields.phone,
+    );
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.conflict.title)).toBeTruthy();
+    expect(await screen.findByText("+1 829 555 7777")).toBeTruthy();
+    const phoneRowHeader = screen.getByRole("rowheader", {
+      name: es.reservations.form.fields.phone,
+    });
+    const phoneRow = phoneRowHeader.closest("tr");
+    expect(phoneRow).not.toBeNull();
+    if (phoneRow) {
+      expect(within(phoneRow).getByText("+1 829 555 7777")).toBeTruthy();
+      expect(within(phoneRow).getByText(phoneInput.value)).toBeTruthy();
+    }
+    viewA.unmount();
+
+    // Case B: Server changed ONLY agency contact (resolved via getContact when not in active list)
+    const serverContactUpdated: Reservation = {
+      ...sampleReservation,
+      revision: 2,
+      contact_id: secondContact.id,
+    };
+    const mocksB = buildMockApis({
+      reservations: {
+        getReservation: vi
+          .fn<ReservationsApi["getReservation"]>()
+          .mockResolvedValueOnce(sampleReservation)
+          .mockResolvedValue(serverContactUpdated),
+        reviseReservation: vi
+          .fn<ReservationsApi["reviseReservation"]>()
+          .mockRejectedValueOnce(
+            new ApiRequestError(409, "conflict", "Conflicto de revisión", { currentRevision: 2 }),
+          ),
+      },
+      parties: {
+        getContact: vi.fn().mockResolvedValue(secondContact),
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocksB.reservationsApi}
+          catalogApi={mocksB.catalogApi}
+          partiesApi={mocksB.partiesApi}
+          ratesApi={mocksB.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+
+    await screen.findByLabelText<HTMLSelectElement>(es.reservations.form.fields.contact_id);
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(await screen.findByText(es.patterns.conflict.title)).toBeTruthy();
+    const contactRowHeader = await screen.findByRole("rowheader", {
+      name: es.reservations.form.fields.contact_id,
+    });
+    const contactRow = contactRowHeader.closest("tr");
+    expect(contactRow).not.toBeNull();
+    if (contactRow) {
+      expect(await within(contactRow).findByText("Carlos Ruiz")).toBeTruthy();
+      expect(within(contactRow).getByText("Laura Méndez")).toBeTruthy();
+    }
+
+    // Unit check for remaining conflict comparison fields: email, flight, members, reference & rate
+    const draftValues = reservationToFormValues(sampleReservation);
+    const serverAllDiff: Reservation = {
+      ...sampleReservation,
+      email: "otro@example.com",
+      phone: "+1 829 000 0000",
+      members: ["Otro Acompañante"],
+      contact_id: secondContact.id,
+      agency_reference: "REF-SERVER-9",
+      routes: [
+        {
+          ...sampleReservation.routes[0],
+          flight: "JB 999",
+          rate: {
+            id: singleRateOption.id,
+            revision: 2,
+            amount: "75.00",
+            charge_unit: "service",
+            currency: "USD",
+            vehicle: "SUV VIP",
+            max_passengers: 6,
+          },
+          total: "75.00",
+        },
+      ],
+    };
+    const rows = buildReservationConflictComparison(
+      draftValues,
+      serverAllDiff,
+      {
+        resolvePlaceName: (id) => id,
+        resolveAgencyName: () => agencyRequired.name ?? "Agencia",
+        resolveContactName: (cid) =>
+          (cid === secondContact.id ? secondContact.name : agencyContact.name) ??
+          es.reservations.unavailableLabel,
+        resolveRepresentativeName: () => "—",
+      },
+      { draftRateLabel: "Van Ejecutiva · 55.00 USD por vehículo (rev. 1)" },
+    );
+    const byLabel = new Map(rows.map((r) => [r.label, r]));
+    expect(byLabel.get(es.reservations.form.fields.email)).toEqual({
+      label: es.reservations.form.fields.email,
+      serverValue: "otro@example.com",
+      draftValue: "elena@example.invalid",
+    });
+    expect(byLabel.get(es.reservations.form.fields.flight)).toEqual({
+      label: es.reservations.form.fields.flight,
+      serverValue: "JB 999",
+      draftValue: "AA 1042",
+    });
+    expect(byLabel.get(es.reservations.form.fields.members)).toEqual({
+      label: es.reservations.form.fields.members,
+      serverValue: "Otro Acompañante",
+      draftValue: "Marco Navarro, Lucas Navarro",
+    });
+    expect(byLabel.get(es.reservations.form.fields.agency_reference)).toEqual({
+      label: es.reservations.form.fields.agency_reference,
+      serverValue: "REF-SERVER-9",
+      draftValue: "REF-884",
+    });
+    expect(byLabel.get(es.reservations.detail.appliedRateLabel)?.serverValue).toContain(
+      "SUV VIP · 75.00 USD por vehículo (rev. 2)",
+    );
+    expect(byLabel.get(es.reservations.detail.appliedRateLabel)?.draftValue).toBe(
+      "Van Ejecutiva · 55.00 USD por vehículo (rev. 1)",
+    );
+  });
+
+  it("renders all routes and disables Editar with the multi-route notice when a reservation has more than one route", async () => {
+    const multiRouteReservation: Reservation = {
+      ...sampleReservation,
+      routes: [
+        sampleReservation.routes[0],
+        {
+          id: "88888888-8888-4888-8888-888888888882",
+          origin_id: hotelWithZone.id,
+          origin_name: hotelWithZone.name,
+          destination_id: airportOrigin.id,
+          destination_name: airportOrigin.name,
+          classification: "arrival",
+          mode: "shared",
+          scheduled_at: "2026-12-27T11:15:00-04:00",
+          business_date: "2026-12-27",
+          flight: "DL 408",
+          zone_id: zoneBavaroId,
+          rate_status: "authorized",
+          rate: {
+            id: "44444444-4444-4444-8444-444444444499",
+            revision: 3,
+            amount: "70.00",
+            charge_unit: "service",
+            currency: "USD",
+            vehicle: "Minibús Turístico",
+            max_passengers: 12,
+          },
+          total: "70.00",
+          total_status: "calculated",
+        },
+      ],
+    };
+
+    const multiVoucher: ReservationVoucher = {
+      code: multiRouteReservation.code,
+      revision: multiRouteReservation.revision,
+      holder_name: multiRouteReservation.holder_name,
+      members: multiRouteReservation.members,
+      adults: multiRouteReservation.adults,
+      children: multiRouteReservation.children,
+      infants: multiRouteReservation.infants,
+      public_notes: multiRouteReservation.public_notes,
+      agency_name: multiRouteReservation.agency_name,
+      agency_reference: multiRouteReservation.agency_reference,
+      routes: multiRouteReservation.routes.map((routeItem) => ({
+        classification: routeItem.classification,
+        mode: routeItem.mode,
+        origin_name: routeItem.origin_name,
+        destination_name: routeItem.destination_name,
+        scheduled_at: routeItem.scheduled_at,
+        flight: routeItem.flight,
+      })),
+    };
+
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(multiRouteReservation),
+        getReservationVoucher: vi.fn().mockResolvedValue(multiVoucher),
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          reservationId={multiRouteReservation.id}
+        />
+      ),
+      `/app/reservaciones/${multiRouteReservation.id}`,
+    );
+
+    expect((await screen.findAllByText("AA 1042")).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Ruta 1").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Ruta 2").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("DL 408").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("55.00 USD")).toBeTruthy();
+    expect(screen.getByText("70.00 USD")).toBeTruthy();
+
+    const editButton = screen.getByRole("button", { name: es.catalog.actions.edit });
+    expect((editButton as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(es.reservations.detail.multipleRoutesEditNotice)).toBeTruthy();
+  });
+
+  it("blocks /editar with a read-only StatePanel and link to detail without calling reviseReservation when routes.length > 1", async () => {
+    const multiRouteReservation: Reservation = {
+      ...sampleReservation,
+      routes: [
+        sampleReservation.routes[0],
+        {
+          id: "88888888-8888-4888-8888-888888888882",
+          origin_id: hotelWithZone.id,
+          origin_name: hotelWithZone.name,
+          destination_id: airportOrigin.id,
+          destination_name: airportOrigin.name,
+          classification: "arrival",
+          mode: "shared",
+          scheduled_at: "2026-12-27T11:15:00-04:00",
+          business_date: "2026-12-27",
+          flight: "DL 408",
+          zone_id: zoneBavaroId,
+          rate_status: "authorized",
+          rate: {
+            id: "44444444-4444-4444-8444-444444444499",
+            revision: 3,
+            amount: "70.00",
+            charge_unit: "service",
+            currency: "USD",
+            vehicle: "Minibús Turístico",
+            max_passengers: 12,
+          },
+          total: "70.00",
+          total_status: "calculated",
+        },
+      ],
+    };
+
+    const reviseSpy = vi.fn();
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(multiRouteReservation),
+        reviseReservation: reviseSpy,
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={multiRouteReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${multiRouteReservation.id}/editar`,
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: es.reservations.form.editHeading(multiRouteReservation.code),
+      }),
+    ).toBeTruthy();
+    const statusMessage = screen.getByRole("status");
+    expect(statusMessage.textContent).toContain(es.reservations.detail.multipleRoutesEditNotice);
+    expect(screen.queryByRole("button", { name: es.catalog.actions.save })).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+    const detailLink = screen.getByRole("link", { name: es.reservations.actions.view });
+    expect(detailLink.getAttribute("href")).toBe(`/app/reservaciones/${multiRouteReservation.id}`);
+    expect(reviseSpy).not.toHaveBeenCalled();
+  });
+
+  it("disables Editar with accessible explanation in ReservationsListView when item.routes.length > 1", async () => {
+    const multiRouteRow: Reservation = {
+      ...sampleReservation,
+      id: "77777777-7777-4777-8777-777777777779",
+      code: "R-0009",
+      holder_name: "Sofía Blanco",
+      routes: [
+        sampleReservation.routes[0],
+        {
+          ...sampleReservation.routes[0],
+          id: "88888888-8888-4888-8888-888888888889",
+          flight: "IB 6500",
+        },
+      ],
+    };
+
+    const mocks = buildMockApis({
+      reservations: {
+        listReservations: vi.fn().mockResolvedValue({
+          data: [sampleReservation, multiRouteRow],
+          page: 1,
+          has_more: false,
+        }),
+      },
+    });
+
+    renderWithReservationRouter(({ search, setSearch }) => (
+      <ReservationsListView
+        reservationsApi={mocks.reservationsApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    const tableRegion = await screen.findByRole("region", { name: es.reservations.tableTitle });
+    const singleRow = (await within(tableRegion).findByText("R-0001")).closest("tr");
+    const multiRow = (await within(tableRegion).findByText("R-0009")).closest("tr");
+    const notice = screen.getByText(es.reservations.detail.multipleRoutesEditNotice);
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.id).toBeTruthy();
+
+    expect(singleRow).not.toBeNull();
+    expect(multiRow).not.toBeNull();
+    if (singleRow && multiRow) {
+      const editLink = within(singleRow).getByRole("link", { name: es.reservations.actions.edit });
+      expect(editLink.getAttribute("href")).toBe(
+        `/app/reservaciones/${sampleReservation.id}/editar`,
+      );
+
+      expect(
+        within(multiRow).queryByRole("link", { name: es.reservations.actions.edit }),
+      ).toBeNull();
+      const disabledEdit = within(multiRow).getByRole("button", {
+        name: es.reservations.actions.edit,
+      }) as HTMLButtonElement;
+      expect(disabledEdit.disabled).toBe(true);
+      expect(disabledEdit.title).toBe(es.reservations.detail.multipleRoutesEditNotice);
+      expect(disabledEdit.getAttribute("aria-describedby")).toBe(notice.id);
+    }
+  });
+
+  it("renders both route cards cleanly in ReservationVoucherPreview when two routes share identical time, mode and places", () => {
+    const identicalRoute = {
+      classification: "arrival" as const,
+      mode: "private" as const,
+      origin_name: airportOrigin.name,
+      destination_name: hotelWithZone.name,
+      scheduled_at: "2026-12-20T14:30:00-04:00",
+      flight: "AA 1042",
+    };
+    const errorSpy = vi.spyOn(console, "error");
+    try {
+      render(
+        <ReservationVoucherPreview
+          voucher={{
+            code: "R-0090",
+            revision: 1,
+            holder_name: "Elena Navarro",
+            members: [],
+            adults: 2,
+            children: 0,
+            infants: 0,
+            public_notes: null,
+            agency_name: null,
+            agency_reference: null,
+            routes: [identicalRoute, { ...identicalRoute }],
+          }}
+        />,
+      );
+
+      const cards = document.querySelectorAll(".voucher-route-card");
+      expect(cards).toHaveLength(2);
+      expect(screen.getAllByText(`${airportOrigin.name} → ${hotelWithZone.name}`)).toHaveLength(2);
+      const duplicateKeyWarnings = errorSpy.mock.calls.filter((call) =>
+        call.some((arg) => String(arg).includes("same key")),
+      );
+      expect(duplicateKeyWarnings).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});

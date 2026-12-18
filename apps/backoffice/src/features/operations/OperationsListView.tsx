@@ -1,0 +1,561 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  RefreshCw,
+  StickyNote,
+  Truck,
+} from "lucide-react";
+import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { Membership } from "../../api/identity-response";
+import type { OperationService, OperationsApi } from "../../api/operations-api";
+import { hasCapability } from "../../app/navigation";
+import { scopedQueryKey } from "../../app/query-client";
+import { Button } from "../../components/Button";
+import { DataTable, type DataTableColumn } from "../../components/DataTable";
+import { FilterBar, type FilterSelectConfig } from "../../components/FilterBar";
+import { Input } from "../../components/Input";
+import { es } from "../../i18n/es";
+import { createDefaultOperationsUrlSearch, type OperationsUrlSearch } from "../../lib/url-filters";
+import {
+  addCalendarDays,
+  isValidCalendarDate,
+  todayInSantoDomingo,
+} from "../catalog/catalog-format";
+import { formatPassengersCompact } from "../reservations/reservation-helpers";
+import { OperationActionDialogHost, type OperationActionRequest } from "./OperationActionDialogs";
+import { OperationAttentionBadges } from "./OperationAttentionBadges";
+import {
+  formatOperationAsOf,
+  formatOperationAssignmentSummary,
+  formatOperationDateHeading,
+  formatOperationExecutionStatus,
+  formatOperationModeSummary,
+  formatOperationTime,
+} from "./operations-helpers";
+import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
+
+const AUTO_REFRESH_MS = 60_000;
+
+export function OperationsListView({
+  operationsApi,
+  membership,
+  csrfToken,
+  search,
+  onSearchChange,
+  headingRef,
+}: {
+  operationsApi: OperationsApi;
+  membership: Membership;
+  csrfToken: string;
+  search: OperationsUrlSearch;
+  onSearchChange: (next: OperationsUrlSearch) => void;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
+  const queryClient = useQueryClient();
+  const canDispatch = hasCapability(membership, "operations.dispatch");
+  const canTransition = hasCapability(membership, "operations.transition");
+  const dateInputId = useId();
+  const [activeAction, setActiveAction] = useState<OperationActionRequest | null>(null);
+  const [openedToday, setOpenedToday] = useState(() => todayInSantoDomingo());
+  const [currentToday, setCurrentToday] = useState(() => todayInSantoDomingo());
+  const [tabVisible, setTabVisible] = useState(() =>
+    typeof document === "undefined" ? true : document.visibilityState !== "hidden",
+  );
+
+  const servicesQuery = useQuery({
+    queryKey: scopedQueryKey(
+      membership,
+      "operations",
+      "list",
+      search.date,
+      search.planning_status,
+      search.execution_status,
+      search.mode,
+      search.page,
+    ),
+    queryFn: ({ signal }) =>
+      operationsApi.listServices(
+        membership,
+        {
+          date: search.date,
+          planning_status: search.planning_status !== "all" ? search.planning_status : undefined,
+          execution_status: search.execution_status !== "all" ? search.execution_status : undefined,
+          mode: search.mode !== "all" ? search.mode : undefined,
+          page: search.page,
+        },
+        signal,
+      ),
+  });
+
+  const handleMutationCompleted = useCallback(() => {
+    setActiveAction(null);
+    void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "operations") });
+  }, [membership, queryClient]);
+
+  const startController = useOperationStartCommand({
+    operationsApi,
+    membership,
+    csrfToken,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "operations") });
+    },
+  });
+
+  const yesterdayDate = addCalendarDays(currentToday, -1);
+  const isTodayOrYesterday = search.date === currentToday || search.date === yesterdayDate;
+  const autoRefreshEnabled =
+    isTodayOrYesterday && tabVisible && activeAction === null && !startController.uncertain;
+
+  const refetchRef = useRef(servicesQuery.refetch);
+  refetchRef.current = servicesQuery.refetch;
+  const fetchingRef = useRef(servicesQuery.isFetching);
+  fetchingRef.current = servicesQuery.isFetching;
+  const lastUpdatedAtRef = useRef<number>(servicesQuery.dataUpdatedAt || Date.now());
+  if (servicesQuery.dataUpdatedAt > 0) {
+    lastUpdatedAtRef.current = servicesQuery.dataUpdatedAt;
+  }
+  const searchDateRef = useRef(search.date);
+  searchDateRef.current = search.date;
+  const activeActionRef = useRef(activeAction);
+  activeActionRef.current = activeAction;
+  const startUncertainRef = useRef(startController.uncertain);
+  startUncertainRef.current = startController.uncertain;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const handleVisibility = () => {
+      const visible = document.visibilityState !== "hidden";
+      setTabVisible(visible);
+      const nowToday = todayInSantoDomingo();
+      setCurrentToday((prev) => (prev === nowToday ? prev : nowToday));
+      const nowYesterday = addCalendarDays(nowToday, -1);
+      const dateAllowed =
+        searchDateRef.current === nowToday || searchDateRef.current === nowYesterday;
+      if (
+        visible &&
+        dateAllowed &&
+        activeActionRef.current === null &&
+        !startUncertainRef.current &&
+        !fetchingRef.current &&
+        Date.now() - lastUpdatedAtRef.current >= AUTO_REFRESH_MS
+      ) {
+        void refetchRef.current();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (!autoRefreshEnabled) return;
+    const timer = window.setInterval(() => {
+      const nowToday = todayInSantoDomingo();
+      setCurrentToday((prev) => (prev === nowToday ? prev : nowToday));
+      if (document.visibilityState !== "hidden" && !fetchingRef.current) {
+        void refetchRef.current();
+      }
+    }, AUTO_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [autoRefreshEnabled]);
+
+  const extraSelects = useMemo<readonly FilterSelectConfig[]>(
+    () => [
+      {
+        key: "execution_status",
+        label: es.operations.filters.executionStatus,
+        value: search.execution_status,
+        options: [
+          { value: "all", label: es.operations.filters.allExecution },
+          { value: "pending", label: es.operations.executionStatuses.pending },
+          { value: "in_progress", label: es.operations.executionStatuses.in_progress },
+          { value: "completed", label: es.operations.executionStatuses.completed },
+        ],
+        onChange: (execution_status) =>
+          onSearchChange({
+            ...search,
+            execution_status: execution_status as OperationsUrlSearch["execution_status"],
+            page: 1,
+          }),
+      },
+      {
+        key: "mode",
+        label: es.operations.filters.mode,
+        value: search.mode,
+        options: [
+          { value: "all", label: es.operations.filters.allModes },
+          { value: "private", label: formatOperationModeSummary("private") },
+          { value: "shared", label: formatOperationModeSummary("shared") },
+        ],
+        onChange: (mode) =>
+          onSearchChange({
+            ...search,
+            mode: mode as OperationsUrlSearch["mode"],
+            page: 1,
+          }),
+      },
+    ],
+    [onSearchChange, search],
+  );
+
+  const columns = useMemo<readonly DataTableColumn<OperationService>[]>(
+    () => [
+      {
+        key: "time",
+        header: es.operations.columns.time,
+        isRowHeader: true,
+        render: (row) => <strong>{formatOperationTime(row.scheduled_at)}</strong>,
+      },
+      {
+        key: "attention",
+        header: es.operations.columns.attention,
+        render: (row) => <OperationAttentionBadges attention={row.attention} />,
+      },
+      {
+        key: "code",
+        header: es.operations.columns.code,
+        render: (row) => {
+          const hasNotes = Boolean(row.internal_notes || row.public_notes);
+          return (
+            <div className="place-name-cell">
+              <span>{row.code}</span>
+              {hasNotes && (
+                <span className="badge">
+                  <StickyNote aria-hidden="true" />
+                  <span>{es.operations.notesBadge}</span>
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        key: "holder",
+        header: es.operations.columns.holder,
+        render: (row) => row.holder_name,
+      },
+      {
+        key: "passengers",
+        header: es.operations.columns.passengers,
+        render: (row) => formatPassengersCompact(row.adults, row.children, row.infants),
+      },
+      {
+        key: "flight",
+        header: es.operations.columns.flight,
+        render: (row) => row.flight ?? "—",
+      },
+      {
+        key: "route",
+        header: es.operations.columns.route,
+        render: (row) => (
+          <span>
+            {row.origin_name ?? es.reservations.unavailableLabel} →{" "}
+            {row.destination_name ?? es.reservations.unavailableLabel}
+          </span>
+        ),
+      },
+      {
+        key: "mode",
+        header: es.operations.columns.mode,
+        render: (row) => formatOperationModeSummary(row.mode),
+      },
+      {
+        key: "assignment",
+        header: es.operations.columns.assignment,
+        render: (row) =>
+          row.assignment
+            ? formatOperationAssignmentSummary(row.assignment)
+            : es.operations.assignment.emptyLabel,
+      },
+      {
+        key: "status",
+        header: es.operations.columns.status,
+        render: (row) => formatOperationExecutionStatus(row.execution_status),
+      },
+      {
+        key: "actions",
+        header: es.operations.columns.actions,
+        align: "right",
+        render: (row) => {
+          const nextActionKind = row.route_changed
+            ? canDispatch
+              ? ("route_review" as const)
+              : null
+            : row.planning_status === "unassigned" && row.execution_status !== "completed"
+              ? canDispatch
+                ? ("assign" as const)
+                : null
+              : row.planning_status === "assigned" && row.execution_status === "pending"
+                ? canTransition
+                  ? ("start" as const)
+                  : null
+                : row.execution_status === "in_progress"
+                  ? canTransition
+                    ? ("complete" as const)
+                    : null
+                  : null;
+
+          const isThisStarting = startController.startingServiceId === row.id;
+
+          return (
+            <div className="catalog-row-actions">
+              <Link
+                to="/app/operaciones/$serviceId"
+                params={{ serviceId: row.id }}
+                className="button-link"
+              >
+                <Eye aria-hidden="true" />
+                <span>{es.operations.actions.detail}</span>
+              </Link>
+
+              {nextActionKind === "route_review" && (
+                <Button
+                  onClick={() => setActiveAction({ kind: "route_review", serviceId: row.id })}
+                >
+                  {es.operations.actions.reviewChange}
+                </Button>
+              )}
+
+              {nextActionKind === "assign" && (
+                <Button onClick={() => setActiveAction({ kind: "assign", serviceId: row.id })}>
+                  {es.operations.actions.assign}
+                </Button>
+              )}
+
+              {nextActionKind === "start" && (
+                <Button
+                  variant="primary"
+                  disabled={startController.pending}
+                  pending={isThisStarting}
+                  pendingLabel={es.operations.actions.starting}
+                  onClick={() => void startController.startService(row)}
+                >
+                  {es.operations.actions.start}
+                </Button>
+              )}
+
+              {nextActionKind === "complete" && (
+                <Button
+                  variant="primary"
+                  onClick={() => setActiveAction({ kind: "complete", serviceId: row.id })}
+                >
+                  {es.operations.actions.complete}
+                </Button>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [canDispatch, canTransition, startController],
+  );
+
+  const hasLoadedData = Boolean(servicesQuery.data);
+  const rows = servicesQuery.data?.data ?? [];
+  const tableStatus =
+    servicesQuery.isPending && !hasLoadedData
+      ? "loading"
+      : servicesQuery.isError && !hasLoadedData
+        ? "error"
+        : "ready";
+  const isStaleError = Boolean(servicesQuery.isError && hasLoadedData);
+  const isDefaultToday = search.date === currentToday;
+  const dayChangedNotice = currentToday !== openedToday && search.date === openedToday;
+
+  return (
+    <div className="business-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{es.operations.eyebrow}</p>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {es.operations.title}
+          </h1>
+          <p className="muted">{es.operations.subtitle}</p>
+        </div>
+        <div className="actions operations-refresh-bar">
+          <span className="help" role="status" aria-live="polite">
+            {servicesQuery.data
+              ? formatOperationAsOf(servicesQuery.data.as_of)
+              : es.operations.refresh.loadingTimestamp}
+          </span>
+          <Button pending={servicesQuery.isFetching} onClick={() => void servicesQuery.refetch()}>
+            <RefreshCw aria-hidden="true" />
+            {es.operations.refresh.button}
+          </Button>
+        </div>
+      </div>
+
+      <section className="operations-date-bar" aria-label={es.operations.filters.dateNavLabel}>
+        <div className="actions">
+          <Button
+            onClick={() =>
+              onSearchChange({
+                ...search,
+                date: addCalendarDays(search.date, -1),
+                page: 1,
+              })
+            }
+          >
+            <ChevronLeft aria-hidden="true" />
+            {es.operations.filters.previousDay}
+          </Button>
+          <Button
+            variant={isDefaultToday ? "primary" : "default"}
+            onClick={() => {
+              const nowToday = todayInSantoDomingo();
+              setCurrentToday(nowToday);
+              setOpenedToday(nowToday);
+              onSearchChange({
+                ...search,
+                date: nowToday,
+                page: 1,
+              });
+            }}
+          >
+            {es.operations.filters.today}
+          </Button>
+          <Button
+            onClick={() =>
+              onSearchChange({
+                ...search,
+                date: addCalendarDays(search.date, 1),
+                page: 1,
+              })
+            }
+          >
+            {es.operations.filters.nextDay}
+            <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="filter-field filter-date">
+          <label htmlFor={dateInputId}>{es.operations.filters.dateLabel}</label>
+          <Input
+            id={dateInputId}
+            type="date"
+            value={search.date}
+            onChange={(event) => {
+              const nextDate = event.target.value;
+              if (isValidCalendarDate(nextDate)) {
+                onSearchChange({ ...search, date: nextDate, page: 1 });
+              }
+            }}
+          />
+        </div>
+      </section>
+
+      <FilterBar
+        hideSearch
+        values={{
+          q: "",
+          status: search.planning_status,
+          page: search.page,
+        }}
+        statusLabel={es.operations.filters.planningStatus}
+        statusOptions={[
+          { value: "all", label: es.operations.filters.allPlanning },
+          { value: "unassigned", label: es.operations.planningStatuses.unassigned },
+          { value: "assigned", label: es.operations.planningStatuses.assigned },
+        ]}
+        extraSelects={extraSelects}
+        extraActiveCount={isDefaultToday ? 0 : 1}
+        onChange={(next) =>
+          onSearchChange({
+            ...search,
+            planning_status: next.status as OperationsUrlSearch["planning_status"],
+            page: 1,
+          })
+        }
+        onClearAll={() => {
+          const nowToday = todayInSantoDomingo();
+          setCurrentToday(nowToday);
+          setOpenedToday(nowToday);
+          onSearchChange(createDefaultOperationsUrlSearch());
+        }}
+      />
+
+      {dayChangedNotice && (
+        <div className="status lab-notice" role="status">
+          <p className="state-title">
+            {es.operations.refresh.dayChangedTitle(formatOperationDateHeading(currentToday))}
+          </p>
+          <p>{es.operations.refresh.dayChangedDescription}</p>
+          <div className="actions">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setOpenedToday(currentToday);
+                onSearchChange({ ...search, date: currentToday, page: 1 });
+              }}
+            >
+              {es.operations.refresh.viewToday}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {isStaleError && (
+        <div className="conflict-banner" role="alert">
+          <div className="conflict-banner-body">
+            <AlertTriangle aria-hidden="true" />
+            <div>
+              <p className="state-title">{es.operations.refresh.staleTitle}</p>
+              <p>
+                {es.operations.refresh.staleDescription}{" "}
+                {servicesQuery.error?.message ? `(${servicesQuery.error.message})` : ""}
+              </p>
+            </div>
+          </div>
+          <div className="actions">
+            <Button pending={servicesQuery.isFetching} onClick={() => void servicesQuery.refetch()}>
+              <RefreshCw aria-hidden="true" />
+              {es.catalog.actions.retry}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <OperationStartFeedbackBanner controller={startController} />
+
+      <div className="operations-board-table">
+        <DataTable
+          title={es.operations.table.title(formatOperationDateHeading(search.date))}
+          icon={<Truck aria-hidden="true" />}
+          caption={es.operations.table.caption}
+          columns={columns}
+          rows={rows}
+          getRowKey={(row) => row.id}
+          status={tableStatus}
+          loadingTitle={es.operations.table.loadingTitle}
+          emptyTitle={es.operations.table.emptyTitle}
+          emptyDescription={es.operations.table.emptyDescription}
+          errorTitle={es.operations.errors.loadListFailed}
+          errorDescription={servicesQuery.isError ? servicesQuery.error.message : undefined}
+          onRetry={() => void servicesQuery.refetch()}
+          pagination={
+            servicesQuery.data
+              ? {
+                  page: servicesQuery.data.page,
+                  hasMore: servicesQuery.data.has_more,
+                  onPageChange: (page) => onSearchChange({ ...search, page }),
+                  disabled: servicesQuery.isFetching,
+                }
+              : undefined
+          }
+        />
+      </div>
+
+      <OperationActionDialogHost
+        action={activeAction}
+        onClose={() => setActiveAction(null)}
+        onCompleted={handleMutationCompleted}
+        onSwitchAction={setActiveAction}
+        operationsApi={operationsApi}
+        membership={membership}
+        csrfToken={csrfToken}
+      />
+    </div>
+  );
+}

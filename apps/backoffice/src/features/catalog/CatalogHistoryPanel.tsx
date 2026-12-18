@@ -1,6 +1,6 @@
 import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { History, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CatalogApi, CatalogPlaceChange, CatalogZoneChange } from "../../api/catalog-api";
 import type {
   ExcursionChange,
@@ -55,6 +55,7 @@ export function CatalogHistoryPanel<TEntry extends CatalogHistoryEntryBase>({
   fetchPage,
   formatEntryChanges,
   resolveActorName,
+  onEntriesLoaded,
   onClose,
 }: {
   recordName: string;
@@ -62,6 +63,7 @@ export function CatalogHistoryPanel<TEntry extends CatalogHistoryEntryBase>({
   fetchPage: (page: number, signal?: AbortSignal) => Promise<HistoryPage<TEntry>>;
   formatEntryChanges: (entry: TEntry) => readonly string[];
   resolveActorName?: (entry: TEntry) => string | null | undefined;
+  onEntriesLoaded?: (entries: readonly TEntry[]) => void;
   onClose: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -70,6 +72,12 @@ export function CatalogHistoryPanel<TEntry extends CatalogHistoryEntryBase>({
     queryKey: [...queryKeyPrefix, page],
     queryFn: ({ signal }) => fetchPage(page, signal),
   });
+
+  useEffect(() => {
+    if (historyQuery.data?.data && onEntriesLoaded) {
+      onEntriesLoaded(historyQuery.data.data);
+    }
+  }, [historyQuery.data?.data, onEntriesLoaded]);
 
   const historyColumns = useMemo<readonly DataTableColumn<TEntry>[]>(
     () => [

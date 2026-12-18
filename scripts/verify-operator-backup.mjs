@@ -259,7 +259,30 @@ try {
     "AND NOT has_table_privilege('i21_runtime','public.apollo_excursion_pickups','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_excursion_changes','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_excursion_changes','UPDATE') " +
-    "AND NOT has_table_privilege('i21_runtime','public.apollo_excursion_changes','DELETE,TRUNCATE')"), 't');
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_excursion_changes','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_services','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_services','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_services','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_services','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_services','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_services','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_mission_services','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_mission_services','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_stops','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_stops','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_mission_stops','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_mission_stops','DELETE,TRUNCATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','planning_status','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','execution_status','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','route_changed','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','branch_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_missions','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_events','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_events','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_mission_events','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_mission_events','DELETE,TRUNCATE')"), 't');
   assert.equal(target.sql("SELECT last_value FROM users_id_seq"), source.sql("SELECT last_value FROM users_id_seq"));
   stage = 'activated-http-and-worker';
   target.sql('ALTER ROLE i21_runtime LOGIN;');

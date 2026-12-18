@@ -8,6 +8,20 @@ function canonical(value) {
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
 }
 
+export function validateExemptPrefixes(prefixes) {
+  assert.ok(Array.isArray(prefixes), 'Development prefix list must be a JSON array');
+  for (const prefix of prefixes) {
+    assert.equal(typeof prefix, 'string', 'Development prefix must be a string');
+    assert.match(prefix, /^\/api\/apollo\/v1\/[a-z0-9-]+\/$/, `Invalid development prefix: ${prefix}`);
+  }
+  assert.equal(new Set(prefixes).size, prefixes.length, 'Duplicate development prefixes are forbidden');
+  return prefixes;
+}
+
+export function isExemptPath(path, exemptPrefixes) {
+  return exemptPrefixes.some(prefix => path.startsWith(prefix) || path === prefix.slice(0, -1));
+}
+
 function dependencies(document, value, found = new Map()) {
   if (value === null || typeof value !== 'object') return found;
   if (value.$ref && !found.has(value.$ref)) {
@@ -28,13 +42,22 @@ function effectiveOperation(document, item, operation) {
 // Fail closed for changes to an existing observable contract. New operations or
 // unused components are additive. Even apparently safe edits need review when
 // closed JSON schemas, auth or prose retry policies could affect existing clients.
-export function assertCompatible(previous, current) {
+// Operations matched by base-only in-development prefixes may change or be removed
+// during Tranche 1, while shared schemas referenced by frozen operations stay checked.
+export function checkCompatibility(previous, current, { exemptPrefixes = [] } = {}) {
+  const prefixes = validateExemptPrefixes(exemptPrefixes);
   checkReferences(previous);
   checkReferences(current);
   assert.equal(current.openapi, previous.openapi, 'OpenAPI dialect changed');
   let checked = 0;
+  const exempted = [];
   for (const [path, item] of Object.entries(previous.paths)) {
+    const exempt = isExemptPath(path, prefixes);
     for (const [verb, operation] of Object.entries(item).filter(([verb]) => verbs.has(verb))) {
+      if (exempt) {
+        exempted.push(`${verb} ${path} (${operation.operationId})`);
+        continue;
+      }
       const nextItem = current.paths[path];
       assert.ok(nextItem?.[verb], `Existing operation removed: ${verb} ${path}`);
       const before = effectiveOperation(previous, item, operation);
@@ -53,6 +76,10 @@ export function assertCompatible(previous, current) {
     assert.deepEqual(canonical(current.components.securitySchemes?.[name]), canonical(scheme),
       `Authentication scheme changed: ${name}`);
   }
-  assert.ok(checked > 0, 'Compatibility baseline has no operations');
-  return checked;
+  assert.ok(checked > 0, 'Compatibility baseline has no frozen operations');
+  return { checked, exempted };
+}
+
+export function assertCompatible(previous, current, options = {}) {
+  return checkCompatibility(previous, current, options).checked;
 }

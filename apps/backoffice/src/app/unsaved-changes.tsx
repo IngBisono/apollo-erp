@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,17 +19,32 @@ export type UnsavedLeavePrompt = {
 
 type UnsavedChangesContextValue = {
   setDirty: (sourceId: string, dirty: boolean, prompt?: UnsavedLeavePrompt) => void;
+  clearAllDirty: () => void;
   hasUnsavedChanges: () => boolean;
+  getActivePrompt: () => UnsavedLeavePrompt | undefined;
   anyDirty: boolean;
   requestLeaveConfirmation: (onConfirmLeave: () => void) => void;
 };
 
 const UnsavedChangesContext = createContext<UnsavedChangesContextValue>({
   setDirty: () => {},
+  clearAllDirty: () => {},
   hasUnsavedChanges: () => false,
+  getActivePrompt: () => undefined,
   anyDirty: false,
   requestLeaveConfirmation: (onConfirmLeave) => onConfirmLeave(),
 });
+
+function pickActivePrompt(
+  sources: ReadonlyMap<string, UnsavedLeavePrompt | undefined>,
+): UnsavedLeavePrompt | undefined {
+  for (const prompt of sources.values()) {
+    if (prompt) {
+      return prompt;
+    }
+  }
+  return undefined;
+}
 
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const dirtySourcesRef = useRef<Map<string, UnsavedLeavePrompt | undefined>>(new Map());
@@ -47,29 +63,46 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     setAnyDirty((prev) => (prev === nextAnyDirty ? prev : nextAnyDirty));
   }, []);
 
+  const clearAllDirty = useCallback(() => {
+    dirtySourcesRef.current.clear();
+    setAnyDirty((prev) => (prev ? false : prev));
+  }, []);
+
   const hasUnsavedChanges = useCallback(() => dirtySourcesRef.current.size > 0, []);
+
+  const getActivePrompt = useCallback(() => pickActivePrompt(dirtySourcesRef.current), []);
 
   const requestLeaveConfirmation = useCallback((onConfirmLeave: () => void) => {
     if (dirtySourcesRef.current.size === 0) {
       onConfirmLeave();
       return;
     }
-    let chosenPrompt: UnsavedLeavePrompt | undefined;
-    for (const prompt of dirtySourcesRef.current.values()) {
-      if (prompt) {
-        chosenPrompt = prompt;
-        break;
-      }
-    }
-    setActivePrompt(chosenPrompt);
+    setActivePrompt(pickActivePrompt(dirtySourcesRef.current));
     pendingActionRef.current = onConfirmLeave;
     setConfirmOpen(true);
   }, []);
 
+  const value = useMemo<UnsavedChangesContextValue>(
+    () => ({
+      setDirty,
+      clearAllDirty,
+      hasUnsavedChanges,
+      getActivePrompt,
+      anyDirty,
+      requestLeaveConfirmation,
+    }),
+    [
+      anyDirty,
+      clearAllDirty,
+      getActivePrompt,
+      hasUnsavedChanges,
+      requestLeaveConfirmation,
+      setDirty,
+    ],
+  );
+
   return (
-    <UnsavedChangesContext.Provider
-      value={{ setDirty, hasUnsavedChanges, anyDirty, requestLeaveConfirmation }}
-    >
+    <UnsavedChangesContext.Provider value={value}>
       {children}
       <ConfirmDialog
         open={confirmOpen}
@@ -87,8 +120,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
         onConfirm={() => {
           const action = pendingActionRef.current;
           pendingActionRef.current = null;
-          dirtySourcesRef.current.clear();
-          setAnyDirty(false);
+          clearAllDirty();
           setConfirmOpen(false);
           action?.();
         }}
@@ -102,7 +134,14 @@ export function useUnsavedChangesRegistry(
   dirty: boolean,
   prompt?: UnsavedLeavePrompt,
 ) {
-  const ctx = useContext(UnsavedChangesContext);
+  const {
+    setDirty,
+    clearAllDirty,
+    hasUnsavedChanges,
+    getActivePrompt,
+    anyDirty,
+    requestLeaveConfirmation,
+  } = useContext(UnsavedChangesContext);
   const promptTitle = prompt?.title;
   const promptDescription = prompt?.description;
   const promptConfirmLabel = prompt?.confirmLabel;
@@ -116,13 +155,30 @@ export function useUnsavedChangesRegistry(
             confirmLabel: promptConfirmLabel,
           }
         : undefined;
-    ctx.setDirty(sourceId, dirty, resolvedPrompt);
+    setDirty(sourceId, dirty, resolvedPrompt);
     return () => {
-      ctx.setDirty(sourceId, false);
+      setDirty(sourceId, false);
     };
-  }, [ctx, dirty, promptConfirmLabel, promptDescription, promptTitle, sourceId]);
+  }, [dirty, promptConfirmLabel, promptDescription, promptTitle, setDirty, sourceId]);
 
-  return ctx;
+  return useMemo(
+    () => ({
+      setDirty,
+      clearAllDirty,
+      hasUnsavedChanges,
+      getActivePrompt,
+      anyDirty,
+      requestLeaveConfirmation,
+    }),
+    [
+      anyDirty,
+      clearAllDirty,
+      getActivePrompt,
+      hasUnsavedChanges,
+      requestLeaveConfirmation,
+      setDirty,
+    ],
+  );
 }
 
 export function useUnsavedChangesController() {

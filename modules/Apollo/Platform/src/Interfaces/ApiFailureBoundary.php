@@ -24,6 +24,8 @@ final class ApiFailureBoundary
         'rate_changed'            => 'La tarifa seleccionada cambió o ya no está disponible.',
         'rate_available'          => 'Existe al menos una tarifa autorizada para esta ruta.',
         'rate_selection_required' => 'Debes seleccionar o confirmar de nuevo la tarifa tras los cambios.',
+        'service_in_progress'     => 'El servicio operativo ya está en curso o completado y no admite esos cambios.',
+        'invalid_transition'      => 'La acción operativa no es válida para el estado actual de la misión.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',

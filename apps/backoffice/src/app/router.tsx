@@ -13,14 +13,31 @@ import {
 import { lazy, Suspense } from "react";
 import { StatePanel } from "../components/StatePanel";
 import { es } from "../i18n/es";
-import { defaultCatalogUrlSearch, parseCatalogUrlSearch } from "../lib/url-filters";
+import {
+  defaultCatalogUrlSearch,
+  parseCatalogUrlSearch,
+  parseOperationsUrlSearch,
+  parseReservationsUrlSearch,
+  serializeOperationsUrlSearch,
+  serializeReservationsUrlSearch,
+} from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
 import { BusinessLayout } from "./BusinessLayout";
 import { HomePage } from "./pages/HomePage";
-import { BusinessNotFoundPage, SectionUnavailablePage } from "./pages/SectionUnavailablePage";
+import type { OperationsPageView } from "./pages/OperationsPage";
+import type { ReservationsPageView } from "./pages/ReservationsPage";
+import { BusinessNotFoundPage } from "./pages/SectionUnavailablePage";
 
 const CatalogPage = lazy(() =>
   import("./pages/CatalogPage").then((module) => ({ default: module.CatalogPage })),
+);
+
+const ReservationsPage = lazy(() =>
+  import("./pages/ReservationsPage").then((module) => ({ default: module.ReservationsPage })),
+);
+
+const OperationsPage = lazy(() =>
+  import("./pages/OperationsPage").then((module) => ({ default: module.OperationsPage })),
 );
 
 type RouterContext = {
@@ -47,6 +64,78 @@ function CatalogRouteView({ authGateway }: { authGateway: AuthGateway }) {
         }
       />
     </Suspense>
+  );
+}
+
+function ReservationsRouteView({
+  authGateway,
+  buildView,
+}: {
+  authGateway: AuthGateway;
+  buildView: () => ReservationsPageView;
+}) {
+  return (
+    <Suspense fallback={<StatePanel kind="loading" title={es.reservations.loadingTitle} />}>
+      <ReservationsPage authGateway={authGateway} view={buildView()} />
+    </Suspense>
+  );
+}
+
+function ReservationsListRouteView({ authGateway }: { authGateway: AuthGateway }) {
+  const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
+  const navigate = useNavigate();
+  const search = parseReservationsUrlSearch(rawSearch);
+
+  return (
+    <ReservationsRouteView
+      authGateway={authGateway}
+      buildView={() => ({
+        kind: "list",
+        search,
+        onNavigateSearch: (next) =>
+          void navigate({
+            to: "/app/reservaciones",
+            search: serializeReservationsUrlSearch(next) as never,
+            replace: true,
+          }),
+      })}
+    />
+  );
+}
+
+function OperationsRouteView({
+  authGateway,
+  buildView,
+}: {
+  authGateway: AuthGateway;
+  buildView: () => OperationsPageView;
+}) {
+  return (
+    <Suspense fallback={<StatePanel kind="loading" title={es.operations.table.loadingTitle} />}>
+      <OperationsPage authGateway={authGateway} view={buildView()} />
+    </Suspense>
+  );
+}
+
+function OperationsListRouteView({ authGateway }: { authGateway: AuthGateway }) {
+  const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
+  const navigate = useNavigate();
+  const search = parseOperationsUrlSearch(rawSearch);
+
+  return (
+    <OperationsRouteView
+      authGateway={authGateway}
+      buildView={() => ({
+        kind: "list",
+        search,
+        onNavigateSearch: (next) =>
+          void navigate({
+            to: "/app/operaciones",
+            search: serializeOperationsUrlSearch(next) as never,
+            replace: true,
+          }),
+      })}
+    />
   );
 }
 
@@ -93,13 +182,65 @@ export function createBusinessRouter(options: {
   const reservationsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/reservaciones",
-    component: () => <SectionUnavailablePage sectionId="reservations" authGateway={authGateway} />,
+    validateSearch: parseReservationsUrlSearch,
+    component: () => <ReservationsListRouteView authGateway={authGateway} />,
+  });
+
+  const reservationsCreateRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/reservaciones/nueva",
+    component: () => (
+      <ReservationsRouteView authGateway={authGateway} buildView={() => ({ kind: "create" })} />
+    ),
+  });
+
+  const reservationsDetailRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/reservaciones/$reservationId",
+    component: function ReservationDetailRouteComp() {
+      const { reservationId } = reservationsDetailRoute.useParams();
+      return (
+        <ReservationsRouteView
+          authGateway={authGateway}
+          buildView={() => ({ kind: "detail", reservationId })}
+        />
+      );
+    },
+  });
+
+  const reservationsEditRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/reservaciones/$reservationId/editar",
+    component: function ReservationEditRouteComp() {
+      const { reservationId } = reservationsEditRoute.useParams();
+      return (
+        <ReservationsRouteView
+          authGateway={authGateway}
+          buildView={() => ({ kind: "edit", reservationId })}
+        />
+      );
+    },
   });
 
   const operationsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/operaciones",
-    component: () => <SectionUnavailablePage sectionId="operations" authGateway={authGateway} />,
+    validateSearch: parseOperationsUrlSearch,
+    component: () => <OperationsListRouteView authGateway={authGateway} />,
+  });
+
+  const operationsDetailRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/operaciones/$serviceId",
+    component: function OperationDetailRouteComp() {
+      const { serviceId } = operationsDetailRoute.useParams();
+      return (
+        <OperationsRouteView
+          authGateway={authGateway}
+          buildView={() => ({ kind: "detail", serviceId })}
+        />
+      );
+    },
   });
 
   const catchAllRoute = createRoute({
@@ -113,7 +254,11 @@ export function createBusinessRouter(options: {
       homeRoute,
       catalogRoute,
       reservationsRoute,
+      reservationsCreateRoute,
+      reservationsDetailRoute,
+      reservationsEditRoute,
       operationsRoute,
+      operationsDetailRoute,
       catchAllRoute,
     ]),
   ]);

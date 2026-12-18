@@ -848,6 +848,7 @@ footer {
 .badge {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   width: fit-content;
   max-width: 100%;
   padding: 2px 8px;
@@ -959,6 +960,198 @@ textarea.input {
   align-items: center;
   gap: 8px;
 }
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+.button-link:hover {
+  background: var(--subtle);
+}
+.button-link.primary {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: var(--action);
+}
+.reservations-route-root,
+.reservation-form-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.reservation-form-stack fieldset.editor {
+  margin: 0;
+}
+.reservation-form-stack fieldset.editor > legend {
+  font-weight: 650;
+  padding: 0 6px;
+}
+.reservation-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+.members-list {
+  display: grid;
+  gap: 10px;
+}
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.member-row > .field {
+  flex: 1 1 220px;
+}
+.source-selector-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.rate-frozen-box,
+.rate-options-box,
+.rate-options-list {
+  display: grid;
+  gap: 10px;
+}
+.rate-option-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  background: var(--canvas);
+  cursor: pointer;
+}
+.internal-note-box {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--subtle);
+}
+.voucher-section {
+  display: grid;
+  gap: 12px;
+}
+.voucher-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.voucher-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.voucher-header h2,
+.voucher-header h1 {
+  margin: 0;
+}
+.voucher-routes {
+  display: grid;
+  gap: 10px;
+}
+.voucher-route-card {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+}
+.voucher-public-notes {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.voucher-public-notes h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.dialog-content-wide {
+  width: min(calc(100vw - 24px), 620px);
+}
+.operations-refresh-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.operations-date-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.operation-attention-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.badge-attention-warn {
+  border-color: var(--control-line);
+  background: var(--subtle);
+  color: var(--text);
+  font-weight: 600;
+}
+.badge-attention-danger {
+  border-color: var(--error);
+  background: var(--subtle);
+  color: var(--error);
+  font-weight: 600;
+}
+.operation-row-actions {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.operations-board-table .dense-table th,
+.operations-board-table .dense-table td {
+  padding: 8px;
+  font-size: 13px;
+}
+.operations-board-table .catalog-row-actions {
+  flex-wrap: wrap;
+  max-width: 210px;
+}
+.operation-start-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.operation-detail-actions {
+  margin-top: 14px;
+}
+.operation-stops-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+.operation-stop-item {
+  display: grid;
+  gap: 2px;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -1041,6 +1234,10 @@ textarea.input {
   }
   .data-table-responsive td.data-cell-actions .catalog-row-actions {
     justify-content: flex-start;
+    max-width: 100%;
+  }
+  .data-table-responsive td.data-cell-actions .operation-row-actions {
+    justify-items: start;
   }
   .badge {
     white-space: normal;
@@ -1324,5 +1521,42 @@ textarea.input {
   .business-sidebar {
     animation: none;
     transition: none;
+  }
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-voucher-only,
+  .print-voucher-only * {
+    visibility: visible;
+  }
+  .print-voucher-only {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border: 1px solid var(--text);
+    box-shadow: none;
+    background: var(--surface);
+  }
+  .print-voucher-only > * + * {
+    margin-top: 14px;
+  }
+  .print-voucher-only .voucher-details {
+    display: block;
+  }
+  .print-voucher-only .voucher-details dt {
+    margin-top: 8px;
+    break-after: avoid;
+  }
+  .print-voucher-only .voucher-details dd {
+    margin: 2px 0 0;
+  }
+  .print-voucher-only .voucher-route-card {
+    break-inside: avoid;
   }
 }

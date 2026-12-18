@@ -1,4 +1,4 @@
-import { isValidCalendarDate } from "../features/catalog/catalog-format";
+import { isValidCalendarDate, todayInSantoDomingo } from "./calendar-date";
 
 export type UrlListFilters = {
   q: string;
@@ -213,4 +213,202 @@ export function countActiveFilters(filters: UrlListFilters): number {
   if (filters.q.trim()) count += 1;
   if (filters.status !== defaultUrlListFilters.status) count += 1;
   return count;
+}
+
+export type ReservationsUrlSearch = {
+  date_from: string;
+  all_dates: boolean;
+  date_to: string;
+  code: string;
+  agency_id: string;
+  mode: "all" | "private" | "shared";
+  rate_status: "all" | "authorized" | "pending";
+  page: number;
+};
+
+const RATE_STATUSES = ["authorized", "pending"] as const;
+
+export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
+  return {
+    date_from: todayInSantoDomingo(),
+    all_dates: false,
+    date_to: "",
+    code: "",
+    agency_id: "all",
+    mode: "all",
+    rate_status: "all",
+    page: 1,
+  };
+}
+
+export function parseReservationsUrlSearch(
+  search: URLSearchParams | Record<string, unknown> | string,
+): ReservationsUrlSearch {
+  const get = (key: string): string | null => {
+    if (typeof search === "string") {
+      return new URLSearchParams(search).get(key);
+    }
+    if (search instanceof URLSearchParams) {
+      return search.get(key);
+    }
+    const raw = search[key];
+    return typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean"
+      ? String(raw)
+      : null;
+  };
+
+  const rawAllDates = (get("all_dates") ?? "").trim();
+  const rawDateFrom = (get("date_from") ?? "").trim();
+  const all_dates = rawAllDates === "1" || rawAllDates === "true";
+  const date_from = isValidCalendarDate(rawDateFrom)
+    ? rawDateFrom
+    : all_dates
+      ? ""
+      : todayInSantoDomingo();
+
+  const rawDateTo = (get("date_to") ?? "").trim();
+  const date_to = isValidCalendarDate(rawDateTo) ? rawDateTo : "";
+
+  const code = (get("code") ?? "").trim().slice(0, 32);
+
+  const rawAgencyId = (get("agency_id") ?? "").trim();
+  const agency_id = UUID_RE.test(rawAgencyId) ? rawAgencyId : "all";
+
+  const rawMode = (get("mode") ?? "").trim();
+  const mode = (RATE_MODES as readonly string[]).includes(rawMode)
+    ? (rawMode as ReservationsUrlSearch["mode"])
+    : "all";
+
+  const rawRateStatus = (get("rate_status") ?? "").trim();
+  const rate_status = (RATE_STATUSES as readonly string[]).includes(rawRateStatus)
+    ? (rawRateStatus as ReservationsUrlSearch["rate_status"])
+    : "all";
+
+  const rawPage = Number(get("page") ?? "1");
+  const page = Number.isSafeInteger(rawPage) && rawPage >= 1 && rawPage <= 1000 ? rawPage : 1;
+
+  return {
+    date_from,
+    all_dates,
+    date_to,
+    code,
+    agency_id,
+    mode,
+    rate_status,
+    page,
+  };
+}
+
+export function serializeReservationsUrlSearch(
+  search: ReservationsUrlSearch,
+): Partial<Record<keyof ReservationsUrlSearch, string | number>> {
+  const out: Partial<Record<keyof ReservationsUrlSearch, string | number>> = {};
+  const today = todayInSantoDomingo();
+
+  if (search.all_dates && !search.date_from) {
+    out.all_dates = "1";
+  } else if (search.date_from && search.date_from !== today) {
+    out.date_from = search.date_from;
+  }
+
+  if (search.date_to) out.date_to = search.date_to;
+  if (search.code.trim()) out.code = search.code.trim().slice(0, 32);
+  if (search.agency_id !== "all") out.agency_id = search.agency_id;
+  if (search.mode !== "all") out.mode = search.mode;
+  if (search.rate_status !== "all") out.rate_status = search.rate_status;
+  if (search.page > 1) out.page = search.page;
+
+  return out;
+}
+
+export type OperationsUrlSearch = {
+  date: string;
+  planning_status: "all" | "unassigned" | "assigned";
+  execution_status: "all" | "pending" | "in_progress" | "completed";
+  mode: "all" | "private" | "shared";
+  page: number;
+};
+
+const OPERATION_PLANNING_STATUSES = ["unassigned", "assigned"] as const;
+const OPERATION_EXECUTION_STATUSES = ["pending", "in_progress", "completed"] as const;
+
+export function createDefaultOperationsUrlSearch(): OperationsUrlSearch {
+  return {
+    date: todayInSantoDomingo(),
+    planning_status: "all",
+    execution_status: "all",
+    mode: "all",
+    page: 1,
+  };
+}
+
+export function parseOperationsUrlSearch(
+  search: URLSearchParams | Record<string, unknown> | string,
+): OperationsUrlSearch {
+  const get = (key: string): string | null => {
+    if (typeof search === "string") {
+      return new URLSearchParams(search).get(key);
+    }
+    if (search instanceof URLSearchParams) {
+      return search.get(key);
+    }
+    const raw = search[key];
+    return typeof raw === "string" || typeof raw === "number" ? String(raw) : null;
+  };
+
+  const rawDate = (get("date") ?? "").trim();
+  const date = isValidCalendarDate(rawDate) ? rawDate : todayInSantoDomingo();
+
+  const rawPlanning = (get("planning_status") ?? "").trim();
+  const planning_status = (OPERATION_PLANNING_STATUSES as readonly string[]).includes(rawPlanning)
+    ? (rawPlanning as OperationsUrlSearch["planning_status"])
+    : "all";
+
+  const rawExecution = (get("execution_status") ?? "").trim();
+  const execution_status = (OPERATION_EXECUTION_STATUSES as readonly string[]).includes(
+    rawExecution,
+  )
+    ? (rawExecution as OperationsUrlSearch["execution_status"])
+    : "all";
+
+  const rawMode = (get("mode") ?? "").trim();
+  const mode = (RATE_MODES as readonly string[]).includes(rawMode)
+    ? (rawMode as OperationsUrlSearch["mode"])
+    : "all";
+
+  const rawPage = Number(get("page") ?? "1");
+  const page = Number.isSafeInteger(rawPage) && rawPage >= 1 && rawPage <= 1000 ? rawPage : 1;
+
+  return {
+    date,
+    planning_status,
+    execution_status,
+    mode,
+    page,
+  };
+}
+
+export function serializeOperationsUrlSearch(
+  search: OperationsUrlSearch,
+): Partial<Record<keyof OperationsUrlSearch, string | number>> {
+  const out: Partial<Record<keyof OperationsUrlSearch, string | number>> = {};
+  const today = todayInSantoDomingo();
+
+  if (search.date && search.date !== today) {
+    out.date = search.date;
+  }
+  if (search.planning_status !== "all") {
+    out.planning_status = search.planning_status;
+  }
+  if (search.execution_status !== "all") {
+    out.execution_status = search.execution_status;
+  }
+  if (search.mode !== "all") {
+    out.mode = search.mode;
+  }
+  if (search.page > 1) {
+    out.page = search.page;
+  }
+
+  return out;
 }
