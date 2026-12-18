@@ -152,10 +152,42 @@ $rates->apply(new TransferRateCommand($alphaRate, $alphaRate, 0, new TransferTer
 )));
 $alphaSecondZone = (string) Str::uuid();
 $rates->apply(new TransferRateCommand($alphaSecondZone, $alphaSecondZone, 0, new TransferTerms(
-    ORIGIN, $secondZone, 'private', 'Minivan', 4, 'service', 'USD', '55.00', '2031-01-01', null, null, true,
+    ORIGIN, $secondZone, 'private', 'Minivan', 4, 'service', 'USD', '55.00', '2031-01-01', null, null, true, false,
 )));
 $orderedIds = array_column($rates->list([], 1)['data'], 'id');
 check($orderedIds === [$alphaRate, $alphaSecondZone, $winner, $loser], 'List orders by origin name, zone name, mode, vehicle and start date');
+
+// Bidirectional vs one-way rates and agency special priority by direction.
+$oneWayRateId = $alphaRate;
+$biDirRateId = (string) Str::uuid();
+$rates->apply(new TransferRateCommand($biDirRateId, $biDirRateId, 0, new TransferTerms(
+    $secondOrigin, $secondZone, 'private', 'SUV Bi', 6, 'service', 'USD', '65.00', '2031-01-01', null, null, true, true,
+)));
+$biDirCreated = $rates->find($biDirRateId);
+check($biDirCreated['applies_both_directions'] === true && $rates->find($oneWayRateId)['applies_both_directions'] === false,
+    'Stored snapshot reflects applies_both_directions');
+$rateOptionsResolver = $app->make(TransferRateOptions::class);
+$arrivalOpts = $rateOptionsResolver->options(RATE_OPERATOR, new TransferRateSearch($secondOrigin, $secondZone, '2031-01-15', 'private', 4, null, TransferRateSearch::DIRECTION_ARRIVAL));
+check(array_column($arrivalOpts, 'id') === [$oneWayRateId, $biDirRateId], 'Arrival includes both one-way and bidirectional rates');
+$departureOpts = $rateOptionsResolver->options(RATE_OPERATOR, new TransferRateSearch($secondOrigin, $secondZone, '2031-01-15', 'private', 4, null, TransferRateSearch::DIRECTION_DEPARTURE));
+check(array_column($departureOpts, 'id') === [$biDirRateId], 'Departure returns only bidirectional rates');
+
+// Special agency one-way rate wins on arrival, while departure skips it and falls back to bidirectional generic rate unless special bidirectional rate exists.
+$agencyOneWayId = (string) Str::uuid();
+$rates->apply(new TransferRateCommand($agencyOneWayId, $agencyOneWayId, 0, new TransferTerms(
+    $secondOrigin, $secondZone, 'private', 'Sedan Agency 1Way', 4, 'service', 'USD', '35.00', '2031-01-01', null, $agency, true, false,
+)));
+check(array_column($rateOptionsResolver->options(RATE_OPERATOR, new TransferRateSearch($secondOrigin, $secondZone, '2031-01-15', 'private', 4, $agency, TransferRateSearch::DIRECTION_ARRIVAL)), 'id') === [$agencyOneWayId],
+    'Agency one-way rate overrides generic on arrival');
+check(array_column($rateOptionsResolver->options(RATE_OPERATOR, new TransferRateSearch($secondOrigin, $secondZone, '2031-01-15', 'private', 4, $agency, TransferRateSearch::DIRECTION_DEPARTURE)), 'id') === [$biDirRateId],
+    'Agency one-way rate does not leak into departure');
+
+$agencyBiId = (string) Str::uuid();
+$rates->apply(new TransferRateCommand($agencyBiId, $agencyBiId, 0, new TransferTerms(
+    $secondOrigin, $secondZone, 'private', 'SUV Agency Bi', 6, 'service', 'USD', '58.00', '2031-01-01', null, $agency, true, true,
+)));
+check(array_column($rateOptionsResolver->options(RATE_OPERATOR, new TransferRateSearch($secondOrigin, $secondZone, '2031-01-15', 'private', 4, $agency, TransferRateSearch::DIRECTION_DEPARTURE)), 'id') === [$agencyBiId],
+    'Agency bidirectional rate overrides generic on departure');
 
 foreach ([
     fn () => DB::table('apollo_rates_transfer_changes')->where('entity_id', $winner)->update(['actor_user_id' => 9999]),

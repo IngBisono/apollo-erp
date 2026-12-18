@@ -32,6 +32,7 @@ final readonly class TransferTerms
         public ?string $endsOn,
         public ?string $agencyId,
         public bool $active,
+        public bool $appliesBothDirections = false,
     ) {
         if (! self::isId($originId) || ! self::isId($zoneId) || ($agencyId !== null && ! self::isId($agencyId))
             || ! in_array($mode, self::MODES, true) || ! in_array($chargeUnit, self::CHARGE_UNITS, true)
@@ -62,10 +63,11 @@ final readonly class TransferTerms
     public function fields(): array
     {
         return [
-            'origin_id' => $this->originId, 'zone_id' => $this->zoneId, 'mode' => $this->mode,
-            'vehicle'   => $this->vehicle, 'max_passengers' => $this->maxPassengers, 'charge_unit' => $this->chargeUnit,
-            'currency'  => $this->currency, 'amount' => $this->amount, 'starts_on' => $this->startsOn,
-            'ends_on'   => $this->endsOn, 'agency_id' => $this->agencyId, 'active' => $this->active,
+            'origin_id'               => $this->originId, 'zone_id' => $this->zoneId, 'mode' => $this->mode,
+            'vehicle'                 => $this->vehicle, 'max_passengers' => $this->maxPassengers, 'charge_unit' => $this->chargeUnit,
+            'currency'                => $this->currency, 'amount' => $this->amount, 'starts_on' => $this->startsOn,
+            'ends_on'                 => $this->endsOn, 'agency_id' => $this->agencyId, 'active' => $this->active,
+            'applies_both_directions' => $this->appliesBothDirections,
         ];
     }
 }

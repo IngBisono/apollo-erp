@@ -189,6 +189,7 @@ const baseRate: TransferRate = {
   ends_on: null,
   agency_id: null,
   active: true,
+  applies_both_directions: false,
   revision: 1,
 };
 

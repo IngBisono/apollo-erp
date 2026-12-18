@@ -477,7 +477,7 @@ for (const kind of ['agencies', 'contacts', 'suppliers']) {
 
 const ratePath = '/rates/transfers';
 const rateBody = (fixture, revision = 0) => ({
-  operation_id: randomUUID(), expected_revision: revision, active: true,
+  operation_id: randomUUID(), expected_revision: revision, active: true, applies_both_directions: false,
   origin_id: fixture.origin, zone_id: fixture.zone, mode: 'private', vehicle: 'Synthetic Van',
   max_passengers: 4, charge_unit: 'service', currency: 'USD', amount: revision === 0 ? '0.10' : '0.20',
   starts_on: '2031-01-01', ends_on: '2031-02-01',
