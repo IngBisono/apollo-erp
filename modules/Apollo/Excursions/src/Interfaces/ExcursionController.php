@@ -79,7 +79,7 @@ final readonly class ExcursionController
         return $this->respond(function () use ($request, $id): array {
             $countRule = ['required', 'string', 'regex:/^(?:0|[1-9][0-9]{0,2})$/D'];
             $params = $this->query($request, [
-                'date'     => ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+                'date'     => ['required', 'string', 'date_format:Y-m-d', 'regex:/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/'],
                 'adults'   => $countRule,
                 'children' => $countRule,
                 'infants'  => $countRule,
@@ -142,7 +142,7 @@ final readonly class ExcursionController
                 'weekdays.*'         => ['integer:strict', 'between:1,7'],
                 'seasons'            => ['present', 'array', 'list', 'max:50'],
                 'closed_dates'       => ['present', 'array', 'list', 'max:366'],
-                'closed_dates.*'     => ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+                'closed_dates.*'     => ['required', 'string', 'date_format:Y-m-d', 'regex:/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/'],
                 'shifts'             => ['required', 'array', 'list', 'min:1', 'max:20'],
                 'supplier_ids'       => ['present', 'array', 'list', 'max:20'],
                 'supplier_ids.*'     => $this->idRules(required: true),
@@ -154,8 +154,8 @@ final readonly class ExcursionController
                     throw new InvalidArgumentException('Season item must be an object.');
                 }
                 $validatedSeason = $this->validate($season, [
-                    'starts_on' => ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
-                    'ends_on'   => ['sometimes', 'nullable', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+                    'starts_on' => ['required', 'string', 'date_format:Y-m-d', 'regex:/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/'],
+                    'ends_on'   => ['sometimes', 'nullable', 'string', 'date_format:Y-m-d', 'regex:/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/'],
                 ]);
                 $seasons[] = [
                     'starts_on' => $validatedSeason['starts_on'],

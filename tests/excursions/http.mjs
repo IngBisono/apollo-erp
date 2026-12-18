@@ -133,13 +133,18 @@ export async function checkExcursionsHttp(client, users, fixture) {
   const shiftAm = created.shifts[0];
   const shiftPm = created.shifts[1];
 
-  // Create second inactive excursion for list filter coverage.
+  // Create second inactive excursion with inactive shift for list filter and no_active_shift coverage.
   const secondExc = (await admin(base, 'POST', cmd(createPayload({
     name: 'Safari Cultural HTTP',
     active: false,
     shifts: [{ name: 'Unico', departure_time: '09:00', active: false }],
     supplier_ids: [],
   })))).data;
+
+  // Bind an active pickup to shiftPm BEFORE deactivating shiftPm, then omit shiftPm in PATCH.
+  await admin(`${base}/${created.id}/pickups`, 'POST', cmd({
+    place_id: lodging.id, shift_id: shiftPm.id, pickup_time: '12:50', location: 'Lobby PM Pre-Baja', active: true,
+  }));
 
   // Revise first excursion: stale revision 409, then deactivate shiftPm by omitting it.
   assert.equal((await admin(`${base}/${created.id}`, 'PATCH', cmd(createPayload({ name: 'No aplica' }), 2), 409)).error.code, 'conflict');
@@ -178,6 +183,30 @@ export async function checkExcursionsHttp(client, users, fixture) {
   assert.equal(availClosed.available, false);
   assert.deepEqual(availClosed.reasons, ['closed_date']);
   await admin(`${base}/${created.id}/availability?date=2031-01-01&adults=0&children=0&infants=0`, 'GET', undefined, 422);
+
+  // no_active_shift reason appended last when no active shift exists.
+  const availNoShift = (await actors.reservations(`${base}/${secondExc.id}/availability?date=2031-01-01&adults=2&children=0&infants=0`)).data;
+  assert.equal(availNoShift.available, false);
+  assert.deepEqual(availNoShift.reasons, ['inactive', 'no_active_shift']);
+  assert.deepEqual(availNoShift.shifts, []);
+
+  // Date bounds 2000-01-01 to 2099-12-31 across availability, seasons and closed_dates.
+  await admin(`${base}/${created.id}/availability?date=1999-12-31&adults=2&children=0&infants=0`, 'GET', undefined, 422);
+  await admin(`${base}/${created.id}/availability?date=2100-01-01&adults=2&children=0&infants=0`, 'GET', undefined, 422);
+  assert.equal((await admin(`${base}/${created.id}/availability?date=2000-01-01&adults=2&children=0&infants=0`)).data.date, '2000-01-01');
+  assert.equal((await admin(`${base}/${created.id}/availability?date=2099-12-31&adults=2&children=0&infants=0`)).data.date, '2099-12-31');
+  await admin(base, 'POST', cmd(createPayload({ name: 'RangoMinHTTP', seasons: [{ starts_on: '1999-12-31', ends_on: '2026-01-01' }] })), 422);
+  await admin(base, 'POST', cmd(createPayload({ name: 'RangoMaxHTTP', seasons: [{ starts_on: '2099-12-30', ends_on: '2100-01-01' }] })), 422);
+  await admin(base, 'POST', cmd(createPayload({ name: 'CierreMinHTTP', closed_dates: ['1999-12-31'] })), 422);
+  await admin(base, 'POST', cmd(createPayload({ name: 'CierreMaxHTTP', closed_dates: ['2100-01-01'] })), 422);
+  const boundaryExc = (await admin(base, 'POST', cmd(createPayload({
+    name: 'Borde Fechas HTTP',
+    seasons: [{ starts_on: '2000-01-01', ends_on: '2099-12-31' }],
+    closed_dates: ['2000-01-01', '2099-12-31'],
+    supplier_ids: [],
+  })))).data;
+  assert.deepEqual(boundaryExc.seasons, [{ starts_on: '2000-01-01', ends_on: '2099-12-31' }]);
+  assert.deepEqual(boundaryExc.closed_dates, ['2000-01-01', '2099-12-31']);
 
   // Pickups: reject non-lodging, inactive lodging, deactivated shift, invalid supplier; create 4 priority levels + duplicate 409.
   await admin(`${base}/${created.id}/pickups`, 'POST', cmd({
@@ -226,6 +255,8 @@ export async function checkExcursionsHttp(client, users, fixture) {
   assert.equal((await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&shift_id=${shiftAm.id}`)).data.id, shiftPickup.id);
   assert.equal((await actors.sales(`${base}/${created.id}/pickup?place_id=${lodging.id}`)).data.id, revisedPickup.id);
   assert.equal((await actors.reservations(`${base}/${created.id}/pickup?place_id=${airport.id}`)).data, null);
+  await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&shift_id=${shiftPm.id}`, 'GET', undefined, 422);
+  await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&shift_id=${secondExc.shifts[0].id}`, 'GET', undefined, 422);
   await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&supplier_id=${excSupplier.id}`, 'GET', undefined, 403);
   await actors.sales(`${base}/${created.id}/pickup?place_id=${lodging.id}&supplier_id=${excSupplier.id}`, 'GET', undefined, 403);
 

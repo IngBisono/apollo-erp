@@ -34,7 +34,11 @@ final readonly class PostgresExcursionDirectory implements ExcursionDirectory
             || ($supplierId !== null && ! ExcursionText::isId($supplierId))) {
             return null;
         }
-        if ($this->store->findExcursion($operator, $excursionId) === null) {
+        $excursion = $this->store->findExcursion($operator, $excursionId);
+        if ($excursion === null) {
+            return null;
+        }
+        if ($shiftId !== null && ! $this->hasActiveShift($excursion['shifts'], $shiftId)) {
             return null;
         }
 
@@ -53,5 +57,17 @@ final readonly class PostgresExcursionDirectory implements ExcursionDirectory
             'active'       => $selected['active'],
             'revision'     => $selected['revision'],
         ];
+    }
+
+    /** @param list<array{id: string, name: string, departure_time: string, active: bool}> $shifts */
+    private function hasActiveShift(array $shifts, string $shiftId): bool
+    {
+        foreach ($shifts as $shift) {
+            if ($shift['id'] === $shiftId) {
+                return $shift['active'];
+            }
+        }
+
+        return false;
     }
 }

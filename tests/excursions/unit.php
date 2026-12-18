@@ -85,15 +85,25 @@ $singleReasonCases = [
     ['infants_not_allowed', [...$baseExcursion, 'infants_allowed' => false], '2026-12-21', 2, 0, 1],
     ['below_minimum', $baseExcursion, '2026-12-21', 1, 0, 0],
     ['above_maximum', $baseExcursion, '2026-12-21', 9, 0, 0],
+    ['no_active_shift', [...$baseExcursion, 'shifts' => [['id' => $shiftPmId, 'name' => 'PM', 'departure_time' => '13:30', 'active' => false]]], '2026-12-21', 2, 0, 0],
 ];
 foreach ($singleReasonCases as [$expectedReason, $exc, $date, $a, $c, $i]) {
     $eval = AvailabilityEvaluator::evaluate($exc, $date, $a, $c, $i);
     check($eval['available'] === false && $eval['reasons'] === [$expectedReason], 'Expected single reason '.$expectedReason);
 }
 
-// Multiple blocking reasons simultaneously.
+// Multiple blocking reasons simultaneously (including no_active_shift at the end).
 $allBlocked = AvailabilityEvaluator::evaluate(
-    [...$baseExcursion, 'active' => false, 'children_allowed' => false, 'infants_allowed' => false, 'min_passengers' => 4, 'max_passengers' => 1, 'closed_dates' => ['2026-06-07']],
+    [
+        ...$baseExcursion,
+        'active'           => false,
+        'children_allowed' => false,
+        'infants_allowed'  => false,
+        'min_passengers'   => 4,
+        'max_passengers'   => 1,
+        'closed_dates'     => ['2026-06-07'],
+        'shifts'           => [['id' => $shiftPmId, 'name' => 'PM', 'departure_time' => '13:30', 'active' => false]],
+    ],
     '2026-06-07', // Sunday, out of season, closed_date
     1,
     1,
@@ -110,9 +120,38 @@ check(
         'infants_not_allowed',
         'below_minimum',
         'above_maximum',
+        'no_active_shift',
     ],
-    'All unavailability reasons accumulate simultaneously',
+    'All unavailability reasons accumulate simultaneously ending in no_active_shift',
 );
+
+// Allowed date range boundaries (2000-01-01 to 2099-12-31) for availability, seasons and closed_dates.
+check(AvailabilityEvaluator::evaluate([...$baseExcursion, 'seasons' => [], 'weekdays' => [1, 2, 3, 4, 5, 6, 7]], '2000-01-01', 2, 0, 0)['available'] === true, 'Minimum allowed date 2000-01-01 accepted');
+check(AvailabilityEvaluator::evaluate([...$baseExcursion, 'seasons' => [], 'weekdays' => [1, 2, 3, 4, 5, 6, 7]], '2099-12-31', 2, 0, 0)['available'] === true, 'Maximum allowed date 2099-12-31 accepted');
+fails(fn () => AvailabilityEvaluator::evaluate($baseExcursion, '1999-12-31', 2, 0, 0), InvalidArgumentException::class);
+fails(fn () => AvailabilityEvaluator::evaluate($baseExcursion, '2100-01-01', 2, 0, 0), InvalidArgumentException::class);
+
+$boundDatesInput = new ExcursionInput(
+    'Borde Fechas',
+    null,
+    true,
+    null,
+    false,
+    true,
+    true,
+    null,
+    null,
+    [1],
+    [['starts_on' => '2000-01-01', 'ends_on' => '2099-12-31']],
+    ['2000-01-01', '2099-12-31'],
+    [['id' => null, 'name' => 'AM', 'departure_time' => '08:00', 'active' => true]],
+    [],
+);
+check($boundDatesInput->seasons === [['starts_on' => '2000-01-01', 'ends_on' => '2099-12-31']], 'Boundary season dates accepted');
+fails(fn () => new ExcursionInput('Bad Season Min', null, true, null, false, true, true, null, null, [1], [['starts_on' => '1999-12-31', 'ends_on' => '2026-01-01']], [], [['id' => null, 'name' => 'AM', 'departure_time' => '08:00', 'active' => true]], []), InvalidArgumentException::class);
+fails(fn () => new ExcursionInput('Bad Season Max', null, true, null, false, true, true, null, null, [1], [['starts_on' => '2099-12-30', 'ends_on' => '2100-01-01']], [], [['id' => null, 'name' => 'AM', 'departure_time' => '08:00', 'active' => true]], []), InvalidArgumentException::class);
+fails(fn () => new ExcursionInput('Bad Closed Min', null, true, null, false, true, true, null, null, [1], [], ['1999-12-31'], [['id' => null, 'name' => 'AM', 'departure_time' => '08:00', 'active' => true]], []), InvalidArgumentException::class);
+fails(fn () => new ExcursionInput('Bad Closed Max', null, true, null, false, true, true, null, null, [1], [], ['2100-01-01'], [['id' => null, 'name' => 'AM', 'departure_time' => '08:00', 'active' => true]], []), InvalidArgumentException::class);
 
 // Domain input validation checks.
 $validInput = new ExcursionInput(

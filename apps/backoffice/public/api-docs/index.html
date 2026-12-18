@@ -1476,7 +1476,7 @@ pre {
 <section class="api-operation" aria-labelledby="getExcursionAvailability">
 <h2 id="getExcursionAvailability" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/availability</h2>
 <p><code>getExcursionAvailability</code> · Sesión autenticada</p>
-<p lang="en">Requires catalog read permissions. Evaluates availability on an America/Santo_Domingo date and returns all blocking reasons and active shifts.</p>
+<p lang="en">Requires catalog read permissions. Evaluates availability on an America/Santo_Domingo date between 2000-01-01 and 2099-12-31 and returns all blocking reasons and active shifts.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1498,7 +1498,8 @@ pre {
     &quot;schema&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;format&quot;: &quot;date&quot;,
-      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;America/Santo_Domingo business date between 2000-01-01 and 2099-12-31.&quot;
     }
   },
   {
@@ -1549,7 +1550,7 @@ pre {
 <section class="api-operation" aria-labelledby="resolveExcursionPickup">
 <h2 id="resolveExcursionPickup" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickup</h2>
 <p><code>resolveExcursionPickup</code> · Sesión autenticada</p>
-<p lang="en">Requires catalog read permissions. Resolves pickup priority shift+supplier, supplier, shift, then general. Passing supplier_id without internal supplier visibility returns 403.</p>
+<p lang="en">Requires catalog read permissions. Resolves pickup priority shift+supplier, supplier, shift, then general. Rejects with 422 when shift_id does not belong to the excursion or is inactive, and 403 when supplier_id is supplied without internal supplier visibility.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -1578,7 +1579,8 @@ pre {
     &quot;required&quot;: false,
     &quot;schema&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
-    }
+    },
+    &quot;description&quot;: &quot;Optional active shift belonging to this excursion.&quot;
   },
   {
     &quot;name&quot;: &quot;supplier_id&quot;,
@@ -5245,20 +5247,21 @@ pre {
     &quot;starts_on&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;format&quot;: &quot;date&quot;,
-      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
     },
     &quot;ends_on&quot;: {
       &quot;anyOf&quot;: [
         {
           &quot;type&quot;: &quot;string&quot;,
           &quot;format&quot;: &quot;date&quot;,
-          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+          &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;
         },
         {
           &quot;type&quot;: &quot;null&quot;
         }
       ],
-      &quot;description&quot;: &quot;Exclusive end date.&quot;
+      &quot;description&quot;: &quot;Exclusive end date between 2000-01-01 and 2099-12-31.&quot;
     }
   }
 }</code></pre></details></div>
@@ -5274,20 +5277,21 @@ pre {
     &quot;starts_on&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;format&quot;: &quot;date&quot;,
-      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
     },
     &quot;ends_on&quot;: {
       &quot;anyOf&quot;: [
         {
           &quot;type&quot;: &quot;string&quot;,
           &quot;format&quot;: &quot;date&quot;,
-          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+          &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;
         },
         {
           &quot;type&quot;: &quot;null&quot;
         }
       ],
-      &quot;description&quot;: &quot;Exclusive end date.&quot;
+      &quot;description&quot;: &quot;Exclusive end date between 2000-01-01 and 2099-12-31.&quot;
     }
   }
 }</code></pre></details></div>
@@ -5415,7 +5419,8 @@ pre {
     &quot;children_not_allowed&quot;,
     &quot;infants_not_allowed&quot;,
     &quot;below_minimum&quot;,
-    &quot;above_maximum&quot;
+    &quot;above_maximum&quot;,
+    &quot;no_active_shift&quot;
   ]
 }</code></pre></details></div>
 <div id="schemas-ExcursionSnapshot" tabindex="-1"><details><summary>ExcursionSnapshot</summary><p>Referencias: <a href="#schemas-ExcursionSeason">ExcursionSeason</a> · <a href="#schemas-ExcursionShift">ExcursionShift</a> · <a href="#schemas-Uuid">Uuid</a></p>
@@ -5533,7 +5538,8 @@ pre {
       &quot;items&quot;: {
         &quot;type&quot;: &quot;string&quot;,
         &quot;format&quot;: &quot;date&quot;,
-        &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
       }
     },
     &quot;shifts&quot;: {
@@ -5673,7 +5679,8 @@ pre {
       &quot;items&quot;: {
         &quot;type&quot;: &quot;string&quot;,
         &quot;format&quot;: &quot;date&quot;,
-        &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
       }
     },
     &quot;shifts&quot;: {
@@ -5823,7 +5830,8 @@ pre {
       &quot;items&quot;: {
         &quot;type&quot;: &quot;string&quot;,
         &quot;format&quot;: &quot;date&quot;,
-        &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
       }
     },
     &quot;shifts&quot;: {
@@ -5967,7 +5975,8 @@ pre {
       &quot;items&quot;: {
         &quot;type&quot;: &quot;string&quot;,
         &quot;format&quot;: &quot;date&quot;,
-        &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
       }
     },
     &quot;shifts&quot;: {
@@ -6125,7 +6134,8 @@ pre {
     &quot;date&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;format&quot;: &quot;date&quot;,
-      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
     },
     &quot;available&quot;: {
       &quot;type&quot;: &quot;boolean&quot;

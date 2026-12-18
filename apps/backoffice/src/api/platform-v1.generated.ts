@@ -98,7 +98,7 @@ export interface paths {
         };
         /**
          * Evaluate excursion availability and blocking reasons
-         * @description Requires catalog read permissions. Evaluates availability on an America/Santo_Domingo date and returns all blocking reasons and active shifts.
+         * @description Requires catalog read permissions. Evaluates availability on an America/Santo_Domingo date between 2000-01-01 and 2099-12-31 and returns all blocking reasons and active shifts.
          */
         readonly get: operations["getExcursionAvailability"];
         readonly put?: never;
@@ -124,7 +124,7 @@ export interface paths {
         };
         /**
          * Resolve most specific active pickup point
-         * @description Requires catalog read permissions. Resolves pickup priority shift+supplier, supplier, shift, then general. Passing supplier_id without internal supplier visibility returns 403.
+         * @description Requires catalog read permissions. Resolves pickup priority shift+supplier, supplier, shift, then general. Rejects with 422 when shift_id does not belong to the excursion or is inactive, and 403 when supplier_id is supplied without internal supplier visibility.
          */
         readonly get: operations["resolveExcursionPickup"];
         readonly put?: never;
@@ -1366,15 +1366,21 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         readonly ExcursionSeasonInput: {
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Date between 2000-01-01 and 2099-12-31.
+             */
             readonly starts_on: string;
-            /** @description Exclusive end date. */
+            /** @description Exclusive end date between 2000-01-01 and 2099-12-31. */
             readonly ends_on?: string | null;
         };
         readonly ExcursionSeason: {
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Date between 2000-01-01 and 2099-12-31.
+             */
             readonly starts_on: string;
-            /** @description Exclusive end date. */
+            /** @description Exclusive end date between 2000-01-01 and 2099-12-31. */
             readonly ends_on: string | null;
         };
         readonly ExcursionShiftInput: {
@@ -1399,7 +1405,7 @@ export interface components {
             readonly name: string | null;
         };
         /** @enum {string} */
-        readonly ExcursionUnavailabilityReason: "inactive" | "weekday" | "out_of_season" | "closed_date" | "children_not_allowed" | "infants_not_allowed" | "below_minimum" | "above_maximum";
+        readonly ExcursionUnavailabilityReason: "inactive" | "weekday" | "out_of_season" | "closed_date" | "children_not_allowed" | "infants_not_allowed" | "below_minimum" | "above_maximum" | "no_active_shift";
         readonly ExcursionSnapshot: {
             readonly id: components["schemas"]["Uuid"];
             readonly name: string;
@@ -1498,7 +1504,10 @@ export interface components {
         };
         readonly ExcursionAvailability: {
             readonly excursion_id: components["schemas"]["Uuid"];
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Date between 2000-01-01 and 2099-12-31.
+             */
             readonly date: string;
             readonly available: boolean;
             readonly reasons: readonly components["schemas"]["ExcursionUnavailabilityReason"][];
@@ -3024,6 +3033,7 @@ export interface operations {
         readonly parameters: {
             readonly query: {
                 readonly place_id: components["schemas"]["Uuid"];
+                /** @description Optional active shift belonging to this excursion. */
                 readonly shift_id?: components["schemas"]["Uuid"];
                 readonly supplier_id?: components["schemas"]["Uuid"];
             };

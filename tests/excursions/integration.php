@@ -215,6 +215,10 @@ $revWinnerOutput = postgresContender(
 check(json_decode($revWinnerOutput, true, flags: JSON_THROW_ON_ERROR) === ['status' => 'conflict', 'operation' => $revLoserOp], 'Concurrent revision contender sees conflict');
 check(count($excursions->excursionHistory($revRaceExcId, 1)['data']) === 2, 'Conflicting revision leaves no audit row');
 
+// Create a pickup on shiftPmId while active, then omit shiftPmId in revision so it stays retained & inactive.
+$pPmBeforeDeactivateId = (string) Str::uuid();
+$excursions->applyPickup(new PickupCommand($excId, $pPmBeforeDeactivateId, $pPmBeforeDeactivateId, 0, new PickupInput(EXC_LODGING, $shiftPmId, EXC_SUP_OK, '12:40', 'PM Before Deactivate', null, true)));
+
 // Editing excursion omitting shiftPmId retains shiftPmId as inactive.
 $revisedExc = $excursions->applyExcursion(new ExcursionCommand($excId, (string) Str::uuid(), 1, new ExcursionInput(
     'Tour Isla Saóna',
@@ -295,6 +299,9 @@ check($directory->pickup(EXC_OPERATOR, $excId, EXC_LODGING, $shiftAmId, EXC_SUP_
 check($directory->pickup(EXC_OPERATOR, $excId, EXC_LODGING, null, EXC_SUP_OK)['id'] === $pickupSupplierOnly['id'], 'Directory picks supplier-only when shift null');
 check($directory->pickup(EXC_OPERATOR, $excId, EXC_LODGING, $shiftAmId, null)['id'] === $pickupShiftOnly['id'], 'Directory picks shift-only when supplier null');
 check($directory->pickup(EXC_OPERATOR, $excId, EXC_LODGING, null, null)['pickup_time'] === '08:15', 'Directory falls back to general');
+check($directory->pickup(EXC_OPERATOR, $excId, EXC_LODGING, $shiftPmId, EXC_SUP_OK) === null, 'Directory returns null when requested shift is deactivated even with tied pickup');
+check($directory->pickup(EXC_OPERATOR, $excId, EXC_LODGING, $shiftPmId, null) === null, 'Directory returns null instead of falling back on deactivated shift');
+check($directory->pickup(EXC_OPERATOR, $excId, EXC_LODGING, $revRaceShiftId, null) === null, 'Directory returns null for foreign excursion shift');
 check($directory->pickup(EXC_OPERATOR, $excId, EXC_AIRPORT, $shiftAmId, EXC_SUP_OK) === null, 'Directory returns null when no pickup matches');
 
 // Foreign operator isolation on service & contract.
