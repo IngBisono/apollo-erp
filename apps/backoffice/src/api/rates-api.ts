@@ -10,6 +10,8 @@ export type TransferRateRevision = components["schemas"]["TransferRateRevision"]
 export type TransferRatePage = components["schemas"]["TransferRatePage"];
 export type TransferRateChange = components["schemas"]["TransferRateChange"];
 export type TransferRateHistoryPage = components["schemas"]["TransferRateHistoryPage"];
+export type TransferRateOption = components["schemas"]["TransferRateOption"];
+export type TransferRateOptions = components["schemas"]["TransferRateOptions"];
 
 export type TransferMode = TransferRate["mode"];
 export type TransferChargeUnit = TransferRate["charge_unit"];
@@ -23,6 +25,15 @@ export type ListTransferRatesFilter = {
   active?: "true" | "false";
   valid_on?: string;
   page?: number;
+};
+
+export type TransferRateOptionsQuery = {
+  origin_id: string;
+  zone_id: string;
+  mode: TransferMode;
+  agency_id?: string;
+  date: string;
+  passengers: number;
 };
 
 export function createRatesApi(
@@ -133,6 +144,32 @@ export function createRatesApi(
             signal: bounded,
           }),
         es.catalog.history.errorTitle,
+        signal,
+      );
+    },
+
+    getTransferRateOptions(
+      actor: Membership,
+      query: TransferRateOptionsQuery,
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<TransferRateOptions>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/rates/transfers/options", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: {
+                origin_id: query.origin_id,
+                zone_id: query.zone_id,
+                mode: query.mode,
+                ...(query.agency_id ? { agency_id: query.agency_id } : {}),
+                date: query.date,
+                passengers: query.passengers,
+              },
+            },
+            signal: bounded,
+          }),
+        es.catalog.rates.errorTitle,
         signal,
       );
     },

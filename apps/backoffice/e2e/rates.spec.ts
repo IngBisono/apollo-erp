@@ -293,6 +293,27 @@ test("transfer rates: list, create, nueva vigencia, history, axe WCAG AA, 320px 
     fullPage: true,
   });
 
+  // Create a new shared rate via POST (verifying real contract 200 status)
+  await page.getByRole("button", { name: "Nueva tarifa" }).click();
+  const createEditor = page.getByRole("region", { name: "Nueva tarifa" });
+  await createEditor.getByLabel("Origen").selectOption("11111111-1111-4111-8111-111111111111");
+  await createEditor
+    .getByLabel("Zona operativa activa")
+    .selectOption("22222222-2222-4222-8222-222222222221");
+  await createEditor.getByLabel("Modalidad").selectOption("shared");
+  await createEditor.getByLabel("Vehículo").fill("Van Compartida");
+  await createEditor.getByLabel("Máximo de pasajeros").fill("8");
+  await createEditor.getByLabel("Importe").fill("18");
+  await createEditor.getByLabel("Inicio de vigencia").fill("2026-12-10");
+  const createResponsePromise = page.waitForResponse(
+    (resp) =>
+      resp.url().endsWith("/api/apollo/v1/rates/transfers") && resp.request().method() === "POST",
+  );
+  await createEditor.getByRole("button", { name: "Guardar" }).click();
+  const createResponse = await createResponsePromise;
+  expect(createResponse.status()).toBe(200);
+  await expect(page.getByText("18.00 USD por vehículo")).toBeVisible();
+
   // Apply Nueva vigencia (step 1 closes old rate day before, step 2 creates new price)
   await page.getByRole("button", { name: "Nueva vigencia" }).first().click();
   await page.getByLabel(/Importe/i).fill("55.5");

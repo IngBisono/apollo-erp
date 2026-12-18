@@ -32,14 +32,14 @@ export const businessSections = [
     to: "/app/reservaciones" as const,
     label: es.routes.reservations.title,
     requiredCapabilities: ["reservations.view"] as readonly string[],
-    hasScreen: false,
+    hasScreen: true,
   },
   {
     id: "operations" as const,
     to: "/app/operaciones" as const,
     label: es.routes.operations.title,
     requiredCapabilities: ["operations.view"] as readonly string[],
-    hasScreen: false,
+    hasScreen: true,
   },
 ] as const;
 
@@ -62,6 +62,13 @@ const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
   agencias: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
   proveedores: ["operations.view", "finance.view", "configuration.manage"],
   tarifas: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
+  excursiones: [
+    "reservations.view",
+    "operations.view",
+    "sales.view",
+    "finance.view",
+    "configuration.manage",
+  ],
 };
 
 export function hasCatalogTabAccess(membership: Membership, tab: CatalogTab): boolean {

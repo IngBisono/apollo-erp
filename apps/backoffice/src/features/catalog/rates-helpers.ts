@@ -18,6 +18,75 @@ const POSITIVE_INT_RE = /^[1-9][0-9]{0,9}$/;
 const SERVER_AMOUNT_RE = /^(?:0\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\.[0-9]{2})$/;
 const MAX_SAFE_PASSENGERS_TEXT = "2147483647";
 
+export function normalizeRateVehicle(vehicle: string): string {
+  return vehicle.trim().replace(/\s+/g, " ").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+/**
+ * Checks loaded rates before Step 1 of "Nueva vigencia" so a visibly overlapping
+ * active rate stops execution before Step 1 closes the source rate.
+ */
+export function findVisibleOverlappingRate(
+  sourceRate: TransferRate,
+  newStartsOn: string,
+  newEndsOn: string | null,
+  loadedRates: readonly TransferRate[],
+): TransferRate | null {
+  const sourceVehicle = normalizeRateVehicle(sourceRate.vehicle);
+  const sourceAgency = sourceRate.agency_id ?? null;
+
+  for (const candidate of loadedRates) {
+    if (candidate.id === sourceRate.id || !candidate.active) continue;
+    if (
+      candidate.origin_id !== sourceRate.origin_id ||
+      candidate.zone_id !== sourceRate.zone_id ||
+      candidate.mode !== sourceRate.mode ||
+      candidate.currency !== sourceRate.currency ||
+      (candidate.agency_id ?? null) !== sourceAgency
+    ) {
+      continue;
+    }
+    if (normalizeRateVehicle(candidate.vehicle) !== sourceVehicle) continue;
+
+    const endsBeforeOtherStarts = newEndsOn !== null && candidate.starts_on >= newEndsOn;
+    const otherEndsBeforeStart = candidate.ends_on !== null && newStartsOn >= candidate.ends_on;
+    if (!endsBeforeOtherStarts && !otherEndsBeforeStart) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Identifies referenced entities that are explicitly known to be inactive/unavailable
+ * before closing a rate in Step 1 of "Nueva vigencia".
+ */
+export function findNewValidityInactiveReasons(
+  sourceRate: TransferRate,
+  refs: {
+    originActive?: boolean;
+    zoneActive?: boolean;
+    agencyActive?: boolean;
+    agencyAvailable?: boolean;
+  },
+): string[] {
+  const reasons: string[] = [];
+  if (refs.originActive === false) {
+    reasons.push(es.catalog.rates.newValidityInactiveOrigin);
+  }
+  if (refs.zoneActive === false) {
+    reasons.push(es.catalog.rates.newValidityInactiveZone);
+  }
+  if (
+    sourceRate.agency_id !== null &&
+    (refs.agencyActive === false || refs.agencyAvailable === false)
+  ) {
+    reasons.push(es.catalog.rates.newValidityInactiveAgency);
+  }
+  return reasons;
+}
+
 /**
  * Validates and normalizes decimal currency strings without ever converting to a
  * JS float (`Number`, `parseFloat`, `Intl`). Accepts `"45"` -> `"45.00"` and
