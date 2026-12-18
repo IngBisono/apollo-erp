@@ -19,6 +19,7 @@ final class AvailabilityEvaluator
         'infants_not_allowed',
         'below_minimum',
         'above_maximum',
+        'no_active_shift',
     ];
 
     /**
@@ -96,6 +97,9 @@ final class AvailabilityEvaluator
                     'departure_time' => $shift['departure_time'],
                 ];
             }
+        }
+        if ($activeShifts === []) {
+            $reasons[] = 'no_active_shift';
         }
 
         return [

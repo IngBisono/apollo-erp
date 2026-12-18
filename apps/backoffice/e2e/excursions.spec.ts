@@ -34,6 +34,17 @@ const salesMembership: MembershipFixture = {
   scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: 7 },
 };
 
+const reservationsMembership: MembershipFixture = {
+  id: "32345678-1234-1234-1234-123456789abc",
+  profile: "reservations",
+  label: "Reservaciones Punta Cana",
+  package_version: 1,
+  revision: 3,
+  additional_package: null,
+  capabilities: ["reservations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
 type ExcursionSeason = {
   starts_on: string;
   ends_on: string | null;
@@ -265,7 +276,7 @@ function installMockExcursionsBackend(
           data: {
             user_id: 7,
             operator_id: "alcega-rd",
-            memberships: [adminMembership, salesMembership],
+            memberships: [adminMembership, reservationsMembership, salesMembership],
           },
         }),
       });
@@ -274,7 +285,12 @@ function installMockExcursionsBackend(
 
     if (url.pathname === "/api/apollo/v1/identity/context" && request.method() === "GET") {
       const requestedId = request.headers()["x-apollo-membership"];
-      activeMembership = requestedId === salesMembership.id ? salesMembership : adminMembership;
+      activeMembership =
+        requestedId === salesMembership.id
+          ? salesMembership
+          : requestedId === reservationsMembership.id
+            ? reservationsMembership
+            : adminMembership;
       await route.fulfill({
         status: 200,
         headers,
@@ -283,7 +299,9 @@ function installMockExcursionsBackend(
       return;
     }
 
-    const withSuppliers = activeMembership.id === adminMembership.id;
+    const withSuppliers =
+      activeMembership.id === adminMembership.id ||
+      activeMembership.id === reservationsMembership.id;
 
     if (url.pathname === "/api/apollo/v1/catalog/zones" && request.method() === "GET") {
       await route.fulfill({
@@ -666,6 +684,7 @@ test("excursions catalog end-to-end: list, form, pickups, checker, access gating
   await expect(page.getByText("Listado de excursiones")).toBeVisible();
   await expect(page.getByText("Isla Saona Clásica")).toBeVisible();
   await expect(page.getByText("Lu–Do")).toBeVisible();
+  await expect(page.getByText("Incluido por el proveedor")).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Proveedores" })).toBeVisible();
 
   const listAxe = await new AxeBuilder({ page }).analyze();
@@ -675,31 +694,45 @@ test("excursions catalog end-to-end: list, form, pickups, checker, access gating
     fullPage: true,
   });
 
-  // 2. Create Excursion form: duration, overlapping season warning, closed dates, 2 shifts, supplier
+  // 2. Create Excursion form: duration, 2000-char description, checkbox typography, inclusive seasons + overlap warning, formatted closed dates, 2 shifts, supplier
   await page.getByRole("button", { name: "Nueva excursión" }).click();
   const createForm = page.getByRole("region", { name: "Nueva excursión" });
   await createForm.getByLabel("Nombre", { exact: true }).fill("Buggy Macao Aventura");
   await createForm.getByLabel("Horas", { exact: true }).fill("3");
   await createForm.getByLabel("Minutos", { exact: true }).fill("30");
+  await expect(createForm.getByLabel("Descripción pública")).toHaveAttribute("maxlength", "2000");
 
-  // Add 2 overlapping seasons -> warning visible
+  // Verify checkbox label font-size equals normal form label font-size
+  const labelSizes = await page.evaluate(() => {
+    const nameLabel = Array.from(document.querySelectorAll("label")).find(
+      (el) => el.textContent?.trim() === "Nombre",
+    );
+    const checkboxSpan = document.querySelector(".checkbox-row span");
+    return {
+      nameSize: nameLabel ? getComputedStyle(nameLabel).fontSize : "",
+      checkboxSize: checkboxSpan ? getComputedStyle(checkboxSpan).fontSize : "",
+    };
+  });
+  expect(labelSizes.checkboxSize).toBe(labelSizes.nameSize);
+
+  // Add 2 overlapping inclusive seasons -> warning visible
   await createForm.getByRole("button", { name: "Añadir temporada" }).click();
   await expect(page.locator(":focus")).toHaveAttribute("type", "date");
-  const seasonStarts = createForm.getByLabel(/Inicio \(inclusive\)/);
-  const seasonEnds = createForm.getByLabel(/Fin \(exclusivo, opcional\)/);
+  const seasonStarts = createForm.getByLabel(/Desde \(incluido\)/);
+  const seasonEnds = createForm.getByLabel(/Hasta \(incluido, opcional\)/);
   await seasonStarts.nth(0).fill("2026-01-01");
-  await seasonEnds.nth(0).fill("2026-08-01");
+  await seasonEnds.nth(0).fill("2026-07-31");
 
   await createForm.getByRole("button", { name: "Añadir temporada" }).click();
   await seasonStarts.nth(1).fill("2026-06-15");
   await seasonEnds.nth(1).fill("2026-12-31");
   await expect(createForm.getByText(/temporadas que se solapan/i)).toBeVisible();
 
-  // Add a closed date
+  // Add a closed date -> displayed formatted ("25 dic 2026")
   await createForm.getByLabel("Nueva fecha cerrada").fill("2026-12-25");
   await createForm.getByRole("button", { name: "Añadir fecha" }).click();
   await expect(
-    createForm.getByRole("button", { name: "Quitar fecha cerrada 2026-12-25" }),
+    createForm.getByRole("button", { name: "Quitar fecha cerrada 25 dic 2026" }),
   ).toBeVisible();
 
   // Fill Shift 1 and add Shift 2
@@ -720,13 +753,19 @@ test("excursions catalog end-to-end: list, form, pickups, checker, access gating
     fullPage: true,
   });
 
-  // Resolve overlap cleanly and save -> enters Detail View
+  // Resolve overlap cleanly and save -> enters Detail View with human season ranges & "No incluido" transport
   await seasonStarts.nth(1).fill("2026-08-01");
   await expect(createForm.getByText(/temporadas que se solapan/i)).toHaveCount(0);
   await createForm.getByRole("button", { name: "Guardar" }).click();
 
   await expect(page.getByText("Excursión creada: Buggy Macao Aventura.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Buggy Macao Aventura" })).toBeVisible();
+  await expect(page.getByText("1 ene – 31 jul 2026 · 1 ago – 31 dic 2026")).toBeVisible();
+  await expect(page.getByText("No incluido", { exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("excursions-detail-1440.png"),
+    fullPage: true,
+  });
 
   // 3. Pickups inside Detail View: priority indicator + create + filter
   const pickupsSection = page.getByRole("region", { name: "Puntos de recogida" });
@@ -813,8 +852,19 @@ test("excursions catalog end-to-end: list, form, pickups, checker, access gating
   const dark320Axe = await new AxeBuilder({ page }).analyze();
   expect(dark320Axe.violations).toEqual([]);
 
-  // 7. Role without supplier visibility + read-only: no supplier column/fields, no supplier_id param sent
+  // 7. Reservations role (read-only) CAN see & select supplier in Comprobador; Sales role CANNOT
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("banner").getByLabel("Perfil").selectOption(reservationsMembership.id);
+  await expect(page.getByText(/acceso de solo lectura/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar" })).toHaveCount(0);
+  await expect(page.getByText("Proveedores autorizados")).toBeVisible();
+
+  await checker.getByLabel("Hotel o alojamiento").selectOption(hotelBavaroId);
+  await checker.getByLabel("Proveedor (opcional)").selectOption(supplierSaonaId);
+  await checker.getByRole("button", { name: "Resolver recogida" }).click();
+  expect(backend.getPickupLookupUrls().at(-1)).toContain(`supplier_id=${supplierSaonaId}`);
+
+  // Sales role: no supplier column/fields, no supplier_id param sent
   await page.getByRole("banner").getByLabel("Perfil").selectOption(salesMembership.id);
   await expect(page.getByText(/acceso de solo lectura/)).toBeVisible();
   await expect(page.getByText("Proveedores autorizados")).toHaveCount(0);

@@ -14,11 +14,17 @@ import { Input } from "../../components/Input";
 import { useServerValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
 import { ApiRequestError, type ServerFieldErrors } from "../../lib/server-errors";
+import {
+  exclusiveEndToInclusiveLastDay,
+  formatCalendarDate,
+  inclusiveLastDayToExclusiveEnd,
+} from "./catalog-format";
 import { CatalogEditorSection } from "./catalog-shared";
 import {
   buildExcursionConflictComparison,
   detectOverlappingSeasons,
   EXCURSION_MAX_DATE,
+  EXCURSION_MAX_SEASON_END_INCLUSIVE,
   EXCURSION_MIN_DATE,
   hasExcursionSupplierVisibility,
   ISO_WEEKDAYS,
@@ -132,7 +138,7 @@ function buildDefaultExcursionValues(excursion: Excursion | null): ExcursionForm
     seasons:
       excursion?.seasons.map((season) => ({
         starts_on: season.starts_on,
-        ends_on: season.ends_on ?? "",
+        ends_on: exclusiveEndToInclusiveLastDay(season.ends_on) ?? "",
       })) ?? [],
     closed_dates: excursion?.closed_dates ? [...excursion.closed_dates] : [],
     shifts:
@@ -245,7 +251,7 @@ export function ExcursionEditorForm({
         weekdays: [...values.weekdays].sort((a, b) => a - b),
         seasons: values.seasons.map((season) => ({
           starts_on: season.starts_on.trim(),
-          ends_on: season.ends_on.trim() || null,
+          ends_on: inclusiveLastDayToExclusiveEnd(season.ends_on),
         })),
         closed_dates: [...values.closed_dates],
         shifts: values.shifts.map((shift) => ({
@@ -371,7 +377,9 @@ export function ExcursionEditorForm({
     setClosedDateDraft("");
     setClosedDateError("");
     clearErrors("closed_dates");
-    setLiveAnnouncement(es.catalog.excursions.form.announcements.closedDateAdded(candidate));
+    setLiveAnnouncement(
+      es.catalog.excursions.form.announcements.closedDateAdded(formatCalendarDate(candidate)),
+    );
     closedDateInputRef.current?.focus();
   }
 
@@ -389,7 +397,9 @@ export function ExcursionEditorForm({
     };
     setValue("closed_dates", next, { shouldDirty: true });
     if (target) {
-      setLiveAnnouncement(es.catalog.excursions.form.announcements.closedDateRemoved(target));
+      setLiveAnnouncement(
+        es.catalog.excursions.form.announcements.closedDateRemoved(formatCalendarDate(target)),
+      );
     }
   }
 
@@ -447,7 +457,7 @@ export function ExcursionEditorForm({
       out.name = v.nameTooLong;
     }
 
-    if (values.description.trim().length > 1000) {
+    if (values.description.trim().length > 2000) {
       out.description = v.descriptionTooLong;
     }
 
@@ -488,7 +498,11 @@ export function ExcursionEditorForm({
           out.seasons = v.seasonDateBounds;
           break;
         }
-        if (end && start >= end) {
+        if (end && end > EXCURSION_MAX_SEASON_END_INCLUSIVE) {
+          out.seasons = v.seasonEndMaxBound;
+          break;
+        }
+        if (end && start > end) {
           out.seasons = v.seasonOrder;
           break;
         }
@@ -612,7 +626,7 @@ export function ExcursionEditorForm({
                 id={descriptionId}
                 className="input"
                 rows={3}
-                maxLength={1000}
+                maxLength={2000}
                 aria-invalid={errors.description ? "true" : undefined}
                 {...register("description")}
               />
@@ -736,7 +750,7 @@ export function ExcursionEditorForm({
                             id={`${field.id}-end`}
                             type="date"
                             min={EXCURSION_MIN_DATE}
-                            max={EXCURSION_MAX_DATE}
+                            max={EXCURSION_MAX_SEASON_END_INCLUSIVE}
                             {...register(`seasons.${index}.ends_on`)}
                           />
                         </div>
@@ -819,20 +833,23 @@ export function ExcursionEditorForm({
                 <p className="muted">{f.closedDatesEmpty}</p>
               ) : (
                 <ul className="excursion-closed-dates-list">
-                  {watchedClosedDates.map((dateValue, index) => (
-                    <li key={dateValue} className="excursion-chip">
-                      <span>{dateValue}</span>
-                      <Button
-                        ref={(el) => {
-                          closedDateRemoveRefs.current[index] = el;
-                        }}
-                        aria-label={f.removeClosedDate(dateValue)}
-                        onClick={() => handleRemoveClosedDate(index)}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </Button>
-                    </li>
-                  ))}
+                  {watchedClosedDates.map((dateValue, index) => {
+                    const formattedDate = formatCalendarDate(dateValue);
+                    return (
+                      <li key={dateValue} className="excursion-chip">
+                        <span>{formattedDate}</span>
+                        <Button
+                          ref={(el) => {
+                            closedDateRemoveRefs.current[index] = el;
+                          }}
+                          aria-label={f.removeClosedDate(formattedDate)}
+                          onClick={() => handleRemoveClosedDate(index)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </fieldset>

@@ -27,6 +27,7 @@ import {
   detectOverlappingSeasons,
   formatActiveShiftsSummary,
   formatDurationSummary,
+  formatExcursionSeasonRange,
   formatRestrictionsSummary,
   formatUnavailabilityReason,
   formatWeekdaysCompact,
@@ -57,6 +58,17 @@ const adminMembership: Membership = {
   scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
 };
 
+const reservationsReaderMembership: Membership = {
+  id: "42345678-1234-1234-1234-123456789abc",
+  profile: "reservations",
+  label: "Reservaciones Punta Cana",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["reservations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
 const salesReaderMembership: Membership = {
   id: "22345678-1234-1234-1234-123456789abc",
   profile: "sales",
@@ -65,7 +77,7 @@ const salesReaderMembership: Membership = {
   revision: 1,
   additional_package: null,
   capabilities: ["sales.view"],
-  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: 7 },
 };
 
 const inventoryMembership: Membership = {
@@ -408,16 +420,20 @@ describe("Excursions domain helpers & routing", () => {
     expect(isValidRdDate("2100-01-01")).toBe(false);
     expect(isValidRdDate("2026-02-29")).toBe(false);
 
+    expect(formatExcursionSeasonRange("2026-01-01", "2026-08-01")).toBe("1 ene – 31 jul 2026");
+    expect(formatExcursionSeasonRange("2026-01-01", null)).toBe("desde 1 ene 2026");
+    expect(formatExcursionSeasonRange("2026-12-01", "2027-03-01")).toBe("1 dic 2026 – 28 feb 2027");
+
     expect(
       detectOverlappingSeasons([
-        { starts_on: "2026-01-01", ends_on: "2026-06-01" },
-        { starts_on: "2026-06-01", ends_on: "2026-12-31" },
+        { starts_on: "2026-01-01", ends_on: "2026-06-30" },
+        { starts_on: "2026-07-01", ends_on: "2026-12-31" },
       ]),
     ).toBe(false);
     expect(
       detectOverlappingSeasons([
-        { starts_on: "2026-01-01", ends_on: "2026-06-15" },
-        { starts_on: "2026-06-01", ends_on: "2026-12-31" },
+        { starts_on: "2026-01-01", ends_on: "2026-06-30" },
+        { starts_on: "2026-06-30", ends_on: "2026-12-31" },
       ]),
     ).toBe(true);
 
@@ -546,11 +562,22 @@ describe("ExcursionsSection UI flows", () => {
     expect(within(editorRegion).getByText(/Temporada añadida\. Total: 2\./)).toBeTruthy();
 
     // Enter overlapping dates -> client overlap warning appears
-    const startInputs = within(editorRegion).getAllByLabelText(/Inicio \(inclusive\)/);
+    const startInputs = within(editorRegion).getAllByLabelText(/Desde \(incluido\)/);
     await user.type(startInputs[1], "2026-06-01");
     expect(
       within(editorRegion).getByText(es.catalog.excursions.form.seasonOverlapWarning),
     ).toBeTruthy();
+
+    // Closed dates render formatted
+    expect(
+      within(editorRegion).getByRole("button", { name: "Quitar fecha cerrada 25 dic 2026" }),
+    ).toBeTruthy();
+
+    // Description accepts up to 2000 chars and validates > 2000 only via server/paste without truncating under 2000
+    const descInput = within(editorRegion).getByLabelText(
+      "Descripción pública",
+    ) as HTMLTextAreaElement;
+    expect(descInput.maxLength).toBe(2000);
 
     // Deactivate saved 2nd shift (should NOT delete it from payload, must keep active: false)
     await user.click(within(editorRegion).getByRole("button", { name: "Desactivar turno 2" }));
@@ -713,6 +740,51 @@ describe("ExcursionsSection UI flows", () => {
           supplier_id: supplierSaonaId,
           pickup_time: "07:05",
           location: "Garita principal",
+        }),
+      );
+    });
+  });
+
+  it("allows Reservations read-only profile to see and select suppliers in Comprobador while keeping write disabled", async () => {
+    const apis = makeMockApis();
+    const user = userEvent.setup();
+    renderExcursions({
+      membership: reservationsReaderMembership,
+      initialSearch: { ...defaultCatalogUrlSearch, tab: "excursiones", excursion_id: excursionId },
+      ...apis,
+    });
+
+    expect(await screen.findByRole("heading", { name: "Isla Saona Clásica" })).toBeTruthy();
+    expect(screen.getByText(/acceso de solo lectura/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.edit })).toBeNull();
+    expect(screen.getByText("1 ene – 30 dic 2026")).toBeTruthy();
+    expect(screen.getByText("Incluido por el proveedor")).toBeTruthy();
+
+    const checkerRegion = screen.getByRole("region", {
+      name: es.catalog.excursions.checker.heading,
+    });
+    await within(checkerRegion).findByRole("option", { name: hotelBavaro.name });
+    await user.selectOptions(
+      within(checkerRegion).getByLabelText(es.catalog.excursions.checker.lodgingLabel),
+      hotelBavaroId,
+    );
+    await user.selectOptions(
+      within(checkerRegion).getByLabelText(es.catalog.excursions.checker.supplierLabel),
+      supplierSaonaId,
+    );
+    await user.click(
+      within(checkerRegion).getByRole("button", {
+        name: es.catalog.excursions.checker.checkPickupAction,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(apis.excursionsApi.resolvePickup).toHaveBeenCalledWith(
+        reservationsReaderMembership,
+        excursionId,
+        expect.objectContaining({
+          place_id: hotelBavaroId,
+          supplier_id: supplierSaonaId,
         }),
       );
     });

@@ -23,6 +23,7 @@ import {
   EXCURSION_MIN_DATE,
   formatActiveShiftsSummary,
   formatDurationSummary,
+  formatExcursionSeasonRange,
   formatRestrictionsSummary,
   formatSuppliersSummary,
   formatUnavailabilityReason,
@@ -486,7 +487,7 @@ export function ExcursionDetailView({
             {excursion.seasons.length === 0
               ? es.catalog.excursions.seasonsOpen
               : excursion.seasons
-                  .map((season) => d.seasonRange(season.starts_on, season.ends_on))
+                  .map((season) => formatExcursionSeasonRange(season.starts_on, season.ends_on))
                   .join(" · ")}
           </dd>
 

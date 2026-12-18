@@ -25,7 +25,7 @@ final class ExcursionText
 
     public static function isDate(string $value): bool
     {
-        if (preg_match('/^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $value) !== 1) {
+        if (preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $value) !== 1) {
             return false;
         }
         $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('UTC'));

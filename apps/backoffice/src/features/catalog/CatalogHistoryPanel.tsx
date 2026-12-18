@@ -14,6 +14,7 @@ import type {
   PartyContactChange,
   PartySupplierChange,
 } from "../../api/parties-api";
+import type { RatesApi, TransferRateChange } from "../../api/rates-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
@@ -31,6 +32,7 @@ import {
   formatExcursionChangeSummary,
   formatExcursionPickupChangeSummary,
 } from "./excursions-helpers";
+import { formatTransferRateChangeSummary, type TransferRateNameResolvers } from "./rates-helpers";
 
 export type CatalogHistoryEntryBase = {
   operation_id: string;
@@ -336,6 +338,34 @@ export function ExcursionPickupHistoryPanel({
         excursionsApi.getPickupHistory(membership, excursionId, pickupId, page, signal)
       }
       formatEntryChanges={formatExcursionPickupChangeSummary}
+      onClose={onClose}
+    />
+  );
+}
+
+export function TransferRateHistoryPanel({
+  ratesApi,
+  membership,
+  rateId,
+  rateLabel,
+  resolvers,
+  onClose,
+}: {
+  ratesApi: RatesApi;
+  membership: Membership;
+  rateId: string;
+  rateLabel: string;
+  resolvers: TransferRateNameResolvers;
+  onClose: () => void;
+}) {
+  return (
+    <CatalogHistoryPanel<TransferRateChange>
+      recordName={rateLabel}
+      queryKeyPrefix={scopedQueryKey(membership, "catalog", "transfer-rate-history", rateId)}
+      fetchPage={(page, signal) =>
+        ratesApi.getTransferRateHistory(membership, rateId, page, signal)
+      }
+      formatEntryChanges={(entry) => formatTransferRateChangeSummary(entry, resolvers)}
       onClose={onClose}
     />
   );

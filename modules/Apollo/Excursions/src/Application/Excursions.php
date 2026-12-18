@@ -30,7 +30,7 @@ final readonly class Excursions
 
     private const WRITE = ['configuration.manage'];
 
-    private const SUPPLIER_READ = ['operations.view', 'finance.view', 'configuration.manage'];
+    private const SUPPLIER_READ = ['reservations.view', 'reservations.write', 'operations.view', 'finance.view', 'configuration.manage'];
 
     public function __construct(
         private OperatorAccess $access,
@@ -291,6 +291,12 @@ final readonly class Excursions
             throw new ExcursionNotFound;
         }
         $excursion = $this->store->findExcursion($operator, $id) ?? throw new ExcursionNotFound;
+        if ($shiftId !== null) {
+            $shift = $this->findShift($excursion['shifts'], $shiftId);
+            if ($shift === null || ! $shift['active']) {
+                throw new InvalidArgumentException('Pickup resolution shift must be active for the excursion.');
+            }
+        }
 
         $candidates = $this->store->activePickupsForPlace($operator, $id, $placeId);
         $selected = PickupPriority::select($candidates, $shiftId, $supplierId);

@@ -7,10 +7,15 @@ import type {
 } from "../../api/excursions-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
-import { formatCalendarDate } from "./catalog-format";
+import {
+  formatCalendarDate,
+  inclusiveLastDayToExclusiveEnd,
+  previousCalendarDay,
+} from "./catalog-format";
 
 export const EXCURSION_MIN_DATE = "2000-01-01";
 export const EXCURSION_MAX_DATE = "2099-12-31";
+export const EXCURSION_MAX_SEASON_END_INCLUSIVE = "2099-12-30";
 export const MAX_EXCURSION_SEASONS = 50;
 export const MAX_EXCURSION_CLOSED_DATES = 366;
 export const MAX_EXCURSION_SHIFTS = 20;
@@ -177,6 +182,25 @@ export function formatSuppliersSummary(excursion: Excursion): string {
   return refs.map((item) => item.name).join(", ");
 }
 
+export function formatExcursionSeasonRange(
+  startsOn: string,
+  exclusiveEndsOn: string | null,
+): string {
+  const start = startsOn.trim();
+  if (!start) return "—";
+  const formattedStart = formatCalendarDate(start);
+  if (!exclusiveEndsOn) {
+    return `desde ${formattedStart}`;
+  }
+  const lastDay = previousCalendarDay(exclusiveEndsOn);
+  const formattedEnd = formatCalendarDate(lastDay);
+  if (start.slice(0, 4) === lastDay.slice(0, 4)) {
+    const startWithoutYear = formattedStart.replace(/\s+\d{4}$/, "");
+    return `${startWithoutYear} – ${formattedEnd}`;
+  }
+  return `${formattedStart} – ${formattedEnd}`;
+}
+
 export function detectOverlappingSeasons(
   seasons: ReadonlyArray<{ readonly starts_on: string; readonly ends_on: string }>,
 ): boolean {
@@ -185,12 +209,12 @@ export function detectOverlappingSeasons(
     const start = row.starts_on.trim();
     const endRaw = row.ends_on.trim();
     if (!isValidRdDate(start)) continue;
-    if (endRaw && (!isValidRdDate(endRaw) || start >= endRaw)) continue;
+    if (endRaw && (!isValidRdDate(endRaw) || start > endRaw)) continue;
     normalized.push({ start, end: endRaw || "9999-12-31" });
   }
   for (let i = 0; i < normalized.length; i += 1) {
     for (let j = i + 1; j < normalized.length; j += 1) {
-      if (normalized[i].start < normalized[j].end && normalized[j].start < normalized[i].end) {
+      if (normalized[i].start <= normalized[j].end && normalized[j].start <= normalized[i].end) {
         return true;
       }
     }
@@ -293,17 +317,21 @@ export function buildExcursionConflictComparison(
     local.seasons.length === 0
       ? es.catalog.excursions.seasonsOpen
       : local.seasons
-          .map((item) =>
-            item.ends_on.trim() ? `${item.starts_on} → ${item.ends_on}` : `${item.starts_on} → ∞`,
-          )
+          .map((item) => {
+            const start = item.starts_on.trim();
+            const inclusiveEnd = item.ends_on.trim();
+            if (!start) return "—";
+            return formatExcursionSeasonRange(
+              start,
+              inclusiveEnd ? inclusiveLastDayToExclusiveEnd(inclusiveEnd) : null,
+            );
+          })
           .join("; ");
   const serverSeasonsSummary =
     server.seasons.length === 0
       ? es.catalog.excursions.seasonsOpen
       : server.seasons
-          .map((item) =>
-            item.ends_on ? `${item.starts_on} → ${item.ends_on}` : `${item.starts_on} → ∞`,
-          )
+          .map((item) => formatExcursionSeasonRange(item.starts_on, item.ends_on))
           .join("; ");
   const formatShiftList = (
     list: ReadonlyArray<{ name: string; departure_time: string; active: boolean }>,
@@ -514,7 +542,24 @@ export function formatExcursionChangeSummary(entry: ExcursionChange): readonly s
       changed.push(h.fieldNames[key] ?? key);
     }
   }
-  return [h.updated(changed)];
+  const items = [h.updated(changed)];
+  if (JSON.stringify(before.seasons ?? null) !== JSON.stringify(after.seasons ?? null)) {
+    const formatted =
+      after.seasons.length === 0
+        ? es.catalog.excursions.seasonsOpen
+        : after.seasons
+            .map((season) => formatExcursionSeasonRange(season.starts_on, season.ends_on))
+            .join(", ");
+    items.push(`${es.catalog.excursions.detail.seasonsLabel}: ${formatted}`);
+  }
+  if (JSON.stringify(before.closed_dates ?? null) !== JSON.stringify(after.closed_dates ?? null)) {
+    const formatted =
+      after.closed_dates.length === 0
+        ? es.catalog.excursions.closedDatesNone
+        : after.closed_dates.map((date) => formatCalendarDate(date)).join(", ");
+    items.push(`${es.catalog.excursions.detail.closedDatesLabel}: ${formatted}`);
+  }
+  return items;
 }
 
 export function formatExcursionPickupChangeSummary(

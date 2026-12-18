@@ -16,15 +16,8 @@ export type ExcursionShift = components["schemas"]["ExcursionShift"];
 export type ExcursionShiftInput = components["schemas"]["ExcursionShiftInput"];
 export type ExcursionActiveShift = components["schemas"]["ExcursionActiveShift"];
 export type ExcursionSupplierRef = components["schemas"]["ExcursionSupplierRef"];
-export type ExcursionUnavailabilityReason =
-  | components["schemas"]["ExcursionUnavailabilityReason"]
-  | "no_active_shift";
-export type ExcursionAvailability = Omit<
-  components["schemas"]["ExcursionAvailability"],
-  "reasons"
-> & {
-  readonly reasons: readonly ExcursionUnavailabilityReason[];
-};
+export type ExcursionUnavailabilityReason = components["schemas"]["ExcursionUnavailabilityReason"];
+export type ExcursionAvailability = components["schemas"]["ExcursionAvailability"];
 export type ExcursionPickup = components["schemas"]["ExcursionPickup"];
 export type ExcursionPickupPage = components["schemas"]["ExcursionPickupPage"];
 export type ExcursionPickupCreateInput = components["schemas"]["ExcursionPickupCreate"];
