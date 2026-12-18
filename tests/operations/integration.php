@@ -112,14 +112,14 @@ if (($argv[1] ?? '') === 'assign-contender') {
     exit;
 }
 
-function opsReservationCommand(string $id, string $operation, int $expectedRevision, string $instant, int $adults = 2, string $originId = OPS_AIRPORT, string $mode = 'private', string $notes = 'Nota inicial', string $rateId = OPS_RATE): ReservationCommand
+function opsReservationCommand(string $id, string $operation, int $expectedRevision, string $instant, int $adults = 2, string $originId = OPS_AIRPORT, string $mode = 'private', string $notes = 'Nota inicial', string $rateId = OPS_RATE, ?string $flight = 'AA900'): ReservationCommand
 {
     return new ReservationCommand(
         $id,
         $operation,
         $expectedRevision,
         new ReservationHeaderInput('Titular Ops', 'ops-private@example.invalid', '809-555-0144', $adults, 0, 0, [], 'es', 'Public '.$notes, 'Internal '.$notes, 'office', null, null, null, false, null),
-        new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, 'AA900', RateChoice::authorized($rateId, 1)),
+        new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, $flight, RateChoice::authorized($rateId, 1)),
     );
 }
 
@@ -261,6 +261,15 @@ try {
 $freshAssigned = $operations->assign($unassignedMissionId, (string) Str::uuid(), 2, AssignmentInput::own('Fresh View', 'Van 2'), null);
 check($freshAssigned['revision'] === 3 && $freshAssigned['planning_status'] === 'assigned', 'Assigning with updated revision succeeds');
 
+// 6a. Flight-only reservation edit marks assigned mission route_changed with changed_fields = ['flight'].
+$reservations->apply(opsReservationCommand($unassignedEditResId, (string) Str::uuid(), 2, '2032-01-16T16:00:00-04:00', 3, OPS_AIRPORT_B, 'private', 'Nota inicial', $rateB, 'BB123'));
+$afterFlightEdit = $operations->findService($unassignedSvcId);
+$flightEvents = $operations->events($unassignedSvcId, 1)['data'];
+check($afterFlightEdit['route_changed'] === true && $afterFlightEdit['revision'] === 4 && $afterFlightEdit['flight'] === 'BB123',
+    'Flight-only edit marks assigned mission route_changed');
+check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['changed_fields'] === ['flight'],
+    'Flight-only route_changed event records flight');
+
 // 6b. Legacy route created without an operations service is backfilled on first reservation edit.
 $legacyResId = (string) Str::uuid();
 $legacyRouteId = (string) Str::uuid();
@@ -318,7 +327,8 @@ try {
 } catch (OperationConflict $conflict) {
     check($conflict->errorCode === 'invalid_transition', 'Route changed blocks transition');
 }
-$reviewed = $operations->reviewRoute($missionId, (string) Str::uuid(), 3, 'Hora confirmada con chofer');
+$routeReviewOpId = (string) Str::uuid();
+$reviewed = $operations->reviewRoute($missionId, $routeReviewOpId, 3, 'Hora confirmada con chofer');
 check($reviewed['route_changed'] === false && $reviewed['revision'] === 4, 'Route review clears route_changed');
 $started = $operations->transition($missionId, (string) Str::uuid(), 4, 'in_progress', null);
 check($started['execution_status'] === 'in_progress' && $started['revision'] === 5, 'Transition to in_progress succeeds');
@@ -330,8 +340,46 @@ try {
 } catch (ReservationConflict $conflict) {
     check($conflict->errorCode === 'service_in_progress', 'In-progress service rejects schedule edit');
 }
+try {
+    $reservations->apply(opsReservationCommand($resId, (string) Str::uuid(), 2, '2032-01-15T15:00:00-04:00', 4, OPS_AIRPORT, 'private', 'Nota inicial', OPS_RATE, 'AA901'));
+    check(false, 'Flight-only change during in_progress must fail');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'service_in_progress', 'In-progress service rejects flight-only edit');
+}
 $notesUpdated = $reservations->apply(opsReservationCommand($resId, (string) Str::uuid(), 2, '2032-01-15T15:00:00-04:00', 4, OPS_AIRPORT, 'private', 'Nota corregida en ruta'));
 check($notesUpdated['public_notes'] === 'Public Nota corregida en ruta', 'Editing notes while in_progress remains allowed');
+
+// 8b. Reusing an Operations operation_id on Reservations create/edit triggers 23505 -> conflict cleanly, and non-23505 DB errors are not swallowed.
+$collideCreateId = $routeReviewOpId;
+try {
+    $reservations->apply(opsReservationCommand($collideCreateId, $routeReviewOpId, 0, '2032-01-19T10:00:00-04:00'));
+    check(false, 'Reusing Operations operation_id on create must return conflict');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'conflict', 'Operations operation_id collision on reservation create maps to conflict');
+}
+check(DB::table('apollo_reservations')->where('id', $collideCreateId)->doesntExist()
+    && DB::table('apollo_operations_services')->where('reservation_id', $collideCreateId)->doesntExist(),
+    'Rolled-back operation_id create collision persists neither reservation nor service');
+
+try {
+    $reservations->apply(opsReservationCommand($unassignedEditResId, $routeReviewOpId, 3, '2032-01-16T16:00:00-04:00', 3, OPS_AIRPORT_B, 'private', 'Nota inicial', $rateB, 'CC777'));
+    check(false, 'Reusing Operations operation_id on operational edit must return conflict');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'conflict', 'Operations operation_id collision on route edit maps to conflict');
+}
+check($operations->findService($unassignedSvcId)['flight'] === 'BB123', 'Rolled-back operation_id edit collision leaves flight unchanged');
+
+foreach ([
+    new ArrivalRouteSyncRequest('INVALID_OPERATOR', (string) Str::uuid(), 1, (string) Str::uuid(), null, (string) Str::uuid(), (string) Str::uuid(), true, [], '2032-01-19T00:00:00+00:00'),
+    new ArrivalRouteSyncRequest(OPS_OPERATOR, (string) Str::uuid(), -1, (string) Str::uuid(), null, $unassignedEditResId, $operations->findService($unassignedSvcId)['route_id'], false, ['flight'], '2032-01-19T00:00:00+00:00'),
+] as $badSyncRequest) {
+    try {
+        DB::transaction(fn () => $originalSync->syncRoute($badSyncRequest));
+        check(false, 'Non-23505 SQL violation must not be swallowed by ArrivalRouteSync');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514', 'Non-23505 QueryException propagates unchanged');
+    }
+}
 
 // 9. Events enrichment: resolved supplier name, own fleet (null), unresolvable supplier (null), batch query.
 $unresolvableSupplierId = (string) Str::uuid();
