@@ -1025,6 +1025,273 @@ textarea.input {
     white-space: normal;
   }
 }
+.link-button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 4px 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  text-align: left;
+  min-height: 36px;
+}
+.link-button:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.field-block {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+.excursion-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.checkbox-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+}
+.catalog-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.excursion-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.excursion-editor-form,
+.excursion-detail-view,
+.excursion-detail-block {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.excursion-summary-card,
+.excursion-checker-card {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.excursion-checker-card h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.excursion-detail-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+}
+.excursion-detail-heading h2 {
+  margin: 0;
+}
+.excursion-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.excursion-inline-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.excursion-pax-triple {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.excursion-subfield {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 12px;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.excursion-subfield legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.excursion-checkbox-cluster,
+.excursion-suppliers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 6px 14px;
+}
+.excursion-weekdays-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.excursion-weekday-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--subtle);
+  cursor: pointer;
+  min-height: 38px;
+}
+.excursion-weekday-pill input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--action);
+}
+.excursion-dynamic-list {
+  display: grid;
+  gap: 10px;
+}
+.excursion-dynamic-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--subtle);
+}
+.excursion-dynamic-row > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.excursion-row-inactive {
+  opacity: 0.8;
+  border-style: dashed;
+}
+.excursion-row-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.excursion-inline-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.excursion-inline-add > div {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.excursion-closed-dates-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.excursion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--subtle);
+}
+.excursion-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.excursion-pickup-form-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  gap: 16px;
+  align-items: start;
+}
+.excursion-pickup-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.excursion-priority-card {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--subtle);
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+}
+.excursion-checker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.excursion-checker-result {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.excursion-result-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.excursion-bullet-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+@media (max-width: 900px) {
+  .excursion-pickup-form-layout,
+  .excursion-checker-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .excursion-dynamic-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .excursion-pax-triple,
+  .excursion-inline-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .dialog-overlay,
   .dialog-content,

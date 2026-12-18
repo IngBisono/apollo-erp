@@ -3,7 +3,7 @@ import {
   type ReactNode,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -13,12 +13,14 @@ import { es } from "../i18n/es";
 type UnsavedChangesContextValue = {
   setDirty: (sourceId: string, dirty: boolean) => void;
   hasUnsavedChanges: () => boolean;
+  anyDirty: boolean;
   requestLeaveConfirmation: (onConfirmLeave: () => void) => void;
 };
 
 const UnsavedChangesContext = createContext<UnsavedChangesContextValue>({
   setDirty: () => {},
   hasUnsavedChanges: () => false,
+  anyDirty: false,
   requestLeaveConfirmation: (onConfirmLeave) => onConfirmLeave(),
 });
 
@@ -26,6 +28,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const dirtySourcesRef = useRef<Set<string>>(new Set());
   const pendingActionRef = useRef<(() => void) | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [anyDirty, setAnyDirty] = useState(false);
 
   const setDirty = useCallback((sourceId: string, dirty: boolean) => {
     if (dirty) {
@@ -33,6 +36,8 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     } else {
       dirtySourcesRef.current.delete(sourceId);
     }
+    const nextAnyDirty = dirtySourcesRef.current.size > 0;
+    setAnyDirty((prev) => (prev === nextAnyDirty ? prev : nextAnyDirty));
   }, []);
 
   const hasUnsavedChanges = useCallback(() => dirtySourcesRef.current.size > 0, []);
@@ -48,7 +53,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
 
   return (
     <UnsavedChangesContext.Provider
-      value={{ setDirty, hasUnsavedChanges, requestLeaveConfirmation }}
+      value={{ setDirty, hasUnsavedChanges, anyDirty, requestLeaveConfirmation }}
     >
       {children}
       <ConfirmDialog
@@ -68,6 +73,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
           const action = pendingActionRef.current;
           pendingActionRef.current = null;
           dirtySourcesRef.current.clear();
+          setAnyDirty(false);
           setConfirmOpen(false);
           action?.();
         }}
@@ -79,7 +85,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
 export function useUnsavedChangesRegistry(sourceId: string, dirty: boolean) {
   const ctx = useContext(UnsavedChangesContext);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     ctx.setDirty(sourceId, dirty);
     return () => {
       ctx.setDirty(sourceId, false);

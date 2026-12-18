@@ -2,6 +2,7 @@ import { useBlocker } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { FieldValues } from "react-hook-form";
+import { useUnsavedChangesController } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
@@ -14,10 +15,11 @@ import { parseCatalogUrlSearch } from "../../lib/url-filters";
  * Blocks navigation leaving the active catalog tab while a form has unsaved edits,
  * without interfering with in-tab URL search/pagination changes.
  */
-export function useCatalogUnsavedBlocker(isDirty: boolean) {
+export function useCatalogUnsavedBlocker(isDirty = false) {
+  const unsaved = useUnsavedChangesController();
   return useBlocker({
     shouldBlockFn: ({ current, next }) => {
-      if (!isDirty) return false;
+      if (!isDirty && !unsaved.hasUnsavedChanges()) return false;
       if (current.pathname === next.pathname) {
         const currentTab = parseCatalogUrlSearch(current.search).tab;
         const nextTab = parseCatalogUrlSearch(next.search).tab;
@@ -28,7 +30,7 @@ export function useCatalogUnsavedBlocker(isDirty: boolean) {
       return true;
     },
     withResolver: true,
-    enableBeforeUnload: isDirty,
+    enableBeforeUnload: isDirty || unsaved.anyDirty,
   });
 }
 

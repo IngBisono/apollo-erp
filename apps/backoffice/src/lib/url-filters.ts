@@ -4,7 +4,7 @@ export type UrlListFilters = {
   page: number;
 };
 
-export type CatalogTab = "zonas" | "lugares" | "agencias" | "proveedores";
+export type CatalogTab = "zonas" | "lugares" | "agencias" | "proveedores" | "excursiones";
 
 export type CatalogUrlSearch = {
   tab: CatalogTab;
@@ -14,6 +14,7 @@ export type CatalogUrlSearch = {
   zone_id: string;
   reference_policy: "all" | "required" | "optional" | "unused";
   service: "all" | "transport" | "excursion";
+  excursion_id?: string;
   page: number;
 };
 
@@ -93,7 +94,12 @@ export function parseCatalogUrlSearch(
   const base = parseUrlListFilters(search);
   const rawTab = (get("tab") ?? "").trim();
   const tab: CatalogTab =
-    rawTab === "lugares" || rawTab === "agencias" || rawTab === "proveedores" ? rawTab : "zonas";
+    rawTab === "lugares" ||
+    rawTab === "agencias" ||
+    rawTab === "proveedores" ||
+    rawTab === "excursiones"
+      ? rawTab
+      : "zonas";
   const rawType = (get("type") ?? "").trim();
   const type = (CATALOG_PLACE_TYPES as readonly string[]).includes(rawType)
     ? (rawType as CatalogUrlSearch["type"])
@@ -108,6 +114,8 @@ export function parseCatalogUrlSearch(
   const service = (PARTY_SERVICES as readonly string[]).includes(rawService)
     ? (rawService as CatalogUrlSearch["service"])
     : "all";
+  const rawExcursionId = (get("excursion_id") ?? "").trim().toLowerCase();
+  const excursion_id = UUID_RE.test(rawExcursionId) ? rawExcursionId : "";
 
   return {
     tab,
@@ -117,6 +125,7 @@ export function parseCatalogUrlSearch(
     zone_id,
     reference_policy,
     service,
+    ...(excursion_id ? { excursion_id } : {}),
     page: base.page,
   };
 }
@@ -145,6 +154,9 @@ export function serializeCatalogUrlSearch(
   }
   if (search.tab === "proveedores" && search.service !== "all") {
     out.service = search.service;
+  }
+  if (search.tab === "excursiones" && search.excursion_id && UUID_RE.test(search.excursion_id)) {
+    out.excursion_id = search.excursion_id;
   }
   if (search.page > 1) {
     out.page = search.page;

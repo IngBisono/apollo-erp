@@ -2,6 +2,11 @@ import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { History, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { CatalogApi, CatalogPlaceChange, CatalogZoneChange } from "../../api/catalog-api";
+import type {
+  ExcursionChange,
+  ExcursionPickupChange,
+  ExcursionsApi,
+} from "../../api/excursions-api";
 import type { Membership } from "../../api/identity-response";
 import type {
   PartiesApi,
@@ -22,6 +27,10 @@ import {
   formatSupplierChangeSummary,
   formatZoneChangeSummary,
 } from "./catalog-format";
+import {
+  formatExcursionChangeSummary,
+  formatExcursionPickupChangeSummary,
+} from "./excursions-helpers";
 
 export type CatalogHistoryEntryBase = {
   operation_id: string;
@@ -267,6 +276,66 @@ export function SupplierHistoryPanel({
         partiesApi.getSupplierHistory(membership, supplierId, page, signal)
       }
       formatEntryChanges={formatSupplierChangeSummary}
+      onClose={onClose}
+    />
+  );
+}
+
+export function ExcursionHistoryPanel({
+  excursionsApi,
+  membership,
+  excursionId,
+  excursionName,
+  onClose,
+}: {
+  excursionsApi: ExcursionsApi;
+  membership: Membership;
+  excursionId: string;
+  excursionName: string;
+  onClose: () => void;
+}) {
+  return (
+    <CatalogHistoryPanel<ExcursionChange>
+      recordName={excursionName}
+      queryKeyPrefix={scopedQueryKey(membership, "catalog", "excursion-history", excursionId)}
+      fetchPage={(page, signal) =>
+        excursionsApi.getExcursionHistory(membership, excursionId, page, signal)
+      }
+      formatEntryChanges={formatExcursionChangeSummary}
+      onClose={onClose}
+    />
+  );
+}
+
+export function ExcursionPickupHistoryPanel({
+  excursionsApi,
+  membership,
+  excursionId,
+  pickupId,
+  pickupLabel,
+  onClose,
+}: {
+  excursionsApi: ExcursionsApi;
+  membership: Membership;
+  excursionId: string;
+  pickupId: string;
+  pickupLabel: string;
+  onClose: () => void;
+}) {
+  return (
+    <CatalogHistoryPanel<ExcursionPickupChange>
+      recordName={pickupLabel}
+      queryKeyPrefix={scopedQueryKey(
+        membership,
+        "catalog",
+        "excursion-pickup-history",
+        excursionId,
+        pickupId,
+      )}
+      fetchPage={(page, signal) =>
+        excursionsApi.getPickupHistory(membership, excursionId, pickupId, page, signal)
+      }
+      formatEntryChanges={formatExcursionPickupChangeSummary}
       onClose={onClose}
     />
   );
