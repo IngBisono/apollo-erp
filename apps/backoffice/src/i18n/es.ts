@@ -832,6 +832,13 @@ export const es = {
       newValidityLeaveConfirm: "Salir y dejar sin sustituta",
       newValiditySuccessNotice: (closedLastDay: string, newStart: string) =>
         `Nueva vigencia aplicada: la tarifa anterior cerró el ${closedLastDay} y la nueva inicia el ${newStart}.`,
+      newValidityOverlapBlocked:
+        "No se aplicó ningún cambio: ya existe otra tarifa activa cargada que se solapa en esas fechas.",
+      newValidityInactiveRefsBlocked: (details: string) =>
+        `No se puede aplicar una nueva vigencia porque hay referencias inactivas o no disponibles (${details}). La tarifa actual sigue intacta.`,
+      newValidityInactiveOrigin: "origen inactivo",
+      newValidityInactiveZone: "zona inactiva",
+      newValidityInactiveAgency: "agencia inactiva o no disponible",
       overlapBannerTitle: "Ya existe otra tarifa activa que se solapa en estas fechas",
       overlapBannerLoading: "Consultando los datos de la tarifa en conflicto…",
       overlapBannerDetail: (vehicle: string, validity: string, amount: string, agency: string) =>
@@ -1068,10 +1075,21 @@ export const es = {
       channelB2C: "B2C",
       optionLabel: (vehicle: string, maxPax: number, amountDisplay: string) =>
         `${vehicle} (máx. ${maxPax} pax) — ${amountDisplay}`,
+      rateRevisionSuffix: (revision: number) => `(rev. ${revision})`,
+      passengersCompact: (adults: number, children: number, infants: number) => {
+        const total = adults + children + infants;
+        const parts: string[] = [`${adults} ad`];
+        if (children > 0) parts.push(`${children} ni`);
+        if (infants > 0) parts.push(`${infants} inf`);
+        return `${total} pax (${parts.join(", ")})`;
+      },
     },
     detail: {
       title: (code: string) => `Reservación ${code}`,
       dataHeading: "Datos del traslado",
+      routeItemLabel: (index: number) => `Ruta ${index}`,
+      multipleRoutesEditNotice:
+        "Esta reserva tiene varias rutas; su edición llegará con los traslados completos",
       pricingHeading: "Precio y tarifa congelada",
       notesHeading: "Notas",
       historyHeading: "Historial de cambios",

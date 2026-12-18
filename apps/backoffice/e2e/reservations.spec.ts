@@ -1,5 +1,159 @@
+import { inflateSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+
+function decodeUtf16BeHex(hex: string): string {
+  const bytes = Buffer.from(hex, "hex");
+  let result = "";
+  for (let i = 0; i + 1 < bytes.length; i += 2) {
+    result += String.fromCharCode((bytes[i] << 8) | bytes[i + 1]);
+  }
+  return result;
+}
+
+function parseToUnicodeCMap(cmapText: string): Map<string, string> {
+  const map = new Map<string, string>();
+  const charBlocks = cmapText.matchAll(/beginbfchar([\s\S]*?)endbfchar/g);
+  for (const block of charBlocks) {
+    for (const entry of block[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+      map.set(entry[1].toUpperCase(), decodeUtf16BeHex(entry[2]));
+    }
+  }
+  const rangeBlocks = cmapText.matchAll(/beginbfrange([\s\S]*?)endbfrange/g);
+  for (const block of rangeBlocks) {
+    const lines = block[1].split(/\r?\n/);
+    for (const line of lines) {
+      const simple = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/.exec(line);
+      if (simple) {
+        const start = Number.parseInt(simple[1], 16);
+        const end = Number.parseInt(simple[2], 16);
+        let target = Number.parseInt(simple[3], 16);
+        const width = simple[1].length;
+        for (let cid = start; cid <= end; cid += 1) {
+          map.set(cid.toString(16).toUpperCase().padStart(width, "0"), String.fromCharCode(target));
+          target += 1;
+        }
+        continue;
+      }
+      const arrayMatch = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[([^\]]+)\]/.exec(line);
+      if (arrayMatch) {
+        const start = Number.parseInt(arrayMatch[1], 16);
+        const width = arrayMatch[1].length;
+        const targets = [...arrayMatch[3].matchAll(/<([0-9A-Fa-f]+)>/g)];
+        targets.forEach((t, idx) => {
+          map.set(
+            (start + idx).toString(16).toUpperCase().padStart(width, "0"),
+            decodeUtf16BeHex(t[1]),
+          );
+        });
+      }
+    }
+  }
+  return map;
+}
+
+function inspectGeneratedPdf(pdfBuffer: Buffer): { pageCount: number; text: string } {
+  const raw = pdfBuffer.toString("latin1");
+  const objHeaderRe = /(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g;
+  const objects = new Map<number, { header: string; inflated: string }>();
+
+  for (const match of raw.matchAll(objHeaderRe)) {
+    const objId = Number.parseInt(match[1], 10);
+    const body = match[2];
+    let inflated = "";
+    const streamMarker = body.indexOf("stream");
+    const endStreamMarker = body.lastIndexOf("endstream");
+    if (streamMarker !== -1 && endStreamMarker > streamMarker) {
+      let dataStart = streamMarker + "stream".length;
+      if (body[dataStart] === "\r" && body[dataStart + 1] === "\n") {
+        dataStart += 2;
+      } else if (body[dataStart] === "\n") {
+        dataStart += 1;
+      }
+      const objOffsetInRaw = (match.index ?? 0) + match[0].indexOf(body);
+      const streamBytes = pdfBuffer.subarray(
+        objOffsetInRaw + dataStart,
+        objOffsetInRaw + endStreamMarker,
+      );
+      if (body.includes("/FlateDecode")) {
+        try {
+          inflated = inflateSync(streamBytes).toString("latin1");
+        } catch {
+          inflated = streamBytes.toString("latin1");
+        }
+      } else {
+        inflated = streamBytes.toString("latin1");
+      }
+    }
+    objects.set(objId, { header: body, inflated });
+  }
+
+  const cmapsByObjId = new Map<number, Map<string, string>>();
+  for (const [objId, obj] of objects) {
+    if (obj.inflated.includes("beginbfchar") || obj.inflated.includes("beginbfrange")) {
+      cmapsByObjId.set(objId, parseToUnicodeCMap(obj.inflated));
+    }
+  }
+
+  const fontObjToCMap = new Map<number, Map<string, string>>();
+  for (const [objId, obj] of objects) {
+    const toUni = /\/ToUnicode\s+(\d+)\s+0\s+R/.exec(obj.header);
+    if (toUni) {
+      const cmap = cmapsByObjId.get(Number.parseInt(toUni[1], 10));
+      if (cmap) fontObjToCMap.set(objId, cmap);
+    }
+  }
+
+  const pageObjects = [...objects.values()].filter((obj) =>
+    /\/Type\s*\/Page\b(?!s)/.test(obj.header),
+  );
+  const chunks: string[] = [];
+
+  for (const pageObj of pageObjects) {
+    const fontAliases = new Map<string, Map<string, string>>();
+    for (const fontRef of pageObj.header.matchAll(/\/(F\d+)\s+(\d+)\s+0\s+R/g)) {
+      const cmap = fontObjToCMap.get(Number.parseInt(fontRef[2], 10));
+      if (cmap) fontAliases.set(fontRef[1], cmap);
+    }
+    const contentIds: number[] = [];
+    const singleContent = /\/Contents\s+(\d+)\s+0\s+R/.exec(pageObj.header);
+    if (singleContent) {
+      contentIds.push(Number.parseInt(singleContent[1], 10));
+    } else {
+      const multiContent = /\/Contents\s*\[([^\]]+)\]/.exec(pageObj.header);
+      if (multiContent) {
+        for (const ref of multiContent[1].matchAll(/(\d+)\s+0\s+R/g)) {
+          contentIds.push(Number.parseInt(ref[1], 10));
+        }
+      }
+    }
+
+    for (const cid of contentIds) {
+      const content = objects.get(cid)?.inflated ?? "";
+      let activeCMap: Map<string, string> | undefined;
+      for (const token of content.matchAll(
+        /\/(F\d+)\s+[\d.]+\s+Tf|<([0-9A-Fa-f]+)>|\(([^()]*)\)/g,
+      )) {
+        if (token[1]) {
+          activeCMap = fontAliases.get(token[1]);
+        } else if (token[2] && activeCMap) {
+          const hex = token[2].toUpperCase();
+          for (let i = 0; i + 4 <= hex.length; i += 4) {
+            chunks.push(activeCMap.get(hex.slice(i, i + 4)) ?? "");
+          }
+        } else if (token[3]) {
+          chunks.push(token[3]);
+        }
+      }
+      chunks.push("\n");
+    }
+  }
+
+  return {
+    pageCount: pageObjects.length,
+    text: chunks.join("").replace(/\s+/g, " "),
+  };
+}
 
 type MembershipFixture = {
   id: string;
@@ -43,6 +197,8 @@ const salesMembership: MembershipFixture = {
 
 const AIRPORT_ID = "11111111-1111-4111-8111-111111111111";
 const LODGING_ID = "11111111-1111-4111-8111-111111111122";
+const LONG_VOUCHER_ID = "77777777-7777-4777-8777-777777777773";
+const LAST_LONG_VOUCHER_MEMBER = "Acompañante Final 140";
 const ZONE_ID = "22222222-2222-4222-8222-222222222221";
 const AGENCY_ID = "33333333-3333-4333-8333-333333333331";
 const RATE_ID = "44444444-4444-4444-8444-444444444441";
@@ -230,6 +386,57 @@ async function installMockReservationsBackend(page: Page) {
         },
       ],
     },
+    {
+      id: LONG_VOUCHER_ID,
+      code: "R-0003",
+      type: "transfer",
+      branch_id: "puj-01",
+      holder_name: "Mateo Jiménez",
+      email: "mateo@example.invalid",
+      phone: null,
+      adults: 141,
+      children: 0,
+      infants: 0,
+      members: Array.from({ length: 140 }, (_, index) =>
+        index === 139
+          ? LAST_LONG_VOUCHER_MEMBER
+          : `Acompañante ${String(index + 1).padStart(3, "0")} Apellido Largo`,
+      ),
+      language: "es",
+      public_notes: Array.from(
+        { length: 16 },
+        (_, index) =>
+          `Indicacion operativa ${index + 1}: Coordinar punto de encuentro en terminal, verificar cartel del titular y confirmar asistencia en recepcion del alojamiento antes del traslado.`,
+      ).join(" "),
+      internal_notes: "NOTA SECRETA R0003",
+      source: "agency",
+      channel: "b2b",
+      agency_id: AGENCY_ID,
+      agency_name: "Viajes Caribe",
+      contact_id: null,
+      agency_reference: "EXP-300",
+      representative_user_id: null,
+      revision: 1,
+      routes: [
+        {
+          id: "88888888-8888-4888-8888-888888888883",
+          origin_id: AIRPORT_ID,
+          origin_name: airport.name,
+          destination_id: LODGING_ID,
+          destination_name: hotel.name,
+          classification: "arrival",
+          mode: "private",
+          scheduled_at: "2026-12-22T10:00:00-04:00",
+          business_date: "2026-12-22",
+          flight: "UA 205",
+          zone_id: ZONE_ID,
+          rate_status: "authorized",
+          rate: { ...rateOption, amount: "85.00" },
+          total: "85.00",
+          total_status: "calculated",
+        },
+      ],
+    },
   ];
 
   await page.route("**/api/apollo/v1/**", async (route) => {
@@ -368,12 +575,25 @@ async function installMockReservationsBackend(page: Page) {
         id: "77777777-7777-4777-8777-777777777799",
         code: "R-0099",
         holder_name: String(body.holder_name ?? "Nuevo Titular"),
+        email: (body.email as string | null) ?? null,
         language: (body.language as string | null) ?? null,
         public_notes: (body.public_notes as string | null) ?? null,
         internal_notes: (body.internal_notes as string | null) ?? null,
       };
       records = [...records, created];
       await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: created }) });
+      return;
+    }
+
+    if (
+      url.pathname === "/api/apollo/v1/reservations/representatives" &&
+      request.method() === "GET"
+    ) {
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({ data: [] }),
+      });
       return;
     }
 
@@ -506,6 +726,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await page.getByLabel("Origen (aeropuerto o puerto)").selectOption(AIRPORT_ID);
   await page.getByLabel("Hotel o alojamiento de destino").selectOption(LODGING_ID);
   await page.getByLabel("Nombre completo del titular").fill("Carlos Valdés");
+  await page.getByLabel("Correo electrónico (opcional)").fill("carlos@example.com");
   await page.getByLabel("Idioma del pasajero").fill("fr");
   await page.getByLabel("Agencia aplicable").selectOption(AGENCY_ID);
   await page.getByLabel(/Referencia de la agencia/).fill("AG-2026-99");
@@ -520,14 +741,64 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   // Detail + Voucher isolation + print media verification
   await expect(page.getByRole("heading", { name: "Reservación R-0099" })).toBeVisible();
   await expect(page.getByText("fr", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Historial" }).click();
+  const historyPanel = page.locator(".catalog-history-panel");
+  await expect(historyPanel).toBeVisible();
+
   const voucherArticle = page.getByRole("article", { name: "R-0099" });
   await expect(voucherArticle).toContainText("Bienvenido Carlos.");
   await expect(voucherArticle).not.toContainText("NOTA SECRETA E2E");
+  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navegación de negocio" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(page.getByText("55.00 USD", { exact: true })).toBeVisible();
+  await expect(page.getByText("carlos@example.com", { exact: true })).toBeVisible();
 
   await page.emulateMedia({ media: "print" });
   await expect(voucherArticle).toBeVisible();
+  await expect(page.getByRole("banner")).not.toBeVisible();
+  await expect(page.locator("header.app-header")).not.toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Navegación de negocio" })).not.toBeVisible();
+  await expect(page.locator("nav.sidebar-nav")).not.toBeVisible();
+  await expect(page.getByText("Cerrar sesión")).not.toBeVisible();
+  await expect(page.getByRole("contentinfo")).not.toBeVisible();
+  await expect(page.locator("footer")).not.toBeVisible();
+  await expect(page.getByText("55.00 USD", { exact: true })).not.toBeVisible();
+  await expect(page.getByText("carlos@example.com", { exact: true })).not.toBeVisible();
   await expect(page.getByText("NOTA SECRETA E2E")).not.toBeVisible();
+  await expect(historyPanel).not.toBeVisible();
+  const printScreenshot = await page.screenshot({
+    path: testInfo.outputPath("reservations-voucher-print.png"),
+    fullPage: true,
+  });
+  await testInfo.attach("reservations-voucher-print.png", {
+    body: printScreenshot,
+    contentType: "image/png",
+  });
   await page.emulateMedia({ media: "screen" });
+
+  // Multi-page voucher PDF verification (position: absolute must paginate instead of clipping)
+  await page.getByRole("link", { name: "Volver al listado" }).click();
+  await expect(page.getByRole("heading", { name: "Reservaciones" })).toBeVisible();
+  const longRow = page.getByRole("row", { name: /R-0003/ });
+  await longRow.getByRole("link", { name: "Ver", exact: true }).click();
+  const longVoucher = page.getByRole("article", { name: "R-0003" });
+  await expect(longVoucher).toContainText(LAST_LONG_VOUCHER_MEMBER);
+  await expect(longVoucher).toContainText("Indicacion operativa 16:");
+  await page.emulateMedia({ media: "print" });
+  const pdfBuffer = await page.pdf({ format: "A4" });
+  await page.emulateMedia({ media: null });
+  await testInfo.attach("reservations-voucher-multipage.pdf", {
+    body: pdfBuffer,
+    contentType: "application/pdf",
+  });
+  const pdfReport = inspectGeneratedPdf(pdfBuffer);
+  expect(pdfReport.pageCount).toBeGreaterThan(1);
+  expect(pdfReport.text).toContain(LAST_LONG_VOUCHER_MEMBER);
+  expect(pdfReport.text).toContain("Indicacion operativa 16:");
+  expect(pdfReport.text).not.toContain("NOTA SECRETA R0003");
+  expect(pdfReport.text).not.toContain("Cerrar sesión");
+  expect(pdfReport.text).not.toContain("85.00 USD");
 
   // Accessibility + 320px dark mode check
   await page.getByRole("link", { name: "Volver al listado" }).click();

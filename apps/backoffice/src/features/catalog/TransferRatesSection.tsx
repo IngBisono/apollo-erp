@@ -50,6 +50,8 @@ import {
 } from "./catalog-shared";
 import {
   buildTransferRateConflictComparison,
+  findNewValidityInactiveReasons,
+  findVisibleOverlappingRate,
   formatChargeUnitLong,
   formatTransferAmountDisplay,
   formatTransferModeLabel,
@@ -108,12 +110,14 @@ function RateOverlapBanner({
   ratesApi,
   membership,
   existingId,
+  initialRate = null,
   resolveAgencyName,
   onOpenExisting,
 }: {
   ratesApi: RatesApi;
   membership: Membership;
   existingId: string;
+  initialRate?: TransferRate | null;
   resolveAgencyName: (agencyId: string | null) => string;
   onOpenExisting: (id: string) => void;
 }) {
@@ -122,7 +126,7 @@ function RateOverlapBanner({
     queryFn: ({ signal }) => ratesApi.getTransferRate(membership, existingId, signal),
   });
 
-  const existingRate = overlapQuery.data;
+  const existingRate = overlapQuery.data ?? initialRate;
 
   return (
     <div className="conflict-banner" role="alert">
@@ -131,7 +135,7 @@ function RateOverlapBanner({
           <p>
             <strong>{es.catalog.rates.overlapBannerTitle}</strong>
           </p>
-          {overlapQuery.isPending ? (
+          {overlapQuery.isPending && !existingRate ? (
             <p className="muted">{es.catalog.rates.overlapBannerLoading}</p>
           ) : existingRate ? (
             <p>
@@ -716,6 +720,8 @@ function TransferRateNewValidityPanel({
   csrfToken,
   sourceRate,
   routeLabel,
+  visibleRates,
+  inactiveReasons,
   resolvers,
   onCompleted,
   onStep1Closed,
@@ -727,6 +733,8 @@ function TransferRateNewValidityPanel({
   csrfToken: string;
   sourceRate: TransferRate;
   routeLabel: string;
+  visibleRates: readonly TransferRate[];
+  inactiveReasons: readonly string[];
   resolvers: TransferRateNameResolvers;
   onCompleted: (closedLastDay: string, newStart: string) => void;
   onStep1Closed: (closedRate: TransferRate) => void;
@@ -767,6 +775,7 @@ function TransferRateNewValidityPanel({
   } | null>(null);
   const [stepError, setStepError] = useState("");
   const [stepOverlapId, setStepOverlapId] = useState<string | null>(null);
+  const [prefetchedOverlapRate, setPrefetchedOverlapRate] = useState<TransferRate | null>(null);
 
   const step1OpRef = useRef<{ signature: string; opId: string } | null>(null);
   const step2PendingOpIdRef = useRef<string | null>(null);
@@ -801,6 +810,7 @@ function TransferRateNewValidityPanel({
     setPending(true);
     setStepError("");
     setStepOverlapId(null);
+    setPrefetchedOverlapRate(null);
     try {
       await ratesApi.createTransferRate(membership, csrfToken, {
         ...step2Payload,
@@ -818,6 +828,9 @@ function TransferRateNewValidityPanel({
       if (isUncertainWriteOutcome(error)) {
         setStepError(es.patterns.form.uncertainDescription);
       } else {
+        const nextStep2OpId = crypto.randomUUID();
+        step2PendingOpIdRef.current = nextStep2OpId;
+        setStep1Closed((prev) => (prev ? { ...prev, step2OperationId: nextStep2OpId } : prev));
         setStepError(error instanceof Error ? error.message : es.catalog.rates.errorTitle);
       }
     } finally {
@@ -833,6 +846,7 @@ function TransferRateNewValidityPanel({
   ) {
     setStepError("");
     setStepOverlapId(null);
+    setPrefetchedOverlapRate(null);
     setPending(true);
 
     let closedRate: TransferRate;
@@ -865,12 +879,15 @@ function TransferRateNewValidityPanel({
         setStepError("");
       } else {
         setStep1Uncertain(null);
+        step1OpRef.current = null;
+        step2PendingOpIdRef.current = null;
         setStepError(error instanceof Error ? error.message : es.catalog.rates.errorTitle);
       }
       setPending(false);
       return;
     }
 
+    step1OpRef.current = null;
     setStep1Uncertain(null);
     setStep1Closed({ closedRate, step2OperationId: step2OpId, step2Payload });
     onStep1Closed(closedRate);
@@ -927,6 +944,27 @@ function TransferRateNewValidityPanel({
     }
 
     setFieldErrors({});
+    setStepError("");
+    setStepOverlapId(null);
+    setPrefetchedOverlapRate(null);
+
+    if (inactiveReasons.length > 0) {
+      setStepError(es.catalog.rates.newValidityInactiveRefsBlocked(inactiveReasons.join(", ")));
+      return;
+    }
+
+    const visibleOverlap = findVisibleOverlappingRate(
+      sourceRate,
+      cleanStartsOn,
+      sourceRate.ends_on,
+      visibleRates,
+    );
+    if (visibleOverlap) {
+      setPrefetchedOverlapRate(visibleOverlap);
+      setStepOverlapId(visibleOverlap.id);
+      setStepError(es.catalog.rates.newValidityOverlapBlocked);
+      return;
+    }
 
     const signature = `${sourceRate.id}:${sourceRate.revision}:${cleanStartsOn}:${amountRes.value}`;
     if (!step1OpRef.current || step1OpRef.current.signature !== signature) {
@@ -1024,6 +1062,7 @@ function TransferRateNewValidityPanel({
           ratesApi={ratesApi}
           membership={membership}
           existingId={stepOverlapId}
+          initialRate={prefetchedOverlapRate}
           resolveAgencyName={resolvers.resolveAgencyName}
           onOpenExisting={onOpenExisting}
         />
@@ -1127,6 +1166,7 @@ export function TransferRatesSection({
   const [editorState, setEditorState] = useState<RateEditorState>({ mode: "closed" });
   const [historyRate, setHistoryRate] = useState<TransferRate | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [toggleOverlapId, setToggleOverlapId] = useState<string | null>(null);
   const unsaved = useUnsavedChangesController();
   const blocker = useCatalogUnsavedBlocker();
 
@@ -1270,16 +1310,21 @@ export function TransferRatesSection({
       }),
     activeOf: (rate) => rate.active,
     onSuccess: (updated) => {
+      setToggleOverlapId(null);
       setFeedbackMessage(es.catalog.rates.updatedNotice);
       if (editorState.mode === "edit" && editorState.rate.id === updated.id) {
         setEditorState({ mode: "edit", rate: updated, reloadSeq: editorState.reloadSeq + 1 });
       }
       void invalidateRatesCache();
     },
+    onError: (error) => {
+      setToggleOverlapId(isRateOverlapError(error) ? error.existingId : null);
+    },
   });
 
   function openCreate() {
     unsaved.requestLeaveConfirmation(() => {
+      setToggleOverlapId(null);
       setFeedbackMessage("");
       setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
     });
@@ -1287,6 +1332,7 @@ export function TransferRatesSection({
 
   function openEdit(rate: TransferRate) {
     unsaved.requestLeaveConfirmation(() => {
+      setToggleOverlapId(null);
       setFeedbackMessage("");
       setEditorState({ mode: "edit", rate, reloadSeq: 0 });
     });
@@ -1294,6 +1340,7 @@ export function TransferRatesSection({
 
   function openNewValidity(rate: TransferRate) {
     unsaved.requestLeaveConfirmation(() => {
+      setToggleOverlapId(null);
       setFeedbackMessage("");
       setEditorState({ mode: "new_validity", rate, instanceKey: crypto.randomUUID() });
     });
@@ -1470,7 +1517,12 @@ export function TransferRatesSection({
                   {es.catalog.actions.newValidity}
                 </Button>
               )}
-              <Button onClick={() => toggle.requestToggle(rate)}>
+              <Button
+                onClick={() => {
+                  setToggleOverlapId(null);
+                  toggle.requestToggle(rate);
+                }}
+              >
                 <Power aria-hidden="true" />
                 {rate.active ? es.catalog.actions.deactivate : es.catalog.actions.activate}
               </Button>
@@ -1602,6 +1654,20 @@ export function TransferRatesSection({
         </p>
       )}
 
+      {toggleOverlapId && (
+        <RateOverlapBanner
+          ratesApi={ratesApi}
+          membership={membership}
+          existingId={toggleOverlapId}
+          initialRate={rows.find((item) => item.id === toggleOverlapId) ?? null}
+          resolveAgencyName={resolveAgencyName}
+          onOpenExisting={(existingId) => {
+            setToggleOverlapId(null);
+            void openRateById(existingId);
+          }}
+        />
+      )}
+
       {(editorState.mode === "create" || editorState.mode === "edit") && canWrite && (
         <TransferRateEditorForm
           key={
@@ -1661,6 +1727,17 @@ export function TransferRatesSection({
           csrfToken={csrfToken}
           sourceRate={editorState.rate}
           routeLabel={describeRateRoute(editorState.rate)}
+          visibleRates={rows}
+          inactiveReasons={findNewValidityInactiveReasons(editorState.rate, {
+            originActive: originById?.get(editorState.rate.origin_id)?.active,
+            zoneActive: zoneById?.get(editorState.rate.zone_id)?.active,
+            agencyActive: editorState.rate.agency_id
+              ? agencyById?.get(editorState.rate.agency_id)?.active
+              : undefined,
+            agencyAvailable: editorState.rate.agency_id
+              ? agencyById?.get(editorState.rate.agency_id)?.available
+              : undefined,
+          })}
           resolvers={resolvers}
           onStep1Closed={() => {
             void invalidateRatesCache();

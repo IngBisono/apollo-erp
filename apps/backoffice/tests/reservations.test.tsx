@@ -38,6 +38,7 @@ import {
 import {
   composeSantoDomingoInstant,
   extractSantoDomingoDateTime,
+  formatSantoDomingoDateTime,
   resolvePlaceZoneOnDate,
   todayInSantoDomingo,
 } from "../src/features/reservations/santo-domingo-time";
@@ -486,24 +487,34 @@ function buildMockApis(overrides?: {
 }
 
 describe("F16c pure timezone converter & privacy URL filters", () => {
-  it("converts business date & time to -04:00 identically across two simulated browser timezones", () => {
-    const prevTz = process.env.TZ;
-    try {
-      process.env.TZ = "America/Los_Angeles";
-      const instantWest = composeSantoDomingoInstant("2026-12-20", "23:15");
-      const backWest = extractSantoDomingoDateTime("2026-12-21T03:15:00Z");
+  it("handles 23:59, 00:00 and UTC vs UTC-4 day-rollover boundaries in America/Santo_Domingo", () => {
+    expect(composeSantoDomingoInstant("2026-12-20", "23:59")).toBe("2026-12-20T23:59:00-04:00");
+    expect(composeSantoDomingoInstant("2026-12-21", "00:00")).toBe("2026-12-21T00:00:00-04:00");
+    expect(composeSantoDomingoInstant("2026-12-20", "24:00")).toBeNull();
+    expect(composeSantoDomingoInstant("2026-02-30", "12:00")).toBeNull();
 
-      process.env.TZ = "Asia/Tokyo";
-      const instantEast = composeSantoDomingoInstant("2026-12-20", "23:15");
-      const backEast = extractSantoDomingoDateTime("2026-12-21T03:15:00Z");
+    // 03:59Z on Dec 21 is still 23:59 on Dec 20 in Santo Domingo (UTC-4)
+    expect(extractSantoDomingoDateTime("2026-12-21T03:59:00Z")).toEqual({
+      date: "2026-12-20",
+      time: "23:59",
+    });
+    // 04:00Z on Dec 21 rolls over to 00:00 on Dec 21 in Santo Domingo
+    expect(extractSantoDomingoDateTime("2026-12-21T04:00:00Z")).toEqual({
+      date: "2026-12-21",
+      time: "00:00",
+    });
+    // Midnight UTC on Dec 21 is 20:00 on Dec 20 in Santo Domingo
+    expect(extractSantoDomingoDateTime("2026-12-21T00:00:00Z")).toEqual({
+      date: "2026-12-20",
+      time: "20:00",
+    });
 
-      expect(instantWest).toBe("2026-12-20T23:15:00-04:00");
-      expect(instantEast).toBe("2026-12-20T23:15:00-04:00");
-      expect(backWest).toEqual({ date: "2026-12-20", time: "23:15" });
-      expect(backEast).toEqual({ date: "2026-12-20", time: "23:15" });
-    } finally {
-      process.env.TZ = prevTz;
-    }
+    const beforeMidnight = formatSantoDomingoDateTime("2026-12-21T03:59:00Z");
+    const afterMidnight = formatSantoDomingoDateTime("2026-12-21T04:00:00Z");
+    expect(beforeMidnight).toContain("20");
+    expect(beforeMidnight).toMatch(/23:59$/);
+    expect(afterMidnight).toContain("21");
+    expect(afterMidnight).toMatch(/00:00$/);
 
     expect(
       resolvePlaceZoneOnDate(
@@ -2028,5 +2039,91 @@ describe("Review points 1 to 10 on #203", () => {
     expect(byLabel.get(es.reservations.detail.appliedRateLabel)?.draftValue).toBe(
       "Van Ejecutiva · 55.00 USD por vehículo (rev. 1)",
     );
+  });
+
+  it("renders all routes and disables Editar with the multi-route notice when a reservation has more than one route", async () => {
+    const multiRouteReservation: Reservation = {
+      ...sampleReservation,
+      routes: [
+        sampleReservation.routes[0],
+        {
+          id: "88888888-8888-4888-8888-888888888882",
+          origin_id: hotelWithZone.id,
+          origin_name: hotelWithZone.name,
+          destination_id: airportOrigin.id,
+          destination_name: airportOrigin.name,
+          classification: "arrival",
+          mode: "shared",
+          scheduled_at: "2026-12-27T11:15:00-04:00",
+          business_date: "2026-12-27",
+          flight: "DL 408",
+          zone_id: zoneBavaroId,
+          rate_status: "authorized",
+          rate: {
+            id: "44444444-4444-4444-8444-444444444499",
+            revision: 3,
+            amount: "70.00",
+            charge_unit: "service",
+            currency: "USD",
+            vehicle: "Minibús Turístico",
+            max_passengers: 12,
+          },
+          total: "70.00",
+          total_status: "calculated",
+        },
+      ],
+    };
+
+    const multiVoucher: ReservationVoucher = {
+      code: multiRouteReservation.code,
+      revision: multiRouteReservation.revision,
+      holder_name: multiRouteReservation.holder_name,
+      members: multiRouteReservation.members,
+      adults: multiRouteReservation.adults,
+      children: multiRouteReservation.children,
+      infants: multiRouteReservation.infants,
+      public_notes: multiRouteReservation.public_notes,
+      agency_name: multiRouteReservation.agency_name,
+      agency_reference: multiRouteReservation.agency_reference,
+      routes: multiRouteReservation.routes.map((routeItem) => ({
+        classification: routeItem.classification,
+        mode: routeItem.mode,
+        origin_name: routeItem.origin_name,
+        destination_name: routeItem.destination_name,
+        scheduled_at: routeItem.scheduled_at,
+        flight: routeItem.flight,
+      })),
+    };
+
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(multiRouteReservation),
+        getReservationVoucher: vi.fn().mockResolvedValue(multiVoucher),
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          reservationId={multiRouteReservation.id}
+        />
+      ),
+      `/app/reservaciones/${multiRouteReservation.id}`,
+    );
+
+    expect((await screen.findAllByText("AA 1042")).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Ruta 1").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Ruta 2").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("DL 408").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("55.00 USD")).toBeTruthy();
+    expect(screen.getByText("70.00 USD")).toBeTruthy();
+
+    const editButton = screen.getByRole("button", { name: es.catalog.actions.edit });
+    expect((editButton as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(es.reservations.detail.multipleRoutesEditNotice)).toBeTruthy();
   });
 });

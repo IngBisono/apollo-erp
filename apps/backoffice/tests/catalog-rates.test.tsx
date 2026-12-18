@@ -25,6 +25,7 @@ import {
   isValidCalendarDate,
 } from "../src/features/catalog/catalog-format";
 import {
+  findVisibleOverlappingRate,
   formatTransferAmountDisplay,
   formatTransferRateChangeSummary,
   formatTransferValidityWindow,
@@ -1290,5 +1291,394 @@ describe("CatalogPage & TransferRatesSection UI behaviors", () => {
     await userEvent.selectOptions(originSelect, activeSeaport.id);
     expect(within(createEditor).getByText(es.catalog.places.types.seaport)).toBeTruthy();
     expect(within(createEditor).queryByText(es.catalog.places.types.airport)).toBeNull();
+  });
+
+  it("handles 409 revision conflict when editing a rate and 409 rate_overlap when reactivating via toggle", async () => {
+    const inactiveRate: TransferRate = {
+      ...baseRate,
+      id: "88888888-8888-4888-8888-888888888882",
+      active: false,
+      amount: "42.00",
+      revision: 3,
+    };
+    const conflictOverlapRate: TransferRate = {
+      ...baseRate,
+      id: "88888888-8888-4888-8888-888888888883",
+      vehicle: "Sedán 1–3 pax",
+      amount: "48.00",
+    };
+
+    const reviseMock = vi
+      .fn<RatesApi["reviseTransferRate"]>()
+      // 1) 409 revision conflict while editing baseRate
+      .mockRejectedValueOnce(new ApiRequestError(409, "conflict", "Conflicto de revisión"))
+      // 2) Save succeeds after reload latest revision
+      .mockResolvedValueOnce({ ...baseRate, revision: 3, amount: "49.00" })
+      // 3) 409 rate_overlap when reactivating inactiveRate via toggle
+      .mockRejectedValueOnce(
+        new ApiRequestError(409, "rate_overlap", "Ya existe otra tarifa activa que se solapa.", {
+          existingId: conflictOverlapRate.id,
+        }),
+      );
+
+    const getRateMock = vi
+      .fn<RatesApi["getTransferRate"]>()
+      .mockImplementation(async (_actor, id) => {
+        if (id === conflictOverlapRate.id) return conflictOverlapRate;
+        return { ...baseRate, revision: 2, amount: "49.00" };
+      });
+
+    const mocks = buildMockApis({
+      rates: {
+        listTransferRates: vi.fn().mockResolvedValue({
+          data: [baseRate, inactiveRate],
+          page: 1,
+          has_more: false,
+        }),
+        getTransferRate: getRateMock,
+        reviseTransferRate: reviseMock,
+      },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("45.00 USD por vehículo");
+
+    // 1. Edit baseRate -> type 99.00 -> Save -> 409 revision conflict keeps draft and compares with server 49.00
+    await userEvent.click(screen.getAllByRole("button", { name: es.catalog.actions.edit })[0]);
+    const editRegion = await screen.findByRole("region", { name: /Editar tarifa/ });
+    const amountInput = within(editRegion).getByLabelText<HTMLInputElement>(/Importe/i);
+    await userEvent.clear(amountInput);
+    await userEvent.type(amountInput, "99");
+    await userEvent.click(
+      within(editRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+
+    expect(await screen.findByText(es.patterns.conflict.title)).toBeTruthy();
+    expect(within(editRegion).getByText("49.00 USD por vehículo")).toBeTruthy();
+    expect(within(editRegion).getByText("99.00 USD por vehículo")).toBeTruthy();
+    expect(amountInput.value).toBe("99");
+
+    // Reload latest remounts editor cleanly on revision 2 with server amount 49.00
+    await userEvent.click(
+      within(editRegion).getByRole("button", { name: es.patterns.conflict.reloadAction }),
+    );
+    const reloadedRegion = await screen.findByRole("region", { name: /Editar tarifa/ });
+    const reloadedAmount = within(reloadedRegion).getByLabelText<HTMLInputElement>(/Importe/i);
+    expect(reloadedAmount.value).toBe("49.00");
+    await userEvent.click(
+      within(reloadedRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+    await waitFor(() => expect(reviseMock).toHaveBeenCalledTimes(2));
+    expect(reviseMock.mock.calls[1][3].expected_revision).toBe(2);
+
+    // 2. Activate inactiveRate via row toggle -> 409 rate_overlap shows error + RateOverlapBanner
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.activate }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(confirmDialog).getByRole("button", { name: "Sí, activar" }));
+
+    expect(await screen.findByText("Ya existe otra tarifa activa que se solapa.")).toBeTruthy();
+    expect(await screen.findByText(es.catalog.rates.overlapBannerTitle)).toBeTruthy();
+    expect(screen.getByRole("button", { name: es.catalog.rates.openOverlappingRate })).toBeTruthy();
+  });
+
+  it("Nueva vigencia: blocks before Step 1 on inactive references or visible overlap, and regenerates operation_ids on definitive Step 1/Step 2 failures", async () => {
+    // Part A: Inactive reference blocks before Step 1
+    const inactiveZoneMocks = buildMockApis({
+      catalog: {
+        listZones: vi.fn().mockResolvedValue({
+          data: [{ ...activeZone, active: false }],
+          page: 1,
+          has_more: false,
+        }),
+      },
+      rates: {
+        reviseTransferRate: vi.fn(),
+        createTransferRate: vi.fn(),
+      },
+    });
+    const inactiveView = renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={inactiveZoneMocks.ratesApi}
+        catalogApi={inactiveZoneMocks.catalogApi}
+        partiesApi={inactiveZoneMocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.newValidity }));
+    await userEvent.type(screen.getByLabelText(/Importe/i), "60");
+    fireEvent.change(screen.getByLabelText(es.catalog.rates.fields.starts_on), {
+      target: { value: "2027-02-01" },
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+    expect(await screen.findByText(/referencias inactivas/i)).toBeTruthy();
+    expect(screen.getByText(/zona inactiva/)).toBeTruthy();
+    expect(inactiveZoneMocks.ratesApi.reviseTransferRate).not.toHaveBeenCalled();
+    inactiveView.unmount();
+
+    // Part B: Currency-aware visible overlap: DOP overlapping dates pass through for USD rate; USD overlap blocks before Step 1
+    const futureDopRate: TransferRate = {
+      ...baseRate,
+      id: "88888888-8888-4888-8888-888888888883",
+      currency: "DOP",
+      vehicle: "  sedán  1–3 pax ",
+      starts_on: "2027-03-01",
+      ends_on: null,
+      amount: "4200.00",
+    };
+    const futureOverlapRate: TransferRate = {
+      ...futureDopRate,
+      id: "88888888-8888-4888-8888-888888888884",
+      currency: "USD",
+      amount: "70.00",
+    };
+    expect(
+      findVisibleOverlappingRate(baseRate, "2027-02-01", null, [baseRate, futureDopRate]),
+    ).toBeNull();
+    expect(
+      findVisibleOverlappingRate(baseRate, "2027-02-01", null, [
+        baseRate,
+        futureDopRate,
+        futureOverlapRate,
+      ])?.id,
+    ).toBe(futureOverlapRate.id);
+
+    // UI check 1: active DOP rate with same route/vehicle/dates does NOT block USD Nueva vigencia
+    const differentCurrencyStep1 = vi
+      .fn<RatesApi["reviseTransferRate"]>()
+      .mockResolvedValue({ ...baseRate, ends_on: "2027-02-01", revision: 2 });
+    const differentCurrencyStep2 = vi.fn<RatesApi["createTransferRate"]>().mockResolvedValue({
+      ...baseRate,
+      id: "new-usd-id",
+      amount: "60.00",
+      starts_on: "2027-02-01",
+    });
+    const dopAllowedMocks = buildMockApis({
+      rates: {
+        listTransferRates: vi.fn().mockResolvedValue({
+          data: [baseRate, futureDopRate],
+          page: 1,
+          has_more: false,
+        }),
+        reviseTransferRate: differentCurrencyStep1,
+        createTransferRate: differentCurrencyStep2,
+      },
+    });
+    const dopAllowedView = renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={dopAllowedMocks.ratesApi}
+        catalogApi={dopAllowedMocks.catalogApi}
+        partiesApi={dopAllowedMocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.catalog.actions.newValidity })[0],
+    );
+    await userEvent.type(screen.getByLabelText(/Importe/i), "60");
+    fireEvent.change(screen.getByLabelText(es.catalog.rates.fields.starts_on), {
+      target: { value: "2027-02-01" },
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+    await waitFor(() => expect(differentCurrencyStep1).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(differentCurrencyStep2).toHaveBeenCalledTimes(1));
+    dopAllowedView.unmount();
+
+    // UI check 2: same-currency (USD) visible overlap blocks before Step 1
+    const overlapMocks = buildMockApis({
+      rates: {
+        listTransferRates: vi.fn().mockResolvedValue({
+          data: [baseRate, futureDopRate, futureOverlapRate],
+          page: 1,
+          has_more: false,
+        }),
+        getTransferRate: vi.fn().mockResolvedValue(futureOverlapRate),
+        reviseTransferRate: vi.fn(),
+        createTransferRate: vi.fn(),
+      },
+    });
+    const overlapView = renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={overlapMocks.ratesApi}
+        catalogApi={overlapMocks.catalogApi}
+        partiesApi={overlapMocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.catalog.actions.newValidity })[0],
+    );
+    await userEvent.type(screen.getByLabelText(/Importe/i), "60");
+    fireEvent.change(screen.getByLabelText(es.catalog.rates.fields.starts_on), {
+      target: { value: "2027-02-01" },
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+    expect(await screen.findByText(es.catalog.rates.newValidityOverlapBlocked)).toBeTruthy();
+    expect(screen.getByText(es.catalog.rates.overlapBannerTitle)).toBeTruthy();
+    expect(overlapMocks.ratesApi.reviseTransferRate).not.toHaveBeenCalled();
+    overlapView.unmount();
+
+    // Part C: Definitive Step 1 failure regenerates step1OpId; definitive Step 2 regenerates step2OpId; uncertain Step 2 preserves step2OpId
+    const step1OpIds: string[] = [];
+    const step2OpIds: string[] = [];
+    const step1Mock = vi
+      .fn<RatesApi["reviseTransferRate"]>()
+      .mockImplementation(async (_actor, _csrf, _id, input) => {
+        step1OpIds.push(input.operation_id);
+        if (step1OpIds.length === 1) {
+          throw new ApiRequestError(409, "conflict", "Paso 1 conflicto definitivo");
+        }
+        return {
+          ...baseRate,
+          ends_on: input.ends_on ?? null,
+          revision: 2,
+        };
+      });
+    const step2Mock = vi
+      .fn<RatesApi["createTransferRate"]>()
+      .mockImplementation(async (_actor, _csrf, input) => {
+        step2OpIds.push(input.operation_id);
+        if (step2OpIds.length === 1) {
+          throw new ApiRequestError(409, "rate_overlap", "Paso 2 solape definitivo", {
+            existingId: futureOverlapRate.id,
+          });
+        }
+        if (step2OpIds.length === 2) {
+          throw new ApiRequestError(503, "unavailable", "Corte en paso 2", { uncertain: true });
+        }
+        return { ...baseRate, id: "new-id", amount: input.amount, starts_on: input.starts_on };
+      });
+
+    const retryMocks = buildMockApis({
+      rates: {
+        reviseTransferRate: step1Mock,
+        createTransferRate: step2Mock,
+        getTransferRate: vi.fn().mockResolvedValue(futureOverlapRate),
+      },
+    });
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={retryMocks.ratesApi}
+        catalogApi={retryMocks.catalogApi}
+        partiesApi={retryMocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.newValidity }));
+    await userEvent.type(screen.getByLabelText(/Importe/i), "60");
+    fireEvent.change(screen.getByLabelText(es.catalog.rates.fields.starts_on), {
+      target: { value: "2027-02-01" },
+    });
+
+    // Submit 1 -> Step 1 definitive failure
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+    expect(await screen.findByText("Paso 1 conflicto definitivo")).toBeTruthy();
+    expect(step1OpIds).toHaveLength(1);
+    expect(step2Mock).not.toHaveBeenCalled();
+
+    // Submit 2 (same inputs!) -> Step 1 uses NEW operation_id -> Step 1 succeeds -> Step 2 hits definitive 409
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+    expect(await screen.findByText(es.catalog.rates.newValidityStep1ClosedTitle)).toBeTruthy();
+    expect(await screen.findByText("Paso 2 solape definitivo")).toBeTruthy();
+    expect(step1OpIds).toHaveLength(2);
+    expect(step1OpIds[1]).not.toBe(step1OpIds[0]);
+    expect(step2OpIds).toHaveLength(1);
+
+    // Retry Step 2 after definitive 409 -> MUST generate a NEW step2OpId, then hits 503 uncertain
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityRetrySecondStep }),
+    );
+    expect(await screen.findByText(es.patterns.form.uncertainDescription)).toBeTruthy();
+    expect(step2OpIds).toHaveLength(2);
+    expect(step2OpIds[1]).not.toBe(step2OpIds[0]);
+
+    // Retry Step 2 after uncertain 503 -> MUST preserve the SAME step2OpId
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityRetrySecondStep }),
+    );
+    await screen.findByText(/31 ene 2027 y la nueva inicia el 1 feb 2027/);
+    expect(step2OpIds).toHaveLength(3);
+    expect(step2OpIds[2]).toBe(step2OpIds[1]);
+  });
+
+  it("shows AgencyPicker error with retry when active agencies fail to load", async () => {
+    let failAgencyPicker = true;
+    const listAgenciesMock = vi.fn().mockImplementation(async (_actor, filters) => {
+      // Directory loads without `active` filter; AgencyPicker queries `active: "true"`
+      if (filters.active === "true" && failAgencyPicker) {
+        throw new Error("Fallo carga de agencias");
+      }
+      return { data: [activeAgency], page: 1, has_more: false };
+    });
+
+    const mocks = buildMockApis({
+      parties: { listAgencies: listAgenciesMock },
+    });
+
+    renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={mocks.ratesApi}
+        catalogApi={mocks.catalogApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.createRate }));
+    const createEditor = await screen.findByRole("region", {
+      name: es.catalog.rates.createHeading,
+    });
+
+    expect(await within(createEditor).findByText(es.catalog.rates.agencyPickerError)).toBeTruthy();
+    expect(within(createEditor).queryByText(es.catalog.rates.agencyPickerLoading)).toBeNull();
+
+    failAgencyPicker = false;
+    await userEvent.click(
+      within(createEditor).getByRole("button", { name: es.catalog.actions.retry }),
+    );
+    const agencySelect = within(createEditor).getByLabelText(
+      es.catalog.rates.agencyPickerSelectLabel,
+    );
+    await within(agencySelect).findByRole("option", { name: "Viajes Caribe" });
   });
 });

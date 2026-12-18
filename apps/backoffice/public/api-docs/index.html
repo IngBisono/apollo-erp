@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-fXnytiq1lnKFgagEJt5C+dMGfhJmaHLy8mCGqm4hU7I='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-1zLQNqpiLsUx+T2a2Pi/i9at2Tkf8kgHX6MRZHdqkaU='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1290,23 +1290,39 @@ textarea.input {
   }
 }
 @media print {
-  body > .app-header,
-  body > .skip-link,
-  body > footer,
-  .business-shell > .business-sidebar,
-  .business-main .no-print {
-    display: none;
+  body * {
+    visibility: hidden;
   }
-  .business-shell {
-    display: block;
-    border: 0;
-  }
-  .business-main {
-    padding: 0;
+  .print-voucher-only,
+  .print-voucher-only * {
+    visibility: visible;
   }
   .print-voucher-only {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
     border: 1px solid var(--text);
     box-shadow: none;
+    background: var(--surface);
+  }
+  .print-voucher-only > * + * {
+    margin-top: 14px;
+  }
+  .print-voucher-only .voucher-details {
+    display: block;
+  }
+  .print-voucher-only .voucher-details dt {
+    margin-top: 8px;
+    break-after: avoid;
+  }
+  .print-voucher-only .voucher-details dd {
+    margin: 2px 0 0;
+  }
+  .print-voucher-only .voucher-route-card {
     break-inside: avoid;
   }
 }
