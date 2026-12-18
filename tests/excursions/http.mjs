@@ -257,7 +257,7 @@ export async function checkExcursionsHttp(client, users, fixture) {
   assert.equal((await actors.reservations(`${base}/${created.id}/pickup?place_id=${airport.id}`)).data, null);
   await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&shift_id=${shiftPm.id}`, 'GET', undefined, 422);
   await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&shift_id=${secondExc.shifts[0].id}`, 'GET', undefined, 422);
-  await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&supplier_id=${excSupplier.id}`, 'GET', undefined, 403);
+  assert.equal((await actors.reservations(`${base}/${created.id}/pickup?place_id=${lodging.id}&supplier_id=${excSupplier.id}`)).data.id, supplierPickup.id);
   await actors.sales(`${base}/${created.id}/pickup?place_id=${lodging.id}&supplier_id=${excSupplier.id}`, 'GET', undefined, 403);
 
   // List & filter coverage (name normalized, active, pickups filters).
@@ -268,8 +268,8 @@ export async function checkExcursionsHttp(client, users, fixture) {
   const filteredPickups = (await actors.reservations(`${base}/${created.id}/pickups?place_id=${lodging.id}&shift_id=${shiftAm.id}&active=true`)).data;
   assert.deepEqual(filteredPickups.map(row => row.id).sort(), [shiftPickup.id, specificPickup.id].sort());
 
-  // Supplier confidentiality & exact key sets across reservations/sales vs operations/finance/administrator.
-  for (const role of ['reservations', 'sales']) {
+  // Supplier confidentiality & exact key sets: sales hides suppliers; reservations/operations/finance/admin see them.
+  for (const role of ['sales']) {
     const row = (await actors[role](`${base}/${created.id}`)).data;
     assert.deepEqual(Object.keys(row).sort(), publicExcursionKeys, `${role} GET /excursions/{id} key set`);
     assert.ok(!JSON.stringify(row).includes(sentinelSupplierName));
@@ -293,8 +293,11 @@ export async function checkExcursionsHttp(client, users, fixture) {
     assert.ok(!('supplier_id' in pickupHist[0].after));
   }
 
-  for (const role of ['administrator', 'operations', 'finance']) {
+  const internalExcursionKeys = [...publicExcursionKeys, 'supplier_ids', 'suppliers'].sort();
+  const internalPickupKeys = [...publicPickupKeys, 'supplier_id', 'supplier_name'].sort();
+  for (const role of ['administrator', 'reservations', 'operations', 'finance']) {
     const row = (await actors[role](`${base}/${created.id}`)).data;
+    assert.deepEqual(Object.keys(row).sort(), internalExcursionKeys, `${role} GET /excursions/{id} internal key set`);
     assert.deepEqual(row.supplier_ids, [excSupplier.id]);
     assert.deepEqual(row.suppliers, [{ id: excSupplier.id, name: sentinelSupplierName }]);
 
@@ -302,6 +305,7 @@ export async function checkExcursionsHttp(client, users, fixture) {
     assert.deepEqual(hist[0].after.supplier_ids, [excSupplier.id]);
 
     const pickupRow = (await actors[role](`${base}/${created.id}/pickups/${specificPickup.id}`)).data;
+    assert.deepEqual(Object.keys(pickupRow).sort(), internalPickupKeys, `${role} GET pickup internal key set`);
     assert.equal(pickupRow.supplier_id, excSupplier.id);
     assert.equal(pickupRow.supplier_name, sentinelSupplierName);
 
