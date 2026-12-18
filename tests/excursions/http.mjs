@@ -63,6 +63,9 @@ export async function checkExcursionsHttp(client, users, fixture) {
   const inactiveSupplier = (await admin('/parties/suppliers', 'POST', cmd({
     active: false, services: ['excursion'], partner: { name: 'Proveedor Exc Inactivo HTTP' },
   }))).data;
+  const excSupplierExtra = (await admin('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['excursion'], partner: { name: 'Proveedor Exc No Asignado HTTP' },
+  }))).data;
 
   const shiftAmInput = { name: 'Mañana', departure_time: '08:00', active: true };
   const shiftPmInput = { name: 'Tarde', departure_time: '13:30', active: true };
@@ -142,9 +145,9 @@ export async function checkExcursionsHttp(client, users, fixture) {
   })))).data;
 
   // Bind an active pickup to shiftPm BEFORE deactivating shiftPm, then omit shiftPm in PATCH.
-  await admin(`${base}/${created.id}/pickups`, 'POST', cmd({
+  const pmPrePickup = (await admin(`${base}/${created.id}/pickups`, 'POST', cmd({
     place_id: lodging.id, shift_id: shiftPm.id, pickup_time: '12:50', location: 'Lobby PM Pre-Baja', active: true,
-  }));
+  }))).data;
 
   // Revise first excursion: stale revision 409, then deactivate shiftPm by omitting it.
   assert.equal((await admin(`${base}/${created.id}`, 'PATCH', cmd(createPayload({ name: 'No aplica' }), 2), 409)).error.code, 'conflict');
@@ -168,6 +171,14 @@ export async function checkExcursionsHttp(client, users, fixture) {
   assert.equal(revised.shifts.length, 2);
   assert.equal(revised.shifts[1].id, shiftPm.id);
   assert.equal(revised.shifts[1].active, false);
+  const pmPostPickup = (await admin(`${base}/${created.id}/pickups/${pmPrePickup.id}`)).data;
+  assert.equal(pmPostPickup.active, false);
+  assert.equal(pmPostPickup.revision, 2);
+  const pmPostHistory = (await admin(`${base}/${created.id}/pickups/${pmPrePickup.id}/history`)).data;
+  assert.equal(pmPostHistory.length, 2);
+  assert.equal(pmPostHistory[0].before.active, true);
+  assert.equal(pmPostHistory[0].after.active, false);
+  assert.equal(pmPostHistory[0].actor_name, 'Synthetic session user');
 
   // Availability coverage: valid date, multiple unavailability reasons, invalid query 422.
   const availOk = (await actors.reservations(`${base}/${created.id}/availability?date=2031-01-01&adults=2&children=0&infants=0`)).data;
@@ -220,6 +231,9 @@ export async function checkExcursionsHttp(client, users, fixture) {
   }), 422);
   await admin(`${base}/${created.id}/pickups`, 'POST', cmd({
     place_id: lodging.id, supplier_id: transportSupplier.id, pickup_time: '07:10', location: 'Lobby', active: true,
+  }), 422);
+  await admin(`${base}/${created.id}/pickups`, 'POST', cmd({
+    place_id: lodging.id, supplier_id: excSupplierExtra.id, pickup_time: '07:10', location: 'Lobby', active: true,
   }), 422);
 
   const generalPickup = (await admin(`${base}/${created.id}/pickups`, 'POST', cmd({
@@ -312,6 +326,25 @@ export async function checkExcursionsHttp(client, users, fixture) {
     const pickupHist = (await actors[role](`${base}/${created.id}/pickups/${specificPickup.id}/history`)).data;
     assert.equal(pickupHist[0].after.supplier_id, excSupplier.id);
   }
+
+  // Inactive excursion returns null on pickup resolution even when an active pickup matches.
+  const inactiveExcWithPickup = (await admin(base, 'POST', cmd(createPayload({
+    name: 'Excursion Inactivable HTTP',
+    active: true,
+    shifts: [{ name: 'Unico', departure_time: '09:00', active: true }],
+    supplier_ids: [],
+  })))).data;
+  await admin(`${base}/${inactiveExcWithPickup.id}/pickups`, 'POST', cmd({
+    place_id: lodging.id, pickup_time: '07:45', location: 'Lobby Inactivo HTTP', active: true,
+  }));
+  await admin(`${base}/${inactiveExcWithPickup.id}`, 'PATCH', cmd({
+    name: inactiveExcWithPickup.name, description: null, active: false, duration_minutes: 480, transport_included: true,
+    children_allowed: true, infants_allowed: false, min_passengers: 2, max_passengers: 12,
+    weekdays: [1, 3, 5], seasons: [], closed_dates: [],
+    shifts: [{ id: inactiveExcWithPickup.shifts[0].id, name: 'Unico', departure_time: '09:00', active: true }],
+    supplier_ids: [],
+  }, 1));
+  assert.equal((await actors.reservations(`${base}/${inactiveExcWithPickup.id}/pickup?place_id=${lodging.id}`)).data, null);
 
   console.log('Apollo excursions HTTP permissions, pickup priority, privacy and history verified');
 }

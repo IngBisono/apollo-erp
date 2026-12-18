@@ -23,7 +23,7 @@ import {
   formatReservationChannelAgency,
   formatReservationRouteTotal,
 } from "./reservation-helpers";
-import { formatSantoDomingoDateTime } from "./santo-domingo-time";
+import { formatSantoDomingoDateTime, msUntilNextSantoDomingoMidnight } from "./santo-domingo-time";
 
 export function ReservationsListView({
   reservationsApi,
@@ -49,18 +49,47 @@ export function ReservationsListView({
   const [draftCode, setDraftCode] = useState(search.code);
   const [draftHolder, setDraftHolder] = useState("");
   const [appliedHolder, setAppliedHolder] = useState("");
+  const [currentToday, setCurrentToday] = useState(() => todayInSantoDomingo());
 
   useEffect(() => {
     setDraftCode(search.code);
   }, [search.code]);
 
+  useEffect(() => {
+    const syncToday = () => {
+      const nextToday = todayInSantoDomingo();
+      setCurrentToday((prev) => (prev === nextToday ? prev : nextToday));
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState !== "hidden") {
+        syncToday();
+      }
+    };
+    const delayMs = msUntilNextSantoDomingoMidnight(currentToday);
+    const timer = window.setTimeout(syncToday, delayMs);
+    window.addEventListener("focus", syncToday);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", syncToday);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [currentToday]);
+
+  const effectiveDateFrom = search.all_dates ? "" : search.date_from || currentToday;
+
   const commitSearch = useCallback(
     (patch: Partial<ReservationsUrlSearch>) => {
       setAppliedHolder(draftHolder.trim().slice(0, 160));
+      const nextAllDates = patch.all_dates ?? search.all_dates;
+      const nextDateFrom =
+        patch.date_from !== undefined ? patch.date_from : nextAllDates ? "" : search.date_from;
       onSearchChange({
         ...search,
-        code: draftCode.trim().slice(0, 32),
         ...patch,
+        all_dates: nextAllDates,
+        date_from: nextDateFrom,
+        code: draftCode.trim().slice(0, 32),
         page: patch.page ?? 1,
       });
     },
@@ -77,7 +106,7 @@ export function ReservationsListView({
       membership,
       "reservations",
       "list",
-      search.date_from,
+      effectiveDateFrom,
       search.all_dates,
       search.date_to,
       search.code,
@@ -91,7 +120,7 @@ export function ReservationsListView({
       reservationsApi.listReservations(
         membership,
         {
-          date_from: search.date_from || undefined,
+          date_from: effectiveDateFrom || undefined,
           date_to: search.date_to || undefined,
           code: search.code || undefined,
           holder: appliedHolder || undefined,
@@ -158,7 +187,7 @@ export function ReservationsListView({
   );
 
   const extraActiveCount =
-    (search.date_from ? 1 : 0) +
+    (effectiveDateFrom ? 1 : 0) +
     (search.date_to ? 1 : 0) +
     (search.code.trim() ? 1 : 0) +
     (appliedHolder ? 1 : 0);
@@ -363,7 +392,7 @@ export function ReservationsListView({
                 <Input
                   id={dateFromId}
                   type="date"
-                  value={search.date_from}
+                  value={effectiveDateFrom}
                   onChange={(event) => {
                     const nextVal = isValidCalendarDate(event.target.value)
                       ? event.target.value
@@ -374,7 +403,7 @@ export function ReservationsListView({
                     });
                   }}
                 />
-                {search.date_from ? (
+                {effectiveDateFrom ? (
                   <Button
                     onClick={() =>
                       commitSearch({
@@ -387,12 +416,13 @@ export function ReservationsListView({
                   </Button>
                 ) : (
                   <Button
-                    onClick={() =>
+                    onClick={() => {
+                      setCurrentToday(todayInSantoDomingo());
                       commitSearch({
-                        date_from: todayInSantoDomingo(),
+                        date_from: "",
                         all_dates: false,
-                      })
-                    }
+                      });
+                    }}
                   >
                     {es.reservations.fromTodayAction}
                   </Button>
@@ -421,6 +451,7 @@ export function ReservationsListView({
           })
         }
         onClearAll={() => {
+          setCurrentToday(todayInSantoDomingo());
           setDraftCode("");
           setDraftHolder("");
           setAppliedHolder("");

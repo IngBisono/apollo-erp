@@ -230,7 +230,7 @@ const RATE_STATUSES = ["authorized", "pending"] as const;
 
 export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
   return {
-    date_from: todayInSantoDomingo(),
+    date_from: "",
     all_dates: false,
     date_to: "",
     code: "",
@@ -259,12 +259,8 @@ export function parseReservationsUrlSearch(
 
   const rawAllDates = (get("all_dates") ?? "").trim();
   const rawDateFrom = (get("date_from") ?? "").trim();
-  const all_dates = rawAllDates === "1" || rawAllDates === "true";
-  const date_from = isValidCalendarDate(rawDateFrom)
-    ? rawDateFrom
-    : all_dates
-      ? ""
-      : todayInSantoDomingo();
+  const date_from = isValidCalendarDate(rawDateFrom) ? rawDateFrom : "";
+  const all_dates = !date_from && (rawAllDates === "1" || rawAllDates === "true");
 
   const rawDateTo = (get("date_to") ?? "").trim();
   const date_to = isValidCalendarDate(rawDateTo) ? rawDateTo : "";
@@ -303,11 +299,10 @@ export function serializeReservationsUrlSearch(
   search: ReservationsUrlSearch,
 ): Partial<Record<keyof ReservationsUrlSearch, string | number>> {
   const out: Partial<Record<keyof ReservationsUrlSearch, string | number>> = {};
-  const today = todayInSantoDomingo();
 
   if (search.all_dates && !search.date_from) {
     out.all_dates = "1";
-  } else if (search.date_from && search.date_from !== today) {
+  } else if (search.date_from) {
     out.date_from = search.date_from;
   }
 
