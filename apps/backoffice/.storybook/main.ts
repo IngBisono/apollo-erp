@@ -5,7 +5,7 @@ const config: StorybookConfig = {
     name: "@storybook/react-vite",
     options: { builder: { viteConfigPath: ".storybook/vite.config.ts" } },
   },
-  stories: ["../src/components/**/*.stories.tsx"],
+  stories: ["../src/components/**/*.stories.tsx", "../src/features/**/*.stories.tsx"],
   core: { disableTelemetry: true, enableCrashReports: false },
   typescript: { reactDocgen: false },
 };

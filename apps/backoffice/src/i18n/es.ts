@@ -832,6 +832,13 @@ export const es = {
       newValidityLeaveConfirm: "Salir y dejar sin sustituta",
       newValiditySuccessNotice: (closedLastDay: string, newStart: string) =>
         `Nueva vigencia aplicada: la tarifa anterior cerró el ${closedLastDay} y la nueva inicia el ${newStart}.`,
+      newValidityOverlapBlocked:
+        "No se aplicó ningún cambio: ya existe otra tarifa activa cargada que se solapa en esas fechas.",
+      newValidityInactiveRefsBlocked: (details: string) =>
+        `No se puede aplicar una nueva vigencia porque hay referencias inactivas o no disponibles (${details}). La tarifa actual sigue intacta.`,
+      newValidityInactiveOrigin: "origen inactivo",
+      newValidityInactiveZone: "zona inactiva",
+      newValidityInactiveAgency: "agencia inactiva o no disponible",
       overlapBannerTitle: "Ya existe otra tarifa activa que se solapa en estas fechas",
       overlapBannerLoading: "Consultando los datos de la tarifa en conflicto…",
       overlapBannerDetail: (vehicle: string, validity: string, amount: string, agency: string) =>
@@ -848,6 +855,272 @@ export const es = {
           ? `¿Confirmas que deseas desactivar la tarifa "${routeLabel}"? Dejará de ofrecerse en nuevas cotizaciones y reservas, sin afectar reservaciones ya confirmadas.`
           : `¿Confirmas que deseas volver a activar la tarifa "${routeLabel}"?`,
       confirmToggleAction: (active: boolean) => (active ? "Sí, desactivar" : "Sí, activar"),
+    },
+  },
+  reservations: {
+    eyebrow: "VENTA Y RESERVA / RESERVACIONES",
+    heading: "Reservaciones",
+    subtitle: "Traslados de llegada con hora de Santo Domingo, procedencia y precio congelado.",
+    accessDeniedTitle: "No tienes permiso para ver reservaciones",
+    accessDeniedDescription:
+      "Tu perfil activo no incluye permiso de lectura de reservaciones. Si intentas crear o editar, además se requiere permiso de escritura.",
+    writeDeniedTitle: "No tienes permiso para crear o modificar reservaciones",
+    writeDeniedDescription:
+      "Tu perfil tiene acceso de solo lectura a reservaciones. Para registrar o editar se requiere permiso de escritura.",
+    notFoundTitle: "Reservación no encontrada",
+    notFoundDescription: "La reservación solicitada no existe o no pertenece a tu sucursal activa.",
+    tableTitle: "Listado de reservaciones",
+    tableCaption: "Traslados de llegada ordenados por fecha y hora en Santo Domingo",
+    loadingTitle: "Cargando reservaciones…",
+    emptyTitle: "No hay reservaciones para los filtros seleccionados",
+    emptyDescription:
+      "Prueba cambiar el rango de fechas (por defecto desde hoy en Santo Domingo) o crea una nueva reservación.",
+    pendingRateTrayAction: "Tarifa pendiente",
+    pendingRateTrayActiveNotice:
+      "Mostrando bandeja de trabajo: reservaciones con tarifa pendiente.",
+    allDatesAction: "Todas las fechas",
+    fromTodayAction: "Desde hoy (RD)",
+    unavailableLabel: "No disponible",
+    actions: {
+      create: "Nueva reservación",
+      view: "Ver",
+      edit: "Editar",
+      backToList: "Volver al listado",
+      backToDetail: "Volver al detalle",
+      createAnother: "Crear otra",
+      printVoucher: "Imprimir voucher",
+      consultCurrentRates: "Consultar tarifas actuales",
+      keepFrozenRate: "Conservar tarifa congelada",
+      keepPendingRate: "Seguir con tarifa pendiente",
+      addMember: "Añadir acompañante",
+      removeMember: "Quitar",
+    },
+    columns: {
+      code: "Código",
+      holder: "Titular",
+      scheduledAt: "Fecha y hora (RD)",
+      route: "Origen y destino",
+      mode: "Modalidad",
+      passengers: "Pasajeros",
+      channelAgency: "Agencia / Canal",
+      price: "Precio",
+      actions: "Acciones",
+    },
+    filters: {
+      dateFrom: "Desde (RD)",
+      dateTo: "Hasta (RD)",
+      code: "Código",
+      codePlaceholder: "Ej. R-0001",
+      holder: "Titular",
+      holderPlaceholder: "Buscar por nombre del titular…",
+      agency: "Agencia",
+      allAgencies: "Todas las agencias",
+      mode: "Modalidad",
+      allModes: "Todas las modalidades",
+      rateStatus: "Estado de tarifa",
+      allRateStatuses: "Todas las tarifas",
+      rateAuthorized: "Autorizada",
+      ratePending: "Tarifa pendiente",
+    },
+    sources: {
+      agency: "Agencia (B2B)",
+      representative: "Representante (B2C)",
+      office: "Oficina (B2C)",
+    },
+    channels: {
+      b2b: "B2B · Agencia",
+      b2cRepresentative: "B2C · Representante",
+      b2cOffice: "B2C · Oficina",
+    },
+    lodgingPicker: {
+      searchLabel: "Buscar alojamiento",
+      searchPlaceholder: "Nombre o alias del hotel…",
+      selectLabel: "Hotel o alojamiento de destino",
+      emptyOption: "Selecciona un alojamiento",
+      loading: "Buscando alojamientos activos…",
+      error: "No se pudieron cargar los alojamientos.",
+      empty: "No hay alojamientos activos con ese criterio.",
+      pageInfo: (page: number) => `Página ${page} de alojamientos activos`,
+    },
+    form: {
+      createHeading: "Nueva reservación de llegada",
+      editHeading: (code: string) => `Editar reservación ${code}`,
+      blocks: {
+        service: "1. Servicio de llegada",
+        holder: "2. Titular y contacto",
+        passengers: "3. Pasajeros y acompañantes",
+        attribution: "4. Procedencia y referencia",
+        pricing: "5. Tarifa autorizada y total",
+        notes: "6. Notas operativas y del cliente",
+      },
+      fields: {
+        origin_id: "Origen (aeropuerto o puerto)",
+        destination_id: "Alojamiento de destino",
+        date: "Fecha de llegada (RD)",
+        time: "Hora de llegada (RD)",
+        flight: "Vuelo (opcional)",
+        mode: "Modalidad",
+        holder_name: "Nombre completo del titular",
+        email: "Correo electrónico (opcional)",
+        phone: "Teléfono (opcional)",
+        language: "Idioma del pasajero",
+        adults: "Adultos",
+        children: "Niños",
+        infants: "Infantes",
+        members: "Nombres de acompañantes",
+        source: "Procedencia",
+        agency_id: "Agencia",
+        contact_id: "Contacto de la agencia (opcional)",
+        agency_reference: "Referencia de la agencia",
+        representative_user_id: "Representante interno",
+        public_notes: "Notas públicas (visibles en el voucher)",
+        internal_notes: "Notas internas (nunca salen en el voucher)",
+      },
+      timeZoneHint: "Hora de Santo Domingo (UTC-04:00), sin depender de la zona de tu navegador.",
+      flightHint: "Máximo 20 caracteres.",
+      languageHint: "Opcional. Código de 2 letras (ejemplo: es, en, fr).",
+      passengersExplanation: (holderName: string, expectedCompanions: number, total: number) =>
+        `Total: ${total} pasajero(s). El titular (${holderName || "por definir"}) no se repite aquí: se esperan ${expectedCompanions} acompañante(s). Puedes guardar aunque falten nombres ahora.`,
+      membersMatchesHolderNotice:
+        "Parece que repetiste el nombre del titular en la lista de acompañantes; solo deben figurar los demás pasajeros.",
+      membersMissingCountHint: (entered: number, expected: number) =>
+        `Faltan ${expected - entered} nombre(s) de acompañante por completar (no bloquea el guardado).`,
+      memberLabel: (index: number) => `Acompañante ${index + 1}`,
+      memberPlaceholder: "Nombre y apellido del acompañante",
+      noContactOption: "Sin contacto específico",
+      selectAgencyOption: "Selecciona una agencia",
+      agencyPolicyLoading: "Consultando la política de referencia de la agencia…",
+      agencyPolicyError: "No se pudo consultar la política de referencia de la agencia.",
+      contactsLoading: "Cargando contactos de la agencia…",
+      contactsError: "No se pudieron cargar los contactos de la agencia.",
+      representativesLoading: "Cargando representantes activos…",
+      representativesError: "No se pudieron cargar los representantes internos.",
+      representativeUnavailable: (userId: number) =>
+        `Usuario #${userId} (inactivo o fuera del listado actual)`,
+      agencyReferenceRequiredHint: "Esta agencia exige referencia externa.",
+      agencyReferenceOptionalHint: "Opcional para esta agencia.",
+      agencyReferenceUnusedNotice:
+        "Esta agencia tiene política de referencia no utilizada; no se admite referencia externa.",
+      sourceCleanedNotice: {
+        agencyToOther: "Se limpiaron agencia, contacto y referencia al cambiar de procedencia.",
+        repToOther: "Se limpió el representante seleccionado al cambiar de procedencia.",
+        agencyChanged:
+          "Se limpió el contacto (y la referencia si no aplica) al cambiar de agencia.",
+      },
+      lodgingNoZoneNotice:
+        "El alojamiento elegido no tiene zona operativa asignada para esa fecha. La reservación se guardará con tarifa pendiente.",
+      keepFrozenNotice:
+        "Se conserva la tarifa congelada de la reservación. Si el catálogo cambió desde que se creó, el precio guardado no cambia solo.",
+      keepPendingNotice:
+        "Esta reservación sigue con tarifa pendiente. Puedes guardar otros cambios o consultar si ya existen tarifas vigentes.",
+      rateChangedParamsNotice:
+        "Cambiaron datos que afectan el precio; debes seleccionar una tarifa vigente o guardar con tarifa pendiente.",
+      optionsPromptNotice:
+        "Elige explícitamente una de las tarifas autorizadas disponibles para esta ruta y fecha:",
+      optionsLoading: "Consultando tarifas autorizadas…",
+      optionsError: "No se pudieron consultar las opciones de tarifa.",
+      optionsEmptyPendingNotice:
+        "No hay tarifas autorizadas vigentes para esta combinación. La reservación se guardará como Tarifa pendiente.",
+      noPreselectedHint: "Ninguna opción se marca sola: selecciona una tarifa antes de guardar.",
+      rateSelectionRequiredError: "Selecciona una tarifa autorizada de la lista antes de guardar.",
+      preSaveRateDisplay: (rateText: string) =>
+        `Tarifa seleccionada: ${rateText} (el total definitivo lo calcula y congela el servidor al guardar).`,
+      conflicts: {
+        rate_changed:
+          "La tarifa que habías elegido cambió o ya no está vigente en el catálogo. Actualizamos las opciones disponibles y conservamos tus datos: elige otra tarifa y vuelve a guardar.",
+        rate_available:
+          "Mientras completabas la reserva apareció al menos una tarifa autorizada disponible para esta ruta. Actualizamos las opciones y conservamos tus datos: elige una antes de guardar.",
+        rate_selection_required:
+          "Los datos que determinan el precio cambiaron respecto a la versión guardada y ya no se puede conservar la tarifa anterior. Elige una de las opciones actuales y vuelve a guardar.",
+        service_in_progress:
+          "El servicio de esta reservación ya está en curso o completado: no se pueden cambiar fecha, hora, lugares, modalidad ni pasajeros, aunque sí notas, datos de contacto y nombres. Tus cambios siguen en el formulario.",
+      },
+      validation: {
+        originRequired: "Selecciona el aeropuerto o puerto de origen.",
+        destinationRequired: "Selecciona el alojamiento de destino.",
+        dateRequired: "Indica una fecha de llegada válida.",
+        timeRequired: "Indica una hora de llegada válida (HH:MM).",
+        holderRequired: "El nombre del titular es obligatorio.",
+        emailInvalid: "Indica un correo electrónico válido o déjalo vacío.",
+        phoneInvalid:
+          "El teléfono solo admite números, espacios, +, -, paréntesis, puntos y # (máx. 40 caracteres).",
+        languageInvalid:
+          "Indica un código de idioma de 2 letras (ejemplo: es, en, fr) o déjalo vacío.",
+        passengersMinOne: "Debe viajar al menos 1 pasajero (adultos + niños + infantes).",
+        agencyRequired: "Selecciona una agencia para procedencia B2B.",
+        agencyReferenceRequired: "Esta agencia exige escribir una referencia externa.",
+        representativeRequired: "Selecciona un representante interno.",
+      },
+      createdTitle: (code: string) => `Reservación registrada: ${code}`,
+      createdDescriptionFor: (
+        rateStatus: "authorized" | "pending" | undefined,
+        totalStatus: "calculated" | "rate_pending" | "rule_pending" | undefined,
+      ) => {
+        if (rateStatus === "pending") {
+          return "La reservación quedó guardada en el servidor con hora de Santo Domingo y tarifa pendiente por asignar.";
+        }
+        if (totalStatus === "rule_pending") {
+          return "La reservación quedó guardada en el servidor con hora de Santo Domingo y tarifa aplicada; el total definitivo queda pendiente por definir reglas para niños e infantes.";
+        }
+        return "La reservación quedó guardada en el servidor con hora de Santo Domingo y precio congelado.";
+      },
+      updatedNotice: "Reservación actualizada correctamente.",
+      reloadedNotice: "Se cargó la última versión de la reservación.",
+    },
+    pricing: {
+      rateAuthorized: "Autorizada",
+      ratePendingBadge: "Tarifa pendiente",
+      totalRulePending: "Total pendiente: falta definir cuánto pagan niños e infantes",
+      channelB2B: "B2B",
+      channelB2C: "B2C",
+      optionLabel: (vehicle: string, maxPax: number, amountDisplay: string) =>
+        `${vehicle} (máx. ${maxPax} pax) — ${amountDisplay}`,
+      rateRevisionSuffix: (revision: number) => `(rev. ${revision})`,
+      passengersCompact: (adults: number, children: number, infants: number) => {
+        const total = adults + children + infants;
+        const parts: string[] = [`${adults} ad`];
+        if (children > 0) parts.push(`${children} ni`);
+        if (infants > 0) parts.push(`${infants} inf`);
+        return `${total} pax (${parts.join(", ")})`;
+      },
+    },
+    detail: {
+      title: (code: string) => `Reservación ${code}`,
+      dataHeading: "Datos del traslado",
+      routeItemLabel: (index: number) => `Ruta ${index}`,
+      multipleRoutesEditNotice:
+        "Esta reserva tiene varias rutas; su edición llegará con los traslados completos",
+      pricingHeading: "Precio y tarifa congelada",
+      notesHeading: "Notas",
+      historyHeading: "Historial de cambios",
+      publicNotesLabel: "Notas públicas (aparecen en el voucher)",
+      internalNotesLabel: "Notas internas (uso exclusivo interno — nunca en el voucher)",
+      noNotes: "Sin notas",
+      totalLabel: "Total calculado",
+      appliedRateLabel: "Tarifa congelada",
+      revisionLabel: (revision: number) => `Revisión ${revision}`,
+    },
+    voucher: {
+      heading: "Voucher · Lo que verá el cliente",
+      subtitle:
+        "Vista previa generada exclusivamente desde la proyección externa autorizada para el cliente.",
+      loading: "Cargando vista previa del voucher…",
+      error: "No se pudo cargar el voucher de esta reservación.",
+      passengersSummary: (adults: number, children: number, infants: number) =>
+        `${adults} adulto(s), ${children} niño(s), ${infants} infante(s)`,
+      companionsLabel: "Acompañantes",
+      agencyLabel: "Agencia",
+      referenceLabel: "Referencia",
+      flightLabel: "Vuelo",
+      publicNotesLabel: "Indicaciones para el pasajero",
+      arrivalTransferLabel: "Traslado de llegada",
+    },
+    errors: {
+      loadListFailed: "No se pudo cargar el listado de reservaciones.",
+      loadDetailFailed: "No se pudo cargar el detalle de la reservación.",
+      loadVoucherFailed: "No se pudo cargar el voucher de la reservación.",
+      loadRepresentativesFailed: "No se pudieron cargar los representantes internos.",
+      saveFailed: "No se pudo guardar la reservación.",
     },
   },
 } as const;

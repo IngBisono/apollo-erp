@@ -1,0 +1,150 @@
+import { useMemo, useSyncExternalStore } from "react";
+import { createCatalogApi } from "../../api/catalog-api";
+import { createPartiesApi } from "../../api/parties-api";
+import { createRatesApi } from "../../api/rates-api";
+import { createReservationsApi } from "../../api/reservations-api";
+import { StatePanel } from "../../components/StatePanel";
+import { ReservationDetailView } from "../../features/reservations/ReservationDetailView";
+import { ReservationFormView } from "../../features/reservations/ReservationFormView";
+import { ReservationsListView } from "../../features/reservations/ReservationsListView";
+import { es } from "../../i18n/es";
+import type { ReservationsUrlSearch } from "../../lib/url-filters";
+import type { AuthGateway } from "../auth-gateway";
+import { useRouteMetadata } from "../BusinessLayout";
+import { hasCapability } from "../navigation";
+
+export type ReservationsPageView =
+  | {
+      kind: "list";
+      search: ReservationsUrlSearch;
+      onNavigateSearch: (next: ReservationsUrlSearch) => void;
+    }
+  | { kind: "create" }
+  | { kind: "detail"; reservationId: string }
+  | { kind: "edit"; reservationId: string };
+
+export function ReservationsPage({
+  authGateway,
+  view,
+}: {
+  authGateway: AuthGateway;
+  view: ReservationsPageView;
+}) {
+  const title =
+    view.kind === "create"
+      ? es.reservations.form.createHeading
+      : view.kind === "edit"
+        ? es.routes.reservations.title
+        : es.routes.reservations.title;
+  const headingRef = useRouteMetadata(title);
+  const snapshot = useSyncExternalStore(
+    authGateway.subscribe,
+    authGateway.getSnapshot,
+    authGateway.getSnapshot,
+  );
+
+  const reservationsApi = useMemo(() => createReservationsApi(), []);
+  const catalogApi = useMemo(() => createCatalogApi(), []);
+  const partiesApi = useMemo(() => createPartiesApi(), []);
+  const ratesApi = useMemo(() => createRatesApi(), []);
+
+  if (snapshot.status !== "ready") return null;
+
+  const { membership, csrfToken } = snapshot;
+
+  if (!hasCapability(membership, "reservations.view")) {
+    return (
+      <div className="business-page">
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">{es.reservations.eyebrow}</p>
+            <h1 ref={headingRef} tabIndex={-1}>
+              {es.routes.forbidden.heading}
+            </h1>
+          </div>
+        </div>
+        <StatePanel
+          kind="error"
+          title={es.reservations.accessDeniedTitle}
+          description={es.reservations.accessDeniedDescription}
+        />
+      </div>
+    );
+  }
+
+  if (
+    (view.kind === "create" || view.kind === "edit") &&
+    !hasCapability(membership, "reservations.write")
+  ) {
+    return (
+      <div className="business-page">
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">{es.reservations.eyebrow}</p>
+            <h1 ref={headingRef} tabIndex={-1}>
+              {es.routes.forbidden.heading}
+            </h1>
+          </div>
+        </div>
+        <StatePanel
+          kind="error"
+          title={es.reservations.writeDeniedTitle}
+          description={es.reservations.writeDeniedDescription}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="reservations-route-root">
+      {view.kind === "list" && (
+        <ReservationsListView
+          reservationsApi={reservationsApi}
+          partiesApi={partiesApi}
+          membership={membership}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+          headingRef={headingRef}
+        />
+      )}
+
+      {view.kind === "create" && (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={reservationsApi}
+          catalogApi={catalogApi}
+          partiesApi={partiesApi}
+          ratesApi={ratesApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          headingRef={headingRef}
+        />
+      )}
+
+      {view.kind === "detail" && (
+        <ReservationDetailView
+          reservationsApi={reservationsApi}
+          catalogApi={catalogApi}
+          partiesApi={partiesApi}
+          membership={membership}
+          reservationId={view.reservationId}
+          headingRef={headingRef}
+        />
+      )}
+
+      {view.kind === "edit" && (
+        <ReservationFormView
+          mode="edit"
+          reservationId={view.reservationId}
+          reservationsApi={reservationsApi}
+          catalogApi={catalogApi}
+          partiesApi={partiesApi}
+          ratesApi={ratesApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          headingRef={headingRef}
+        />
+      )}
+    </div>
+  );
+}
