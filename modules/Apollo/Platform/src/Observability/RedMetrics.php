@@ -50,6 +50,15 @@ final class RedMetrics
             preg_match('~\A(?:'.$catalogPath.')\z~', $trimmed)) {
             return 'catalog';
         }
+        $excursionsPath = match ($method) {
+            'GET'   => 'excursions(?:/[^/]+(?:/(?:history|availability|pickup|pickups(?:/[^/]+(?:/history)?)?))?)?',
+            'POST'  => 'excursions(?:/[^/]+/pickups)?',
+            'PATCH' => 'excursions/[^/]+(?:/pickups/[^/]+)?',
+            default => null,
+        };
+        if ($excursionsPath !== null && preg_match('~\A'.$excursionsPath.'\z~', $trimmed) === 1) {
+            return 'catalog';
+        }
         foreach (['GET identity/areas/[^/]+'         => 'identity_area',
             'GET identity/memberships/[^/]+/history' => 'membership_history',
             'PATCH identity/memberships/[^/]+'       => 'membership_revise'] as $pattern => $label) {
