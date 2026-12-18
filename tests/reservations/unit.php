@@ -114,7 +114,6 @@ $legacyFingerprint = hash('sha256', json_encode([$id, 0, $header->fingerprintDat
 check((new ReservationCommand($id, $id, 0, $header, [$routeA]))->matchesFingerprint($legacyFingerprint, $otherId), 'Legacy single-route requests can replay');
 check(! (new ReservationCommand($id, $id, 0, $header, [$routeB]))->matchesFingerprint($legacyFingerprint, $otherId), 'Legacy replay still rejects different flight data');
 
-
 $frozen = FrozenRate::authorized($id, [
     'id'             => $id,
     'revision'       => 1,
