@@ -46,6 +46,7 @@ export function findVisibleOverlappingRate(
       candidate.origin_id !== sourceRate.origin_id ||
       candidate.zone_id !== sourceRate.zone_id ||
       candidate.mode !== sourceRate.mode ||
+      candidate.currency !== sourceRate.currency ||
       (candidate.agency_id ?? null) !== sourceAgency
     ) {
       continue;

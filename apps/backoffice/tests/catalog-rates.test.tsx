@@ -25,6 +25,7 @@ import {
   isValidCalendarDate,
 } from "../src/features/catalog/catalog-format";
 import {
+  findVisibleOverlappingRate,
   formatTransferAmountDisplay,
   formatTransferRateChangeSummary,
   formatTransferValidityWindow,
@@ -1431,19 +1432,85 @@ describe("CatalogPage & TransferRatesSection UI behaviors", () => {
     expect(inactiveZoneMocks.ratesApi.reviseTransferRate).not.toHaveBeenCalled();
     inactiveView.unmount();
 
-    // Part B: Visible overlap in loaded rates blocks before Step 1
-    const futureOverlapRate: TransferRate = {
+    // Part B: Currency-aware visible overlap: DOP overlapping dates pass through for USD rate; USD overlap blocks before Step 1
+    const futureDopRate: TransferRate = {
       ...baseRate,
-      id: "88888888-8888-4888-8888-888888888884",
+      id: "88888888-8888-4888-8888-888888888883",
+      currency: "DOP",
       vehicle: "  sedán  1–3 pax ",
       starts_on: "2027-03-01",
       ends_on: null,
+      amount: "4200.00",
+    };
+    const futureOverlapRate: TransferRate = {
+      ...futureDopRate,
+      id: "88888888-8888-4888-8888-888888888884",
+      currency: "USD",
       amount: "70.00",
     };
+    expect(
+      findVisibleOverlappingRate(baseRate, "2027-02-01", null, [baseRate, futureDopRate]),
+    ).toBeNull();
+    expect(
+      findVisibleOverlappingRate(baseRate, "2027-02-01", null, [
+        baseRate,
+        futureDopRate,
+        futureOverlapRate,
+      ])?.id,
+    ).toBe(futureOverlapRate.id);
+
+    // UI check 1: active DOP rate with same route/vehicle/dates does NOT block USD Nueva vigencia
+    const differentCurrencyStep1 = vi
+      .fn<RatesApi["reviseTransferRate"]>()
+      .mockResolvedValue({ ...baseRate, ends_on: "2027-02-01", revision: 2 });
+    const differentCurrencyStep2 = vi.fn<RatesApi["createTransferRate"]>().mockResolvedValue({
+      ...baseRate,
+      id: "new-usd-id",
+      amount: "60.00",
+      starts_on: "2027-02-01",
+    });
+    const dopAllowedMocks = buildMockApis({
+      rates: {
+        listTransferRates: vi.fn().mockResolvedValue({
+          data: [baseRate, futureDopRate],
+          page: 1,
+          has_more: false,
+        }),
+        reviseTransferRate: differentCurrencyStep1,
+        createTransferRate: differentCurrencyStep2,
+      },
+    });
+    const dopAllowedView = renderWithRatesRouter(({ search, setSearch }) => (
+      <TransferRatesSection
+        ratesApi={dopAllowedMocks.ratesApi}
+        catalogApi={dopAllowedMocks.catalogApi}
+        partiesApi={dopAllowedMocks.partiesApi}
+        membership={adminMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    await screen.findByText("45.00 USD por vehículo");
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.catalog.actions.newValidity })[0],
+    );
+    await userEvent.type(screen.getByLabelText(/Importe/i), "60");
+    fireEvent.change(screen.getByLabelText(es.catalog.rates.fields.starts_on), {
+      target: { value: "2027-02-01" },
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: es.catalog.rates.newValidityStartButton }),
+    );
+    await waitFor(() => expect(differentCurrencyStep1).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(differentCurrencyStep2).toHaveBeenCalledTimes(1));
+    dopAllowedView.unmount();
+
+    // UI check 2: same-currency (USD) visible overlap blocks before Step 1
     const overlapMocks = buildMockApis({
       rates: {
         listTransferRates: vi.fn().mockResolvedValue({
-          data: [baseRate, futureOverlapRate],
+          data: [baseRate, futureDopRate, futureOverlapRate],
           page: 1,
           has_more: false,
         }),
