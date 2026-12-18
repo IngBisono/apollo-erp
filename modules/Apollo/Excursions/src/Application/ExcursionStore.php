@@ -28,6 +28,8 @@ interface ExcursionStore
     /** @return array<string, mixed>|null */
     public function findExcursion(string $operator, string $id): ?array;
 
+    public function lockExcursion(string $operator, string $excursionId): void;
+
     /**
      * @param  list<array{id: string, name: string, departure_time: string, active: bool}>  $resolvedShifts
      * @param  array<string, mixed>|null  $before

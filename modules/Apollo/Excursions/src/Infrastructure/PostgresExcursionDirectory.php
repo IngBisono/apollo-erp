@@ -20,7 +20,7 @@ final readonly class PostgresExcursionDirectory implements ExcursionDirectory
             return null;
         }
         $excursion = $this->store->findExcursion($operator, $excursionId);
-        if ($excursion === null) {
+        if ($excursion === null || ! $excursion['active']) {
             return null;
         }
 
@@ -35,7 +35,7 @@ final readonly class PostgresExcursionDirectory implements ExcursionDirectory
             return null;
         }
         $excursion = $this->store->findExcursion($operator, $excursionId);
-        if ($excursion === null) {
+        if ($excursion === null || ! $excursion['active']) {
             return null;
         }
         if ($shiftId !== null && ! $this->hasActiveShift($excursion['shifts'], $shiftId)) {

@@ -89,6 +89,12 @@ final readonly class PostgresExcursionStore implements ExcursionStore
         return $this->hydrateExcursions($operator, [$row])[0];
     }
 
+    public function lockExcursion(string $operator, string $excursionId): void
+    {
+        $this->database->select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['apollo.excursions.entity.'.$operator.'.'.$excursionId]);
+        $this->excursions($operator)->where('id', $excursionId)->lockForUpdate()->value('id');
+    }
+
     public function saveExcursion(AuthorizedActor $actor, ExcursionCommand $command, array $resolvedShifts, ?array $before): array
     {
         $operator = $actor->operatorId;
@@ -175,6 +181,7 @@ final readonly class PostgresExcursionStore implements ExcursionStore
             'revision'           => $revision,
         ];
 
+        $occurredAt = gmdate('c');
         $this->changes($operator)->insert([
             'operator_id'         => $operator,
             'operation_id'        => $command->operationId,
@@ -185,10 +192,94 @@ final readonly class PostgresExcursionStore implements ExcursionStore
             'fingerprint'         => $command->fingerprint(),
             'before'              => $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
             'after'               => json_encode($after, JSON_THROW_ON_ERROR),
-            'occurred_at'         => gmdate('c'),
+            'occurred_at'         => $occurredAt,
         ]);
 
+        if ($before !== null) {
+            $inactiveShiftIds = [];
+            foreach ($resolvedShifts as $shift) {
+                if (! $shift['active']) {
+                    $inactiveShiftIds[] = $shift['id'];
+                }
+            }
+            $this->deactivateOrphanedPickups(
+                $actor,
+                $command->id,
+                $command->operationId,
+                $inactiveShiftIds,
+                $input->supplierIds,
+                $occurredAt,
+            );
+        }
+
         return $after;
+    }
+
+    /**
+     * @param  list<string>  $inactiveShiftIds
+     * @param  list<string>  $activeSupplierIds
+     */
+    private function deactivateOrphanedPickups(
+        AuthorizedActor $actor,
+        string $excursionId,
+        string $excursionOperationId,
+        array $inactiveShiftIds,
+        array $activeSupplierIds,
+        string $occurredAt,
+    ): void {
+        $operator = $actor->operatorId;
+        $rows = $this->pickups($operator)
+            ->where('excursion_id', $excursionId)
+            ->where('active', true)
+            ->where(function (Builder $query) use ($inactiveShiftIds, $activeSupplierIds): void {
+                if ($inactiveShiftIds !== []) {
+                    $query->whereIn('shift_id', $inactiveShiftIds);
+                }
+                $method = $inactiveShiftIds !== [] ? 'orWhere' : 'where';
+                $query->$method(function (Builder $supplierQuery) use ($activeSupplierIds): void {
+                    $supplierQuery->whereNotNull('supplier_id');
+                    if ($activeSupplierIds !== []) {
+                        $supplierQuery->whereNotIn('supplier_id', $activeSupplierIds);
+                    }
+                });
+            })
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($rows as $row) {
+            $pickupBefore = $this->hydratePickup($row);
+            $pickupAfter = [
+                ...$pickupBefore,
+                'active'   => false,
+                'revision' => $pickupBefore['revision'] + 1,
+            ];
+            if ($this->pickups($operator)
+                ->where('excursion_id', $excursionId)
+                ->where('id', $pickupBefore['id'])
+                ->where('revision', $pickupBefore['revision'])
+                ->update(['active' => false, 'revision' => $pickupAfter['revision']]) !== 1) {
+                throw new ExcursionConflict;
+            }
+            $this->changes($operator)->insert([
+                'operator_id'         => $operator,
+                'operation_id'        => $this->nextId(),
+                'actor_user_id'       => $actor->userId,
+                'actor_membership_id' => $actor->membershipId,
+                'entity'              => 'pickups',
+                'entity_id'           => $pickupBefore['id'],
+                'fingerprint'         => hash('sha256', json_encode([
+                    'pickup_cascade_deactivate',
+                    $excursionOperationId,
+                    $excursionId,
+                    $pickupBefore['id'],
+                    $pickupAfter['revision'],
+                ], JSON_THROW_ON_ERROR)),
+                'before'              => json_encode($pickupBefore, JSON_THROW_ON_ERROR),
+                'after'               => json_encode($pickupAfter, JSON_THROW_ON_ERROR),
+                'occurred_at'         => $occurredAt,
+            ]);
+        }
     }
 
     public function listPickups(string $operator, string $excursionId, array $filters, int $page): array

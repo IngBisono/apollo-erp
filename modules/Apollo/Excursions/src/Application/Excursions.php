@@ -26,6 +26,10 @@ final readonly class Excursions
 
     public const MAX_PAGE = 1000;
 
+    public const MAX_ACTIVE_SHIFTS = 20;
+
+    public const MAX_TOTAL_SHIFTS = 60;
+
     private const READ = ['reservations.view', 'operations.view', 'sales.view', 'finance.view', 'configuration.manage'];
 
     private const WRITE = ['configuration.manage'];
@@ -111,11 +115,13 @@ final readonly class Excursions
             }
 
             if ($command->expectedRevision === 0) {
+                $this->store->lockExcursion($operator, $command->id);
                 if ($this->store->findExcursion($operator, $command->id) !== null) {
                     throw new ExcursionConflict;
                 }
                 $before = null;
             } else {
+                $this->store->lockExcursion($operator, $command->id);
                 $before = $this->store->findExcursion($operator, $command->id) ?? throw new ExcursionNotFound;
                 if ($before['revision'] !== $command->expectedRevision) {
                     throw new ExcursionConflict;
@@ -207,9 +213,10 @@ final readonly class Excursions
             if ($actor != $current) {
                 throw new AccessDenied;
             }
-            $excursion = $this->store->findExcursion($operator, $command->excursionId) ?? throw new ExcursionNotFound;
 
             $previous = $this->store->previous($operator, $command->operationId);
+            $this->store->lockExcursion($operator, $command->excursionId);
+            $excursion = $this->store->findExcursion($operator, $command->excursionId) ?? throw new ExcursionNotFound;
             if ($previous !== null) {
                 if ($previous['actor_user_id'] !== $current->userId || $previous['actor_membership_id'] !== $current->membershipId
                     || $previous['entity'] !== 'pickups' || ! hash_equals($previous['fingerprint'], $command->fingerprint())) {
@@ -249,10 +256,16 @@ final readonly class Excursions
                 }
             }
 
-            if ($command->input->supplierId !== null && ($before === null || $before['supplier_id'] !== $command->input->supplierId)) {
-                $supplier = $this->suppliers->supplier($operator, $command->input->supplierId);
-                if ($supplier === null || ! $supplier['available'] || ! in_array('excursion', $supplier['services'], true)) {
-                    throw new InvalidArgumentException('Pickup supplier must be active and provide excursion service.');
+            if ($command->input->supplierId !== null) {
+                if (! in_array($command->input->supplierId, $excursion['supplier_ids'], true)
+                    && ($before === null || $before['supplier_id'] !== $command->input->supplierId || $command->input->active)) {
+                    throw new InvalidArgumentException('Pickup supplier must belong to the excursion.');
+                }
+                if ($before === null || $before['supplier_id'] !== $command->input->supplierId) {
+                    $supplier = $this->suppliers->supplier($operator, $command->input->supplierId);
+                    if ($supplier === null || ! $supplier['available'] || ! in_array('excursion', $supplier['services'], true)) {
+                        throw new InvalidArgumentException('Pickup supplier must be active and provide excursion service.');
+                    }
                 }
             }
 
@@ -296,6 +309,9 @@ final readonly class Excursions
             if ($shift === null || ! $shift['active']) {
                 throw new InvalidArgumentException('Pickup resolution shift must be active for the excursion.');
             }
+        }
+        if (! $excursion['active']) {
+            return null;
         }
 
         $candidates = $this->store->activePickupsForPlace($operator, $id, $placeId);
@@ -346,6 +362,9 @@ final readonly class Excursions
         if ($command->input->active && $activeCount === 0) {
             throw new InvalidArgumentException('An active excursion requires at least one active shift.');
         }
+        if ($activeCount > self::MAX_ACTIVE_SHIFTS) {
+            throw new InvalidArgumentException('An excursion cannot have more than 20 active shifts.');
+        }
 
         // Shifts removed from input remain retained as inactive so future reservations never break.
         foreach ($beforeShifts as $old) {
@@ -358,6 +377,9 @@ final readonly class Excursions
                 'departure_time' => $old['departure_time'],
                 'active'         => false,
             ];
+        }
+        if (count($resolved) > self::MAX_TOTAL_SHIFTS) {
+            throw new InvalidArgumentException('Total shifts per excursion cannot exceed 60.');
         }
 
         return $resolved;
