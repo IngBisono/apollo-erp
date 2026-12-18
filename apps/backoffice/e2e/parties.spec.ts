@@ -9,8 +9,10 @@ type MembershipFixture = {
   revision: number;
   additional_package: null;
   capabilities: string[];
-  scope: { operator_id: string; branch_id: string | null; assigned_user_id: null };
+  scope: { operator_id: string; branch_id: string | null; assigned_user_id: number | null };
 };
+
+const userId = 7;
 
 const adminMembership: MembershipFixture = {
   id: "22345678-1234-1234-1234-123456789abc",
@@ -35,14 +37,14 @@ const reservationsMembership: MembershipFixture = {
 };
 
 const salesMembership: MembershipFixture = {
-  id: "22345678-1234-1234-1234-123456789abc",
+  id: "32345678-1234-1234-1234-123456789abc",
   profile: "sales",
   label: "Ventas Comercial",
   package_version: 1,
   revision: 1,
   additional_package: null,
   capabilities: ["sales.view"],
-  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: userId },
 };
 
 type AgencyRecord = {
@@ -258,7 +260,7 @@ async function installMockPartiesBackend(page: Page) {
         headers,
         body: JSON.stringify({
           data: {
-            user_id: 7,
+            user_id: userId,
             operator_id: "alcega-rd",
             memberships: [adminMembership, reservationsMembership, salesMembership],
           },
