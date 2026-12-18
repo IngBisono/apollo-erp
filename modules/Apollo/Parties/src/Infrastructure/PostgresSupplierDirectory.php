@@ -32,6 +32,30 @@ final readonly class PostgresSupplierDirectory implements SupplierDirectory
         ];
     }
 
+    public function transportSuppliers(string $operator): array
+    {
+        $rows = $this->profiles($operator)
+            ->where('active', true)
+            ->whereRaw("services @> '[\"transport\"]'::jsonb")
+            ->get(['id', 'partner_id']);
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $partners = $this->partners->many($rows->pluck('partner_id')->map(fn ($id): int => (int) $id)->all());
+        $list = [];
+        foreach ($rows as $row) {
+            $partner = $partners[(int) $row->partner_id] ?? null;
+            if ($partner === null || $partner->archived || ! $partner->fits(PartyKind::Supplier, null)) {
+                continue;
+            }
+            $list[] = ['id' => (string) $row->id, 'name' => $partner->fields['name']];
+        }
+        usort($list, static fn (array $a, array $b): int => $a['name'] <=> $b['name'] ?: $a['id'] <=> $b['id']);
+
+        return $list;
+    }
+
     public function supplierNames(string $operator, array $ids): array
     {
         if ($ids === []) {

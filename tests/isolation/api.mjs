@@ -680,6 +680,63 @@ route('get', excursionPath + '/{id}/pickups/{pickup}/history', async local => {
   assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
 }, (local, other) => equivalent(id => admin(local, 'get', pickupCollection(local) + '/' + id + '/history'),
   other.excursions.pickupId, absent.membership, 404, 'not_found'));
+const operationsPath = '/operations';
+route('get', operationsPath + '/services', async local => {
+  const rows = expect(await admin(local, 'get', operationsPath + '/services?date=2031-01-01'), 200);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].reservation_id, local.reservations.id);
+  local.operations = { serviceId: rows[0].id, missionId: rows[0].mission_id, revision: rows[0].revision };
+}, foreignActor('get', operationsPath + '/services?date=2031-01-01'));
+route('get', operationsPath + '/suppliers', async local => {
+  const suppliers = expect(await admin(local, 'get', operationsPath + '/suppliers'), 200);
+  assert.ok(Array.isArray(suppliers));
+}, foreignActor('get', operationsPath + '/suppliers'));
+route('get', operationsPath + '/services/{id}', async local => {
+  assert.equal(expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}`), 200).id, local.operations.serviceId);
+}, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}`),
+  other.operations.serviceId, absent.membership, 404, 'not_found'));
+route('post', operationsPath + '/missions/{id}/assignment', async local => {
+  const updated = expect(await admin(local, 'post', `${operationsPath}/missions/${local.operations.missionId}/assignment`, {
+    operation_id: randomUUID(), expected_revision: local.operations.revision,
+    assignment: { kind: 'own', driver_name: 'Carlos Chofer', vehicle_label: 'Van 01' }, reason: null,
+  }), 200);
+  assert.equal(updated.planning_status, 'assigned');
+  local.operations.revision = updated.revision;
+}, async (local, other) => {
+  await equivalent(id => admin(local, 'post', `${operationsPath}/missions/${id}/assignment`, {
+    operation_id: randomUUID(), expected_revision: 1,
+    assignment: { kind: 'own', driver_name: 'Carlos Chofer', vehicle_label: 'Van 01' }, reason: null,
+  }), other.operations.missionId, absent.membership, 404, 'not_found');
+});
+route('post', operationsPath + '/missions/{id}/route-review', async local => {
+  const baseBody = reservationBody(local.reservations, 2);
+  expect(await admin(local, 'patch', reservationEntry(local), {
+    ...baseBody, adults: 3,
+    routes: [{ ...baseBody.routes[0], rate: { choice: 'authorized', id: local.reservations.rateId, revision: local.reservations.rateRevision } }],
+  }), 200);
+  const reviewed = expect(await admin(local, 'post', `${operationsPath}/missions/${local.operations.missionId}/route-review`, {
+    operation_id: randomUUID(), expected_revision: local.operations.revision + 1, reason: 'Horario revisado',
+  }), 200);
+  assert.equal(reviewed.route_changed, false);
+  local.operations.revision = reviewed.revision;
+}, (local, other) => equivalent(id => admin(local, 'post', `${operationsPath}/missions/${id}/route-review`, {
+  operation_id: randomUUID(), expected_revision: 1, reason: 'Horario revisado',
+}), other.operations.missionId, absent.membership, 404, 'not_found'));
+route('post', operationsPath + '/missions/{id}/transitions', async local => {
+  const transitioned = expect(await admin(local, 'post', `${operationsPath}/missions/${local.operations.missionId}/transitions`, {
+    operation_id: randomUUID(), expected_revision: local.operations.revision, target_status: 'in_progress', reason: null,
+  }), 200);
+  assert.equal(transitioned.execution_status, 'in_progress');
+  local.operations.revision = transitioned.revision;
+}, (local, other) => equivalent(id => admin(local, 'post', `${operationsPath}/missions/${id}/transitions`, {
+  operation_id: randomUUID(), expected_revision: 1, target_status: 'in_progress', reason: null,
+}), other.operations.missionId, absent.membership, 404, 'not_found'));
+route('get', operationsPath + '/services/{id}/events', async local => {
+  const events = expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}/events`), 200);
+  assert.equal(events.length, 5);
+  assert.ok(events.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
+}, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/events`),
+  other.operations.serviceId, absent.membership, 404, 'not_found'));
 
 await withInstallationPair(async (pair, signal) => {
   const routeKeys = [...cases.keys()].sort();
