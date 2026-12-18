@@ -17,6 +17,7 @@ export function ZonePicker({
   onChange,
   onSelectZone,
   allowEmpty = false,
+  selectedZone,
   currentInactiveZone,
   disabled = false,
   error,
@@ -27,6 +28,7 @@ export function ZonePicker({
   onChange: (zoneId: string) => void;
   onSelectZone?: (zone: CatalogZone | null) => void;
   allowEmpty?: boolean;
+  selectedZone?: CatalogZone | null;
   currentInactiveZone?: CatalogZone | null;
   disabled?: boolean;
   error?: string;
@@ -34,7 +36,7 @@ export function ZonePicker({
   const [searchText, setSearchText] = useState("");
   const [committedQuery, setCommittedQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedSnapshot, setSelectedSnapshot] = useState<CatalogZone | null>(null);
+  const [knownById, setKnownById] = useState<Readonly<Record<string, CatalogZone>>>({});
   const searchId = useId();
   const selectId = useId();
   const helpId = useId();
@@ -70,18 +72,69 @@ export function ZonePicker({
   const hasMultiplePages = page > 1 || Boolean(zonesQuery.data?.has_more);
 
   const activeZones = (zonesQuery.data?.data ?? []).filter((zone) => zone.active);
+
+  const preResolvedSelected = value
+    ? (activeZones.find((zone) => zone.id === value) ??
+      (selectedZone?.id === value ? selectedZone : undefined) ??
+      (currentInactiveZone?.id === value ? currentInactiveZone : undefined) ??
+      knownById[value])
+    : undefined;
+
+  const fallbackZoneQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "catalog", "zone-detail", value),
+    queryFn: ({ signal }) => catalogApi.getZone(membership, value, signal),
+    enabled: Boolean(value && !preResolvedSelected && !zonesQuery.isPending),
+  });
+
+  const resolvedSelected = value
+    ? (preResolvedSelected ??
+      (fallbackZoneQuery.data?.id === value ? fallbackZoneQuery.data : undefined))
+    : undefined;
+
+  useEffect(() => {
+    const incoming: CatalogZone[] = [];
+    if (zonesQuery.data?.data) {
+      incoming.push(...zonesQuery.data.data);
+    }
+    if (selectedZone) {
+      incoming.push(selectedZone);
+    }
+    if (currentInactiveZone) {
+      incoming.push(currentInactiveZone);
+    }
+    if (fallbackZoneQuery.data) {
+      incoming.push(fallbackZoneQuery.data);
+    }
+    if (incoming.length === 0) return;
+    setKnownById((prev) => {
+      let changed = false;
+      const next: Record<string, CatalogZone> = { ...prev };
+      for (const zone of incoming) {
+        const existing = next[zone.id];
+        if (
+          !existing ||
+          existing.revision !== zone.revision ||
+          existing.active !== zone.active ||
+          existing.name !== zone.name
+        ) {
+          next[zone.id] = zone;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [currentInactiveZone, fallbackZoneQuery.data, selectedZone, zonesQuery.data]);
+
   const options =
-    value &&
-    selectedSnapshot &&
-    selectedSnapshot.id === value &&
-    selectedSnapshot.active &&
-    !activeZones.some((zone) => zone.id === value)
-      ? [selectedSnapshot, ...activeZones]
+    resolvedSelected && !activeZones.some((zone) => zone.id === resolvedSelected.id)
+      ? [resolvedSelected, ...activeZones]
       : activeZones;
 
   function handleSelectChange(nextId: string) {
     const match = options.find((zone) => zone.id === nextId) ?? null;
-    setSelectedSnapshot(match);
+    if (match) {
+      setKnownById((prev) => ({ ...prev, [match.id]: match }));
+    }
     onChange(nextId);
     onSelectZone?.(match);
   }
@@ -148,9 +201,17 @@ export function ZonePicker({
               ? es.catalog.places.zonePickerNoneSelected
               : es.catalog.places.zonePickerEmptyOption}
           </option>
+          {value && !resolvedSelected && (
+            <option value={value}>
+              {fallbackZoneQuery.isError
+                ? es.catalog.rates.directoryUnavailableName
+                : es.catalog.rates.directoryLoadingLabel}
+            </option>
+          )}
           {options.map((zone) => (
             <option key={zone.id} value={zone.id}>
               {zone.code} · {zone.name}
+              {!zone.active ? ` (${es.catalog.zones.statusInactive})` : ""}
             </option>
           ))}
         </select>

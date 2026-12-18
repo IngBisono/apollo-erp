@@ -10,8 +10,14 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { es } from "../i18n/es";
 
+export type UnsavedLeavePrompt = {
+  title?: string;
+  description?: string;
+  confirmLabel?: string;
+};
+
 type UnsavedChangesContextValue = {
-  setDirty: (sourceId: string, dirty: boolean) => void;
+  setDirty: (sourceId: string, dirty: boolean, prompt?: UnsavedLeavePrompt) => void;
   hasUnsavedChanges: () => boolean;
   requestLeaveConfirmation: (onConfirmLeave: () => void) => void;
 };
@@ -23,13 +29,14 @@ const UnsavedChangesContext = createContext<UnsavedChangesContextValue>({
 });
 
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
-  const dirtySourcesRef = useRef<Set<string>>(new Set());
+  const dirtySourcesRef = useRef<Map<string, UnsavedLeavePrompt | undefined>>(new Map());
   const pendingActionRef = useRef<(() => void) | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [activePrompt, setActivePrompt] = useState<UnsavedLeavePrompt | undefined>(undefined);
 
-  const setDirty = useCallback((sourceId: string, dirty: boolean) => {
+  const setDirty = useCallback((sourceId: string, dirty: boolean, prompt?: UnsavedLeavePrompt) => {
     if (dirty) {
-      dirtySourcesRef.current.add(sourceId);
+      dirtySourcesRef.current.set(sourceId, prompt);
     } else {
       dirtySourcesRef.current.delete(sourceId);
     }
@@ -42,6 +49,14 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
       onConfirmLeave();
       return;
     }
+    let chosenPrompt: UnsavedLeavePrompt | undefined;
+    for (const prompt of dirtySourcesRef.current.values()) {
+      if (prompt) {
+        chosenPrompt = prompt;
+        break;
+      }
+    }
+    setActivePrompt(chosenPrompt);
     pendingActionRef.current = onConfirmLeave;
     setConfirmOpen(true);
   }, []);
@@ -59,9 +74,9 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
           }
           setConfirmOpen(open);
         }}
-        title={es.patterns.unsavedChanges.title}
-        description={es.patterns.unsavedChanges.description}
-        confirmLabel={es.patterns.unsavedChanges.confirmLeave}
+        title={activePrompt?.title ?? es.patterns.unsavedChanges.title}
+        description={activePrompt?.description ?? es.patterns.unsavedChanges.description}
+        confirmLabel={activePrompt?.confirmLabel ?? es.patterns.unsavedChanges.confirmLeave}
         cancelLabel={es.patterns.unsavedChanges.cancelStay}
         tone="danger"
         onConfirm={() => {
@@ -76,15 +91,30 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useUnsavedChangesRegistry(sourceId: string, dirty: boolean) {
+export function useUnsavedChangesRegistry(
+  sourceId: string,
+  dirty: boolean,
+  prompt?: UnsavedLeavePrompt,
+) {
   const ctx = useContext(UnsavedChangesContext);
+  const promptTitle = prompt?.title;
+  const promptDescription = prompt?.description;
+  const promptConfirmLabel = prompt?.confirmLabel;
 
   useEffect(() => {
-    ctx.setDirty(sourceId, dirty);
+    const resolvedPrompt =
+      promptTitle || promptDescription || promptConfirmLabel
+        ? {
+            title: promptTitle,
+            description: promptDescription,
+            confirmLabel: promptConfirmLabel,
+          }
+        : undefined;
+    ctx.setDirty(sourceId, dirty, resolvedPrompt);
     return () => {
       ctx.setDirty(sourceId, false);
     };
-  }, [ctx, dirty, sourceId]);
+  }, [ctx, dirty, promptConfirmLabel, promptDescription, promptTitle, sourceId]);
 
   return ctx;
 }

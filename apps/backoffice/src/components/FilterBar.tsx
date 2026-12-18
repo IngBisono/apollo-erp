@@ -25,8 +25,11 @@ type Props = {
   statusOptions?: readonly FilterStatusOption[];
   searchLabel?: string;
   searchPlaceholder?: string;
+  hideSearch?: boolean;
   statusLabel?: string;
   extraSelects?: readonly FilterSelectConfig[];
+  extraFields?: React.ReactNode;
+  extraActiveCount?: number;
   onClearAll?: () => void;
   disabled?: boolean;
 };
@@ -41,8 +44,11 @@ export function FilterBar({
   ],
   searchLabel = es.patterns.filters.searchLabel,
   searchPlaceholder = es.patterns.filters.searchPlaceholder,
+  hideSearch = false,
   statusLabel = es.patterns.filters.statusLabel,
   extraSelects = [],
+  extraFields,
+  extraActiveCount: externalActiveCount = 0,
   onClearAll,
   disabled = false,
 }: Props) {
@@ -54,17 +60,17 @@ export function FilterBar({
     setDraftQuery(values.q);
   }, [values.q]);
 
-  const extraActiveCount = extraSelects.reduce(
+  const extraSelectActiveCount = extraSelects.reduce(
     (sum, item) => (item.value !== (item.defaultValue ?? "all") ? sum + 1 : sum),
     0,
   );
-  const activeCount = countActiveFilters(values) + extraActiveCount;
+  const activeCount = countActiveFilters(values) + extraSelectActiveCount + externalActiveCount;
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onChange({
       ...values,
-      q: draftQuery.trim(),
+      q: hideSearch ? "" : draftQuery.trim(),
       page: 1,
     });
   }
@@ -72,7 +78,7 @@ export function FilterBar({
   function changeStatus(nextStatus: string) {
     onChange({
       ...values,
-      q: draftQuery.trim(),
+      q: hideSearch ? "" : draftQuery.trim(),
       status: nextStatus,
       page: 1,
     });
@@ -91,17 +97,19 @@ export function FilterBar({
     <form className="filter-bar" aria-label={es.patterns.filters.ariaLabel} onSubmit={submitSearch}>
       <fieldset className="filter-bar-fields" disabled={disabled}>
         <legend className="sr-only">{es.patterns.filters.ariaLabel}</legend>
-        <div className="filter-field filter-search">
-          <label htmlFor={searchId}>{searchLabel}</label>
-          <Input
-            id={searchId}
-            type="search"
-            value={draftQuery}
-            placeholder={searchPlaceholder}
-            maxLength={100}
-            onChange={(event) => setDraftQuery(event.target.value)}
-          />
-        </div>
+        {!hideSearch && (
+          <div className="filter-field filter-search">
+            <label htmlFor={searchId}>{searchLabel}</label>
+            <Input
+              id={searchId}
+              type="search"
+              value={draftQuery}
+              placeholder={searchPlaceholder}
+              maxLength={100}
+              onChange={(event) => setDraftQuery(event.target.value)}
+            />
+          </div>
+        )}
         <div className="filter-field filter-status">
           <label htmlFor={statusId}>{statusLabel}</label>
           <select
@@ -137,6 +145,7 @@ export function FilterBar({
             </div>
           );
         })}
+        {extraFields}
         <div className="filter-actions">
           <Button type="submit" variant="primary">
             <Search aria-hidden="true" />

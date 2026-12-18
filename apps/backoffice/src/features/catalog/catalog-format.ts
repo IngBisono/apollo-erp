@@ -58,6 +58,37 @@ const SPANISH_MONTHS_SHORT = [
   "dic",
 ] as const;
 
+export function isValidCalendarDate(isoDate: string): boolean {
+  const match = /^(?!0000)([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(isoDate);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return (
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() + 1 === month &&
+    check.getUTCDate() === day
+  );
+}
+
+/**
+ * Single calendar-date arithmetic point (no browser local-timezone offset).
+ */
+export function addCalendarDays(isoDate: string, deltaDays: number): string {
+  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = Date.UTC(year, month - 1, day + deltaDays);
+  const target = new Date(utc);
+  const y = String(target.getUTCFullYear()).padStart(4, "0");
+  const m = String(target.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(target.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 /**
  * Formats a calendar `YYYY-MM-DD` date directly without timezone conversion so
  * business dates never shift by a day in browsers outside UTC-4.
@@ -74,17 +105,26 @@ export function formatCalendarDate(isoDate: string): string {
 }
 
 export function previousCalendarDay(isoDate: string): string {
-  const match = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(isoDate);
-  if (!match) return isoDate;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const utc = Date.UTC(year, month - 1, day) - 86_400_000;
-  const prev = new Date(utc);
-  const y = String(prev.getUTCFullYear()).padStart(4, "0");
-  const m = String(prev.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(prev.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return addCalendarDays(isoDate, -1);
+}
+
+/**
+ * Converts an API exclusive `ends_on` date into the inclusive last valid day
+ * shown and edited in rate screens. Returns `null` when open-ended.
+ */
+export function exclusiveEndToInclusiveLastDay(endsOn: string | null): string | null {
+  if (endsOn === null) return null;
+  return addCalendarDays(endsOn, -1);
+}
+
+/**
+ * Converts an inclusive last valid day from rate screens into the exclusive
+ * `ends_on` date expected by the transfer rates API. Blank becomes `null`.
+ */
+export function inclusiveLastDayToExclusiveEnd(lastDay: string): string | null {
+  const trimmed = lastDay.trim();
+  if (!trimmed) return null;
+  return addCalendarDays(trimmed, 1);
 }
 
 export function formatAssignmentWindow(assignment: CatalogAssignment): string {
