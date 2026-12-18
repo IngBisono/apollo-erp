@@ -2,6 +2,7 @@ import { useBlocker } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { FieldValues } from "react-hook-form";
+import { useUnsavedChangesController } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
@@ -11,13 +12,14 @@ import { isUncertainWriteOutcome, useIdempotentCommand } from "../../lib/idempot
 import { parseCatalogUrlSearch } from "../../lib/url-filters";
 
 /**
- * Blocks navigation leaving the active catalog tab while a form has unsaved edits,
- * without interfering with in-tab URL search/pagination changes.
+ * Blocks navigation leaving the active catalog tab while any registered child form or import panel
+ * has unsaved edits, without interfering with in-tab URL search/pagination changes.
  */
-export function useCatalogUnsavedBlocker(isDirty: boolean) {
+export function useCatalogUnsavedBlocker() {
+  const unsaved = useUnsavedChangesController();
   return useBlocker({
     shouldBlockFn: ({ current, next }) => {
-      if (!isDirty) return false;
+      if (!unsaved.hasUnsavedChanges()) return false;
       if (current.pathname === next.pathname) {
         const currentTab = parseCatalogUrlSearch(current.search).tab;
         const nextTab = parseCatalogUrlSearch(next.search).tab;
@@ -28,7 +30,7 @@ export function useCatalogUnsavedBlocker(isDirty: boolean) {
       return true;
     },
     withResolver: true,
-    enableBeforeUnload: isDirty,
+    enableBeforeUnload: unsaved.anyDirty,
   });
 }
 
@@ -43,7 +45,9 @@ export function CatalogUnsavedBlockerDialog({
   description?: string;
   confirmLabel?: string;
 }) {
+  const unsaved = useUnsavedChangesController();
   if (blocker.status !== "blocked") return null;
+  const activePrompt = unsaved.getActivePrompt();
   return (
     <ConfirmDialog
       open
@@ -52,12 +56,17 @@ export function CatalogUnsavedBlockerDialog({
           blocker.reset();
         }
       }}
-      title={title ?? es.patterns.unsavedChanges.title}
-      description={description ?? es.patterns.unsavedChanges.description}
-      confirmLabel={confirmLabel ?? es.patterns.unsavedChanges.confirmLeave}
+      title={title ?? activePrompt?.title ?? es.patterns.unsavedChanges.title}
+      description={
+        description ?? activePrompt?.description ?? es.patterns.unsavedChanges.description
+      }
+      confirmLabel={
+        confirmLabel ?? activePrompt?.confirmLabel ?? es.patterns.unsavedChanges.confirmLeave
+      }
       cancelLabel={es.patterns.unsavedChanges.cancelStay}
       tone="danger"
       onConfirm={() => {
+        unsaved.clearAllDirty();
         blocker.proceed();
       }}
     />
@@ -72,8 +81,9 @@ export function useCatalogActivationToggle<TRecord extends { id: string }>(optio
   executeToggle: (record: TRecord, nextActive: boolean, operationId: string) => Promise<TRecord>;
   activeOf: (record: TRecord) => boolean;
   onSuccess: (updated: TRecord) => void;
+  onError?: (error: unknown) => void;
 }) {
-  const { executeToggle, activeOf, onSuccess } = options;
+  const { executeToggle, activeOf, onSuccess, onError } = options;
   const [target, setTarget] = useState<TRecord | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -102,6 +112,7 @@ export function useCatalogActivationToggle<TRecord extends { id: string }>(optio
       setTarget(null);
       if (!isUncertainWriteOutcome(error)) {
         setErrorMessage(error instanceof Error ? error.message : es.catalog.errors.unknownFailure);
+        onError?.(error);
       }
     }
   }
@@ -116,6 +127,7 @@ export function useCatalogActivationToggle<TRecord extends { id: string }>(optio
     } catch (error) {
       if (!isUncertainWriteOutcome(error)) {
         setErrorMessage(error instanceof Error ? error.message : es.catalog.errors.unknownFailure);
+        onError?.(error);
       }
     }
   }

@@ -1,0 +1,191 @@
+import { es } from "../i18n/es";
+import type { Membership } from "./identity-response";
+import { requireMembershipHeader, requireWriteHeaders, runPlatformCall } from "./platform-call";
+import { createPlatformClient } from "./platform-client";
+import type { components } from "./platform-v1.generated";
+
+export type Reservation = components["schemas"]["Reservation"];
+export type ReservationSnapshot = components["schemas"]["ReservationSnapshot"];
+export type ReservationRoute = components["schemas"]["ReservationRoute"];
+export type ReservationRouteSnapshot = components["schemas"]["ReservationRouteSnapshot"];
+export type ReservationFrozenRate = components["schemas"]["ReservationFrozenRate"];
+export type ReservationCreate = components["schemas"]["ReservationCreate"];
+export type ReservationRevision = components["schemas"]["ReservationRevision"];
+export type ReservationRouteInput = components["schemas"]["ReservationRouteInput"];
+export type ReservationRouteRevisionInput = components["schemas"]["ReservationRouteRevisionInput"];
+export type ReservationRateChoiceCreate = components["schemas"]["ReservationRateChoiceCreate"];
+export type ReservationRateChoiceRevision = components["schemas"]["ReservationRateChoiceRevision"];
+export type ReservationPage = components["schemas"]["ReservationPage"];
+export type ReservationChange = components["schemas"]["ReservationChange"];
+export type ReservationHistoryPage = components["schemas"]["ReservationHistoryPage"];
+export type ReservationRepresentative = components["schemas"]["ReservationRepresentative"];
+export type ReservationRepresentativeList = components["schemas"]["ReservationRepresentativeList"];
+export type ReservationVoucher = components["schemas"]["ReservationVoucher"];
+export type ReservationVoucherRoute = components["schemas"]["ReservationVoucherRoute"];
+
+export type ReservationSource = Reservation["source"];
+export type ReservationRateStatus = "authorized" | "pending";
+
+export type ListReservationsFilter = {
+  date_from?: string;
+  date_to?: string;
+  code?: string;
+  holder?: string;
+  agency_id?: string;
+  mode?: "private" | "shared";
+  rate_status?: ReservationRateStatus;
+  page?: number;
+};
+
+export function createReservationsApi(
+  origin = typeof window !== "undefined" ? window.location.origin : "http://localhost",
+  transport: typeof fetch = fetch,
+) {
+  const client = createPlatformClient(origin, transport);
+
+  return {
+    listReservations(
+      actor: Membership,
+      filters: ListReservationsFilter = {},
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<ReservationPage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: {
+                ...(filters.date_from ? { date_from: filters.date_from } : {}),
+                ...(filters.date_to ? { date_to: filters.date_to } : {}),
+                ...(filters.code?.trim() ? { code: filters.code.trim() } : {}),
+                ...(filters.holder?.trim() ? { holder: filters.holder.trim() } : {}),
+                ...(filters.agency_id ? { agency_id: filters.agency_id } : {}),
+                ...(filters.mode ? { mode: filters.mode } : {}),
+                ...(filters.rate_status ? { rate_status: filters.rate_status } : {}),
+                ...(filters.page && filters.page > 1 ? { page: filters.page } : {}),
+              },
+            },
+            signal: bounded,
+          }),
+        es.reservations.errors.loadListFailed,
+        signal,
+      );
+    },
+
+    async listRepresentatives(
+      actor: Membership,
+      signal?: AbortSignal,
+    ): Promise<readonly ReservationRepresentative[]> {
+      const result = await runPlatformCall<ReservationRepresentativeList>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/representatives", {
+            params: { header: requireMembershipHeader(actor) },
+            signal: bounded,
+          }),
+        es.reservations.errors.loadRepresentativesFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async getReservation(
+      actor: Membership,
+      id: string,
+      signal?: AbortSignal,
+    ): Promise<Reservation> {
+      const result = await runPlatformCall<{ readonly data: Reservation }>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/{id}", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+            },
+            signal: bounded,
+          }),
+        es.reservations.errors.loadDetailFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async getReservationVoucher(
+      actor: Membership,
+      id: string,
+      signal?: AbortSignal,
+    ): Promise<ReservationVoucher> {
+      const result = await runPlatformCall<{ readonly data: ReservationVoucher }>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/{id}/voucher", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+            },
+            signal: bounded,
+          }),
+        es.reservations.errors.loadVoucherFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    getReservationHistory(actor: Membership, id: string, page = 1, signal?: AbortSignal) {
+      return runPlatformCall<ReservationHistoryPage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/{id}/history", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+              query: page > 1 ? { page } : {},
+            },
+            signal: bounded,
+          }),
+        es.catalog.history.errorTitle,
+        signal,
+      );
+    },
+
+    async createReservation(
+      actor: Membership,
+      csrf: string,
+      input: ReservationCreate,
+      signal?: AbortSignal,
+    ): Promise<Reservation> {
+      const result = await runPlatformCall<{ readonly data: Reservation }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/reservations", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.errors.saveFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async reviseReservation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: ReservationRevision,
+      signal?: AbortSignal,
+    ): Promise<Reservation> {
+      const result = await runPlatformCall<{ readonly data: Reservation }>(
+        (bounded) =>
+          client.PATCH("/api/apollo/v1/reservations/{id}", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.errors.saveFailed,
+        signal,
+      );
+      return result.data;
+    },
+  };
+}
+
+export type ReservationsApi = ReturnType<typeof createReservationsApi>;

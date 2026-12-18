@@ -32,14 +32,14 @@ export const businessSections = [
     to: "/app/reservaciones" as const,
     label: es.routes.reservations.title,
     requiredCapabilities: ["reservations.view"] as readonly string[],
-    hasScreen: false,
+    hasScreen: true,
   },
   {
     id: "operations" as const,
     to: "/app/operaciones" as const,
     label: es.routes.operations.title,
     requiredCapabilities: ["operations.view"] as readonly string[],
-    hasScreen: false,
+    hasScreen: true,
   },
 ] as const;
 

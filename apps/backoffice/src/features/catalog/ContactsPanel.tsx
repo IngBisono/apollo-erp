@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, History, Pencil, Plus, Power, Users } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import type {
   PartiesApi,
@@ -11,7 +11,7 @@ import type {
 } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
-import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
+import { useUnsavedChangesController, useUnsavedChangesRegistry } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar } from "../../components/FilterBar";
@@ -93,7 +93,6 @@ function ContactEditorForm({
   onCancel,
   onReloadContact,
   onSearchExisting,
-  onDirtyChange,
 }: {
   partiesApi: PartiesApi;
   membership: Membership;
@@ -105,7 +104,6 @@ function ContactEditorForm({
   onCancel: () => void;
   onReloadContact: (contact: PartyContactRead) => void;
   onSearchExisting: (suggestedNameQuery: string) => void;
-  onDirtyChange: (dirty: boolean) => void;
 }) {
   const isRestrictedPartner =
     mode === "edit" && editingContact !== null && editingContact.partner_status !== "available";
@@ -189,10 +187,7 @@ function ContactEditorForm({
 
   const draftValues = watch();
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+  useUnsavedChangesRegistry("catalog-contacts-editor", isDirty);
 
   const heading =
     mode === "edit" && editingContact
@@ -302,14 +297,12 @@ export function ContactsPanel({
   csrfToken,
   agency,
   onClose,
-  onDirtyChange,
 }: {
   partiesApi: PartiesApi;
   membership: Membership;
   csrfToken: string;
   agency: PartyAgencyRead;
   onClose: () => void;
-  onDirtyChange: (dirty: boolean) => void;
 }) {
   const canWrite = hasCapability(membership, "configuration.manage");
   const agencyAvailable = agency.available;
@@ -320,20 +313,8 @@ export function ContactsPanel({
   const [editorState, setEditorState] = useState<ContactEditorState>({ mode: "closed" });
   const [historyContact, setHistoryContact] = useState<PartyContactRead | null>(null);
   const [notice, setNotice] = useState("");
-  const [localDirty, setLocalDirty] = useState(false);
 
-  const unsaved = useUnsavedChangesRegistry(
-    "catalog-contacts",
-    editorState.mode !== "closed" && localDirty,
-  );
-
-  const handleDirtyChange = useCallback(
-    (dirty: boolean) => {
-      setLocalDirty(dirty);
-      onDirtyChange(dirty);
-    },
-    [onDirtyChange],
-  );
+  const unsaved = useUnsavedChangesController();
 
   const activeFilter =
     filters.status === "active" ? "true" : filters.status === "inactive" ? "false" : undefined;
@@ -415,7 +396,6 @@ export function ContactsPanel({
   });
 
   function handleSaved(result: ContactWriteResult, wasEdit: boolean) {
-    handleDirtyChange(false);
     setEditorState({ mode: "closed" });
     const displayName = result.record.name ?? es.catalog.parties.emptyText;
     const baseNotice = wasEdit
@@ -428,7 +408,6 @@ export function ContactsPanel({
   }
 
   function handleReloadContact(fresh: PartyContactRead) {
-    handleDirtyChange(false);
     setEditorState((prev) => ({
       mode: "edit",
       contact: fresh,
@@ -439,7 +418,6 @@ export function ContactsPanel({
 
   function handleSearchExisting(suggestedNameQuery: string) {
     const applySearch = () => {
-      handleDirtyChange(false);
       setEditorState({ mode: "closed" });
       setFilters({ q: suggestedNameQuery.slice(0, 100), status: "all", page: 1 });
     };
@@ -576,13 +554,11 @@ export function ContactsPanel({
           onSaved={handleSaved}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
-              handleDirtyChange(false);
               setEditorState({ mode: "closed" });
             })
           }
           onReloadContact={handleReloadContact}
           onSearchExisting={handleSearchExisting}
-          onDirtyChange={handleDirtyChange}
         />
       )}
 
