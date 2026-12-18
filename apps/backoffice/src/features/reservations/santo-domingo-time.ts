@@ -36,6 +36,18 @@ const rdReadableTimeFormatter = new Intl.DateTimeFormat("en-GB", {
 
 export { todayInSantoDomingo };
 
+/**
+ * Returns milliseconds remaining from `nowMs` until the next midnight in America/Santo_Domingo (-04:00),
+ * with a tiny 50ms cushion so timers never fire 1ms before midnight rolls over.
+ */
+export function msUntilNextSantoDomingoMidnight(businessDate: string, nowMs = Date.now()): number {
+  if (!isValidCalendarDate(businessDate)) {
+    return 60_000;
+  }
+  const nextMidnightMs = Date.parse(`${businessDate}T23:59:59${SANTO_DOMINGO_OFFSET}`) + 1000;
+  return Math.max(50, nextMidnightMs - nowMs + 50);
+}
+
 export function isValidBusinessTime(time: string): boolean {
   return TIME_HH_MM_RE.test(time.trim());
 }

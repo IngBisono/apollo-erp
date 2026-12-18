@@ -31,11 +31,7 @@ export function ReservationsPage({
   view: ReservationsPageView;
 }) {
   const title =
-    view.kind === "create"
-      ? es.reservations.form.createHeading
-      : view.kind === "edit"
-        ? es.routes.reservations.title
-        : es.routes.reservations.title;
+    view.kind === "create" ? es.reservations.form.createHeading : es.routes.reservations.title;
   const headingRef = useRouteMetadata(title);
   const snapshot = useSyncExternalStore(
     authGateway.subscribe,
