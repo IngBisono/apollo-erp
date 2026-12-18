@@ -17,10 +17,16 @@ check($company->fits(PartyKind::Agency, null) && $company->fits(PartyKind::Suppl
 check($child->fits(PartyKind::Contact, 7) && ! $child->fits(PartyKind::Contact, 9) && ! $child->fits(PartyKind::Agency, null),
     'An individual stays attached to its canonical parent.');
 check(! in_array('sales.view', PartyKind::Supplier->readCapabilities(), true) &&
-    ! in_array('reservations.view', PartyKind::Supplier->readCapabilities(), true) &&
-    in_array('operations.view', PartyKind::Supplier->readCapabilities(), true), 'Supplier permissions exclude commercial and reservations.');
+    PartyKind::Supplier->readCapabilities() === ['reservations.view', 'reservations.write', 'operations.view', 'operations.dispatch', 'finance.view', 'configuration.manage'] &&
+    PartyKind::Supplier->createCapabilities() === ['operations.dispatch', 'configuration.manage'] &&
+    PartyKind::Supplier->reviseCapabilities() === ['reservations.write', 'operations.dispatch', 'configuration.manage'] &&
+    PartyKind::Supplier->activationCapabilities() === ['operations.dispatch', 'configuration.manage'],
+    'Supplier permissions grant Reservations read/edit and Operations full lifecycle without Sales.');
 check(! in_array('operations.view', PartyKind::Agency->readCapabilities(), true) &&
-    PartyKind::Agency->readCapabilities() === PartyKind::Contact->readCapabilities(), 'Agencies and contacts share their policy.');
+    PartyKind::Agency->readCapabilities() === PartyKind::Contact->readCapabilities() &&
+    PartyKind::Agency->createCapabilities() === ['configuration.manage'] &&
+    PartyKind::Agency->reviseCapabilities() === ['configuration.manage'] &&
+    PartyKind::Agency->activationCapabilities() === ['configuration.manage'], 'Agencies and contacts keep configuration-only writes.');
 
 $details = new PartnerDetails('Company', '10-2 0', 'synthetic@example.invalid', null);
 check($details->taxId === '1020' && PartnerDetails::normalizeTaxId('1-01-12345-6') === '101123456' &&

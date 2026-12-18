@@ -60,7 +60,14 @@ const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
   zonas: CATALOG_ALL_CAPABILITIES,
   lugares: CATALOG_ALL_CAPABILITIES,
   agencias: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
-  proveedores: ["operations.view", "finance.view", "configuration.manage"],
+  proveedores: [
+    "reservations.view",
+    "reservations.write",
+    "operations.view",
+    "operations.dispatch",
+    "finance.view",
+    "configuration.manage",
+  ],
   tarifas: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
 };
 

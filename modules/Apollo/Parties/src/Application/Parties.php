@@ -20,8 +20,6 @@ final readonly class Parties
 
     public const MAX_PAGE = 1000;
 
-    private const WRITE = ['configuration.manage'];
-
     public function __construct(
         private OperatorAccess $access,
         private PartyStore $store,
@@ -66,10 +64,13 @@ final readonly class Parties
 
     public function apply(PartyCommand $command): array
     {
-        $actor = $this->access->authorizeAny(self::WRITE);
+        $writeCapabilities = $command->expectedRevision === 0
+            ? $command->kind->createCapabilities()
+            : $command->kind->reviseCapabilities();
+        $actor = $this->access->authorizeAny($writeCapabilities);
 
-        return $this->store->atomic(function () use ($actor, $command): array {
-            $current = $this->access->authorizeAny(self::WRITE);
+        return $this->store->atomic(function () use ($actor, $command, $writeCapabilities): array {
+            $current = $this->access->authorizeAny($writeCapabilities);
             if ($current != $actor) {
                 throw new AccessDenied;
             }
@@ -88,6 +89,9 @@ final readonly class Parties
             $before = $this->store->find($operator, $command->kind, $command->agencyId, $command->id);
             if ($before === null && $command->expectedRevision !== 0) {
                 throw new PartyNotFound;
+            }
+            if ($before !== null && $command->active !== $before->active) {
+                $this->access->authorizeAny($command->kind->activationCapabilities());
             }
             if (($before->revision ?? 0) !== $command->expectedRevision ||
                 (! $this->agencyAvailable($agency, lock: true) && ($before === null || $command->active || $command->details !== null))) {

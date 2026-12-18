@@ -34,6 +34,17 @@ const reservationsMembership: MembershipFixture = {
   scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
 };
 
+const salesMembership: MembershipFixture = {
+  id: "22345678-1234-1234-1234-123456789abc",
+  profile: "sales",
+  label: "Ventas Comercial",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["sales.view"],
+  scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+};
+
 type AgencyRecord = {
   id: string;
   partner_id: number;
@@ -249,7 +260,7 @@ async function installMockPartiesBackend(page: Page) {
           data: {
             user_id: 7,
             operator_id: "alcega-rd",
-            memberships: [adminMembership, reservationsMembership],
+            memberships: [adminMembership, reservationsMembership, salesMembership],
           },
         }),
       });
@@ -259,7 +270,11 @@ async function installMockPartiesBackend(page: Page) {
     if (url.pathname === "/api/apollo/v1/identity/context" && request.method() === "GET") {
       const requestedId = request.headers()["x-apollo-membership"];
       activeMembership =
-        requestedId === reservationsMembership.id ? reservationsMembership : adminMembership;
+        requestedId === reservationsMembership.id
+          ? reservationsMembership
+          : requestedId === salesMembership.id
+            ? salesMembership
+            : adminMembership;
       await route.fulfill({
         status: 200,
         headers,
@@ -747,15 +762,15 @@ test("catalog parties: agencies, duplicate link, policy-only edit, conflict, con
   const darkAxe = await new AxeBuilder({ page }).analyze();
   expect(darkAxe.violations).toEqual([]);
 
-  // 8. Reservations profile: Proveedores tab hidden & manual URL fires ZERO supplier API requests
+  // 8. Sales profile: Proveedores tab hidden & manual URL fires ZERO supplier API requests
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("banner").getByLabel("Perfil").selectOption(reservationsMembership.id);
+  await page.getByRole("banner").getByLabel("Perfil").selectOption(salesMembership.id);
   await expect(page.getByRole("link", { name: "Proveedores" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Agencias" })).toBeVisible();
 
   backend.clearSupplierGetCount();
   await page.goto("/app/catalogo?tab=proveedores");
-  await page.getByLabel("Perfil disponible").selectOption(reservationsMembership.id);
+  await page.getByLabel("Perfil disponible").selectOption(salesMembership.id);
   await expect(page.getByText("No tienes permiso para ver este apartado")).toBeVisible();
   expect(backend.getSupplierGetCount()).toBe(0);
   expect(page.url()).not.toContain("@");
