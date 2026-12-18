@@ -42,6 +42,14 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/voucher', '
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/history', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/representatives', 'PATCH') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/voucher', 'POST') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/services/private/events', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/assignment', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/transitions', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/route-review', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/assignment', 'DELETE') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');
 telemetryCheck(RedMetrics::route('api/apollo/v1/private@example.invalid') === 'other');
 $rejected = false;
