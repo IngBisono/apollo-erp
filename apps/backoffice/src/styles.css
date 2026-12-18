@@ -1187,7 +1187,8 @@ textarea.input {
     visibility: visible;
   }
   .print-voucher-only {
-    position: fixed;
+    display: block;
+    position: absolute;
     top: 0;
     left: 0;
     width: 100%;
@@ -1195,7 +1196,22 @@ textarea.input {
     margin: 0;
     border: 1px solid var(--text);
     box-shadow: none;
-    break-inside: avoid;
     background: var(--surface);
+  }
+  .print-voucher-only > * + * {
+    margin-top: 14px;
+  }
+  .print-voucher-only .voucher-details {
+    display: block;
+  }
+  .print-voucher-only .voucher-details dt {
+    margin-top: 8px;
+    break-after: avoid;
+  }
+  .print-voucher-only .voucher-details dd {
+    margin: 2px 0 0;
+  }
+  .print-voucher-only .voucher-route-card {
+    break-inside: avoid;
   }
 }
