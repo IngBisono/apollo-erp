@@ -52,7 +52,7 @@ export function ExcursionsSection({
   const queryClient = useQueryClient();
   const canWrite = hasCapability(membership, "configuration.manage");
   const unsaved = useUnsavedChangesController();
-  const blocker = useCatalogUnsavedBlocker(false);
+  const blocker = useCatalogUnsavedBlocker();
 
   const [notice, setNotice] = useState("");
   const [historyExcursion, setHistoryExcursion] = useState<Excursion | null>(null);
