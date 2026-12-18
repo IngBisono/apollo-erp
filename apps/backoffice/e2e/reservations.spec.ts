@@ -198,6 +198,7 @@ const salesMembership: MembershipFixture = {
 const AIRPORT_ID = "11111111-1111-4111-8111-111111111111";
 const LODGING_ID = "11111111-1111-4111-8111-111111111122";
 const LONG_VOUCHER_ID = "77777777-7777-4777-8777-777777777773";
+const MULTI_ROUTE_ID = "77777777-7777-4777-8777-777777777774";
 const LAST_LONG_VOUCHER_MEMBER = "Acompañante Final 140";
 const ZONE_ID = "22222222-2222-4222-8222-222222222221";
 const AGENCY_ID = "33333333-3333-4333-8333-333333333331";
@@ -207,6 +208,7 @@ const RES_ID = "77777777-7777-4777-8777-777777777771";
 async function installMockReservationsBackend(page: Page) {
   let activeMembership: MembershipFixture = adminMembership;
   let reservationsRequestsBySales = 0;
+  let patchCount = 0;
 
   const airport = {
     id: AIRPORT_ID,
@@ -437,12 +439,76 @@ async function installMockReservationsBackend(page: Page) {
         },
       ],
     },
+    {
+      id: MULTI_ROUTE_ID,
+      code: "R-0004",
+      type: "transfer",
+      branch_id: "puj-01",
+      holder_name: "Lucía Herrera",
+      email: "lucia@example.invalid",
+      phone: null,
+      adults: 2,
+      children: 0,
+      infants: 0,
+      members: ["Tomás Herrera"],
+      language: "es",
+      public_notes: "Traslado combinado de llegada.",
+      internal_notes: "Multi-ruta bloqueada",
+      source: "agency",
+      channel: "b2b",
+      agency_id: AGENCY_ID,
+      agency_name: "Viajes Caribe",
+      contact_id: null,
+      agency_reference: "EXP-400",
+      representative_user_id: null,
+      revision: 1,
+      routes: [
+        {
+          id: "88888888-8888-4888-8888-888888888884",
+          origin_id: AIRPORT_ID,
+          origin_name: airport.name,
+          destination_id: LODGING_ID,
+          destination_name: hotel.name,
+          classification: "arrival",
+          mode: "private",
+          scheduled_at: "2026-12-23T09:30:00-04:00",
+          business_date: "2026-12-23",
+          flight: "AA 2100",
+          zone_id: ZONE_ID,
+          rate_status: "authorized",
+          rate: { ...rateOption, amount: "65.00" },
+          total: "65.00",
+          total_status: "calculated",
+        },
+        {
+          id: "88888888-8888-4888-8888-888888888885",
+          origin_id: LODGING_ID,
+          origin_name: hotel.name,
+          destination_id: AIRPORT_ID,
+          destination_name: airport.name,
+          classification: "arrival",
+          mode: "shared",
+          scheduled_at: "2026-12-29T15:00:00-04:00",
+          business_date: "2026-12-29",
+          flight: "IB 6500",
+          zone_id: ZONE_ID,
+          rate_status: "authorized",
+          rate: { ...rateOption, amount: "70.00" },
+          total: "70.00",
+          total_status: "calculated",
+        },
+      ],
+    },
   ];
 
   await page.route("**/api/apollo/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const headers = { "Content-Type": "application/json" };
+
+    if (url.pathname.startsWith("/api/apollo/v1/reservations/") && request.method() === "PATCH") {
+      patchCount += 1;
+    }
 
     if (
       activeMembership.profile === "sales" &&
@@ -638,16 +704,14 @@ async function installMockReservationsBackend(page: Page) {
             public_notes: found.public_notes,
             agency_name: found.agency_name,
             agency_reference: found.agency_reference,
-            routes: [
-              {
-                classification: "arrival",
-                mode: found.routes[0].mode,
-                origin_name: found.routes[0].origin_name,
-                destination_name: found.routes[0].destination_name,
-                scheduled_at: found.routes[0].scheduled_at,
-                flight: found.routes[0].flight,
-              },
-            ],
+            routes: found.routes.map((routeItem) => ({
+              classification: routeItem.classification,
+              mode: routeItem.mode,
+              origin_name: routeItem.origin_name,
+              destination_name: routeItem.destination_name,
+              scheduled_at: routeItem.scheduled_at,
+              flight: routeItem.flight,
+            })),
           },
         }),
       });
@@ -673,6 +737,7 @@ async function installMockReservationsBackend(page: Page) {
 
   return {
     getSalesRequestsCount: () => reservationsRequestsBySales,
+    getPatchCount: () => patchCount,
   };
 }
 
@@ -700,6 +765,9 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await expect(page.getByRole("heading", { name: "Reservaciones" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Elena Navarro" })).toBeVisible();
   await expect(page.getByText("55.00 USD")).toBeVisible();
+  const multiRowInList = page.getByRole("row", { name: /R-0004/ });
+  await expect(multiRowInList.getByRole("button", { name: "Editar" })).toBeDisabled();
+  await expect(multiRowInList.getByRole("link", { name: "Editar" })).toHaveCount(0);
 
   await testInfo.attach("reservations-list-1440.png", {
     body: await page.screenshot({ fullPage: true }),
@@ -823,6 +891,23 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await page.getByLabel("Perfil").selectOption(salesMembership.id);
   await expect(page.getByRole("heading", { name: "Sin permiso para esta sección" })).toBeVisible();
   expect(backend.getSalesRequestsCount()).toBe(0);
+
+  // Direct URL navigation to /editar on a multi-route reservation must show read-only notice and allow zero PATCHes
+  await page.goto(`/app/reservaciones/${MULTI_ROUTE_ID}/editar`);
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await expect(page.getByRole("heading", { name: "Editar reservación R-0004" })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Esta reserva tiene varias rutas; su edición llegará con los traslados completos",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Guardar" })).toHaveCount(0);
+  expect(backend.getPatchCount()).toBe(0);
+  await page.getByRole("link", { name: "Ver", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reservación R-0004" })).toBeVisible();
+  await expect(page.getByText("Ruta 1").first()).toBeVisible();
+  await expect(page.getByText("Ruta 2").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar" })).toBeDisabled();
 
   expect(external).toEqual([]);
   expect(errors).toEqual([]);

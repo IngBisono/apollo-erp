@@ -2126,4 +2126,138 @@ describe("Review points 1 to 10 on #203", () => {
     expect((editButton as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(es.reservations.detail.multipleRoutesEditNotice)).toBeTruthy();
   });
+
+  it("blocks /editar with a read-only StatePanel and link to detail without calling reviseReservation when routes.length > 1", async () => {
+    const multiRouteReservation: Reservation = {
+      ...sampleReservation,
+      routes: [
+        sampleReservation.routes[0],
+        {
+          id: "88888888-8888-4888-8888-888888888882",
+          origin_id: hotelWithZone.id,
+          origin_name: hotelWithZone.name,
+          destination_id: airportOrigin.id,
+          destination_name: airportOrigin.name,
+          classification: "arrival",
+          mode: "shared",
+          scheduled_at: "2026-12-27T11:15:00-04:00",
+          business_date: "2026-12-27",
+          flight: "DL 408",
+          zone_id: zoneBavaroId,
+          rate_status: "authorized",
+          rate: {
+            id: "44444444-4444-4444-8444-444444444499",
+            revision: 3,
+            amount: "70.00",
+            charge_unit: "service",
+            currency: "USD",
+            vehicle: "Minibús Turístico",
+            max_passengers: 12,
+          },
+          total: "70.00",
+          total_status: "calculated",
+        },
+      ],
+    };
+
+    const reviseSpy = vi.fn();
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(multiRouteReservation),
+        reviseReservation: reviseSpy,
+      },
+    });
+
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="edit"
+          reservationId={multiRouteReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${multiRouteReservation.id}/editar`,
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: es.reservations.form.editHeading(multiRouteReservation.code),
+      }),
+    ).toBeTruthy();
+    const statusMessage = screen.getByRole("status");
+    expect(statusMessage.textContent).toContain(es.reservations.detail.multipleRoutesEditNotice);
+    expect(screen.queryByRole("button", { name: es.catalog.actions.save })).toBeNull();
+    expect(document.querySelector("form")).toBeNull();
+    const detailLink = screen.getByRole("link", { name: es.reservations.actions.view });
+    expect(detailLink.getAttribute("href")).toBe(`/app/reservaciones/${multiRouteReservation.id}`);
+    expect(reviseSpy).not.toHaveBeenCalled();
+  });
+
+  it("disables Editar with accessible explanation in ReservationsListView when item.routes.length > 1", async () => {
+    const multiRouteRow: Reservation = {
+      ...sampleReservation,
+      id: "77777777-7777-4777-8777-777777777779",
+      code: "R-0009",
+      holder_name: "Sofía Blanco",
+      routes: [
+        sampleReservation.routes[0],
+        {
+          ...sampleReservation.routes[0],
+          id: "88888888-8888-4888-8888-888888888889",
+          flight: "IB 6500",
+        },
+      ],
+    };
+
+    const mocks = buildMockApis({
+      reservations: {
+        listReservations: vi.fn().mockResolvedValue({
+          data: [sampleReservation, multiRouteRow],
+          page: 1,
+          has_more: false,
+        }),
+      },
+    });
+
+    renderWithReservationRouter(({ search, setSearch }) => (
+      <ReservationsListView
+        reservationsApi={mocks.reservationsApi}
+        partiesApi={mocks.partiesApi}
+        membership={adminMembership}
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+
+    const tableRegion = await screen.findByRole("region", { name: es.reservations.tableTitle });
+    const singleRow = (await within(tableRegion).findByText("R-0001")).closest("tr");
+    const multiRow = (await within(tableRegion).findByText("R-0009")).closest("tr");
+    const notice = screen.getByText(es.reservations.detail.multipleRoutesEditNotice);
+    expect(notice.getAttribute("role")).toBe("status");
+    expect(notice.id).toBeTruthy();
+
+    expect(singleRow).not.toBeNull();
+    expect(multiRow).not.toBeNull();
+    if (singleRow && multiRow) {
+      const editLink = within(singleRow).getByRole("link", { name: es.reservations.actions.edit });
+      expect(editLink.getAttribute("href")).toBe(
+        `/app/reservaciones/${sampleReservation.id}/editar`,
+      );
+
+      expect(
+        within(multiRow).queryByRole("link", { name: es.reservations.actions.edit }),
+      ).toBeNull();
+      const disabledEdit = within(multiRow).getByRole("button", {
+        name: es.reservations.actions.edit,
+      }) as HTMLButtonElement;
+      expect(disabledEdit.disabled).toBe(true);
+      expect(disabledEdit.title).toBe(es.reservations.detail.multipleRoutesEditNotice);
+      expect(disabledEdit.getAttribute("aria-describedby")).toBe(notice.id);
+    }
+  });
 });

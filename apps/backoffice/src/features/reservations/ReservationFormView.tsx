@@ -1581,6 +1581,41 @@ function ReservationFormInner({
   );
 }
 
+function MultipleRoutesReadOnlyPanel({
+  reservation,
+  headingRef,
+}: {
+  reservation: Reservation;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
+  return (
+    <div className="business-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{es.reservations.eyebrow}</p>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {es.reservations.form.editHeading(reservation.code)}
+          </h1>
+        </div>
+      </div>
+      <StatePanel kind="empty" title={es.reservations.detail.multipleRoutesEditNotice} />
+      <div className="actions">
+        <Link
+          to="/app/reservaciones/$reservationId"
+          params={{ reservationId: reservation.id }}
+          className="button-link primary"
+        >
+          {es.reservations.actions.view}
+        </Link>
+        <Link to="/app/reservaciones" className="button-link">
+          <ArrowLeft aria-hidden="true" />
+          {es.reservations.actions.backToList}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function ReservationEditHost({
   initialRecord,
   onSuccessSaved,
@@ -1606,6 +1641,10 @@ function ReservationEditHost({
   // idempotency state, and expected_revision until "Cargar última versión" is requested.
   const [baseRecord, setBaseRecord] = useState<Reservation>(initialRecord);
   const [reloadSeq, setReloadSeq] = useState(0);
+
+  if (baseRecord.routes.length > 1) {
+    return <MultipleRoutesReadOnlyPanel reservation={baseRecord} headingRef={headingRef} />;
+  }
 
   return (
     <ReservationFormInner
@@ -1767,6 +1806,10 @@ export function ReservationFormView({
         );
       }
       return null;
+    }
+
+    if (initialRecord.routes.length > 1) {
+      return <MultipleRoutesReadOnlyPanel reservation={initialRecord} headingRef={headingRef} />;
     }
 
     return (
