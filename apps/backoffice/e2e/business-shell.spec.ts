@@ -145,6 +145,19 @@ async function installMockIdentityApi(
       return;
     }
 
+    if (
+      (url.pathname === "/api/apollo/v1/reservations" ||
+        url.pathname === "/api/apollo/v1/parties/agencies") &&
+      request.method() === "GET"
+    ) {
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({ data: [], page: 1, has_more: false }),
+      });
+      return;
+    }
+
     await route.fulfill({
       status: 404,
       headers,
@@ -200,7 +213,7 @@ test("protects /app routes, returns to requested route after login, switches mem
   await page.getByLabel("Perfil disponible").selectOption(reservationsMembership.id);
   await expect(page).toHaveURL(/\/app\/reservaciones$/);
   await expect(page.getByRole("heading", { name: "Reservaciones" })).toBeVisible();
-  await expect(page.getByText("Sección aún no disponible")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tarifa pendiente" })).toBeVisible();
   await expect(page).toHaveTitle("Reservaciones · Apollo Backoffice");
 
   // Sidebar lists Inicio, Catálogo (read-only capability reservations.view) and Reservaciones for this profile.
@@ -218,7 +231,11 @@ test("protects /app routes, returns to requested route after login, switches mem
   await expect(page).toHaveTitle("Inicio · Apollo Backoffice");
   await expect(page.getByText("alcega-rd", { exact: true })).toBeVisible();
   await expect(page.getByText("puj-01", { exact: true })).toBeVisible();
-  await expect(page.getByText("En preparación")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Secciones disponibles" })
+      .getByRole("link", { name: "Reservaciones" }),
+  ).toBeVisible();
   await expect(page.getByText("reservations.view")).toHaveCount(0);
   await expect(page.locator("aside.business-sidebar")).not.toContainText("Operador: alcega-rd");
 

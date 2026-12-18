@@ -28,7 +28,7 @@ final readonly class PostgresSupplierDirectory implements SupplierDirectory
         return [
             'name'      => $fits ? $partner->fields['name'] : null,
             'available' => (bool) $profile->active && $fits && ! $partner->archived,
-            'transport' => is_array($services) && in_array('transport', $services, true),
+            'services'  => is_array($services) ? array_values(array_map('strval', $services)) : [],
         ];
     }
 

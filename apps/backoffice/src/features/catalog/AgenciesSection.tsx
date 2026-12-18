@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, History, Pencil, Plus, Power, Upload, Users } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import type {
   PartiesApi,
@@ -11,7 +11,7 @@ import type {
 } from "../../api/parties-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
-import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
+import { useUnsavedChangesController, useUnsavedChangesRegistry } from "../../app/unsaved-changes";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar, type FilterSelectConfig } from "../../components/FilterBar";
@@ -115,7 +115,6 @@ function AgencyEditorForm({
   onCancel,
   onReloadAgency,
   onSearchExisting,
-  onDirtyChange,
 }: {
   partiesApi: PartiesApi;
   membership: Membership;
@@ -126,7 +125,6 @@ function AgencyEditorForm({
   onCancel: () => void;
   onReloadAgency: (agency: PartyAgencyRead) => void;
   onSearchExisting: (suggestedNameQuery: string) => void;
-  onDirtyChange: (dirty: boolean) => void;
 }) {
   const policyId = useId();
   const policyHelpId = useId();
@@ -244,10 +242,7 @@ function AgencyEditorForm({
 
   const draftValues = watch();
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
+  useUnsavedChangesRegistry("catalog-agencies-editor", isDirty);
 
   const heading =
     mode === "edit" && editingAgency
@@ -407,17 +402,10 @@ export function AgenciesSection({
   const [selectedAgency, setSelectedAgency] = useState<PartyAgencyRead | null>(null);
   const [historyAgency, setHistoryAgency] = useState<PartyAgencyRead | null>(null);
   const [notice, setNotice] = useState("");
-  const [agencyFormDirty, setAgencyFormDirty] = useState(false);
-  const [contactFormDirty, setContactFormDirty] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [importDirty, setImportDirty] = useState(false);
 
-  const isDirty =
-    (editorState.mode !== "closed" && agencyFormDirty) ||
-    contactFormDirty ||
-    (importOpen && importDirty);
-  const unsaved = useUnsavedChangesRegistry("catalog-agencies", isDirty);
-  const blocker = useCatalogUnsavedBlocker(isDirty);
+  const unsaved = useUnsavedChangesController();
+  const blocker = useCatalogUnsavedBlocker();
 
   const activeFilter =
     search.status === "active" ? "true" : search.status === "inactive" ? "false" : undefined;
@@ -499,7 +487,6 @@ export function AgenciesSection({
   });
 
   function handleSaved(result: AgencyWriteResult, wasEdit: boolean) {
-    setAgencyFormDirty(false);
     setEditorState({ mode: "closed" });
     if (result.noChangeNotice) {
       setNotice(result.noChangeNotice);
@@ -519,7 +506,6 @@ export function AgenciesSection({
   }
 
   function handleReloadAgency(fresh: PartyAgencyRead) {
-    setAgencyFormDirty(false);
     setEditorState((prev) => ({
       mode: "edit",
       agency: fresh,
@@ -530,7 +516,6 @@ export function AgenciesSection({
 
   function handleSearchExisting(suggestedNameQuery: string) {
     const applySearch = () => {
-      setAgencyFormDirty(false);
       setEditorState({ mode: "closed" });
       onSearchChange({
         ...search,
@@ -559,10 +544,8 @@ export function AgenciesSection({
           csrfToken={csrfToken}
           agency={freshSelected}
           onClose={() => {
-            setContactFormDirty(false);
             setSelectedAgency(null);
           }}
-          onDirtyChange={setContactFormDirty}
         />
         <CatalogUnsavedBlockerDialog blocker={blocker} />
       </>
@@ -631,10 +614,8 @@ export function AgenciesSection({
               onClick={() =>
                 unsaved.requestLeaveConfirmation(() => {
                   setNotice("");
-                  setImportDirty(false);
                   setImportOpen(false);
                   setEditorState({ mode: "closed" });
-                  setAgencyFormDirty(false);
                   setSelectedAgency(row);
                 })
               }
@@ -647,7 +628,6 @@ export function AgenciesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setEditorState({ mode: "edit", agency: row, reloadSeq: 0 });
                   })
@@ -724,10 +704,8 @@ export function AgenciesSection({
           }
           verifyDuplicate={createAgencyDuplicateVerifier(partiesApi, membership)}
           onAnyCreated={() => void invalidateAgenciesCache()}
-          onDirtyChange={setImportDirty}
           onRequestClose={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setImportDirty(false);
               setImportOpen(false);
             })
           }
@@ -749,13 +727,11 @@ export function AgenciesSection({
           onSaved={handleSaved}
           onCancel={() =>
             unsaved.requestLeaveConfirmation(() => {
-              setAgencyFormDirty(false);
               setEditorState({ mode: "closed" });
             })
           }
           onReloadAgency={handleReloadAgency}
           onSearchExisting={handleSearchExisting}
-          onDirtyChange={setAgencyFormDirty}
         />
       )}
 
@@ -816,7 +792,6 @@ export function AgenciesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setAgencyFormDirty(false);
                     setEditorState({ mode: "closed" });
                     setImportOpen(true);
                   })
@@ -830,7 +805,6 @@ export function AgenciesSection({
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
                     setNotice("");
-                    setImportDirty(false);
                     setImportOpen(false);
                     setEditorState({ mode: "create", instanceKey: crypto.randomUUID() });
                   })

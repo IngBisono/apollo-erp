@@ -2,8 +2,9 @@
 
 Contrato API v1 de APOLLO-022 (#11), iniciado en PR #83 y ampliado con las rutas de
 soporte y recuperación de APOLLO-020. `docs/contracts/platform-v1.openapi.json`
-describe **72 operaciones** de sesión (10), identidad y soporte (17), catálogo
-(10), terceros (15), tarifas de traslado (6), reservaciones de llegada (7) y operaciones de llegada (7). El catálogo interno ofrece zonas y lugares con lecturas por capacidad y
+describe **84 operaciones** de sesión (10), identidad y soporte (17), catálogo
+(10), terceros (15), tarifas de traslado (6), reservaciones de llegada (7),
+operaciones de llegada (7) y excursiones (12). El catálogo interno ofrece zonas y lugares con lecturas por capacidad y
 escrituras con `configuration.manage`. Los listados admiten filtros explícitos y
 25 registros por página. Un duplicado devuelve `409 catalog_duplicate` con el
 ID del registro del mismo operador. Las agencias, sus contactos y proveedores
@@ -104,10 +105,24 @@ dependencias de esquemas, autenticación, encabezados, respuestas, paginación o
 políticas de reintento, incluso cuando una edición pueda parecer compatible.
 Esas modificaciones requieren revisión/versionado explícito; cambiar únicamente
 `info.version` no permite omitir el rechazo. No se intenta demostrar inclusión
-matemática entre esquemas JSON arbitrarios. En la primera adición del borrador
-0.1.0, si la base protegida todavía no contiene el archivo, CI lo informa como
-alta inicial y **no afirma compatibilidad con clientes anteriores**. Las pruebas
-negativas del comparador y la conformidad siguen siendo obligatorias.
+matemática entre esquemas JSON arbitrarios.
+
+Por decisión del propietario (2026-12-18), mientras cierra el Tramo 1 el
+comparador aplica una exención temporal «en desarrollo» sobre la lista explícita
+de `tools/api-contracts/development-prefixes.json` (`/api/apollo/v1/catalog/`,
+`/api/apollo/v1/parties/`, `/api/apollo/v1/rates/`,
+`/api/apollo/v1/reservations/`, `/api/apollo/v1/operations/` y
+`/api/apollo/v1/excursions/`). La lista se lee **únicamente desde la base** de
+la comparación (nunca desde el diff de la PR candidata) y la salida de `compatible`
+informa qué operaciones salieron por esa exención. Sus operaciones pueden cambiar
+o eliminarse junto con las pantallas, pero cualquier esquema compartido con una
+operación congelada (sesión, identidad y resto) sigue comprobado y falla en CI
+si cambia. Al cerrar el Tramo 1 esta lista se vaciará en una PR propia.
+
+En la primera adición del borrador 0.1.0, si la base protegida todavía no contiene
+el archivo, CI lo informa como alta inicial y **no afirma compatibilidad con
+clientes anteriores**. Las pruebas negativas del comparador y la conformidad
+siguen siendo obligatorias.
 
 ## Errores y límites del contrato inicial
 

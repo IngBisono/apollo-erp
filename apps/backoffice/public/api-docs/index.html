@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-s9zKu5VfZw5bIpbT5dKjESSKerEL4RlYj+OgSNUlCxQ='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-1zLQNqpiLsUx+T2a2Pi/i9at2Tkf8kgHX6MRZHdqkaU='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -886,6 +886,7 @@ footer {
 .badge {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   width: fit-content;
   max-width: 100%;
   padding: 2px 8px;
@@ -997,6 +998,198 @@ textarea.input {
   align-items: center;
   gap: 8px;
 }
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+.button-link:hover {
+  background: var(--subtle);
+}
+.button-link.primary {
+  background: var(--action);
+  color: var(--on-action);
+  border-color: var(--action);
+}
+.reservations-route-root,
+.reservation-form-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.reservation-form-stack fieldset.editor {
+  margin: 0;
+}
+.reservation-form-stack fieldset.editor > legend {
+  font-weight: 650;
+  padding: 0 6px;
+}
+.reservation-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+.members-list {
+  display: grid;
+  gap: 10px;
+}
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.member-row > .field {
+  flex: 1 1 220px;
+}
+.source-selector-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.rate-frozen-box,
+.rate-options-box,
+.rate-options-list {
+  display: grid;
+  gap: 10px;
+}
+.rate-option-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 5px;
+  background: var(--canvas);
+  cursor: pointer;
+}
+.internal-note-box {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--subtle);
+}
+.voucher-section {
+  display: grid;
+  gap: 12px;
+}
+.voucher-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.voucher-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.voucher-header h2,
+.voucher-header h1 {
+  margin: 0;
+}
+.voucher-routes {
+  display: grid;
+  gap: 10px;
+}
+.voucher-route-card {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+}
+.voucher-public-notes {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.voucher-public-notes h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.dialog-content-wide {
+  width: min(calc(100vw - 24px), 620px);
+}
+.operations-refresh-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.operations-date-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.operation-attention-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.badge-attention-warn {
+  border-color: var(--control-line);
+  background: var(--subtle);
+  color: var(--text);
+  font-weight: 600;
+}
+.badge-attention-danger {
+  border-color: var(--error);
+  background: var(--subtle);
+  color: var(--error);
+  font-weight: 600;
+}
+.operation-row-actions {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.operations-board-table .dense-table th,
+.operations-board-table .dense-table td {
+  padding: 8px;
+  font-size: 13px;
+}
+.operations-board-table .catalog-row-actions {
+  flex-wrap: wrap;
+  max-width: 210px;
+}
+.operation-start-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.operation-detail-actions {
+  margin-top: 14px;
+}
+.operation-stops-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+.operation-stop-item {
+  display: grid;
+  gap: 2px;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -1079,6 +1272,10 @@ textarea.input {
   }
   .data-table-responsive td.data-cell-actions .catalog-row-actions {
     justify-content: flex-start;
+    max-width: 100%;
+  }
+  .data-table-responsive td.data-cell-actions .operation-row-actions {
+    justify-items: start;
   }
   .badge {
     white-space: normal;
@@ -1090,6 +1287,43 @@ textarea.input {
   .business-sidebar {
     animation: none;
     transition: none;
+  }
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-voucher-only,
+  .print-voucher-only * {
+    visibility: visible;
+  }
+  .print-voucher-only {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border: 1px solid var(--text);
+    box-shadow: none;
+    background: var(--surface);
+  }
+  .print-voucher-only > * + * {
+    margin-top: 14px;
+  }
+  .print-voucher-only .voucher-details {
+    display: block;
+  }
+  .print-voucher-only .voucher-details dt {
+    margin-top: 8px;
+    break-after: avoid;
+  }
+  .print-voucher-only .voucher-details dd {
+    margin: 2px 0 0;
+  }
+  .print-voucher-only .voucher-route-card {
+    break-inside: avoid;
   }
 }
 
@@ -1154,7 +1388,19 @@ pre {
 <h1>Contrato API de plataforma</h1><p>OpenAPI 3.1.0 · Versión 0.1.0</p>
 <p class="lab-notice">Borrador de plataforma interna. No completa M1 ni describe módulos de negocio pendientes. Esta página no ejecuta solicitudes ni solicita credenciales.</p>
 <p lang="en">Local internal platform contract under APOLLO-022 verification, not a production entrypoint. Reuses canonical Aureus users and Laravel database sessions. Bootstrap GET /session obtains the anonymous session cookie and CSRF token; browser requests use credentials and same origin. Never persist passwords, CSRF, MFA secrets or recovery codes in localStorage, logs or analytics. Operator is server configuration, never a request field. HEAD follows GET without a response body. Includes pricing zones, exact places and the tourism profiles of canonical partners. Bootstrapped Apollo v1 failures share error.code and a safe Spanish error.message; original framework messages and field values are never forwarded.</p>
-<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listOperationServices"><span class="api-method">GET</span> /api/apollo/v1/operations/services</a></li>
+<nav aria-label="Endpoints"><h2>Endpoints</h2><ul class="api-navigation"><li><a href="#listExcursions"><span class="api-method">GET</span> /api/apollo/v1/excursions</a></li>
+<li><a href="#createExcursion"><span class="api-method">POST</span> /api/apollo/v1/excursions</a></li>
+<li><a href="#getExcursion"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}</a></li>
+<li><a href="#reviseExcursion"><span class="api-method">PATCH</span> /api/apollo/v1/excursions/{id}</a></li>
+<li><a href="#getExcursionHistory"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/history</a></li>
+<li><a href="#getExcursionAvailability"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/availability</a></li>
+<li><a href="#resolveExcursionPickup"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickup</a></li>
+<li><a href="#listExcursionPickups"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickups</a></li>
+<li><a href="#createExcursionPickup"><span class="api-method">POST</span> /api/apollo/v1/excursions/{id}/pickups</a></li>
+<li><a href="#getExcursionPickup"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickups/{pickup}</a></li>
+<li><a href="#reviseExcursionPickup"><span class="api-method">PATCH</span> /api/apollo/v1/excursions/{id}/pickups/{pickup}</a></li>
+<li><a href="#getExcursionPickupHistory"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickups/{pickup}/history</a></li>
+<li><a href="#listOperationServices"><span class="api-method">GET</span> /api/apollo/v1/operations/services</a></li>
 <li><a href="#getOperationService"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}</a></li>
 <li><a href="#getOperationServiceEvents"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/events</a></li>
 <li><a href="#listOperationSuppliers"><span class="api-method">GET</span> /api/apollo/v1/operations/suppliers</a></li>
@@ -1226,6 +1472,645 @@ pre {
 <li><a href="#getMfaRecoveryState"><span class="api-method">GET</span> /api/apollo/v1/identity/users/{user}/mfa-recovery</a></li>
 <li><a href="#authorizeMfaRecovery"><span class="api-method">POST</span> /api/apollo/v1/identity/mfa-recovery/authorizations</a></li>
 <li><a href="#listSecurityEvents"><span class="api-method">GET</span> /api/apollo/v1/identity/security-events</a></li></ul><a href="#components">Esquemas y componentes</a></nav>
+<section class="api-operation" aria-labelledby="listExcursions">
+<h2 id="listExcursions" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions</h2>
+<p><code>listExcursions</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage. Sorted by normalized name and id, up to 50 per page. Internal supplier identifiers and names are omitted unless the actor can read internal suppliers.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogActive">CatalogActive</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;name&quot;: &quot;name&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    }
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogActive&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionPage">ExcursionPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List excursions&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createExcursion">
+<h2 id="createExcursion" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/excursions</h2>
+<p><code>createExcursion</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. Creating with an already used excursion id returns a generic 409 conflict without exposing details of the existing excursion.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ExcursionCreate">ExcursionCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionResponse">ExcursionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Created excursion&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ExcursionConflict">ExcursionConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, duplicate name, existing id or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursion">
+<h2 id="getExcursion" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}</h2>
+<p><code>getExcursion</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view, operations.view, sales.view, finance.view or configuration.manage. Internal supplier fields are omitted unless the actor can read internal suppliers.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionResponse">ExcursionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Excursion detail&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseExcursion">
+<h2 id="reviseExcursion" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/excursions/{id}</h2>
+<p><code>reviseExcursion</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage and explicit canonical fields. Omitted existing shifts are deactivated rather than deleted. Replay with identical actor and intent returns the recorded snapshot.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ExcursionRevision">ExcursionRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionResponse">ExcursionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revised excursion&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ExcursionConflict">ExcursionConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, duplicate name or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursionHistory">
+<h2 id="getExcursionHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/history</h2>
+<p><code>getExcursionHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires catalog read permissions. Returns recorded before and after snapshots (excluding internal supplier_ids when actor lacks supplier visibility) and visible actor_name.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionHistoryPage">ExcursionHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List excursion changes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursionAvailability">
+<h2 id="getExcursionAvailability" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/availability</h2>
+<p><code>getExcursionAvailability</code> · Sesión autenticada</p>
+<p lang="en">Requires catalog read permissions. Evaluates availability on an America/Santo_Domingo date between 2000-01-01 and 2099-12-31 and returns all blocking reasons and active shifts.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;name&quot;: &quot;date&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;America/Santo_Domingo business date between 2000-01-01 and 2099-12-31.&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;adults&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,2})$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;children&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,2})$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;infants&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,2})$&quot;
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionAvailabilityResponse">ExcursionAvailabilityResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Excursion availability evaluation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionAvailabilityResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="resolveExcursionPickup">
+<h2 id="resolveExcursionPickup" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickup</h2>
+<p><code>resolveExcursionPickup</code> · Sesión autenticada</p>
+<p lang="en">Requires catalog read permissions. Resolves pickup priority shift+supplier, supplier, shift, then general. Rejects with 422 when shift_id does not belong to the excursion or is inactive, and 403 when supplier_id is supplied without internal supplier visibility.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;name&quot;: &quot;place_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;shift_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;description&quot;: &quot;Optional active shift belonging to this excursion.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;supplier_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionPickupResolutionResponse">ExcursionPickupResolutionResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Resolved active pickup point or null&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupResolutionResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listExcursionPickups">
+<h2 id="listExcursionPickups" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickups</h2>
+<p><code>listExcursionPickups</code> · Sesión autenticada</p>
+<p lang="en">Requires catalog read permissions. Up to 50 per page with batch-resolved place and supplier names. Internal supplier fields are omitted unless authorized.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogActive">CatalogActive</a> · <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;name&quot;: &quot;place_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;shift_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogActive&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionPickupPage">ExcursionPickupPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List excursion pickups&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createExcursionPickup">
+<h2 id="createExcursionPickup" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/excursions/{id}/pickups</h2>
+<p><code>createExcursionPickup</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Only one active pickup is permitted per (excursion, lodging, shift, supplier) tuple including nulls. Replay with the same actor and intent returns the recorded snapshot.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ExcursionPickupCreate">ExcursionPickupCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionPickupResponse">ExcursionPickupResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Created excursion pickup point&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ExcursionConflict">ExcursionConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Duplicate active pickup slot, existing id, revision or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursionPickup">
+<h2 id="getExcursionPickup" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickups/{pickup}</h2>
+<p><code>getExcursionPickup</code> · Sesión autenticada</p>
+<p lang="en">Requires catalog read permissions. Internal supplier fields are omitted unless authorized.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-ExcursionPickupId">ExcursionPickupId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/ExcursionPickupId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionPickupResponse">ExcursionPickupResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Excursion pickup point&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseExcursionPickup">
+<h2 id="reviseExcursionPickup" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/excursions/{id}/pickups/{pickup}</h2>
+<p><code>reviseExcursionPickup</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage and explicit canonical fields. Replay with identical actor and intent returns the recorded snapshot.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-ExcursionPickupId">ExcursionPickupId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/ExcursionPickupId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ExcursionPickupRevision">ExcursionPickupRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionPickupResponse">ExcursionPickupResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revised excursion pickup point&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ExcursionConflict">ExcursionConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Duplicate active pickup slot, revision or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursionPickupHistory">
+<h2 id="getExcursionPickupHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/excursions/{id}/pickups/{pickup}/history</h2>
+<p><code>getExcursionPickupHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires catalog read permissions. Returns recorded before and after snapshots (excluding internal supplier_id when unauthorized) and visible actor_name.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-ExcursionPickupId">ExcursionPickupId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/ExcursionPickupId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionPickupHistoryPage">ExcursionPickupHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List excursion pickup changes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listOperationServices">
 <h2 id="listOperationServices" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/services</h2>
 <p><code>listOperationServices</code> · Sesión autenticada</p>
@@ -4848,6 +5733,16 @@ pre {
   },
   &quot;description&quot;: &quot;Catalog record visible to the current operator.&quot;
 }</code></pre></details></div>
+<div id="parameters-ExcursionPickupId" tabindex="-1"><details><summary>ExcursionPickupId</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupId: JSON" lang="en"><code>{
+  &quot;name&quot;: &quot;pickup&quot;,
+  &quot;in&quot;: &quot;path&quot;,
+  &quot;required&quot;: true,
+  &quot;schema&quot;: {
+    &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+  },
+  &quot;description&quot;: &quot;Excursion pickup point visible to the current operator.&quot;
+}</code></pre></details></div>
 <div id="parameters-CatalogActive" tabindex="-1"><details><summary>CatalogActive</summary>
 <pre tabindex="0" aria-label="CatalogActive: JSON" lang="en"><code>{
   &quot;name&quot;: &quot;active&quot;,
@@ -4953,6 +5848,1448 @@ pre {
   }
 }</code></pre></details></div></section>
 <section aria-labelledby="components-schemas"><h3 id="components-schemas">schemas</h3>
+<div id="schemas-ExcursionSeasonInput" tabindex="-1"><details><summary>ExcursionSeasonInput</summary>
+<pre tabindex="0" aria-label="ExcursionSeasonInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;starts_on&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;starts_on&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
+    },
+    &quot;ends_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Exclusive end date between 2000-01-01 and 2099-12-31.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionSeason" tabindex="-1"><details><summary>ExcursionSeason</summary>
+<pre tabindex="0" aria-label="ExcursionSeason: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;starts_on&quot;,
+    &quot;ends_on&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;starts_on&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
+    },
+    &quot;ends_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Exclusive end date between 2000-01-01 and 2099-12-31.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionShiftInput" tabindex="-1"><details><summary>ExcursionShiftInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionShiftInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;name&quot;,
+    &quot;departure_time&quot;,
+    &quot;active&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;departure_time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionShift" tabindex="-1"><details><summary>ExcursionShift</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionShift: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;departure_time&quot;,
+    &quot;active&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;departure_time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionActiveShift" tabindex="-1"><details><summary>ExcursionActiveShift</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionActiveShift: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;departure_time&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;departure_time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionSupplierRef" tabindex="-1"><details><summary>ExcursionSupplierRef</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionSupplierRef: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionUnavailabilityReason" tabindex="-1"><details><summary>ExcursionUnavailabilityReason</summary>
+<pre tabindex="0" aria-label="ExcursionUnavailabilityReason: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;inactive&quot;,
+    &quot;weekday&quot;,
+    &quot;out_of_season&quot;,
+    &quot;closed_date&quot;,
+    &quot;children_not_allowed&quot;,
+    &quot;infants_not_allowed&quot;,
+    &quot;below_minimum&quot;,
+    &quot;above_maximum&quot;,
+    &quot;no_active_shift&quot;
+  ]
+}</code></pre></details></div>
+<div id="schemas-ExcursionSnapshot" tabindex="-1"><details><summary>ExcursionSnapshot</summary><p>Referencias: <a href="#schemas-ExcursionSeason">ExcursionSeason</a> · <a href="#schemas-ExcursionShift">ExcursionShift</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionSnapshot: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;description&quot;,
+    &quot;active&quot;,
+    &quot;duration_minutes&quot;,
+    &quot;transport_included&quot;,
+    &quot;children_allowed&quot;,
+    &quot;infants_allowed&quot;,
+    &quot;min_passengers&quot;,
+    &quot;max_passengers&quot;,
+    &quot;weekdays&quot;,
+    &quot;seasons&quot;,
+    &quot;closed_dates&quot;,
+    &quot;shifts&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;description&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;duration_minutes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 10080
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;transport_included&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;children_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;infants_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;min_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;weekdays&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 7,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;integer&quot;,
+        &quot;minimum&quot;: 1,
+        &quot;maximum&quot;: 7
+      }
+    },
+    &quot;seasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionSeason&quot;
+      }
+    },
+    &quot;closed_dates&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 366,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;date&quot;,
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
+      }
+    },
+    &quot;shifts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionShift&quot;
+      }
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;supplier_ids&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 20,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-Excursion" tabindex="-1"><details><summary>Excursion</summary><p>Referencias: <a href="#schemas-ExcursionSeason">ExcursionSeason</a> · <a href="#schemas-ExcursionShift">ExcursionShift</a> · <a href="#schemas-ExcursionSupplierRef">ExcursionSupplierRef</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Excursion: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;description&quot;,
+    &quot;active&quot;,
+    &quot;duration_minutes&quot;,
+    &quot;transport_included&quot;,
+    &quot;children_allowed&quot;,
+    &quot;infants_allowed&quot;,
+    &quot;min_passengers&quot;,
+    &quot;max_passengers&quot;,
+    &quot;weekdays&quot;,
+    &quot;seasons&quot;,
+    &quot;closed_dates&quot;,
+    &quot;shifts&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;description&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 2000
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;duration_minutes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 10080
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;transport_included&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;children_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;infants_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;min_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;weekdays&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 7,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;integer&quot;,
+        &quot;minimum&quot;: 1,
+        &quot;maximum&quot;: 7
+      }
+    },
+    &quot;seasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionSeason&quot;
+      }
+    },
+    &quot;closed_dates&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 366,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;date&quot;,
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
+      }
+    },
+    &quot;shifts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionShift&quot;
+      }
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;supplier_ids&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 20,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+      }
+    },
+    &quot;suppliers&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 20,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionSupplierRef&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionCreate" tabindex="-1"><details><summary>ExcursionCreate</summary><p>Referencias: <a href="#schemas-ExcursionSeasonInput">ExcursionSeasonInput</a> · <a href="#schemas-ExcursionShiftInput">ExcursionShiftInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;name&quot;,
+    &quot;active&quot;,
+    &quot;transport_included&quot;,
+    &quot;children_allowed&quot;,
+    &quot;infants_allowed&quot;,
+    &quot;weekdays&quot;,
+    &quot;seasons&quot;,
+    &quot;closed_dates&quot;,
+    &quot;shifts&quot;,
+    &quot;supplier_ids&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;const&quot;: 0
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;description&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 2000,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;duration_minutes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 10080
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;transport_included&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;children_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;infants_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;min_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;weekdays&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 7,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;integer&quot;,
+        &quot;minimum&quot;: 1,
+        &quot;maximum&quot;: 7
+      }
+    },
+    &quot;seasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionSeasonInput&quot;
+      }
+    },
+    &quot;closed_dates&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 366,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;date&quot;,
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
+      }
+    },
+    &quot;shifts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 20,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionShiftInput&quot;
+      }
+    },
+    &quot;supplier_ids&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 20,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRevision" tabindex="-1"><details><summary>ExcursionRevision</summary><p>Referencias: <a href="#schemas-ExcursionSeasonInput">ExcursionSeasonInput</a> · <a href="#schemas-ExcursionShiftInput">ExcursionShiftInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;name&quot;,
+    &quot;description&quot;,
+    &quot;active&quot;,
+    &quot;duration_minutes&quot;,
+    &quot;transport_included&quot;,
+    &quot;children_allowed&quot;,
+    &quot;infants_allowed&quot;,
+    &quot;min_passengers&quot;,
+    &quot;max_passengers&quot;,
+    &quot;weekdays&quot;,
+    &quot;seasons&quot;,
+    &quot;closed_dates&quot;,
+    &quot;shifts&quot;,
+    &quot;supplier_ids&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;description&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 2000,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;duration_minutes&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 10080
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;transport_included&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;children_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;infants_allowed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;min_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;weekdays&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 7,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;integer&quot;,
+        &quot;minimum&quot;: 1,
+        &quot;maximum&quot;: 7
+      }
+    },
+    &quot;seasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionSeasonInput&quot;
+      }
+    },
+    &quot;closed_dates&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 366,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;format&quot;: &quot;date&quot;,
+        &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+        &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
+      }
+    },
+    &quot;shifts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 20,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionShiftInput&quot;
+      }
+    },
+    &quot;supplier_ids&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 20,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionResponse" tabindex="-1"><details><summary>ExcursionResponse</summary><p>Referencias: <a href="#schemas-Excursion">Excursion</a></p>
+<pre tabindex="0" aria-label="ExcursionResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Excursion&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPage" tabindex="-1"><details><summary>ExcursionPage</summary><p>Referencias: <a href="#schemas-Excursion">Excursion</a></p>
+<pre tabindex="0" aria-label="ExcursionPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/Excursion&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionChange" tabindex="-1"><details><summary>ExcursionChange</summary><p>Referencias: <a href="#schemas-ExcursionSnapshot">ExcursionSnapshot</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ExcursionSnapshot&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionSnapshot&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionHistoryPage" tabindex="-1"><details><summary>ExcursionHistoryPage</summary><p>Referencias: <a href="#schemas-ExcursionChange">ExcursionChange</a></p>
+<pre tabindex="0" aria-label="ExcursionHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionAvailability" tabindex="-1"><details><summary>ExcursionAvailability</summary><p>Referencias: <a href="#schemas-ExcursionActiveShift">ExcursionActiveShift</a> · <a href="#schemas-ExcursionUnavailabilityReason">ExcursionUnavailabilityReason</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionAvailability: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;excursion_id&quot;,
+    &quot;date&quot;,
+    &quot;available&quot;,
+    &quot;reasons&quot;,
+    &quot;shifts&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;excursion_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^20[0-9]{2}-[0-9]{2}-[0-9]{2}$&quot;,
+      &quot;description&quot;: &quot;Date between 2000-01-01 and 2099-12-31.&quot;
+    },
+    &quot;available&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;reasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionUnavailabilityReason&quot;
+      }
+    },
+    &quot;shifts&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 20,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionActiveShift&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionAvailabilityResponse" tabindex="-1"><details><summary>ExcursionAvailabilityResponse</summary><p>Referencias: <a href="#schemas-ExcursionAvailability">ExcursionAvailability</a></p>
+<pre tabindex="0" aria-label="ExcursionAvailabilityResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionAvailability&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupSnapshot" tabindex="-1"><details><summary>ExcursionPickupSnapshot</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupSnapshot: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;excursion_id&quot;,
+    &quot;place_id&quot;,
+    &quot;shift_id&quot;,
+    &quot;pickup_time&quot;,
+    &quot;location&quot;,
+    &quot;instructions&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;excursion_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;place_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;pickup_time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+    },
+    &quot;location&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;instructions&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;supplier_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickup" tabindex="-1"><details><summary>ExcursionPickup</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionPickup: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;excursion_id&quot;,
+    &quot;place_id&quot;,
+    &quot;place_name&quot;,
+    &quot;shift_id&quot;,
+    &quot;shift_name&quot;,
+    &quot;shift_departure_time&quot;,
+    &quot;pickup_time&quot;,
+    &quot;location&quot;,
+    &quot;instructions&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;excursion_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;place_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;place_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;shift_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;shift_departure_time&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;pickup_time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+    },
+    &quot;location&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;instructions&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;supplier_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;supplier_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupCreate" tabindex="-1"><details><summary>ExcursionPickupCreate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;place_id&quot;,
+    &quot;pickup_time&quot;,
+    &quot;location&quot;,
+    &quot;active&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;const&quot;: 0
+    },
+    &quot;place_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;supplier_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;pickup_time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+    },
+    &quot;location&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;instructions&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupRevision" tabindex="-1"><details><summary>ExcursionPickupRevision</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;place_id&quot;,
+    &quot;shift_id&quot;,
+    &quot;supplier_id&quot;,
+    &quot;pickup_time&quot;,
+    &quot;location&quot;,
+    &quot;instructions&quot;,
+    &quot;active&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;place_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;supplier_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;pickup_time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+    },
+    &quot;location&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;instructions&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupResponse" tabindex="-1"><details><summary>ExcursionPickupResponse</summary><p>Referencias: <a href="#schemas-ExcursionPickup">ExcursionPickup</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickup&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupResolutionResponse" tabindex="-1"><details><summary>ExcursionPickupResolutionResponse</summary><p>Referencias: <a href="#schemas-ExcursionPickup">ExcursionPickup</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupResolutionResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickup&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupPage" tabindex="-1"><details><summary>ExcursionPickupPage</summary><p>Referencias: <a href="#schemas-ExcursionPickup">ExcursionPickup</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickup&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupChange" tabindex="-1"><details><summary>ExcursionPickupChange</summary><p>Referencias: <a href="#schemas-ExcursionPickupSnapshot">ExcursionPickupSnapshot</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupSnapshot&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupSnapshot&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionPickupHistoryPage" tabindex="-1"><details><summary>ExcursionPickupHistoryPage</summary><p>Referencias: <a href="#schemas-ExcursionPickupChange">ExcursionPickupChange</a></p>
+<pre tabindex="0" aria-label="ExcursionPickupHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionPickupChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionConflict" tabindex="-1"><details><summary>ExcursionConflict</summary>
+<pre tabindex="0" aria-label="ExcursionConflict: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;error&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;error&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;code&quot;,
+        &quot;message&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;code&quot;: {
+          &quot;const&quot;: &quot;conflict&quot;
+        },
+        &quot;message&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 256
+        }
+      }
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-OperationBusinessInstant" tabindex="-1"><details><summary>OperationBusinessInstant</summary>
 <pre tabindex="0" aria-label="OperationBusinessInstant: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;string&quot;,

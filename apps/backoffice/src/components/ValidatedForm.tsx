@@ -1,5 +1,5 @@
 import { AlertTriangle, RefreshCw, Trash2 } from "lucide-react";
-import { type ReactNode, useCallback, useState } from "react";
+import { type BaseSyntheticEvent, type ReactNode, useCallback, useState } from "react";
 import {
   type DefaultValues,
   type FieldValues,
@@ -35,19 +35,22 @@ export type ConflictState = {
 export function useServerValidatedForm<
   TFieldValues extends FieldValues,
   TResult = unknown,
+  TCommandPayload = TFieldValues,
 >(options: {
   defaultValues: DefaultValues<TFieldValues>;
   allowedFields?: ReadonlySet<Path<TFieldValues>>;
   fieldAliases?: Readonly<Record<string, Path<TFieldValues>>>;
   expectedRevision?: number;
-  onSubmitCommand: (values: TFieldValues, operationId: string) => Promise<TResult>;
-  onSuccess?: (result: TResult, values: TFieldValues) => void;
+  prepareCommandPayload?: (values: TFieldValues) => TCommandPayload;
+  onSubmitCommand: (payload: TCommandPayload, operationId: string) => Promise<TResult>;
+  onSuccess?: (result: TResult) => void;
 }) {
   const {
     defaultValues,
     allowedFields,
     fieldAliases,
     expectedRevision,
+    prepareCommandPayload,
     onSubmitCommand,
     onSuccess,
   } = options;
@@ -60,10 +63,10 @@ export function useServerValidatedForm<
   const [rateOverlapExistingId, setRateOverlapExistingId] = useState<string | null>(null);
   const [lastOperationId, setLastOperationId] = useState<string | null>(null);
 
-  const command = useIdempotentCommand<TFieldValues, TResult>(onSubmitCommand);
+  const command = useIdempotentCommand<TCommandPayload, TResult>(onSubmitCommand);
 
   const handleFailure = useCallback(
-    (error: unknown, values: TFieldValues, commandUncertain: boolean) => {
+    (error: unknown, commandUncertain: boolean) => {
       if (isCatalogDuplicateError(error)) {
         setDuplicateExistingId(error.existingId);
         return;
@@ -113,7 +116,6 @@ export function useServerValidatedForm<
         return;
       }
       setRootErrors([es.patterns.form.validationSummary]);
-      void values;
     },
     [allowedFields, expectedRevision, fieldAliases, form.setError],
   );
@@ -127,11 +129,21 @@ export function useServerValidatedForm<
       setDuplicateExistingPartnerId(null);
       setRateOverlapExistingId(null);
 
-      let outcome: CommandSubmitOutcome<TFieldValues, TResult>;
+      let payload: TCommandPayload;
       try {
-        outcome = await command.submit(values);
+        payload = prepareCommandPayload
+          ? prepareCommandPayload(values)
+          : (values as unknown as TCommandPayload);
       } catch (error) {
-        handleFailure(error, values, command.isUncertainFor(values));
+        handleFailure(error, false);
+        return;
+      }
+
+      let outcome: CommandSubmitOutcome<TCommandPayload, TResult>;
+      try {
+        outcome = await command.submit(payload);
+      } catch (error) {
+        handleFailure(error, command.isUncertainFor(payload));
         return;
       }
       if (outcome.status === "blocked_by_uncertain" || outcome.status === "in_flight") {
@@ -139,12 +151,12 @@ export function useServerValidatedForm<
       }
       setLastOperationId(outcome.operationId);
       try {
-        onSuccess?.(outcome.result, values);
+        onSuccess?.(outcome.result);
       } catch (error) {
-        handleFailure(error, values, false);
+        handleFailure(error, false);
       }
     },
-    [command, form, handleFailure, onSuccess],
+    [command, form, handleFailure, onSuccess, prepareCommandPayload],
   );
 
   const retryOriginal = useCallback(async () => {
@@ -156,19 +168,19 @@ export function useServerValidatedForm<
     setRateOverlapExistingId(null);
     const original = command.uncertainOriginalPayload;
     if (!original) return;
-    let outcome: CommandSubmitOutcome<TFieldValues, TResult> | null;
+    let outcome: CommandSubmitOutcome<TCommandPayload, TResult> | null;
     try {
       outcome = await command.retryOriginal();
     } catch (error) {
-      handleFailure(error, original, command.isUncertainFor(original));
+      handleFailure(error, command.isUncertainFor(original));
       return;
     }
     if (outcome && outcome.status === "succeeded") {
       setLastOperationId(outcome.operationId);
       try {
-        onSuccess?.(outcome.result, original);
+        onSuccess?.(outcome.result);
       } catch (error) {
-        handleFailure(error, original, false);
+        handleFailure(error, false);
       }
     }
   }, [command, form, handleFailure, onSuccess]);
@@ -187,9 +199,17 @@ export function useServerValidatedForm<
     setRateOverlapExistingId(null);
   }, []);
 
+  const submitForm = useCallback(
+    (event?: BaseSyntheticEvent) => {
+      form.clearErrors();
+      return form.handleSubmit(handleValidSubmit)(event);
+    },
+    [form, handleValidSubmit],
+  );
+
   return {
     form,
-    [INTERNAL_SUBMIT]: form.handleSubmit(handleValidSubmit),
+    [INTERNAL_SUBMIT]: submitForm,
     pending: command.pending,
     uncertain: command.uncertain,
     blockedByUncertain: command.blockedByUncertain,
@@ -213,31 +233,44 @@ export function useServerValidatedForm<
 export type ServerValidatedFormController<
   TFieldValues extends FieldValues = FieldValues,
   TResult = unknown,
-> = ReturnType<typeof useServerValidatedForm<TFieldValues, TResult>>;
+  TCommandPayload = TFieldValues,
+> = ReturnType<typeof useServerValidatedForm<TFieldValues, TResult, TCommandPayload>>;
 
 /**
  * Mandatory wrapper around forms powered by `useServerValidatedForm` so uncertain
  * write banners, revision conflict recovery and server error summaries are never omitted.
  */
-export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknown>({
+export function ValidatedForm<
+  TFieldValues extends FieldValues,
+  TResult = unknown,
+  TCommandPayload = TFieldValues,
+>({
   controller,
   onReloadLatest,
   conflictCurrentRevision,
+  conflictTitle,
+  conflictDescription,
+  conflictReloadLabel,
   conflictComparison,
   conflictComparisonLoading = false,
   conflictComparisonError,
+  conflictDraftColumnLabel,
   conflictFocusOnMount = true,
   extraFeedback,
   className,
   "aria-label": ariaLabel,
   children,
 }: {
-  controller: ServerValidatedFormController<TFieldValues, TResult>;
+  controller: ServerValidatedFormController<TFieldValues, TResult, TCommandPayload>;
   onReloadLatest?: () => void;
   conflictCurrentRevision?: number;
+  conflictTitle?: string;
+  conflictDescription?: string;
+  conflictReloadLabel?: string;
   conflictComparison?: readonly ConflictFieldComparison[];
   conflictComparisonLoading?: boolean;
   conflictComparisonError?: string;
+  conflictDraftColumnLabel?: string;
   conflictFocusOnMount?: boolean;
   extraFeedback?: ReactNode;
   className?: string;
@@ -256,13 +289,17 @@ export function ValidatedForm<TFieldValues extends FieldValues, TResult = unknow
       )}
       {controller.conflict && (
         <RevisionConflictBanner
+          title={conflictTitle}
+          description={conflictDescription}
           expectedRevision={controller.conflict.expectedRevision}
           currentRevision={conflictCurrentRevision ?? controller.conflict.currentRevision}
           comparison={conflictComparison}
           comparisonLoading={conflictComparisonLoading}
           comparisonError={conflictComparisonError}
+          draftColumnLabel={conflictDraftColumnLabel}
           focusOnMount={conflictFocusOnMount}
           onReloadLatest={onReloadLatest}
+          reloadActionLabel={conflictReloadLabel}
           onDismiss={controller.dismissConflict}
         />
       )}

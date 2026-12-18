@@ -1,0 +1,513 @@
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, History, Pencil, Printer } from "lucide-react";
+import { type RefObject, useCallback, useId, useMemo, useState } from "react";
+import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
+import type { Membership } from "../../api/identity-response";
+import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
+import type { Reservation, ReservationChange, ReservationsApi } from "../../api/reservations-api";
+import { hasCapability } from "../../app/navigation";
+import { scopedQueryKey } from "../../app/query-client";
+import { Button } from "../../components/Button";
+import { StatePanel } from "../../components/StatePanel";
+import { es } from "../../i18n/es";
+import { ApiRequestError } from "../../lib/server-errors";
+import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
+import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
+import {
+  formatPassengersCompact,
+  formatReservationChangeSummary,
+  formatReservationChannelAgency,
+  formatReservationRateSummary,
+  formatReservationRouteTotal,
+} from "./reservation-helpers";
+import { formatSantoDomingoDateTime } from "./santo-domingo-time";
+
+function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiRequestError && (error.status === 404 || error.code === "not_found");
+}
+
+export function ReservationDetailView({
+  reservationsApi,
+  catalogApi,
+  partiesApi,
+  membership,
+  reservationId,
+  headingRef,
+}: {
+  reservationsApi: ReservationsApi;
+  catalogApi: CatalogApi;
+  partiesApi: PartiesApi;
+  membership: Membership;
+  reservationId: string;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
+  const canWrite = hasCapability(membership, "reservations.write");
+  const multiRouteNoticeId = useId();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyEntries, setHistoryEntries] = useState<readonly ReservationChange[]>([]);
+
+  const detailQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "reservations", "detail", reservationId),
+    queryFn: ({ signal }) => reservationsApi.getReservation(membership, reservationId, signal),
+  });
+
+  const voucherQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "reservations", "voucher", reservationId),
+    queryFn: ({ signal }) =>
+      reservationsApi.getReservationVoucher(membership, reservationId, signal),
+  });
+
+  const originsDirectoryQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "catalog", "origins-directory"),
+    queryFn: ({ signal }) => loadOriginsDirectory(catalogApi, membership, signal),
+    enabled: historyOpen,
+  });
+
+  const zonesDirectoryQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "catalog", "zones-directory"),
+    queryFn: ({ signal }) => loadZonesDirectory(catalogApi, membership, signal),
+    enabled: historyOpen,
+  });
+
+  const agenciesDirectoryQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "catalog", "agencies-directory"),
+    queryFn: ({ signal }) => loadAgenciesDirectory(partiesApi, membership, signal),
+    enabled: historyOpen,
+  });
+
+  const reservation = detailQuery.data;
+
+  const representativesQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "reservations", "representatives"),
+    queryFn: ({ signal }) => reservationsApi.listRepresentatives(membership, signal),
+    enabled: Boolean(reservation?.source === "representative" || historyOpen),
+  });
+
+  const contactPairs = useMemo(() => {
+    const unique = new Map<string, { agencyId: string; contactId: string }>();
+    const addPair = (agencyId: string | null | undefined, contactId: string | null | undefined) => {
+      if (agencyId && contactId) {
+        unique.set(`${agencyId}:${contactId}`, { agencyId, contactId });
+      }
+    };
+    if (reservation?.source === "agency") {
+      addPair(reservation.agency_id, reservation.contact_id);
+    }
+    if (historyOpen) {
+      for (const entry of historyEntries) {
+        addPair(entry.before?.agency_id, entry.before?.contact_id);
+        addPair(entry.after.agency_id, entry.after.contact_id);
+      }
+    }
+    return [...unique.values()];
+  }, [historyEntries, historyOpen, reservation]);
+
+  const contactQueries = useQueries({
+    queries: contactPairs.map((pair) => ({
+      queryKey: scopedQueryKey(
+        membership,
+        "parties",
+        "contact-detail",
+        pair.agencyId,
+        pair.contactId,
+      ),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        partiesApi.getContact(membership, pair.agencyId, pair.contactId, signal),
+    })),
+  });
+
+  const handleHistoryEntriesLoaded = useCallback((entries: readonly ReservationChange[]) => {
+    setHistoryEntries(entries);
+  }, []);
+
+  const historyResolvers = useMemo(() => {
+    const knownPlaceNames = new Map<string, string>();
+    if (originsDirectoryQuery.data?.places) {
+      for (const p of originsDirectoryQuery.data.places) {
+        knownPlaceNames.set(p.id, p.name);
+      }
+    }
+    if (reservation) {
+      for (const route of reservation.routes) {
+        if (route.origin_name) knownPlaceNames.set(route.origin_id, route.origin_name);
+        if (route.destination_name)
+          knownPlaceNames.set(route.destination_id, route.destination_name);
+      }
+    }
+
+    const contactStatusByPair = new Map<
+      string,
+      { isPending: boolean; name: string | null | undefined }
+    >();
+    contactPairs.forEach((pair, index) => {
+      const result = contactQueries[index];
+      contactStatusByPair.set(`${pair.agencyId}:${pair.contactId}`, {
+        isPending: Boolean(result?.isPending),
+        name: result?.data?.name,
+      });
+    });
+
+    return {
+      resolvePlaceName: (placeId: string) =>
+        knownPlaceNames.get(placeId) ??
+        (originsDirectoryQuery.isPending
+          ? es.catalog.rates.directoryLoadingLabel
+          : es.reservations.unavailableLabel),
+      resolveAgencyName: (agencyId: string | null) => {
+        if (!agencyId) return es.catalog.rates.generalAgency;
+        if (reservation?.agency_id === agencyId && reservation.agency_name) {
+          return reservation.agency_name;
+        }
+        const match = agenciesDirectoryQuery.data?.byId.get(agencyId);
+        if (match?.name) return match.name;
+        return agenciesDirectoryQuery.isPending
+          ? es.catalog.rates.directoryLoadingLabel
+          : es.reservations.unavailableLabel;
+      },
+      resolveContactName: (contactId: string | null, agencyId: string | null) => {
+        if (!contactId) return es.catalog.history.valueEmpty;
+        if (!agencyId) return es.reservations.unavailableLabel;
+        const status = contactStatusByPair.get(`${agencyId}:${contactId}`);
+        if (status?.name) return status.name;
+        if (status?.isPending) return es.catalog.rates.directoryLoadingLabel;
+        return es.reservations.unavailableLabel;
+      },
+      resolveRepresentativeName: (userId: number | null) => {
+        if (!userId) return es.catalog.history.valueEmpty;
+        const match = representativesQuery.data?.find((rep) => rep.id === userId);
+        if (match?.name) return match.name;
+        if (representativesQuery.isPending) return es.catalog.rates.directoryLoadingLabel;
+        return es.catalog.history.actorUser(userId);
+      },
+    };
+  }, [
+    agenciesDirectoryQuery.data?.byId,
+    agenciesDirectoryQuery.isPending,
+    contactPairs,
+    contactQueries,
+    originsDirectoryQuery.data?.places,
+    originsDirectoryQuery.isPending,
+    representativesQuery.data,
+    representativesQuery.isPending,
+    reservation,
+  ]);
+
+  if (detailQuery.isError && isNotFoundError(detailQuery.error)) {
+    return (
+      <div className="business-page">
+        <StatePanel
+          kind="empty"
+          title={es.reservations.notFoundTitle}
+          description={es.reservations.notFoundDescription}
+        />
+        <div className="actions">
+          <Link to="/app/reservaciones" className="button-link">
+            <ArrowLeft aria-hidden="true" />
+            {es.reservations.actions.backToList}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!reservation) {
+    if (detailQuery.isPending) {
+      return (
+        <div className="business-page">
+          <StatePanel kind="loading" title={es.reservations.loadingTitle} />
+        </div>
+      );
+    }
+    if (detailQuery.isError) {
+      return (
+        <div className="business-page">
+          <StatePanel
+            kind="error"
+            title={es.reservations.errors.loadDetailFailed}
+            description={detailQuery.error.message}
+            onRetry={() => void detailQuery.refetch()}
+          />
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const hasMultipleRoutes = reservation.routes.length > 1;
+  const primaryRoute = reservation.routes[0];
+  const currentZone =
+    !hasMultipleRoutes && primaryRoute?.zone_id
+      ? zonesDirectoryQuery.data?.byId.get(primaryRoute.zone_id)
+      : undefined;
+
+  const renderRouteRows = (routeItem: Reservation["routes"][number]) => (
+    <>
+      <dt>{es.reservations.columns.route}</dt>
+      <dd>
+        {routeItem.origin_name ?? es.reservations.unavailableLabel} →{" "}
+        {routeItem.destination_name ?? es.reservations.unavailableLabel}
+      </dd>
+      <dt>{es.reservations.columns.scheduledAt}</dt>
+      <dd>{formatSantoDomingoDateTime(routeItem.scheduled_at)}</dd>
+      <dt>{es.reservations.columns.mode}</dt>
+      <dd>{formatTransferModeLabel(routeItem.mode)}</dd>
+      <dt>{es.reservations.voucher.flightLabel}</dt>
+      <dd>{routeItem.flight ?? es.catalog.history.valueEmpty}</dd>
+    </>
+  );
+
+  const renderChannelRows = () => (
+    <>
+      <dt>{es.reservations.columns.channelAgency}</dt>
+      <dd>{formatReservationChannelAgency(reservation)}</dd>
+      {reservation.source === "agency" && (
+        <>
+          <dt>{es.reservations.form.fields.contact_id}</dt>
+          <dd>
+            {reservation.contact_id
+              ? historyResolvers.resolveContactName(reservation.contact_id, reservation.agency_id)
+              : es.reservations.form.noContactOption}
+          </dd>
+        </>
+      )}
+      {reservation.source === "representative" && (
+        <>
+          <dt>{es.reservations.form.fields.representative_user_id}</dt>
+          <dd>{historyResolvers.resolveRepresentativeName(reservation.representative_user_id)}</dd>
+        </>
+      )}
+      {reservation.agency_reference && (
+        <>
+          <dt>{es.reservations.form.fields.agency_reference}</dt>
+          <dd>{reservation.agency_reference}</dd>
+        </>
+      )}
+    </>
+  );
+
+  return (
+    <div className="business-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{es.reservations.eyebrow}</p>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {es.reservations.detail.title(reservation.code)}
+          </h1>
+          <p className="muted">
+            {formatReservationChannelAgency(reservation)} ·{" "}
+            {es.reservations.detail.revisionLabel(reservation.revision)}
+          </p>
+        </div>
+        <div className="actions">
+          <Link to="/app/reservaciones" className="button-link">
+            <ArrowLeft aria-hidden="true" />
+            {es.reservations.actions.backToList}
+          </Link>
+          {canWrite &&
+            (hasMultipleRoutes ? (
+              <Button
+                disabled
+                title={es.reservations.detail.multipleRoutesEditNotice}
+                aria-describedby={multiRouteNoticeId}
+              >
+                <Pencil aria-hidden="true" />
+                {es.reservations.actions.edit}
+              </Button>
+            ) : (
+              <Link
+                to="/app/reservaciones/$reservationId/editar"
+                params={{ reservationId: reservation.id }}
+                className="button-link primary"
+              >
+                <Pencil aria-hidden="true" />
+                {es.reservations.actions.edit}
+              </Link>
+            ))}
+          <Button onClick={() => setHistoryOpen((open) => !open)}>
+            <History aria-hidden="true" />
+            {es.catalog.actions.history}
+          </Button>
+          {voucherQuery.data && (
+            <Button onClick={() => window.print()}>
+              <Printer aria-hidden="true" />
+              {es.reservations.actions.printVoucher}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {canWrite && hasMultipleRoutes && (
+        <p id={multiRouteNoticeId} className="status" role="status">
+          {es.reservations.detail.multipleRoutesEditNotice}
+        </p>
+      )}
+
+      {detailQuery.isError && (
+        <div className="conflict-banner" role="alert">
+          <div className="conflict-banner-body">
+            <div>
+              <p className="state-title">{es.reservations.errors.loadDetailFailed}</p>
+              <p>{detailQuery.error.message}</p>
+            </div>
+          </div>
+          <div className="actions">
+            <Button pending={detailQuery.isFetching} onClick={() => void detailQuery.refetch()}>
+              {es.catalog.actions.retry}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="reservation-detail-grid">
+        <section className="editor home-card" aria-labelledby="res-data-heading">
+          <h2 id="res-data-heading">{es.reservations.detail.dataHeading}</h2>
+          <dl className="context-details">
+            <dt>{es.reservations.columns.code}</dt>
+            <dd>{reservation.code}</dd>
+            <dt>{es.reservations.columns.holder}</dt>
+            <dd>{reservation.holder_name}</dd>
+            <dt>{es.reservations.form.fields.email}</dt>
+            <dd>{reservation.email ?? es.catalog.history.valueEmpty}</dd>
+            <dt>{es.reservations.form.fields.phone}</dt>
+            <dd>{reservation.phone ?? es.catalog.history.valueEmpty}</dd>
+            <dt>{es.reservations.form.fields.language}</dt>
+            <dd>{reservation.language ?? es.catalog.history.valueEmpty}</dd>
+            <dt>{es.reservations.columns.passengers}</dt>
+            <dd>
+              {formatPassengersCompact(
+                reservation.adults,
+                reservation.children,
+                reservation.infants,
+              )}
+            </dd>
+            <dt>{es.reservations.form.fields.members}</dt>
+            <dd>
+              {reservation.members.length > 0
+                ? reservation.members.join(", ")
+                : es.catalog.history.valueEmpty}
+            </dd>
+            {!hasMultipleRoutes && reservation.routes[0] && renderRouteRows(reservation.routes[0])}
+            {!hasMultipleRoutes && renderChannelRows()}
+          </dl>
+          {hasMultipleRoutes && (
+            <>
+              {reservation.routes.map((routeItem, index) => (
+                <div key={routeItem.id} className="voucher-route-card">
+                  <p className="state-title">{es.reservations.detail.routeItemLabel(index + 1)}</p>
+                  <dl className="context-details">{renderRouteRows(routeItem)}</dl>
+                </div>
+              ))}
+              <dl className="context-details">{renderChannelRows()}</dl>
+            </>
+          )}
+        </section>
+
+        <section className="editor home-card" aria-labelledby="res-pricing-heading">
+          <h2 id="res-pricing-heading">{es.reservations.detail.pricingHeading}</h2>
+          {reservation.routes.length > 0 ? (
+            reservation.routes.map((routeItem, index) => (
+              <div
+                key={routeItem.id}
+                className={hasMultipleRoutes ? "voucher-route-card" : undefined}
+              >
+                {hasMultipleRoutes && (
+                  <p className="state-title">{es.reservations.detail.routeItemLabel(index + 1)}</p>
+                )}
+                <dl className="context-details">
+                  <dt>{es.reservations.filters.rateStatus}</dt>
+                  <dd>
+                    <span
+                      className={
+                        routeItem.rate_status === "authorized"
+                          ? "badge badge-active"
+                          : "badge badge-inactive"
+                      }
+                    >
+                      {routeItem.rate_status === "authorized"
+                        ? es.reservations.pricing.rateAuthorized
+                        : es.reservations.pricing.ratePendingBadge}
+                    </span>
+                  </dd>
+                  <dt>{es.reservations.detail.appliedRateLabel}</dt>
+                  <dd>
+                    {routeItem.rate
+                      ? es.reservations.pricing.optionLabel(
+                          routeItem.rate.vehicle,
+                          routeItem.rate.max_passengers,
+                          formatReservationRateSummary(routeItem.rate),
+                        )
+                      : es.reservations.pricing.ratePendingBadge}
+                  </dd>
+                  <dt>{es.reservations.detail.totalLabel}</dt>
+                  <dd>
+                    <strong>{formatReservationRouteTotal(routeItem)}</strong>
+                  </dd>
+                  {!hasMultipleRoutes && currentZone && (
+                    <>
+                      <dt>{es.catalog.places.fields.zone_assignment}</dt>
+                      <dd>
+                        {currentZone.code} · {currentZone.name}
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+            ))
+          ) : (
+            <p className="muted">—</p>
+          )}
+        </section>
+
+        <section className="editor home-card" aria-labelledby="res-notes-heading">
+          <h2 id="res-notes-heading">{es.reservations.detail.notesHeading}</h2>
+          <dl className="context-details">
+            <dt>{es.reservations.detail.publicNotesLabel}</dt>
+            <dd>{reservation.public_notes ?? es.reservations.detail.noNotes}</dd>
+            <dt>{es.reservations.detail.internalNotesLabel}</dt>
+            <dd className="internal-note-box">
+              {reservation.internal_notes ?? es.reservations.detail.noNotes}
+            </dd>
+          </dl>
+        </section>
+      </div>
+
+      {historyOpen && (
+        <div>
+          <CatalogHistoryPanel<ReservationChange>
+            recordName={reservation.code}
+            queryKeyPrefix={scopedQueryKey(membership, "reservations", "history", reservation.id)}
+            fetchPage={(page, signal) =>
+              reservationsApi.getReservationHistory(membership, reservation.id, page, signal)
+            }
+            formatEntryChanges={(entry) => formatReservationChangeSummary(entry, historyResolvers)}
+            onEntriesLoaded={handleHistoryEntriesLoaded}
+            onClose={() => setHistoryOpen(false)}
+          />
+        </div>
+      )}
+
+      <section aria-label={es.reservations.voucher.heading} className="voucher-section">
+        <div className="catalog-editor-header">
+          <h2>{es.reservations.voucher.heading}</h2>
+        </div>
+
+        {voucherQuery.isPending && (
+          <StatePanel kind="loading" title={es.reservations.voucher.loading} />
+        )}
+
+        {voucherQuery.isError && (
+          <StatePanel
+            kind="error"
+            title={es.reservations.voucher.error}
+            description={voucherQuery.error.message}
+            onRetry={() => void voucherQuery.refetch()}
+          />
+        )}
+
+        {voucherQuery.data && <ReservationVoucherPreview voucher={voucherQuery.data} />}
+      </section>
+    </div>
+  );
+}
