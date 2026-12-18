@@ -204,6 +204,7 @@ export function countActiveFilters(filters: UrlListFilters): number {
 export type ReservationsUrlSearch = {
   date_from: string;
   all_dates: boolean;
+  date_from_pinned?: boolean;
   date_to: string;
   code: string;
   agency_id: string;
@@ -245,12 +246,9 @@ export function parseReservationsUrlSearch(
 
   const rawAllDates = (get("all_dates") ?? "").trim();
   const rawDateFrom = (get("date_from") ?? "").trim();
+  const hasExplicitDateFrom = isValidCalendarDate(rawDateFrom);
   const all_dates = rawAllDates === "1" || rawAllDates === "true";
-  const date_from = isValidCalendarDate(rawDateFrom)
-    ? rawDateFrom
-    : all_dates
-      ? ""
-      : todayInSantoDomingo();
+  const date_from = hasExplicitDateFrom ? rawDateFrom : all_dates ? "" : todayInSantoDomingo();
 
   const rawDateTo = (get("date_to") ?? "").trim();
   const date_to = isValidCalendarDate(rawDateTo) ? rawDateTo : "";
@@ -276,6 +274,7 @@ export function parseReservationsUrlSearch(
   return {
     date_from,
     all_dates,
+    ...(hasExplicitDateFrom ? { date_from_pinned: true } : {}),
     date_to,
     code,
     agency_id,
@@ -287,13 +286,15 @@ export function parseReservationsUrlSearch(
 
 export function serializeReservationsUrlSearch(
   search: ReservationsUrlSearch,
-): Partial<Record<keyof ReservationsUrlSearch, string | number>> {
-  const out: Partial<Record<keyof ReservationsUrlSearch, string | number>> = {};
+): Partial<Record<Exclude<keyof ReservationsUrlSearch, "date_from_pinned">, string | number>> {
+  const out: Partial<
+    Record<Exclude<keyof ReservationsUrlSearch, "date_from_pinned">, string | number>
+  > = {};
   const today = todayInSantoDomingo();
 
   if (search.all_dates && !search.date_from) {
     out.all_dates = "1";
-  } else if (search.date_from && search.date_from !== today) {
+  } else if (search.date_from && (search.date_from_pinned || search.date_from !== today)) {
     out.date_from = search.date_from;
   }
 

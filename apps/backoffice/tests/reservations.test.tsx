@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +40,7 @@ import {
   composeSantoDomingoInstant,
   extractSantoDomingoDateTime,
   formatSantoDomingoDateTime,
+  msUntilNextSantoDomingoMidnight,
   resolvePlaceZoneOnDate,
   todayInSantoDomingo,
 } from "../src/features/reservations/santo-domingo-time";
@@ -2302,6 +2303,125 @@ describe("Review points 1 to 10 on #203", () => {
       expect(duplicateKeyWarnings).toEqual([]);
     } finally {
       errorSpy.mockRestore();
+    }
+  });
+
+  it("refreshes relative date_from on Santo Domingo midnight and focus while keeping explicitly pinned dates fixed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date("2026-12-18T23:59:50-04:00"));
+      expect(
+        msUntilNextSantoDomingoMidnight(
+          "2026-12-18",
+          new Date("2026-12-18T23:59:50-04:00").getTime(),
+        ),
+      ).toBe(10_050);
+
+      // Explicit ?date_from matching today is marked pinned and preserved in URL serialization
+      const explicitSameDay = parseReservationsUrlSearch("?date_from=2026-12-18");
+      expect(explicitSameDay.date_from).toBe("2026-12-18");
+      expect(explicitSameDay.date_from_pinned).toBe(true);
+      expect(serializeReservationsUrlSearch(explicitSameDay)).toEqual({ date_from: "2026-12-18" });
+
+      // 1) Relative date_from (omitted from URL) advances at RD midnight and window focus
+      const listRelativeSpy = vi
+        .fn<ReservationsApi["listReservations"]>()
+        .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false });
+      const relativeMocks = buildMockApis({ reservations: { listReservations: listRelativeSpy } });
+
+      renderWithReservationRouter(({ search, setSearch }) => (
+        <ReservationsListView
+          reservationsApi={relativeMocks.reservationsApi}
+          partiesApi={relativeMocks.partiesApi}
+          membership={adminMembership}
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ));
+
+      await waitFor(() =>
+        expect(listRelativeSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-18" }),
+          expect.any(AbortSignal),
+        ),
+      );
+      const dateFromInput = screen.getByLabelText<HTMLInputElement>(
+        es.reservations.filters.dateFrom,
+      );
+      expect(dateFromInput.value).toBe("2026-12-18");
+
+      // Cross Santo Domingo midnight via scheduled midnight timer
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      await waitFor(() => {
+        expect(dateFromInput.value).toBe("2026-12-19");
+        expect(listRelativeSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-19" }),
+          expect.any(AbortSignal),
+        );
+      });
+
+      // Advance clock past another midnight and regain window focus
+      vi.setSystemTime(new Date("2026-12-20T00:05:00-04:00"));
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => {
+        expect(dateFromInput.value).toBe("2026-12-20");
+        expect(listRelativeSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-20" }),
+          expect.any(AbortSignal),
+        );
+      });
+
+      cleanup();
+
+      // 2) Explicitly pinned date_from must NOT change across midnight or focus
+      vi.setSystemTime(new Date("2026-12-18T23:59:50-04:00"));
+      const listPinnedSpy = vi
+        .fn<ReservationsApi["listReservations"]>()
+        .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false });
+      const pinnedMocks = buildMockApis({ reservations: { listReservations: listPinnedSpy } });
+      const pinnedSearch = parseReservationsUrlSearch("?date_from=2026-12-18");
+
+      renderWithReservationRouter(() => (
+        <ReservationsListView
+          reservationsApi={pinnedMocks.reservationsApi}
+          partiesApi={pinnedMocks.partiesApi}
+          membership={adminMembership}
+          search={pinnedSearch}
+          onSearchChange={vi.fn()}
+        />
+      ));
+      await waitFor(() =>
+        expect(listPinnedSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-18" }),
+          expect.any(AbortSignal),
+        ),
+      );
+      const pinnedInput = screen.getByLabelText<HTMLInputElement>(es.reservations.filters.dateFrom);
+      expect(pinnedInput.value).toBe("2026-12-18");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      vi.setSystemTime(new Date("2026-12-19T00:05:00-04:00"));
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+
+      expect(pinnedInput.value).toBe("2026-12-18");
+      const calledWithNextDay = listPinnedSpy.mock.calls.some(
+        ([, filters]) => filters?.date_from === "2026-12-19",
+      );
+      expect(calledWithNextDay).toBe(false);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

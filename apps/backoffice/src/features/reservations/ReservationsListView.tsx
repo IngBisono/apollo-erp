@@ -23,7 +23,7 @@ import {
   formatReservationChannelAgency,
   formatReservationRouteTotal,
 } from "./reservation-helpers";
-import { formatSantoDomingoDateTime } from "./santo-domingo-time";
+import { formatSantoDomingoDateTime, msUntilNextSantoDomingoMidnight } from "./santo-domingo-time";
 
 export function ReservationsListView({
   reservationsApi,
@@ -49,22 +49,58 @@ export function ReservationsListView({
   const [draftCode, setDraftCode] = useState(search.code);
   const [draftHolder, setDraftHolder] = useState("");
   const [appliedHolder, setAppliedHolder] = useState("");
+  const [currentToday, setCurrentToday] = useState(() => todayInSantoDomingo());
+  const [relativeAnchorToday, setRelativeAnchorToday] = useState(() => todayInSantoDomingo());
 
   useEffect(() => {
     setDraftCode(search.code);
   }, [search.code]);
+
+  useEffect(() => {
+    const syncToday = () => {
+      const nextToday = todayInSantoDomingo();
+      setCurrentToday((prev) => (prev === nextToday ? prev : nextToday));
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState !== "hidden") {
+        syncToday();
+      }
+    };
+    const delayMs = msUntilNextSantoDomingoMidnight(currentToday);
+    const timer = window.setTimeout(syncToday, delayMs);
+    window.addEventListener("focus", syncToday);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", syncToday);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [currentToday]);
+
+  const isRelativeDateFrom =
+    !search.all_dates &&
+    !search.date_from_pinned &&
+    (!search.date_from ||
+      search.date_from === relativeAnchorToday ||
+      search.date_from === currentToday);
+  const effectiveDateFrom = search.all_dates
+    ? ""
+    : isRelativeDateFrom
+      ? currentToday
+      : search.date_from;
 
   const commitSearch = useCallback(
     (patch: Partial<ReservationsUrlSearch>) => {
       setAppliedHolder(draftHolder.trim().slice(0, 160));
       onSearchChange({
         ...search,
+        date_from: effectiveDateFrom,
         code: draftCode.trim().slice(0, 32),
         ...patch,
         page: patch.page ?? 1,
       });
     },
-    [draftCode, draftHolder, onSearchChange, search],
+    [draftCode, draftHolder, effectiveDateFrom, onSearchChange, search],
   );
 
   const agenciesDirectoryQuery = useQuery({
@@ -77,7 +113,7 @@ export function ReservationsListView({
       membership,
       "reservations",
       "list",
-      search.date_from,
+      effectiveDateFrom,
       search.all_dates,
       search.date_to,
       search.code,
@@ -91,7 +127,7 @@ export function ReservationsListView({
       reservationsApi.listReservations(
         membership,
         {
-          date_from: search.date_from || undefined,
+          date_from: effectiveDateFrom || undefined,
           date_to: search.date_to || undefined,
           code: search.code || undefined,
           holder: appliedHolder || undefined,
@@ -158,7 +194,7 @@ export function ReservationsListView({
   );
 
   const extraActiveCount =
-    (search.date_from ? 1 : 0) +
+    (effectiveDateFrom ? 1 : 0) +
     (search.date_to ? 1 : 0) +
     (search.code.trim() ? 1 : 0) +
     (appliedHolder ? 1 : 0);
@@ -363,7 +399,7 @@ export function ReservationsListView({
                 <Input
                   id={dateFromId}
                   type="date"
-                  value={search.date_from}
+                  value={effectiveDateFrom}
                   onChange={(event) => {
                     const nextVal = isValidCalendarDate(event.target.value)
                       ? event.target.value
@@ -371,15 +407,17 @@ export function ReservationsListView({
                     commitSearch({
                       date_from: nextVal,
                       all_dates: !nextVal,
+                      date_from_pinned: Boolean(nextVal),
                     });
                   }}
                 />
-                {search.date_from ? (
+                {effectiveDateFrom ? (
                   <Button
                     onClick={() =>
                       commitSearch({
                         date_from: "",
                         all_dates: true,
+                        date_from_pinned: false,
                       })
                     }
                   >
@@ -387,12 +425,16 @@ export function ReservationsListView({
                   </Button>
                 ) : (
                   <Button
-                    onClick={() =>
+                    onClick={() => {
+                      const nextToday = todayInSantoDomingo();
+                      setCurrentToday(nextToday);
+                      setRelativeAnchorToday(nextToday);
                       commitSearch({
-                        date_from: todayInSantoDomingo(),
+                        date_from: nextToday,
                         all_dates: false,
-                      })
-                    }
+                        date_from_pinned: false,
+                      });
+                    }}
                   >
                     {es.reservations.fromTodayAction}
                   </Button>
@@ -421,6 +463,9 @@ export function ReservationsListView({
           })
         }
         onClearAll={() => {
+          const nextToday = todayInSantoDomingo();
+          setCurrentToday(nextToday);
+          setRelativeAnchorToday(nextToday);
           setDraftCode("");
           setDraftHolder("");
           setAppliedHolder("");
