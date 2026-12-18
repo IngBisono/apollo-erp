@@ -100,7 +100,7 @@ export async function checkPartiesHttp(client, users, fixture) {
 
   for (const [profile, request] of Object.entries(actors)) {
     const canReadAgency = !['operations', 'support-enrolled'].includes(profile);
-    const canReadSupplier = !['reservations', 'sales', 'support-enrolled'].includes(profile);
+    const canReadSupplier = !['sales', 'support-enrolled'].includes(profile);
     const agencyStatus = canReadAgency ? 200 : 403;
     const supplierStatus = canReadSupplier ? 200 : 403;
     for (const path of [agencies, agencyPath, agencyPath + '/history', contacts, contactPath, contactPath + '/history']) {
@@ -113,12 +113,73 @@ export async function checkPartiesHttp(client, users, fixture) {
       }
     }
     if (!['administrator', 'mfa-admin-branch'].includes(profile)) {
-      for (const [path, input] of [[agencies, createAgency], [contacts, createContact],
-        [suppliers, command({ services: ['transport'], partner_id: secretSupplier.partner_id })]]) {
+      for (const [path, input] of [[agencies, createAgency], [contacts, createContact]]) {
         const reply = await request(path, 'POST', input, 403);
         assert.deepEqual(Object.keys(reply.error).sort(), ['code', 'message']);
       }
+      if (profile !== 'operations') {
+        const reply = await request(suppliers, 'POST', command({ services: ['transport'], partner_id: secretSupplier.partner_id }), 403);
+        assert.deepEqual(Object.keys(reply.error).sort(), ['code', 'message']);
+      }
     }
+  }
+
+  // Reservations vs Operations supplier capability boundaries:
+  // Operations creates, edits, deactivates and reactivates; Reservations reads and edits without changing active; Sales & Finance cannot mutate.
+  const opsCreated = (await actors.operations(suppliers, 'POST', command({
+    services: ['transport'],
+    partner: { name: 'Proveedor Operaciones F19', email: 'ops-supplier@example.invalid', phone: '809-555-0201' },
+  }))).data;
+  const opsSupplierPath = suppliers + '/' + opsCreated.id;
+  const resReadOps = (await actors.reservations(opsSupplierPath)).data;
+  assert.equal(resReadOps.name, 'Proveedor Operaciones F19');
+
+  // Reservations cannot deactivate an active supplier (403 without side effects).
+  assert.deepEqual(await actors.reservations(opsSupplierPath, 'PATCH', command({
+    active: false, services: ['excursion'],
+  }, 1), 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
+  assert.equal((await actors.operations(opsSupplierPath)).data.revision, 1);
+
+  // Reservations edits canonical fields & services keeping active unchanged (200).
+  const resEdited = (await actors.reservations(opsSupplierPath, 'PATCH', command({
+    active: true,
+    services: ['transport', 'excursion'],
+    partner: { name: 'Proveedor Editado Reservas', tax_id: '131222333', email: 'res-supplier@example.invalid', phone: '809-555-0202' },
+    expected_partner_version: resReadOps.partner_version,
+  }, 1))).data;
+  assert.equal(resEdited.revision, 2);
+  assert.deepEqual(resEdited.services, ['excursion', 'transport']);
+  assert.equal((await actors.operations(opsSupplierPath)).data.name, 'Proveedor Editado Reservas');
+
+  // Operations deactivates, then Reservations cannot reactivate (403) but can still edit with active=false.
+  const opsDeactivated = (await actors.operations(opsSupplierPath, 'PATCH', {
+    operation_id: randomUUID(), expected_revision: 2, active: false, services: ['excursion', 'transport'],
+  })).data;
+  assert.equal(opsDeactivated.revision, 3);
+  assert.equal(opsDeactivated.active, false);
+
+  assert.deepEqual(await actors.reservations(opsSupplierPath, 'PATCH', {
+    operation_id: randomUUID(), expected_revision: 3, active: true, services: ['excursion'],
+  }, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
+  assert.equal((await actors.reservations(opsSupplierPath)).data.active, false);
+
+  const resEditedInactive = (await actors.reservations(opsSupplierPath, 'PATCH', {
+    operation_id: randomUUID(), expected_revision: 3, active: false, services: ['excursion'],
+  })).data;
+  assert.equal(resEditedInactive.revision, 4);
+  assert.equal(resEditedInactive.active, false);
+
+  const opsReactivated = (await actors.operations(opsSupplierPath, 'PATCH', {
+    operation_id: randomUUID(), expected_revision: 4, active: true, services: ['excursion'],
+  })).data;
+  assert.equal(opsReactivated.revision, 5);
+  assert.equal(opsReactivated.active, true);
+
+  // Sales and Finance cannot mutate suppliers via PATCH either.
+  for (const role of ['sales', 'finance']) {
+    await actors[role](opsSupplierPath, 'PATCH', {
+      operation_id: randomUUID(), expected_revision: 5, active: true, services: ['transport'],
+    }, 403);
   }
   const revisedCompany = { name: 'Cámbio canónico', email: read.email, phone: read.phone, tax_id: read.tax_id };
   for (const field of ['email', 'phone', 'tax_id']) {

@@ -2821,7 +2821,7 @@ pre {
 <section class="api-operation" aria-labelledby="listPartySuppliers">
 <h2 id="listPartySuppliers" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers</h2>
 <p><code>listPartySuppliers</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
+<p lang="en">Requires a current operator membership with reservations.view, reservations.write, operations.view, operations.dispatch, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -2866,7 +2866,7 @@ pre {
 <section class="api-operation" aria-labelledby="createPartySupplier">
 <h2 id="createPartySupplier" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/parties/suppliers</h2>
 <p><code>createPartySupplier</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.</p>
+<p lang="en">Requires operations.dispatch or configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -2923,7 +2923,7 @@ pre {
 <section class="api-operation" aria-labelledby="getPartySupplier">
 <h2 id="getPartySupplier" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers/{id}</h2>
 <p><code>getPartySupplier</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.</p>
+<p lang="en">Requires a current operator membership with reservations.view, reservations.write, operations.view, operations.dispatch, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -2959,7 +2959,7 @@ pre {
 <section class="api-operation" aria-labelledby="revisePartySupplier">
 <h2 id="revisePartySupplier" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/suppliers/{id}</h2>
 <p><code>revisePartySupplier</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.</p>
+<p lang="en">Requires reservations.write, operations.dispatch or configuration.manage. Changing active additionally requires operations.dispatch or configuration.manage and returns 403 otherwise without modifying state; keeping the current active value is permitted. Reusing the operation ID returns the original tourism snapshot when the actor and intent match.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3019,7 +3019,7 @@ pre {
 <section class="api-operation" aria-labelledby="getPartySupplierHistory">
 <h2 id="getPartySupplierHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/parties/suppliers/{id}/history</h2>
 <p><code>getPartySupplierHistory</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.</p>
+<p lang="en">Requires a current operator membership with reservations.view, reservations.write, operations.view, operations.dispatch, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {

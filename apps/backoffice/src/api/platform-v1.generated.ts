@@ -599,13 +599,13 @@ export interface paths {
         };
         /**
          * List supplier profiles
-         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.
+         * @description Requires a current operator membership with reservations.view, reservations.write, operations.view, operations.dispatch, finance.view or configuration.manage. Safe to retry. Sorted by normalized canonical name and then profile ID, with unavailable partners last. Use active=true for profiles currently available. Up to 25 per page with no total.
          */
         readonly get: operations["listPartySuppliers"];
         readonly put?: never;
         /**
          * Create supplier profile
-         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.
+         * @description Requires operations.dispatch or configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Use partner to create a canonical record or partner_id to explicitly link an existing compatible partner. A matching record yields 409 for explicit linking.
          */
         readonly post: operations["createPartySupplier"];
         readonly delete?: never;
@@ -629,7 +629,7 @@ export interface paths {
         };
         /**
          * Read supplier profile
-         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.
+         * @description Requires a current operator membership with reservations.view, reservations.write, operations.view, operations.dispatch, finance.view or configuration.manage. Safe to retry. Reports canonical partner status and effective availability.
          */
         readonly get: operations["getPartySupplier"];
         readonly put?: never;
@@ -639,7 +639,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise supplier profile
-         * @description Requires configuration.manage. Reusing the operation ID returns the original tourism snapshot when the actor and intent match. Declares the desired profile revision and active state. To edit canonical fields, send partner and the current expected_partner_version together. Include every canonical field for this partner type. Send null explicitly to clear a nullable field.
+         * @description Requires reservations.write, operations.dispatch or configuration.manage. Changing active additionally requires operations.dispatch or configuration.manage and returns 403 otherwise without modifying state; keeping the current active value is permitted. Reusing the operation ID returns the original tourism snapshot when the actor and intent match.
          */
         readonly patch: operations["revisePartySupplier"];
         readonly trace?: never;
@@ -659,7 +659,7 @@ export interface paths {
         };
         /**
          * Read supplier history
-         * @description Requires a current operator membership with operations.view, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.
+         * @description Requires a current operator membership with reservations.view, reservations.write, operations.view, operations.dispatch, finance.view or configuration.manage. Safe to retry. The journal records profile snapshots and the names of changed canonical fields, without storing their values.
          */
         readonly get: operations["getPartySupplierHistory"];
         readonly put?: never;
