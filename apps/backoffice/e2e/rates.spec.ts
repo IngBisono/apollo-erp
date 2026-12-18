@@ -93,6 +93,7 @@ async function installMockRatesBackend(page: Page) {
     ends_on: string | null;
     agency_id: string | null;
     active: boolean;
+    applies_both_directions: boolean;
     revision: number;
   }> = [
     {
@@ -109,6 +110,7 @@ async function installMockRatesBackend(page: Page) {
       ends_on: null,
       agency_id: null,
       active: true,
+      applies_both_directions: false,
       revision: 1,
     },
   ];
@@ -184,6 +186,7 @@ async function installMockRatesBackend(page: Page) {
           ends_on: (body.ends_on as string | null) ?? null,
           agency_id: (body.agency_id as string | null) ?? null,
           active: Boolean(body.active),
+          applies_both_directions: Boolean(body.applies_both_directions),
           revision: 1,
         };
         rates.push(created);
@@ -201,6 +204,7 @@ async function installMockRatesBackend(page: Page) {
           starts_on: String(body.starts_on),
           ends_on: (body.ends_on as string | null) ?? null,
           active: Boolean(body.active),
+          applies_both_directions: Boolean(body.applies_both_directions),
           revision: rates[existingIndex].revision + 1,
         };
         rates[existingIndex] = updated;

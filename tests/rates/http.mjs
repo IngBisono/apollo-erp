@@ -33,16 +33,25 @@ export async function checkRatesHttp(client, users, fixture) {
   const agency = (await admin('/parties/agencies', 'POST', cmd({ ...agencyFields, partner: { name: 'Synthetic transfer buyer' } }))).data.id;
   const otherAgency = (await admin('/parties/agencies', 'POST', cmd({ ...agencyFields, partner: { name: 'Synthetic transfer buyer without special rates' } }))).data.id;
   const terms = { origin_id: origin, zone_id: zone, mode: 'private', vehicle: 'Ván', max_passengers: 6,
-    charge_unit: 'service', currency: 'USD', amount: '0.10', starts_on: '2030-01-01', ends_on: '2030-02-01' };
+    charge_unit: 'service', currency: 'USD', amount: '0.10', starts_on: '2030-01-01', ends_on: '2030-02-01',
+    applies_both_directions: false };
   const first = cmd(terms);
   const generic = (await admin(base, 'POST', first)).data;
+  assert.equal(generic.applies_both_directions, false);
   const path = base + '/' + generic.id;
-  const agencyTerms = { ...terms, agency_id: agency, max_passengers: 4, amount: '9999999999.99' };
+  const agencyTerms = { ...terms, agency_id: agency, max_passengers: 4, amount: '9999999999.99', applies_both_directions: true };
   const special = (await requests['mfa-admin-branch'](base, 'POST', cmd(agencyTerms))).data;
-  const options = (date, passengers, agencyId, mode = 'private') => base + '/options?' + new URLSearchParams({
+  assert.equal(special.applies_both_directions, true);
+  const options = (date, passengers, agencyId, mode = 'private', direction) => base + '/options?' + new URLSearchParams({
     origin_id: origin, zone_id: zone, date, mode, passengers,
     ...(agencyId ? { agency_id: agencyId } : {}),
+    ...(direction ? { direction } : {}),
   });
+  await admin(base, 'POST', cmd({ ...terms, applies_both_directions: undefined }), 422);
+  await admin(options('2030-01-01', 4, undefined, 'private', 'local'), 'GET', undefined, 422);
+  // One-way generic rate omitted on departure; bidirectional special agency rate included on departure.
+  assert.deepEqual(await (async () => (await admin(options('2030-01-01', 4, otherAgency, 'private', 'departure'))).data)(), []);
+  assert.deepEqual((await admin(options('2030-01-01', 4, agency, 'private', 'departure'))).data.map(r => r.id), [special.id]);
   assert.equal((await admin(path)).data.amount, '0.10');
   await admin(base + '/' + missing, 'GET', undefined, 404);
   await admin(base + '/' + missing + '/history', 'GET', undefined, 404);
@@ -54,7 +63,7 @@ export async function checkRatesHttp(client, users, fixture) {
   assert.equal(overlap.error.existing_id, generic.id);
   for (const amount of [0.1, '0.00', '10000000000.00']) await admin(base, 'POST', cmd({ ...terms, amount }), 422);
 
-  const choice = async (date, passengers, id, mode) => (await admin(options(date, passengers, id, mode))).data;
+  const choice = async (date, passengers, id, mode, direction) => (await admin(options(date, passengers, id, mode, direction))).data;
   assert.deepEqual(await choice('2030-01-01', 4, agency), [{
     id: special.id, revision: 1, amount: '9999999999.99', charge_unit: 'service', currency: 'USD', vehicle: 'Ván', max_passengers: 4,
   }]);
@@ -79,13 +88,17 @@ export async function checkRatesHttp(client, users, fixture) {
     await requests[role](base, 'POST', cmd(terms), 403);
   }
 
-  const edited = (await admin(path, 'PATCH', cmd({ ...terms, amount: '0.20' }, 1))).data;
+  const edited = (await admin(path, 'PATCH', cmd({ ...terms, amount: '0.20', applies_both_directions: true }, 1))).data;
   assert.equal(edited.revision, 2);
+  assert.equal(edited.applies_both_directions, true);
+  assert.deepEqual((await choice('2030-01-01', 4, otherAgency, 'private', 'departure')).map(r => r.id), [generic.id]);
   await admin(path, 'PATCH', cmd(terms, 1), 409);
   const history = (await admin(path + '/history')).data;
   assert.equal(history[0].actor_name, 'Synthetic session user');
   assert.equal(history[0].before.amount, '0.10');
+  assert.equal(history[0].before.applies_both_directions, false);
   assert.equal(history[0].after.amount, '0.20');
+  assert.equal(history[0].after.applies_both_directions, true);
   assert.ok(history.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
 
   const sharedAgencyRate = (await admin(base, 'POST', cmd({ ...agencyTerms, mode: 'shared' }))).data;

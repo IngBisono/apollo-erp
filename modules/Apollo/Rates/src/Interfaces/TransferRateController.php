@@ -66,9 +66,11 @@ final readonly class TransferRateController
                 'mode'       => ['required', Rule::in(TransferTerms::MODES)],
                 'date'       => ['required', 'string', 'date_format:Y-m-d'],
                 'passengers' => ['required', 'string', 'regex:/^[1-9][0-9]{0,9}$/D', 'numeric', 'max:2147483647'],
+                'direction'  => ['sometimes', 'required', Rule::in(TransferRateSearch::DIRECTIONS)],
             ]);
             $search = new TransferRateSearch($params['origin_id'], $params['zone_id'], $params['date'],
-                $params['mode'], (int) $params['passengers'], $params['agency_id'] ?? null);
+                $params['mode'], (int) $params['passengers'], $params['agency_id'] ?? null,
+                $params['direction'] ?? TransferRateSearch::DIRECTION_ARRIVAL);
 
             return ['data' => $this->rates->options($search)];
         });
@@ -85,24 +87,25 @@ final readonly class TransferRateController
                 throw new InvalidArgumentException('Invalid command body.');
             }
             $input = $this->validate((array) $body, [
-                'operation_id'      => $this->idRules(required: true),
-                'expected_revision' => ['required', 'integer:strict', $id === null ? 'in:0' : 'between:1,2147483646'],
-                'origin_id'         => $this->idRules(required: true),
-                'zone_id'           => $this->idRules(required: true),
-                'mode'              => ['required', Rule::in(TransferTerms::MODES)],
-                'vehicle'           => ['required', 'string', 'max:80'],
-                'max_passengers'    => ['required', 'integer:strict', 'between:1,2147483647'],
-                'charge_unit'       => ['required', Rule::in(TransferTerms::CHARGE_UNITS)],
-                'currency'          => ['required', Rule::in(TransferTerms::CURRENCIES)],
-                'amount'            => ['required', 'string', 'regex:/^'.TransferTerms::AMOUNT.'$/D'],
-                'starts_on'         => ['required', 'string', 'date_format:Y-m-d'],
-                'ends_on'           => ['nullable', 'string', 'date_format:Y-m-d'],
-                'agency_id'         => ['nullable', 'string', 'regex:/^'.TransferTerms::UUID.'$/D'],
-                'active'            => ['required', 'boolean:strict'],
+                'operation_id'            => $this->idRules(required: true),
+                'expected_revision'       => ['required', 'integer:strict', $id === null ? 'in:0' : 'between:1,2147483646'],
+                'origin_id'               => $this->idRules(required: true),
+                'zone_id'                 => $this->idRules(required: true),
+                'mode'                    => ['required', Rule::in(TransferTerms::MODES)],
+                'vehicle'                 => ['required', 'string', 'max:80'],
+                'max_passengers'          => ['required', 'integer:strict', 'between:1,2147483647'],
+                'charge_unit'             => ['required', Rule::in(TransferTerms::CHARGE_UNITS)],
+                'currency'                => ['required', Rule::in(TransferTerms::CURRENCIES)],
+                'amount'                  => ['required', 'string', 'regex:/^'.TransferTerms::AMOUNT.'$/D'],
+                'starts_on'               => ['required', 'string', 'date_format:Y-m-d'],
+                'ends_on'                 => ['nullable', 'string', 'date_format:Y-m-d'],
+                'agency_id'               => ['nullable', 'string', 'regex:/^'.TransferTerms::UUID.'$/D'],
+                'active'                  => ['required', 'boolean:strict'],
+                'applies_both_directions' => ['required', 'boolean:strict'],
             ]);
             $terms = new TransferTerms($input['origin_id'], $input['zone_id'], $input['mode'], $input['vehicle'],
                 $input['max_passengers'], $input['charge_unit'], $input['currency'], $input['amount'], $input['starts_on'],
-                $input['ends_on'] ?? null, $input['agency_id'] ?? null, $input['active']);
+                $input['ends_on'] ?? null, $input['agency_id'] ?? null, $input['active'], $input['applies_both_directions']);
             $operation = $input['operation_id'];
 
             return ['data' => $this->rates->apply(new TransferRateCommand($id ?? $operation, $operation, $input['expected_revision'], $terms))];

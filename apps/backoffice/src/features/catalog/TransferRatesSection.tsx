@@ -256,6 +256,7 @@ function TransferRateEditorForm({
           ends_on: exclusiveEndsOn,
           agency_id: agencyId,
           active: values.active,
+          applies_both_directions: editingRate.applies_both_directions,
         });
       }
 
@@ -274,6 +275,7 @@ function TransferRateEditorForm({
         ends_on: exclusiveEndsOn,
         agency_id: agencyId,
         active: values.active,
+        applies_both_directions: false,
       });
     },
   });
@@ -867,6 +869,7 @@ function TransferRateNewValidityPanel({
         ends_on: cleanStartsOn,
         agency_id: sourceRate.agency_id,
         active: sourceRate.active,
+        applies_both_directions: sourceRate.applies_both_directions,
       });
     } catch (error) {
       if (isUncertainWriteOutcome(error)) {
@@ -989,6 +992,7 @@ function TransferRateNewValidityPanel({
       ends_on: sourceRate.ends_on,
       agency_id: sourceRate.agency_id,
       active: true,
+      applies_both_directions: sourceRate.applies_both_directions,
     };
 
     await executeStep1ThenStep2(step1OpId, step2OpId, cleanStartsOn, step2Payload);
@@ -1307,6 +1311,7 @@ export function TransferRatesSection({
         ends_on: rate.ends_on,
         agency_id: rate.agency_id,
         active: nextActive,
+        applies_both_directions: rate.applies_both_directions,
       }),
     activeOf: (rate) => rate.active,
     onSuccess: (updated) => {

@@ -215,6 +215,7 @@ try {
   stage = 'recovered-canonical-key-and-privileges';
   assert.equal(target.sql("SELECT has_table_privilege('i21_runtime','apollo_platform.installation_binding','SELECT') AND NOT has_table_privilege('i21_runtime','apollo_platform.installation_binding','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_database_privilege('i21_runtime','postgres','CONNECT')"), 't');
   assert.equal(target.sql("SELECT has_column_privilege('i21_runtime','public.apollo_rates_transfers','amount','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_rates_transfers','applies_both_directions','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_rates_transfers','operator_id','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfers','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','INSERT') " +

@@ -31,6 +31,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   const sentinelRate = (await admin('/rates/transfers', 'POST', cmd({
     origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Ops', max_passengers: 6,
     charge_unit: 'service', currency: 'USD', amount: '99.99', starts_on: '2033-01-01', ends_on: '2033-02-01', active: true,
+    applies_both_directions: false,
   }))).data;
   const agency = (await admin('/parties/agencies', 'POST', cmd({ reference_policy: 'required', active: true, partner: { name: 'Agencia Ops Test' } }))).data.id;
   const transportSupplier = (await admin('/parties/suppliers', 'POST', cmd({ active: true, services: ['transport'], partner: { name: 'Transporte Ops Activo' } }))).data;
