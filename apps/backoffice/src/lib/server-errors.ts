@@ -151,6 +151,12 @@ export function isReservationRateConflictError(
   );
 }
 
+export function isOperationInvalidTransitionError(error: unknown): error is ApiRequestError {
+  return (
+    error instanceof ApiRequestError && error.status === 409 && error.code === "invalid_transition"
+  );
+}
+
 export function isPartyDuplicateError(
   error: unknown,
 ): error is ApiRequestError & { existingPartnerId: number } {
