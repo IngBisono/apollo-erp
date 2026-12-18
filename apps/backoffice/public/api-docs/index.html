@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-U+XC8j7UxmC5ntCkt0u0qUZ/Tpf1rVvShyeMe+P82+A='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-1zLQNqpiLsUx+T2a2Pi/i9at2Tkf8kgHX6MRZHdqkaU='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -886,6 +886,7 @@ footer {
 .badge {
   display: inline-flex;
   align-items: center;
+  gap: 5px;
   width: fit-content;
   max-width: 100%;
   padding: 2px 8px;
@@ -1121,6 +1122,74 @@ textarea.input {
   margin: 0 0 6px;
   font-size: 14px;
 }
+.dialog-content-wide {
+  width: min(calc(100vw - 24px), 620px);
+}
+.operations-refresh-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.operations-date-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.operation-attention-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.badge-attention-warn {
+  border-color: var(--control-line);
+  background: var(--subtle);
+  color: var(--text);
+  font-weight: 600;
+}
+.badge-attention-danger {
+  border-color: var(--error);
+  background: var(--subtle);
+  color: var(--error);
+  font-weight: 600;
+}
+.operation-row-actions {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.operations-board-table .dense-table th,
+.operations-board-table .dense-table td {
+  padding: 8px;
+  font-size: 13px;
+}
+.operations-board-table .catalog-row-actions {
+  flex-wrap: wrap;
+  max-width: 210px;
+}
+.operation-start-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.operation-detail-actions {
+  margin-top: 14px;
+}
+.operation-stops-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+.operation-stop-item {
+  display: grid;
+  gap: 2px;
+}
 @media (max-width: 900px) {
   .business-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -1203,6 +1272,10 @@ textarea.input {
   }
   .data-table-responsive td.data-cell-actions .catalog-row-actions {
     justify-content: flex-start;
+    max-width: 100%;
+  }
+  .data-table-responsive td.data-cell-actions .operation-row-actions {
+    justify-items: start;
   }
   .badge {
     white-space: normal;

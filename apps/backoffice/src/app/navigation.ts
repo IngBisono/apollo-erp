@@ -39,7 +39,7 @@ export const businessSections = [
     to: "/app/operaciones" as const,
     label: es.routes.operations.title,
     requiredCapabilities: ["operations.view"] as readonly string[],
-    hasScreen: false,
+    hasScreen: true,
   },
 ] as const;
 
