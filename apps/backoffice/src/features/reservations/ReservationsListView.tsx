@@ -45,6 +45,7 @@ export function ReservationsListView({
   const dateToId = useId();
   const codeFilterId = useId();
   const holderFilterId = useId();
+  const multiRouteNoticeId = useId();
   const [draftCode, setDraftCode] = useState(search.code);
   const [draftHolder, setDraftHolder] = useState(search.holder);
 
@@ -174,6 +175,9 @@ export function ReservationsListView({
     (search.code.trim() ? 1 : 0) +
     (search.holder.trim() ? 1 : 0);
 
+  const rows = reservationsQuery.data?.data ?? [];
+  const hasAnyMultiRouteRow = rows.some((item) => item.routes.length > 1);
+
   const columns: readonly DataTableColumn<Reservation>[] = [
     {
       key: "code",
@@ -257,22 +261,31 @@ export function ReservationsListView({
             <Eye aria-hidden="true" />
             {es.reservations.actions.view}
           </Link>
-          {canWrite && (
-            <Link
-              to="/app/reservaciones/$reservationId/editar"
-              params={{ reservationId: item.id }}
-              className="button-link"
-            >
-              <Pencil aria-hidden="true" />
-              {es.reservations.actions.edit}
-            </Link>
-          )}
+          {canWrite &&
+            (item.routes.length > 1 ? (
+              <Button
+                disabled
+                title={es.reservations.detail.multipleRoutesEditNotice}
+                aria-describedby={hasAnyMultiRouteRow ? multiRouteNoticeId : undefined}
+              >
+                <Pencil aria-hidden="true" />
+                {es.reservations.actions.edit}
+              </Button>
+            ) : (
+              <Link
+                to="/app/reservaciones/$reservationId/editar"
+                params={{ reservationId: item.id }}
+                className="button-link"
+              >
+                <Pencil aria-hidden="true" />
+                {es.reservations.actions.edit}
+              </Link>
+            ))}
         </div>
       ),
     },
   ];
 
-  const rows = reservationsQuery.data?.data ?? [];
   const listStatus = reservationsQuery.isPending
     ? "loading"
     : reservationsQuery.isError
@@ -316,6 +329,12 @@ export function ReservationsListView({
       {isPendingTrayActive && (
         <p className="status lab-notice" role="status">
           {es.reservations.pendingRateTrayActiveNotice}
+        </p>
+      )}
+
+      {canWrite && hasAnyMultiRouteRow && (
+        <p id={multiRouteNoticeId} className="status" role="status">
+          {es.reservations.detail.multipleRoutesEditNotice}
         </p>
       )}
 

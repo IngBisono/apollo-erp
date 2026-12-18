@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, History, Pencil, Printer } from "lucide-react";
-import { type RefObject, useCallback, useMemo, useState } from "react";
+import { type RefObject, useCallback, useId, useMemo, useState } from "react";
 import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
@@ -44,6 +44,7 @@ export function ReservationDetailView({
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const canWrite = hasCapability(membership, "reservations.write");
+  const multiRouteNoticeId = useId();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyEntries, setHistoryEntries] = useState<readonly ReservationChange[]>([]);
 
@@ -306,7 +307,11 @@ export function ReservationDetailView({
           </Link>
           {canWrite &&
             (hasMultipleRoutes ? (
-              <Button disabled>
+              <Button
+                disabled
+                title={es.reservations.detail.multipleRoutesEditNotice}
+                aria-describedby={multiRouteNoticeId}
+              >
                 <Pencil aria-hidden="true" />
                 {es.reservations.actions.edit}
               </Button>
@@ -334,7 +339,7 @@ export function ReservationDetailView({
       </div>
 
       {canWrite && hasMultipleRoutes && (
-        <p className="status" role="status">
+        <p id={multiRouteNoticeId} className="status" role="status">
           {es.reservations.detail.multipleRoutesEditNotice}
         </p>
       )}
