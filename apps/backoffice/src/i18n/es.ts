@@ -1157,7 +1157,6 @@ export const es = {
     attention: {
       unassigned: "Sin asignar",
       route_changed: "Cambió la reservación",
-      route_removed: "Ruta retirada",
       next_60: "En 60 min",
       next_120: "En 120 min",
       overdue: "Atrasado",
@@ -1265,6 +1264,7 @@ export const es = {
         reasonColumn: "Motivo",
         noReason: "—",
         missionCreated: "Servicio operativo creado",
+        routeRemoved: "Ruta retirada de la planificación",
         routeReviewed: "Cambio de reservación revisado: se mantuvo la asignación",
         routeChangedFallback: "Cambió la ruta o los datos de la reservación",
         changedPrefix: "Cambió",

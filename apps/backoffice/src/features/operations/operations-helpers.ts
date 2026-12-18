@@ -122,6 +122,10 @@ export function formatOperationEventLines(event: OperationMissionEvent): readonl
     return lines;
   }
 
+  if (event.event_type === "route_removed") {
+    return [copy.routeRemoved];
+  }
+
   if (event.event_type === "route_reviewed") {
     return [copy.routeReviewed];
   }
