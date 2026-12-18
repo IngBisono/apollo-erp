@@ -781,6 +781,8 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await holderFilter.press("Enter");
   await expect(page.getByRole("cell", { name: "Elena Navarro" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Roberto Díaz" })).toHaveCount(0);
+  expect(page.url()).not.toContain("holder=");
+  expect(page.url()).not.toContain("Elena");
   await page.getByRole("button", { name: "Limpiar filtros" }).click();
 
   // Switch to pending rate tray

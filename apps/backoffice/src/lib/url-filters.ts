@@ -206,7 +206,6 @@ export type ReservationsUrlSearch = {
   all_dates: boolean;
   date_to: string;
   code: string;
-  holder: string;
   agency_id: string;
   mode: "all" | "private" | "shared";
   rate_status: "all" | "authorized" | "pending";
@@ -221,7 +220,6 @@ export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
     all_dates: false,
     date_to: "",
     code: "",
-    holder: "",
     agency_id: "all",
     mode: "all",
     rate_status: "all",
@@ -258,7 +256,6 @@ export function parseReservationsUrlSearch(
   const date_to = isValidCalendarDate(rawDateTo) ? rawDateTo : "";
 
   const code = (get("code") ?? "").trim().slice(0, 32);
-  const holder = (get("holder") ?? "").trim().slice(0, 160);
 
   const rawAgencyId = (get("agency_id") ?? "").trim();
   const agency_id = UUID_RE.test(rawAgencyId) ? rawAgencyId : "all";
@@ -281,7 +278,6 @@ export function parseReservationsUrlSearch(
     all_dates,
     date_to,
     code,
-    holder,
     agency_id,
     mode,
     rate_status,
@@ -303,7 +299,6 @@ export function serializeReservationsUrlSearch(
 
   if (search.date_to) out.date_to = search.date_to;
   if (search.code.trim()) out.code = search.code.trim().slice(0, 32);
-  if (search.holder.trim()) out.holder = search.holder.trim().slice(0, 160);
   if (search.agency_id !== "all") out.agency_id = search.agency_id;
   if (search.mode !== "all") out.mode = search.mode;
   if (search.rate_status !== "all") out.rate_status = search.rate_status;
