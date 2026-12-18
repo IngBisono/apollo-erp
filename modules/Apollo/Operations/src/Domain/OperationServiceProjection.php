@@ -13,7 +13,7 @@ final class OperationServiceProjection
      *
      * @param  array<string, mixed>  $route
      * @param  array{id: string, route_id: string, reservation_id: string, branch_id: ?string}  $service
-     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
+     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
      * @param  list<array{id: string, position: int, stop_type: string}>  $stops
      * @param  array<string, ?string>  $supplierNames
      * @return array<string, mixed>
@@ -59,6 +59,8 @@ final class OperationServiceProjection
             'branch_id'        => $service['branch_id'],
             'code'             => $route['code'],
             'holder_name'      => $route['holder_name'],
+            'lead_name'        => $route['lead_name'],
+            'kind'             => $route['kind'],
             'adults'           => $route['adults'],
             'children'         => $route['children'],
             'infants'          => $route['infants'],
@@ -75,9 +77,10 @@ final class OperationServiceProjection
             'planning_status'  => $mission['planning_status'],
             'execution_status' => $mission['execution_status'],
             'route_changed'    => $mission['route_changed'],
+            'closed'           => $mission['closed'] ?? false,
             'assignment'       => $assignment,
             'stops'            => $projectedStops,
-            'attention'        => AttentionEvaluator::derive($mission, $scheduledAt, $asOf),
+            'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf),
             'as_of'            => OperationText::formatBusinessInstant($asOf),
         ];
     }
@@ -85,7 +88,7 @@ final class OperationServiceProjection
     /**
      * Builds the public-safe operational snapshot recorded in mission events (without customer PII or prices).
      *
-     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
+     * @param  array{planning_status: string, execution_status: string, route_changed: bool, closed?: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
      * @return array<string, mixed>
      */
     public static function eventState(array $mission): array
@@ -109,6 +112,7 @@ final class OperationServiceProjection
             'planning_status'  => $mission['planning_status'],
             'execution_status' => $mission['execution_status'],
             'route_changed'    => $mission['route_changed'],
+            'closed'           => $mission['closed'] ?? false,
             'assignment'       => $assignment,
             'revision'         => $mission['revision'],
         ];
@@ -127,6 +131,7 @@ final class OperationServiceProjection
             return null;
         }
         $assignment = $state['assignment'] ?? null;
+        $state['closed'] ??= false;
         if (! is_array($assignment)) {
             return $state;
         }

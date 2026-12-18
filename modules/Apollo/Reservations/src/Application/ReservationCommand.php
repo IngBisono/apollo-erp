@@ -11,27 +11,74 @@ use InvalidArgumentException;
 
 final readonly class ReservationCommand
 {
+    public const MAX_ROUTES = 20;
+
+    /** @var list<ReservationRouteInput> */
+    public array $routes;
+
+    /** @param array<ReservationRouteInput> $routes */
     public function __construct(
         public string $id,
         public string $operationId,
         public int $expectedRevision,
         public ReservationHeaderInput $header,
-        public ReservationRouteInput $route,
+        array $routes,
     ) {
+        if (! array_is_list($routes) || $routes === [] || count($routes) > self::MAX_ROUTES) {
+            throw new InvalidArgumentException('Invalid transfer routes list.');
+        }
+        $ids = [];
+        foreach ($routes as $route) {
+            if ($route->id === null) {
+                continue;
+            }
+            if ($expectedRevision === 0 || isset($ids[$route->id])) {
+                throw new InvalidArgumentException('Unexpected or duplicate route identifier.');
+            }
+            $ids[$route->id] = true;
+        }
         if (! ReservationText::isId($id) || ! ReservationText::isId($operationId)
             || $expectedRevision < 0 || $expectedRevision >= 2147483647
             || ($expectedRevision === 0 && $id !== $operationId)) {
             throw new InvalidArgumentException('Invalid reservation command.');
         }
+        $this->routes = $routes;
+    }
+
+    public function matchesFingerprint(string $stored, ?string $legacyRouteId): bool
+    {
+        if (hash_equals($stored, $this->fingerprint())) {
+            return true;
+        }
+
+        if ($legacyRouteId === null || count($this->routes) !== 1) {
+            return false;
+        }
+        $route = $this->routes[0];
+        if (($route->id !== null && $route->id !== $legacyRouteId)
+            || array_filter($route->overrides(), static fn (mixed $value): bool => $value !== null) !== []) {
+            return false;
+        }
+
+        // The original single-route command hashed the route directly and had no overrides.
+        $legacyRoute = array_diff_key($route->fingerprintData(), ['id' => null, ...$route->overrides()]);
+
+        return hash_equals($stored, $this->hashIntent($legacyRoute));
     }
 
     public function fingerprint(): string
+    {
+        return $this->hashIntent(array_map(static fn (ReservationRouteInput $route): array => $route->fingerprintData(), $this->routes));
+    }
+
+    /** @param array<array-key, mixed> $routes */
+    private function hashIntent(array $routes): string
     {
         return hash('sha256', json_encode([
             $this->id,
             $this->expectedRevision,
             $this->header->fingerprintData(),
-            $this->route->fingerprintData(),
+            $routes,
         ], JSON_THROW_ON_ERROR));
     }
 }

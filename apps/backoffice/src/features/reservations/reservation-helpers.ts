@@ -314,6 +314,10 @@ export function buildCreateReservationBody(options: {
 
 export function buildReviseReservationBody(options: {
   expectedRevision: number;
+  route: Pick<
+    Reservation["routes"][number],
+    "id" | "lead_name" | "adults" | "children" | "infants"
+  >;
   values: ReservationFormValues;
   scheduledAt: string;
   adults: number;
@@ -323,10 +327,21 @@ export function buildReviseReservationBody(options: {
   rateChoice: ReservationRateChoiceRevision;
   agencyPolicy: "required" | "optional" | "unused" | null;
 }): ReservationRevisionBody {
-  const { expectedRevision, values, agencyPolicy } = options;
+  const { expectedRevision, values, agencyPolicy, route } = options;
+  const body = buildCommonReservationBody(options);
   const common = {
     expected_revision: expectedRevision,
-    ...buildCommonReservationBody(options),
+    ...body,
+    routes: [
+      {
+        ...body.routes[0],
+        id: route.id,
+        lead_name: route.lead_name,
+        adults: route.adults,
+        children: route.children,
+        infants: route.infants,
+      },
+    ],
   };
 
   if (values.source === "agency") {

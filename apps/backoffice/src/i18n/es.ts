@@ -1157,6 +1157,7 @@ export const es = {
     attention: {
       unassigned: "Sin asignar",
       route_changed: "Cambió la reservación",
+      route_removed: "Ruta retirada",
       next_60: "En 60 min",
       next_120: "En 120 min",
       overdue: "Atrasado",
@@ -1273,6 +1274,8 @@ export const es = {
           scheduled_at: "la hora",
           mode: "la modalidad",
           passengers: "los pasajeros",
+          flight: "el vuelo",
+          lead_name: "el encargado",
         },
         unassigned: "Se quitó la asignación",
         executionTransitions: {

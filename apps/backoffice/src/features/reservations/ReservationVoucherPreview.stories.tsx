@@ -25,7 +25,7 @@ export const ClientVoucher: Story = {
       agency_reference: "EXP-2026-884",
       routes: [
         {
-          classification: "arrival",
+          kind: "arrival",
           mode: "private",
           origin_name: "Aeropuerto Punta Cana",
           destination_name: "Hotel Bávaro Real",

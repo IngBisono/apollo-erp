@@ -1529,7 +1529,7 @@ pre {
 <p class="muted">Sin cuerpo de solicitud declarado.</p>
 <details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationServicePage">OperationServicePage</a></p>
 <pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
-  &quot;description&quot;: &quot;Daily arrival operation services&quot;,
+  &quot;description&quot;: &quot;Daily transfer operation services&quot;,
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
@@ -2068,7 +2068,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviseReservation">
 <h2 id="reviseReservation" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/reservations/{id}</h2>
 <p><code>reviseReservation</code> · Sesión autenticada</p>
-<p lang="en">Requires reservations.write and explicit canonical fields. Preserves original branch and route ID. Replay with identical actor and intent returns the recorded snapshot.</p>
+<p lang="en">Requires reservations.write and explicit canonical fields. Preserves the original branch and IDs of retained routes. Omitted existing routes are removed in the same revision. Replay with identical actor and intent returns the recorded snapshot.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -5513,7 +5513,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationService" tabindex="-1"><details><summary>OperationService</summary><p>Referencias: <a href="#schemas-OperationAssignmentOwn">OperationAssignmentOwn</a> · <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a> · <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationStop">OperationStop</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-OperationService" tabindex="-1"><details><summary>OperationService</summary><p>Referencias: <a href="#schemas-OperationAssignmentOwn">OperationAssignmentOwn</a> · <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a> · <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationStop">OperationStop</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-TransferRouteKind">TransferRouteKind</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationService: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -5545,7 +5545,10 @@ pre {
     &quot;assignment&quot;,
     &quot;stops&quot;,
     &quot;attention&quot;,
-    &quot;as_of&quot;
+    &quot;as_of&quot;,
+    &quot;kind&quot;,
+    &quot;lead_name&quot;,
+    &quot;closed&quot;
   ],
   &quot;properties&quot;: {
     &quot;id&quot;: {
@@ -5745,6 +5748,18 @@ pre {
     },
     &quot;as_of&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;kind&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/TransferRouteKind&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;closed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
     }
   }
 }</code></pre></details></div>
@@ -5862,7 +5877,8 @@ pre {
     &quot;execution_status&quot;,
     &quot;route_changed&quot;,
     &quot;assignment&quot;,
-    &quot;revision&quot;
+    &quot;revision&quot;,
+    &quot;closed&quot;
   ],
   &quot;properties&quot;: {
     &quot;planning_status&quot;: {
@@ -5890,6 +5906,9 @@ pre {
       &quot;type&quot;: &quot;integer&quot;,
       &quot;minimum&quot;: 1,
       &quot;maximum&quot;: 2147483647
+    },
+    &quot;closed&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
     }
   }
 }</code></pre></details></div>
@@ -5924,7 +5943,8 @@ pre {
         &quot;route_reviewed&quot;,
         &quot;assigned&quot;,
         &quot;unassigned&quot;,
-        &quot;execution_transition&quot;
+        &quot;execution_transition&quot;,
+        &quot;route_removed&quot;
       ]
     },
     &quot;actor_user_id&quot;: {
@@ -5955,7 +5975,7 @@ pre {
     },
     &quot;changed_fields&quot;: {
       &quot;type&quot;: &quot;array&quot;,
-      &quot;maxItems&quot;: 5,
+      &quot;maxItems&quot;: 7,
       &quot;uniqueItems&quot;: true,
       &quot;items&quot;: {
         &quot;type&quot;: &quot;string&quot;,
@@ -5964,7 +5984,9 @@ pre {
           &quot;destination&quot;,
           &quot;scheduled_at&quot;,
           &quot;mode&quot;,
-          &quot;passengers&quot;
+          &quot;passengers&quot;,
+          &quot;flight&quot;,
+          &quot;lead_name&quot;
         ]
       }
     },
@@ -6182,6 +6204,16 @@ pre {
     }
   ]
 }</code></pre></details></div>
+<div id="schemas-TransferRouteKind" tabindex="-1"><details><summary>TransferRouteKind</summary>
+<pre tabindex="0" aria-label="TransferRouteKind: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;arrival&quot;,
+    &quot;departure&quot;,
+    &quot;interport&quot;,
+    &quot;local&quot;
+  ]
+}</code></pre></details></div>
 <div id="schemas-ReservationRouteInput" tabindex="-1"><details><summary>ReservationRouteInput</summary><p>Referencias: <a href="#schemas-ReservationInstantInput">ReservationInstantInput</a> · <a href="#schemas-ReservationRateChoiceCreate">ReservationRateChoiceCreate</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ReservationRouteInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -6225,6 +6257,121 @@ pre {
     },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationRateChoiceCreate&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;adults&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;children&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;infants&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  },
+  &quot;description&quot;: &quot;Null overrides inherit from the header. Passenger overrides must be supplied as three integers or left unset.&quot;,
+  &quot;if&quot;: {
+    &quot;anyOf&quot;: [
+      {
+        &quot;required&quot;: [
+          &quot;adults&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;adults&quot;: {
+            &quot;type&quot;: &quot;integer&quot;
+          }
+        }
+      },
+      {
+        &quot;required&quot;: [
+          &quot;children&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;children&quot;: {
+            &quot;type&quot;: &quot;integer&quot;
+          }
+        }
+      },
+      {
+        &quot;required&quot;: [
+          &quot;infants&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;infants&quot;: {
+            &quot;type&quot;: &quot;integer&quot;
+          }
+        }
+      }
+    ]
+  },
+  &quot;then&quot;: {
+    &quot;required&quot;: [
+      &quot;adults&quot;,
+      &quot;children&quot;,
+      &quot;infants&quot;
+    ],
+    &quot;properties&quot;: {
+      &quot;adults&quot;: {
+        &quot;type&quot;: &quot;integer&quot;
+      },
+      &quot;children&quot;: {
+        &quot;type&quot;: &quot;integer&quot;
+      },
+      &quot;infants&quot;: {
+        &quot;type&quot;: &quot;integer&quot;
+      }
+    },
+    &quot;not&quot;: {
+      &quot;properties&quot;: {
+        &quot;adults&quot;: {
+          &quot;const&quot;: 0
+        },
+        &quot;children&quot;: {
+          &quot;const&quot;: 0
+        },
+        &quot;infants&quot;: {
+          &quot;const&quot;: 0
+        }
+      }
     }
   }
 }</code></pre></details></div>
@@ -6237,7 +6384,6 @@ pre {
     &quot;destination_id&quot;,
     &quot;scheduled_at&quot;,
     &quot;mode&quot;,
-    &quot;flight&quot;,
     &quot;rate&quot;
   ],
   &quot;properties&quot;: {
@@ -6272,6 +6418,125 @@ pre {
     },
     &quot;rate&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationRateChoiceRevision&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;adults&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;children&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;infants&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;,
+      &quot;description&quot;: &quot;Existing route on this reservation. Omit to add a route.&quot;
+    }
+  },
+  &quot;description&quot;: &quot;Null overrides inherit from the header. Passenger overrides must be supplied as three integers or left unset.&quot;,
+  &quot;if&quot;: {
+    &quot;anyOf&quot;: [
+      {
+        &quot;required&quot;: [
+          &quot;adults&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;adults&quot;: {
+            &quot;type&quot;: &quot;integer&quot;
+          }
+        }
+      },
+      {
+        &quot;required&quot;: [
+          &quot;children&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;children&quot;: {
+            &quot;type&quot;: &quot;integer&quot;
+          }
+        }
+      },
+      {
+        &quot;required&quot;: [
+          &quot;infants&quot;
+        ],
+        &quot;properties&quot;: {
+          &quot;infants&quot;: {
+            &quot;type&quot;: &quot;integer&quot;
+          }
+        }
+      }
+    ]
+  },
+  &quot;then&quot;: {
+    &quot;required&quot;: [
+      &quot;adults&quot;,
+      &quot;children&quot;,
+      &quot;infants&quot;
+    ],
+    &quot;properties&quot;: {
+      &quot;adults&quot;: {
+        &quot;type&quot;: &quot;integer&quot;
+      },
+      &quot;children&quot;: {
+        &quot;type&quot;: &quot;integer&quot;
+      },
+      &quot;infants&quot;: {
+        &quot;type&quot;: &quot;integer&quot;
+      }
+    },
+    &quot;not&quot;: {
+      &quot;properties&quot;: {
+        &quot;adults&quot;: {
+          &quot;const&quot;: 0
+        },
+        &quot;children&quot;: {
+          &quot;const&quot;: 0
+        },
+        &quot;infants&quot;: {
+          &quot;const&quot;: 0
+        }
+      }
     }
   }
 }</code></pre></details></div>
@@ -6329,7 +6594,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ReservationRouteSnapshot" tabindex="-1"><details><summary>ReservationRouteSnapshot</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationFrozenRate">ReservationFrozenRate</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-ReservationRouteSnapshot" tabindex="-1"><details><summary>ReservationRouteSnapshot</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationFrozenRate">ReservationFrozenRate</a> · <a href="#schemas-TransferRouteKind">TransferRouteKind</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ReservationRouteSnapshot: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -6337,7 +6602,6 @@ pre {
     &quot;id&quot;,
     &quot;origin_id&quot;,
     &quot;destination_id&quot;,
-    &quot;classification&quot;,
     &quot;mode&quot;,
     &quot;scheduled_at&quot;,
     &quot;business_date&quot;,
@@ -6346,7 +6610,13 @@ pre {
     &quot;rate_status&quot;,
     &quot;rate&quot;,
     &quot;total&quot;,
-    &quot;total_status&quot;
+    &quot;total_status&quot;,
+    &quot;kind&quot;,
+    &quot;lead_name&quot;,
+    &quot;adults&quot;,
+    &quot;children&quot;,
+    &quot;infants&quot;,
+    &quot;effective&quot;
   ],
   &quot;properties&quot;: {
     &quot;id&quot;: {
@@ -6357,9 +6627,6 @@ pre {
     },
     &quot;destination_id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
-    },
-    &quot;classification&quot;: {
-      &quot;const&quot;: &quot;arrival&quot;
     },
     &quot;mode&quot;: {
       &quot;type&quot;: &quot;string&quot;,
@@ -6433,10 +6700,95 @@ pre {
         &quot;rule_pending&quot;,
         &quot;rate_pending&quot;
       ]
+    },
+    &quot;kind&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/TransferRouteKind&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;adults&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;children&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;infants&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;effective&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;lead_name&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;lead_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        }
+      }
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ReservationRoute" tabindex="-1"><details><summary>ReservationRoute</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationFrozenRate">ReservationFrozenRate</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-ReservationRoute" tabindex="-1"><details><summary>ReservationRoute</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-ReservationFrozenRate">ReservationFrozenRate</a> · <a href="#schemas-TransferRouteKind">TransferRouteKind</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ReservationRoute: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -6446,7 +6798,6 @@ pre {
     &quot;origin_name&quot;,
     &quot;destination_id&quot;,
     &quot;destination_name&quot;,
-    &quot;classification&quot;,
     &quot;mode&quot;,
     &quot;scheduled_at&quot;,
     &quot;business_date&quot;,
@@ -6455,7 +6806,13 @@ pre {
     &quot;rate_status&quot;,
     &quot;rate&quot;,
     &quot;total&quot;,
-    &quot;total_status&quot;
+    &quot;total_status&quot;,
+    &quot;kind&quot;,
+    &quot;lead_name&quot;,
+    &quot;adults&quot;,
+    &quot;children&quot;,
+    &quot;infants&quot;,
+    &quot;effective&quot;
   ],
   &quot;properties&quot;: {
     &quot;id&quot;: {
@@ -6487,9 +6844,6 @@ pre {
         }
       ]
     },
-    &quot;classification&quot;: {
-      &quot;const&quot;: &quot;arrival&quot;
-    },
     &quot;mode&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;enum&quot;: [
@@ -6562,6 +6916,91 @@ pre {
         &quot;rule_pending&quot;,
         &quot;rate_pending&quot;
       ]
+    },
+    &quot;kind&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/TransferRouteKind&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;adults&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;children&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;infants&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;effective&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;lead_name&quot;,
+        &quot;adults&quot;,
+        &quot;children&quot;,
+        &quot;infants&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;lead_name&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        &quot;adults&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;children&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        &quot;infants&quot;: {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        }
+      }
     }
   }
 }</code></pre></details></div>
@@ -7136,7 +7575,7 @@ pre {
         &quot;routes&quot;: {
           &quot;type&quot;: &quot;array&quot;,
           &quot;minItems&quot;: 1,
-          &quot;maxItems&quot;: 1,
+          &quot;maxItems&quot;: 20,
           &quot;items&quot;: {
             &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteInput&quot;
           }
@@ -7265,7 +7704,7 @@ pre {
         &quot;routes&quot;: {
           &quot;type&quot;: &quot;array&quot;,
           &quot;minItems&quot;: 1,
-          &quot;maxItems&quot;: 1,
+          &quot;maxItems&quot;: 20,
           &quot;items&quot;: {
             &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteInput&quot;
           }
@@ -7388,7 +7827,7 @@ pre {
         &quot;routes&quot;: {
           &quot;type&quot;: &quot;array&quot;,
           &quot;minItems&quot;: 1,
-          &quot;maxItems&quot;: 1,
+          &quot;maxItems&quot;: 20,
           &quot;items&quot;: {
             &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteInput&quot;
           }
@@ -7551,7 +7990,7 @@ pre {
         &quot;routes&quot;: {
           &quot;type&quot;: &quot;array&quot;,
           &quot;minItems&quot;: 1,
-          &quot;maxItems&quot;: 1,
+          &quot;maxItems&quot;: 20,
           &quot;items&quot;: {
             &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteRevisionInput&quot;
           }
@@ -7687,7 +8126,7 @@ pre {
         &quot;routes&quot;: {
           &quot;type&quot;: &quot;array&quot;,
           &quot;minItems&quot;: 1,
-          &quot;maxItems&quot;: 1,
+          &quot;maxItems&quot;: 20,
           &quot;items&quot;: {
             &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteRevisionInput&quot;
           }
@@ -7817,7 +8256,7 @@ pre {
         &quot;routes&quot;: {
           &quot;type&quot;: &quot;array&quot;,
           &quot;minItems&quot;: 1,
-          &quot;maxItems&quot;: 1,
+          &quot;maxItems&quot;: 20,
           &quot;items&quot;: {
             &quot;$ref&quot;: &quot;#/components/schemas/ReservationRouteRevisionInput&quot;
           }
@@ -7980,22 +8419,19 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ReservationVoucherRoute" tabindex="-1"><details><summary>ReservationVoucherRoute</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a></p>
+<div id="schemas-ReservationVoucherRoute" tabindex="-1"><details><summary>ReservationVoucherRoute</summary><p>Referencias: <a href="#schemas-ReservationBusinessInstant">ReservationBusinessInstant</a> · <a href="#schemas-TransferRouteKind">TransferRouteKind</a></p>
 <pre tabindex="0" aria-label="ReservationVoucherRoute: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
   &quot;required&quot;: [
-    &quot;classification&quot;,
     &quot;mode&quot;,
     &quot;origin_name&quot;,
     &quot;destination_name&quot;,
     &quot;scheduled_at&quot;,
-    &quot;flight&quot;
+    &quot;flight&quot;,
+    &quot;kind&quot;
   ],
   &quot;properties&quot;: {
-    &quot;classification&quot;: {
-      &quot;const&quot;: &quot;arrival&quot;
-    },
     &quot;mode&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;enum&quot;: [
@@ -8037,6 +8473,9 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;kind&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/TransferRouteKind&quot;
     }
   }
 }</code></pre></details></div>

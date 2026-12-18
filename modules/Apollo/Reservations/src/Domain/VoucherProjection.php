@@ -17,7 +17,7 @@ final class VoucherProjection
         $routes = [];
         foreach ($reservation['routes'] as $route) {
             $routes[] = [
-                'classification'   => $route['classification'],
+                'kind'             => $route['kind'],
                 'mode'             => $route['mode'],
                 'origin_name'      => $route['origin_name'] ?? null,
                 'destination_name' => $route['destination_name'] ?? null,

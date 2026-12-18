@@ -292,6 +292,9 @@ final readonly class Operations
             }
 
             $bundle = $this->store->findByMissionId($operator, $current->branchId, $missionId) ?? throw new OperationNotFound;
+            if ($bundle['mission']['closed']) {
+                throw new OperationConflict('invalid_transition');
+            }
             if ($bundle['mission']['revision'] !== $expectedRevision) {
                 throw new OperationConflict;
             }
@@ -354,6 +357,7 @@ final readonly class Operations
             'planning_status'  => $snapshot['planning_status'],
             'execution_status' => $snapshot['execution_status'],
             'route_changed'    => (bool) $snapshot['route_changed'],
+            'closed'           => (bool) ($snapshot['closed'] ?? false),
             'assignment_kind'  => $assignment['kind'] ?? null,
             'supplier_id'      => $assignment['supplier_id'] ?? null,
             'driver_name'      => $assignment['driver_name'] ?? null,

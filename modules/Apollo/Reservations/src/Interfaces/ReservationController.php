@@ -119,12 +119,26 @@ final readonly class ReservationController
             $hasAgencyReference = array_key_exists('agency_reference', $raw);
             $input = $this->validate($raw, $rules);
 
-            $routeRaw = $raw['routes'][0] ?? null;
-            if (! $routeRaw instanceof stdClass || ! property_exists($routeRaw, 'rate') || ! $routeRaw->rate instanceof stdClass) {
-                throw new InvalidArgumentException('Exactly one route with explicit rate choice is required.');
+            $routes = [];
+            foreach ($raw['routes'] as $routeRaw) {
+                if (! $routeRaw instanceof stdClass || ! property_exists($routeRaw, 'rate') || ! $routeRaw->rate instanceof stdClass) {
+                    throw new InvalidArgumentException('Each route requires an explicit rate choice.');
+                }
+                $routeInput = $this->validateRoute((array) $routeRaw, $creating);
+                $routes[] = new ReservationRouteInput(
+                    $routeInput['origin_id'],
+                    $routeInput['destination_id'],
+                    ReservationText::parseInstant($routeInput['scheduled_at']),
+                    $routeInput['mode'],
+                    $routeInput['flight'] ?? null,
+                    $this->parseRateChoice((array) $routeRaw->rate, $creating),
+                    $routeInput['id'] ?? null,
+                    $routeInput['lead_name'] ?? null,
+                    $routeInput['adults'] ?? null,
+                    $routeInput['children'] ?? null,
+                    $routeInput['infants'] ?? null,
+                );
             }
-            $routeInput = $this->validateRoute((array) $routeRaw, $creating);
-            $rateChoice = $this->parseRateChoice((array) $routeRaw->rate, $creating);
 
             $header = new ReservationHeaderInput(
                 $input['holder_name'],
@@ -144,14 +158,6 @@ final readonly class ReservationController
                 $hasAgencyReference,
                 $input['representative_user_id'] ?? null,
             );
-            $route = new ReservationRouteInput(
-                $routeInput['origin_id'],
-                $routeInput['destination_id'],
-                ReservationText::parseInstant($routeInput['scheduled_at']),
-                $routeInput['mode'],
-                $routeInput['flight'] ?? null,
-                $rateChoice,
-            );
             $operation = $input['operation_id'];
 
             return ['data' => $this->reservations->apply(new ReservationCommand(
@@ -159,7 +165,7 @@ final readonly class ReservationController
                 $operation,
                 $input['expected_revision'],
                 $header,
-                $route,
+                $routes,
             ))];
         });
     }
@@ -183,7 +189,7 @@ final readonly class ReservationController
             'public_notes'      => [...$req, 'string', 'max:2000', self::MULTILINE],
             'internal_notes'    => [...$req, 'string', 'max:2000', self::MULTILINE],
             'source'            => ['required', Rule::in(ReservationHeaderInput::SOURCES)],
-            'routes'            => ['required', 'array', 'list', 'size:1'],
+            'routes'            => ['required', 'array', 'list', 'max:'.ReservationCommand::MAX_ROUTES],
         ];
 
         if ($source === 'agency') {
@@ -207,7 +213,12 @@ final readonly class ReservationController
             'destination_id' => $this->idRules(required: true),
             'scheduled_at'   => ['required', 'string', 'max:64'],
             'mode'           => ['required', Rule::in(ReservationRouteInput::MODES)],
-            'flight'         => [$creating ? 'sometimes' : 'present', 'nullable', 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
+            ...($creating ? [] : ['id' => $this->idRules()]),
+            'lead_name'      => ['sometimes', 'nullable', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
+            'adults'         => ['sometimes', 'nullable', 'integer:strict', 'between:0,999'],
+            'children'       => ['sometimes', 'nullable', 'integer:strict', 'between:0,999'],
+            'infants'        => ['sometimes', 'nullable', 'integer:strict', 'between:0,999'],
+            'flight'         => ['sometimes', 'nullable', 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
             'rate'           => ['required'],
         ]);
     }
