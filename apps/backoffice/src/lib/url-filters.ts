@@ -6,7 +6,13 @@ export type UrlListFilters = {
   page: number;
 };
 
-export type CatalogTab = "zonas" | "lugares" | "agencias" | "proveedores" | "tarifas";
+export type CatalogTab =
+  | "zonas"
+  | "lugares"
+  | "agencias"
+  | "proveedores"
+  | "tarifas"
+  | "excursiones";
 
 export type CatalogUrlSearch = {
   tab: CatalogTab;
@@ -20,6 +26,7 @@ export type CatalogUrlSearch = {
   mode: "all" | "private" | "shared";
   agency_id: string;
   valid_on: string;
+  excursion_id?: string;
   page: number;
 };
 
@@ -107,7 +114,8 @@ export function parseCatalogUrlSearch(
     rawTab === "lugares" ||
     rawTab === "agencias" ||
     rawTab === "proveedores" ||
-    rawTab === "tarifas"
+    rawTab === "tarifas" ||
+    rawTab === "excursiones"
       ? rawTab
       : "zonas";
   const rawType = (get("type") ?? "").trim();
@@ -134,6 +142,8 @@ export function parseCatalogUrlSearch(
   const agency_id = UUID_RE.test(rawAgencyId) ? rawAgencyId : "all";
   const rawValidOn = (get("valid_on") ?? "").trim();
   const valid_on = isValidCalendarDate(rawValidOn) ? rawValidOn : "";
+  const rawExcursionId = (get("excursion_id") ?? "").trim().toLowerCase();
+  const excursion_id = UUID_RE.test(rawExcursionId) ? rawExcursionId : "";
 
   return {
     tab,
@@ -147,6 +157,7 @@ export function parseCatalogUrlSearch(
     mode,
     agency_id,
     valid_on,
+    ...(excursion_id ? { excursion_id } : {}),
     page: base.page,
   };
 }
@@ -182,6 +193,9 @@ export function serializeCatalogUrlSearch(
     if (search.agency_id !== "all") out.agency_id = search.agency_id;
     if (search.valid_on) out.valid_on = search.valid_on;
   }
+  if (search.tab === "excursiones" && search.excursion_id && UUID_RE.test(search.excursion_id)) {
+    out.excursion_id = search.excursion_id;
+  }
   if (search.page > 1) {
     out.page = search.page;
   }
@@ -216,7 +230,7 @@ const RATE_STATUSES = ["authorized", "pending"] as const;
 
 export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
   return {
-    date_from: todayInSantoDomingo(),
+    date_from: "",
     all_dates: false,
     date_to: "",
     code: "",
@@ -245,12 +259,8 @@ export function parseReservationsUrlSearch(
 
   const rawAllDates = (get("all_dates") ?? "").trim();
   const rawDateFrom = (get("date_from") ?? "").trim();
-  const all_dates = rawAllDates === "1" || rawAllDates === "true";
-  const date_from = isValidCalendarDate(rawDateFrom)
-    ? rawDateFrom
-    : all_dates
-      ? ""
-      : todayInSantoDomingo();
+  const date_from = isValidCalendarDate(rawDateFrom) ? rawDateFrom : "";
+  const all_dates = !date_from && (rawAllDates === "1" || rawAllDates === "true");
 
   const rawDateTo = (get("date_to") ?? "").trim();
   const date_to = isValidCalendarDate(rawDateTo) ? rawDateTo : "";
@@ -289,11 +299,10 @@ export function serializeReservationsUrlSearch(
   search: ReservationsUrlSearch,
 ): Partial<Record<keyof ReservationsUrlSearch, string | number>> {
   const out: Partial<Record<keyof ReservationsUrlSearch, string | number>> = {};
-  const today = todayInSantoDomingo();
 
   if (search.all_dates && !search.date_from) {
     out.all_dates = "1";
-  } else if (search.date_from && search.date_from !== today) {
+  } else if (search.date_from) {
     out.date_from = search.date_from;
   }
 

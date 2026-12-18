@@ -588,6 +588,98 @@ route('get', reservationPath + '/{id}/history', async local => {
 }, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id + '/history'),
   other.reservations.id, absent.membership, 404, 'not_found'));
 
+const excursionPath = '/excursions';
+const excursionBody = (fixture, revision = 0) => ({
+  operation_id: randomUUID(), expected_revision: revision,
+  name: revision === 0 ? 'Synthetic isolation excursion' : 'Synthetic isolation excursion revised',
+  ...(revision > 0 ? { description: null, duration_minutes: 180, min_passengers: 1, max_passengers: 12 } : {}),
+  active: true, transport_included: false, children_allowed: true, infants_allowed: false,
+  weekdays: [1, 3, 5], seasons: [], closed_dates: [],
+  shifts: [{ ...(fixture.shiftId ? { id: fixture.shiftId } : {}), name: 'Morning', departure_time: '09:00', active: true }],
+  supplier_ids: fixture.supplierId ? [fixture.supplierId] : [],
+});
+const pickupBody = (fixture, revision = 0) => ({
+  operation_id: randomUUID(), expected_revision: revision,
+  place_id: fixture.placeId, shift_id: fixture.shiftId, supplier_id: fixture.supplierId,
+  pickup_time: revision === 0 ? '08:15' : '08:30',
+  location: revision === 0 ? 'Main lobby' : 'Side entrance',
+  ...(revision > 0 ? { instructions: null } : {}),
+  active: true,
+});
+const excursionEntry = installation => excursionPath + '/' + installation.excursions.id;
+const pickupCollection = installation => excursionEntry(installation) + '/pickups';
+const pickupEntry = installation => pickupCollection(installation) + '/' + installation.excursions.pickupId;
+route('post', excursionPath, async local => {
+  const supplierId = expect(await admin(local, 'post', '/parties/suppliers', {
+    operation_id: randomUUID(), expected_revision: 0, active: true,
+    partner: { name: 'Synthetic isolation excursion supplier' }, services: ['excursion'],
+  }), 200).id;
+  const fixture = { supplierId, placeId: local.reservations.destination };
+  const input = excursionBody(fixture);
+  const created = expect(await admin(local, 'post', excursionPath, input), 200);
+  assert.equal(created.id, input.operation_id);
+  local.excursions = { ...fixture, id: created.id, shiftId: created.shifts[0].id };
+}, async (local, other) => {
+  await foreignActor('post', excursionPath, () => excursionBody({ supplierId: local.excursions.supplierId }))(local, other);
+  await equivalent(id => admin(local, 'post', excursionPath, excursionBody({ supplierId: id })),
+    other.excursions.supplierId, absent.membership, 422, 'validation_failed');
+});
+route('get', excursionPath, async local => {
+  assert.ok(expect(await admin(local, 'get', excursionPath), 200).some(row => row.id === local.excursions.id));
+}, foreignActor('get', excursionPath));
+route('get', excursionPath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'get', excursionEntry(local)), 200).id, local.excursions.id);
+}, (local, other) => equivalent(id => admin(local, 'get', excursionPath + '/' + id),
+  other.excursions.id, absent.membership, 404, 'not_found'));
+route('patch', excursionPath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'patch', excursionEntry(local), excursionBody(local.excursions, 1)), 200).revision, 2);
+}, (local, other) => equivalent(id => admin(local, 'patch', excursionPath + '/' + id, excursionBody(local.excursions, 1)),
+  other.excursions.id, absent.membership, 404, 'not_found'));
+route('get', excursionPath + '/{id}/history', async local => {
+  const history = expect(await admin(local, 'get', excursionEntry(local) + '/history'), 200);
+  assert.equal(history.length, 2);
+  assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+}, (local, other) => equivalent(id => admin(local, 'get', excursionPath + '/' + id + '/history'),
+  other.excursions.id, absent.membership, 404, 'not_found'));
+route('get', excursionPath + '/{id}/availability', async local => {
+  const avail = expect(await admin(local, 'get', excursionEntry(local) + '/availability?date=2031-01-01&adults=2&children=0&infants=0'), 200);
+  assert.equal(avail.available, true);
+}, (local, other) => equivalent(id => admin(local, 'get', excursionPath + '/' + id + '/availability?date=2031-01-01&adults=2&children=0&infants=0'),
+  other.excursions.id, absent.membership, 404, 'not_found'));
+route('post', excursionPath + '/{id}/pickups', async local => {
+  const input = pickupBody(local.excursions);
+  const created = expect(await admin(local, 'post', pickupCollection(local), input), 200);
+  assert.equal(created.id, input.operation_id);
+  local.excursions.pickupId = created.id;
+}, async (local, other) => {
+  await equivalent(id => admin(local, 'post', excursionPath + '/' + id + '/pickups', pickupBody(local.excursions)),
+    other.excursions.id, absent.membership, 404, 'not_found');
+  await equivalent(id => admin(local, 'post', pickupCollection(local), pickupBody({ ...local.excursions, placeId: id })),
+    other.excursions.placeId, absent.membership, 422, 'validation_failed');
+});
+route('get', excursionPath + '/{id}/pickups', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', pickupCollection(local)), 200).map(row => row.id), [local.excursions.pickupId]);
+}, (local, other) => equivalent(id => admin(local, 'get', excursionPath + '/' + id + '/pickups'),
+  other.excursions.id, absent.membership, 404, 'not_found'));
+route('get', excursionPath + '/{id}/pickup', async local => {
+  const query = new URLSearchParams({ place_id: local.excursions.placeId, shift_id: local.excursions.shiftId, supplier_id: local.excursions.supplierId });
+  assert.equal(expect(await admin(local, 'get', excursionEntry(local) + '/pickup?' + query), 200).id, local.excursions.pickupId);
+}, (local, other) => equivalent(id => admin(local, 'get', excursionPath + '/' + id + '/pickup?place_id=' + local.excursions.placeId),
+  other.excursions.id, absent.membership, 404, 'not_found'));
+route('get', excursionPath + '/{id}/pickups/{pickup}', async local => {
+  assert.equal(expect(await admin(local, 'get', pickupEntry(local)), 200).id, local.excursions.pickupId);
+}, (local, other) => equivalent(id => admin(local, 'get', pickupCollection(local) + '/' + id),
+  other.excursions.pickupId, absent.membership, 404, 'not_found'));
+route('patch', excursionPath + '/{id}/pickups/{pickup}', async local => {
+  assert.equal(expect(await admin(local, 'patch', pickupEntry(local), pickupBody(local.excursions, 1)), 200).revision, 2);
+}, (local, other) => equivalent(id => admin(local, 'patch', pickupCollection(local) + '/' + id, pickupBody(local.excursions, 1)),
+  other.excursions.pickupId, absent.membership, 404, 'not_found'));
+route('get', excursionPath + '/{id}/pickups/{pickup}/history', async local => {
+  const history = expect(await admin(local, 'get', pickupEntry(local) + '/history'), 200);
+  assert.equal(history.length, 2);
+  assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+}, (local, other) => equivalent(id => admin(local, 'get', pickupCollection(local) + '/' + id + '/history'),
+  other.excursions.pickupId, absent.membership, 404, 'not_found'));
 const operationsPath = '/operations';
 route('get', operationsPath + '/services', async local => {
   const rows = expect(await admin(local, 'get', operationsPath + '/services?date=2031-01-01'), 200);

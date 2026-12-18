@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { Banknote, Building2, Handshake, MapPin, Truck } from "lucide-react";
+import { Banknote, Building2, Compass, Handshake, MapPin, Truck } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
+import { createExcursionsApi } from "../../api/excursions-api";
 import { createPartiesApi } from "../../api/parties-api";
 import { createRatesApi } from "../../api/rates-api";
 import { StatePanel } from "../../components/StatePanel";
 import { AgenciesSection } from "../../features/catalog/AgenciesSection";
+import { ExcursionsSection } from "../../features/catalog/ExcursionsSection";
 import { PlacesSection } from "../../features/catalog/PlacesSection";
 import { SuppliersSection } from "../../features/catalog/SuppliersSection";
 import { TransferRatesSection } from "../../features/catalog/TransferRatesSection";
@@ -39,6 +41,7 @@ export function CatalogPage({
   const catalogApi = useMemo(() => createCatalogApi(), []);
   const partiesApi = useMemo(() => createPartiesApi(), []);
   const ratesApi = useMemo(() => createRatesApi(), []);
+  const excursionsApi = useMemo(() => createExcursionsApi(), []);
 
   if (snapshot.status !== "ready") {
     return null;
@@ -53,6 +56,7 @@ export function CatalogPage({
   const canReadAgencies = hasCatalogTabAccess(membership, "agencias");
   const canReadSuppliers = hasCatalogTabAccess(membership, "proveedores");
   const canReadRates = hasCatalogTabAccess(membership, "tarifas");
+  const canReadExcursions = hasCatalogTabAccess(membership, "excursiones");
   const canReadActiveTab = hasCatalogTabAccess(membership, search.tab);
 
   function updateSearch(next: CatalogUrlSearch) {
@@ -126,6 +130,18 @@ export function CatalogPage({
             <span>{es.catalog.tabs.tarifas}</span>
           </Link>
         )}
+        {canReadExcursions && (
+          <Link
+            to="/app/catalogo"
+            search={serializeCatalogUrlSearch({ ...defaultCatalogUrlSearch, tab: "excursiones" })}
+            className="catalog-subnav-link"
+            activeOptions={{ exact: true, includeSearch: true }}
+            aria-current={search.tab === "excursiones" ? "page" : undefined}
+          >
+            <Compass aria-hidden="true" />
+            <span>{es.catalog.tabs.excursiones}</span>
+          </Link>
+        )}
       </nav>
 
       {!canReadActiveTab ? (
@@ -178,10 +194,22 @@ export function CatalogPage({
             onSearchChange={updateSearch}
           />
         </section>
-      ) : (
+      ) : search.tab === "tarifas" ? (
         <section className="catalog-tabpanel" aria-label={es.catalog.tabs.tarifas}>
           <TransferRatesSection
             ratesApi={ratesApi}
+            catalogApi={catalogApi}
+            partiesApi={partiesApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            search={search}
+            onSearchChange={updateSearch}
+          />
+        </section>
+      ) : (
+        <section className="catalog-tabpanel" aria-label={es.catalog.tabs.excursiones}>
+          <ExcursionsSection
+            excursionsApi={excursionsApi}
             catalogApi={catalogApi}
             partiesApi={partiesApi}
             membership={membership}

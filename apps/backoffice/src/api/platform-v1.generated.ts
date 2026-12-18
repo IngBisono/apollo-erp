@@ -1,5 +1,230 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/excursions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List excursions
+         * @description Requires a current operator membership with reservations.view, operations.view, sales.view, finance.view or configuration.manage. Sorted by normalized name and id, up to 50 per page. Internal supplier identifiers and names are omitted unless the actor can read internal suppliers.
+         */
+        readonly get: operations["listExcursions"];
+        readonly put?: never;
+        /**
+         * Create an excursion
+         * @description Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. Creating with an already used excursion id returns a generic 409 conflict without exposing details of the existing excursion.
+         */
+        readonly post: operations["createExcursion"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/excursions/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an excursion
+         * @description Requires reservations.view, operations.view, sales.view, finance.view or configuration.manage. Internal supplier fields are omitted unless the actor can read internal suppliers.
+         */
+        readonly get: operations["getExcursion"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise an excursion
+         * @description Requires configuration.manage and explicit canonical fields. Omitted existing shifts are deactivated rather than deleted. Replay with identical actor and intent returns the recorded snapshot.
+         */
+        readonly patch: operations["reviseExcursion"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/excursions/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List excursion audit changes
+         * @description Requires catalog read permissions. Returns recorded before and after snapshots (excluding internal supplier_ids when actor lacks supplier visibility) and visible actor_name.
+         */
+        readonly get: operations["getExcursionHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/excursions/{id}/availability": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Evaluate excursion availability and blocking reasons
+         * @description Requires catalog read permissions. Evaluates availability on an America/Santo_Domingo date between 2000-01-01 and 2099-12-31 and returns all blocking reasons and active shifts.
+         */
+        readonly get: operations["getExcursionAvailability"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/excursions/{id}/pickup": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Resolve most specific active pickup point
+         * @description Requires catalog read permissions. Resolves pickup priority shift+supplier, supplier, shift, then general. Rejects with 422 when shift_id does not belong to the excursion or is inactive, and 403 when supplier_id is supplied without internal supplier visibility.
+         */
+        readonly get: operations["resolveExcursionPickup"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/excursions/{id}/pickups": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List excursion pickup points
+         * @description Requires catalog read permissions. Up to 50 per page with batch-resolved place and supplier names. Internal supplier fields are omitted unless authorized.
+         */
+        readonly get: operations["listExcursionPickups"];
+        readonly put?: never;
+        /**
+         * Create an excursion pickup point
+         * @description Requires configuration.manage. Only one active pickup is permitted per (excursion, lodging, shift, supplier) tuple including nulls. Replay with the same actor and intent returns the recorded snapshot.
+         */
+        readonly post: operations["createExcursionPickup"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/excursions/{id}/pickups/{pickup}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+                /** @description Excursion pickup point visible to the current operator. */
+                readonly pickup: components["parameters"]["ExcursionPickupId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an excursion pickup point
+         * @description Requires catalog read permissions. Internal supplier fields are omitted unless authorized.
+         */
+        readonly get: operations["getExcursionPickup"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Revise an excursion pickup point
+         * @description Requires configuration.manage and explicit canonical fields. Replay with identical actor and intent returns the recorded snapshot.
+         */
+        readonly patch: operations["reviseExcursionPickup"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/excursions/{id}/pickups/{pickup}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+                /** @description Excursion pickup point visible to the current operator. */
+                readonly pickup: components["parameters"]["ExcursionPickupId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List excursion pickup audit changes
+         * @description Requires catalog read permissions. Returns recorded before and after snapshots (excluding internal supplier_id when unauthorized) and visible actor_name.
+         */
+        readonly get: operations["getExcursionPickupHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/operations/services": {
         readonly parameters: {
             readonly query?: never;
@@ -1316,6 +1541,240 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        readonly ExcursionSeasonInput: {
+            /**
+             * Format: date
+             * @description Date between 2000-01-01 and 2099-12-31.
+             */
+            readonly starts_on: string;
+            /** @description Exclusive end date between 2000-01-01 and 2099-12-31. */
+            readonly ends_on?: string | null;
+        };
+        readonly ExcursionSeason: {
+            /**
+             * Format: date
+             * @description Date between 2000-01-01 and 2099-12-31.
+             */
+            readonly starts_on: string;
+            /** @description Exclusive end date between 2000-01-01 and 2099-12-31. */
+            readonly ends_on: string | null;
+        };
+        readonly ExcursionShiftInput: {
+            readonly id?: components["schemas"]["Uuid"] | null;
+            readonly name: string;
+            readonly departure_time: string;
+            readonly active: boolean;
+        };
+        readonly ExcursionShift: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly departure_time: string;
+            readonly active: boolean;
+        };
+        readonly ExcursionActiveShift: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly departure_time: string;
+        };
+        readonly ExcursionSupplierRef: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string | null;
+        };
+        /** @enum {string} */
+        readonly ExcursionUnavailabilityReason: "inactive" | "weekday" | "out_of_season" | "closed_date" | "children_not_allowed" | "infants_not_allowed" | "below_minimum" | "above_maximum" | "no_active_shift";
+        readonly ExcursionSnapshot: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly description: string | null;
+            readonly active: boolean;
+            readonly duration_minutes: number | null;
+            readonly transport_included: boolean;
+            readonly children_allowed: boolean;
+            readonly infants_allowed: boolean;
+            readonly min_passengers: number | null;
+            readonly max_passengers: number | null;
+            readonly weekdays: readonly number[];
+            readonly seasons: readonly components["schemas"]["ExcursionSeason"][];
+            readonly closed_dates: readonly string[];
+            readonly shifts: readonly components["schemas"]["ExcursionShift"][];
+            readonly revision: number;
+            readonly supplier_ids?: readonly components["schemas"]["Uuid"][];
+        };
+        readonly Excursion: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly description: string | null;
+            readonly active: boolean;
+            readonly duration_minutes: number | null;
+            readonly transport_included: boolean;
+            readonly children_allowed: boolean;
+            readonly infants_allowed: boolean;
+            readonly min_passengers: number | null;
+            readonly max_passengers: number | null;
+            readonly weekdays: readonly number[];
+            readonly seasons: readonly components["schemas"]["ExcursionSeason"][];
+            readonly closed_dates: readonly string[];
+            readonly shifts: readonly components["schemas"]["ExcursionShift"][];
+            readonly revision: number;
+            readonly supplier_ids?: readonly components["schemas"]["Uuid"][];
+            readonly suppliers?: readonly components["schemas"]["ExcursionSupplierRef"][];
+        };
+        readonly ExcursionCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly name: string;
+            readonly description?: string | null;
+            readonly active: boolean;
+            readonly duration_minutes?: number | null;
+            readonly transport_included: boolean;
+            readonly children_allowed: boolean;
+            readonly infants_allowed: boolean;
+            readonly min_passengers?: number | null;
+            readonly max_passengers?: number | null;
+            readonly weekdays: readonly number[];
+            readonly seasons: readonly components["schemas"]["ExcursionSeasonInput"][];
+            readonly closed_dates: readonly string[];
+            readonly shifts: readonly components["schemas"]["ExcursionShiftInput"][];
+            readonly supplier_ids: readonly components["schemas"]["Uuid"][];
+        };
+        readonly ExcursionRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly name: string;
+            readonly description: string | null;
+            readonly active: boolean;
+            readonly duration_minutes: number | null;
+            readonly transport_included: boolean;
+            readonly children_allowed: boolean;
+            readonly infants_allowed: boolean;
+            readonly min_passengers: number | null;
+            readonly max_passengers: number | null;
+            readonly weekdays: readonly number[];
+            readonly seasons: readonly components["schemas"]["ExcursionSeasonInput"][];
+            readonly closed_dates: readonly string[];
+            readonly shifts: readonly components["schemas"]["ExcursionShiftInput"][];
+            readonly supplier_ids: readonly components["schemas"]["Uuid"][];
+        };
+        readonly ExcursionResponse: {
+            readonly data: components["schemas"]["Excursion"];
+        };
+        readonly ExcursionPage: {
+            readonly data: readonly components["schemas"]["Excursion"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ExcursionChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["ExcursionSnapshot"] | null;
+            readonly after: components["schemas"]["ExcursionSnapshot"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly ExcursionHistoryPage: {
+            readonly data: readonly components["schemas"]["ExcursionChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ExcursionAvailability: {
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /**
+             * Format: date
+             * @description Date between 2000-01-01 and 2099-12-31.
+             */
+            readonly date: string;
+            readonly available: boolean;
+            readonly reasons: readonly components["schemas"]["ExcursionUnavailabilityReason"][];
+            readonly shifts: readonly components["schemas"]["ExcursionActiveShift"][];
+        };
+        readonly ExcursionAvailabilityResponse: {
+            readonly data: components["schemas"]["ExcursionAvailability"];
+        };
+        readonly ExcursionPickupSnapshot: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            readonly place_id: components["schemas"]["Uuid"];
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            readonly pickup_time: string;
+            readonly location: string;
+            readonly instructions: string | null;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly supplier_id?: components["schemas"]["Uuid"] | null;
+        };
+        readonly ExcursionPickup: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly excursion_id: components["schemas"]["Uuid"];
+            readonly place_id: components["schemas"]["Uuid"];
+            readonly place_name: string | null;
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            readonly shift_name: string | null;
+            readonly shift_departure_time: string | null;
+            readonly pickup_time: string;
+            readonly location: string;
+            readonly instructions: string | null;
+            readonly active: boolean;
+            readonly revision: number;
+            readonly supplier_id?: components["schemas"]["Uuid"] | null;
+            readonly supplier_name?: string | null;
+        };
+        readonly ExcursionPickupCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly place_id: components["schemas"]["Uuid"];
+            readonly shift_id?: components["schemas"]["Uuid"] | null;
+            readonly supplier_id?: components["schemas"]["Uuid"] | null;
+            readonly pickup_time: string;
+            readonly location: string;
+            readonly instructions?: string | null;
+            readonly active: boolean;
+        };
+        readonly ExcursionPickupRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly place_id: components["schemas"]["Uuid"];
+            readonly shift_id: components["schemas"]["Uuid"] | null;
+            readonly supplier_id: components["schemas"]["Uuid"] | null;
+            readonly pickup_time: string;
+            readonly location: string;
+            readonly instructions: string | null;
+            readonly active: boolean;
+        };
+        readonly ExcursionPickupResponse: {
+            readonly data: components["schemas"]["ExcursionPickup"];
+        };
+        readonly ExcursionPickupResolutionResponse: {
+            readonly data: components["schemas"]["ExcursionPickup"] | null;
+        };
+        readonly ExcursionPickupPage: {
+            readonly data: readonly components["schemas"]["ExcursionPickup"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ExcursionPickupChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["ExcursionPickupSnapshot"] | null;
+            readonly after: components["schemas"]["ExcursionPickupSnapshot"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly ExcursionPickupHistoryPage: {
+            readonly data: readonly components["schemas"]["ExcursionPickupChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly ExcursionConflict: {
+            readonly error: {
+                /** @constant */
+                readonly code: "conflict";
+                readonly message: string;
+            };
+        };
         /**
          * Format: date-time
          * @description Instant projected in America/Santo_Domingo.
@@ -2695,6 +3154,8 @@ export interface components {
         readonly PartyService: components["schemas"]["PartyService"];
         /** @description Catalog record visible to the current operator. */
         readonly CatalogId: components["schemas"]["Uuid"];
+        /** @description Excursion pickup point visible to the current operator. */
+        readonly ExcursionPickupId: components["schemas"]["Uuid"];
         /** @description Filter by record activation status. */
         readonly CatalogActive: "true" | "false";
         /** @description Literal normalized substring of name or code, or a place alias. */
@@ -2717,6 +3178,419 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listExcursions: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly name?: string;
+                /** @description Filter by record activation status. */
+                readonly active?: components["parameters"]["CatalogActive"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List excursions */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createExcursion: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ExcursionCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Created excursion */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionResponse"];
+                };
+            };
+            /** @description Revision, duplicate name, existing id or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursion: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Excursion detail */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseExcursion: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ExcursionRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Revised excursion */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionResponse"];
+                };
+            };
+            /** @description Revision, duplicate name or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursionHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List excursion changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursionAvailability: {
+        readonly parameters: {
+            readonly query: {
+                readonly date: string;
+                readonly adults: string;
+                readonly children: string;
+                readonly infants: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Excursion availability evaluation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionAvailabilityResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly resolveExcursionPickup: {
+        readonly parameters: {
+            readonly query: {
+                readonly place_id: components["schemas"]["Uuid"];
+                /** @description Optional active shift belonging to this excursion. */
+                readonly shift_id?: components["schemas"]["Uuid"];
+                readonly supplier_id?: components["schemas"]["Uuid"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Resolved active pickup point or null */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionPickupResolutionResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listExcursionPickups: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly place_id?: components["schemas"]["Uuid"];
+                readonly shift_id?: components["schemas"]["Uuid"];
+                /** @description Filter by record activation status. */
+                readonly active?: components["parameters"]["CatalogActive"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List excursion pickups */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionPickupPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createExcursionPickup: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ExcursionPickupCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Created excursion pickup point */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionPickupResponse"];
+                };
+            };
+            /** @description Duplicate active pickup slot, existing id, revision or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursionPickup: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+                /** @description Excursion pickup point visible to the current operator. */
+                readonly pickup: components["parameters"]["ExcursionPickupId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Excursion pickup point */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionPickupResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseExcursionPickup: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+                /** @description Excursion pickup point visible to the current operator. */
+                readonly pickup: components["parameters"]["ExcursionPickupId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ExcursionPickupRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Revised excursion pickup point */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionPickupResponse"];
+                };
+            };
+            /** @description Duplicate active pickup slot, revision or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getExcursionPickupHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+                /** @description Excursion pickup point visible to the current operator. */
+                readonly pickup: components["parameters"]["ExcursionPickupId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List excursion pickup changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ExcursionPickupHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listOperationServices: {
         readonly parameters: {
             readonly query: {

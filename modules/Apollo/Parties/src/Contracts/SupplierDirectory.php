@@ -6,7 +6,7 @@ namespace Apollo\Parties\Contracts;
 
 interface SupplierDirectory
 {
-    /** @return array{name: ?string, available: bool, transport: bool}|null */
+    /** @return array{name: ?string, available: bool, services: list<string>}|null */
     public function supplier(string $operator, string $supplierId): ?array;
 
     /** @return list<array{id: string, name: string}> */

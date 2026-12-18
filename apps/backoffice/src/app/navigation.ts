@@ -62,6 +62,13 @@ const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
   agencias: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
   proveedores: ["operations.view", "finance.view", "configuration.manage"],
   tarifas: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
+  excursiones: [
+    "reservations.view",
+    "operations.view",
+    "sales.view",
+    "finance.view",
+    "configuration.manage",
+  ],
 };
 
 export function hasCatalogTabAccess(membership: Membership, tab: CatalogTab): boolean {
