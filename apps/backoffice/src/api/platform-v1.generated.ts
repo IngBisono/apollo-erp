@@ -1,5 +1,181 @@
 /** Generated from platform-v1.openapi.json by openapi-typescript 7.13.0. Do not edit. */
 export interface paths {
+    readonly "/api/apollo/v1/operations/services": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List daily operational arrival services
+         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields.
+         */
+        readonly get: operations["listOperationServices"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/services/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an operational arrival service
+         * @description Requires operations.view. Branch-scoped memberships receive 404 for services outside their branch. Never includes price, rate, total, commercial condition or customer email.
+         */
+        readonly get: operations["getOperationService"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/services/{id}/events": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List mission events for an operational service
+         * @description Requires operations.view. Branch-scoped memberships receive 404 outside their branch. Append-only audit events with resolved visible actor names and up to 25 items per page.
+         */
+        readonly get: operations["getOperationServiceEvents"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/suppliers": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List active transport suppliers
+         * @description Requires operations.dispatch. Returns active operator suppliers offering transport with id and visible name only.
+         */
+        readonly get: operations["listOperationSuppliers"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/missions/{id}/assignment": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Assign, reassign or unassign a mission
+         * @description Requires operations.dispatch. Accepts own fleet (driver_name and vehicle_label required), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition.
+         */
+        readonly post: operations["assignOperationMission"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/missions/{id}/transitions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Transition mission execution status
+         * @description Requires operations.transition. Allows pending->in_progress when assigned and without pending route_changed, in_progress->completed, and reasoned corrections in_progress->pending or completed->in_progress.
+         */
+        readonly post: operations["transitionOperationMission"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/missions/{id}/route-review": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Acknowledge reservation route change without reassigning
+         * @description Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state.
+         */
+        readonly post: operations["reviewOperationMissionRoute"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/reservations": {
         readonly parameters: {
             readonly query?: never;
@@ -1140,6 +1316,176 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Format: date-time
+         * @description Instant projected in America/Santo_Domingo.
+         */
+        readonly OperationBusinessInstant: string;
+        readonly OperationStop: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly position: number;
+            /** @enum {string} */
+            readonly stop_type: "pickup" | "dropoff";
+            readonly place_name: string | null;
+        };
+        readonly OperationAssignmentOwn: {
+            /** @constant */
+            readonly kind: "own";
+            readonly driver_name: string;
+            readonly vehicle_label: string;
+        };
+        readonly OperationAssignmentSupplier: {
+            /** @constant */
+            readonly kind: "supplier";
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly supplier_name: string | null;
+            readonly driver_name: string | null;
+            readonly vehicle_label: string | null;
+        };
+        readonly OperationAssignmentOwnInput: {
+            /** @constant */
+            readonly kind: "own";
+            readonly driver_name: string;
+            readonly vehicle_label: string;
+        };
+        readonly OperationAssignmentSupplierInput: {
+            /** @constant */
+            readonly kind: "supplier";
+            readonly supplier_id: components["schemas"]["Uuid"];
+            readonly driver_name?: string | null;
+            readonly vehicle_label?: string | null;
+        };
+        readonly OperationAssignInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly assignment: components["schemas"]["OperationAssignmentOwnInput"] | components["schemas"]["OperationAssignmentSupplierInput"] | null;
+            readonly reason?: string | null;
+        };
+        readonly OperationTransitionInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            /** @enum {string} */
+            readonly target_status: "pending" | "in_progress" | "completed";
+            readonly reason?: string | null;
+        };
+        readonly OperationRouteReviewInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly reason?: string | null;
+        };
+        readonly OperationService: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly mission_id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly route_id: components["schemas"]["Uuid"];
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly code: string;
+            readonly holder_name: string;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly language: string | null;
+            readonly phone: string | null;
+            readonly flight: string | null;
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly origin_name: string | null;
+            readonly destination_name: string | null;
+            readonly scheduled_at: components["schemas"]["OperationBusinessInstant"];
+            /** Format: date */
+            readonly business_date: string;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly planning_status: "unassigned" | "assigned";
+            /** @enum {string} */
+            readonly execution_status: "pending" | "in_progress" | "completed";
+            readonly route_changed: boolean;
+            readonly assignment: components["schemas"]["OperationAssignmentOwn"] | components["schemas"]["OperationAssignmentSupplier"] | null;
+            readonly stops: readonly components["schemas"]["OperationStop"][];
+            readonly attention: readonly ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
+            readonly as_of: components["schemas"]["OperationBusinessInstant"];
+        };
+        readonly OperationServiceResponse: {
+            readonly data: components["schemas"]["OperationService"];
+        };
+        readonly OperationServicePage: {
+            readonly data: readonly components["schemas"]["OperationService"][];
+            readonly page: number;
+            readonly has_more: boolean;
+            readonly as_of: components["schemas"]["OperationBusinessInstant"];
+        };
+        /**
+         * @example {
+         *       "kind": "supplier",
+         *       "supplier_id": "00000000-0000-4000-8000-000000000010",
+         *       "supplier_name": "Transporte Caribe",
+         *       "driver_name": null,
+         *       "vehicle_label": null
+         *     }
+         * @example {
+         *       "kind": "own",
+         *       "driver_name": "Juan Pérez",
+         *       "vehicle_label": "Hyundai H1",
+         *       "supplier_name": null
+         *     }
+         * @example {
+         *       "kind": "supplier",
+         *       "supplier_id": "00000000-0000-4000-8000-000000000099",
+         *       "supplier_name": null,
+         *       "driver_name": null,
+         *       "vehicle_label": null
+         *     }
+         */
+        readonly OperationEventAssignment: {
+            /** @constant */
+            readonly kind: "own";
+            readonly driver_name: string;
+            readonly vehicle_label: string;
+            readonly supplier_name: null;
+        } | components["schemas"]["OperationAssignmentSupplier"] | null;
+        readonly OperationEventMissionState: {
+            /** @enum {string} */
+            readonly planning_status: "unassigned" | "assigned";
+            /** @enum {string} */
+            readonly execution_status: "pending" | "in_progress" | "completed";
+            readonly route_changed: boolean;
+            readonly assignment: components["schemas"]["OperationEventAssignment"];
+            readonly revision: number;
+        };
+        readonly OperationMissionEvent: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly mission_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition";
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly reason: string | null;
+            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers")[];
+            readonly before: components["schemas"]["OperationEventMissionState"] | null;
+            readonly after: components["schemas"]["OperationEventMissionState"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly OperationEventPage: {
+            readonly data: readonly components["schemas"]["OperationMissionEvent"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly OperationSupplier: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+        };
+        readonly OperationSupplierList: {
+            readonly data: readonly components["schemas"]["OperationSupplier"][];
+        };
+        readonly OperationConflict: {
+            readonly error: {
+                /** @enum {string} */
+                readonly code: "conflict" | "invalid_transition";
+                readonly message: string;
+            };
+        };
         /**
          * Format: date-time
          * @description Instant projected in America/Santo_Domingo.
@@ -2368,6 +2714,244 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readonly listOperationServices: {
+        readonly parameters: {
+            readonly query: {
+                readonly date: string;
+                readonly planning_status?: "unassigned" | "assigned";
+                readonly execution_status?: "pending" | "in_progress" | "completed";
+                readonly mode?: "private" | "shared";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Daily arrival operation services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServicePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationService: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Operational arrival service */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationServiceEvents: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Paginated mission events */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationEventPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listOperationSuppliers: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Available transport suppliers */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationSupplierList"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly assignOperationMission: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationAssignInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Updated operational service after assignment change */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceResponse"];
+                };
+            };
+            /** @description Revision, operation or state transition conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly transitionOperationMission: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationTransitionInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Updated operational service after execution transition */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceResponse"];
+                };
+            };
+            /** @description Revision, operation or state transition conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviewOperationMissionRoute: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationRouteReviewInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Updated operational service after route review */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationServiceResponse"];
+                };
+            };
+            /** @description Revision, operation or state conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
     readonly listReservations: {
         readonly parameters: {
             readonly query?: {

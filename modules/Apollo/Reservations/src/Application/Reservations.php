@@ -12,6 +12,9 @@ use Apollo\Identity\Contracts\OperatorMembers;
 use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
+use Apollo\Reservations\Contracts\ArrivalRouteSync;
+use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
+use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\VoucherProjection;
@@ -35,6 +38,7 @@ final readonly class Reservations
         private CatalogDirectory $catalog,
         private AgencyDirectory $agencies,
         private TransferRateOptions $rates,
+        private ArrivalRouteSync $routeSync,
     ) {}
 
     /** @return list<array{id: int, name: string}> */
@@ -128,8 +132,47 @@ final readonly class Reservations
 
             $destinationZoneId = $this->validateReferences($operator, $command, $before);
             $rate = $this->resolveRate($operator, $command, $before, $destinationZoneId);
+            $after = $this->store->save($current, $command, $rate, $before);
+            $afterRoute = $after['routes'][0];
+            $changedFields = [];
+            if ($before !== null) {
+                $beforeRoute = $before['routes'][0];
+                if ($beforeRoute['origin_id'] !== $afterRoute['origin_id']) {
+                    $changedFields[] = 'origin';
+                }
+                if ($beforeRoute['destination_id'] !== $afterRoute['destination_id']) {
+                    $changedFields[] = 'destination';
+                }
+                if ($beforeRoute['scheduled_at'] !== $afterRoute['scheduled_at']) {
+                    $changedFields[] = 'scheduled_at';
+                }
+                if ($beforeRoute['mode'] !== $afterRoute['mode']) {
+                    $changedFields[] = 'mode';
+                }
+                if ($before['adults'] !== $after['adults']
+                    || $before['children'] !== $after['children']
+                    || $before['infants'] !== $after['infants']) {
+                    $changedFields[] = 'passengers';
+                }
+            }
+            try {
+                $this->routeSync->syncRoute(new ArrivalRouteSyncRequest(
+                    $operator,
+                    $command->operationId,
+                    $current->userId,
+                    $current->membershipId,
+                    $after['branch_id'],
+                    $after['id'],
+                    $afterRoute['id'],
+                    $before === null,
+                    $changedFields,
+                    gmdate('c'),
+                ));
+            } catch (OperationalServiceInProgress) {
+                throw new ReservationConflict('service_in_progress');
+            }
 
-            return $this->store->save($current, $command, $rate, $before);
+            return $after;
         });
 
         return $this->enrichBatch($operator, [$saved])[0];

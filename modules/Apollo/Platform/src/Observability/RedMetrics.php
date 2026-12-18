@@ -32,20 +32,22 @@ final class RedMetrics
         if (isset($routes[$key])) {
             return $routes[$key];
         }
-        if ($key === 'GET rates/transfers/options' || $key === 'GET reservations/representatives') {
+        if ($key === 'GET rates/transfers/options'
+            || $key === 'GET reservations/representatives'
+            || $key === 'GET operations/suppliers') {
             return 'catalog';
         }
         // The rolling metrics file has a fixed size budget across all labels.
         $catalog = '(?:catalog/(?:zones|places)|parties/(?:agencies/[^/]+/contacts|agencies|suppliers)|rates/transfers|reservations)';
         $catalogPath = match ($method) {
-            'GET'   => $catalog.'(?:/[^/]+(?:/(?:history|voucher))?)?',
-            'POST'  => $catalog,
+            'GET'   => $catalog.'(?:/[^/]+(?:/(?:history|voucher))?)?|operations/services(?:/[^/]+(?:/events)?)?',
+            'POST'  => $catalog.'|operations/missions/[^/]+/(?:assignment|transitions|route-review)',
             'PATCH' => $catalog.'/[^/]+',
             default => null,
         };
         $trimmed = rtrim($relative, '/');
-        if ($catalogPath !== null && ! in_array($trimmed, ['rates/transfers/options', 'reservations/representatives'], true) &&
-            preg_match('~\A'.$catalogPath.'\z~', $trimmed)) {
+        if ($catalogPath !== null && ! in_array($trimmed, ['rates/transfers/options', 'reservations/representatives', 'operations/suppliers'], true) &&
+            preg_match('~\A(?:'.$catalogPath.')\z~', $trimmed)) {
             return 'catalog';
         }
         foreach (['GET identity/areas/[^/]+'         => 'identity_area',

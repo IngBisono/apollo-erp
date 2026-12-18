@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
+export async function checkOperationsHttp(client, users, fixture) {
+  const base = '/operations';
+  const resBase = '/reservations';
+  const missing = randomUUID();
+  const cmd = (body = {}, expectedRevision = 0) => ({ operation_id: randomUUID(), expected_revision: expectedRevision, ...body });
+  const member = user => ({ 'X-Apollo-Membership': user.membership });
+
+  const actors = {};
+  const profiles = ['administrator', 'operations', 'reservations', 'sales', 'finance', 'support-enrolled', 'mfa-admin-branch'];
+  for (const profile of profiles) {
+    const user = users[profile];
+    const actor = client();
+    const needsMfa = ['administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'].includes(profile);
+    await actor.login(user, needsMfa ? { code: fixture('code', user.id) } : {});
+    actors[profile] = (route, method = 'GET', body, status = 200) => actor.request(route, method, body, status, member(user));
+  }
+  const admin = actors.administrator;
+  const ops = actors.operations;
+  const resActor = actors.reservations;
+
+  // Master data setup: places, zone, rate (99.99 sentinel), agency, suppliers.
+  const airport = (await admin('/catalog/places', 'POST', cmd({ name: 'Punta Cana Ops Airport', type: 'airport', active: true }))).data.id;
+  const zone = (await admin('/catalog/zones', 'POST', cmd({ name: 'Bavaro Ops Zone', code: 'OPS-BAV', active: true }))).data.id;
+  const lodging = (await admin('/catalog/places', 'POST', cmd({
+    name: 'Hotel Ops Sol', type: 'lodging', active: true,
+    zone_assignment: { zone_id: zone, starts_on: '2033-01-01', ends_on: '2033-02-01' },
+  }))).data.id;
+  const sentinelRate = (await admin('/rates/transfers', 'POST', cmd({
+    origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Ops', max_passengers: 6,
+    charge_unit: 'service', currency: 'USD', amount: '99.99', starts_on: '2033-01-01', ends_on: '2033-02-01', active: true,
+  }))).data;
+  const agency = (await admin('/parties/agencies', 'POST', cmd({ reference_policy: 'required', active: true, partner: { name: 'Agencia Ops Test' } }))).data.id;
+  const transportSupplier = (await admin('/parties/suppliers', 'POST', cmd({ active: true, services: ['transport'], partner: { name: 'Transporte Ops Activo' } }))).data;
+  const excursionSupplier = (await admin('/parties/suppliers', 'POST', cmd({ active: true, services: ['excursion'], partner: { name: 'Excursion Ops Solo' } }))).data;
+  const inactiveSupplier = (await admin('/parties/suppliers', 'POST', cmd({ active: false, services: ['transport'], partner: { name: 'Transporte Ops Inactivo' } }))).data;
+
+  // Seed arrival reservations (main, midnight boundary pair, branch-a).
+  const resPayload = (overrides = {}) => ({
+    holder_name: 'Elena Vargas', email: 'holder-private@example.invalid', phone: '809-555-0188',
+    adults: 2, children: 1, infants: 0, members: ['Elena Vargas', 'Marco Vargas'], language: 'es',
+    public_notes: 'Esperar en salida 3', internal_notes: 'NOTA-INTERNA-OPS',
+    source: 'agency', agency_id: agency, agency_reference: 'AG-OPS-99',
+    routes: [{
+      origin_id: airport, destination_id: lodging, scheduled_at: '2033-01-15T14:00:00-04:00',
+      mode: 'private', flight: 'AA777',
+      rate: { choice: 'authorized', id: sentinelRate.id, revision: sentinelRate.revision },
+      ...(overrides.route ?? {}),
+    }],
+    ...overrides.header,
+  });
+  const patchResPayload = (res, overrides = {}) => ({
+    holder_name: res.holder_name, email: res.email, phone: res.phone,
+    adults: res.adults, children: res.children, infants: res.infants,
+    members: res.members, language: res.language, public_notes: res.public_notes, internal_notes: res.internal_notes,
+    source: res.source, agency_id: res.agency_id, contact_id: res.contact_id, agency_reference: res.agency_reference,
+    routes: [{
+      origin_id: res.routes[0].origin_id, destination_id: res.routes[0].destination_id,
+      scheduled_at: res.routes[0].scheduled_at, mode: res.routes[0].mode, flight: res.routes[0].flight,
+      rate: { choice: 'keep' },
+      ...(overrides.route ?? {}),
+    }],
+    ...overrides.header,
+  });
+
+  let reservation = (await resActor(resBase, 'POST', cmd(resPayload()))).data;
+  let lateNightRes = (await resActor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Medianoche Prev' },
+    route: { scheduled_at: '2033-01-15T03:59:59Z', flight: 'UA001' },
+  })))).data;
+  await resActor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Medianoche Sig' },
+    route: { scheduled_at: '2033-01-15T04:00:00Z', flight: 'UA002' },
+  })));
+  const branchActor = actors['mfa-admin-branch'];
+  const branchRes = (await branchActor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Sucursal A Ops' },
+    route: { scheduled_at: '2033-01-15T16:00:00-04:00' },
+  })))).data;
+
+  // Permission denials: reservations, sales, finance, support-enrolled receive 403 across all operations endpoints.
+  for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
+    for (const path of [`${base}/services?date=2033-01-15`, `${base}/services/${missing}`, `${base}/services/${missing}/events`, `${base}/suppliers`]) {
+      assert.deepEqual(await actors[role](path, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
+    }
+    await actors[role](`${base}/missions/${missing}/assignment`, 'POST', cmd({ assignment: null }, 1), 403);
+    await actors[role](`${base}/missions/${missing}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 1), 403);
+    await actors[role](`${base}/missions/${missing}/route-review`, 'POST', cmd({}, 1), 403);
+  }
+  await ops(`${base}/services/${missing}`, 'GET', undefined, 404);
+  await ops(`${base}/services/${missing}/events`, 'GET', undefined, 404);
+
+  // Operations cannot read rates/transfers or reservations.
+  await ops('/rates/transfers', 'GET', undefined, 403);
+  await ops(resBase, 'GET', undefined, 403);
+
+  // Validation 422 checks + disallowed DELETE on assignment (405).
+  await ops(`${base}/services`, 'GET', undefined, 422);
+  await ops(`${base}/services?date=2033-02-30`, 'GET', undefined, 422);
+  await ops(`${base}/missions/${missing}/assignment`, 'DELETE', undefined, 405);
+
+  // Suppliers list returns active transport suppliers only (id + name).
+  const suppliers = (await ops(`${base}/suppliers`)).data;
+  assert.deepEqual(suppliers, [{ id: transportSupplier.id, name: 'Transporte Ops Activo' }]);
+
+  // Midnight Santo Domingo split: 23:59-04:00 on 2033-01-14, 00:00-04:00 & 14:00-04:00 on 2033-01-15.
+  const jan14 = (await ops(`${base}/services?date=2033-01-14`)).data;
+  assert.equal(jan14.length, 1);
+  assert.equal(jan14[0].holder_name, 'Medianoche Prev');
+  assert.equal(jan14[0].scheduled_at, '2033-01-14T23:59:59-04:00');
+
+  // Unassigned reservation edit increments mission revision keeping route_changed=false and changed_fields.
+  lateNightRes = (await resActor(`${resBase}/${lateNightRes.id}`, 'PATCH', cmd(patchResPayload(lateNightRes, {
+    route: { scheduled_at: '2033-01-14T22:30:00-04:00' },
+  }), lateNightRes.revision))).data;
+  assert.equal((await ops(`${base}/missions/${jan14[0].mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Visto Viejo', vehicle_label: 'Van V' },
+  }, 1), 409)).error.code, 'conflict');
+  const jan14Updated = (await ops(`${base}/services/${jan14[0].id}`)).data;
+  assert.equal(jan14Updated.revision, 2);
+  assert.equal(jan14Updated.route_changed, false);
+  const jan14Assigned = (await ops(`${base}/missions/${jan14[0].mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Visto Nuevo', vehicle_label: 'Van N' },
+  }, 2))).data;
+  assert.equal(jan14Assigned.revision, 3);
+  const jan14Events = (await ops(`${base}/services/${jan14[0].id}/events`)).data;
+  assert.equal(jan14Events[1].event_type, 'route_changed');
+  assert.deepEqual(jan14Events[1].changed_fields, ['scheduled_at']);
+  assert.deepEqual(jan14Events[0].changed_fields, []);
+
+  const jan15Page = await ops(`${base}/services?date=2033-01-15&planning_status=unassigned&execution_status=pending&mode=private`);
+  assert.match(jan15Page.as_of, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-04:00$/);
+  assert.equal(jan15Page.data.length, 3);
+  assert.deepEqual(jan15Page.data.map(row => row.holder_name), ['Medianoche Sig', 'Elena Vargas', 'Sucursal A Ops']);
+
+  const mainRow = jan15Page.data.find(row => row.reservation_id === reservation.id);
+  const branchRow = jan15Page.data.find(row => row.reservation_id === branchRes.id);
+  assert.ok(mainRow && branchRow);
+  const missionId = mainRow.mission_id;
+
+  // Exact key sets & complete exclusion of sentinel rate/price/commercial/email fields.
+  const expectedRowKeys = [
+    'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'code',
+    'destination_name', 'execution_status', 'flight', 'holder_name', 'id', 'infants', 'internal_notes',
+    'language', 'mission_id', 'mode', 'origin_name', 'phone', 'planning_status', 'public_notes',
+    'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops',
+  ];
+  assert.deepEqual(Object.keys(mainRow).sort(), expectedRowKeys);
+  assert.deepEqual(mainRow.stops.map(s => Object.keys(s).sort()), [
+    ['id', 'place_name', 'position', 'stop_type'],
+    ['id', 'place_name', 'position', 'stop_type'],
+  ]);
+  const mainDetail = (await ops(`${base}/services/${mainRow.id}`)).data;
+  assert.deepEqual(Object.keys(mainDetail).sort(), expectedRowKeys);
+  const projectedText = JSON.stringify({ list: jan15Page, detail: mainDetail });
+  assert.doesNotMatch(projectedText, /99\.99|holder-private@example\.invalid|AG-OPS-99|Agencia Ops Test|SUV Ops/);
+
+  // Non-transport or inactive supplier rejected with 422 without leaking names.
+  for (const badAssign of [
+    { assignment: { kind: 'supplier', supplier_id: excursionSupplier.id } },
+    { assignment: { kind: 'supplier', supplier_id: inactiveSupplier.id } },
+    { assignment: { kind: 'own', driver_name: 'Ana\u0085', vehicle_label: 'Bus 1' } },
+  ]) {
+    const err = await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd(badAssign, 1), 422);
+    assert.doesNotMatch(JSON.stringify(err), /Excursion|Inactivo|Bus 1/);
+  }
+
+  // Cannot start unassigned mission; cannot review route when route_changed=false; cannot unassign unassigned.
+  assert.equal((await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 1), 409)).error.code, 'invalid_transition');
+  assert.equal((await ops(`${base}/missions/${missionId}/route-review`, 'POST', cmd({}, 1), 409)).error.code, 'invalid_transition');
+  assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null }, 1), 409)).error.code, 'invalid_transition');
+
+  // Assign own fleet, check idempotent replay, altered body 409 and stale revision 409.
+  const ownAssignBody = cmd({ assignment: { kind: 'own', driver_name: 'Carlos   Méndez', vehicle_label: 'Hyundai H1' } }, 1);
+  const assignedOwn = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', ownAssignBody)).data;
+  assert.equal(assignedOwn.revision, 2);
+  assert.equal(assignedOwn.planning_status, 'assigned');
+  assert.deepEqual(assignedOwn.assignment, { kind: 'own', driver_name: 'Carlos Méndez', vehicle_label: 'Hyundai H1' });
+  assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', ownAssignBody)).data.revision, 2);
+  await ops(`${base}/missions/${missionId}/assignment`, 'POST', { ...ownAssignBody, assignment: null }, 409);
+  await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null }, 1), 409);
+
+  // Unassign while pending, then assign active transport supplier without driver/vehicle.
+  const unassigned = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null }, 2))).data;
+  assert.equal(unassigned.planning_status, 'unassigned');
+  assert.equal(unassigned.assignment, null);
+  const assignedSup = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: transportSupplier.id },
+  }, 3))).data;
+  assert.deepEqual(assignedSup.assignment, {
+    kind: 'supplier', supplier_id: transportSupplier.id, supplier_name: 'Transporte Ops Activo',
+    driver_name: null, vehicle_label: null,
+  });
+
+  // Reservation schedule edit marks route_changed preserving assignment; cannot transition until route-review.
+  reservation = (await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
+    route: { scheduled_at: '2033-01-15T15:00:00-04:00' },
+  }), reservation.revision))).data;
+  const dirtySvc = (await ops(`${base}/services/${mainRow.id}`)).data;
+  assert.equal(dirtySvc.route_changed, true);
+  assert.equal(dirtySvc.revision, 5);
+  assert.equal(dirtySvc.assignment.supplier_id, transportSupplier.id);
+  assert.equal((await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 5), 409)).error.code, 'invalid_transition');
+
+  const reviewed = (await ops(`${base}/missions/${missionId}/route-review`, 'POST', cmd({ reason: 'Confirmado cambio de vuelo' }, 5))).data;
+  assert.equal(reviewed.route_changed, false);
+  assert.equal(reviewed.revision, 6);
+
+  // Transition pending -> in_progress.
+  const inProgress = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 6))).data;
+  assert.equal(inProgress.execution_status, 'in_progress');
+  assert.equal(inProgress.revision, 7);
+
+  // While in_progress: Reservation schedule change -> 409 service_in_progress, while notes edit -> 200!
+  const blockedRes = await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
+    route: { scheduled_at: '2033-01-15T17:00:00-04:00' },
+  }), reservation.revision), 409);
+  assert.equal(blockedRes.error.code, 'service_in_progress');
+  reservation = (await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
+    header: { internal_notes: 'NOTA-MODIFICADA-EN-RUTA' },
+  }), reservation.revision))).data;
+
+  // Reassignment in_progress: missing reason -> 422; unassign -> 409 invalid_transition; with reason -> 200.
+  await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Pedro Ruiz', vehicle_label: 'Coaster 2' },
+  }, 7), 422);
+  assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null, reason: 'No allowed' }, 7), 409)).error.code, 'invalid_transition');
+  const reassigned = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Pedro Ruiz', vehicle_label: 'Coaster 2' },
+    reason: 'Cambio a unidad propia por avería',
+  }, 7))).data;
+  assert.equal(reassigned.revision, 8);
+
+  // Corrections with and without reason, invalid skips, completion, and blocked assignment after completed.
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'pending' }, 8), 422);
+  const rolledBack = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'pending', reason: 'Vuelo retrasado' }, 8))).data;
+  assert.equal(rolledBack.execution_status, 'pending');
+  assert.equal((await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 9), 409)).error.code, 'invalid_transition');
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 9));
+  const completed = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 10))).data;
+  assert.equal(completed.execution_status, 'completed');
+  assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'Otro', vehicle_label: 'Van 3' }, reason: 'Blocked',
+  }, 11), 409)).error.code, 'invalid_transition');
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 11), 422);
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress', reason: 'Reapertura controlada' }, 11));
+  const finalCompleted = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 12))).data;
+  assert.equal(finalCompleted.revision, 13);
+
+  // Check service after completed STILL blocks schedule/passenger edit via Reservations -> 409 service_in_progress!
+  const blockedCompleted = await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
+    header: { adults: 4 },
+    route: { rate: { choice: 'authorized', id: sentinelRate.id, revision: sentinelRate.revision } },
+  }), reservation.revision), 409);
+  assert.equal(blockedCompleted.error.code, 'service_in_progress');
+
+  // Events audit endpoint: actor_name resolved, supplier_name resolved/null, no fingerprint/actor_membership_id/PII/prices, exact changed_fields.
+  const eventsPage = await ops(`${base}/services/${mainRow.id}/events`);
+  assert.equal(eventsPage.data.length, 13);
+  assert.equal(eventsPage.data[0].actor_name, 'Synthetic session user');
+  assert.ok(eventsPage.data.every(ev => !('fingerprint' in ev) && !('actor_membership_id' in ev)));
+  for (const ev of eventsPage.data) {
+    assert.deepEqual(ev.changed_fields, ev.event_type === 'route_changed' ? ['scheduled_at'] : []);
+  }
+  const supAssignEv = eventsPage.data.find(ev => ev.after.assignment?.kind === 'supplier');
+  const ownAssignEv = eventsPage.data.find(ev => ev.after.assignment?.kind === 'own');
+  assert.equal(supAssignEv.after.assignment.supplier_name, 'Transporte Ops Activo');
+  assert.equal(ownAssignEv.after.assignment.supplier_name, null);
+  assert.ok('supplier_name' in ownAssignEv.after.assignment);
+  const eventsText = JSON.stringify(eventsPage.data);
+  assert.doesNotMatch(eventsText, /99\.99|holder-private@example\.invalid|NOTA-MODIFICADA-EN-RUTA|809-555-0188/);
+
+  // Branch scope enforcement: branch-a actor sees branchRow only, gets 404 on mainRow/missionId;
+  // grant branch-b operations membership -> gets 404 on branchRow and its mission!
+  const opsBranchB = (await admin('/identity/memberships', 'POST', {
+    operation_id: randomUUID(), user_id: users.operations.id, profile: 'operations',
+    package_version: 1, branch_id: 'branch-b', active: true,
+    starts_at: '2026-01-01T00:00:00+00:00', expected_revision: 0, reason: 'Cross-branch operations test',
+  })).data.id;
+  const opsBranchClient = client();
+  await opsBranchClient.login(users.operations);
+  await opsBranchClient.request(`${base}/services/${branchRow.id}`, 'GET', undefined, 404, { 'X-Apollo-Membership': opsBranchB });
+  await opsBranchClient.request(`${base}/services/${branchRow.id}/events`, 'GET', undefined, 404, { 'X-Apollo-Membership': opsBranchB });
+  await opsBranchClient.request(`${base}/missions/${branchRow.mission_id}/assignment`, 'POST', cmd({ assignment: null }, 1), 404, { 'X-Apollo-Membership': opsBranchB });
+  await opsBranchClient.request(`${base}/missions/${branchRow.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 1), 404, { 'X-Apollo-Membership': opsBranchB });
+  await opsBranchClient.request(`${base}/missions/${branchRow.mission_id}/route-review`, 'POST', cmd({}, 1), 404, { 'X-Apollo-Membership': opsBranchB });
+  assert.deepEqual((await opsBranchClient.request(`${base}/services?date=2033-01-15`, 'GET', undefined, 200, { 'X-Apollo-Membership': opsBranchB })).data, []);
+
+  // branch-a actor (mfa-admin-branch) gets branchRow on GET list & GET service, 404 on mainRow.
+  assert.deepEqual((await branchActor(`${base}/services?date=2033-01-15`)).data.map(r => r.id), [branchRow.id]);
+  assert.equal((await branchActor(`${base}/services/${branchRow.id}`)).data.id, branchRow.id);
+  await branchActor(`${base}/services/${mainRow.id}`, 'GET', undefined, 404);
+
+  console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
+}
