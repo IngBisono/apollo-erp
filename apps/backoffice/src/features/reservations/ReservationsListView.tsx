@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Eye, Filter, Pencil, Plus } from "lucide-react";
-import { type RefObject, useEffect, useId, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
 import type { Reservation, ReservationsApi } from "../../api/reservations-api";
@@ -47,25 +47,25 @@ export function ReservationsListView({
   const holderFilterId = useId();
   const multiRouteNoticeId = useId();
   const [draftCode, setDraftCode] = useState(search.code);
-  const [draftHolder, setDraftHolder] = useState(search.holder);
+  const [draftHolder, setDraftHolder] = useState("");
+  const [appliedHolder, setAppliedHolder] = useState("");
 
   useEffect(() => {
     setDraftCode(search.code);
   }, [search.code]);
 
-  useEffect(() => {
-    setDraftHolder(search.holder);
-  }, [search.holder]);
-
-  function commitSearch(patch: Partial<ReservationsUrlSearch>) {
-    onSearchChange({
-      ...search,
-      code: draftCode.trim().slice(0, 32),
-      holder: draftHolder.trim().slice(0, 160),
-      ...patch,
-      page: patch.page ?? 1,
-    });
-  }
+  const commitSearch = useCallback(
+    (patch: Partial<ReservationsUrlSearch>) => {
+      setAppliedHolder(draftHolder.trim().slice(0, 160));
+      onSearchChange({
+        ...search,
+        code: draftCode.trim().slice(0, 32),
+        ...patch,
+        page: patch.page ?? 1,
+      });
+    },
+    [draftCode, draftHolder, onSearchChange, search],
+  );
 
   const agenciesDirectoryQuery = useQuery({
     queryKey: scopedQueryKey(membership, "reservations", "agencies-directory"),
@@ -81,7 +81,7 @@ export function ReservationsListView({
       search.all_dates,
       search.date_to,
       search.code,
-      search.holder,
+      appliedHolder,
       search.agency_id,
       search.mode,
       search.rate_status,
@@ -94,7 +94,7 @@ export function ReservationsListView({
           date_from: search.date_from || undefined,
           date_to: search.date_to || undefined,
           code: search.code || undefined,
-          holder: search.holder || undefined,
+          holder: appliedHolder || undefined,
           agency_id: search.agency_id !== "all" ? search.agency_id : undefined,
           mode: search.mode !== "all" ? search.mode : undefined,
           rate_status: search.rate_status !== "all" ? search.rate_status : undefined,
@@ -121,12 +121,8 @@ export function ReservationsListView({
           })),
         ],
         onChange: (agency_id) =>
-          onSearchChange({
-            ...search,
-            code: draftCode.trim().slice(0, 32),
-            holder: draftHolder.trim().slice(0, 160),
+          commitSearch({
             agency_id,
-            page: 1,
           }),
       },
       {
@@ -139,12 +135,8 @@ export function ReservationsListView({
           { value: "shared", label: formatTransferModeLabel("shared") },
         ],
         onChange: (mode) =>
-          onSearchChange({
-            ...search,
-            code: draftCode.trim().slice(0, 32),
-            holder: draftHolder.trim().slice(0, 160),
+          commitSearch({
             mode: mode as ReservationsUrlSearch["mode"],
-            page: 1,
           }),
       },
       {
@@ -157,23 +149,19 @@ export function ReservationsListView({
           { value: "pending", label: es.reservations.filters.ratePending },
         ],
         onChange: (rate_status) =>
-          onSearchChange({
-            ...search,
-            code: draftCode.trim().slice(0, 32),
-            holder: draftHolder.trim().slice(0, 160),
+          commitSearch({
             rate_status: rate_status as ReservationsUrlSearch["rate_status"],
-            page: 1,
           }),
       },
     ],
-    [agencies, draftCode, draftHolder, onSearchChange, search],
+    [agencies, commitSearch, search.agency_id, search.mode, search.rate_status],
   );
 
   const extraActiveCount =
     (search.date_from ? 1 : 0) +
     (search.date_to ? 1 : 0) +
     (search.code.trim() ? 1 : 0) +
-    (search.holder.trim() ? 1 : 0);
+    (appliedHolder ? 1 : 0);
 
   const rows = reservationsQuery.data?.data ?? [];
   const hasAnyMultiRouteRow = rows.some((item) => item.routes.length > 1);
@@ -435,6 +423,7 @@ export function ReservationsListView({
         onClearAll={() => {
           setDraftCode("");
           setDraftHolder("");
+          setAppliedHolder("");
           onSearchChange(createDefaultReservationsUrlSearch());
         }}
         disabled={reservationsQuery.isPending}

@@ -30,6 +30,7 @@ import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
 import { ReservationDetailView } from "../src/features/reservations/ReservationDetailView";
 import { ReservationFormView } from "../src/features/reservations/ReservationFormView";
 import { ReservationsListView } from "../src/features/reservations/ReservationsListView";
+import { ReservationVoucherPreview } from "../src/features/reservations/ReservationVoucherPreview";
 import {
   buildReservationConflictComparison,
   formatReservationChangeSummary,
@@ -536,24 +537,26 @@ describe("F16c pure timezone converter & privacy URL filters", () => {
     ).toBe("z-2");
   });
 
-  it("defaults date_from to today in Santo Domingo and strips sensitive fields from URL search", () => {
+  it("defaults date_from to today in Santo Domingo and strips sensitive fields (including holder) from URL search", () => {
     const today = todayInSantoDomingo();
     const parsedDefault = parseReservationsUrlSearch(
-      "?email=secret@invalid&phone=8095550000&public_notes=x&internal_notes=y&members=a&holder=Ana&rate_status=pending",
+      "?email=secret@invalid&phone=8095550000&public_notes=x&internal_notes=y&members=a&holder=Ana&code=R-0001&rate_status=pending",
     );
     expect(parsedDefault).toEqual({
       date_from: today,
       all_dates: false,
       date_to: "",
-      code: "",
-      holder: "Ana",
+      code: "R-0001",
       agency_id: "all",
       mode: "all",
       rate_status: "pending",
       page: 1,
     });
+    expect("holder" in parsedDefault).toBe(false);
     const serialized = serializeReservationsUrlSearch(parsedDefault);
-    expect(serialized).toEqual({ holder: "Ana", rate_status: "pending" });
+    expect(serialized).toEqual({ code: "R-0001", rate_status: "pending" });
+    expect("holder" in serialized).toBe(false);
+    expect(JSON.stringify(serialized)).not.toContain("Ana");
     expect(JSON.stringify(serialized)).not.toContain("secret@invalid");
     expect(JSON.stringify(serialized)).not.toContain("8095550000");
   });
@@ -2258,6 +2261,47 @@ describe("Review points 1 to 10 on #203", () => {
       expect(disabledEdit.disabled).toBe(true);
       expect(disabledEdit.title).toBe(es.reservations.detail.multipleRoutesEditNotice);
       expect(disabledEdit.getAttribute("aria-describedby")).toBe(notice.id);
+    }
+  });
+
+  it("renders both route cards cleanly in ReservationVoucherPreview when two routes share identical time, mode and places", () => {
+    const identicalRoute = {
+      classification: "arrival" as const,
+      mode: "private" as const,
+      origin_name: airportOrigin.name,
+      destination_name: hotelWithZone.name,
+      scheduled_at: "2026-12-20T14:30:00-04:00",
+      flight: "AA 1042",
+    };
+    const errorSpy = vi.spyOn(console, "error");
+    try {
+      render(
+        <ReservationVoucherPreview
+          voucher={{
+            code: "R-0090",
+            revision: 1,
+            holder_name: "Elena Navarro",
+            members: [],
+            adults: 2,
+            children: 0,
+            infants: 0,
+            public_notes: null,
+            agency_name: null,
+            agency_reference: null,
+            routes: [identicalRoute, { ...identicalRoute }],
+          }}
+        />,
+      );
+
+      const cards = document.querySelectorAll(".voucher-route-card");
+      expect(cards).toHaveLength(2);
+      expect(screen.getAllByText(`${airportOrigin.name} → ${hotelWithZone.name}`)).toHaveLength(2);
+      const duplicateKeyWarnings = errorSpy.mock.calls.filter((call) =>
+        call.some((arg) => String(arg).includes("same key")),
+      );
+      expect(duplicateKeyWarnings).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
     }
   });
 });
