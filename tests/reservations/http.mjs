@@ -372,6 +372,26 @@ export async function checkReservationsHttp(client, users, fixture) {
   for (const routes of [[], Array.from({ length: 21 }, () => local), [{ ...arrival, adults: 3 }], [{ ...local, kind: 'local' }]]) {
     await resActor(base, 'POST', cmd(basePayload({ routes })), 422);
   }
+
+  // Date filtering and ordering use the first active route, even when another route is earlier.
+  const datedTransfer = (await resActor(base, 'POST', cmd(basePayload({
+    routes: [
+      { ...arrival, scheduled_at: '2030-01-21T08:00:00-04:00' },
+      { ...departure, scheduled_at: '2030-01-22T12:00:00-04:00' },
+    ],
+  })))).data;
+  const earlierTransfer = (await resActor(base, 'POST', cmd(basePayload({
+    routes: [{ ...arrival, scheduled_at: '2030-01-22T10:00:00-04:00' }],
+  })))).data;
+  const dateRange = `${base}?date_from=2030-01-22&date_to=2030-01-22`;
+  assert.deepEqual((await resActor(dateRange)).data.map(res => res.id), [earlierTransfer.id]);
+  const [outsideRange, insideRange] = patchPayload(datedTransfer).routes;
+  const reorderedTransfer = (await resActor(`${base}/${datedTransfer.id}`, 'PATCH', cmd(
+    patchPayload(datedTransfer, { routes: [insideRange, outsideRange] }), datedTransfer.revision,
+  ))).data;
+  assert.deepEqual(reorderedTransfer.routes.map(route => route.id), [insideRange.id, outsideRange.id]);
+  assert.deepEqual((await resActor(dateRange)).data.map(res => res.id), [earlierTransfer.id, datedTransfer.id]);
+
   const multiBody = cmd(basePayload({ routes: [arrival, local, departure, interport] }));
   const multi = (await resActor(base, 'POST', multiBody)).data;
   assert.deepEqual((await resActor(base, 'POST', multiBody)).data, multi);
