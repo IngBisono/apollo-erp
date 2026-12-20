@@ -10,6 +10,7 @@ use Apollo\Excursions\Domain\ExcursionConflict;
 use Apollo\Excursions\Domain\ExcursionInput;
 use Apollo\Excursions\Domain\ExcursionNotFound;
 use Apollo\Excursions\Domain\PickupInput;
+use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Application\PartnerDirectory;
@@ -47,13 +48,17 @@ const EXC_SUP_OK = '22000000-0000-4000-a000-000000000001';
 const EXC_SUP_TRANSPORT = '22000000-0000-4000-a000-000000000002';
 const EXC_SUP_INACTIVE = '22000000-0000-4000-a000-000000000003';
 
-$bindOperator = static function (string $operator, int $userId) use ($app): void {
-    $app->instance(OperatorAccess::class, new class($userId, $operator) implements OperatorAccess
+$bindOperator = static function (string $operator, int $userId, ?array $granted = null) use ($app): void {
+    $app->instance(OperatorAccess::class, new class($userId, $operator, $granted) implements OperatorAccess
     {
-        public function __construct(private readonly int $userId, private readonly string $operator) {}
+        public function __construct(private readonly int $userId, private readonly string $operator, private readonly ?array $granted) {}
 
         public function authorizeAny(array $capabilities): AuthorizedActor
         {
+            if ($this->granted !== null && array_intersect($capabilities, $this->granted) === []) {
+                throw new AccessDenied;
+            }
+
             return new AuthorizedActor($this->userId, 'c518f09e-fe26-4bd0-90a9-be1262486314', $this->operator, null);
         }
     });
@@ -135,6 +140,11 @@ $actorUserId = (int) User::withoutEvents(fn () => User::query()->forceCreate([
     'password'  => Hash::make(Str::random(32)),
     'is_active' => true,
 ])->getKey());
+$bindOperator(EXC_OPERATOR, $actorUserId, ['operations.dispatch']);
+$canSeeSuppliers = new ReflectionMethod(Excursions::class, 'canSeeSuppliers');
+check($canSeeSuppliers->invoke($app->make(Excursions::class)) === true, 'Dispatch alone passes the supplier disclosure check.');
+$bindOperator(EXC_OPERATOR, $actorUserId, ['sales.view']);
+check($canSeeSuppliers->invoke($app->make(Excursions::class)) === false, 'Sales alone does not pass the supplier disclosure check.');
 $bindOperator(EXC_OPERATOR, $actorUserId);
 $excursions = $app->make(Excursions::class);
 
