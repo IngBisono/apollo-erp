@@ -30,6 +30,7 @@ check((new TransferRateSearch($id, $id, '2030-03-01', 'private', 4))->direction 
 check((new TransferRateSearch($id, $id, '2030-03-01', 'private', 4, null, TransferRateSearch::DIRECTION_DEPARTURE))->direction === 'departure', 'Search accepts departure direction');
 fails(fn () => new TransferTerms($id, $id, 'private', "SUV\u{0085}", 4, 'service', 'USD', '10.00', '2030-03-01', null, null, true), InvalidArgumentException::class);
 $command = new TransferRateCommand($id, $id, 0, $terms('0.10'));
+check($command->fingerprint() === '87234637b13ced8303fc914a467debd07f80d71edb0b86e48b143cfc58e0a550', 'One-way command preserves legacy fingerprint without applies_both_directions');
 check($command->fingerprint() !== (new TransferRateCommand($id, $id, 0, $terms('0.11')))->fingerprint(), 'Amount is part of intent.');
 check($command->fingerprint() !== (new TransferRateCommand($id, $id, 0, $terms('0.10', '2030-03-02', true)))->fingerprint(), 'applies_both_directions is part of intent.');
 

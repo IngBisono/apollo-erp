@@ -4134,7 +4134,7 @@ export interface operations {
                 readonly agency_id?: components["schemas"]["Uuid"];
                 readonly date: string;
                 readonly passengers: number;
-                /** @description Transfer direction: arrival (hub to zone, default) or departure (zone to hub, requiring applies_both_directions). */
+                /** @description Transfer direction: arrival (hub to zone, default) or departure (zone to hub, requiring applies_both_directions). On departure, one-way agency rates do not apply and bidirectional general rates remain available (provisional rule pending owner confirmation). */
                 readonly direction?: "arrival" | "departure";
             };
             readonly header: {

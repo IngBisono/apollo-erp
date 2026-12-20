@@ -151,10 +151,15 @@ final readonly class PostgresTransferRateStore implements TransferRateStore
     {
         return [
             'operation_id' => $row->operation_id, 'entity_id' => $row->entity_id, 'actor_user_id' => (int) $row->actor_user_id,
-            'before'       => $row->before === null ? null : json_decode($row->before, true, flags: JSON_THROW_ON_ERROR),
-            'after'        => json_decode($row->after, true, flags: JSON_THROW_ON_ERROR),
+            'before'       => $row->before === null ? null : $this->normalizeRate(json_decode($row->before, true, flags: JSON_THROW_ON_ERROR)),
+            'after'        => $this->normalizeRate(json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)),
             'occurred_at'  => (new DateTimeImmutable($row->occurred_at))->format('c'),
         ];
+    }
+
+    private function normalizeRate(array $rate): array
+    {
+        return array_key_exists('applies_both_directions', $rate) ? $rate : [...$rate, 'applies_both_directions' => false];
     }
 
     private function snapshot(stdClass $row): array
