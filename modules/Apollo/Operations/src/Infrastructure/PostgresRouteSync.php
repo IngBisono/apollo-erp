@@ -9,6 +9,7 @@ use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\TransferRouteKind;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
@@ -201,12 +202,15 @@ final readonly class PostgresRouteSync implements RouteSync
 
     private function fingerprint(RouteSyncRequest $request, string $missionId, string $eventType): string
     {
+        // Arrival syncs existed before the route kind was part of the contract.
+        $kind = $request->kind === TransferRouteKind::Arrival ? [] : ['kind' => $request->kind->value];
+
         return hash('sha256', json_encode([
-            'sync'           => $eventType,
+            'sync'           => $eventType === 'mission_created' ? 'create' : $eventType,
             'operation_id'   => $request->operationId,
             'reservation_id' => $request->reservationId,
             'route_id'       => $request->routeId,
-            'kind'           => $request->kind->value,
+            ...$kind,
             'mission_id'     => $missionId,
             'changed_fields' => $eventType === 'mission_created' ? [] : $request->changedFields,
         ], JSON_THROW_ON_ERROR));

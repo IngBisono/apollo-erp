@@ -208,6 +208,17 @@ check($services->count() === 1, 'Create creates 1 operational service even after
 $svcId = (string) $services->first()->id;
 $view = $operations->findService($svcId);
 $missionId = $view['mission_id'];
+$legacySyncFingerprint = hash('sha256', json_encode([
+    'sync'           => 'create',
+    'operation_id'   => $createOpId,
+    'reservation_id' => $resId,
+    'route_id'       => $createdRes['routes'][0]['id'],
+    'mission_id'     => $missionId,
+    'changed_fields' => [],
+], JSON_THROW_ON_ERROR));
+check(DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)
+    ->where('operation_id', $createOpId)->value('fingerprint') === $legacySyncFingerprint,
+    'Arrival mission sync preserves the original fingerprint format');
 check(count($view['stops']) === 2 && $view['stops'][0]['stop_type'] === 'pickup' && $view['stops'][1]['stop_type'] === 'dropoff',
     'Two ordered pickup/dropoff stops created');
 check($view['stops'][0]['place_name'] === 'Ops Airport One' && $view['stops'][1]['place_name'] === 'Ops Hotel',
@@ -294,6 +305,46 @@ check($legacySvc !== null, 'Editing route without service backfills operational 
 $legacyView = $operations->findService((string) $legacySvc->id);
 check(count($legacyView['stops']) === 2 && $operations->events((string) $legacySvc->id, 1)['data'][0]['event_type'] === 'mission_created',
     'Backfilled route creates mission, two stops and mission_created event');
+
+$legacyMissionId = $legacyView['mission_id'];
+$legacyAssignmentOp = (string) Str::uuid();
+$legacyAssignment = AssignmentInput::own('Legacy Driver', 'Legacy Van');
+$legacyMissionBefore = [
+    'planning_status' => 'unassigned', 'execution_status' => 'pending', 'route_changed' => false,
+    'assignment'      => null, 'revision' => 1,
+];
+$legacyMissionAfter = [
+    ...$legacyMissionBefore, 'planning_status' => 'assigned', 'assignment' => $legacyAssignment->toArray(), 'revision' => 2,
+];
+DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $legacyMissionId)->update([
+    'planning_status' => 'assigned', 'assignment_kind' => 'own', 'driver_name' => 'Legacy Driver',
+    'vehicle_label'   => 'Legacy Van', 'revision' => 2,
+]);
+DB::table('apollo_operations_mission_events')->insert([
+    'operator_id'         => OPS_OPERATOR,
+    'operation_id'        => $legacyAssignmentOp,
+    'mission_id'          => $legacyMissionId,
+    'event_type'          => 'assigned',
+    'actor_user_id'       => $actorUserId,
+    'actor_membership_id' => 'c518f09e-fe26-4bd0-90a9-be1262486314',
+    'fingerprint'         => hash('sha256', json_encode([
+        'action'     => 'assign', 'mission_id' => $legacyMissionId, 'expected_revision' => 1,
+        'assignment' => $legacyAssignment->toArray(), 'reason' => null,
+    ], JSON_THROW_ON_ERROR)),
+    'reason'              => null,
+    'changed_fields'      => '[]',
+    'before'              => json_encode($legacyMissionBefore, JSON_THROW_ON_ERROR),
+    'after'               => json_encode($legacyMissionAfter, JSON_THROW_ON_ERROR),
+    'occurred_at'         => gmdate('c'),
+]);
+$legacyEvents = array_column($operations->events((string) $legacySvc->id, 1)['data'], null, 'operation_id');
+$legacyEvent = $legacyEvents[$legacyAssignmentOp];
+check($legacyEvent['before']['closed'] === false && $legacyEvent['after']['closed'] === false,
+    'Legacy mission history defaults both event snapshots to open');
+$legacyMissionReplay = $operations->assign($legacyMissionId, $legacyAssignmentOp, 1, $legacyAssignment, null);
+check($legacyMissionReplay['revision'] === 2 && $legacyMissionReplay['closed'] === false
+    && $legacyMissionReplay['mission_id'] === $legacyMissionId,
+    'Legacy mission assignment replays with its original fingerprint and open state');
 
 // 6c. Simultaneous assignment with same expected_revision: one wins, one gets conflict with no losing event.
 $assignConn = 'apollo-ops-assign-'.Str::uuid();
