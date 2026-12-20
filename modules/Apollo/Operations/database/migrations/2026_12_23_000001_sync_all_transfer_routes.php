@@ -42,6 +42,14 @@ return new class extends Migration
     public function down(): void
     {
         DB::unprepared(<<<'SQL'
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM apollo_operations_missions WHERE closed)
+                    OR EXISTS (SELECT 1 FROM apollo_operations_mission_events
+                        WHERE event_type = 'route_removed' OR changed_fields ? 'lead_name') THEN
+                    RAISE EXCEPTION 'Cannot roll back transfer route sync: closed missions or route removal/lead name history exists';
+                END IF;
+            END $$;
             ALTER TABLE apollo_operations_mission_events
                 DROP CONSTRAINT apollo_operations_mission_events_event_type_check,
                 DROP CONSTRAINT apollo_operations_mission_events_changed_fields_check,

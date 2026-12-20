@@ -194,11 +194,10 @@ final readonly class Reservations
         if ($origin === null || $destination === null) {
             throw new InvalidArgumentException('Route places must exist on its business date.');
         }
-        $dateChanged = $before === null || $before['business_date'] !== $route->businessDate;
-        if (($dateChanged || $before['origin_id'] !== $route->originId) && ! $origin['active']) {
+        if (($before === null || $before['origin_id'] !== $route->originId) && ! $origin['active']) {
             throw new InvalidArgumentException('Origin place must be active.');
         }
-        if (($dateChanged || $before['destination_id'] !== $route->destinationId) && ! $destination['active']) {
+        if (($before === null || $before['destination_id'] !== $route->destinationId) && ! $destination['active']) {
             throw new InvalidArgumentException('Destination place must be active.');
         }
 
@@ -275,8 +274,7 @@ final readonly class Reservations
             if ($beforeRoute === null) {
                 throw new InvalidArgumentException('Keep rate choice requires an existing route.');
             }
-            if ($portId === null
-                || $beforeRoute['origin_id'] !== $route->originId
+            if ($beforeRoute['origin_id'] !== $route->originId
                 || $beforeRoute['destination_id'] !== $route->destinationId
                 || $beforeRoute['business_date'] !== $route->businessDate
                 || $beforeRoute['mode'] !== $route->mode

@@ -535,7 +535,7 @@ const reservationBody = (fixture, revision = 0) => ({
     ...(revision > 0 ? { id: fixture.routeId } : {}),
     origin_id: fixture.origin, destination_id: fixture.destination,
     scheduled_at: '2031-01-01T14:00:00-04:00', mode: 'private',
-    ...(revision > 0 ? { flight: null } : {}),
+    ...(revision > 0 ? { flight: null, lead_name: null, adults: null, children: null, infants: null } : {}),
     rate: revision === 0
       ? { choice: 'authorized', id: fixture.rateId, revision: fixture.rateRevision }
       : { choice: 'keep' },

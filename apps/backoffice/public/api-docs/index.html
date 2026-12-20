@@ -2488,7 +2488,7 @@ pre {
 <p class="muted">Sin cuerpo de solicitud declarado.</p>
 <details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationServiceResponse">OperationServiceResponse</a></p>
 <pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
-  &quot;description&quot;: &quot;Operational arrival service&quot;,
+  &quot;description&quot;: &quot;Operational transfer service&quot;,
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
@@ -2974,7 +2974,7 @@ pre {
 <p class="muted">Sin cuerpo de solicitud declarado.</p>
 <details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
 <pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
-  &quot;description&quot;: &quot;Arrival reservation&quot;,
+  &quot;description&quot;: &quot;Transfer reservation&quot;,
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
@@ -3268,7 +3268,7 @@ pre {
 <section class="api-operation" aria-labelledby="getTransferRateOptions">
 <h2 id="getTransferRateOptions" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers/options</h2>
 <p><code>getTransferRateOptions</code> · Sesión autenticada</p>
-<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates valid on the service date and able to carry the passenger total. Compatible agency rates take precedence; otherwise the general rates apply. An empty list means rate pending. The result does not select a rate or calculate totals.</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates valid on the service date and able to carry the passenger total. Compatible agency rates take precedence; otherwise the general rates apply. For departures (direction=departure), only bidirectional rates are eligible. The departure rule is provisional pending owner confirmation. An empty list means rate pending. The result does not select a rate or calculate totals.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -8759,7 +8759,12 @@ pre {
     &quot;destination_id&quot;,
     &quot;scheduled_at&quot;,
     &quot;mode&quot;,
-    &quot;rate&quot;
+    &quot;rate&quot;,
+    &quot;flight&quot;,
+    &quot;lead_name&quot;,
+    &quot;adults&quot;,
+    &quot;children&quot;,
+    &quot;infants&quot;
   ],
   &quot;properties&quot;: {
     &quot;origin_id&quot;: {

@@ -495,6 +495,7 @@ describe("Operations daily board and detail UI (#17)", () => {
     expect(formatOperationChangedFields(["scheduled_at", "passengers"])).toBe(
       "Cambió la hora y los pasajeros",
     );
+    expect(formatOperationChangedFields(["flight"])).toBe("Cambió el vuelo");
     expect(formatOperationEventLines(sampleEvents[0])).toContain("Cambió la hora y los pasajeros");
 
     const api = buildMockOpsApi();

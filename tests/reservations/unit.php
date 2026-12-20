@@ -186,8 +186,9 @@ foreach ([
 fails(fn () => new ReservationRouteInput($id, $id, $beforeMidnight, 'private', null, RateChoice::pending()), InvalidArgumentException::class);
 fails(fn () => new ReservationRouteInput($id, $otherId, $beforeMidnight, 'private', null, RateChoice::pending(), adults: 1), InvalidArgumentException::class);
 
-$syncReq = new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['origin', 'scheduled_at', 'passengers'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival);
-check($syncReq->changedFields === ['origin', 'scheduled_at', 'passengers'], 'RouteSyncRequest accepts valid changed fields');
+$syncReq = new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, RouteSyncRequest::CHANGEABLE_FIELDS, '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival);
+check($syncReq->changedFields === ['origin', 'destination', 'scheduled_at', 'mode', 'passengers', 'flight', 'lead_name'], 'RouteSyncRequest accepts valid changed fields');
+fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['flight', 'flight'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['scheduled_at', 'scheduled_at'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['holder_name'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 

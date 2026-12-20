@@ -572,7 +572,7 @@ export interface paths {
         };
         /**
          * Find authorized transfer rate options
-         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates valid on the service date and able to carry the passenger total. Compatible agency rates take precedence; otherwise the general rates apply. An empty list means rate pending. The result does not select a rate or calculate totals.
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates valid on the service date and able to carry the passenger total. Compatible agency rates take precedence; otherwise the general rates apply. For departures (direction=departure), only bidirectional rates are eligible. The departure rule is provisional pending owner confirmation. An empty list means rate pending. The result does not select a rate or calculate totals.
          */
         readonly get: operations["getTransferRateOptions"];
         readonly put?: never;
@@ -2003,12 +2003,12 @@ export interface components {
             readonly scheduled_at: components["schemas"]["ReservationInstantInput"];
             /** @enum {string} */
             readonly mode: "private" | "shared";
-            readonly flight?: string | null;
+            readonly flight: string | null;
             readonly rate: components["schemas"]["ReservationRateChoiceRevision"];
-            readonly lead_name?: string | null;
-            readonly adults?: number | null;
-            readonly children?: number | null;
-            readonly infants?: number | null;
+            readonly lead_name: string | null;
+            readonly adults: number | null;
+            readonly children: number | null;
+            readonly infants: number | null;
             /** @description Existing route on this reservation. Omit to add a route. */
             readonly id?: components["schemas"]["Uuid"];
         };
@@ -3672,7 +3672,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Operational arrival service */
+            /** @description Operational transfer service */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3976,7 +3976,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Arrival reservation */
+            /** @description Transfer reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;

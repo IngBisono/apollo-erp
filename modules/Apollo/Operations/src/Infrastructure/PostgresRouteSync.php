@@ -23,7 +23,7 @@ final readonly class PostgresRouteSync implements RouteSync
         try {
             return $this->synchronize($request);
         } catch (QueryException $error) {
-            if ($error->getCode() === '23505') {
+            if ($error->getCode() === '23505' || ($error->errorInfo[0] ?? null) === '23505') {
                 throw new RouteSyncConflict(previous: $error);
             }
 

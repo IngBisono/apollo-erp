@@ -209,18 +209,22 @@ export async function checkReservationsHttp(client, users, fixture) {
     members: res.members, language: res.language, public_notes: res.public_notes, internal_notes: res.internal_notes,
     source: res.source,
     ...(res.source === 'agency' ? { agency_id: res.agency_id, contact_id: res.contact_id, ...(res.agency_reference !== null ? { agency_reference: res.agency_reference } : {}) } : {}),
-    routes: [{
-      id: res.routes[0].id, origin_id: res.routes[0].origin_id, destination_id: res.routes[0].destination_id,
-      scheduled_at: res.routes[0].scheduled_at, mode: res.routes[0].mode, flight: res.routes[0].flight,
+    routes: res.routes.map(({ id, origin_id, destination_id, scheduled_at, mode, flight, lead_name, adults, children, infants }) => ({
+      id, origin_id, destination_id, scheduled_at, mode, flight, lead_name, adults, children, infants,
       rate: { choice: 'keep' },
-    }],
+    })),
     ...overrides,
   });
 
-  // Explicit canonical fields on PATCH (omitting email or flight -> 422).
+  // PATCH requires explicit nullable header and route fields.
   const missingEmailPatch = patchPayload(b2bRes);
   delete missingEmailPatch.email;
   await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(missingEmailPatch, 1), 422);
+  for (const field of ['flight', 'lead_name', 'adults', 'children', 'infants']) {
+    const incomplete = patchPayload(b2bRes);
+    delete incomplete.routes[0][field];
+    await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(incomplete, 1), 422);
+  }
 
   // Optional agency PATCH requires explicit agency_reference (null or string).
   await resActor(`${base}/${optRes.id}`, 'PATCH', cmd(patchPayload(optRes), 1), 422);
@@ -238,7 +242,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   // Re-selecting new rate revision succeeds.
   const reselected = (await resActor(`${base}/${b2bRes.id}`, 'PATCH', cmd(patchPayload(keepEdit, {
     adults: 3,
-    routes: [baseRoute({ id: keepEdit.routes[0].id, flight: 'AA1234', rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } })],
+    routes: [{ ...patchPayload(keepEdit).routes[0], rate: { choice: 'authorized', id: bumpedRate.id, revision: bumpedRate.revision } }],
   }), 2))).data;
   assert.equal(reselected.routes[0].rate.amount, '90.00');
   assert.equal(reselected.routes[0].total, '90.00');
@@ -380,22 +384,43 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.equal(multi.routes[1].rate_status, 'pending');
   assert.equal(multi.routes[3].rate_status, 'pending');
 
-  const keptDeparture = { ...departure, id: multi.routes[2].id, rate: { choice: 'keep' } };
-  const revisedBody = patchPayload(multi, {
+  const keptMulti = (await resActor(base + '/' + multi.id, 'PATCH', cmd(
+    patchPayload(multi, { holder_name: 'Nuevo titular sintético' }), multi.revision,
+  ))).data;
+  assert.equal(keptMulti.holder_name, 'Nuevo titular sintético');
+  for (const index of [1, 3]) {
+    assert.equal(keptMulti.routes[index].id, multi.routes[index].id);
+    assert.equal(keptMulti.routes[index].rate_status, 'pending');
+  }
+  const movedBody = patchPayload(keptMulti);
+  movedBody.routes[1] = {
+    ...movedBody.routes[1], scheduled_at: '2030-01-16T14:30:00Z', rate: pendingChoice,
+  };
+  await admin('/catalog/places/' + unzonedLodging, 'PATCH', cmd({
+    name: 'Lodging unavailable', type: 'lodging', active: false,
+  }, 1));
+  const moved = (await resActor(base + '/' + multi.id, 'PATCH', cmd(movedBody, keptMulti.revision))).data;
+  assert.equal(moved.routes[1].business_date, '2030-01-16');
+  const changedPlace = patchPayload(moved);
+  changedPlace.routes[0] = { ...changedPlace.routes[0], origin_id: inactiveAirport, rate: pendingChoice };
+  await resActor(base + '/' + multi.id, 'PATCH', cmd(changedPlace, moved.revision), 422);
+
+  const [keptArrival, keptLocal, keptDeparture] = patchPayload(moved).routes;
+  const revisedBody = patchPayload(moved, {
     adults: 4,
     routes: [
       keptDeparture,
-      { ...local, id: multi.routes[1].id, destination_id: poi },
-      { ...arrival, destination_id: poi, rate: pendingChoice },
+      { ...keptLocal, destination_id: poi, rate: pendingChoice },
+      { ...keptArrival, id: undefined, destination_id: poi, rate: pendingChoice },
     ],
   });
   await resActor(base + '/' + multi.id, 'PATCH', cmd({
     ...revisedBody, routes: [{ ...keptDeparture, id: b2bRes.routes[0].id }],
-  }, 1), 422);
+  }, moved.revision), 422);
   await resActor(base + '/' + multi.id, 'PATCH', cmd({
     ...revisedBody, routes: [keptDeparture, keptDeparture],
-  }, 1), 422);
-  const editedMulti = (await resActor(base + '/' + multi.id, 'PATCH', cmd(revisedBody, 1))).data;
+  }, moved.revision), 422);
+  const editedMulti = (await resActor(base + '/' + multi.id, 'PATCH', cmd(revisedBody, moved.revision))).data;
   assert.deepEqual(editedMulti.routes.slice(0, 2).map(route => route.id), [multi.routes[2].id, multi.routes[1].id]);
   assert.equal(editedMulti.routes[0].total, '1351.50');
   assert.equal(editedMulti.routes[2].kind, 'arrival');

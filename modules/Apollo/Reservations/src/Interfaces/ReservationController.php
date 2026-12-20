@@ -208,17 +208,19 @@ final readonly class ReservationController
     /** @param array<string, mixed> $routeInput @return array<string, mixed> */
     private function validateRoute(array $routeInput, bool $creating): array
     {
+        $nullable = [$creating ? 'sometimes' : 'present', 'nullable'];
+
         return $this->validate($routeInput, [
             'origin_id'      => $this->idRules(required: true),
             'destination_id' => $this->idRules(required: true),
             'scheduled_at'   => ['required', 'string', 'max:64'],
             'mode'           => ['required', Rule::in(ReservationRouteInput::MODES)],
             ...($creating ? [] : ['id' => $this->idRules()]),
-            'lead_name'      => ['sometimes', 'nullable', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
-            'adults'         => ['sometimes', 'nullable', 'integer:strict', 'between:0,999'],
-            'children'       => ['sometimes', 'nullable', 'integer:strict', 'between:0,999'],
-            'infants'        => ['sometimes', 'nullable', 'integer:strict', 'between:0,999'],
-            'flight'         => ['sometimes', 'nullable', 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
+            'lead_name'      => [...$nullable, 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
+            'adults'         => [...$nullable, 'integer:strict', 'between:0,999'],
+            'children'       => [...$nullable, 'integer:strict', 'between:0,999'],
+            'infants'        => [...$nullable, 'integer:strict', 'between:0,999'],
+            'flight'         => [...$nullable, 'string', 'max:20', self::SINGLE_LINE, self::NONBLANK],
             'rate'           => ['required'],
         ]);
     }
