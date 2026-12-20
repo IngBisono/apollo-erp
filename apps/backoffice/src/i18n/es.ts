@@ -1637,6 +1637,7 @@ export const es = {
           scheduled_at: "la hora",
           mode: "la modalidad",
           passengers: "los pasajeros",
+          flight: "el vuelo",
         },
         unassigned: "Se quitó la asignación",
         executionTransitions: {

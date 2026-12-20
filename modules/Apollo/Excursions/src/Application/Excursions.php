@@ -34,7 +34,7 @@ final readonly class Excursions
 
     private const WRITE = ['configuration.manage'];
 
-    private const SUPPLIER_READ = ['reservations.view', 'reservations.write', 'operations.view', 'finance.view', 'configuration.manage'];
+    private const SUPPLIER_READ = ['reservations.view', 'reservations.write', 'operations.view', 'operations.dispatch', 'finance.view', 'configuration.manage'];
 
     public function __construct(
         private OperatorAccess $access,

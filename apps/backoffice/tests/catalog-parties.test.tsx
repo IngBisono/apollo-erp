@@ -349,7 +349,7 @@ describe("catalog parties helpers, history & access rules", () => {
 
   it("enforces exact read capabilities for agencias and proveedores tabs", () => {
     expect(hasCatalogTabAccess(reservationsMembership, "agencias")).toBe(true);
-    expect(hasCatalogTabAccess(reservationsMembership, "proveedores")).toBe(false);
+    expect(hasCatalogTabAccess(reservationsMembership, "proveedores")).toBe(true);
     expect(hasCatalogTabAccess(salesMembership, "agencias")).toBe(true);
     expect(hasCatalogTabAccess(salesMembership, "proveedores")).toBe(false);
     expect(hasCatalogTabAccess(operationsMembership, "proveedores")).toBe(true);
@@ -843,7 +843,7 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
     expect(createSupplier).toHaveBeenCalledTimes(1);
   });
 
-  it("hides Proveedores tab for reservations and rejects manual /app/catalogo?tab=proveedores with zero API requests", async () => {
+  it("hides Proveedores tab for sales and rejects manual /app/catalogo?tab=proveedores with zero API requests", async () => {
     const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ data: [], page: 1, has_more: false }), {
         status: 200,
@@ -859,15 +859,15 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
         identity: {
           user_id: 7,
           operator_id: "alcega-rd",
-          memberships: [reservationsMembership],
+          memberships: [salesMembership],
         },
-        membership: reservationsMembership,
+        membership: salesMembership,
       };
       const authGateway: AuthGateway = {
         subscribe: () => () => {},
         getSnapshot: () => authSnapshot,
         bootstrap: async () => authSnapshot,
-        selectMembership: async () => reservationsMembership,
+        selectMembership: async () => salesMembership,
         revalidateActiveMembership: async () => true,
         logout: async () => {},
         invalidate: () => {},
@@ -919,6 +919,114 @@ describe("AgenciesSection, ContactsPanel & SuppliersSection", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("shows or hides create and active-toggle supplier controls per capability while allowing reservations.write edits", async () => {
+    const reviseSupplier = vi.fn<PartiesApi["reviseSupplier"]>().mockResolvedValue({
+      id: sampleSupplier.id,
+      partner_id: sampleSupplier.partner_id,
+      active: true,
+      revision: 2,
+      services: ["excursion", "transport"],
+    });
+    const api = makePartiesMockApi({
+      reviseSupplier,
+      getSupplier: vi.fn<PartiesApi["getSupplier"]>().mockResolvedValue({
+        ...sampleSupplier,
+        revision: 2,
+        services: ["excursion", "transport"],
+      }),
+    });
+
+    // 1) reservations.view only -> read-only banner, no create, no edit, no active toggle
+    renderWithRouter(
+      ({ search, setSearch }) => (
+        <SuppliersSection
+          partiesApi={api}
+          membership={reservationsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "proveedores",
+    );
+    await screen.findByText("Transporte Bávaro Express");
+    expect(screen.getByText(es.catalog.readOnlyNotice)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.createSupplier })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.edit })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.deactivate })).toBeNull();
+
+    cleanup();
+
+    // 2) reservations.write -> hides create and active toggle/checkbox, allows editing preserving active
+    const resWriteMembership: Membership = {
+      ...reservationsMembership,
+      capabilities: ["reservations.view", "reservations.write"],
+    };
+    renderWithRouter(
+      ({ search, setSearch }) => (
+        <SuppliersSection
+          partiesApi={api}
+          membership={resWriteMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "proveedores",
+    );
+    await screen.findByText("Transporte Bávaro Express");
+    expect(screen.queryByText(es.catalog.readOnlyNotice)).toBeNull();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.createSupplier })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.catalog.actions.deactivate })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    const resEditRegion = screen.getByRole("region", {
+      name: es.catalog.suppliers.editHeading("Transporte Bávaro Express"),
+    });
+    expect(
+      within(resEditRegion).queryByLabelText(es.catalog.suppliers.activeCheckboxLabel),
+    ).toBeNull();
+    await userEvent.click(
+      within(resEditRegion).getByLabelText(es.catalog.parties.services.excursion),
+    );
+    await userEvent.click(
+      within(resEditRegion).getByRole("button", { name: es.catalog.actions.save }),
+    );
+    await screen.findByText(es.catalog.suppliers.updatedNotice("Transporte Bávaro Express"));
+    expect(reviseSupplier.mock.calls[0][3].active).toBe(true);
+
+    cleanup();
+
+    // 3) operations.dispatch -> shows create, edit, and active toggle + checkbox
+    const opsDispatchMembership: Membership = {
+      ...operationsMembership,
+      capabilities: ["operations.view", "operations.dispatch"],
+    };
+    renderWithRouter(
+      ({ search, setSearch }) => (
+        <SuppliersSection
+          partiesApi={api}
+          membership={opsDispatchMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "proveedores",
+    );
+    await screen.findByText("Transporte Bávaro Express");
+    expect(screen.getByRole("button", { name: es.catalog.actions.createSupplier })).toBeTruthy();
+    expect(screen.getByRole("button", { name: es.catalog.actions.edit })).toBeTruthy();
+    expect(screen.getByRole("button", { name: es.catalog.actions.deactivate })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.edit }));
+    const opsEditRegion = screen.getByRole("region", {
+      name: es.catalog.suppliers.editHeading("Transporte Bávaro Express"),
+    });
+    expect(
+      within(opsEditRegion).getByLabelText(es.catalog.suppliers.activeCheckboxLabel),
+    ).toBeTruthy();
   });
 
   it("shows edit duplicate notice without link offer and preserves typed values on 409 party_duplicate across agencies, contacts, and suppliers", async () => {
