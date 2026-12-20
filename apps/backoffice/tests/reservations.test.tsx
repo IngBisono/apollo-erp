@@ -1812,6 +1812,16 @@ describe("Review points 1 to 10 on #203", () => {
     expect(reviseMock.mock.calls[0]?.[3]).toMatchObject({
       expected_revision: 1,
       holder_name: "Elena Navarro Editada",
+      routes: [
+        {
+          id: sampleReservation.routes[0].id,
+          flight: sampleReservation.routes[0].flight,
+          lead_name: sampleReservation.routes[0].lead_name,
+          adults: sampleReservation.routes[0].adults,
+          children: sampleReservation.routes[0].children,
+          infants: sampleReservation.routes[0].infants,
+        },
+      ],
     });
   });
 

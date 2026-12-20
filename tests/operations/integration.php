@@ -285,6 +285,44 @@ check($afterFlightEdit['route_changed'] === true && $afterFlightEdit['revision']
 check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['changed_fields'] === ['flight'],
     'Flight-only route_changed event records flight');
 
+$syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_23_000001_sync_all_transfer_routes.php';
+DB::transaction(function () use ($syncMigration, $unassignedSvcId, $operations): void {
+    $syncMigration->down();
+    check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'), 'Rollback restores the previous mission schema');
+    $syncMigration->up();
+    check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
+});
+
+$rollbackMissionId = $afterFlightEdit['mission_id'];
+foreach (['closed', 'route_removed', 'lead_name'] as $history) {
+    DB::beginTransaction();
+    try {
+        if ($history === 'closed') {
+            DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
+                ->update(['closed' => true, 'route_changed' => false]);
+        } else {
+            DB::table('apollo_operations_mission_events')->insert([
+                'operator_id'         => OPS_OPERATOR,
+                'operation_id'        => (string) Str::uuid(),
+                'mission_id'          => $rollbackMissionId,
+                'event_type'          => $history === 'route_removed' ? 'route_removed' : 'route_changed',
+                'actor_user_id'       => $actorUserId,
+                'actor_membership_id' => (string) Str::uuid(),
+                'fingerprint'         => str_repeat('0', 64),
+                'changed_fields'      => $history === 'lead_name' ? '["lead_name"]' : '[]',
+                'after'               => json_encode(['revision' => 5], JSON_THROW_ON_ERROR),
+                'occurred_at'         => '2032-01-16T20:00:00Z',
+            ]);
+        }
+        $syncMigration->down();
+        check(false, 'Rollback must reject incompatible operations history: '.$history);
+    } catch (QueryException $error) {
+        check(str_contains($error->getMessage(), 'Cannot roll back transfer route sync'), 'Rollback reports the incompatible operations history');
+    } finally {
+        DB::rollBack();
+    }
+}
+
 // 6b. Legacy route created without an operations service is backfilled on first reservation edit.
 $legacyResId = (string) Str::uuid();
 $legacyRouteId = (string) Str::uuid();
