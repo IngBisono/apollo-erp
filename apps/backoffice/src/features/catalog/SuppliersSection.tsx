@@ -113,6 +113,7 @@ function SupplierEditorForm({
   membership,
   csrfToken,
   mode,
+  canToggleActive,
   editingSupplier,
   onSaved,
   onCancel,
@@ -123,6 +124,7 @@ function SupplierEditorForm({
   membership: Membership;
   csrfToken: string;
   mode: "create" | "edit";
+  canToggleActive: boolean;
   editingSupplier: PartySupplierRead | null;
   onSaved: (result: SupplierWriteResult, wasEdit: boolean) => void;
   onCancel: () => void;
@@ -140,6 +142,7 @@ function SupplierEditorForm({
       operationId: string;
     }): Promise<PartySupplierProfile> => {
       const services = normalizeServices(vars.values.services);
+      const activeValue = canToggleActive ? vars.values.active : (editingSupplier?.active ?? true);
       if (mode === "edit" && editingSupplier) {
         const canonicalChanged = didCompanyCanonicalChange(vars.values, editingSupplier);
         if (canonicalChanged) {
@@ -154,7 +157,7 @@ function SupplierEditorForm({
           return partiesApi.reviseSupplier(membership, csrfToken, editingSupplier.id, {
             operation_id: vars.operationId,
             expected_revision: editingSupplier.revision,
-            active: vars.values.active,
+            active: activeValue,
             services,
             partner: buildCompanyPartnerPayload(vars.values),
             expected_partner_version: editingSupplier.partner_version,
@@ -163,7 +166,7 @@ function SupplierEditorForm({
         return partiesApi.reviseSupplier(membership, csrfToken, editingSupplier.id, {
           operation_id: vars.operationId,
           expected_revision: editingSupplier.revision,
-          active: vars.values.active,
+          active: activeValue,
           services,
         });
       }
@@ -171,7 +174,7 @@ function SupplierEditorForm({
       const payload: PartySupplierCreateInput = {
         operation_id: vars.operationId,
         expected_revision: 0,
-        active: vars.values.active,
+        active: activeValue,
         services,
         partner: buildCompanyPartnerPayload(vars.values),
       };
@@ -390,10 +393,12 @@ function SupplierEditorForm({
             )}
           </fieldset>
 
-          <label className="catalog-checkbox">
-            <input type="checkbox" disabled={isRestrictedPartner} {...register("active")} />
-            <span>{es.catalog.suppliers.activeCheckboxLabel}</span>
-          </label>
+          {canToggleActive && (
+            <label className="catalog-checkbox">
+              <input type="checkbox" disabled={isRestrictedPartner} {...register("active")} />
+              <span>{es.catalog.suppliers.activeCheckboxLabel}</span>
+            </label>
+          )}
 
           <div className="actions catalog-form-actions">
             {!isRestrictedPartner && (
@@ -427,7 +432,11 @@ export function SuppliersSection({
   search: CatalogUrlSearch;
   onSearchChange: (next: CatalogUrlSearch) => void;
 }) {
-  const canWrite = hasCapability(membership, "configuration.manage");
+  const canCreate =
+    hasCapability(membership, "operations.dispatch") ||
+    hasCapability(membership, "configuration.manage");
+  const canEdit = canCreate || hasCapability(membership, "reservations.write");
+  const canToggleActive = canCreate;
   const queryClient = useQueryClient();
 
   const [editorState, setEditorState] = useState<SupplierEditorState>({ mode: "closed" });
@@ -614,7 +623,7 @@ export function SuppliersSection({
         const isAvailablePartner = row.partner_status === "available";
         return (
           <div className="catalog-row-actions">
-            {canWrite && isAvailablePartner && (
+            {canEdit && isAvailablePartner && (
               <Button
                 onClick={() =>
                   unsaved.requestLeaveConfirmation(() => {
@@ -628,7 +637,7 @@ export function SuppliersSection({
                 {es.catalog.actions.edit}
               </Button>
             )}
-            {canWrite && (row.active || isAvailablePartner) && (
+            {canToggleActive && (row.active || isAvailablePartner) && (
               <Button onClick={() => toggle.requestToggle(row)}>
                 <Power aria-hidden="true" />
                 {row.active ? es.catalog.actions.deactivate : es.catalog.actions.activate}
@@ -655,7 +664,7 @@ export function SuppliersSection({
 
   return (
     <div className="catalog-section">
-      {!canWrite && (
+      {!canEdit && (
         <p className="status lab-notice" role="status">
           {es.catalog.readOnlyNotice}
         </p>
@@ -682,7 +691,7 @@ export function SuppliersSection({
         </p>
       )}
 
-      {importOpen && canWrite && (
+      {importOpen && canCreate && (
         <CatalogImportPanel
           kind="suppliers"
           executeCreate={(payload, operationId, signal) =>
@@ -703,28 +712,31 @@ export function SuppliersSection({
         />
       )}
 
-      {editorState.mode !== "closed" && canWrite && (
-        <SupplierEditorForm
-          key={
-            editorState.mode === "edit"
-              ? `edit:${editorState.supplier.id}:${editorState.supplier.revision}:${editorState.reloadSeq}`
-              : `create:${editorState.instanceKey}`
-          }
-          partiesApi={partiesApi}
-          membership={membership}
-          csrfToken={csrfToken}
-          mode={editorState.mode}
-          editingSupplier={editorState.mode === "edit" ? editorState.supplier : null}
-          onSaved={handleSaved}
-          onCancel={() =>
-            unsaved.requestLeaveConfirmation(() => {
-              setEditorState({ mode: "closed" });
-            })
-          }
-          onReloadSupplier={handleReloadSupplier}
-          onSearchExisting={handleSearchExisting}
-        />
-      )}
+      {editorState.mode !== "closed" &&
+        ((editorState.mode === "create" && canCreate) ||
+          (editorState.mode === "edit" && canEdit)) && (
+          <SupplierEditorForm
+            key={
+              editorState.mode === "edit"
+                ? `edit:${editorState.supplier.id}:${editorState.supplier.revision}:${editorState.reloadSeq}`
+                : `create:${editorState.instanceKey}`
+            }
+            partiesApi={partiesApi}
+            membership={membership}
+            csrfToken={csrfToken}
+            mode={editorState.mode}
+            canToggleActive={canToggleActive}
+            editingSupplier={editorState.mode === "edit" ? editorState.supplier : null}
+            onSaved={handleSaved}
+            onCancel={() =>
+              unsaved.requestLeaveConfirmation(() => {
+                setEditorState({ mode: "closed" });
+              })
+            }
+            onReloadSupplier={handleReloadSupplier}
+            onSearchExisting={handleSearchExisting}
+          />
+        )}
 
       <FilterBar
         values={{ q: search.q, status: search.status, page: search.page }}
@@ -774,7 +786,7 @@ export function SuppliersSection({
         }
         onRetry={() => void suppliersQuery.refetch()}
         toolbarActions={
-          canWrite ? (
+          canCreate ? (
             <div className="actions">
               <Button
                 onClick={() =>

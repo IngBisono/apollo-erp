@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Identity\Contracts\OperatorAccess;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 
@@ -37,6 +40,23 @@ try {
     }
     $kernel = $app->make(Kernel::class);
     $request = Request::capture();
+    $dispatchMembership = getenv('APOLLO_PARTIES_TEST_DISPATCH_MEMBERSHIP', true);
+    if ($parties && $dispatchMembership !== false && $request->headers->all('X-Apollo-Membership') === [$dispatchMembership]) {
+        // Keep session authorization and restrict this synthetic actor to one capability.
+        $app->extend(OperatorAccess::class, static fn (OperatorAccess $access): OperatorAccess => new class($access) implements OperatorAccess
+        {
+            public function __construct(private readonly OperatorAccess $access) {}
+
+            public function authorizeAny(array $capabilities): AuthorizedActor
+            {
+                if (! in_array('operations.dispatch', $capabilities, true)) {
+                    throw new AccessDenied;
+                }
+
+                return $this->access->authorizeAny(['operations.dispatch']);
+            }
+        });
+    }
     $response = $kernel->handle($request);
     $response->send();
     $kernel->terminate($request, $response);

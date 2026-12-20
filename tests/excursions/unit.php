@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Apollo\Excursions\Application\Excursions;
 use Apollo\Excursions\Domain\AvailabilityEvaluator;
 use Apollo\Excursions\Domain\ExcursionInput;
 use Apollo\Excursions\Domain\ExcursionProjection;
@@ -11,6 +12,11 @@ use Apollo\Excursions\Domain\PickupPriority;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Excursions\\', $root.'/modules/Apollo/Excursions/src');
+
+$supplierRead = (new ReflectionClassConstant(Excursions::class, 'SUPPLIER_READ'))->getValue();
+sort($supplierRead, SORT_STRING);
+check($supplierRead === ['configuration.manage', 'finance.view', 'operations.dispatch', 'operations.view', 'reservations.view', 'reservations.write'],
+    'Excursion supplier disclosure has exactly the approved capabilities.');
 
 $excursionId = '10000000-0000-4000-8000-000000000001';
 $shiftAmId = '10000000-0000-4000-8000-000000000002';

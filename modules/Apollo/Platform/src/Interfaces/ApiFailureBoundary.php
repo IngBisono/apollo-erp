@@ -72,6 +72,10 @@ final class ApiFailureBoundary
         // values, unknown codes or debug fields, even when APP_DEBUG is enabled.
         $code = $status < 500 && is_string($candidate) && isset(self::MESSAGES[$candidate]) ? $candidate : $fallback;
         $publicError = ['code' => $code, 'message' => self::MESSAGES[$code]];
+        if ($status === 403 && $candidate === 'shared_partner_change_denied' &&
+            $request->is('api/apollo/v1/parties/suppliers', 'api/apollo/v1/parties/suppliers/*')) {
+            $publicError['message'] = 'Solo Configuración puede cambiar los datos compartidos de este proveedor. Puedes guardar los servicios sin modificar esos datos.';
+        }
         $showsExistingId = ($code === 'catalog_duplicate' && $request->is('api/apollo/v1/catalog/*'))
             || ($code === 'rate_overlap' && $request->is('api/apollo/v1/rates/transfers', 'api/apollo/v1/rates/transfers/*'));
         if ($status === 409 && $showsExistingId &&

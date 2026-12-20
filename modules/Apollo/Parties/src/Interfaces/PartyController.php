@@ -8,6 +8,7 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Parties\Application\Parties;
 use Apollo\Parties\Application\PartyCommand;
 use Apollo\Parties\Application\PartyNotFound;
+use Apollo\Parties\Application\SharedPartnerChangeDenied;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyConflict;
 use Apollo\Parties\Domain\PartyKind;
@@ -163,6 +164,8 @@ final readonly class PartyController
     {
         try {
             return response()->json($operation());
+        } catch (SharedPartnerChangeDenied) {
+            return response()->json(['error' => ['code' => 'shared_partner_change_denied']], 403);
         } catch (AccessDenied) {
             return response()->json(['error' => ['code' => 'access_denied']], 403);
         } catch (PartyNotFound) {
