@@ -88,12 +88,12 @@ export async function checkReservationsHttp(client, users, fixture) {
     await actors[role](base, 'POST', cmd(basePayload()), 403);
     await actors[role](base + '/' + missing, 'PATCH', cmd(basePayload({
       email: null, phone: null, members: [], language: null, public_notes: null, internal_notes: null,
-      routes: [baseRoute({ flight: null, rate: { choice: 'keep' } })],
+      routes: [baseRoute({ flight: null, lead_name: null, adults: null, children: null, infants: null, rate: { choice: 'keep' } })],
     }), 1), 403);
   }
   await resActor(base + '/' + missing, 'GET', undefined, 404);
 
-  // Validation 422 checks (missing holder, invalid places, inactive origin, bad contact, non-arrival, missing offset, keep on create).
+  // Validation 422 checks (missing holder, invalid places, inactive origin, bad contact, missing offset, keep on create).
   for (const bad of [
     basePayload({ holder_name: '' }),
     basePayload({ holder_name: '   ' }),

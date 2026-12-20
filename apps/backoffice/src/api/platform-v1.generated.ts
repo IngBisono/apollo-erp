@@ -1996,7 +1996,7 @@ export interface components {
             readonly children?: number | null;
             readonly infants?: number | null;
         };
-        /** @description Null overrides inherit from the header. Passenger overrides must be supplied as three integers or left unset. */
+        /** @description Null overrides inherit from the header. Passenger overrides must be supplied as three integers or three nulls. */
         readonly ReservationRouteRevisionInput: {
             readonly origin_id: components["schemas"]["Uuid"];
             readonly destination_id: components["schemas"]["Uuid"];
