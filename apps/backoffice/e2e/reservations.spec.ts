@@ -694,6 +694,7 @@ async function installMockReservationsBackend(page: Page) {
         headers,
         body: JSON.stringify({
           data: {
+            type: found.type,
             code: found.code,
             revision: found.revision,
             holder_name: found.holder_name,

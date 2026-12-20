@@ -18,6 +18,7 @@ import type { RatesApi, TransferRateOption } from "../src/api/rates-api";
 import type {
   Reservation,
   ReservationRepresentative,
+  ReservationRevision,
   ReservationSnapshot,
   ReservationsApi,
   ReservationVoucher,
@@ -281,6 +282,7 @@ const sampleReservation: Reservation = {
 };
 
 const sampleVoucher: ReservationVoucher = {
+  type: "transfer",
   code: "R-0001",
   revision: 1,
   holder_name: "Elena Navarro",
@@ -302,6 +304,11 @@ const sampleVoucher: ReservationVoucher = {
     },
   ],
 };
+
+function requireTransferRevision(command: ReservationRevision) {
+  if (command.type !== "transfer") throw new Error("Expected a transfer revision");
+  return command;
+}
 
 function createFakeAuthGateway(membership: Membership): AuthGateway {
   const snapshot = {
@@ -923,8 +930,12 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     await userEvent.clear(flightInput);
     await userEvent.type(flightInput, "DL 890");
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
-    expect(reviseMock.mock.calls[0][3].routes[0].id).toBe(sampleReservation.routes[0].id);
-    expect(reviseMock.mock.calls[0][3].routes[0].rate).toEqual({ choice: "keep" });
+    expect(requireTransferRevision(reviseMock.mock.calls[0][3]).routes[0].id).toBe(
+      sampleReservation.routes[0].id,
+    );
+    expect(requireTransferRevision(reviseMock.mock.calls[0][3]).routes[0].rate).toEqual({
+      choice: "keep",
+    });
     expect(
       (await screen.findAllByText(es.reservations.form.conflicts.service_in_progress)).length,
     ).toBeGreaterThan(0);
@@ -940,7 +951,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     await userEvent.click(await screen.findByRole("radio", { name: /Van Ejecutiva/ }));
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
     await waitFor(() => expect(reviseMock).toHaveBeenCalledTimes(3));
-    expect(reviseMock.mock.calls[2][3].routes[0].rate).toEqual({
+    expect(requireTransferRevision(reviseMock.mock.calls[2][3]).routes[0].rate).toEqual({
       choice: "authorized",
       id: singleRateOption.id,
       revision: 1,
@@ -1497,10 +1508,12 @@ describe("Review points 1 to 10 on #203", () => {
 
     await waitFor(() => expect(reviseReservation).toHaveBeenCalledTimes(1));
     expect(reviseReservation.mock.calls[0][3].language).toBe("pt");
-    expect(reviseReservation.mock.calls[0][3].routes[0].scheduled_at).toBe(
+    expect(requireTransferRevision(reviseReservation.mock.calls[0][3]).routes[0].scheduled_at).toBe(
       "2026-12-20T14:30:45-04:00",
     );
-    expect(reviseReservation.mock.calls[0][3].routes[0].rate).toEqual({ choice: "pending" });
+    expect(requireTransferRevision(reviseReservation.mock.calls[0][3]).routes[0].rate).toEqual({
+      choice: "pending",
+    });
 
     // Re-open pending edit when consult returns rate option -> pick -> save authorized
     cleanup();
@@ -2101,6 +2114,7 @@ describe("Review points 1 to 10 on #203", () => {
     };
 
     const multiVoucher: ReservationVoucher = {
+      type: "transfer",
       code: multiRouteReservation.code,
       revision: multiRouteReservation.revision,
       holder_name: multiRouteReservation.holder_name,
@@ -2302,6 +2316,7 @@ describe("Review points 1 to 10 on #203", () => {
       render(
         <ReservationVoucherPreview
           voucher={{
+            type: "transfer",
             code: "R-0090",
             revision: 1,
             holder_name: "Elena Navarro",

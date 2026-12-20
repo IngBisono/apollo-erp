@@ -40,6 +40,7 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Seed arrival reservations (main, midnight boundary pair, branch-a).
   const resPayload = (overrides = {}) => ({
+    type: "transfer",
     holder_name: 'Elena Vargas', email: 'holder-private@example.invalid', phone: '809-555-0188',
     adults: 2, children: 1, infants: 0, members: ['Elena Vargas', 'Marco Vargas'], language: 'es',
     public_notes: 'Esperar en salida 3', internal_notes: 'NOTA-INTERNA-OPS',
@@ -53,6 +54,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     ...overrides.header,
   });
   const patchResPayload = (res, overrides = {}) => ({
+    type: "transfer",
     holder_name: res.holder_name, email: res.email, phone: res.phone,
     adults: res.adults, children: res.children, infants: res.infants,
     members: res.members, language: res.language, public_notes: res.public_notes, internal_notes: res.internal_notes,

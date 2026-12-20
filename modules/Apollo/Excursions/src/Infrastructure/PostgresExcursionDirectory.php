@@ -24,7 +24,17 @@ final readonly class PostgresExcursionDirectory implements ExcursionDirectory
             return null;
         }
 
-        return AvailabilityEvaluator::evaluate($excursion, $date, $adults, $children, $infants);
+        return [
+            ...AvailabilityEvaluator::evaluate($excursion, $date, $adults, $children, $infants),
+            'excursion_name' => $excursion['name'],
+        ];
+    }
+
+    public function hasSupplier(string $operator, string $excursionId, string $supplierId): bool
+    {
+        $excursion = $this->store->findExcursion($operator, $excursionId);
+
+        return in_array($supplierId, $excursion['supplier_ids'] ?? [], true);
     }
 
     public function pickup(string $operator, string $excursionId, string $lodgingId, ?string $shiftId, ?string $supplierId = null): ?array

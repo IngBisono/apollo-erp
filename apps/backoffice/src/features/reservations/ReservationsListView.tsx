@@ -193,7 +193,9 @@ export function ReservationsListView({
     (appliedHolder ? 1 : 0);
 
   const rows = reservationsQuery.data?.data ?? [];
-  const hasAnyMultiRouteRow = rows.some((item) => item.routes.length > 1);
+  const hasAnyMultiRouteRow = rows.some(
+    (item) => item.type === "transfer" && item.routes.length > 1,
+  );
 
   const columns: readonly DataTableColumn<Reservation>[] = [
     {
@@ -215,7 +217,9 @@ export function ReservationsListView({
       key: "scheduledAt",
       header: es.reservations.columns.scheduledAt,
       render: (item) => {
-        const route = item.routes[0];
+        if (item.type === "excursion")
+          return `${item.excursion.service_date} ${item.excursion.shift_time}`;
+        const route = item.type === "transfer" ? item.routes[0] : undefined;
         return route ? formatSantoDomingoDateTime(route.scheduled_at) : "—";
       },
     },
@@ -223,7 +227,8 @@ export function ReservationsListView({
       key: "route",
       header: es.reservations.columns.route,
       render: (item) => {
-        const route = item.routes[0];
+        if (item.type === "excursion") return item.excursion.excursion_name;
+        const route = item.type === "transfer" ? item.routes[0] : undefined;
         if (!route) return "—";
         const originLabel = route.origin_name ?? es.catalog.rates.directoryUnavailableName;
         const destLabel = route.destination_name ?? es.catalog.rates.directoryUnavailableName;
@@ -234,7 +239,7 @@ export function ReservationsListView({
       key: "mode",
       header: es.reservations.columns.mode,
       render: (item) => {
-        const route = item.routes[0];
+        const route = item.type === "transfer" ? item.routes[0] : undefined;
         return route ? formatTransferModeLabel(route.mode) : "—";
       },
     },
@@ -253,7 +258,8 @@ export function ReservationsListView({
       header: es.reservations.columns.price,
       align: "right",
       render: (item) => {
-        const route = item.routes[0];
+        if (item.type === "excursion") return es.reservations.pricing.ratePendingBadge;
+        const route = item.type === "transfer" ? item.routes[0] : undefined;
         if (!route) return "—";
         return (
           <span
@@ -279,6 +285,7 @@ export function ReservationsListView({
             {es.reservations.actions.view}
           </Link>
           {canWrite &&
+            item.type === "transfer" &&
             (item.routes.length > 1 ? (
               <Button
                 disabled

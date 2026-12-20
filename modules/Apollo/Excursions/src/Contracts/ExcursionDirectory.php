@@ -11,6 +11,7 @@ interface ExcursionDirectory
      *
      * @return array{
      *     excursion_id: string,
+     *     excursion_name: string,
      *     date: string,
      *     available: bool,
      *     reasons: list<string>,
@@ -18,6 +19,8 @@ interface ExcursionDirectory
      * }|null
      */
     public function availability(string $operator, string $excursionId, string $date, int $adults, int $children, int $infants): ?array;
+
+    public function hasSupplier(string $operator, string $excursionId, string $supplierId): bool;
 
     /**
      * Resolves the highest-priority active pickup point for excursion + lodging (+ optional shift/supplier).

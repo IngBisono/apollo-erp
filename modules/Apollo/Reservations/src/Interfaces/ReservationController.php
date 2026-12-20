@@ -7,8 +7,10 @@ namespace Apollo\Reservations\Interfaces;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
+use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
@@ -45,6 +47,7 @@ final readonly class ReservationController
                 'code'        => ['sometimes', 'required', 'string', 'max:32', self::SINGLE_LINE, self::NONBLANK],
                 'holder'      => ['sometimes', 'required', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
                 'agency_id'   => $this->idRules(),
+                'type'        => ['sometimes', 'required', Rule::in(['transfer', 'excursion'])],
                 'mode'        => ['sometimes', 'required', Rule::in(ReservationRouteInput::MODES)],
                 'rate_status' => ['sometimes', 'required', Rule::in(['authorized', 'pending'])],
                 'page'        => $this->pageRules(),
@@ -115,30 +118,19 @@ final readonly class ReservationController
                 throw new InvalidArgumentException('Invalid reservation source.');
             }
 
-            $rules = $this->headerRules($creating, $source);
+            $implicitTransfer = ! array_key_exists('type', $raw);
+            $type = $implicitTransfer ? 'transfer' : $raw['type'];
+            if (! in_array($type, ['transfer', 'excursion'], true)) {
+                throw new ReservationFieldInvalid('type');
+            }
+            $rules = $this->headerRules($creating, $source) + [
+                'type' => ['sometimes', 'required', Rule::in(['transfer', 'excursion'])],
+            ];
+            $rules += $type === 'transfer'
+                ? ['routes' => ['required', 'array', 'list', 'max:'.ReservationCommand::MAX_ROUTES]]
+                : ['excursion' => ['required']];
             $hasAgencyReference = array_key_exists('agency_reference', $raw);
             $input = $this->validate($raw, $rules);
-
-            $routes = [];
-            foreach ($raw['routes'] as $routeRaw) {
-                if (! $routeRaw instanceof stdClass || ! property_exists($routeRaw, 'rate') || ! $routeRaw->rate instanceof stdClass) {
-                    throw new InvalidArgumentException('Each route requires an explicit rate choice.');
-                }
-                $routeInput = $this->validateRoute((array) $routeRaw, $creating);
-                $routes[] = new ReservationRouteInput(
-                    $routeInput['origin_id'],
-                    $routeInput['destination_id'],
-                    ReservationText::parseInstant($routeInput['scheduled_at']),
-                    $routeInput['mode'],
-                    $routeInput['flight'] ?? null,
-                    $this->parseRateChoice((array) $routeRaw->rate, $creating),
-                    $routeInput['id'] ?? null,
-                    $routeInput['lead_name'] ?? null,
-                    $routeInput['adults'] ?? null,
-                    $routeInput['children'] ?? null,
-                    $routeInput['infants'] ?? null,
-                );
-            }
 
             $header = new ReservationHeaderInput(
                 $input['holder_name'],
@@ -165,7 +157,9 @@ final readonly class ReservationController
                 $operation,
                 $input['expected_revision'],
                 $header,
-                $routes,
+                $type === 'transfer' ? $this->parseRoutes($raw['routes'], $creating) : [],
+                $type === 'excursion' ? $this->parseExcursion($raw['excursion']) : null,
+                $implicitTransfer,
             ))];
         });
     }
@@ -189,7 +183,6 @@ final readonly class ReservationController
             'public_notes'      => [...$req, 'string', 'max:2000', self::MULTILINE],
             'internal_notes'    => [...$req, 'string', 'max:2000', self::MULTILINE],
             'source'            => ['required', Rule::in(ReservationHeaderInput::SOURCES)],
-            'routes'            => ['required', 'array', 'list', 'max:'.ReservationCommand::MAX_ROUTES],
         ];
 
         if ($source === 'agency') {
@@ -203,6 +196,65 @@ final readonly class ReservationController
         }
 
         return $rules;
+    }
+
+    /** @param list<mixed> $routes @return list<ReservationRouteInput> */
+    private function parseRoutes(array $routes, bool $creating): array
+    {
+        return array_map(function (mixed $routeRaw) use ($creating): ReservationRouteInput {
+            if (! $routeRaw instanceof stdClass || ! ($routeRaw->rate ?? null) instanceof stdClass) {
+                throw new InvalidArgumentException('Each route requires an explicit rate choice.');
+            }
+            $input = $this->validateRoute((array) $routeRaw, $creating);
+
+            return new ReservationRouteInput(
+                $input['origin_id'],
+                $input['destination_id'],
+                ReservationText::parseInstant($input['scheduled_at']),
+                $input['mode'],
+                $input['flight'] ?? null,
+                $this->parseRateChoice((array) $routeRaw->rate, $creating),
+                $input['id'] ?? null,
+                $input['lead_name'] ?? null,
+                $input['adults'] ?? null,
+                $input['children'] ?? null,
+                $input['infants'] ?? null,
+            );
+        }, $routes);
+    }
+
+    private function parseExcursion(mixed $raw): ExcursionReservationInput
+    {
+        if (! $raw instanceof stdClass || ! ($raw->pickup ?? null) instanceof stdClass || ! ($raw->rate ?? null) instanceof stdClass) {
+            throw new ReservationFieldInvalid('excursion');
+        }
+        $input = $this->validate((array) $raw, [
+            'excursion_id' => $this->idRules(required: true),
+            'service_date' => ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+            'shift_id'     => $this->idRules(required: true),
+            'lodging_id'   => ['sometimes', 'nullable', 'string', self::UUID_RULE],
+            'supplier_id'  => ['sometimes', 'nullable', 'string', self::UUID_RULE],
+            'details'      => ['sometimes', 'nullable', 'string', 'max:2000', self::MULTILINE],
+            'pickup'       => ['required'],
+            'rate'         => ['required'],
+        ]);
+        $pickup = $this->validate((array) $raw->pickup, [
+            'time'     => ['present', 'nullable', 'string', 'regex:'.ExcursionReservationInput::TIME_PATTERN],
+            'location' => ['present', 'nullable', 'string', 'max:200', self::SINGLE_LINE, self::NONBLANK],
+        ]);
+        $this->validate((array) $raw->rate, ['choice' => ['required', 'in:pending']]);
+
+        return new ExcursionReservationInput(
+            $input['excursion_id'],
+            $input['service_date'],
+            $input['shift_id'],
+            $input['lodging_id'] ?? null,
+            $input['supplier_id'] ?? null,
+            property_exists($raw, 'supplier_id'),
+            $pickup['time'],
+            $pickup['location'],
+            $input['details'] ?? null,
+        );
     }
 
     /** @param array<string, mixed> $routeInput @return array<string, mixed> */
@@ -300,6 +352,8 @@ final readonly class ReservationController
             return response()->json(['error' => ['code' => 'not_found']], 404);
         } catch (ReservationConflict $conflict) {
             return response()->json(['error' => ['code' => $conflict->errorCode]], 409);
+        } catch (ReservationFieldInvalid $invalid) {
+            return response()->json(['error' => ['code' => 'validation_failed', 'field' => $invalid->field]], 422);
         } catch (InvalidArgumentException|JsonException|ValidationException) {
             return response()->json(['error' => ['code' => 'validation_failed']], 422);
         }

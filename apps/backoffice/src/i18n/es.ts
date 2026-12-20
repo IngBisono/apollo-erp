@@ -1234,7 +1234,13 @@ export const es = {
     notFoundTitle: "Reservación no encontrada",
     notFoundDescription: "La reservación solicitada no existe o no pertenece a tu sucursal activa.",
     tableTitle: "Listado de reservaciones",
-    tableCaption: "Traslados de llegada ordenados por fecha y hora en Santo Domingo",
+    tableCaption: "Reservaciones ordenadas por fecha y hora en Santo Domingo",
+    excursion: {
+      label: "Excursión",
+      pickup: "Recogida",
+      pickupPending: "Recogida pendiente",
+      editUnavailable: "La edición de excursiones todavía no está disponible en esta pantalla.",
+    },
     loadingTitle: "Cargando reservaciones…",
     emptyTitle: "No hay reservaciones para los filtros seleccionados",
     emptyDescription:

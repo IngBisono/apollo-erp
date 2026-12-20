@@ -12,6 +12,7 @@ use Apollo\Excursions\Domain\PickupPriority;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Excursions\\', $root.'/modules/Apollo/Excursions/src');
+$loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
 
 $supplierRead = (new ReflectionClassConstant(Excursions::class, 'SUPPLIER_READ'))->getValue();
 sort($supplierRead, SORT_STRING);

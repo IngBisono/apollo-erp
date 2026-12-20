@@ -15,7 +15,11 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
     <article className="editor voucher-card print-voucher-only" aria-labelledby={headingId}>
       <div className="voucher-header">
         <div>
-          <p className="eyebrow">{es.reservations.voucher.arrivalTransferLabel}</p>
+          <p className="eyebrow">
+            {voucher.type === "excursion"
+              ? es.reservations.excursion.label
+              : es.reservations.voucher.arrivalTransferLabel}
+          </p>
           <h2 id={headingId}>{voucher.code}</h2>
           <p className="help">{es.reservations.voucher.subtitle}</p>
         </div>
@@ -60,31 +64,55 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
       </dl>
 
       <div className="voucher-routes">
-        {voucher.routes.map((route) => {
-          const baseKey = `${route.scheduled_at}:${route.mode}:${route.origin_name ?? ""}:${route.destination_name ?? ""}`;
-          const occurrence = seenRouteKeys.get(baseKey) ?? 0;
-          seenRouteKeys.set(baseKey, occurrence + 1);
-          return (
-            <div key={`${baseKey}#${occurrence}`} className="voucher-route-card">
-              <p className="state-title">
-                {route.origin_name ?? es.catalog.rates.directoryUnavailableName} →{" "}
-                {route.destination_name ?? es.catalog.rates.directoryUnavailableName}
-              </p>
-              <dl className="context-details">
-                <dt>{es.reservations.columns.scheduledAt}</dt>
-                <dd>{formatSantoDomingoDateTime(route.scheduled_at)}</dd>
-                <dt>{es.reservations.columns.mode}</dt>
-                <dd>{formatTransferModeLabel(route.mode)}</dd>
-                {route.flight && (
-                  <>
-                    <dt>{es.reservations.voucher.flightLabel}</dt>
-                    <dd>{route.flight}</dd>
-                  </>
+        {voucher.type === "excursion" ? (
+          <div className="voucher-route-card">
+            <p className="state-title">{voucher.excursion.excursion_name}</p>
+            <dl className="context-details">
+              <dt>{es.reservations.columns.scheduledAt}</dt>
+              <dd>
+                {voucher.excursion.service_date} {voucher.excursion.shift_name}{" "}
+                {voucher.excursion.shift_time}
+              </dd>
+              <dt>{es.reservations.excursion.pickup}</dt>
+              <dd>
+                {voucher.excursion.pickup.pending && es.reservations.excursion.pickupPending}
+                {voucher.excursion.pickup.time && <div>{voucher.excursion.pickup.time}</div>}
+                {voucher.excursion.pickup.location && (
+                  <div>{voucher.excursion.pickup.location}</div>
                 )}
-              </dl>
-            </div>
-          );
-        })}
+                {voucher.excursion.pickup.instructions && (
+                  <div>{voucher.excursion.pickup.instructions}</div>
+                )}
+              </dd>
+            </dl>
+          </div>
+        ) : (
+          voucher.routes.map((route) => {
+            const baseKey = `${route.scheduled_at}:${route.mode}:${route.origin_name ?? ""}:${route.destination_name ?? ""}`;
+            const occurrence = seenRouteKeys.get(baseKey) ?? 0;
+            seenRouteKeys.set(baseKey, occurrence + 1);
+            return (
+              <div key={`${baseKey}#${occurrence}`} className="voucher-route-card">
+                <p className="state-title">
+                  {route.origin_name ?? es.catalog.rates.directoryUnavailableName} →{" "}
+                  {route.destination_name ?? es.catalog.rates.directoryUnavailableName}
+                </p>
+                <dl className="context-details">
+                  <dt>{es.reservations.columns.scheduledAt}</dt>
+                  <dd>{formatSantoDomingoDateTime(route.scheduled_at)}</dd>
+                  <dt>{es.reservations.columns.mode}</dt>
+                  <dd>{formatTransferModeLabel(route.mode)}</dd>
+                  {route.flight && (
+                    <>
+                      <dt>{es.reservations.voucher.flightLabel}</dt>
+                      <dd>{route.flight}</dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {voucher.public_notes && (

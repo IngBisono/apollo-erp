@@ -10,6 +10,7 @@ use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\Contracts\OperatorMembers;
 use Apollo\Parties\Contracts\AgencyDirectory;
+use Apollo\Parties\Contracts\SupplierRead;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
@@ -44,6 +45,8 @@ final readonly class Reservations
         private AgencyDirectory $agencies,
         private TransferRateOptions $rates,
         private RouteSync $routeSync,
+        private ResolveExcursion $resolveExcursion,
+        private SupplierRead $supplierRead,
     ) {}
 
     /** @return list<array{id: int, name: string}> */
@@ -91,7 +94,13 @@ final readonly class Reservations
         }
         $result = $this->store->history($actor->operatorId, $id, $page);
         $names = $this->actors->lookup(array_values(array_unique(array_column($result['data'], 'actor_user_id'))));
-        $result['data'] = array_map(fn (array $event): array => [...$event, 'actor_name' => $names[$event['actor_user_id']] ?? null], $result['data']);
+        $includeSupplier = $this->supplierRead->allowed();
+        $result['data'] = array_map(fn (array $event): array => [
+            ...$event,
+            'actor_name' => $names[$event['actor_user_id']] ?? null,
+            'before'     => $event['before'] === null ? null : $this->projectSupplier($event['before'], $includeSupplier),
+            'after'      => $this->projectSupplier($event['after'], $includeSupplier),
+        ], $result['data']);
 
         return $result;
     }
@@ -120,6 +129,9 @@ final readonly class Reservations
                 return $previous['after'];
             }
 
+            if ($command->implicitTransfer) {
+                throw new ReservationFieldInvalid('type');
+            }
             if ($command->expectedRevision === 0) {
                 if ($this->store->find($operator, null, $command->id) !== null) {
                     throw new ReservationConflict;
@@ -127,12 +139,21 @@ final readonly class Reservations
                 $before = null;
             } else {
                 $before = $this->store->find($operator, $current->branchId, $command->id) ?? throw new ReservationNotFound;
+                if ($before['type'] !== $command->type()) {
+                    throw new ReservationFieldInvalid('type');
+                }
                 if ($before['revision'] !== $command->expectedRevision) {
                     throw new ReservationConflict;
                 }
             }
 
             $this->validateAttribution($operator, $command, $before);
+            if ($command->excursion !== null) {
+                $excursion = $this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before);
+
+                return $this->store->save($current, $command, [], $before, $excursion);
+            }
+
             $beforeRoutes = array_column($before['routes'] ?? [], null, 'id');
             $resolved = [];
             foreach ($command->routes as $route) {
@@ -356,7 +377,7 @@ final readonly class Reservations
             if ($reservation['agency_id'] !== null) {
                 $agencyIds[$reservation['agency_id']] = true;
             }
-            foreach ($reservation['routes'] as $route) {
+            foreach ($reservation['routes'] ?? [] as $route) {
                 $placeIds[$route['origin_id']] = true;
                 $placeIds[$route['destination_id']] = true;
             }
@@ -364,18 +385,30 @@ final readonly class Reservations
         $agencyNames = $this->agencies->agencyNames($operator, array_keys($agencyIds));
         $placeNames = $this->catalog->placeNames($operator, array_keys($placeIds));
 
-        return array_map(static function (array $reservation) use ($agencyNames, $placeNames): array {
-            $routes = array_map(static fn (array $route): array => [
+        $includeSupplier = $this->supplierRead->allowed();
+
+        return array_map(function (array $reservation) use ($agencyNames, $placeNames, $includeSupplier): array {
+            $reservation['agency_name'] = $reservation['agency_id'] === null ? null : ($agencyNames[$reservation['agency_id']] ?? null);
+            if ($reservation['type'] === 'excursion') {
+                return $this->projectSupplier($reservation, $includeSupplier);
+            }
+            $reservation['routes'] = array_map(static fn (array $route): array => [
                 ...$route,
                 'origin_name'      => $placeNames[$route['origin_id']] ?? null,
                 'destination_name' => $placeNames[$route['destination_id']] ?? null,
             ], $reservation['routes']);
 
-            return [
-                ...$reservation,
-                'agency_name' => $reservation['agency_id'] === null ? null : ($agencyNames[$reservation['agency_id']] ?? null),
-                'routes'      => $routes,
-            ];
+            return $reservation;
         }, $reservations);
+    }
+
+    /** @param array<string, mixed> $reservation @return array<string, mixed> */
+    private function projectSupplier(array $reservation, bool $includeSupplier): array
+    {
+        if (! $includeSupplier && $reservation['type'] === 'excursion') {
+            unset($reservation['excursion']['supplier_id']);
+        }
+
+        return $reservation;
     }
 }

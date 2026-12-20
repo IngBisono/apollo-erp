@@ -24,6 +24,7 @@ final class ApiFailureBoundary
         'rate_changed'            => 'La tarifa seleccionada cambió o ya no está disponible.',
         'rate_available'          => 'Existe al menos una tarifa autorizada para esta ruta.',
         'rate_selection_required' => 'Debes seleccionar o confirmar de nuevo la tarifa tras los cambios.',
+        'excursion_unavailable'   => 'La excursión no está disponible para la fecha y las cantidades solicitadas.',
         'service_in_progress'     => 'El servicio operativo ya está en curso o completado y no admite esos cambios.',
         'invalid_transition'      => 'La acción operativa no es válida para el estado actual de la misión.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
@@ -72,6 +73,11 @@ final class ApiFailureBoundary
         // values, unknown codes or debug fields, even when APP_DEBUG is enabled.
         $code = $status < 500 && is_string($candidate) && isset(self::MESSAGES[$candidate]) ? $candidate : $fallback;
         $publicError = ['code' => $code, 'message' => self::MESSAGES[$code]];
+        if ($status === 422 && $code === 'validation_failed'
+            && $request->is('api/apollo/v1/reservations', 'api/apollo/v1/reservations/*')
+            && in_array($error['field'] ?? null, ['type', 'email', 'excursion', 'excursion.shift_id', 'excursion.lodging_id', 'excursion.supplier_id'], true)) {
+            $publicError['field'] = $error['field'];
+        }
         if ($status === 403 && $candidate === 'shared_partner_change_denied' &&
             $request->is('api/apollo/v1/parties/suppliers', 'api/apollo/v1/parties/suppliers/*')) {
             $publicError['message'] = 'Solo Configuración puede cambiar los datos compartidos de este proveedor. Puedes guardar los servicios sin modificar esos datos.';

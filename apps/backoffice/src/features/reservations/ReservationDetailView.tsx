@@ -5,7 +5,11 @@ import { type RefObject, useCallback, useId, useMemo, useState } from "react";
 import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
-import type { Reservation, ReservationChange, ReservationsApi } from "../../api/reservations-api";
+import type {
+  ReservationChange,
+  ReservationRoute,
+  ReservationsApi,
+} from "../../api/reservations-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
@@ -130,7 +134,7 @@ export function ReservationDetailView({
       }
     }
     if (reservation) {
-      for (const route of reservation.routes) {
+      for (const route of reservation.type === "transfer" ? reservation.routes : []) {
         if (route.origin_name) knownPlaceNames.set(route.origin_id, route.origin_name);
         if (route.destination_name)
           knownPlaceNames.set(route.destination_id, route.destination_name);
@@ -235,14 +239,15 @@ export function ReservationDetailView({
     return null;
   }
 
-  const hasMultipleRoutes = reservation.routes.length > 1;
-  const primaryRoute = reservation.routes[0];
+  const routes = reservation.type === "transfer" ? reservation.routes : [];
+  const hasMultipleRoutes = routes.length > 1;
+  const primaryRoute = routes[0];
   const currentZone =
     !hasMultipleRoutes && primaryRoute?.zone_id
       ? zonesDirectoryQuery.data?.byId.get(primaryRoute.zone_id)
       : undefined;
 
-  const renderRouteRows = (routeItem: Reservation["routes"][number]) => (
+  const renderRouteRows = (routeItem: ReservationRoute) => (
     <>
       <dt>{es.reservations.columns.route}</dt>
       <dd>
@@ -306,6 +311,7 @@ export function ReservationDetailView({
             {es.reservations.actions.backToList}
           </Link>
           {canWrite &&
+            reservation.type === "transfer" &&
             (hasMultipleRoutes ? (
               <Button
                 disabled
@@ -388,12 +394,29 @@ export function ReservationDetailView({
                 ? reservation.members.join(", ")
                 : es.catalog.history.valueEmpty}
             </dd>
-            {!hasMultipleRoutes && reservation.routes[0] && renderRouteRows(reservation.routes[0])}
+            {!hasMultipleRoutes && primaryRoute && renderRouteRows(primaryRoute)}
+            {reservation.type === "excursion" && (
+              <>
+                <dt>{es.reservations.excursion.label}</dt>
+                <dd>{reservation.excursion.excursion_name}</dd>
+                <dt>{es.reservations.columns.scheduledAt}</dt>
+                <dd>
+                  {reservation.excursion.service_date} {reservation.excursion.shift_name}{" "}
+                  {reservation.excursion.shift_time}
+                </dd>
+                <dt>{es.reservations.excursion.pickup}</dt>
+                <dd>
+                  {reservation.excursion.pickup.pending
+                    ? es.reservations.excursion.pickupPending
+                    : reservation.excursion.pickup.location}
+                </dd>
+              </>
+            )}
             {!hasMultipleRoutes && renderChannelRows()}
           </dl>
           {hasMultipleRoutes && (
             <>
-              {reservation.routes.map((routeItem, index) => (
+              {routes.map((routeItem, index) => (
                 <div key={routeItem.id} className="voucher-route-card">
                   <p className="state-title">{es.reservations.detail.routeItemLabel(index + 1)}</p>
                   <dl className="context-details">{renderRouteRows(routeItem)}</dl>
@@ -406,8 +429,10 @@ export function ReservationDetailView({
 
         <section className="editor home-card" aria-labelledby="res-pricing-heading">
           <h2 id="res-pricing-heading">{es.reservations.detail.pricingHeading}</h2>
-          {reservation.routes.length > 0 ? (
-            reservation.routes.map((routeItem, index) => (
+          {reservation.type === "excursion" ? (
+            <p>{es.reservations.pricing.ratePendingBadge}</p>
+          ) : routes.length > 0 ? (
+            routes.map((routeItem, index) => (
               <div
                 key={routeItem.id}
                 className={hasMultipleRoutes ? "voucher-route-card" : undefined}

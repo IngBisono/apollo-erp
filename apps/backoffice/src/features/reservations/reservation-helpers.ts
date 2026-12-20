@@ -2,13 +2,14 @@ import type { TransferRateOption } from "../../api/rates-api";
 import type {
   Reservation,
   ReservationChange,
-  ReservationCreate,
   ReservationFrozenRate,
   ReservationRateChoiceCreate,
   ReservationRateChoiceRevision,
-  ReservationRevision,
   ReservationRoute,
   ReservationSource,
+  TransferReservation,
+  TransferReservationCreate,
+  TransferReservationRevision,
 } from "../../api/reservations-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
@@ -213,27 +214,27 @@ export function validateReservationFormDraft(
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-export type ReservationCreateBody = DistributiveOmit<ReservationCreate, "operation_id">;
-export type ReservationRevisionBody = DistributiveOmit<ReservationRevision, "operation_id">;
+export type ReservationCreateBody = DistributiveOmit<TransferReservationCreate, "operation_id">;
+export type ReservationRevisionBody = DistributiveOmit<TransferReservationRevision, "operation_id">;
 
 export function attachOperationIdToCreateBody(
   body: ReservationCreateBody,
   operationId: string,
-): ReservationCreate {
+): TransferReservationCreate {
   return {
     operation_id: operationId,
     ...body,
-  } as ReservationCreate;
+  } as TransferReservationCreate;
 }
 
 export function attachOperationIdToRevisionBody(
   body: ReservationRevisionBody,
   operationId: string,
-): ReservationRevision {
+): TransferReservationRevision {
   return {
     operation_id: operationId,
     ...body,
-  } as ReservationRevision;
+  } as TransferReservationRevision;
 }
 
 function buildCommonReservationBody(options: {
@@ -257,6 +258,7 @@ function buildCommonReservationBody(options: {
     members,
     public_notes: values.public_notes.trim() || null,
     internal_notes: values.internal_notes.trim() || null,
+    type: "transfer" as const,
     routes: [
       {
         origin_id: values.origin_id,
@@ -314,10 +316,7 @@ export function buildCreateReservationBody(options: {
 
 export function buildReviseReservationBody(options: {
   expectedRevision: number;
-  route: Pick<
-    Reservation["routes"][number],
-    "id" | "lead_name" | "adults" | "children" | "infants"
-  >;
+  route: Pick<ReservationRoute, "id" | "lead_name" | "adults" | "children" | "infants">;
   values: ReservationFormValues;
   scheduledAt: string;
   adults: number;
@@ -332,6 +331,7 @@ export function buildReviseReservationBody(options: {
   const common = {
     expected_revision: expectedRevision,
     ...body,
+    type: "transfer" as const,
     routes: [
       {
         ...body.routes[0],
@@ -378,7 +378,7 @@ export function formatReservationRateSummary(
 }
 
 export function haveReservationPricingInputsChanged(
-  existing: Reservation,
+  existing: TransferReservation,
   values: Pick<
     ReservationFormValues,
     | "origin_id"
@@ -416,7 +416,7 @@ export function formatReservationChangeSummary(
 ): readonly string[] {
   const { before, after } = entry;
   const fields = es.reservations.form.fields;
-  const afterRoute = after.routes[0];
+  const afterRoute = after.type === "transfer" ? after.routes[0] : undefined;
 
   const resolveContact = (contactId: string | null, agencyId: string | null) =>
     !contactId
@@ -463,7 +463,7 @@ export function formatReservationChangeSummary(
   }
 
   const lines: string[] = [];
-  const beforeRoute = before.routes[0];
+  const beforeRoute = before.type === "transfer" ? before.routes[0] : undefined;
 
   if (before.holder_name !== after.holder_name) {
     lines.push(
@@ -705,7 +705,7 @@ export function buildReservationConflictComparison(
   },
 ): readonly ConflictFieldComparison[] {
   const fields = es.reservations.form.fields;
-  const serverRoute = serverRecord.routes[0];
+  const serverRoute = serverRecord.type === "transfer" ? serverRecord.routes[0] : undefined;
   const draftInstant = composeSantoDomingoInstant(draft.date, draft.time);
   const draftMembers = draft.members.map((m) => m.trim()).filter(Boolean);
   const draftRepId =
@@ -840,7 +840,7 @@ export function buildReservationConflictComparison(
   ];
 }
 
-export function reservationToFormValues(reservation: Reservation): ReservationFormValues {
+export function reservationToFormValues(reservation: TransferReservation): ReservationFormValues {
   const route = reservation.routes[0];
   const extracted = route ? extractSantoDomingoDateTime(route.scheduled_at) : null;
   return {

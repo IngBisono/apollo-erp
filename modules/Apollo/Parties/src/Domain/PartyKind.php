@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Apollo\Parties\Domain;
 
+use Apollo\Parties\Contracts\SupplierRead;
+
 enum PartyKind: string
 {
     case Agency = 'agencies';
@@ -14,7 +16,7 @@ enum PartyKind: string
     public function readCapabilities(): array
     {
         return $this === self::Supplier
-            ? ['reservations.view', 'reservations.write', 'operations.view', 'operations.dispatch', 'finance.view', 'configuration.manage']
+            ? SupplierRead::CAPABILITIES
             : ['reservations.view', 'sales.view', 'finance.view', 'configuration.manage'];
     }
 
