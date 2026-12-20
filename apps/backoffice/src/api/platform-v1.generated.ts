@@ -2300,6 +2300,7 @@ export interface components {
             readonly ends_on: string | null;
             readonly agency_id: components["schemas"]["Uuid"] | null;
             readonly active: boolean;
+            readonly applies_both_directions: boolean;
             readonly revision: number;
         };
         readonly TransferRateCreate: {
@@ -2328,6 +2329,7 @@ export interface components {
             readonly ends_on?: string | null;
             readonly agency_id?: components["schemas"]["Uuid"] | null;
             readonly active: boolean;
+            readonly applies_both_directions: boolean;
             /** @constant */
             readonly expected_revision: 0;
         };
@@ -2357,6 +2359,7 @@ export interface components {
             readonly ends_on?: string | null;
             readonly agency_id?: components["schemas"]["Uuid"] | null;
             readonly active: boolean;
+            readonly applies_both_directions: boolean;
             readonly expected_revision: number;
         };
         readonly TransferRateResponse: {
@@ -4131,6 +4134,8 @@ export interface operations {
                 readonly agency_id?: components["schemas"]["Uuid"];
                 readonly date: string;
                 readonly passengers: number;
+                /** @description Transfer direction: arrival (hub to zone, default) or departure (zone to hub, requiring applies_both_directions). On departure, one-way agency rates do not apply and bidirectional general rates remain available (provisional rule pending owner confirmation). */
+                readonly direction?: "arrival" | "departure";
             };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */

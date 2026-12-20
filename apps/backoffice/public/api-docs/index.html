@@ -3335,6 +3335,19 @@ pre {
       &quot;minimum&quot;: 1,
       &quot;maximum&quot;: 2147483647
     }
+  },
+  {
+    &quot;name&quot;: &quot;direction&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;arrival&quot;,
+        &quot;departure&quot;
+      ]
+    },
+    &quot;description&quot;: &quot;Transfer direction: arrival (hub to zone, default) or departure (zone to hub, requiring applies_both_directions). On departure, one-way agency rates do not apply and bidirectional general rates remain available (provisional rule pending owner confirmation).&quot;
   }
 ]</code></pre></details>
 <p class="muted">Sin cuerpo de solicitud declarado.</p>
@@ -10568,6 +10581,7 @@ pre {
     &quot;ends_on&quot;,
     &quot;agency_id&quot;,
     &quot;active&quot;,
+    &quot;applies_both_directions&quot;,
     &quot;revision&quot;
   ],
   &quot;properties&quot;: {
@@ -10653,6 +10667,9 @@ pre {
     &quot;active&quot;: {
       &quot;type&quot;: &quot;boolean&quot;
     },
+    &quot;applies_both_directions&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
     &quot;revision&quot;: {
       &quot;type&quot;: &quot;integer&quot;,
       &quot;minimum&quot;: 1,
@@ -10676,6 +10693,7 @@ pre {
     &quot;amount&quot;,
     &quot;starts_on&quot;,
     &quot;active&quot;,
+    &quot;applies_both_directions&quot;,
     &quot;expected_revision&quot;
   ],
   &quot;properties&quot;: {
@@ -10761,6 +10779,9 @@ pre {
     &quot;active&quot;: {
       &quot;type&quot;: &quot;boolean&quot;
     },
+    &quot;applies_both_directions&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
     &quot;expected_revision&quot;: {
       &quot;type&quot;: &quot;integer&quot;,
       &quot;const&quot;: 0
@@ -10783,6 +10804,7 @@ pre {
     &quot;amount&quot;,
     &quot;starts_on&quot;,
     &quot;active&quot;,
+    &quot;applies_both_directions&quot;,
     &quot;expected_revision&quot;
   ],
   &quot;properties&quot;: {
@@ -10866,6 +10888,9 @@ pre {
       ]
     },
     &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;applies_both_directions&quot;: {
       &quot;type&quot;: &quot;boolean&quot;
     },
     &quot;expected_revision&quot;: {

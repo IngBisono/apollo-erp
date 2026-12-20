@@ -133,7 +133,7 @@ try {
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_catalog_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (active, revision, reference_policy, services) ON TABLE public.apollo_parties_profiles TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_parties_changes TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT, UPDATE (origin_id, zone_id, mode, vehicle, max_passengers, charge_unit, currency, amount, starts_on, ends_on, agency_id, active, revision) ON TABLE public.apollo_rates_transfers TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (origin_id, zone_id, mode, vehicle, max_passengers, charge_unit, currency, amount, starts_on, ends_on, agency_id, active, applies_both_directions, revision) ON TABLE public.apollo_rates_transfers TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_rates_transfer_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (holder_name, email, phone, adults, children, infants, language, public_notes, internal_notes, source, agency_id, contact_id, agency_reference, representative_user_id, revision) ON TABLE public.apollo_reservations TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.apollo_reservation_members TO '.$role);

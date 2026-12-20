@@ -23,6 +23,11 @@ final readonly class TransferRateCommand
 
     public function fingerprint(): string
     {
-        return hash('sha256', json_encode([$this->id, $this->expectedRevision, $this->terms->fields()], JSON_THROW_ON_ERROR));
+        $fields = $this->terms->fields();
+        if (! $this->terms->appliesBothDirections) {
+            unset($fields['applies_both_directions']);
+        }
+
+        return hash('sha256', json_encode([$this->id, $this->expectedRevision, $fields], JSON_THROW_ON_ERROR));
     }
 }

@@ -74,6 +74,8 @@ final readonly class PostgresTransferRateStore implements TransferRateStore
     {
         $query = $this->rates($operator)->where('origin_id', $search->originId)->where('zone_id', $search->zoneId)
             ->where('mode', $search->mode)->where('active', true)->where('max_passengers', '>=', $search->passengers)
+            ->when($search->direction === TransferRateSearch::DIRECTION_DEPARTURE,
+                static fn (Builder $q): Builder => $q->where('applies_both_directions', true))
             ->where(function (Builder $agency) use ($availableAgencyId): void {
                 $agency->whereNull('agency_id');
                 if ($availableAgencyId !== null) {
@@ -149,19 +151,25 @@ final readonly class PostgresTransferRateStore implements TransferRateStore
     {
         return [
             'operation_id' => $row->operation_id, 'entity_id' => $row->entity_id, 'actor_user_id' => (int) $row->actor_user_id,
-            'before'       => $row->before === null ? null : json_decode($row->before, true, flags: JSON_THROW_ON_ERROR),
-            'after'        => json_decode($row->after, true, flags: JSON_THROW_ON_ERROR),
+            'before'       => $row->before === null ? null : $this->normalizeRate(json_decode($row->before, true, flags: JSON_THROW_ON_ERROR)),
+            'after'        => $this->normalizeRate(json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)),
             'occurred_at'  => (new DateTimeImmutable($row->occurred_at))->format('c'),
         ];
+    }
+
+    private function normalizeRate(array $rate): array
+    {
+        return array_key_exists('applies_both_directions', $rate) ? $rate : [...$rate, 'applies_both_directions' => false];
     }
 
     private function snapshot(stdClass $row): array
     {
         return [
-            'id'        => $row->id, 'origin_id' => $row->origin_id, 'zone_id' => $row->zone_id, 'mode' => $row->mode,
-            'vehicle'   => $row->vehicle, 'max_passengers' => (int) $row->max_passengers, 'charge_unit' => $row->charge_unit,
-            'currency'  => $row->currency, 'amount' => (string) $row->amount, 'starts_on' => $row->starts_on, 'ends_on' => $row->ends_on,
-            'agency_id' => $row->agency_id, 'active' => (bool) $row->active, 'revision' => (int) $row->revision,
+            'id'                      => $row->id, 'origin_id' => $row->origin_id, 'zone_id' => $row->zone_id, 'mode' => $row->mode,
+            'vehicle'                 => $row->vehicle, 'max_passengers' => (int) $row->max_passengers, 'charge_unit' => $row->charge_unit,
+            'currency'                => $row->currency, 'amount' => (string) $row->amount, 'starts_on' => $row->starts_on, 'ends_on' => $row->ends_on,
+            'agency_id'               => $row->agency_id, 'active' => (bool) $row->active,
+            'applies_both_directions' => (bool) $row->applies_both_directions, 'revision' => (int) $row->revision,
         ];
     }
 

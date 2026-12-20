@@ -56,10 +56,12 @@ export async function checkReservationsHttp(client, users, fixture) {
   const serviceRate = (await admin('/rates/transfers', 'POST', cmd({
     origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Res', max_passengers: 6,
     charge_unit: 'service', currency: 'USD', amount: '65.00', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
+    applies_both_directions: false,
   }))).data;
   const personRate = (await admin('/rates/transfers', 'POST', cmd({
     origin_id: seaport, zone_id: zone, mode: 'shared', vehicle: 'Bus Res', max_passengers: 20,
     charge_unit: 'person', currency: 'DOP', amount: '450.50', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
+    applies_both_directions: false,
   }))).data;
 
   // Representatives endpoint: reservations.write only, never email/role/membership, excludes technical-support.
@@ -195,6 +197,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   const bumpedRate = (await admin('/rates/transfers/' + serviceRate.id, 'PATCH', cmd({
     origin_id: airport, zone_id: zone, mode: 'private', vehicle: 'SUV Res', max_passengers: 6,
     charge_unit: 'service', currency: 'USD', amount: '90.00', starts_on: '2030-01-01', ends_on: '2030-02-01', active: true,
+    applies_both_directions: false,
   }, 1))).data;
   const staleRateErr = await resActor(base, 'POST', cmd(basePayload()), 409);
   assert.equal(staleRateErr.error.code, 'rate_changed');
