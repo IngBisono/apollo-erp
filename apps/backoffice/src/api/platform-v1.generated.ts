@@ -1921,7 +1921,7 @@ export interface components {
             readonly actor_user_id: number;
             readonly actor_name: string | null;
             readonly reason: string | null;
-            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers")[];
+            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight")[];
             readonly before: components["schemas"]["OperationEventMissionState"] | null;
             readonly after: components["schemas"]["OperationEventMissionState"];
             readonly occurred_at: components["schemas"]["UtcInstant"];

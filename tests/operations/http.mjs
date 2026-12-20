@@ -206,20 +206,38 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.equal(dirtySvc.assignment.supplier_id, transportSupplier.id);
   assert.equal((await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 5), 409)).error.code, 'invalid_transition');
 
-  const reviewed = (await ops(`${base}/missions/${missionId}/route-review`, 'POST', cmd({ reason: 'Confirmado cambio de vuelo' }, 5))).data;
+  const routeReviewBody = cmd({ reason: 'Confirmado cambio de vuelo' }, 5);
+  const reviewed = (await ops(`${base}/missions/${missionId}/route-review`, 'POST', routeReviewBody)).data;
   assert.equal(reviewed.route_changed, false);
   assert.equal(reviewed.revision, 6);
 
-  // Transition pending -> in_progress.
-  const inProgress = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 6))).data;
-  assert.equal(inProgress.execution_status, 'in_progress');
-  assert.equal(inProgress.revision, 7);
+  // Flight-only reservation edit marks assigned mission route_changed with changed_fields=['flight'] and requires route-review.
+  reservation = (await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
+    route: { flight: 'AA888' },
+  }), reservation.revision))).data;
+  const flightDirtySvc = (await ops(`${base}/services/${mainRow.id}`)).data;
+  assert.equal(flightDirtySvc.flight, 'AA888');
+  assert.equal(flightDirtySvc.route_changed, true);
+  assert.equal(flightDirtySvc.revision, 7);
+  assert.equal((await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 7), 409)).error.code, 'invalid_transition');
+  const reviewedFlight = (await ops(`${base}/missions/${missionId}/route-review`, 'POST', cmd({ reason: 'Vuelo confirmado' }, 7))).data;
+  assert.equal(reviewedFlight.route_changed, false);
+  assert.equal(reviewedFlight.revision, 8);
 
-  // While in_progress: Reservation schedule change -> 409 service_in_progress, while notes edit -> 200!
+  // Transition pending -> in_progress.
+  const inProgress = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 8))).data;
+  assert.equal(inProgress.execution_status, 'in_progress');
+  assert.equal(inProgress.revision, 9);
+
+  // While in_progress: schedule or flight-only change -> 409 service_in_progress, while notes edit -> 200!
   const blockedRes = await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
     route: { scheduled_at: '2033-01-15T17:00:00-04:00' },
   }), reservation.revision), 409);
   assert.equal(blockedRes.error.code, 'service_in_progress');
+  const blockedFlightRes = await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
+    route: { flight: 'AA999' },
+  }), reservation.revision), 409);
+  assert.equal(blockedFlightRes.error.code, 'service_in_progress');
   reservation = (await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
     header: { internal_notes: 'NOTA-MODIFICADA-EN-RUTA' },
   }), reservation.revision))).data;
@@ -227,29 +245,41 @@ export async function checkOperationsHttp(client, users, fixture) {
   // Reassignment in_progress: missing reason -> 422; unassign -> 409 invalid_transition; with reason -> 200.
   await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
     assignment: { kind: 'own', driver_name: 'Pedro Ruiz', vehicle_label: 'Coaster 2' },
-  }, 7), 422);
-  assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null, reason: 'No allowed' }, 7), 409)).error.code, 'invalid_transition');
+  }, 9), 422);
+  assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({ assignment: null, reason: 'No allowed' }, 9), 409)).error.code, 'invalid_transition');
   const reassigned = (await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
     assignment: { kind: 'own', driver_name: 'Pedro Ruiz', vehicle_label: 'Coaster 2' },
     reason: 'Cambio a unidad propia por avería',
-  }, 7))).data;
-  assert.equal(reassigned.revision, 8);
+  }, 9))).data;
+  assert.equal(reassigned.revision, 10);
 
   // Corrections with and without reason, invalid skips, completion, and blocked assignment after completed.
-  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'pending' }, 8), 422);
-  const rolledBack = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'pending', reason: 'Vuelo retrasado' }, 8))).data;
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'pending' }, 10), 422);
+  const rolledBack = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'pending', reason: 'Vuelo retrasado' }, 10))).data;
   assert.equal(rolledBack.execution_status, 'pending');
-  assert.equal((await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 9), 409)).error.code, 'invalid_transition');
-  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 9));
-  const completed = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 10))).data;
+  assert.equal((await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 11), 409)).error.code, 'invalid_transition');
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 11));
+  const completed = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 12))).data;
   assert.equal(completed.execution_status, 'completed');
   assert.equal((await ops(`${base}/missions/${missionId}/assignment`, 'POST', cmd({
     assignment: { kind: 'own', driver_name: 'Otro', vehicle_label: 'Van 3' }, reason: 'Blocked',
-  }, 11), 409)).error.code, 'invalid_transition');
-  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 11), 422);
-  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress', reason: 'Reapertura controlada' }, 11));
-  const finalCompleted = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 12))).data;
-  assert.equal(finalCompleted.revision, 13);
+  }, 13), 409)).error.code, 'invalid_transition');
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 13), 422);
+  await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'in_progress', reason: 'Reapertura controlada' }, 13));
+  const finalCompleted = (await ops(`${base}/missions/${missionId}/transitions`, 'POST', cmd({ target_status: 'completed' }, 14))).data;
+  assert.equal(finalCompleted.revision, 15);
+
+  // Reusing an Operations operation_id on Reservations create or operational PATCH returns 409 conflict (never 500).
+  const collideCreate = await resActor(resBase, 'POST', {
+    ...resPayload({ header: { holder_name: 'Colision Nunca Guardada' } }),
+    operation_id: routeReviewBody.operation_id, expected_revision: 0,
+  }, 409);
+  assert.equal(collideCreate.error.code, 'conflict');
+  const collideEdit = await resActor(`${resBase}/${lateNightRes.id}`, 'PATCH', {
+    ...patchResPayload(lateNightRes, { route: { flight: 'ZZ000' } }),
+    operation_id: routeReviewBody.operation_id, expected_revision: lateNightRes.revision,
+  }, 409);
+  assert.equal(collideEdit.error.code, 'conflict');
 
   // Check service after completed STILL blocks schedule/passenger edit via Reservations -> 409 service_in_progress!
   const blockedCompleted = await resActor(`${resBase}/${reservation.id}`, 'PATCH', cmd(patchResPayload(reservation, {
@@ -260,12 +290,12 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Events audit endpoint: actor_name resolved, supplier_name resolved/null, no fingerprint/actor_membership_id/PII/prices, exact changed_fields.
   const eventsPage = await ops(`${base}/services/${mainRow.id}/events`);
-  assert.equal(eventsPage.data.length, 13);
+  assert.equal(eventsPage.data.length, 15);
   assert.equal(eventsPage.data[0].actor_name, 'Synthetic session user');
   assert.ok(eventsPage.data.every(ev => !('fingerprint' in ev) && !('actor_membership_id' in ev)));
-  for (const ev of eventsPage.data) {
-    assert.deepEqual(ev.changed_fields, ev.event_type === 'route_changed' ? ['scheduled_at'] : []);
-  }
+  const routeChangedFields = eventsPage.data.filter(ev => ev.event_type === 'route_changed').map(ev => ev.changed_fields);
+  assert.deepEqual(routeChangedFields, [['flight'], ['scheduled_at']]);
+  assert.ok(eventsPage.data.filter(ev => ev.event_type !== 'route_changed').every(ev => ev.changed_fields.length === 0));
   const supAssignEv = eventsPage.data.find(ev => ev.after.assignment?.kind === 'supplier');
   const ownAssignEv = eventsPage.data.find(ev => ev.after.assignment?.kind === 'own');
   assert.equal(supAssignEv.after.assignment.supplier_name, 'Transporte Ops Activo');

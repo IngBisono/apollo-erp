@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 final readonly class ArrivalRouteSyncRequest
 {
-    public const CHANGEABLE_FIELDS = ['origin', 'destination', 'scheduled_at', 'mode', 'passengers'];
+    public const CHANGEABLE_FIELDS = ['origin', 'destination', 'scheduled_at', 'mode', 'passengers', 'flight'];
 
     /** @param list<string> $changedFields */
     public function __construct(
