@@ -864,7 +864,7 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise supplier profile
-         * @description Requires reservations.write, operations.dispatch or configuration.manage. Changing active additionally requires operations.dispatch or configuration.manage and returns 403 otherwise without modifying state; keeping the current active value is permitted. Reusing the operation ID returns the original tourism snapshot when the actor and intent match.
+         * @description Requires reservations.write, operations.dispatch or configuration.manage. Changing active additionally requires operations.dispatch or configuration.manage and returns 403 otherwise without modifying state; keeping the current active value is permitted. Updating canonical partner fields shared with an agency or contact requires configuration.manage and returns 403 otherwise. Updates limited to the supplier profile remain permitted. Reusing the operation ID returns the original tourism snapshot when the actor and intent match.
          */
         readonly patch: operations["revisePartySupplier"];
         readonly trace?: never;

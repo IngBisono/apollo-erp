@@ -6,6 +6,7 @@ namespace Apollo\Parties\Application;
 
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
+use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Domain\Partner;
 use Apollo\Parties\Domain\PartnerDetails;
@@ -98,7 +99,7 @@ final readonly class Parties
                 throw new PartyConflict;
             }
 
-            [$partnerId, $changed] = $this->writePartner($operator, $command, $before, $agency?->partnerId, $current->userId);
+            [$partnerId, $changed] = $this->writePartner($current, $command, $before, $agency?->partnerId);
             $after = new PartyProfile($command->kind, $command->id, $partnerId, $command->agencyId, $command->active,
                 $command->expectedRevision + 1, $command->referencePolicy, $command->services);
             $this->store->save($operator, $after);
@@ -108,8 +109,9 @@ final readonly class Parties
         });
     }
 
-    private function writePartner(string $operator, PartyCommand $command, ?PartyProfile $before, ?int $parentId, int $userId): array
+    private function writePartner(AuthorizedActor $actor, PartyCommand $command, ?PartyProfile $before, ?int $parentId): array
     {
+        $operator = $actor->operatorId;
         $id = $before->partnerId ?? $command->linkPartnerId;
         $details = $command->details;
         if ($id === null) {
@@ -118,7 +120,7 @@ final readonly class Parties
             }
             $this->requireUnique($operator, $command->kind, $parentId, $details->name, $details->taxId);
 
-            return [$this->partners->create($command->kind, $parentId, $details, $userId)->id,
+            return [$this->partners->create($command->kind, $parentId, $details, $actor->userId)->id,
                 array_keys(array_filter($details->fields($command->kind), fn ($value) => $value !== null))];
         }
 
@@ -151,12 +153,29 @@ final readonly class Parties
                 : $partner->fields[$field]),
             ARRAY_FILTER_USE_BOTH));
         if ($changed !== []) {
+            if ($command->kind === PartyKind::Supplier &&
+                ($this->store->hasProfile($operator, PartyKind::Agency, $id) ||
+                    $this->store->hasProfile($operator, PartyKind::Contact, $id))) {
+                $this->authorizeSharedPartnerChange($actor);
+            }
             $preserveTaxId = $command->kind !== PartyKind::Contact && ! in_array('tax_id', $changed, true);
             $this->requireUnique($operator, $command->kind, $parentId, $details->name, $details->taxId, $id);
             $this->partners->revise($id, $details, $preserveTaxId);
         }
 
         return [$id, $changed];
+    }
+
+    private function authorizeSharedPartnerChange(AuthorizedActor $actor): void
+    {
+        try {
+            $current = $this->access->authorizeAny(['configuration.manage']);
+        } catch (AccessDenied) {
+            throw new SharedPartnerChangeDenied;
+        }
+        if ($current != $actor) {
+            throw new AccessDenied;
+        }
     }
 
     private function requireUnique(string $operator, PartyKind $kind, ?int $parentId, string $name, ?string $taxId, ?int $except = null, bool $linkedOnly = false): void

@@ -32,7 +32,7 @@ const reservationsMembership: MembershipFixture = {
   package_version: 1,
   revision: 2,
   additional_package: null,
-  capabilities: ["reservations.view"],
+  capabilities: ["reservations.view", "reservations.write"],
   scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
 };
 
@@ -239,6 +239,7 @@ async function installMockPartiesBackend(page: Page) {
   const patchBodies: Array<Record<string, unknown>> = [];
   const createBodies: Array<Record<string, unknown>> = [];
   const supplierGetRequests: string[] = [];
+  const supplierPatchBodies: Array<Record<string, unknown>> = [];
 
   await page.route("**/api/apollo/v1/**", async (route) => {
     const request = route.request();
@@ -606,6 +607,42 @@ async function installMockPartiesBackend(page: Page) {
       const supplierDetailMatch = url.pathname.match(
         /^\/api\/apollo\/v1\/parties\/suppliers\/([^/]+)$/,
       );
+      if (supplierDetailMatch && request.method() === "PATCH") {
+        const found = suppliers.find((item) => item.id === supplierDetailMatch[1]);
+        const body = request.postDataJSON() as Record<string, unknown>;
+        supplierPatchBodies.push(body);
+        if (!found) {
+          await route.fulfill({ status: 404, headers, json: { error: { code: "not_found" } } });
+          return;
+        }
+        if (
+          request.headers()["x-apollo-membership"] === reservationsMembership.id &&
+          body.partner
+        ) {
+          await route.fulfill({
+            status: 403,
+            headers,
+            json: {
+              error: {
+                code: "access_denied",
+                message:
+                  "Solo Configuración puede cambiar los datos compartidos de este proveedor. Puedes guardar los servicios sin modificar esos datos.",
+              },
+            },
+          });
+          return;
+        }
+        found.services = body.services as SupplierRecord["services"];
+        found.active = body.active as boolean;
+        found.revision += 1;
+        const { id, partner_id, active, revision, services } = found;
+        await route.fulfill({
+          status: 200,
+          headers,
+          json: { data: { id, partner_id, active, revision, services } },
+        });
+        return;
+      }
       if (supplierDetailMatch && request.method() === "GET") {
         const found = suppliers.find((item) => item.id === supplierDetailMatch[1]);
         await route.fulfill({
@@ -630,6 +667,7 @@ async function installMockPartiesBackend(page: Page) {
     },
     getPatchBodies: () => patchBodies,
     getCreateBodies: () => createBodies,
+    getSupplierPatchBodies: () => supplierPatchBodies,
     getSupplierGetCount: () => supplierGetRequests.length,
     clearSupplierGetCount: () => {
       supplierGetRequests.length = 0;
@@ -777,4 +815,43 @@ test("catalog parties: agencies, duplicate link, policy-only edit, conflict, con
   expect(backend.getSupplierGetCount()).toBe(0);
   expect(page.url()).not.toContain("@");
   expect(page.url()).not.toContain("809-555");
+});
+
+test("Reservas puede editar servicios y conserva el borrador si se deniega un cambio compartido", async ({
+  page,
+}) => {
+  const backend = await installMockPartiesBackend(page);
+  await page.goto("/app/catalogo?tab=proveedores");
+  await page.getByLabel("Perfil disponible").selectOption(reservationsMembership.id);
+  await expect(page.getByRole("link", { name: "Proveedores" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nuevo proveedor" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Activar|Desactivar)/ })).toHaveCount(0);
+
+  const name = "Transporte Bávaro Express";
+  const row = page.getByRole("row").filter({ hasText: name });
+  await row.getByRole("button", { name: /Editar/ }).click();
+  const editor = page.getByRole("region", { name: `Editar proveedor: ${name}` });
+  await expect(editor.getByLabel("Proveedor activo para asignaciones operativas")).toHaveCount(0);
+  const nameInput = editor.getByRole("textbox", { name: "Nombre", exact: true });
+  const excursion = editor.getByRole("checkbox", { name: "Excursión", exact: true });
+  await nameInput.fill("Nombre de borrador");
+  await excursion.check();
+  const save = editor.getByRole("button", { name: "Guardar", exact: true });
+  await save.click();
+  await expect(editor.getByRole("alert")).toContainText(
+    "Solo Configuración puede cambiar los datos compartidos de este proveedor.",
+  );
+  await expect(nameInput).toHaveValue("Nombre de borrador");
+  await expect(excursion).toBeChecked();
+  expect(backend.getSupplierPatchBodies()[0]).toMatchObject({ active: true, expected_revision: 1 });
+
+  await nameInput.fill(name);
+  await save.click();
+  await expect(page.getByText(`Proveedor "${name}" actualizado correctamente.`)).toBeVisible();
+  expect(backend.getSupplierPatchBodies()[1]).toMatchObject({
+    active: true,
+    expected_revision: 1,
+    services: ["excursion", "transport"],
+  });
+  expect(backend.getSupplierPatchBodies()[1]).not.toHaveProperty("partner");
 });

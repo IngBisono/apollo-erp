@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Application\Parties;
 use Apollo\Parties\Application\PartnerDirectory;
 use Apollo\Parties\Application\PartyCommand;
 use Apollo\Parties\Application\PartyStore;
+use Apollo\Parties\Application\SharedPartnerChangeDenied;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyConflict;
 use Apollo\Parties\Domain\PartyKind;
@@ -40,15 +42,22 @@ $userId = $contending ? $input['actor'] : (int) User::withoutEvents(fn () => Use
     'name'     => 'Synthetic audit actor', 'email' => Str::uuid().'@example.invalid',
     'password' => Hash::make(Str::random(32)), 'is_active' => true,
 ])->getKey());
-$app->instance(OperatorAccess::class, new class($userId) implements OperatorAccess
+$access = new class($userId) implements OperatorAccess
 {
+    public array $granted = ['configuration.manage'];
+
     public function __construct(private readonly int $userId) {}
 
     public function authorizeAny(array $capabilities): AuthorizedActor
     {
+        if (array_intersect($capabilities, $this->granted) === []) {
+            throw new AccessDenied;
+        }
+
         return new AuthorizedActor($this->userId, 'a518f09e-fe26-4bd0-90a9-be1262486314', PARTY_OPERATOR, null);
     }
-});
+};
+$app->instance(OperatorAccess::class, $access);
 $parties = $app->make(Parties::class);
 
 function agencyCommand(string $id, string $operation, int $revision = 0, bool $active = true): PartyCommand
@@ -108,10 +117,64 @@ check($history[0]['actor_name'] === 'Synthetic audit actor' && ! array_key_exist
     'History uses the public actor name and omits replay metadata.');
 check(! str_contains(json_encode($history, JSON_THROW_ON_ERROR), 'pg-private'), 'The journal does not copy personal values.');
 
+$supplierId = (string) Str::uuid();
+$changedCanonical = new PartnerDetails('Synthetic shared supplier edit', '909103051', 'shared-edit@example.invalid', '809-555-0102');
+$access->granted = ['operations.dispatch'];
+try {
+    $parties->apply(new PartyCommand(PartyKind::Supplier, null, $supplierId, $supplierId, 0, false, null,
+        ['transport'], $partnerId, $changedCanonical, $profile['partner_version']));
+    check(false, 'A limited actor cannot change canonical data while linking an agency partner.');
+} catch (SharedPartnerChangeDenied) {
+    check(! DB::table('apollo_parties_profiles')->where('id', $supplierId)->exists(), 'Denied link creates no supplier.');
+    check(! DB::table('apollo_parties_changes')->where('operation_id', $supplierId)->exists(), 'Denied link creates no audit.');
+}
+$linked = $parties->apply(new PartyCommand(PartyKind::Supplier, null, $supplierId, $supplierId, 0, false, null,
+    ['transport'], $partnerId, null, null));
+check($linked['partner_id'] === $partnerId && $linked['active'] === false, 'Dispatch alone can link an existing partner and create a supplier.');
+$activated = $parties->apply(new PartyCommand(PartyKind::Supplier, null, $supplierId, (string) Str::uuid(), 1, true, null,
+    ['transport'], null, null, null));
+check($activated['revision'] === 2 && $activated['active'] === true, 'Dispatch alone can activate the supplier.');
+
+$beforeSupplier = $parties->find(PartyKind::Supplier, null, $supplierId);
+$beforeAudit = $parties->history(PartyKind::Supplier, null, $supplierId, 1);
+$sharedEdit = new PartyCommand(PartyKind::Supplier, null, $supplierId, (string) Str::uuid(), 2, true, null,
+    ['excursion'], null, $changedCanonical, $profile['partner_version']);
+foreach (['reservations.write', 'operations.dispatch'] as $capability) {
+    $access->granted = [$capability];
+    try {
+        $parties->apply($sharedEdit);
+        check(false, 'Only configuration can edit the shared canonical partner.');
+    } catch (SharedPartnerChangeDenied) {
+        check($parties->find(PartyKind::Supplier, null, $supplierId) === $beforeSupplier, 'Denied edit preserves profile and canonical data.');
+        check($parties->history(PartyKind::Supplier, null, $supplierId, 1) === $beforeAudit, 'Denied edit preserves history.');
+    }
+}
+$access->granted = ['configuration.manage'];
+check($parties->find(PartyKind::Agency, null, $id) === $profile, 'Denied link and edits preserve the agency.');
+check($parties->apply($sharedEdit)['revision'] === 3, 'Configuration alone can make the shared edit.');
+check($parties->find(PartyKind::Agency, null, $id)['name'] === $changedCanonical->name, 'The edit reaches the canonical agency.');
+
+$access->granted = ['reservations.write'];
+$retained = $parties->apply(new PartyCommand(PartyKind::Supplier, null, $supplierId, (string) Str::uuid(), 3, true, null,
+    ['transport'], null, $changedCanonical, $parties->find(PartyKind::Supplier, null, $supplierId)['partner_version']));
+check($retained['services'] === ['transport'], 'Reservations can save services while resending identical canonical fields.');
+check($parties->history(PartyKind::Supplier, null, $supplierId, 1)['data'][0]['canonical_fields'] === [], 'Identical fields create no canonical audit.');
+
+$access->granted = ['operations.dispatch'];
+$standaloneId = (string) Str::uuid();
+$standalone = $parties->apply(new PartyCommand(PartyKind::Supplier, null, $standaloneId, $standaloneId, 0, true, null,
+    ['transport'], null, new PartnerDetails('Synthetic standalone supplier', null, null, null), null));
+$standaloneVersion = $parties->find(PartyKind::Supplier, null, $standaloneId)['partner_version'];
+$access->granted = ['reservations.write'];
+$parties->apply(new PartyCommand(PartyKind::Supplier, null, $standaloneId, (string) Str::uuid(), $standalone['revision'], true, null,
+    ['transport'], null, new PartnerDetails('Synthetic standalone supplier edit', null, null, null), $standaloneVersion));
+check($parties->find(PartyKind::Supplier, null, $standaloneId)['name'] === 'Synthetic standalone supplier edit', 'Reservations can edit an unshared partner.');
+$access->granted = ['configuration.manage'];
+
 $rows = DB::table('apollo_parties_profiles');
 rejectsPartySql(fn () => $rows->insert([
-    'operator_id' => 'operator-unrelated', 'id' => (string) Str::uuid(), 'kind' => 'suppliers', 'partner_id' => $partnerId,
-    'active'      => true, 'revision' => 1, 'services' => '["transport"]',
+    'operator_id' => 'operator-unrelated', 'id' => (string) Str::uuid(), 'kind' => 'agencies', 'partner_id' => $standalone['partner_id'],
+    'active'      => true, 'revision' => 1, 'reference_policy' => 'required', 'services' => '[]',
 ]), '23P01');
 rejectsPartySql(fn () => $rows->insert([
     'operator_id' => 'operator-unrelated', 'id' => (string) Str::uuid(), 'kind' => 'contacts', 'partner_id' => $partnerId + 10000,

@@ -4116,7 +4116,7 @@ pre {
 <section class="api-operation" aria-labelledby="revisePartySupplier">
 <h2 id="revisePartySupplier" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/parties/suppliers/{id}</h2>
 <p><code>revisePartySupplier</code> · Sesión autenticada</p>
-<p lang="en">Requires reservations.write, operations.dispatch or configuration.manage. Changing active additionally requires operations.dispatch or configuration.manage and returns 403 otherwise without modifying state; keeping the current active value is permitted. Reusing the operation ID returns the original tourism snapshot when the actor and intent match.</p>
+<p lang="en">Requires reservations.write, operations.dispatch or configuration.manage. Changing active additionally requires operations.dispatch or configuration.manage and returns 403 otherwise without modifying state; keeping the current active value is permitted. Updating canonical partner fields shared with an agency or contact requires configuration.manage and returns 403 otherwise. Updates limited to the supplier profile remain permitted. Reusing the operation ID returns the original tourism snapshot when the actor and intent match.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {

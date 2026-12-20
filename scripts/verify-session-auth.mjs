@@ -202,6 +202,7 @@ try {
     console.log(result);
   }
   const users = JSON.parse(fixture('seed', catalogOnly || partiesOnly || ratesOnly || reservationsOnly || excursionsOnly || operationsOnly ? 'catalog' : undefined));
+  if (partiesOnly) env.APOLLO_PARTIES_TEST_DISPATCH_MEMBERSHIP = users.operations.membership;
   const base = `http://127.0.0.1:${await port()}`;
   const frontend = browserMode ? `http://127.0.0.1:${await port()}` : base;
   // The HTTP server and separate worker must share the trusted origin too.
