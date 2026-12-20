@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +26,7 @@ import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
 import { ReservationsPage } from "../src/app/pages/ReservationsPage";
 import { scopedQueryKey } from "../src/app/query-client";
+import { createBusinessRouter } from "../src/app/router";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
 import { ReservationDetailView } from "../src/features/reservations/ReservationDetailView";
 import { ReservationFormView } from "../src/features/reservations/ReservationFormView";
@@ -40,6 +41,7 @@ import {
   composeSantoDomingoInstant,
   extractSantoDomingoDateTime,
   formatSantoDomingoDateTime,
+  msUntilNextSantoDomingoMidnight,
   resolvePlaceZoneOnDate,
   todayInSantoDomingo,
 } from "../src/features/reservations/santo-domingo-time";
@@ -546,13 +548,12 @@ describe("F16c pure timezone converter & privacy URL filters", () => {
     ).toBe("z-2");
   });
 
-  it("defaults date_from to today in Santo Domingo and strips sensitive fields (including holder) from URL search", () => {
-    const today = todayInSantoDomingo();
+  it("leaves omitted date_from empty (relative today) and strips sensitive fields (including holder) from URL search", () => {
     const parsedDefault = parseReservationsUrlSearch(
       "?email=secret@invalid&phone=8095550000&public_notes=x&internal_notes=y&members=a&holder=Ana&code=R-0001&rate_status=pending",
     );
     expect(parsedDefault).toEqual({
-      date_from: today,
+      date_from: "",
       all_dates: false,
       date_to: "",
       code: "R-0001",
@@ -2315,6 +2316,275 @@ describe("Review points 1 to 10 on #203", () => {
       expect(duplicateKeyWarnings).toEqual([]);
     } finally {
       errorSpy.mockRestore();
+    }
+  });
+
+  it("refreshes relative date_from on Santo Domingo midnight and focus while keeping explicitly pinned dates fixed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date("2026-12-18T23:59:50-04:00"));
+      expect(
+        msUntilNextSantoDomingoMidnight(
+          "2026-12-18",
+          new Date("2026-12-18T23:59:50-04:00").getTime(),
+        ),
+      ).toBe(10_050);
+
+      // Explicit ?date_from matching today is preserved directly as explicit date_from in URL
+      const explicitSameDay = parseReservationsUrlSearch("?date_from=2026-12-18");
+      expect(explicitSameDay.date_from).toBe("2026-12-18");
+      expect(serializeReservationsUrlSearch(explicitSameDay)).toEqual({ date_from: "2026-12-18" });
+      expect(serializeReservationsUrlSearch(createDefaultReservationsUrlSearch())).toEqual({});
+
+      // 1) Relative date_from (omitted from URL) advances at RD midnight and window focus
+      const listRelativeSpy = vi
+        .fn<ReservationsApi["listReservations"]>()
+        .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false });
+      const relativeMocks = buildMockApis({ reservations: { listReservations: listRelativeSpy } });
+
+      renderWithReservationRouter(({ search, setSearch }) => (
+        <ReservationsListView
+          reservationsApi={relativeMocks.reservationsApi}
+          partiesApi={relativeMocks.partiesApi}
+          membership={adminMembership}
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ));
+
+      await waitFor(() =>
+        expect(listRelativeSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-18" }),
+          expect.any(AbortSignal),
+        ),
+      );
+      const dateFromInput = screen.getByLabelText<HTMLInputElement>(
+        es.reservations.filters.dateFrom,
+      );
+      expect(dateFromInput.value).toBe("2026-12-18");
+
+      // Cross Santo Domingo midnight via scheduled midnight timer
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      await waitFor(() => {
+        expect(dateFromInput.value).toBe("2026-12-19");
+        expect(listRelativeSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-19" }),
+          expect.any(AbortSignal),
+        );
+      });
+
+      // Advance clock past another midnight and regain window focus
+      vi.setSystemTime(new Date("2026-12-20T00:05:00-04:00"));
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+      await waitFor(() => {
+        expect(dateFromInput.value).toBe("2026-12-20");
+        expect(listRelativeSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-20" }),
+          expect.any(AbortSignal),
+        );
+      });
+
+      cleanup();
+
+      // 2) Explicitly pinned date_from must NOT change across midnight or focus
+      vi.setSystemTime(new Date("2026-12-18T23:59:50-04:00"));
+      const listPinnedSpy = vi
+        .fn<ReservationsApi["listReservations"]>()
+        .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false });
+      const pinnedMocks = buildMockApis({ reservations: { listReservations: listPinnedSpy } });
+      const pinnedSearch = parseReservationsUrlSearch("?date_from=2026-12-18");
+
+      renderWithReservationRouter(() => (
+        <ReservationsListView
+          reservationsApi={pinnedMocks.reservationsApi}
+          partiesApi={pinnedMocks.partiesApi}
+          membership={adminMembership}
+          search={pinnedSearch}
+          onSearchChange={vi.fn()}
+        />
+      ));
+      await waitFor(() =>
+        expect(listPinnedSpy).toHaveBeenCalledWith(
+          adminMembership,
+          expect.objectContaining({ date_from: "2026-12-18" }),
+          expect.any(AbortSignal),
+        ),
+      );
+      const pinnedInput = screen.getByLabelText<HTMLInputElement>(es.reservations.filters.dateFrom);
+      expect(pinnedInput.value).toBe("2026-12-18");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      vi.setSystemTime(new Date("2026-12-19T00:05:00-04:00"));
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+      });
+
+      expect(pinnedInput.value).toBe("2026-12-18");
+      const calledWithNextDay = listPinnedSpy.mock.calls.some(
+        ([, filters]) => filters?.date_from === "2026-12-19",
+      );
+      expect(calledWithNextDay).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("integrates with createBusinessRouter (validateSearch + useSearch) for relative vs fixed date_from across midnight", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const requestedReservationUrls: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+          const parsed = new URL(url, "http://localhost");
+          if (parsed.pathname === "/api/apollo/v1/reservations") {
+            requestedReservationUrls.push(parsed.search);
+            return new Response(
+              JSON.stringify({ data: [sampleReservation], page: 1, has_more: false }),
+              {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              },
+            );
+          }
+          if (parsed.pathname === "/api/apollo/v1/parties/agencies") {
+            return new Response(JSON.stringify({ data: [], page: 1, has_more: false }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          return new Response(JSON.stringify({ data: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }),
+      );
+
+      // 1) Relative URL (/app/reservaciones without date_from): updates at RD midnight & stays absent on other filter change
+      vi.setSystemTime(new Date("2026-12-18T23:59:50-04:00"));
+      const relClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const relRouter = createBusinessRouter({
+        authGateway: createFakeAuthGateway(adminMembership),
+        queryClient: relClient,
+        onNavigateExternal: vi.fn(),
+        history: createMemoryHistory({ initialEntries: ["/app/reservaciones"] }),
+      });
+      render(
+        <QueryClientProvider client={relClient}>
+          <RouterProvider router={relRouter} />
+        </QueryClientProvider>,
+      );
+
+      const relDateFrom = await screen.findByLabelText<HTMLInputElement>(
+        es.reservations.filters.dateFrom,
+      );
+      expect(relDateFrom.value).toBe("2026-12-18");
+      await waitFor(() =>
+        expect(requestedReservationUrls.some((q) => q.includes("date_from=2026-12-18"))).toBe(true),
+      );
+      expect(relRouter.state.location.searchStr).toBe("");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      await waitFor(() => {
+        expect(relDateFrom.value).toBe("2026-12-19");
+        expect(requestedReservationUrls.some((q) => q.includes("date_from=2026-12-19"))).toBe(true);
+      });
+      expect(relRouter.state.location.searchStr).toBe("");
+
+      // Changing another filter must NOT write date_from into the URL when relative
+      const modeSelect = screen.getByLabelText<HTMLSelectElement>(es.reservations.filters.mode);
+      await userEvent.selectOptions(modeSelect, "private");
+      await waitFor(() => expect(relRouter.state.location.searchStr).toBe("?mode=private"));
+      expect(relRouter.state.location.searchStr).not.toContain("date_from");
+      await waitFor(() =>
+        expect(
+          requestedReservationUrls.some(
+            (q) => q.includes("date_from=2026-12-19") && q.includes("mode=private"),
+          ),
+        ).toBe(true),
+      );
+
+      cleanup();
+      requestedReservationUrls.length = 0;
+
+      // 2) Fixed date_from equal to today (?date_from=2026-12-18): stays fixed across midnight & stays in URL
+      vi.setSystemTime(new Date("2026-12-18T23:59:50-04:00"));
+      const fixedTodayClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const fixedTodayRouter = createBusinessRouter({
+        authGateway: createFakeAuthGateway(adminMembership),
+        queryClient: fixedTodayClient,
+        onNavigateExternal: vi.fn(),
+        history: createMemoryHistory({
+          initialEntries: ["/app/reservaciones?date_from=2026-12-18"],
+        }),
+      });
+      render(
+        <QueryClientProvider client={fixedTodayClient}>
+          <RouterProvider router={fixedTodayRouter} />
+        </QueryClientProvider>,
+      );
+
+      const fixedTodayInput = await screen.findByLabelText<HTMLInputElement>(
+        es.reservations.filters.dateFrom,
+      );
+      expect(fixedTodayInput.value).toBe("2026-12-18");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(fixedTodayInput.value).toBe("2026-12-18");
+      expect(requestedReservationUrls.some((q) => q.includes("date_from=2026-12-19"))).toBe(false);
+      await userEvent.selectOptions(
+        screen.getByLabelText<HTMLSelectElement>(es.reservations.filters.mode),
+        "private",
+      );
+      await waitFor(() =>
+        expect(fixedTodayRouter.state.location.searchStr).toContain("date_from=2026-12-18"),
+      );
+
+      cleanup();
+      requestedReservationUrls.length = 0;
+
+      // 3) Fixed past date (?date_from=2026-12-10): stays fixed across midnight
+      vi.setSystemTime(new Date("2026-12-18T23:59:50-04:00"));
+      const pastClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const pastRouter = createBusinessRouter({
+        authGateway: createFakeAuthGateway(adminMembership),
+        queryClient: pastClient,
+        onNavigateExternal: vi.fn(),
+        history: createMemoryHistory({
+          initialEntries: ["/app/reservaciones?date_from=2026-12-10"],
+        }),
+      });
+      render(
+        <QueryClientProvider client={pastClient}>
+          <RouterProvider router={pastRouter} />
+        </QueryClientProvider>,
+      );
+
+      const pastInput = await screen.findByLabelText<HTMLInputElement>(
+        es.reservations.filters.dateFrom,
+      );
+      expect(pastInput.value).toBe("2026-12-10");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(pastInput.value).toBe("2026-12-10");
+      expect(requestedReservationUrls.some((q) => q.includes("date_from=2026-12-19"))).toBe(false);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

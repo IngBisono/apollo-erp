@@ -14,10 +14,12 @@ import { lazy, Suspense } from "react";
 import { StatePanel } from "../components/StatePanel";
 import { es } from "../i18n/es";
 import {
+  createDefaultReservationsUrlSearch,
   defaultCatalogUrlSearch,
   parseCatalogUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsUrlSearch,
+  type ReservationsUrlSearch,
   serializeOperationsUrlSearch,
   serializeReservationsUrlSearch,
 } from "../lib/url-filters";
@@ -81,10 +83,14 @@ function ReservationsRouteView({
   );
 }
 
-function ReservationsListRouteView({ authGateway }: { authGateway: AuthGateway }) {
-  const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
+function ReservationsListRouteView({
+  authGateway,
+  search,
+}: {
+  authGateway: AuthGateway;
+  search: ReservationsUrlSearch;
+}) {
   const navigate = useNavigate();
-  const search = parseReservationsUrlSearch(rawSearch);
 
   return (
     <ReservationsRouteView
@@ -183,7 +189,13 @@ export function createBusinessRouter(options: {
     getParentRoute: () => appLayoutRoute,
     path: "/reservaciones",
     validateSearch: parseReservationsUrlSearch,
-    component: () => <ReservationsListRouteView authGateway={authGateway} />,
+    search: {
+      middlewares: [stripSearchParams(createDefaultReservationsUrlSearch())],
+    },
+    component: function ReservationsListRouteComp() {
+      const search = reservationsRoute.useSearch();
+      return <ReservationsListRouteView authGateway={authGateway} search={search} />;
+    },
   });
 
   const reservationsCreateRoute = createRoute({

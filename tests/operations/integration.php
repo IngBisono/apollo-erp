@@ -161,7 +161,7 @@ $parties->apply(new PartyCommand(PartyKind::Supplier, null, $inactiveSupplierId,
 $supplierDirectory = $app->make(SupplierDirectory::class);
 check(array_column($supplierDirectory->transportSuppliers(OPS_OPERATOR), 'id') === [$transportSupplierId], 'Only active transport supplier returned');
 check($supplierDirectory->transportSuppliers('operator-other') === [], 'Foreign operator suppliers isolated');
-check($supplierDirectory->supplier(OPS_OPERATOR, $excursionSupplierId) === ['name' => 'Excursiones Solo', 'available' => true, 'transport' => false], 'Excursion-only supplier flagged');
+check($supplierDirectory->supplier(OPS_OPERATOR, $excursionSupplierId) === ['name' => 'Excursiones Solo', 'available' => true, 'services' => ['excursion']], 'Excursion-only supplier flagged');
 check($supplierDirectory->supplier(OPS_OPERATOR, $inactiveSupplierId)['available'] === false, 'Inactive supplier flagged');
 
 // 0. Without OperationsServiceProvider registered, Reservations fails loudly instead of silently skipping sync.

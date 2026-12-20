@@ -189,6 +189,49 @@ $rates->apply(new TransferRateCommand($agencyBiId, $agencyBiId, 0, new TransferT
 check(array_column($rateOptionsResolver->options(RATE_OPERATOR, new TransferRateSearch($secondOrigin, $secondZone, '2031-01-15', 'private', 4, $agency, TransferRateSearch::DIRECTION_DEPARTURE)), 'id') === [$agencyBiId],
     'Agency bidirectional rate overrides generic on departure');
 
+// Pre-migration events without applies_both_directions normalize on read and preserve legacy idempotent replay fingerprints.
+$legacyId = (string) Str::uuid();
+$legacyOp2 = (string) Str::uuid();
+$legacyFields = [
+    'origin_id' => $secondOrigin, 'zone_id' => $secondZone, 'mode' => 'private',
+    'vehicle'   => 'Legacy Sedan', 'max_passengers' => 4, 'charge_unit' => 'service',
+    'currency'  => 'USD', 'amount' => '40.00', 'starts_on' => '2032-01-01',
+    'ends_on'   => null, 'agency_id' => null, 'active' => true,
+];
+$legacyAfter1 = ['id' => $legacyId, ...$legacyFields, 'revision' => 1];
+$legacyAfter2 = ['id' => $legacyId, ...$legacyFields, 'amount' => '42.00', 'revision' => 2];
+$legacyFingerprint1 = hash('sha256', json_encode([$legacyId, 0, $legacyFields], JSON_THROW_ON_ERROR));
+$legacyFingerprint2 = hash('sha256', json_encode([$legacyId, 1, [...$legacyFields, 'amount' => '42.00']], JSON_THROW_ON_ERROR));
+DB::table('apollo_rates_transfers')->insert([
+    'operator_id' => RATE_OPERATOR, ...$legacyAfter2,
+]);
+DB::table('apollo_rates_transfer_changes')->insert([
+    [
+        'operator_id'   => RATE_OPERATOR, 'operation_id' => $legacyId, 'entity_id' => $legacyId,
+        'actor_user_id' => 1, 'actor_membership_id' => 'a518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'   => $legacyFingerprint1, 'occurred_at' => '2026-12-01T00:00:00+00:00',
+        'before'        => null, 'after' => json_encode($legacyAfter1, JSON_THROW_ON_ERROR),
+    ],
+    [
+        'operator_id'   => RATE_OPERATOR, 'operation_id' => $legacyOp2, 'entity_id' => $legacyId,
+        'actor_user_id' => 1, 'actor_membership_id' => 'a518f09e-fe26-4bd0-90a9-be1262486314',
+        'fingerprint'   => $legacyFingerprint2, 'occurred_at' => '2026-12-02T00:00:00+00:00',
+        'before'        => json_encode($legacyAfter1, JSON_THROW_ON_ERROR), 'after' => json_encode($legacyAfter2, JSON_THROW_ON_ERROR),
+    ],
+]);
+$legacyHistory = $rates->history($legacyId, 1)['data'];
+check(count($legacyHistory) === 2
+    && $legacyHistory[0]['before']['applies_both_directions'] === false
+    && $legacyHistory[0]['after']['applies_both_directions'] === false
+    && $legacyHistory[1]['before'] === null
+    && $legacyHistory[1]['after']['applies_both_directions'] === false,
+    'Legacy history events normalize missing applies_both_directions to false');
+$replayedLegacy = $rates->apply(new TransferRateCommand($legacyId, $legacyId, 0, new TransferTerms(
+    $secondOrigin, $secondZone, 'private', 'Legacy Sedan', 4, 'service', 'USD', '40.00', '2032-01-01', null, null, true, false,
+)));
+check($replayedLegacy['revision'] === 1 && $replayedLegacy['applies_both_directions'] === false,
+    'Legacy operation replay preserves fingerprint and normalizes response');
+
 foreach ([
     fn () => DB::table('apollo_rates_transfer_changes')->where('entity_id', $winner)->update(['actor_user_id' => 9999]),
     fn () => DB::table('apollo_rates_transfer_changes')->where('entity_id', $winner)->delete(),

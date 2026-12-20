@@ -101,6 +101,27 @@ export async function checkRatesHttp(client, users, fixture) {
   assert.equal(history[0].after.applies_both_directions, true);
   assert.ok(history.every(event => !('actor_membership_id' in event) && !('fingerprint' in event)));
 
+  const legacyRateId = randomUUID();
+  const legacyOp2 = randomUUID();
+  fixture('rates-legacy-history', undefined, {
+    id: legacyRateId, op2: legacyOp2, origin, zone,
+    user_id: users.administrator.id, membership_id: users.administrator.membership,
+  });
+  const legacyHistory = (await admin(base + '/' + legacyRateId + '/history')).data;
+  assert.equal(legacyHistory.length, 2);
+  assert.equal(legacyHistory[0].before.applies_both_directions, false);
+  assert.equal(legacyHistory[0].after.applies_both_directions, false);
+  assert.equal(legacyHistory[1].before, null);
+  assert.equal(legacyHistory[1].after.applies_both_directions, false);
+  const legacyReplay = (await admin(base, 'POST', {
+    operation_id: legacyRateId, expected_revision: 0, origin_id: origin, zone_id: zone,
+    mode: 'private', vehicle: 'Legacy Coach', max_passengers: 8, charge_unit: 'service',
+    currency: 'USD', amount: '75.00', starts_on: '2033-01-01', ends_on: null,
+    agency_id: null, active: true, applies_both_directions: false,
+  })).data;
+  assert.equal(legacyReplay.revision, 1);
+  assert.equal(legacyReplay.applies_both_directions, false);
+
   const sharedAgencyRate = (await admin(base, 'POST', cmd({ ...agencyTerms, mode: 'shared' }))).data;
   assert.equal((await choice('2030-01-01', 4, agency, 'shared'))[0].id, sharedAgencyRate.id);
 

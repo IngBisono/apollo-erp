@@ -178,7 +178,7 @@ final readonly class Operations
             function (string $operator, array $mission) use ($assignment, $reason): array {
                 if (! $assignment->isClear() && $assignment->kind === 'supplier') {
                     $supplier = $this->suppliers->supplier($operator, (string) $assignment->supplierId);
-                    if ($supplier === null || ! $supplier['available'] || ! $supplier['transport']) {
+                    if ($supplier === null || ! $supplier['available'] || ! in_array('transport', $supplier['services'], true)) {
                         throw new InvalidArgumentException('Selected supplier is unavailable or does not provide transport.');
                     }
                 }

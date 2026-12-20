@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 use Apollo\Catalog\CatalogServiceProvider;
+use Apollo\Excursions\ExcursionsServiceProvider;
 use Apollo\Identity\IdentityServiceProvider;
 use Apollo\Operations\OperationsServiceProvider;
 use Apollo\Parties\PartiesServiceProvider;
@@ -15,6 +16,7 @@ $loader = require $root.'/apps/core/vendor/autoload.php';
 $loader->addPsr4('Apollo\\Platform\\', $root.'/modules/Apollo/Platform/src');
 $loader->addPsr4('Apollo\\Identity\\', $root.'/modules/Apollo/Identity/src');
 $loader->addPsr4('Apollo\\Catalog\\', $root.'/modules/Apollo/Catalog/src');
+$loader->addPsr4('Apollo\\Excursions\\', $root.'/modules/Apollo/Excursions/src');
 $loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
 $loader->addPsr4('Apollo\\Rates\\', $root.'/modules/Apollo/Rates/src');
 $loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
@@ -28,6 +30,7 @@ if ($runtime !== false) {
 $app->register(PlatformServiceProvider::class);
 $app->register(IdentityServiceProvider::class);
 $app->register(CatalogServiceProvider::class);
+$app->register(ExcursionsServiceProvider::class);
 $app->register(PartiesServiceProvider::class);
 $app->register(RatesServiceProvider::class);
 $app->register(ReservationsServiceProvider::class);
