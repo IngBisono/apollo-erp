@@ -703,6 +703,8 @@ export const es = {
       },
     },
     excursions: {
+      supplierVisibilityRequired:
+        "No se pudo verificar la lista de proveedores. La excursión no se guardó. Solicita acceso a los proveedores e inténtalo de nuevo.",
       sectionLabel: "Excursiones",
       tableTitle: "Listado de excursiones",
       tableCaption: "Excursiones registradas en el catálogo operativo",
@@ -1097,7 +1099,10 @@ export const es = {
         serviceLong: "por vehículo",
         personLong: "por persona",
       },
+      directionHelp: "También se ofrece en salidas desde la zona hacia el aeropuerto o puerto.",
+      directionLabel: (both: boolean) => (both ? "Llegadas y salidas" : "Solo llegadas"),
       fields: {
+        applies_both_directions: "Aplica en ambos sentidos",
         origin_id: "Origen (aeropuerto o puerto)",
         zone_id: "Zona operativa",
         mode: "Modalidad",
@@ -1222,9 +1227,46 @@ export const es = {
     },
   },
   reservations: {
+    routes: {
+      title: (position: number) => `Ruta ${position}`,
+      type: "Tipo de ruta",
+      placeType: "Tipo de lugar de destino",
+      destination: "Lugar de destino",
+      origin: "Lugar de origen",
+      selectOrigin: "Selecciona un origen",
+      kinds: {
+        arrival: "Llegada",
+        departure: "Salida",
+        interport: "Entre puertos",
+        local: "Local",
+      },
+      add: "Añadir ruta",
+      remove: "Quitar",
+      up: "Subir",
+      down: "Bajar",
+      undo: "Deshacer",
+      removedNotice: (route: string) => `${route} se retirará de Operaciones al guardar.`,
+      max: "La reserva admite hasta 20 rutas.",
+      lead: "Encargado",
+      leadOverride: "Otro encargado en esta ruta",
+      passengerOverride: "Otros pasajeros en esta ruta",
+      ownValue: (value: string) => `${value} (propio de la ruta)`,
+      inherited: (value: string) => `${value} (heredado de la reserva)`,
+      samePlace: "El destino debe ser distinto del origen.",
+      unsupportedRate: "Las rutas locales y entre puertos se guardan con tarifa pendiente.",
+      placeError: "No se pudieron verificar los lugares de la ruta.",
+      pendingConfirm: "Confirmo guardar esta ruta con tarifa pendiente",
+      absent: "Ruta ausente",
+      serverOnly: (position: number) => `Solo en la versión guardada · ruta ${position}`,
+      added: (value: string) => `Se añadió ${value}`,
+      removed: (value: string) => `Se retiró ${value}`,
+      reordered: "Cambió el orden de las rutas.",
+      grandTotal: "Total de la reserva",
+    },
+
     eyebrow: "VENTA Y RESERVA / RESERVACIONES",
     heading: "Reservaciones",
-    subtitle: "Traslados de llegada con hora de Santo Domingo, procedencia y precio congelado.",
+    subtitle: "Traslados con hora de Santo Domingo, procedencia y precio congelado.",
     accessDeniedTitle: "No tienes permiso para ver reservaciones",
     accessDeniedDescription:
       "Tu perfil activo no incluye permiso de lectura de reservaciones. Si intentas crear o editar, además se requiere permiso de escritura.",
@@ -1307,10 +1349,10 @@ export const es = {
       pageInfo: (page: number) => `Página ${page} de alojamientos activos`,
     },
     form: {
-      createHeading: "Nueva reservación de llegada",
+      createHeading: "Nueva reservación de traslado",
       editHeading: (code: string) => `Editar reservación ${code}`,
       blocks: {
-        service: "1. Servicio de llegada",
+        service: "Servicio de traslado",
         holder: "2. Titular y contacto",
         passengers: "3. Pasajeros y acompañantes",
         attribution: "4. Procedencia y referencia",
@@ -1318,7 +1360,7 @@ export const es = {
         notes: "6. Notas operativas y del cliente",
       },
       fields: {
-        origin_id: "Origen (aeropuerto o puerto)",
+        origin_id: "Origen",
         destination_id: "Alojamiento de destino",
         date: "Fecha de llegada (RD)",
         time: "Hora de llegada (RD)",
@@ -1451,9 +1493,6 @@ export const es = {
     detail: {
       title: (code: string) => `Reservación ${code}`,
       dataHeading: "Datos del traslado",
-      routeItemLabel: (index: number) => `Ruta ${index}`,
-      multipleRoutesEditNotice:
-        "Esta reserva tiene varias rutas; su edición llegará con los traslados completos",
       pricingHeading: "Precio y tarifa congelada",
       notesHeading: "Notas",
       historyHeading: "Historial de cambios",
@@ -1477,7 +1516,7 @@ export const es = {
       referenceLabel: "Referencia",
       flightLabel: "Vuelo",
       publicNotesLabel: "Indicaciones para el pasajero",
-      arrivalTransferLabel: "Traslado de llegada",
+      transferLabel: "Traslado",
     },
     errors: {
       loadListFailed: "No se pudo cargar el listado de reservaciones.",
@@ -1488,6 +1527,7 @@ export const es = {
     },
   },
   operations: {
+    retired: "Retirado",
     eyebrow: "EJECUCIÓN / OPERACIONES",
     title: "Operación de llegadas",
     subtitle: "Tablero operativo por fecha en hora de Santo Domingo (UTC-04:00).",

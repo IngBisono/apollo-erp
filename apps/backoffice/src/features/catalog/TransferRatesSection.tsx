@@ -75,6 +75,7 @@ type RateFormValues = {
   last_valid_on: string;
   agency_id: string;
   active: boolean;
+  applies_both_directions: boolean;
 };
 
 type RateEditorState =
@@ -100,6 +101,7 @@ const allowedRateFields = new Set<keyof RateFormValues>([
   "last_valid_on",
   "agency_id",
   "active",
+  "applies_both_directions",
 ]);
 
 const rateFieldAliases: Readonly<Record<string, keyof RateFormValues>> = {
@@ -256,7 +258,7 @@ function TransferRateEditorForm({
           ends_on: exclusiveEndsOn,
           agency_id: agencyId,
           active: values.active,
-          applies_both_directions: editingRate.applies_both_directions,
+          applies_both_directions: values.applies_both_directions,
         });
       }
 
@@ -275,11 +277,12 @@ function TransferRateEditorForm({
         ends_on: exclusiveEndsOn,
         agency_id: agencyId,
         active: values.active,
-        applies_both_directions: false,
+        applies_both_directions: values.applies_both_directions,
       });
     },
   });
 
+  const directionHelpId = useId();
   const controller = useServerValidatedForm<RateFormValues, TransferRate>({
     defaultValues: {
       origin_id: editingRate?.origin_id ?? "",
@@ -294,6 +297,7 @@ function TransferRateEditorForm({
       last_valid_on: initialLastDay,
       agency_id: editingRate?.agency_id ?? "",
       active: editingRate?.active ?? true,
+      applies_both_directions: editingRate?.applies_both_directions ?? false,
     },
     allowedFields: allowedRateFields,
     fieldAliases: rateFieldAliases,
@@ -695,6 +699,17 @@ function TransferRateEditorForm({
           </div>
 
           <label className="catalog-checkbox">
+            <input
+              type="checkbox"
+              aria-describedby={directionHelpId}
+              {...register("applies_both_directions")}
+            />
+            {es.catalog.rates.fields.applies_both_directions}
+          </label>
+          <p className="help" id={directionHelpId}>
+            {es.catalog.rates.directionHelp}
+          </p>
+          <label className="catalog-checkbox">
             <input type="checkbox" {...register("active")} />
             <span>{es.catalog.rates.activeCheckboxLabel}</span>
           </label>
@@ -1078,6 +1093,7 @@ function TransferRateNewValidityPanel({
         </p>
       )}
 
+      <p className="help">{es.catalog.rates.directionLabel(sourceRate.applies_both_directions)}</p>
       <form className="catalog-editor" onSubmit={(event) => void handleSubmit(event)} noValidate>
         <div className="catalog-form-grid">
           <div className="field">
@@ -1476,6 +1492,9 @@ export function TransferRatesSection({
             {formatTransferModeLabel(rate.mode)} · {rate.vehicle}
           </span>
           <span className="help">{es.catalog.rates.maxPassengersInline(rate.max_passengers)}</span>
+          <span className="help">
+            {es.catalog.rates.directionLabel(rate.applies_both_directions)}
+          </span>
         </div>
       ),
     },

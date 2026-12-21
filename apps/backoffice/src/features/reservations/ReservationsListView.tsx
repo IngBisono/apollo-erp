@@ -19,9 +19,10 @@ import {
 import { isValidCalendarDate, todayInSantoDomingo } from "../catalog/catalog-format";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 import {
-  formatPassengersCompact,
   formatReservationChannelAgency,
   formatReservationRouteTotal,
+  formatReservationTotal,
+  routeTravelerLabels,
 } from "./reservation-helpers";
 import { formatSantoDomingoDateTime, msUntilNextSantoDomingoMidnight } from "./santo-domingo-time";
 
@@ -45,7 +46,6 @@ export function ReservationsListView({
   const dateToId = useId();
   const codeFilterId = useId();
   const holderFilterId = useId();
-  const multiRouteNoticeId = useId();
   const [draftCode, setDraftCode] = useState(search.code);
   const [draftHolder, setDraftHolder] = useState("");
   const [appliedHolder, setAppliedHolder] = useState("");
@@ -193,7 +193,6 @@ export function ReservationsListView({
     (appliedHolder ? 1 : 0);
 
   const rows = reservationsQuery.data?.data ?? [];
-  const hasAnyMultiRouteRow = rows.some((item) => item.routes.length > 1);
 
   const columns: readonly DataTableColumn<Reservation>[] = [
     {
@@ -212,36 +211,34 @@ export function ReservationsListView({
       render: (item) => item.holder_name,
     },
     {
-      key: "scheduledAt",
-      header: es.reservations.columns.scheduledAt,
-      render: (item) => {
-        const route = item.routes[0];
-        return route ? formatSantoDomingoDateTime(route.scheduled_at) : "—";
-      },
-    },
-    {
       key: "route",
       header: es.reservations.columns.route,
-      render: (item) => {
-        const route = item.routes[0];
-        if (!route) return "—";
-        const originLabel = route.origin_name ?? es.catalog.rates.directoryUnavailableName;
-        const destLabel = route.destination_name ?? es.catalog.rates.directoryUnavailableName;
-        return `${originLabel} → ${destLabel}`;
-      },
-    },
-    {
-      key: "mode",
-      header: es.reservations.columns.mode,
-      render: (item) => {
-        const route = item.routes[0];
-        return route ? formatTransferModeLabel(route.mode) : "—";
-      },
-    },
-    {
-      key: "passengers",
-      header: es.reservations.columns.passengers,
-      render: (item) => formatPassengersCompact(item.adults, item.children, item.infants),
+      render: (item) =>
+        item.routes.length ? (
+          <ol className="reservation-list-routes">
+            {item.routes.map((route) => {
+              const travelers = routeTravelerLabels(route);
+              return (
+                <li key={route.id} className="place-name-cell">
+                  <strong>
+                    {route.origin_name ?? es.reservations.unavailableLabel} →{" "}
+                    {route.destination_name ?? es.reservations.unavailableLabel}
+                  </strong>
+                  <span>
+                    {es.reservations.routes.kinds[route.kind]} ·{" "}
+                    {formatTransferModeLabel(route.mode)} ·{" "}
+                    {formatSantoDomingoDateTime(route.scheduled_at)}
+                  </span>
+                  <span>
+                    {travelers.lead} · {travelers.passengers}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          es.catalog.history.valueEmpty
+        ),
     },
     {
       key: "channelAgency",
@@ -253,14 +250,17 @@ export function ReservationsListView({
       header: es.reservations.columns.price,
       align: "right",
       render: (item) => {
-        const route = item.routes[0];
-        if (!route) return "—";
+        const total = formatReservationTotal(item.routes);
+        if (total) return <span className="tabular-amount">{total}</span>;
         return (
-          <span
-            className={route.rate_status === "pending" ? "badge badge-inactive" : "tabular-amount"}
-          >
-            {formatReservationRouteTotal(route)}
-          </span>
+          <ol className="reservation-list-routes">
+            {item.routes.map((route, index) => (
+              <li key={route.id}>
+                {item.routes.length > 1 && `${es.reservations.routes.title(index + 1)} · `}
+                <span className="tabular-amount">{formatReservationRouteTotal(route)}</span>
+              </li>
+            ))}
+          </ol>
         );
       },
     },
@@ -278,26 +278,16 @@ export function ReservationsListView({
             <Eye aria-hidden="true" />
             {es.reservations.actions.view}
           </Link>
-          {canWrite &&
-            (item.routes.length > 1 ? (
-              <Button
-                disabled
-                title={es.reservations.detail.multipleRoutesEditNotice}
-                aria-describedby={hasAnyMultiRouteRow ? multiRouteNoticeId : undefined}
-              >
-                <Pencil aria-hidden="true" />
-                {es.reservations.actions.edit}
-              </Button>
-            ) : (
-              <Link
-                to="/app/reservaciones/$reservationId/editar"
-                params={{ reservationId: item.id }}
-                className="button-link"
-              >
-                <Pencil aria-hidden="true" />
-                {es.reservations.actions.edit}
-              </Link>
-            ))}
+          {canWrite && (
+            <Link
+              to="/app/reservaciones/$reservationId/editar"
+              params={{ reservationId: item.id }}
+              className="button-link"
+            >
+              <Pencil aria-hidden="true" />
+              {es.reservations.actions.edit}
+            </Link>
+          )}
         </div>
       ),
     },
@@ -346,12 +336,6 @@ export function ReservationsListView({
       {isPendingTrayActive && (
         <p className="status lab-notice" role="status">
           {es.reservations.pendingRateTrayActiveNotice}
-        </p>
-      )}
-
-      {canWrite && hasAnyMultiRouteRow && (
-        <p id={multiRouteNoticeId} className="status" role="status">
-          {es.reservations.detail.multipleRoutesEditNotice}
         </p>
       )}
 

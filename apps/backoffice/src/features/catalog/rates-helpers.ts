@@ -233,6 +233,10 @@ export function formatTransferRateChangeSummary(
           : es.catalog.rates.generalAgency,
       ),
       es.catalog.history.fieldInitial(fields.active, formatRateBooleanValue(after.active)),
+      es.catalog.history.fieldInitial(
+        es.catalog.rates.fields.applies_both_directions,
+        es.catalog.rates.directionLabel(after.applies_both_directions),
+      ),
     ];
   }
 
@@ -311,6 +315,15 @@ export function formatTransferRateChangeSummary(
       ),
     );
   }
+  if (before.applies_both_directions !== after.applies_both_directions) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.catalog.rates.fields.applies_both_directions,
+        es.catalog.rates.directionLabel(before.applies_both_directions),
+        es.catalog.rates.directionLabel(after.applies_both_directions),
+      ),
+    );
+  }
   if (before.active !== after.active) {
     lines.push(
       es.catalog.history.fieldChange(
@@ -337,6 +350,7 @@ export type TransferRateFormDraftSnapshot = {
   last_valid_on: string;
   agency_id: string;
   active: boolean;
+  applies_both_directions?: boolean;
 };
 
 export function buildTransferRateConflictComparison(
@@ -413,6 +427,11 @@ export function buildTransferRateConflictComparison(
       draftValue: draft.agency_id
         ? resolvers.resolveAgencyName(draft.agency_id)
         : es.catalog.rates.generalAgency,
+    },
+    {
+      label: fields.applies_both_directions,
+      serverValue: es.catalog.rates.directionLabel(serverRecord.applies_both_directions),
+      draftValue: es.catalog.rates.directionLabel(draft.applies_both_directions ?? false),
     },
     {
       label: fields.active,

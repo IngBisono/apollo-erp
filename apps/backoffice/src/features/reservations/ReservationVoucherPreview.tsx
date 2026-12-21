@@ -15,7 +15,7 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
     <article className="editor voucher-card print-voucher-only" aria-labelledby={headingId}>
       <div className="voucher-header">
         <div>
-          <p className="eyebrow">{es.reservations.voucher.arrivalTransferLabel}</p>
+          <p className="eyebrow">{es.reservations.voucher.transferLabel}</p>
           <h2 id={headingId}>{voucher.code}</h2>
           <p className="help">{es.reservations.voucher.subtitle}</p>
         </div>
@@ -73,6 +73,8 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
               <dl className="context-details">
                 <dt>{es.reservations.columns.scheduledAt}</dt>
                 <dd>{formatSantoDomingoDateTime(route.scheduled_at)}</dd>
+                <dt>{es.reservations.routes.type}</dt>
+                <dd>{es.reservations.routes.kinds[route.kind]}</dd>
                 <dt>{es.reservations.columns.mode}</dt>
                 <dd>{formatTransferModeLabel(route.mode)}</dd>
                 {route.flight && (
