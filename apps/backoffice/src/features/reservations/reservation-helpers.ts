@@ -9,6 +9,7 @@ import type {
   ReservationRouteInput,
   ReservationRouteRevisionInput,
   ReservationSource,
+  TransferRouteKind,
 } from "../../api/reservations-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
@@ -23,6 +24,20 @@ const PHONE_RE = /^[0-9+(). xX#-]{1,40}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NON_EMPTY_INT_RE = /^(?:0|[1-9][0-9]{0,2})$/;
 const LANGUAGE_RE = /^[a-z]{2}$/;
+
+export function reservationRouteScheduleLabel(
+  kind: TransferRouteKind | undefined,
+  field: "date" | "time" | "dateTime" = "dateTime",
+): string {
+  const copy = es.reservations.routes.schedule;
+  const event =
+    kind === "arrival"
+      ? copy.arrival
+      : kind === "departure" || kind === "local"
+        ? copy.pickup
+        : copy.service;
+  return `${copy[field]} ${event}`;
+}
 
 export type TransferRouteDraft = {
   routeId: string | null;
@@ -504,7 +519,7 @@ export function formatReservationChangeSummary(
     if (beforeRoute.scheduled_at !== afterRoute.scheduled_at) {
       lines.push(
         es.catalog.history.fieldChange(
-          es.reservations.columns.scheduledAt,
+          reservationRouteScheduleLabel(afterRoute.kind),
           formatSantoDomingoDateTime(beforeRoute.scheduled_at),
           formatSantoDomingoDateTime(afterRoute.scheduled_at),
         ),
@@ -834,7 +849,7 @@ function summarizeHistoryRoute(
       " → " +
       resolvers.resolvePlaceName(route.destination_id),
     es.reservations.routes.kinds[route.kind],
-    formatSantoDomingoDateTime(route.scheduled_at),
+    `${reservationRouteScheduleLabel(route.kind)}: ${formatSantoDomingoDateTime(route.scheduled_at)}`,
     people.lead,
     people.passengers,
     formatReservationRouteTotal(route),

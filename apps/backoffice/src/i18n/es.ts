@@ -1262,6 +1262,14 @@ export const es = {
       removed: (value: string) => `Se retiró ${value}`,
       reordered: "Cambió el orden de las rutas.",
       grandTotal: "Total de la reserva",
+      schedule: {
+        date: "Fecha",
+        time: "Hora",
+        dateTime: "Fecha y hora",
+        arrival: "de llegada",
+        pickup: "de recogida",
+        service: "del servicio",
+      },
     },
 
     eyebrow: "VENTA Y RESERVA / RESERVACIONES",
@@ -1352,18 +1360,16 @@ export const es = {
       createHeading: "Nueva reservación de traslado",
       editHeading: (code: string) => `Editar reservación ${code}`,
       blocks: {
-        service: "Servicio de traslado",
+        service: "1. Rutas del traslado",
         holder: "2. Titular y contacto",
         passengers: "3. Pasajeros y acompañantes",
         attribution: "4. Procedencia y referencia",
-        pricing: "5. Tarifa autorizada y total",
-        notes: "6. Notas operativas y del cliente",
+        pricing: "Tarifa autorizada y total",
+        notes: "5. Notas operativas y del cliente",
       },
       fields: {
         origin_id: "Origen",
         destination_id: "Alojamiento de destino",
-        date: "Fecha de llegada (RD)",
-        time: "Hora de llegada (RD)",
         flight: "Vuelo (opcional)",
         mode: "Modalidad",
         holder_name: "Nombre completo del titular",
@@ -1444,8 +1450,8 @@ export const es = {
       validation: {
         originRequired: "Selecciona el aeropuerto o puerto de origen.",
         destinationRequired: "Selecciona el alojamiento de destino.",
-        dateRequired: "Indica una fecha de llegada válida.",
-        timeRequired: "Indica una hora de llegada válida (HH:MM).",
+        dateRequired: "Indica una fecha válida.",
+        timeRequired: "Indica una hora válida (HH:MM).",
         holderRequired: "El nombre del titular es obligatorio.",
         emailInvalid: "Indica un correo electrónico válido o déjalo vacío.",
         phoneInvalid:

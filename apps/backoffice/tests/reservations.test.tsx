@@ -35,6 +35,7 @@ import { ReservationVoucherPreview } from "../src/features/reservations/Reservat
 import {
   buildReservationConflictComparison,
   formatReservationChangeSummary,
+  reservationRouteScheduleLabel,
   reservationToFormValues,
 } from "../src/features/reservations/reservation-helpers";
 import {
@@ -2176,7 +2177,21 @@ describe("Review points 1 to 10 on #203", () => {
     expect(screen.getByText("70.00 USD")).toBeTruthy();
 
     expect(screen.getByText("125.00 USD")).toBeTruthy();
+    expect(screen.getAllByText("Fecha y hora de llegada")).toHaveLength(2);
+    expect(screen.getAllByText("Fecha y hora de recogida")).toHaveLength(2);
     expect(screen.getByRole("link", { name: es.catalog.actions.edit })).toBeTruthy();
+  });
+
+  it.each([
+    ["arrival", "de llegada"],
+    ["departure", "de recogida"],
+    ["local", "de recogida"],
+    ["interport", "del servicio"],
+    [undefined, "del servicio"],
+  ] as const)("labels the schedule for route type %s", (kind, suffix) => {
+    expect(reservationRouteScheduleLabel(kind, "date")).toBe(`Fecha ${suffix}`);
+    expect(reservationRouteScheduleLabel(kind, "time")).toBe(`Hora ${suffix}`);
+    expect(reservationRouteScheduleLabel(kind)).toBe(`Fecha y hora ${suffix}`);
   });
 
   it("creates an arrival and a departure with explicit rate choices and route traveler overrides", async () => {
@@ -2199,6 +2214,8 @@ describe("Review points 1 to 10 on #203", () => {
     await user.click(await screen.findByRole("button", { name: es.reservations.routes.add }));
     const first = screen.getByRole("group", { name: "Ruta 1" });
     const second = screen.getByRole("group", { name: "Ruta 2" });
+    expect(screen.getByRole("heading", { name: "1. Rutas del traslado" })).toBeTruthy();
+    expect(within(second).getByLabelText("Fecha del servicio")).toBeTruthy();
     await within(first).findByRole("option", { name: airportOrigin.name });
     await user.selectOptions(
       within(first).getByLabelText(es.reservations.form.fields.origin_id),
@@ -2208,6 +2225,7 @@ describe("Review points 1 to 10 on #203", () => {
       within(first).getByLabelText(es.reservations.lodgingPicker.selectLabel),
       hotelWithZone.id,
     );
+    expect(await within(first).findByLabelText("Fecha de llegada")).toBeTruthy();
     await user.selectOptions(
       within(second).getByLabelText(es.reservations.form.fields.origin_id),
       "lodging",
@@ -2228,6 +2246,8 @@ describe("Review points 1 to 10 on #203", () => {
       within(second).getByLabelText(es.reservations.routes.destination),
       airportOrigin.id,
     );
+    expect(await within(second).findByLabelText("Fecha de recogida")).toBeTruthy();
+    expect(within(second).getByLabelText("Hora de recogida")).toBeTruthy();
     await user.click(
       within(second).getByRole("switch", { name: es.reservations.routes.leadOverride }),
     );

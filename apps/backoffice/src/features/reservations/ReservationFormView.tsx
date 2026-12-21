@@ -796,6 +796,9 @@ function ReservationFormInner({
           aria-label={es.reservations.form.blocks.service}
           className="reservation-form-stack"
         >
+          {routeArray.fields.length > 1 && (
+            <h2 className="state-title">{es.reservations.form.blocks.service}</h2>
+          )}
           {routeArray.fields.map((field, index) => {
             const route = draftValues.routes[index];
             if (!route) return null;

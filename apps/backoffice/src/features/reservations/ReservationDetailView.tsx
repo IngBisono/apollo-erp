@@ -22,6 +22,7 @@ import {
   formatReservationRateSummary,
   formatReservationRouteTotal,
   formatReservationTotal,
+  reservationRouteScheduleLabel,
   routeTravelerLabels,
 } from "./reservation-helpers";
 import { formatSantoDomingoDateTime } from "./santo-domingo-time";
@@ -251,7 +252,7 @@ export function ReservationDetailView({
         {routeItem.origin_name ?? es.reservations.unavailableLabel} →{" "}
         {routeItem.destination_name ?? es.reservations.unavailableLabel}
       </dd>
-      <dt>{es.reservations.columns.scheduledAt}</dt>
+      <dt>{reservationRouteScheduleLabel(routeItem.kind)}</dt>
       <dd>{formatSantoDomingoDateTime(routeItem.scheduled_at)}</dd>
       <dt>{es.reservations.routes.type}</dt>
       <dd>{es.reservations.routes.kinds[routeItem.kind]}</dd>

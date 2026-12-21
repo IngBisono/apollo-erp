@@ -23,6 +23,7 @@ import {
   formatReservationRouteTotal,
   parsePassengerField,
   type ReservationFormValues,
+  reservationRouteScheduleLabel,
   type TransferRouteDraft,
 } from "./reservation-helpers";
 import { resolvePlaceZoneOnDate } from "./santo-domingo-time";
@@ -384,14 +385,14 @@ export function TransferRouteEditor({
       )}
       <div className="catalog-form-grid">
         <FormField
-          label={formCopy.fields.date}
+          label={reservationRouteScheduleLabel(kind, "date")}
           type="date"
           required
           error={errors?.date?.message}
           {...register(`${prefix}.date`)}
         />
         <FormField
-          label={formCopy.fields.time}
+          label={reservationRouteScheduleLabel(kind, "time")}
           type="time"
           required
           hint={formCopy.timeZoneHint}
