@@ -124,6 +124,12 @@ el archivo, CI lo informa como alta inicial y **no afirma compatibilidad con
 clientes anteriores**. Las pruebas negativas del comparador y la conformidad
 siguen siendo obligatorias.
 
+## Reservaciones de traslado y excursión
+
+`type` distingue `transfer` de `excursion` y queda fijo al crear. Los traslados llevan `routes`. Las excursiones llevan `excursion`, exigen correo o teléfono y requieren confirmar `rate.choice: pending`. Los reintentos de traslados registrados antes de este cambio conservan su huella y se siguen leyendo como `transfer`.
+
+En una excursión, `pickup.time` y `pickup.location` en `null` usan la configuración congelada. Un valor explícito sustituye el campo correspondiente. Omitir `supplier_id` al editar conserva la asignación. El voucher incluye la recogida y las instrucciones públicas, y la asignación permanece en el registro interno.
+
 ## Errores y límites del contrato inicial
 
 Un add-on de plataforma normaliza los fallos del kernel bajo `/api/apollo/v1/*`
