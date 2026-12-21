@@ -29,7 +29,9 @@ switch (process.argv[2]) {
     console.log('Apollo reservations quality verified');
     break;
   case 'integration': {
-    const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'reservations'], { cwd: root });
+    const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'reservations'], {
+      cwd: root, timeout: 600_000,
+    });
     assert.match(output, /Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified/);
     assert.match(output, /Apollo reservations HTTP, pricing, branch scope and voucher verified/);
     console.log(output);
