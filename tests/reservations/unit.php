@@ -8,13 +8,17 @@ use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Contracts\SupplierRead;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
+use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationSchedule;
+use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\TransferTotalCalculator;
 use Apollo\Reservations\Domain\VoucherProjection;
@@ -165,7 +169,7 @@ $voucher = VoucherProjection::fromReservation([
         'total'            => '50.00',
     ]],
 ]);
-$expectedVoucherKeys = ['adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name', 'infants', 'members', 'public_notes', 'revision', 'routes', 'type'];
+$expectedVoucherKeys = ['adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name', 'infants', 'members', 'public_notes', 'revision', 'routes', 'status', 'type'];
 $voucherKeys = array_keys($voucher);
 sort($voucherKeys);
 check($voucherKeys === $expectedVoucherKeys, 'Voucher matches exact allowlist keys');
@@ -198,6 +202,63 @@ check($syncReq->changedFields === ['origin', 'destination', 'scheduled_at', 'mod
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['flight', 'flight'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['scheduled_at', 'scheduled_at'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['holder_name'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
+
+$syncIntent = static fn (bool $create, ?RouteWithdrawalCause $withdrawal, bool $reactivation, ?string $scheduledAt, array $fields = []): RouteSyncRequest => new RouteSyncRequest(
+    'operator-a', $id, 1, $otherId, null, $id, $otherId, $create, $fields, '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival, $withdrawal, $reactivation, $scheduledAt,
+);
+foreach (RouteWithdrawalCause::cases() as $cause) {
+    check($syncIntent(false, $cause, false, '2026-12-20T00:00:00+00:00')->withdrawal === $cause, 'Withdrawal carries its cause and schedule');
+}
+foreach ([
+    [true, RouteWithdrawalCause::RouteRemoved, false, '2026-12-20T00:00:00+00:00'],
+    [false, RouteWithdrawalCause::ReservationSuspended, true, '2026-12-20T00:00:00+00:00'],
+    [true, null, true, null],
+    [false, RouteWithdrawalCause::ReservationSuspended, false, null],
+    [false, null, false, '2026-12-20T00:00:00+00:00'],
+    [false, null, true, null, ['flight']],
+] as $invalidIntent) {
+    fails(fn () => $syncIntent(...$invalidIntent), InvalidArgumentException::class);
+}
+
+foreach (['active' => ['suspended', 'cancelled'], 'suspended' => ['active', 'cancelled'], 'cancelled' => []] as $from => $allowed) {
+    foreach (ReservationStatus::cases() as $target) {
+        check(ReservationStatus::from($from)->canBecome($target) === in_array($target->value, $allowed, true), 'Reservation status transition '.$from.' to '.$target->value);
+    }
+}
+check((new ReservationStatusCommand($id, $otherId, 1, ReservationStatus::Suspended, null))->reason === null, 'Suspension reason is optional');
+check((new ReservationStatusCommand($id, $otherId, 1, ReservationStatus::Cancelled, "  Motivo\ninterno "))->reason === "Motivo\ninterno", 'Cancellation reason is trimmed');
+foreach ([
+    [1, ReservationStatus::Cancelled, null], [1, ReservationStatus::Cancelled, ''], [1, ReservationStatus::Cancelled, " \u{00a0}"],
+    [1, ReservationStatus::Suspended, ' '], [1, ReservationStatus::Suspended, str_repeat('a', 501)], [1, ReservationStatus::Suspended, "a\0b"],
+    [0, ReservationStatus::Suspended, null], [1, ReservationStatus::Active, null],
+] as [$revision, $target, $reason]) {
+    fails(fn () => new ReservationStatusCommand($id, $otherId, $revision, $target, $reason), InvalidArgumentException::class);
+}
+check((new ReservationStatusCommand($id, $otherId, 1, ReservationStatus::Suspended, 'Motivo'))->fingerprint()
+    !== (new ReservationStatusCommand($id, $otherId, 1, ReservationStatus::Cancelled, 'Motivo'))->fingerprint(), 'Status fingerprint separates actions');
+
+$scheduleRoute = static fn (string $instant, ?string $flight = null): ReservationRouteInput => new ReservationRouteInput($id, $otherId, ReservationText::parseInstant($instant), 'private', $flight, RateChoice::pending());
+$scheduleSnapshot = ['type' => 'transfer', 'routes' => [
+    ['origin_id' => $id, 'destination_id' => $otherId, 'scheduled_at' => '2031-01-01T10:00:00-04:00'],
+    ['origin_id' => $id, 'destination_id' => $otherId, 'scheduled_at' => '2031-01-02T10:00:00-04:00'],
+]];
+check(ReservationSchedule::fromSnapshot($scheduleSnapshot) === ReservationSchedule::fromInput(
+    [$scheduleRoute('2031-01-02T14:00:00Z', 'AA1'), $scheduleRoute('2031-01-01T14:00:00Z')], null,
+), 'Reordering, flight changes and equivalent offsets are not a reschedule');
+check(ReservationSchedule::fromSnapshot($scheduleSnapshot) !== ReservationSchedule::fromInput(
+    [$scheduleRoute('2031-01-02T14:00:00Z'), $scheduleRoute('2031-01-01T14:01:00Z')], null,
+), 'A different time is a reschedule');
+check(ReservationSchedule::fromSnapshot($scheduleSnapshot) !== ReservationSchedule::fromInput([$scheduleRoute('2031-01-01T14:00:00Z')], null), 'Removing a route is a reschedule');
+$scheduleExcursion = ['type' => 'excursion', 'excursion' => ['excursion_id' => $id, 'service_date' => '2031-01-01', 'shift_id' => $otherId]];
+foreach ([[$id, '2031-01-01', $otherId, true], [$id, '2031-01-02', $otherId, false], [$id, '2031-01-01', $id, false], [$otherId, '2031-01-01', $otherId, false]] as [$product, $date, $shift, $same]) {
+    check((ReservationSchedule::fromSnapshot($scheduleExcursion) === ReservationSchedule::fromInput([],
+        new ExcursionReservationInput($product, $date, $shift, null, null, false, '07:30', null, null))) === $same, 'Excursion reschedule compares product, date and shift only');
+}
+$editIntent = new ReservationCommand($id, $otherId, 1, $header, [$scheduleRoute('2031-01-01T14:00:00Z')]);
+$reactivateIntent = new ReservationCommand($id, $otherId, 1, $header, [$scheduleRoute('2031-01-01T14:00:00Z')], reactivate: true);
+check($editIntent->fingerprint() !== $reactivateIntent->fingerprint()
+    && ! $reactivateIntent->matchesFingerprint($editIntent->fingerprint(), null), 'Reactivation never replays an edit');
+fails(fn () => new ReservationCommand($id, $id, 0, $header, [$scheduleRoute('2031-01-01T14:00:00Z')], reactivate: true), InvalidArgumentException::class);
 
 $excursion = new ExcursionReservationInput($id, '2031-01-01', $otherId, null, null, false, '07:30', null, null);
 fails(fn () => new ReservationCommand($id, $id, 0, $header, [], $excursion), ReservationFieldInvalid::class);
@@ -238,5 +299,12 @@ $excursionVoucher = VoucherProjection::fromReservation([
 check(array_keys($excursionVoucher['excursion']) === ['excursion_name', 'service_date', 'shift_name', 'shift_time', 'pickup']
     && array_keys($excursionVoucher['excursion']['pickup']) === ['time', 'location', 'instructions', 'pending']
     && ! isset($excursionVoucher['routes']), 'Excursion voucher projects only public service and pickup fields');
+
+foreach (['active', 'suspended', 'cancelled'] as $status) {
+    $statusVoucher = VoucherProjection::fromReservation([...$voucher, 'status' => $status, 'status_reason' => 'Private status reason']);
+    check($statusVoucher['status'] === $status && ! str_contains(json_encode($statusVoucher, JSON_THROW_ON_ERROR), 'Private status reason'),
+        'Voucher exposes the status without its internal reason');
+}
+check(VoucherProjection::fromReservation(array_diff_key($voucher, ['status' => null]))['status'] === 'active', 'Voucher defaults earlier reservations to active');
 
 echo "Apollo reservations domain verified\n";

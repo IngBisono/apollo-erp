@@ -16,6 +16,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   }
   await guest.request(base, 'POST', {}, 419);
   await guest.request(base + '/' + missing, 'PATCH', {}, 419);
+  for (const action of ['suspend', 'reactivate', 'cancel']) await guest.request(`${base}/${missing}/${action}`, 'POST', {}, 419);
 
   const actors = {};
   const profiles = ['administrator', 'reservations', 'operations', 'sales', 'finance', 'support-enrolled', 'mfa-admin-branch'];
@@ -91,8 +92,15 @@ export async function checkReservationsHttp(client, users, fixture) {
       email: null, phone: null, members: [], language: null, public_notes: null, internal_notes: null,
       routes: [baseRoute({ flight: null, lead_name: null, adults: null, children: null, infants: null, rate: { choice: 'keep' } })],
     }), 1), 403);
+    await actors[role](`${base}/${missing}/suspend`, 'POST', cmd({}, 1), 403);
+    await actors[role](`${base}/${missing}/cancel`, 'POST', cmd({ reason: 'Motivo' }, 1), 403);
+    await actors[role](`${base}/${missing}/reactivate`, 'POST', cmd(basePayload({
+      email: null, phone: null, members: [], language: null, public_notes: null, internal_notes: null,
+      routes: [baseRoute({ flight: null, lead_name: null, adults: null, children: null, infants: null })],
+    }), 1), 403);
   }
   await resActor(base + '/' + missing, 'GET', undefined, 404);
+  await resActor(`${base}/${missing}/suspend`, 'POST', cmd({}, 1), 404);
 
   // Validation 422 checks (missing holder, invalid places, inactive origin, bad contact, missing offset, keep on create).
   for (const bad of [
@@ -267,7 +275,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   const voucher = (await resActor(`${base}/${b2bRes.id}/voucher`)).data;
   assert.deepEqual(Object.keys(voucher).sort(), [
     'adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name',
-    'infants', 'members', 'public_notes', 'revision', 'routes', 'type',
+    'infants', 'members', 'public_notes', 'revision', 'routes', 'status', 'type',
   ]);
   assert.deepEqual(Object.keys(voucher.routes[0]).sort(), [
     'destination_name', 'flight', 'kind', 'mode', 'origin_name', 'scheduled_at',
@@ -572,6 +580,55 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
     mode: 'private', flight: null, lead_name: null, adults: null, children: null, infants: null,
     rate: { choice: 'pending' },
   }] }, 2), 422)).error.field, 'type');
+
+  // Lifecycle over HTTP with an excursion, which has no operational services yet.
+  const life = (await resActor(base, 'POST', cmd(payload))).data;
+  const lifePath = base + '/' + life.id;
+  assert.equal(life.status, 'active');
+  assert.equal(life.status_reason, null);
+  for (const reason of ['   ', 'x'.repeat(501), 'nul\u0000', 7]) {
+    assert.equal((await resActor(lifePath + '/suspend', 'POST', cmd({ reason }, 1), 422)).error.code, 'validation_failed');
+    await resActor(lifePath + '/cancel', 'POST', cmd({ reason }, 1), 422);
+  }
+  await resActor(lifePath + '/cancel', 'POST', cmd({}, 1), 422);
+  await resActor(lifePath + '/cancel', 'POST', cmd({ reason: null }, 1), 422);
+  await resActor(lifePath + '/suspend', 'POST', cmd({ status: 'cancelled' }, 1), 422);
+  await resActor(base + '?status=paused', 'GET', undefined, 422);
+  const refusal = async (path, method, body, code) => {
+    const { error } = await resActor(path, method, body, 409);
+    assert.equal(error.code, code);
+    assert.ok(error.message.length > 20, `${code} has its own message`);
+  };
+  await refusal(lifePath + '/reactivate', 'POST', cmd(payload, 1), 'invalid_status_change');
+  const suspension = cmd({ reason: 'PRIVATE STATUS SENTINEL' }, 1);
+  const suspended = (await resActor(lifePath + '/suspend', 'POST', suspension)).data;
+  assert.deepEqual(suspended, { ...life, status: 'suspended', status_reason: suspension.reason, revision: 2 });
+  assert.deepEqual((await resActor(lifePath + '/suspend', 'POST', suspension)).data, suspended);
+  await refusal(lifePath + '/suspend', 'POST', { ...suspension, reason: 'Otro' }, 'conflict');
+  await refusal(lifePath + '/suspend', 'POST', cmd({}, 1), 'conflict');
+  await refusal(lifePath + '/suspend', 'POST', cmd({}, 2), 'invalid_status_change');
+  assert.ok((await resActor(base + '?status=suspended')).data.some(row => row.id === life.id));
+  assert.ok(!(await resActor(base + '?status=active&type=excursion')).data.some(row => row.id === life.id));
+  assert.ok((await resActor(base + '?type=excursion')).data.some(row => row.id === life.id && row.status === 'suspended'));
+  for (const [action, body] of [['suspend', {}], ['cancel', { reason: 'Motivo' }], ['reactivate', payload]]) {
+    await branchActor(`${lifePath}/${action}`, 'POST', cmd(body, 2), 404);
+  }
+  const suspendedVoucher = (await resActor(lifePath + '/voucher')).data;
+  assert.equal(suspendedVoucher.status, 'suspended');
+  assert.doesNotMatch(JSON.stringify(suspendedVoucher), /PRIVATE STATUS SENTINEL|status_reason/);
+  assert.equal((await resActor(lifePath + '/history')).data[0].after.status_reason, suspension.reason);
+  await refusal(lifePath + '/reactivate', 'POST', cmd(payload, 2), 'reschedule_required');
+  await refusal(lifePath + '/reactivate', 'POST', cmd({ ...payload, excursion: { ...excursion, service_date: '2020-01-01' } }, 2), 'service_date_past');
+  assert.deepEqual((await resActor(lifePath)).data, suspended);
+  const cancellation = cmd({ reason: 'Solicitud del cliente' }, 2);
+  const cancelled = (await resActor(lifePath + '/cancel', 'POST', cancellation)).data;
+  assert.equal(cancelled.status, 'cancelled');
+  assert.deepEqual((await resActor(lifePath + '/cancel', 'POST', cancellation)).data, cancelled);
+  for (const [path, method, body] of [
+    [lifePath + '/suspend', 'POST', cmd({}, 3)], [lifePath + '/cancel', 'POST', cmd({ reason: 'Otra' }, 3)],
+    [lifePath + '/reactivate', 'POST', cmd(payload, 3)], [lifePath, 'PATCH', cmd(payload, 3)],
+  ]) await refusal(path, method, body, 'reservation_cancelled');
+  assert.equal((await resActor(lifePath + '/voucher')).data.status, 'cancelled');
 
   await admin(excursionBase + '/' + product.id, 'PATCH', cmd({
     ...setup, active: false, shifts: setup.shifts.map((item, index) => ({ ...item, id: product.shifts[index].id })),

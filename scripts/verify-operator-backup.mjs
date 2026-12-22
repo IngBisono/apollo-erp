@@ -96,11 +96,18 @@ try {
     "INSERT INTO apollo_excursion_changes (operator_id,operation_id,actor_user_id,actor_membership_id,entity,entity_id,fingerprint,after,occurred_at) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000012',1,'10000000-0000-4000-a000-000000000003','excursions','10000000-0000-4000-a000-000000000009',repeat('a',64),'{\"id\":\"10000000-0000-4000-a000-000000000009\",\"revision\":1}'::jsonb,now());");
   source.sql(
-    "INSERT INTO apollo_reservations (operator_id,id,code,type,holder_name,email,adults,children,infants,source,revision) VALUES " +
-    "('operator-i21','10000000-0000-4000-a000-000000000013','R-000002','excursion','Synthetic excursion holder','fixture@example.invalid',2,0,0,'office',1);" +
+    "INSERT INTO apollo_reservations (operator_id,id,code,type,holder_name,email,adults,children,infants,source,status,status_reason,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000013','R-000002','excursion','Synthetic excursion holder','fixture@example.invalid',2,0,0,'office','cancelled','Synthetic cancellation reason',2);" +
     "INSERT INTO apollo_reservation_excursions (operator_id,reservation_id,excursion_id,excursion_name,service_date,shift_id,shift_name,shift_time,pickup_time,pickup_location,pickup_time_overridden,pickup_location_overridden) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000013','10000000-0000-4000-a000-000000000009','Synthetic backup excursion','2031-01-01'," +
-    "'10000000-0000-4000-a000-000000000010','Morning','09:00','08:15','Main lobby',true,true);");
+    "'10000000-0000-4000-a000-000000000010','Morning','09:00','08:15','Main lobby',true,true);" +
+    "UPDATE apollo_reservations SET status='suspended',status_reason='Synthetic suspension reason',revision=2 WHERE operator_id='operator-i21' AND id='10000000-0000-4000-a000-000000000006';" +
+    "INSERT INTO apollo_operations_services (operator_id,id,route_id,reservation_id,branch_id) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000014','10000000-0000-4000-a000-000000000007','10000000-0000-4000-a000-000000000006',null);" +
+    "INSERT INTO apollo_operations_missions (operator_id,id,planning_status,execution_status,route_changed,assignment_kind,driver_name,vehicle_label,closed,closed_cause,closed_scheduled_at,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000015','assigned','pending',false,'own','Synthetic driver','Synthetic van',true,'reservation_suspended','2031-01-01T14:00:00+00:00',2);" +
+    "INSERT INTO apollo_operations_mission_services (operator_id,mission_id,service_id,position) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000015','10000000-0000-4000-a000-000000000014',1);");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
@@ -233,6 +240,8 @@ try {
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_transfer_changes','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','holder_name','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservations','status','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_reservations','status_reason','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','operator_id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_reservations','branch_id','UPDATE') " +
@@ -287,6 +296,8 @@ try {
     "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','planning_status','UPDATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','execution_status','UPDATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','route_changed','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','closed_cause','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','closed_scheduled_at','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','operator_id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','branch_id','UPDATE') " +

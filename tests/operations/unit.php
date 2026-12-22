@@ -136,7 +136,7 @@ check(array_keys($projected) === [
     'id', 'mission_id', 'revision', 'reservation_id', 'route_id', 'branch_id', 'code', 'holder_name', 'lead_name', 'kind',
     'adults', 'children', 'infants', 'language', 'phone', 'flight', 'mode', 'origin_name',
     'destination_name', 'scheduled_at', 'business_date', 'public_notes', 'internal_notes',
-    'planning_status', 'execution_status', 'route_changed', 'closed', 'assignment', 'stops', 'attention', 'as_of',
+    'planning_status', 'execution_status', 'route_changed', 'closed', 'closed_cause', 'assignment', 'stops', 'attention', 'as_of',
 ], 'Projection key set is exact');
 
 // History event enrichment: resolved supplier, own fleet (null) and unresolvable supplier (null).
