@@ -238,9 +238,11 @@ export function OperationsListView({
         render: (row) => (
           <div className="place-name-cell">
             <span>{row.holder_name}</span>
-            <span className="help">
-              {es.reservations.routes.lead} · {row.lead_name ?? row.holder_name}
-            </span>
+            {row.lead_name && row.lead_name !== row.holder_name && (
+              <span className="help">
+                {es.reservations.routes.lead} · {row.lead_name}
+              </span>
+            )}
           </div>
         ),
       },

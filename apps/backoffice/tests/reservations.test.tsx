@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -2313,6 +2313,79 @@ describe("Review points 1 to 10 on #203", () => {
         },
       }),
     ]);
+  });
+
+  it("requires renewed pending-rate confirmation when a local route changes", async () => {
+    const mocks = buildMockApis();
+    const user = userEvent.setup();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    const route = within(await screen.findByRole("group", { name: "1. Rutas del traslado" }));
+    await user.selectOptions(
+      route.getByLabelText(es.reservations.form.fields.origin_id),
+      "lodging",
+    );
+    const origin = await route.findByLabelText(es.reservations.routes.origin, { exact: true });
+    await within(origin).findByRole("option", { name: hotelWithZone.name });
+    await user.selectOptions(origin, hotelWithZone.id);
+    const destination = await route.findByLabelText(es.reservations.lodgingPicker.selectLabel);
+    await within(destination).findByRole("option", { name: hotelWithoutZone.name });
+    await user.selectOptions(destination, hotelWithoutZone.id);
+    await user.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Titular sintético",
+    );
+    await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+
+    const confirmation = () =>
+      route.findByRole<HTMLInputElement>("checkbox", {
+        name: es.reservations.routes.pendingConfirm,
+      });
+    const save = screen.getByRole("button", { name: es.catalog.actions.save });
+    const createReservation = vi.mocked(mocks.reservationsApi.createReservation);
+    await confirmation();
+    await user.click(save);
+    expect(createReservation).not.toHaveBeenCalled();
+
+    await user.click(await confirmation());
+    const date = route.getByLabelText<HTMLInputElement>("Fecha de recogida");
+    const originalDate = date.value;
+    const nextDate = new Date(originalDate);
+    nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+    fireEvent.change(date, { target: { value: nextDate.toISOString().slice(0, 10) } });
+    expect((await confirmation()).checked).toBe(false);
+    fireEvent.change(date, { target: { value: originalDate } });
+    expect((await confirmation()).checked).toBe(false);
+
+    await user.click(await confirmation());
+    await user.selectOptions(destination, "");
+    await user.selectOptions(destination, hotelWithoutZone.id);
+    expect((await confirmation()).checked).toBe(false);
+
+    await user.click(await confirmation());
+    const adults = screen.getByLabelText(es.reservations.form.fields.adults);
+    await user.clear(adults);
+    await user.type(adults, "2");
+    expect((await confirmation()).checked).toBe(false);
+    await user.click(save);
+    expect(createReservation).not.toHaveBeenCalled();
+
+    await user.click(await confirmation());
+    await user.click(save);
+    await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+    expect(createReservation.mock.calls[0][2].routes[0].rate).toEqual({ choice: "pending" });
   });
 
   it("reorders, removes and restores existing routes and submits both IDs with explicit nullable fields", async () => {

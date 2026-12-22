@@ -230,7 +230,10 @@ export function ReservationsListView({
                     {formatSantoDomingoDateTime(route.scheduled_at)}
                   </span>
                   <span>
-                    {travelers.lead} · {travelers.passengers}
+                    {route.lead_name && route.lead_name !== item.holder_name
+                      ? `${travelers.lead} · `
+                      : null}
+                    {travelers.passengers}
                   </span>
                 </li>
               );
