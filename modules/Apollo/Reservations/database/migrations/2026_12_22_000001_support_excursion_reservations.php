@@ -57,12 +57,20 @@ return new class extends Migration
             );
             CREATE INDEX apollo_reservation_excursions_by_date
                 ON apollo_reservation_excursions (operator_id, service_date, shift_time, reservation_id);
+            CREATE TRIGGER apollo_reservation_excursions_retain BEFORE DELETE OR TRUNCATE
+                ON apollo_reservation_excursions FOR EACH STATEMENT EXECUTE FUNCTION apollo_reservations_retain_history();
             SQL);
     }
 
     public function down(): void
     {
         DB::unprepared(<<<'SQL'
+            LOCK TABLE apollo_reservations IN ACCESS EXCLUSIVE MODE;
+            DO $$ BEGIN
+                IF EXISTS (SELECT 1 FROM apollo_reservations WHERE type = 'excursion') THEN
+                    RAISE EXCEPTION 'Cannot downgrade reservations with excursion reservations';
+                END IF;
+            END $$;
             ALTER TABLE apollo_reservations DROP CONSTRAINT apollo_reservations_type_check,
                 ADD CONSTRAINT apollo_reservations_type_check CHECK (type = 'transfer');
             DROP TABLE apollo_reservation_excursions;

@@ -283,6 +283,14 @@ $legacyReplay = $reservations->apply($legacyCommand);
 check($legacyReplay['revision'] === 3 && $legacyReplay['routes'][0] === $legacyEvent['after']['routes'][0],
     'Replay accepts the stored pre-upgrade fingerprint with the existing route ID');
 
+$excursionMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_22_000001_support_excursion_reservations.php';
+$transferBeforeRollback = $reservations->find($firstId);
+$excursionMigration->down();
+check(! DB::getSchemaBuilder()->hasTable('apollo_reservation_excursions')
+    && ! DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'reservation_type'), 'Rollback removes excursion schema');
+$excursionMigration->up();
+check($reservations->find($firstId) === $transferBeforeRollback, 'Rollback and reapply preserve existing transfers');
+
 $excursionId = (string) Str::uuid();
 $supplierId = (string) Str::uuid();
 $partner = $app->make(PartnerDirectory::class)->create(
@@ -310,6 +318,31 @@ check($created['excursion']['supplier_id'] === $supplierId && $created['excursio
 $reservationAccess->showSuppliers = false;
 fails(fn () => $reservations->apply($excursionCommand(1, true, null, 'Unauthorized supplier removal')), AccessDenied::class);
 $updated = $reservations->apply($excursionCommand(1, false, null, 'Edited holder'));
+$reservationBeforeRollback = $reservations->find($bookingId);
+$storedExcursion = DB::table('apollo_reservation_excursions')->where('operator_id', RES_OPERATOR)->where('reservation_id', $bookingId);
+$excursionBeforeRollback = (array) (clone $storedExcursion)->first();
+foreach ([
+    fn () => (clone $storedExcursion)->delete(),
+    fn () => DB::statement('TRUNCATE TABLE apollo_reservation_excursions'),
+] as $statement) {
+    try {
+        $statement();
+        check(false, 'Excursion details must reject deletion and truncation');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514' && str_contains($error->getMessage(), 'Reservations and changes must be retained'),
+            'Excursion details use the reservation retention trigger');
+    }
+}
+try {
+    $excursionMigration->down();
+    check(false, 'Rollback must reject existing excursion reservations');
+} catch (QueryException $error) {
+    check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'Cannot downgrade reservations with excursion reservations'),
+        'Rollback explains why excursion reservations prevent downgrade');
+}
+check((array) $storedExcursion->first() === $excursionBeforeRollback, 'Rejected rollback preserves stored excursion details');
+check($reservations->find($bookingId) === $reservationBeforeRollback, 'Rejected rollback preserves reservation projection');
+check(DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'reservation_type'), 'Rejected rollback preserves route schema');
 foreach ([$updated, $reservations->find($bookingId), $reservations->list(['type' => 'excursion'], 1)['data'][0]] as $visible) {
     check(! array_key_exists('supplier_id', $visible['excursion']), 'Supplier withheld from unauthorized reservation responses');
 }
