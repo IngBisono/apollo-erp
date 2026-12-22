@@ -22,10 +22,11 @@ const previousPatchHashes = {
   d39a61e: '0d88aa5c14b4bc9f5355567e1009ac7f39237c0fcbeb61f04fecec7f6ac84249',
   '904b3a4': '5112ed45f6894343e09eef47186267a94c1ad904ab25df05c7d57d2a37a3ae63',
   '7f45b2c': '06ae2574369ef8b8770d962e7fe2765aff312a1f80470db5a06fc8b97c46acf2',
+  a9983e2: '566a60744d29d78cdd02f955e392f3722efc434aa219736153c3a6fa44a2ca9b',
 };
 
 // Compositions from c30250f onwards already contain the published Filament v5.12.1 assets.
-const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c']);
+const withAssets = new Set(['c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2']);
 
 const fixturePaths = ['bootstrap/providers.php', 'composer.json', 'composer.lock'];
 const repeater = 'public/js/filament/forms/components/repeater.js';
@@ -123,7 +124,7 @@ describe('setup composition', { concurrency: false }, () => {
     assert.equal(readFileSync(localConfig, 'utf8'), 'APP_NAME=ApolloTest\n');
   });
 
-  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c']) {
+  for (const revision of ['f084ad7', '5f4eece', 'c30250f', '6ac9ee3', '4c1b526', 'd39a61e', '904b3a4', '7f45b2c', 'a9983e2']) {
     test(`upgrades the exact ${revision} composition and accepts a second setup`, () => {
       applyPreviousComposition(revision);
       assert.equal(existsSync(join(directory, repeater)), withAssets.has(revision));
@@ -533,9 +534,9 @@ test('pins the patched Composer graph from the 2026-12-10 ADR-0028 addendum', ()
   }
 });
 
-test('pins the minimum CommonMark patch in the ADR-0028 addendum', () => {
+test('pins the CommonMark release that fixes GHSA-3jp3-hwvj-8g9p', () => {
   const { packages } = JSON.parse(readFileSync(join(core, 'composer.lock'), 'utf8'));
-  assert.equal(packages.find(item => item.name === 'league/commonmark')?.version, '2.10.9');
+  assert.equal(packages.find(item => item.name === 'league/commonmark')?.version, '2.11.1');
 });
 
 test('pins the minimum Pint and HTML5 patches in the ADR-0028 addendum', () => {
