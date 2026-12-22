@@ -14,6 +14,7 @@ export type ReservationRouteSnapshot = components["schemas"]["ReservationRouteSn
 export type ReservationFrozenRate = components["schemas"]["ReservationFrozenRate"];
 export type ReservationCreate = components["schemas"]["ReservationCreate"];
 export type ReservationRevision = components["schemas"]["ReservationRevision"];
+export type TransferRouteKind = components["schemas"]["TransferRouteKind"];
 export type ReservationRouteInput = components["schemas"]["ReservationRouteInput"];
 export type ReservationRouteRevisionInput = components["schemas"]["ReservationRouteRevisionInput"];
 export type ReservationRateChoiceCreate = components["schemas"]["ReservationRateChoiceCreate"];

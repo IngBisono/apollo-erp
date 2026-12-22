@@ -1,15 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle2, Plus, Trash2 } from "lucide-react";
-import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { type CatalogApi, type CatalogPlace, loadOriginsDirectory } from "../../api/catalog-api";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type Path, useFieldArray } from "react-hook-form";
+import { type CatalogApi, loadOriginsDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import type { PartiesApi, PartyContactRead } from "../../api/parties-api";
-import type { RatesApi, TransferRateOption, TransferRateOptions } from "../../api/rates-api";
+import type { RatesApi } from "../../api/rates-api";
 import type {
   Reservation,
-  ReservationRateChoiceCreate,
-  ReservationRateChoiceRevision,
+  ReservationRouteInput,
+  ReservationRouteRevisionInput,
   ReservationSource,
   ReservationsApi,
   TransferReservation,
@@ -23,45 +33,47 @@ import { Input } from "../../components/Input";
 import { StatePanel } from "../../components/StatePanel";
 import { useServerValidatedForm, ValidatedForm } from "../../components/ValidatedForm";
 import { es } from "../../i18n/es";
-import {
-  ApiRequestError,
-  isReservationRateConflictError,
-  type ReservationRateConflictCode,
-} from "../../lib/server-errors";
+import { ApiRequestError, isReservationRateConflictError } from "../../lib/server-errors";
 import { AgencyPicker, type AgencyPickerRef } from "../catalog/AgencyPicker";
-import { formatTransferModeLabel } from "../catalog/rates-helpers";
-import { LodgingPicker } from "./LodgingPicker";
 import {
   attachOperationIdToCreateBody,
   attachOperationIdToRevisionBody,
   buildCreateReservationBody,
   buildReservationConflictComparison,
   buildReviseReservationBody,
-  formatPreSaveOptionDisplay,
-  formatReservationRateChoiceLabel,
-  formatReservationRateSummary,
-  formatReservationRouteTotal,
-  haveReservationPricingInputsChanged,
   parsePassengerField,
   type ReservationCreateBody,
   type ReservationFormValues,
   type ReservationRevisionBody,
   reservationToFormValues,
+  type TransferRouteDraft,
   validateReservationFormDraft,
 } from "./reservation-helpers";
-import { resolvePlaceZoneOnDate, todayInSantoDomingo } from "./santo-domingo-time";
+import {
+  composeSantoDomingoInstant,
+  extractSantoDomingoDateTime,
+  todayInSantoDomingo,
+} from "./santo-domingo-time";
+import { type RoutePricing, TransferRouteEditor } from "./TransferRouteEditor";
 
 type PreparedReservationCommand =
   | { mode: "create"; body: ReservationCreateBody }
   | { mode: "edit"; reservationId: string; body: ReservationRevisionBody };
 
-const allowedReservationFields = new Set<keyof ReservationFormValues>([
+const maxRoutes = 20;
+const routeFields = [
   "origin_id",
   "destination_id",
   "date",
   "time",
   "flight",
   "mode",
+  "leadName",
+  "adults",
+  "children",
+  "infants",
+] as const;
+const allowedReservationFields = new Set<Path<ReservationFormValues>>([
   "holder_name",
   "email",
   "phone",
@@ -78,8 +90,34 @@ const allowedReservationFields = new Set<keyof ReservationFormValues>([
   "internal_notes",
 ]);
 
-function rateChoiceKey(option: Pick<TransferRateOption, "id" | "revision">): string {
-  return `${option.id}:${option.revision}`;
+const routeFieldAliases: Record<string, Path<ReservationFormValues>> = {};
+for (let index = 0; index < maxRoutes; index++) {
+  allowedReservationFields.add(`routes.${index}`);
+  for (const field of routeFields) allowedReservationFields.add(`routes.${index}.${field}`);
+  routeFieldAliases[`routes.${index}.scheduled_at`] = `routes.${index}.date`;
+  routeFieldAliases[`routes.${index}.lead_name`] = `routes.${index}.leadName`;
+  routeFieldAliases[`routes.${index}.rate`] = `routes.${index}`;
+}
+
+function newRoute(): TransferRouteDraft {
+  return {
+    routeId: null,
+    consultRates: false,
+    rateSelection: null,
+    pendingSignature: "",
+    origin_id: "",
+    destination_id: "",
+    date: todayInSantoDomingo(),
+    time: "12:00",
+    flight: "",
+    mode: "private",
+    leadOverride: false,
+    leadName: "",
+    passengerOverride: false,
+    adults: "",
+    children: "",
+    infants: "",
+  };
 }
 
 function ReservationFormInner({
@@ -108,10 +146,6 @@ function ReservationFormInner({
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const queryClient = useQueryClient();
-  const originSelectId = useId();
-  const originHelpId = useId();
-  const originErrorId = useId();
-  const modeSelectId = useId();
   const contactSelectId = useId();
   const repSelectId = useId();
   const repErrorId = useId();
@@ -121,19 +155,18 @@ function ReservationFormInner({
   const publicNotesId = useId();
   const internalNotesId = useId();
 
-  const [selectedDestinationPlace, setSelectedDestinationPlace] = useState<CatalogPlace | null>(
-    null,
-  );
   const [selectedAgencyPolicy, setSelectedAgencyPolicy] = useState<
     "required" | "optional" | "unused" | null
   >(null);
   const [sourceCleanupNotice, setSourceCleanupNotice] = useState("");
-  const [keepFrozenRate, setKeepFrozenRate] = useState(mode === "edit");
-  const [selectedRateKey, setSelectedRateKey] = useState("");
-  const [rateConflictCode, setRateConflictCode] = useState<ReservationRateConflictCode | null>(
-    null,
-  );
-  const [rateSelectionError, setRateSelectionError] = useState("");
+  const [removedRoutes, setRemovedRoutes] = useState<
+    { route: TransferRouteDraft; index: number }[]
+  >([]);
+  const routeRefs = useRef(new Map<string, HTMLFieldSetElement>());
+  const addRouteRef = useRef<HTMLButtonElement>(null);
+  const pricingByKey = useRef(new Map<string, RoutePricing>());
+  const nextFocus = useRef<number | null>(null);
+  const removedFocus = useRef<string | null>(null);
 
   // Conflict comparison snapshot for 409 conflict
   const [serverSnapshot, setServerSnapshot] = useState<Reservation | null>(null);
@@ -151,12 +184,7 @@ function ReservationFormInner({
       mode === "edit" && existingReservation
         ? reservationToFormValues(existingReservation)
         : {
-            origin_id: "",
-            destination_id: "",
-            date: todayInSantoDomingo(),
-            time: "12:00",
-            flight: "",
-            mode: "private",
+            routes: [newRoute()],
             holder_name: "",
             email: "",
             phone: "",
@@ -181,27 +209,12 @@ function ReservationFormInner({
     queryFn: ({ signal }) => loadOriginsDirectory(catalogApi, membership, signal),
   });
 
-  const existingRoute = existingReservation?.routes[0];
-  const existingOriginId = existingRoute?.origin_id ?? "";
-  const existingDestinationId = existingRoute?.destination_id ?? "";
+  const baseRoutes = useMemo(
+    () => new Map(existingReservation?.routes.map((route) => [route.id, route])),
+    [existingReservation],
+  );
   const existingAgencyId = existingReservation?.agency_id ?? "";
   const existingContactId = existingReservation?.contact_id ?? "";
-
-  const originInDirectory = originsDirectoryQuery.data?.byId.get(existingOriginId);
-  const fallbackOriginQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "catalog", "place-detail", existingOriginId),
-    queryFn: ({ signal }) => catalogApi.getPlace(membership, existingOriginId, signal),
-    enabled: Boolean(
-      mode === "edit" && existingOriginId && !originsDirectoryQuery.isPending && !originInDirectory,
-    ),
-  });
-  const effectiveOriginRecord = originInDirectory ?? fallbackOriginQuery.data;
-
-  const destinationFallbackQuery = useQuery({
-    queryKey: scopedQueryKey(membership, "catalog", "place-detail", existingDestinationId),
-    queryFn: ({ signal }) => catalogApi.getPlace(membership, existingDestinationId, signal),
-    enabled: Boolean(mode === "edit" && existingDestinationId),
-  });
 
   const writeMutation = useMutation({
     mutationFn: async (vars: { prepared: PreparedReservationCommand; operationId: string }) => {
@@ -221,39 +234,7 @@ function ReservationFormInner({
     },
   });
 
-  const optionsQueryRefetchRef = useRef<(() => Promise<unknown>) | null>(null);
-  const optionsStateRef = useRef<{
-    isPending: boolean;
-    isError: boolean;
-    options: readonly TransferRateOption[];
-    destinationZoneId: string | null;
-    resolvedAgencyPolicy: "required" | "optional" | "unused" | null;
-    agencyPolicyPending: boolean;
-    agencyPolicyError: boolean;
-    pricingInputsChanged: boolean;
-  }>({
-    isPending: false,
-    isError: false,
-    options: [],
-    destinationZoneId: null,
-    resolvedAgencyPolicy: null,
-    agencyPolicyPending: false,
-    agencyPolicyError: false,
-    pricingInputsChanged: false,
-  });
   const bypassBlockerRef = useRef(false);
-
-  const originalSchedule = useMemo(
-    () =>
-      mode === "edit" && existingRoute
-        ? {
-            date: defaultFormValues.date,
-            time: defaultFormValues.time,
-            scheduledAt: existingRoute.scheduled_at,
-          }
-        : null,
-    [defaultFormValues.date, defaultFormValues.time, existingRoute, mode],
-  );
 
   const controller = useServerValidatedForm<
     ReservationFormValues,
@@ -262,136 +243,139 @@ function ReservationFormInner({
   >({
     defaultValues: defaultFormValues,
     allowedFields: allowedReservationFields,
+    fieldAliases: routeFieldAliases,
     expectedRevision: mode === "edit" && existingReservation ? existingReservation.revision : 0,
-    prepareCommandPayload: (values) => {
-      setRateConflictCode(null);
-      setRateSelectionError("");
-
-      const latestOptionsState = optionsStateRef.current;
-      if (values.source === "agency" && values.agency_id.trim()) {
-        if (latestOptionsState.agencyPolicyPending) {
-          throw new ApiRequestError(
-            422,
-            "validation_failed",
-            es.reservations.form.agencyPolicyLoading,
-            {
-              fieldErrors: { agency_id: es.reservations.form.agencyPolicyLoading },
-              uncertain: false,
-            },
-          );
-        }
-        if (
-          latestOptionsState.agencyPolicyError ||
-          latestOptionsState.resolvedAgencyPolicy === null
-        ) {
-          throw new ApiRequestError(
-            422,
-            "validation_failed",
-            es.reservations.form.agencyPolicyError,
-            {
-              fieldErrors: { agency_id: es.reservations.form.agencyPolicyError },
-              uncertain: false,
-            },
-          );
-        }
-      }
-
-      const draftAgencyPolicy =
-        values.source === "agency" ? latestOptionsState.resolvedAgencyPolicy : null;
-      const check = validateReservationFormDraft(values, draftAgencyPolicy, originalSchedule);
-      if (Object.keys(check.fieldErrors).length > 0 || !check.scheduledAt) {
-        const firstMsg = Object.values(check.fieldErrors)[0] ?? es.patterns.form.validationSummary;
-        throw new ApiRequestError(422, "validation_failed", firstMsg, {
-          fieldErrors: check.fieldErrors,
+    prepareCommandPayload: (values): PreparedReservationCommand => {
+      if (values.source === "agency" && values.agency_id.trim() && resolvedAgencyPolicy === null) {
+        const message = agencyDetailQuery.isPending
+          ? es.reservations.form.agencyPolicyLoading
+          : es.reservations.form.agencyPolicyError;
+        throw new ApiRequestError(422, "validation_failed", message, {
+          fieldErrors: { agency_id: message },
           uncertain: false,
         });
       }
-
-      // Resolve rate choice at attempt preparation time so retries reuse the exact frozen payload.
-      let rateChoice: ReservationRateChoiceCreate | ReservationRateChoiceRevision;
-      if (mode === "edit" && keepFrozenRate && !latestOptionsState.pricingInputsChanged) {
-        rateChoice = { choice: "keep" };
-      } else if (!latestOptionsState.destinationZoneId) {
-        rateChoice = { choice: "pending" };
-      } else if (latestOptionsState.isPending) {
-        throw new ApiRequestError(422, "validation_failed", es.reservations.form.optionsLoading, {
-          uncertain: false,
-        });
-      } else if (latestOptionsState.isError) {
-        throw new ApiRequestError(422, "validation_failed", es.reservations.form.optionsError, {
-          uncertain: false,
-        });
-      } else if (latestOptionsState.options.length === 0) {
-        rateChoice = { choice: "pending" };
-      } else {
-        const matched = latestOptionsState.options.find(
-          (opt) => rateChoiceKey(opt) === selectedRateKey,
-        );
-        if (!matched) {
-          setRateSelectionError(es.reservations.form.rateSelectionRequiredError);
-          throw new ApiRequestError(
-            422,
-            "validation_failed",
-            es.reservations.form.rateSelectionRequiredError,
-            { uncertain: false },
-          );
+      const policy = values.source === "agency" ? resolvedAgencyPolicy : null;
+      const header = validateReservationFormDraft(values, policy);
+      const fieldErrors = header.fieldErrors;
+      const routes: ReservationRouteRevisionInput[] = [];
+      values.routes.forEach((route, index) => {
+        const path = `routes.${index}`;
+        const key = routeArray.fields[index]?.id ?? "";
+        const pricing = pricingByKey.current.get(key);
+        const base = route.routeId ? baseRoutes.get(route.routeId) : undefined;
+        const original = base && extractSantoDomingoDateTime(base.scheduled_at);
+        const scheduledAt =
+          base && original && route.date === original.date && route.time === original.time
+            ? base.scheduled_at
+            : composeSantoDomingoInstant(route.date, route.time);
+        const copy = es.reservations.form.validation;
+        if (!route.origin_id) fieldErrors[`${path}.origin_id`] = copy.originRequired;
+        if (!route.destination_id) fieldErrors[`${path}.destination_id`] = copy.destinationRequired;
+        else if (route.origin_id === route.destination_id)
+          fieldErrors[`${path}.destination_id`] = es.reservations.routes.samePlace;
+        if (!scheduledAt) {
+          fieldErrors[path + (route.date ? ".time" : ".date")] = route.date
+            ? copy.timeRequired
+            : copy.dateRequired;
         }
-        rateChoice = {
-          choice: "authorized",
-          id: matched.id,
-          revision: matched.revision,
-        };
+        const lead = route.leadOverride ? route.leadName.trim() : null;
+        if (route.leadOverride && !lead) fieldErrors[`${path}.leadName`] = copy.holderRequired;
+        const adults = route.passengerOverride ? parsePassengerField(route.adults) : null;
+        const children = route.passengerOverride ? parsePassengerField(route.children) : null;
+        const infants = route.passengerOverride ? parsePassengerField(route.infants) : null;
+        if (route.passengerOverride) {
+          if (
+            adults === null ||
+            (children !== null && infants !== null && adults + children + infants < 1)
+          )
+            fieldErrors[`${path}.adults`] = copy.passengersMinOne;
+          if (children === null) fieldErrors[`${path}.children`] = copy.passengersMinOne;
+          if (infants === null) fieldErrors[`${path}.infants`] = copy.passengersMinOne;
+        }
+        if (scheduledAt && pricing?.choice) {
+          routes.push({
+            ...(base ? { id: base.id } : {}),
+            origin_id: route.origin_id,
+            destination_id: route.destination_id,
+            scheduled_at: scheduledAt,
+            mode: route.mode,
+            flight: route.flight.trim() || null,
+            lead_name: lead,
+            adults,
+            children,
+            infants,
+            rate: pricing.choice,
+          });
+        } else if (!Object.keys(fieldErrors).some((field) => field.startsWith(`${path}.`))) {
+          fieldErrors[path] = pricing?.error ?? es.reservations.form.optionsLoading;
+        }
+      });
+      const firstField = Object.keys(fieldErrors)[0];
+      if (firstField) {
+        const match = /^routes\.(\d+)/.exec(firstField);
+        if (match) {
+          const field = routeArray.fields[Number(match[1])];
+          if (field) routeRefs.current.get(field.id)?.focus();
+        }
+        throw new ApiRequestError(422, "validation_failed", fieldErrors[firstField], {
+          fieldErrors,
+          uncertain: false,
+        });
       }
-
       if (mode === "edit" && existingReservation) {
         return {
           mode: "edit",
           reservationId: existingReservation.id,
-          body: buildReviseReservationBody({
-            expectedRevision: existingReservation.revision,
-            route: existingReservation.routes[0],
+          body: buildReviseReservationBody(
             values,
-            scheduledAt: check.scheduledAt,
-            adults: check.adults,
-            children: check.children,
-            infants: check.infants,
-            members: check.members,
-            rateChoice: rateChoice as ReservationRateChoiceRevision,
-            agencyPolicy: draftAgencyPolicy,
-          }),
+            header,
+            routes,
+            policy,
+            existingReservation.revision,
+          ),
         };
       }
-
+      const createRoutes: ReservationRouteInput[] = routes.map(({ id, rate, ...route }) => {
+        if (id || rate.choice === "keep") throw new Error(es.patterns.form.validationSummary);
+        return { ...route, rate };
+      });
       return {
         mode: "create",
-        body: buildCreateReservationBody({
-          values,
-          scheduledAt: check.scheduledAt,
-          adults: check.adults,
-          children: check.children,
-          infants: check.infants,
-          members: check.members,
-          rateChoice: rateChoice as ReservationRateChoiceCreate,
-          agencyPolicy: draftAgencyPolicy,
-        }),
+        body: buildCreateReservationBody(values, header, createRoutes, policy),
       };
     },
     onSubmitCommand: async (prepared, operationId) => {
-      setRateConflictCode(null);
-      setRateSelectionError("");
       try {
         return await writeMutation.mutateAsync({ prepared, operationId });
       } catch (error) {
         if (isReservationRateConflictError(error)) {
-          setRateConflictCode(error.code);
-          if (error.code !== "service_in_progress") {
-            setSelectedRateKey("");
-            if (error.code === "rate_selection_required") {
-              setKeepFrozenRate(false);
+          let candidates: number[] = [];
+          if (error.code === "service_in_progress") {
+            if (prepared.mode === "edit") {
+              const sentIds = new Set(prepared.body.routes.map((route) => route.id));
+              const removed =
+                existingReservation?.routes.filter((route) => !sentIds.has(route.id)) ?? [];
+              if (removed.length === 1) removedFocus.current = removed[0].id;
+              if (!removed.length && prepared.body.routes.length === 1) candidates = [0];
             }
-            void optionsQueryRefetchRef.current?.();
+          } else {
+            const expected = {
+              rate_available: "pending",
+              rate_changed: "authorized",
+              rate_selection_required: "keep",
+            } as const;
+            const rejectedChoice = expected[error.code];
+            candidates = prepared.body.routes.flatMap((route, index) =>
+              route.rate.choice === rejectedChoice ? [index] : [],
+            );
+            if (candidates.length === 0 && prepared.body.routes.length === 1) candidates = [0];
+            for (const index of candidates) {
+              const field = routeArray.fields[index];
+              if (field) pricingByKey.current.get(field.id)?.refresh();
+            }
           }
-          // Mark handled cleanly via rateConflictCode banner inside block 5 while preserving form inputs.
+          if (candidates.length === 1) nextFocus.current = candidates[0];
           throw new ApiRequestError(409, error.code, es.reservations.form.conflicts[error.code], {
             uncertain: false,
           });
@@ -408,6 +392,8 @@ function ReservationFormInner({
   const {
     form: {
       register,
+      control,
+      getValues,
       watch,
       setValue,
       clearErrors,
@@ -418,6 +404,33 @@ function ReservationFormInner({
   } = controller;
 
   const draftValues = watch();
+  const routeArray = useFieldArray({ control, name: "routes" });
+
+  useLayoutEffect(() => {
+    if (pending) return;
+    if (removedFocus.current) {
+      document.getElementById(`${removedFocus.current}-removed`)?.focus();
+      removedFocus.current = null;
+    }
+    if (nextFocus.current === null) return;
+    const field = routeArray.fields[nextFocus.current];
+    nextFocus.current = null;
+    if (field) routeRefs.current.get(field.id)?.focus();
+    else addRouteRef.current?.focus();
+  }, [pending, routeArray.fields]);
+
+  const storePricing = useCallback((key: string, pricing: RoutePricing) => {
+    pricingByKey.current.set(key, pricing);
+  }, []);
+
+  function removeRoute(index: number) {
+    const route = getValues(`routes.${index}`);
+    if (route.routeId) setRemovedRoutes((previous) => [...previous, { route, index }]);
+    const key = routeArray.fields[index]?.id;
+    if (key) pricingByKey.current.delete(key);
+    nextFocus.current = Math.min(index, routeArray.fields.length - 2);
+    routeArray.remove(index);
+  }
 
   const unsaved = useUnsavedChangesRegistry("reservation-form", isDirty);
   const blocker = useBlocker({
@@ -499,158 +512,6 @@ function ReservationFormInner({
     return activeContacts;
   }, [activeContacts, fallbackContactQuery.data]);
 
-  const effectiveDestinationPlace =
-    selectedDestinationPlace?.id === draftValues.destination_id
-      ? selectedDestinationPlace
-      : destinationFallbackQuery.data?.id === draftValues.destination_id
-        ? destinationFallbackQuery.data
-        : null;
-
-  const destinationZoneId = useMemo(() => {
-    if (!draftValues.destination_id || !draftValues.date) return null;
-    if (effectiveDestinationPlace) {
-      const fromAssignments = resolvePlaceZoneOnDate(
-        effectiveDestinationPlace.zone_assignments,
-        draftValues.date,
-      );
-      if (fromAssignments !== null) return fromAssignments;
-    }
-    if (
-      mode === "edit" &&
-      existingRoute &&
-      existingRoute.destination_id === draftValues.destination_id &&
-      existingRoute.business_date === draftValues.date
-    ) {
-      return existingRoute.zone_id;
-    }
-    return null;
-  }, [
-    draftValues.date,
-    draftValues.destination_id,
-    effectiveDestinationPlace,
-    existingRoute,
-    mode,
-  ]);
-
-  const pricingInputsChanged = useMemo(() => {
-    if (mode !== "edit" || !existingReservation) return false;
-    return haveReservationPricingInputsChanged(existingReservation, draftValues);
-  }, [draftValues, existingReservation, mode]);
-
-  const pricingSignature = [
-    draftValues.origin_id,
-    draftValues.destination_id,
-    destinationZoneId ?? "",
-    draftValues.date,
-    draftValues.mode,
-    draftValues.adults,
-    draftValues.children,
-    draftValues.infants,
-    draftValues.source === "agency" ? draftValues.agency_id : "",
-  ].join("|");
-
-  const prevPricingSignatureRef = useRef<string>(pricingSignature);
-  const pricingChangedSinceMountRef = useRef(false);
-
-  useEffect(() => {
-    if (prevPricingSignatureRef.current !== pricingSignature) {
-      prevPricingSignatureRef.current = pricingSignature;
-      pricingChangedSinceMountRef.current = true;
-      setSelectedRateKey("");
-      setRateSelectionError("");
-      setRateConflictCode(null);
-      if (mode === "edit" && pricingInputsChanged) {
-        setKeepFrozenRate(false);
-      }
-    }
-  }, [mode, pricingInputsChanged, pricingSignature]);
-
-  const totalPassengers =
-    (parsePassengerField(draftValues.adults) ?? 0) +
-    (parsePassengerField(draftValues.children) ?? 0) +
-    (parsePassengerField(draftValues.infants) ?? 0);
-
-  const shouldQueryOptions = Boolean(
-    (!keepFrozenRate || mode === "create" || pricingInputsChanged) &&
-      draftValues.origin_id &&
-      draftValues.destination_id &&
-      destinationZoneId &&
-      draftValues.date &&
-      draftValues.mode &&
-      totalPassengers >= 1 &&
-      (draftValues.source !== "agency" || draftValues.agency_id),
-  );
-
-  const optionsQuery = useQuery<TransferRateOptions>({
-    queryKey: scopedQueryKey(
-      membership,
-      "reservations",
-      "rate-options",
-      draftValues.origin_id,
-      destinationZoneId ?? "",
-      draftValues.mode,
-      draftValues.date,
-      totalPassengers,
-      draftValues.source === "agency" ? draftValues.agency_id : "",
-    ),
-    queryFn: ({ signal }) =>
-      ratesApi.getTransferRateOptions(
-        membership,
-        {
-          origin_id: draftValues.origin_id,
-          zone_id: destinationZoneId ?? "",
-          mode: draftValues.mode,
-          date: draftValues.date,
-          passengers: totalPassengers,
-          agency_id:
-            draftValues.source === "agency" && draftValues.agency_id
-              ? draftValues.agency_id
-              : undefined,
-        },
-        signal,
-      ),
-    enabled: shouldQueryOptions,
-  });
-
-  optionsQueryRefetchRef.current = optionsQuery.refetch;
-  const availableOptions = optionsQuery.data?.data ?? [];
-  optionsStateRef.current = {
-    isPending: optionsQuery.isPending,
-    isError: optionsQuery.isError,
-    options: availableOptions,
-    destinationZoneId,
-    resolvedAgencyPolicy,
-    agencyPolicyPending:
-      draftValues.source === "agency" &&
-      Boolean(draftValues.agency_id) &&
-      resolvedAgencyPolicy === null &&
-      agencyDetailQuery.isPending,
-    agencyPolicyError:
-      draftValues.source === "agency" &&
-      Boolean(draftValues.agency_id) &&
-      resolvedAgencyPolicy === null &&
-      agencyDetailQuery.isError,
-    pricingInputsChanged,
-  };
-
-  // Origin options list (active + inactive current in edit)
-  const rawOrigins = originsDirectoryQuery.data?.places ?? [];
-  const originOptions = useMemo(() => {
-    const activeOnly = rawOrigins.filter((item) => item.active);
-    if (
-      mode === "edit" &&
-      effectiveOriginRecord &&
-      !activeOnly.some((item) => item.id === effectiveOriginRecord.id)
-    ) {
-      return [effectiveOriginRecord, ...activeOnly];
-    }
-    return activeOnly;
-  }, [effectiveOriginRecord, mode, rawOrigins]);
-
-  const selectedOriginRecord =
-    originOptions.find((item) => item.id === draftValues.origin_id) ??
-    (effectiveOriginRecord?.id === draftValues.origin_id ? effectiveOriginRecord : undefined);
-
   // Conflict server snapshot fetch (409 conflict)
   const fetchLatestRef = useRef((id: string, signal?: AbortSignal) =>
     reservationsApi.getReservation(membership, id, signal),
@@ -714,9 +575,7 @@ function ReservationFormInner({
   const conflictComparisonResolvers = useMemo(
     () => ({
       resolvePlaceName: (placeId: string) =>
-        originsDirectoryQuery.data?.byId.get(placeId)?.name ??
-        (effectiveDestinationPlace?.id === placeId ? effectiveDestinationPlace.name : undefined) ??
-        es.reservations.unavailableLabel,
+        originsDirectoryQuery.data?.byId.get(placeId)?.name ?? es.reservations.unavailableLabel,
       resolveAgencyName: (agencyId: string | null) =>
         !agencyId
           ? es.catalog.rates.generalAgency
@@ -758,7 +617,6 @@ function ReservationFormInner({
       conflictServerContactMissing,
       contactOptions,
       draftValues.agency_id,
-      effectiveDestinationPlace,
       originsDirectoryQuery.data?.byId,
       representativesQuery.data,
       serverContactQuery.data,
@@ -768,30 +626,17 @@ function ReservationFormInner({
     ],
   );
 
-  const selectedRateOption = availableOptions.find(
-    (option) => rateChoiceKey(option) === selectedRateKey,
-  );
-  const draftRateLabel =
-    mode === "edit" && keepFrozenRate && !pricingInputsChanged
-      ? formatReservationRateChoiceLabel(
-          existingRoute?.rate_status === "authorized" ? existingRoute.rate : null,
-        )
-      : selectedRateOption
-        ? formatReservationRateChoiceLabel(selectedRateOption)
-        : shouldQueryOptions &&
-            !optionsQuery.isPending &&
-            !optionsQuery.isError &&
-            availableOptions.length === 0
-          ? es.reservations.pricing.ratePendingBadge
-          : "—";
-
   const conflictComparison =
     conflict && serverSnapshot
       ? buildReservationConflictComparison(
           draftValues,
           serverSnapshot,
           conflictComparisonResolvers,
-          { draftRateLabel },
+          {
+            draftRateLabels: routeArray.fields.map(
+              (field) => pricingByKey.current.get(field.id)?.label ?? "",
+            ),
+          },
         )
       : undefined;
 
@@ -863,6 +708,10 @@ function ReservationFormInner({
     }
   }, [draftValues.agency_reference, draftValues.source, resolvedAgencyPolicy, setValue]);
 
+  const totalPassengers =
+    (parsePassengerField(draftValues.adults) ?? 0) +
+    (parsePassengerField(draftValues.children) ?? 0) +
+    (parsePassengerField(draftValues.infants) ?? 0);
   const expectedCompanions = Math.max(0, totalPassengers - 1);
   const nonEmptyMembers = draftValues.members.map((m) => m.trim()).filter(Boolean);
   const normalizedHolder = draftValues.holder_name.trim().toLowerCase();
@@ -883,11 +732,6 @@ function ReservationFormInner({
           active: agencyDetailQuery.data.active,
           available: agencyDetailQuery.data.available,
         }
-      : null;
-
-  const existingInactivePlace: CatalogPlace | null =
-    mode === "edit" && destinationFallbackQuery.data && !destinationFallbackQuery.data.active
-      ? destinationFallbackQuery.data
       : null;
 
   const representativesList = representativesQuery.data ?? [];
@@ -949,111 +793,122 @@ function ReservationFormInner({
         className="reservation-form-stack"
         aria-label={heading}
       >
-        <fieldset className="editor catalog-editor" disabled={pending}>
-          <legend>{es.reservations.form.blocks.service}</legend>
-          <div className="catalog-form-grid">
-            <div className="field">
-              <label htmlFor={originSelectId}>{es.reservations.form.fields.origin_id}</label>
-              <select
-                id={originSelectId}
-                className="input"
-                aria-invalid={errors.origin_id ? "true" : undefined}
-                aria-describedby={errors.origin_id ? originErrorId : originHelpId}
-                {...register("origin_id")}
+        <section
+          aria-label={es.reservations.form.blocks.service}
+          className="reservation-form-stack"
+        >
+          {routeArray.fields.length > 1 && (
+            <h2 className="state-title">{es.reservations.form.blocks.service}</h2>
+          )}
+          {routeArray.fields.map((field, index) => {
+            const route = draftValues.routes[index];
+            if (!route) return null;
+            const title = es.reservations.routes.title(index + 1);
+            const multi = routeArray.fields.length > 1;
+            return (
+              <fieldset
+                key={field.id}
+                className="editor catalog-editor"
+                disabled={pending}
+                tabIndex={-1}
+                ref={(node) => {
+                  if (node) routeRefs.current.set(field.id, node);
+                  else routeRefs.current.delete(field.id);
+                }}
               >
-                <option value="">{es.catalog.rates.originPickerEmptyOption}</option>
-                {draftValues.origin_id &&
-                  !originOptions.some((o) => o.id === draftValues.origin_id) && (
-                    <option value={draftValues.origin_id}>
-                      {originsDirectoryQuery.isPending || fallbackOriginQuery.isPending
-                        ? es.catalog.rates.directoryLoadingLabel
-                        : es.catalog.rates.directoryUnavailableName}
-                    </option>
-                  )}
-                {originOptions.map((origin) => (
-                  <option key={origin.id} value={origin.id}>
-                    {origin.name}
-                    {!origin.active ? ` (${es.catalog.places.statusInactive})` : ""}
-                  </option>
-                ))}
-              </select>
-              {errors.origin_id && (
-                <p id={originErrorId} className="field-error" role="alert">
-                  {errors.origin_id.message}
-                </p>
-              )}
-              {originsDirectoryQuery.isError ? (
-                <div id={originHelpId} className="zone-picker-error" role="alert">
-                  <span>{es.catalog.rates.originPickerError}</span>
-                  <Button onClick={() => void originsDirectoryQuery.refetch()}>
-                    {es.catalog.actions.retry}
-                  </Button>
-                </div>
-              ) : (
-                !errors.origin_id && (
-                  <p id={originHelpId} className="help">
-                    {originsDirectoryQuery.isPending && originOptions.length === 0
-                      ? es.catalog.rates.originPickerLoading
-                      : selectedOriginRecord
-                        ? selectedOriginRecord.type === "seaport"
-                          ? es.catalog.places.types.seaport
-                          : es.catalog.places.types.airport
-                        : es.catalog.rates.originPickerHelp}
-                  </p>
-                )
-              )}
+                <legend>{multi ? title : es.reservations.form.blocks.service}</legend>
+                {multi && (
+                  <div className="actions">
+                    <Button
+                      disabled={index === 0}
+                      aria-label={`${es.reservations.routes.up} ${title}`}
+                      onClick={() => {
+                        nextFocus.current = index - 1;
+                        routeArray.move(index, index - 1);
+                      }}
+                    >
+                      {es.reservations.routes.up}
+                    </Button>
+                    <Button
+                      disabled={index === routeArray.fields.length - 1}
+                      aria-label={`${es.reservations.routes.down} ${title}`}
+                      onClick={() => {
+                        nextFocus.current = index + 1;
+                        routeArray.move(index, index + 1);
+                      }}
+                    >
+                      {es.reservations.routes.down}
+                    </Button>
+                    <Button
+                      aria-label={`${es.reservations.routes.remove} ${title}`}
+                      onClick={() => removeRoute(index)}
+                    >
+                      {es.reservations.routes.remove}
+                    </Button>
+                  </div>
+                )}
+                <TransferRouteEditor
+                  catalogApi={catalogApi}
+                  ratesApi={ratesApi}
+                  membership={membership}
+                  existing={route.routeId ? baseRoutes.get(route.routeId) : undefined}
+                  originalAgencyId={existingReservation?.agency_id}
+                  origins={originsDirectoryQuery.data?.places ?? []}
+                  originsLoading={originsDirectoryQuery.isPending}
+                  originsError={originsDirectoryQuery.isError}
+                  retryOrigins={() => void originsDirectoryQuery.refetch()}
+                  route={route}
+                  header={draftValues}
+                  index={index}
+                  fieldKey={field.id}
+                  register={register}
+                  setValue={setValue}
+                  errors={errors.routes?.[index]}
+                  onPricing={storePricing}
+                />
+              </fieldset>
+            );
+          })}
+          {removedRoutes.map(({ route, index }) => (
+            <div
+              className="status lab-notice"
+              key={route.routeId}
+              role="status"
+              id={`${route.routeId}-removed`}
+              tabIndex={-1}
+            >
+              <p>{es.reservations.routes.removedNotice(es.reservations.routes.title(index + 1))}</p>
+              <Button
+                disabled={pending || routeArray.fields.length >= maxRoutes}
+                onClick={() => {
+                  const insertion = Math.min(index, routeArray.fields.length);
+                  nextFocus.current = insertion;
+                  routeArray.insert(insertion, route, { shouldFocus: false });
+                  setRemovedRoutes((previous) =>
+                    previous.filter((item) => item.route.routeId !== route.routeId),
+                  );
+                }}
+              >
+                {es.reservations.routes.undo}
+              </Button>
             </div>
-
-            <div className="field">
-              <label htmlFor={modeSelectId}>{es.reservations.form.fields.mode}</label>
-              <select id={modeSelectId} className="input" {...register("mode")}>
-                <option value="private">{formatTransferModeLabel("private")}</option>
-                <option value="shared">{formatTransferModeLabel("shared")}</option>
-              </select>
-            </div>
+          ))}
+          <div className="actions">
+            <Button
+              ref={addRouteRef}
+              disabled={pending || routeArray.fields.length >= maxRoutes}
+              onClick={() => {
+                nextFocus.current = routeArray.fields.length;
+                routeArray.append(newRoute(), { shouldFocus: false });
+              }}
+            >
+              <Plus aria-hidden="true" /> {es.reservations.routes.add}
+            </Button>
+            {routeArray.fields.length >= maxRoutes && (
+              <p className="help">{es.reservations.routes.max}</p>
+            )}
           </div>
-
-          <div className="place-zone-subform">
-            <LodgingPicker
-              catalogApi={catalogApi}
-              membership={membership}
-              value={draftValues.destination_id}
-              selectedPlace={effectiveDestinationPlace}
-              currentInactivePlace={existingInactivePlace}
-              disabled={pending}
-              error={errors.destination_id?.message}
-              onChange={(placeId) =>
-                setValue("destination_id", placeId, { shouldDirty: true, shouldValidate: true })
-              }
-              onSelectPlace={setSelectedDestinationPlace}
-            />
-          </div>
-
-          <div className="catalog-form-grid">
-            <FormField
-              label={es.reservations.form.fields.date}
-              type="date"
-              required
-              error={errors.date?.message}
-              {...register("date")}
-            />
-            <FormField
-              label={es.reservations.form.fields.time}
-              type="time"
-              required
-              hint={es.reservations.form.timeZoneHint}
-              error={errors.time?.message}
-              {...register("time")}
-            />
-            <FormField
-              label={es.reservations.form.fields.flight}
-              maxLength={20}
-              hint={es.reservations.form.flightHint}
-              error={errors.flight?.message}
-              {...register("flight")}
-            />
-          </div>
-        </fieldset>
+        </section>
 
         <fieldset className="editor catalog-editor" disabled={pending}>
           <legend>{es.reservations.form.blocks.holder}</legend>
@@ -1369,147 +1224,6 @@ function ReservationFormInner({
         </fieldset>
 
         <fieldset className="editor catalog-editor" disabled={pending}>
-          <legend>{es.reservations.form.blocks.pricing}</legend>
-
-          {rateConflictCode && (
-            <div className="conflict-banner" role="alert">
-              <div className="conflict-banner-body">
-                <p>{es.reservations.form.conflicts[rateConflictCode]}</p>
-              </div>
-            </div>
-          )}
-
-          {mode === "edit" && keepFrozenRate && !pricingInputsChanged && existingRoute && (
-            <div className="rate-frozen-box">
-              <p className="status lab-notice" role="status">
-                {existingRoute.rate_status === "pending"
-                  ? es.reservations.form.keepPendingNotice
-                  : es.reservations.form.keepFrozenNotice}
-              </p>
-              <dl className="context-details">
-                <dt>{es.reservations.detail.appliedRateLabel}</dt>
-                <dd>
-                  {existingRoute.rate
-                    ? `${existingRoute.rate.vehicle} · ${formatReservationRateSummary(existingRoute.rate)}`
-                    : es.reservations.pricing.ratePendingBadge}
-                </dd>
-                <dt>{es.reservations.detail.totalLabel}</dt>
-                <dd>
-                  <strong>{formatReservationRouteTotal(existingRoute)}</strong>
-                </dd>
-              </dl>
-              <div className="actions">
-                <Button onClick={() => setKeepFrozenRate(false)}>
-                  {es.reservations.actions.consultCurrentRates}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {(!keepFrozenRate || mode === "create" || pricingInputsChanged) && (
-            <div className="rate-options-box">
-              {mode === "edit" && pricingInputsChanged && (
-                <p className="status lab-notice" role="status">
-                  {es.reservations.form.rateChangedParamsNotice}
-                </p>
-              )}
-
-              {mode === "edit" && !pricingInputsChanged && !keepFrozenRate && (
-                <div className="actions">
-                  <Button
-                    onClick={() => {
-                      setKeepFrozenRate(true);
-                      setSelectedRateKey("");
-                      setRateSelectionError("");
-                    }}
-                  >
-                    {existingRoute?.rate_status === "pending"
-                      ? es.reservations.actions.keepPendingRate
-                      : es.reservations.actions.keepFrozenRate}
-                  </Button>
-                </div>
-              )}
-
-              {draftValues.destination_id && draftValues.date && !destinationZoneId && (
-                <p className="status lab-notice" role="status">
-                  {es.reservations.form.lodgingNoZoneNotice}
-                </p>
-              )}
-
-              {shouldQueryOptions && optionsQuery.isPending && (
-                <p className="help" role="status">
-                  {es.reservations.form.optionsLoading}
-                </p>
-              )}
-
-              {shouldQueryOptions && optionsQuery.isError && (
-                <div className="zone-picker-error" role="alert">
-                  <span>{es.reservations.form.optionsError}</span>
-                  <Button onClick={() => void optionsQuery.refetch()}>
-                    {es.catalog.actions.retry}
-                  </Button>
-                </div>
-              )}
-
-              {shouldQueryOptions &&
-                !optionsQuery.isPending &&
-                !optionsQuery.isError &&
-                availableOptions.length === 0 && (
-                  <div className="status lab-notice" role="status">
-                    <strong>{es.reservations.pricing.ratePendingBadge}:</strong>{" "}
-                    {es.reservations.form.optionsEmptyPendingNotice}
-                  </div>
-                )}
-
-              {shouldQueryOptions &&
-                !optionsQuery.isPending &&
-                !optionsQuery.isError &&
-                availableOptions.length > 0 && (
-                  <div className="rate-options-list">
-                    <p>{es.reservations.form.optionsPromptNotice}</p>
-                    <p className="help">{es.reservations.form.noPreselectedHint}</p>
-                    {availableOptions.map((option) => {
-                      const key = rateChoiceKey(option);
-                      return (
-                        <label key={key} className="rate-option-card">
-                          <input
-                            type="radio"
-                            name="transfer_rate_option"
-                            value={key}
-                            checked={selectedRateKey === key}
-                            onChange={() => {
-                              setSelectedRateKey(key);
-                              setRateSelectionError("");
-                              setRateConflictCode(null);
-                            }}
-                          />
-                          <span>{formatPreSaveOptionDisplay(option)}</span>
-                        </label>
-                      );
-                    })}
-                    {selectedRateOption && (
-                      <p className="status lab-notice" role="status">
-                        {es.reservations.form.preSaveRateDisplay(
-                          `${selectedRateOption.amount} ${selectedRateOption.currency} ${
-                            selectedRateOption.charge_unit === "service"
-                              ? es.catalog.rates.units.serviceLong
-                              : es.catalog.rates.units.personLong
-                          }`,
-                        )}
-                      </p>
-                    )}
-                    {rateSelectionError && (
-                      <p className="field-error" role="alert">
-                        {rateSelectionError}
-                      </p>
-                    )}
-                  </div>
-                )}
-            </div>
-          )}
-        </fieldset>
-
-        <fieldset className="editor catalog-editor" disabled={pending}>
           <legend>{es.reservations.form.blocks.notes}</legend>
           <div className="catalog-form-grid">
             <div className="field">
@@ -1600,14 +1314,7 @@ function ReservationReadOnlyPanel({
           </h1>
         </div>
       </div>
-      <StatePanel
-        kind="empty"
-        title={
-          reservation.type === "excursion"
-            ? es.reservations.excursion.editUnavailable
-            : es.reservations.detail.multipleRoutesEditNotice
-        }
-      />
+      <StatePanel kind="empty" title={es.reservations.excursion.editUnavailable} />
       <div className="actions">
         <Link
           to="/app/reservaciones/$reservationId"
@@ -1650,10 +1357,6 @@ function ReservationEditHost({
   // idempotency state, and expected_revision until "Cargar última versión" is requested.
   const [baseRecord, setBaseRecord] = useState<TransferReservation>(initialRecord);
   const [reloadSeq, setReloadSeq] = useState(0);
-
-  if (baseRecord.routes.length > 1) {
-    return <ReservationReadOnlyPanel reservation={baseRecord} headingRef={headingRef} />;
-  }
 
   return (
     <ReservationFormInner
@@ -1818,7 +1521,7 @@ export function ReservationFormView({
       return null;
     }
 
-    if (initialRecord.type === "excursion" || initialRecord.routes.length > 1) {
+    if (initialRecord.type === "excursion") {
       return <ReservationReadOnlyPanel reservation={initialRecord} headingRef={headingRef} />;
     }
 

@@ -3,13 +3,14 @@ import type {
   Reservation,
   ReservationChange,
   ReservationFrozenRate,
-  ReservationRateChoiceCreate,
-  ReservationRateChoiceRevision,
   ReservationRoute,
+  ReservationRouteInput,
+  ReservationRouteRevisionInput,
   ReservationSource,
   TransferReservation,
   TransferReservationCreate,
   TransferReservationRevision,
+  TransferRouteKind,
 } from "../../api/reservations-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
@@ -25,13 +26,41 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NON_EMPTY_INT_RE = /^(?:0|[1-9][0-9]{0,2})$/;
 const LANGUAGE_RE = /^[a-z]{2}$/;
 
-export type ReservationFormValues = {
+export function reservationRouteScheduleLabel(
+  kind: TransferRouteKind | undefined,
+  field: "date" | "time" | "dateTime" = "dateTime",
+): string {
+  const copy = es.reservations.routes.schedule;
+  const event =
+    kind === "arrival"
+      ? copy.arrival
+      : kind === "departure" || kind === "local"
+        ? copy.pickup
+        : copy.service;
+  return `${copy[field]} ${event}`;
+}
+
+export type TransferRouteDraft = {
+  routeId: string | null;
+  consultRates: boolean;
+  rateSelection: { signature: string; key: string } | null;
+  pendingSignature: string;
   origin_id: string;
   destination_id: string;
   date: string;
   time: string;
   flight: string;
   mode: "private" | "shared";
+  leadOverride: boolean;
+  leadName: string;
+  passengerOverride: boolean;
+  adults: string;
+  children: string;
+  infants: string;
+};
+
+export type ReservationFormValues = {
+  routes: TransferRouteDraft[];
   holder_name: string;
   email: string;
   phone: string;
@@ -117,38 +146,14 @@ export function parsePassengerField(raw: string): number | null {
 export function validateReservationFormDraft(
   values: ReservationFormValues,
   agencyPolicy: "required" | "optional" | "unused" | null,
-  originalSchedule?: { date: string; time: string; scheduledAt: string } | null,
 ): {
   fieldErrors: Record<string, string>;
   adults: number;
   children: number;
   infants: number;
-  scheduledAt: string | null;
   members: string[];
 } {
   const fieldErrors: Record<string, string> = {};
-
-  if (!values.origin_id.trim()) {
-    fieldErrors.origin_id = es.reservations.form.validation.originRequired;
-  }
-  if (!values.destination_id.trim()) {
-    fieldErrors.destination_id = es.reservations.form.validation.destinationRequired;
-  }
-
-  const unchangedSchedule =
-    originalSchedule &&
-    values.date === originalSchedule.date &&
-    values.time === originalSchedule.time;
-  const scheduledAt = unchangedSchedule
-    ? originalSchedule.scheduledAt
-    : composeSantoDomingoInstant(values.date, values.time);
-  if (!scheduledAt) {
-    if (!values.date.trim()) {
-      fieldErrors.date = es.reservations.form.validation.dateRequired;
-    } else {
-      fieldErrors.time = es.reservations.form.validation.timeRequired;
-    }
-  }
 
   if (!values.holder_name.trim()) {
     fieldErrors.holder_name = es.reservations.form.validation.holderRequired;
@@ -207,7 +212,6 @@ export function validateReservationFormDraft(
     adults: Math.max(0, adults),
     children: Math.max(0, children),
     infants: Math.max(0, infants),
-    scheduledAt,
     members,
   };
 }
@@ -237,138 +241,76 @@ export function attachOperationIdToRevisionBody(
   } as TransferReservationRevision;
 }
 
-function buildCommonReservationBody(options: {
-  values: ReservationFormValues;
-  scheduledAt: string;
-  adults: number;
-  children: number;
-  infants: number;
-  members: string[];
-  rateChoice: ReservationRateChoiceCreate | ReservationRateChoiceRevision;
-}) {
-  const { values, scheduledAt, adults, children, infants, members, rateChoice } = options;
-  return {
+type HeaderPayload = Pick<
+  ReturnType<typeof validateReservationFormDraft>,
+  "adults" | "children" | "infants" | "members"
+>;
+
+function buildCommonReservationBody(
+  values: ReservationFormValues,
+  header: HeaderPayload,
+  agencyPolicy: "required" | "optional" | "unused" | null,
+) {
+  const common = {
     holder_name: values.holder_name.trim(),
     email: values.email.trim() || null,
     phone: values.phone.trim() || null,
     language: values.language.trim().toLowerCase() || null,
-    adults,
-    children,
-    infants,
-    members,
+    adults: header.adults,
+    children: header.children,
+    infants: header.infants,
+    members: header.members,
     public_notes: values.public_notes.trim() || null,
     internal_notes: values.internal_notes.trim() || null,
-    type: "transfer" as const,
-    routes: [
-      {
-        origin_id: values.origin_id,
-        destination_id: values.destination_id,
-        scheduled_at: scheduledAt,
-        mode: values.mode,
-        flight: values.flight.trim() || null,
-        rate: rateChoice,
-      },
-    ],
   };
-}
-
-export function buildCreateReservationBody(options: {
-  values: ReservationFormValues;
-  scheduledAt: string;
-  adults: number;
-  children: number;
-  infants: number;
-  members: string[];
-  rateChoice: ReservationRateChoiceCreate;
-  agencyPolicy: "required" | "optional" | "unused" | null;
-}): ReservationCreateBody {
-  const { values, agencyPolicy } = options;
-  const common = {
-    expected_revision: 0 as const,
-    ...buildCommonReservationBody(options),
-  };
-
   if (values.source === "agency") {
     return {
       ...common,
-      source: "agency",
+      source: "agency" as const,
       agency_id: values.agency_id,
       contact_id: values.contact_id.trim() || null,
       ...(agencyPolicy !== "unused"
         ? { agency_reference: values.agency_reference.trim() || null }
         : {}),
-    } as ReservationCreateBody;
+    };
   }
-
   if (values.source === "representative") {
     return {
       ...common,
-      source: "representative",
+      source: "representative" as const,
       representative_user_id: Number.parseInt(values.representative_user_id, 10),
-    } as ReservationCreateBody;
+    };
   }
-
-  return {
-    ...common,
-    source: "office",
-  } as ReservationCreateBody;
+  return { ...common, source: "office" as const };
 }
 
-export function buildReviseReservationBody(options: {
-  expectedRevision: number;
-  route: Pick<ReservationRoute, "id" | "lead_name" | "adults" | "children" | "infants">;
-  values: ReservationFormValues;
-  scheduledAt: string;
-  adults: number;
-  children: number;
-  infants: number;
-  members: string[];
-  rateChoice: ReservationRateChoiceRevision;
-  agencyPolicy: "required" | "optional" | "unused" | null;
-}): ReservationRevisionBody {
-  const { expectedRevision, values, agencyPolicy, route } = options;
-  const body = buildCommonReservationBody(options);
-  const common = {
+export function buildCreateReservationBody(
+  values: ReservationFormValues,
+  header: HeaderPayload,
+  routes: readonly ReservationRouteInput[],
+  agencyPolicy: "required" | "optional" | "unused" | null,
+): ReservationCreateBody {
+  return {
+    expected_revision: 0,
+    ...buildCommonReservationBody(values, header, agencyPolicy),
+    type: "transfer",
+    routes,
+  };
+}
+
+export function buildReviseReservationBody(
+  values: ReservationFormValues,
+  header: HeaderPayload,
+  routes: readonly ReservationRouteRevisionInput[],
+  agencyPolicy: "required" | "optional" | "unused" | null,
+  expectedRevision: number,
+): ReservationRevisionBody {
+  return {
     expected_revision: expectedRevision,
-    ...body,
-    type: "transfer" as const,
-    routes: [
-      {
-        ...body.routes[0],
-        id: route.id,
-        lead_name: route.lead_name,
-        adults: route.adults,
-        children: route.children,
-        infants: route.infants,
-      },
-    ],
+    ...buildCommonReservationBody(values, header, agencyPolicy),
+    type: "transfer",
+    routes,
   };
-
-  if (values.source === "agency") {
-    return {
-      ...common,
-      source: "agency",
-      agency_id: values.agency_id,
-      contact_id: values.contact_id.trim() || null,
-      // When policy is "unused", omit agency_reference completely so server preserves or rejects unused changes per contract.
-      ...(agencyPolicy !== "unused"
-        ? { agency_reference: values.agency_reference.trim() || null }
-        : {}),
-    } as ReservationRevisionBody;
-  }
-
-  if (values.source === "representative") {
-    return {
-      ...common,
-      source: "representative",
-      representative_user_id: Number.parseInt(values.representative_user_id, 10),
-    } as ReservationRevisionBody;
-  }
-
-  return {
-    ...common,
-    source: "office",
-  } as ReservationRevisionBody;
 }
 
 export function formatReservationRateSummary(
@@ -377,46 +319,12 @@ export function formatReservationRateSummary(
   return `${rate.amount} ${rate.currency} ${formatChargeUnitLong(rate.charge_unit)}`;
 }
 
-export function haveReservationPricingInputsChanged(
-  existing: TransferReservation,
-  values: Pick<
-    ReservationFormValues,
-    | "origin_id"
-    | "destination_id"
-    | "date"
-    | "mode"
-    | "adults"
-    | "children"
-    | "infants"
-    | "source"
-    | "agency_id"
-  >,
-): boolean {
-  const route = existing.routes[0];
-  if (!route) return true;
-  const draftAgencyId = values.source === "agency" ? values.agency_id || null : null;
-  const adults = parsePassengerField(values.adults);
-  const children = parsePassengerField(values.children);
-  const infants = parsePassengerField(values.infants);
-  return (
-    route.origin_id !== values.origin_id ||
-    route.destination_id !== values.destination_id ||
-    route.business_date !== values.date ||
-    route.mode !== values.mode ||
-    existing.adults !== adults ||
-    existing.children !== children ||
-    existing.infants !== infants ||
-    existing.agency_id !== draftAgencyId
-  );
-}
-
 export function formatReservationChangeSummary(
   entry: ReservationChange,
   resolvers: ReservationConflictComparisonResolvers,
 ): readonly string[] {
   const { before, after } = entry;
   const fields = es.reservations.form.fields;
-  const afterRoute = after.type === "transfer" ? after.routes[0] : undefined;
 
   const resolveContact = (contactId: string | null, agencyId: string | null) =>
     !contactId
@@ -428,16 +336,14 @@ export function formatReservationChangeSummary(
       es.catalog.history.createdEntry,
       es.catalog.history.fieldInitial(fields.holder_name, after.holder_name),
       ...(after.language ? [es.catalog.history.fieldInitial(fields.language, after.language)] : []),
-      es.catalog.history.fieldInitial(
-        es.reservations.columns.scheduledAt,
-        afterRoute ? formatSantoDomingoDateTime(afterRoute.scheduled_at) : "—",
-      ),
-      es.catalog.history.fieldInitial(
-        es.reservations.columns.route,
-        afterRoute
-          ? `${resolvers.resolvePlaceName(afterRoute.origin_id)} → ${resolvers.resolvePlaceName(afterRoute.destination_id)}`
-          : "—",
-      ),
+      ...(after.type === "transfer"
+        ? after.routes.map((route, index) => summarizeHistoryRoute(route, index, resolvers))
+        : [
+            es.catalog.history.fieldInitial(
+              es.reservations.excursion.label,
+              after.excursion.excursion_name,
+            ),
+          ]),
       es.catalog.history.fieldInitial(
         es.reservations.columns.passengers,
         formatPassengersCompact(after.adults, after.children, after.infants),
@@ -463,7 +369,6 @@ export function formatReservationChangeSummary(
   }
 
   const lines: string[] = [];
-  const beforeRoute = before.type === "transfer" ? before.routes[0] : undefined;
 
   if (before.holder_name !== after.holder_name) {
     lines.push(
@@ -564,7 +469,47 @@ export function formatReservationChangeSummary(
     );
   }
 
-  if (beforeRoute && afterRoute) {
+  if (before.type !== "transfer" || after.type !== "transfer") return lines;
+
+  const beforeById = new Map(before.routes.map((route) => [route.id, route]));
+  const afterIds = new Set(after.routes.map((route) => route.id));
+  const sharedBefore = before.routes
+    .filter((route) => afterIds.has(route.id))
+    .map((route) => route.id);
+  const sharedAfter = after.routes
+    .filter((route) => beforeById.has(route.id))
+    .map((route) => route.id);
+  if (sharedBefore.some((id, index) => id !== sharedAfter[index])) {
+    lines.push(es.reservations.routes.reordered);
+  }
+  before.routes.forEach((route, index) => {
+    if (!afterIds.has(route.id))
+      lines.push(es.reservations.routes.removed(summarizeHistoryRoute(route, index, resolvers)));
+  });
+  after.routes.forEach((afterRoute, index) => {
+    const beforeRoute = beforeById.get(afterRoute.id);
+    if (!beforeRoute) {
+      lines.push(es.reservations.routes.added(summarizeHistoryRoute(afterRoute, index, resolvers)));
+      return;
+    }
+    const firstChange = lines.length;
+    const beforePeople = routeTravelerLabels(beforeRoute);
+    const afterPeople = routeTravelerLabels(afterRoute);
+    for (const [field, label] of [
+      ["lead", es.reservations.routes.lead],
+      ["passengers", es.reservations.columns.passengers],
+    ] as const) {
+      if (beforePeople[field] !== afterPeople[field])
+        lines.push(es.catalog.history.fieldChange(label, beforePeople[field], afterPeople[field]));
+    }
+    if (beforeRoute.kind !== afterRoute.kind)
+      lines.push(
+        es.catalog.history.fieldChange(
+          es.reservations.routes.type,
+          es.reservations.routes.kinds[beforeRoute.kind],
+          es.reservations.routes.kinds[afterRoute.kind],
+        ),
+      );
     if (beforeRoute.origin_id !== afterRoute.origin_id) {
       lines.push(
         es.catalog.history.fieldChange(
@@ -586,7 +531,7 @@ export function formatReservationChangeSummary(
     if (beforeRoute.scheduled_at !== afterRoute.scheduled_at) {
       lines.push(
         es.catalog.history.fieldChange(
-          es.reservations.columns.scheduledAt,
+          reservationRouteScheduleLabel(afterRoute.kind),
           formatSantoDomingoDateTime(beforeRoute.scheduled_at),
           formatSantoDomingoDateTime(afterRoute.scheduled_at),
         ),
@@ -652,7 +597,12 @@ export function formatReservationChangeSummary(
         ),
       );
     }
-  }
+    if (before.routes.length > 1 || after.routes.length > 1) {
+      for (let line = firstChange; line < lines.length; line++) {
+        lines[line] = `${es.reservations.routes.title(index + 1)} · ${lines[line]}`;
+      }
+    }
+  });
 
   if ((before.public_notes ?? "") !== (after.public_notes ?? "")) {
     lines.push(
@@ -701,12 +651,10 @@ export function buildReservationConflictComparison(
   serverRecord: Reservation,
   resolvers: ReservationConflictComparisonResolvers,
   options?: {
-    draftRateLabel?: string;
+    draftRateLabels?: readonly string[];
   },
 ): readonly ConflictFieldComparison[] {
   const fields = es.reservations.form.fields;
-  const serverRoute = serverRecord.type === "transfer" ? serverRecord.routes[0] : undefined;
-  const draftInstant = composeSantoDomingoInstant(draft.date, draft.time);
   const draftMembers = draft.members.map((m) => m.trim()).filter(Boolean);
   const draftRepId =
     draft.source === "representative" && draft.representative_user_id.trim()
@@ -733,37 +681,6 @@ export function buildReservationConflictComparison(
       label: fields.language,
       serverValue: serverRecord.language ?? es.catalog.history.valueEmpty,
       draftValue: draft.language.trim().toLowerCase() || es.catalog.history.valueEmpty,
-    },
-    {
-      label: fields.origin_id,
-      serverValue: serverRoute
-        ? (serverRoute.origin_name ?? resolvers.resolvePlaceName(serverRoute.origin_id))
-        : "—",
-      draftValue: draft.origin_id ? resolvers.resolvePlaceName(draft.origin_id) : "—",
-    },
-    {
-      label: fields.destination_id,
-      serverValue: serverRoute
-        ? (serverRoute.destination_name ?? resolvers.resolvePlaceName(serverRoute.destination_id))
-        : "—",
-      draftValue: draft.destination_id ? resolvers.resolvePlaceName(draft.destination_id) : "—",
-    },
-    {
-      label: es.reservations.columns.scheduledAt,
-      serverValue: serverRoute ? formatSantoDomingoDateTime(serverRoute.scheduled_at) : "—",
-      draftValue: draftInstant
-        ? formatSantoDomingoDateTime(draftInstant)
-        : `${draft.date} ${draft.time}`,
-    },
-    {
-      label: fields.flight,
-      serverValue: serverRoute?.flight ?? es.catalog.history.valueEmpty,
-      draftValue: draft.flight.trim() || es.catalog.history.valueEmpty,
-    },
-    {
-      label: fields.mode,
-      serverValue: serverRoute ? formatTransferModeLabel(serverRoute.mode) : "—",
-      draftValue: formatTransferModeLabel(draft.mode),
     },
     {
       label: es.reservations.columns.passengers,
@@ -821,13 +738,6 @@ export function buildReservationConflictComparison(
           : es.catalog.history.valueEmpty,
     },
     {
-      label: es.reservations.detail.appliedRateLabel,
-      serverValue: formatReservationRateChoiceLabel(
-        serverRoute?.rate_status === "authorized" ? serverRoute.rate : null,
-      ),
-      draftValue: options?.draftRateLabel ?? "—",
-    },
-    {
       label: fields.public_notes,
       serverValue: serverRecord.public_notes ?? es.catalog.history.valueEmpty,
       draftValue: draft.public_notes.trim() || es.catalog.history.valueEmpty,
@@ -837,19 +747,175 @@ export function buildReservationConflictComparison(
       serverValue: serverRecord.internal_notes ?? es.catalog.history.valueEmpty,
       draftValue: draft.internal_notes.trim() || es.catalog.history.valueEmpty,
     },
+    ...(serverRecord.type === "transfer"
+      ? compareReservationRoutes(draft, serverRecord, resolvers, options?.draftRateLabels ?? [])
+      : []),
   ];
 }
 
-export function reservationToFormValues(reservation: TransferReservation): ReservationFormValues {
-  const route = reservation.routes[0];
-  const extracted = route ? extractSantoDomingoDateTime(route.scheduled_at) : null;
+function compareReservationRoutes(
+  draft: ReservationFormValues,
+  server: TransferReservation,
+  resolvers: ReservationConflictComparisonResolvers,
+  rateLabels: readonly string[],
+): ConflictFieldComparison[] {
+  const draftIds = new Set(draft.routes.map((route) => route.routeId));
+  const serverById = new Map(server.routes.map((route, index) => [route.id, { route, index }]));
+  const missing = es.reservations.routes.absent;
+  const rows = draft.routes.map((route, index) => {
+    const stored = route.routeId ? serverById.get(route.routeId) : undefined;
+    const origin = stored?.route.origin_id === route.origin_id ? stored.route.origin_name : null;
+    const destination =
+      stored?.route.destination_id === route.destination_id ? stored.route.destination_name : null;
+    const passengerSource = route.passengerOverride ? route : draft;
+    const instant = composeSantoDomingoInstant(route.date, route.time);
+    return {
+      label: es.reservations.routes.title(index + 1),
+      serverValue: stored
+        ? formatStoredRouteForComparison(stored.route, stored.index, resolvers)
+        : missing,
+      draftValue: [
+        es.reservations.routes.title(index + 1),
+        (origin ?? resolvers.resolvePlaceName(route.origin_id)) +
+          " → " +
+          (destination ?? resolvers.resolvePlaceName(route.destination_id)),
+        instant ? formatSantoDomingoDateTime(instant) : `${route.date} ${route.time}`,
+        formatTransferModeLabel(route.mode),
+        route.flight || es.catalog.history.valueEmpty,
+        formatRouteTraveler(
+          route.leadOverride ? route.leadName : draft.holder_name,
+          route.leadOverride,
+        ),
+        formatRouteTraveler(
+          formatPassengersCompact(
+            parsePassengerField(passengerSource.adults) ?? 0,
+            parsePassengerField(passengerSource.children) ?? 0,
+            parsePassengerField(passengerSource.infants) ?? 0,
+          ),
+          route.passengerOverride,
+        ),
+        rateLabels[index] ?? es.catalog.history.valueEmpty,
+      ].join(" · "),
+    };
+  });
+  for (const [index, route] of server.routes.entries()) {
+    if (!draftIds.has(route.id))
+      rows.push({
+        label: es.reservations.routes.serverOnly(index + 1),
+        serverValue: formatStoredRouteForComparison(route, index, resolvers),
+        draftValue: missing,
+      });
+  }
+  return rows;
+}
+
+function formatStoredRouteForComparison(
+  route: ReservationRoute,
+  index: number,
+  resolvers: ReservationConflictComparisonResolvers,
+): string {
+  return [
+    es.reservations.routes.title(index + 1),
+    (route.origin_name ?? resolvers.resolvePlaceName(route.origin_id)) +
+      " → " +
+      (route.destination_name ?? resolvers.resolvePlaceName(route.destination_id)),
+    formatSantoDomingoDateTime(route.scheduled_at),
+    formatTransferModeLabel(route.mode),
+    es.reservations.routes.kinds[route.kind],
+    route.flight ?? es.catalog.history.valueEmpty,
+    formatRouteTraveler(route.effective.lead_name, route.lead_name !== null),
+    formatRouteTraveler(
+      formatPassengersCompact(
+        route.effective.adults,
+        route.effective.children,
+        route.effective.infants,
+      ),
+      route.adults !== null || route.children !== null || route.infants !== null,
+    ),
+    formatReservationRateChoiceLabel(route.rate),
+  ].join(" · ");
+}
+
+type RouteSnapshot = Extract<ReservationChange["after"], { type: "transfer" }>["routes"][number];
+
+export function routeTravelerLabels(
+  route: Pick<RouteSnapshot, "effective" | "lead_name" | "adults">,
+) {
+  const { lead_name, adults, children, infants } = route.effective;
   return {
-    origin_id: route?.origin_id ?? "",
-    destination_id: route?.destination_id ?? "",
-    date: extracted?.date ?? route?.business_date ?? "",
-    time: extracted?.time ?? "12:00",
-    flight: route?.flight ?? "",
-    mode: route?.mode ?? "private",
+    lead: formatRouteTraveler(lead_name, route.lead_name !== null),
+    passengers: formatRouteTraveler(
+      formatPassengersCompact(adults, children, infants),
+      route.adults !== null,
+    ),
+  };
+}
+
+function summarizeHistoryRoute(
+  route: RouteSnapshot,
+  index: number,
+  resolvers: ReservationConflictComparisonResolvers,
+) {
+  const people = routeTravelerLabels(route);
+  return [
+    es.reservations.routes.title(index + 1),
+    resolvers.resolvePlaceName(route.origin_id) +
+      " → " +
+      resolvers.resolvePlaceName(route.destination_id),
+    es.reservations.routes.kinds[route.kind],
+    `${reservationRouteScheduleLabel(route.kind)}: ${formatSantoDomingoDateTime(route.scheduled_at)}`,
+    people.lead,
+    people.passengers,
+    formatReservationRouteTotal(route),
+  ].join(" · ");
+}
+
+export function formatReservationTotal(routes: TransferReservation["routes"]): string | null {
+  const currency = routes[0]?.rate?.currency;
+  if (!currency) return null;
+  let minorUnits = 0n;
+  for (const route of routes) {
+    if (route.rate?.currency !== currency || route.total_status !== "calculated" || !route.total)
+      return null;
+    const [whole, fraction = ""] = route.total.split(".");
+    minorUnits += BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  }
+  return (
+    (minorUnits / 100n).toString() +
+    "." +
+    (minorUnits % 100n).toString().padStart(2, "0") +
+    " " +
+    currency
+  );
+}
+
+export function formatRouteTraveler(value: string, own: boolean): string {
+  return own ? es.reservations.routes.ownValue(value) : value;
+}
+
+export function reservationToFormValues(reservation: TransferReservation): ReservationFormValues {
+  return {
+    routes: reservation.routes.map((route) => {
+      const extracted = extractSantoDomingoDateTime(route.scheduled_at);
+      return {
+        routeId: route.id,
+        consultRates: false,
+        rateSelection: null,
+        pendingSignature: "",
+        origin_id: route.origin_id,
+        destination_id: route.destination_id,
+        date: extracted?.date ?? route.business_date,
+        time: extracted?.time ?? "12:00",
+        flight: route.flight ?? "",
+        mode: route.mode,
+        leadOverride: route.lead_name != null,
+        leadName: route.lead_name ?? "",
+        passengerOverride: route.adults != null || route.children != null || route.infants != null,
+        adults: route.adults == null ? "" : String(route.adults),
+        children: route.children == null ? "" : String(route.children),
+        infants: route.infants == null ? "" : String(route.infants),
+      };
+    }),
     holder_name: reservation.holder_name,
     email: reservation.email ?? "",
     phone: reservation.phone ?? "",

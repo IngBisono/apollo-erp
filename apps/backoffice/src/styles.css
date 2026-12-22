@@ -996,6 +996,15 @@ textarea.input {
   font-weight: 650;
   padding: 0 6px;
 }
+.reservation-detail-grid .context-details {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  overflow-wrap: anywhere;
+}
+
+.reservation-detail-grid .voucher-route-card + .voucher-route-card {
+  margin-block-start: 10px;
+}
+
 .reservation-detail-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -1559,4 +1568,27 @@ textarea.input {
   .print-voucher-only .voucher-route-card {
     break-inside: avoid;
   }
+}
+
+.reservation-list-routes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.reservation-form-stack fieldset {
+  min-inline-size: 0;
+}
+
+.reservation-form-stack .rate-options-box {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 12px;
+  margin: 0;
+}
+
+.reservation-form-stack .catalog-form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
 }

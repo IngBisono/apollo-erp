@@ -523,6 +523,92 @@ describe("ExcursionsSection UI flows", () => {
     });
   });
 
+  it.each([false, true])(
+    "rechecks supplier visibility before editing (visible after reload: %s)",
+    async (visible) => {
+      const getExcursion = vi
+        .fn()
+        .mockResolvedValue(visible ? fullExcursionWithSuppliers : restrictedExcursionNoSuppliers);
+      const reviseExcursion = vi.fn().mockResolvedValue(fullExcursionWithSuppliers);
+      const apis = makeMockApis({
+        excursions: {
+          listExcursions: vi.fn().mockResolvedValue({
+            data: [restrictedExcursionNoSuppliers],
+            page: 1,
+            has_more: false,
+          }),
+          getExcursion,
+          reviseExcursion,
+        },
+      });
+      const user = userEvent.setup();
+      renderExcursions(apis);
+      await user.click(await screen.findByRole("button", { name: "Editar" }));
+      const editor = await screen.findByRole("region", { name: /Editar excursión/ });
+      await user.click(within(editor).getByRole("button", { name: es.catalog.actions.save }));
+      await waitFor(() => expect(getExcursion).toHaveBeenCalledTimes(1));
+      if (visible) {
+        await waitFor(() =>
+          expect(reviseExcursion).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            excursionId,
+            expect.objectContaining({ supplier_ids: [supplierSaonaId] }),
+          ),
+        );
+      } else {
+        expect(
+          await screen.findByText(es.catalog.excursions.supplierVisibilityRequired),
+        ).toBeTruthy();
+        expect(reviseExcursion).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "guards supplier verification against concurrent edits and retries (new revision: %s)",
+    async (newRevision) => {
+      const getExcursion = vi.fn().mockResolvedValue({
+        ...fullExcursionWithSuppliers,
+        revision: restrictedExcursionNoSuppliers.revision + Number(newRevision),
+      });
+      const reviseExcursion = vi
+        .fn()
+        .mockRejectedValueOnce(new ApiRequestError(503, "timeout", "Red", { uncertain: true }))
+        .mockResolvedValue(fullExcursionWithSuppliers);
+      const apis = makeMockApis({
+        excursions: {
+          listExcursions: vi.fn().mockResolvedValue({
+            data: [restrictedExcursionNoSuppliers],
+            page: 1,
+            has_more: false,
+          }),
+          getExcursion,
+          reviseExcursion,
+        },
+      });
+      const user = userEvent.setup();
+      renderExcursions(apis);
+      await user.click(await screen.findByRole("button", { name: "Editar" }));
+      const editor = await screen.findByRole("region", { name: /Editar excursión/ });
+      await user.click(within(editor).getByRole("button", { name: es.catalog.actions.save }));
+
+      if (newRevision) {
+        expect(await screen.findByText(es.patterns.conflict.title)).toBeTruthy();
+        expect(reviseExcursion).not.toHaveBeenCalled();
+      } else {
+        await user.click(
+          await screen.findByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+        );
+        await waitFor(() => expect(reviseExcursion).toHaveBeenCalledTimes(2));
+        expect(reviseExcursion.mock.calls[1][3].operation_id).toBe(
+          reviseExcursion.mock.calls[0][3].operation_id,
+        );
+        expect(getExcursion).toHaveBeenCalledOnce();
+      }
+    },
+  );
+
   it("manages dynamic season focus + aria-live, overlap warnings, saved shift deactivation, and 409 conflict reload", async () => {
     let conflictOnce = true;
     const apis = makeMockApis({

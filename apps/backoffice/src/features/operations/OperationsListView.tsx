@@ -235,7 +235,16 @@ export function OperationsListView({
       {
         key: "holder",
         header: es.operations.columns.holder,
-        render: (row) => row.holder_name,
+        render: (row) => (
+          <div className="place-name-cell">
+            <span>{row.holder_name}</span>
+            {row.lead_name && row.lead_name !== row.holder_name && (
+              <span className="help">
+                {es.reservations.routes.lead} · {row.lead_name}
+              </span>
+            )}
+          </div>
+        ),
       },
       {
         key: "passengers",
@@ -251,10 +260,13 @@ export function OperationsListView({
         key: "route",
         header: es.operations.columns.route,
         render: (row) => (
-          <span>
-            {row.origin_name ?? es.reservations.unavailableLabel} →{" "}
-            {row.destination_name ?? es.reservations.unavailableLabel}
-          </span>
+          <div className="place-name-cell">
+            <span>
+              {row.origin_name ?? es.reservations.unavailableLabel} →{" "}
+              {row.destination_name ?? es.reservations.unavailableLabel}
+            </span>
+            <span className="help">{es.reservations.routes.kinds[row.kind]}</span>
+          </div>
         ),
       },
       {
@@ -273,30 +285,33 @@ export function OperationsListView({
       {
         key: "status",
         header: es.operations.columns.status,
-        render: (row) => formatOperationExecutionStatus(row.execution_status),
+        render: (row) =>
+          row.closed ? es.operations.retired : formatOperationExecutionStatus(row.execution_status),
       },
       {
         key: "actions",
         header: es.operations.columns.actions,
         align: "right",
         render: (row) => {
-          const nextActionKind = row.route_changed
-            ? canDispatch
-              ? ("route_review" as const)
-              : null
-            : row.planning_status === "unassigned" && row.execution_status !== "completed"
+          const nextActionKind = row.closed
+            ? null
+            : row.route_changed
               ? canDispatch
-                ? ("assign" as const)
+                ? ("route_review" as const)
                 : null
-              : row.planning_status === "assigned" && row.execution_status === "pending"
-                ? canTransition
-                  ? ("start" as const)
+              : row.planning_status === "unassigned" && row.execution_status !== "completed"
+                ? canDispatch
+                  ? ("assign" as const)
                   : null
-                : row.execution_status === "in_progress"
+                : row.planning_status === "assigned" && row.execution_status === "pending"
                   ? canTransition
-                    ? ("complete" as const)
+                    ? ("start" as const)
                     : null
-                  : null;
+                  : row.execution_status === "in_progress"
+                    ? canTransition
+                      ? ("complete" as const)
+                      : null
+                    : null;
 
           const isThisStarting = startController.startingServiceId === row.id;
 

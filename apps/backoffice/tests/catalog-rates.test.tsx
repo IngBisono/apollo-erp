@@ -330,6 +330,30 @@ function buildMockApis(overrides?: {
 }
 
 describe("transfer rates pure helpers: amount strings, calendar boundaries, URL filters & history", () => {
+  it.each([false, undefined])("summarizes a change to both directions from %s", (previous) => {
+    const { applies_both_directions: _direction, ...legacyRate } = baseRate;
+    const before = previous === undefined ? legacyRate : baseRate;
+
+    expect(
+      formatTransferRateChangeSummary(
+        {
+          operation_id: "55555555-5555-4555-8555-555555555551",
+          entity_id: baseRate.id,
+          actor_user_id: 9,
+          actor_name: "Lucía Gómez",
+          before: before as TransferRate,
+          after: { ...baseRate, applies_both_directions: true },
+          occurred_at: "2026-12-17T10:00:00Z",
+        },
+        {
+          resolveOriginName: () => activeAirport.name,
+          resolveZoneName: () => activeZone.name,
+          resolveAgencyName: () => es.catalog.rates.generalAgency,
+        },
+      ),
+    ).toEqual(["Aplica en ambos sentidos: Solo llegadas → Llegadas y salidas"]);
+  });
+
   it("normalizes decimal amount strings strictly without floats and rejects commas/separators", () => {
     expect(normalizeDecimalAmountInput("45")).toEqual({ ok: true, value: "45.00" });
     expect(normalizeDecimalAmountInput("45.5")).toEqual({ ok: true, value: "45.50" });
@@ -622,6 +646,7 @@ describe("CatalogPage & TransferRatesSection UI behaviors", () => {
     expect(createRateMock).toHaveBeenCalledTimes(1);
     expect(createRateMock.mock.calls[0][2]).toMatchObject({
       amount: "45.50",
+      applies_both_directions: false,
       starts_on: "2024-02-28",
       ends_on: "2024-03-01",
     });
@@ -649,6 +674,84 @@ describe("CatalogPage & TransferRatesSection UI behaviors", () => {
       await screen.findByRole("heading", { name: /Editar tarifa:.*Van Solapada/ }),
     ).toBeTruthy();
   });
+
+  it.each(["create", "change price", "uncheck direction"])(
+    "submits the correct direction when choosing to %s",
+    async (action) => {
+      const rate = { ...baseRate, applies_both_directions: true };
+      const create = vi.fn<RatesApi["createTransferRate"]>().mockResolvedValue(rate);
+      const revise = vi.fn<RatesApi["reviseTransferRate"]>().mockResolvedValue(rate);
+      const { ratesApi, catalogApi, partiesApi } = buildMockApis({
+        rates: {
+          listTransferRates: vi.fn().mockResolvedValue({ data: [rate], page: 1, has_more: false }),
+          getTransferRate: vi.fn().mockResolvedValue(rate),
+          createTransferRate: create,
+          reviseTransferRate: revise,
+        },
+      });
+      renderWithRatesRouter(({ search, setSearch }) => (
+        <TransferRatesSection
+          ratesApi={ratesApi}
+          catalogApi={catalogApi}
+          partiesApi={partiesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ));
+
+      const creating = action === "create";
+      await userEvent.click(
+        await screen.findByRole("button", {
+          name: creating ? es.catalog.actions.createRate : es.catalog.actions.edit,
+        }),
+      );
+      const editor = within(
+        await screen.findByRole("region", {
+          name: creating ? es.catalog.rates.createHeading : /Editar tarifa:/,
+        }),
+      );
+      const direction = editor.getByRole<HTMLInputElement>("checkbox", {
+        name: es.catalog.rates.fields.applies_both_directions,
+      });
+      expect(direction.checked).toBe(!creating);
+      if (creating) {
+        const origin = editor.getByLabelText(es.catalog.rates.fields.origin_id);
+        await editor.findByRole("option", { name: activeAirport.name });
+        await userEvent.selectOptions(origin, activeAirport.id);
+        const zone = editor.getByLabelText<HTMLSelectElement>(
+          es.catalog.places.zonePickerSelectLabel,
+        );
+        await waitFor(() => expect(zone.disabled).toBe(false));
+        await userEvent.selectOptions(zone, activeZone.id);
+        await userEvent.type(editor.getByLabelText(es.catalog.rates.fields.vehicle), "SUV VIP");
+      }
+      if (action !== "uncheck direction") {
+        const amount = editor.getByLabelText(es.catalog.rates.fields.amount);
+        await userEvent.clear(amount);
+        await userEvent.type(amount, "49");
+      }
+      if (action !== "change price") {
+        await userEvent.click(direction);
+      }
+      await userEvent.click(editor.getByRole("button", { name: es.catalog.actions.save }));
+
+      if (creating) {
+        await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+        expect(create.mock.calls[0]?.[2]).toMatchObject({
+          amount: "49.00",
+          applies_both_directions: true,
+        });
+      } else {
+        await waitFor(() => expect(revise).toHaveBeenCalledTimes(1));
+        expect(revise.mock.calls[0]?.[3]).toMatchObject({
+          amount: action === "change price" ? "49.00" : baseRate.amount,
+          applies_both_directions: action === "change price",
+        });
+      }
+    },
+  );
 
   it("executes two-step Nueva vigencia: preserves same operation_id when Step 2 fails & shows that Step 1 closed clearly", async () => {
     const step2OpIds: string[] = [];
