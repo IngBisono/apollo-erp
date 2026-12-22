@@ -19749,17 +19749,17 @@
       "errors": []
     },
     {
-      "id": "npm:entities@8.1.0",
+      "id": "npm:entities@9.0.0",
       "name": "entities",
-      "version": "8.1.0",
+      "version": "9.0.0",
       "declaredLicense": "BSD-2-Clause",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/entities"
       ],
-      "distribution": "https://registry.npmjs.org/entities/-/entities-8.1.0.tgz",
-      "integrity": "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==",
+      "distribution": "https://registry.npmjs.org/entities/-/entities-9.0.0.tgz",
+      "integrity": "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==",
       "dormant": false,
       "selectedLicenses": [
         "BSD-2-Clause"
@@ -19767,7 +19767,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/entities/-/entities-8.1.0.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/entities/-/entities-9.0.0.tgz#package/LICENSE",
           "file": "docs/licensing/texts/cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164.txt",
           "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
         }
@@ -24183,17 +24183,17 @@
       "errors": []
     },
     {
-      "id": "npm:parse5@8.0.1",
+      "id": "npm:parse5@8.1.1",
       "name": "parse5",
-      "version": "8.0.1",
+      "version": "8.1.1",
       "declaredLicense": "MIT",
       "scope": "tooling",
       "direct": false,
       "locations": [
         "apps/backoffice/package-lock.json#node_modules/parse5"
       ],
-      "distribution": "https://registry.npmjs.org/parse5/-/parse5-8.0.1.tgz",
-      "integrity": "sha512-z1e/HMG90obSGeidlli3hj7cbocou0/wa5HacvI3ASx34PecNjNQeaHNo5WIZpWofN9kgkqV1q5YvXe3F0FoPw==",
+      "distribution": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz",
+      "integrity": "sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==",
       "dormant": false,
       "selectedLicenses": [
         "MIT"
@@ -24201,7 +24201,7 @@
       "decision": "permitted-for-local-development",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/parse5/-/parse5-8.0.1.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz#package/LICENSE",
           "file": "docs/licensing/texts/8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d.txt",
           "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
         }
@@ -27694,7 +27694,7 @@
     },
     {
       "path": "apps/backoffice/package-lock.json",
-      "sha256": "00c2c0acbf7ae08445f0c85bf332e9ef0867d7d12c69574062f8920d55be8d0d"
+      "sha256": "aea5c2f290d5a11ee5d5d15f0838454b7e15b267f8de9ef09bebcec4219dd513"
     },
     {
       "path": "tools/api-contracts/package-lock.json",
@@ -27710,7 +27710,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "20728b7b970e4d64cfdeab5bb6df4e813c2d1fa2394b0e001b368ea97364cb1d"
+      "sha256": "75e56c385e11cdee64f1a81634ff201afe7e0073d0d41121e701fb3c0cc08904"
     },
     {
       "path": "scripts/legal/fragments.mjs",

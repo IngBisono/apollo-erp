@@ -8341,14 +8341,14 @@
       ]
     },
     {
-      "id": "npm:entities@8.1.0",
-      "distribution": "https://registry.npmjs.org/entities/-/entities-8.1.0.tgz",
-      "integrity": "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==",
+      "id": "npm:entities@9.0.0",
+      "distribution": "https://registry.npmjs.org/entities/-/entities-9.0.0.tgz",
+      "integrity": "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==",
       "declaredLicense": "BSD-2-Clause",
       "packageLicense": "BSD-2-Clause",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/entities/-/entities-8.1.0.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/entities/-/entities-9.0.0.tgz#package/LICENSE",
           "file": "docs/licensing/texts/cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164.txt",
           "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
         }
@@ -10465,14 +10465,14 @@
       ]
     },
     {
-      "id": "npm:parse5@8.0.1",
-      "distribution": "https://registry.npmjs.org/parse5/-/parse5-8.0.1.tgz",
-      "integrity": "sha512-z1e/HMG90obSGeidlli3hj7cbocou0/wa5HacvI3ASx34PecNjNQeaHNo5WIZpWofN9kgkqV1q5YvXe3F0FoPw==",
+      "id": "npm:parse5@8.1.1",
+      "distribution": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz",
+      "integrity": "sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==",
       "declaredLicense": "MIT",
       "packageLicense": "MIT",
       "notices": [
         {
-          "origin": "https://registry.npmjs.org/parse5/-/parse5-8.0.1.tgz#package/LICENSE",
+          "origin": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz#package/LICENSE",
           "file": "docs/licensing/texts/8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d.txt",
           "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
         }
