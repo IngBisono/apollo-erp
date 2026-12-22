@@ -13,7 +13,7 @@ final class OperationServiceProjection
      *
      * @param  array<string, mixed>  $route
      * @param  array{id: string, route_id: string, reservation_id: string, branch_id: ?string}  $service
-     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
+     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, closed_cause?: ?string, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
      * @param  list<array{id: string, position: int, stop_type: string}>  $stops
      * @param  array<string, ?string>  $supplierNames
      * @return array<string, mixed>
@@ -78,6 +78,7 @@ final class OperationServiceProjection
             'execution_status' => $mission['execution_status'],
             'route_changed'    => $mission['route_changed'],
             'closed'           => $mission['closed'] ?? false,
+            'closed_cause'     => $mission['closed_cause'] ?? null,
             'assignment'       => $assignment,
             'stops'            => $projectedStops,
             'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf),

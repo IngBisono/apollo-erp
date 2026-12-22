@@ -26,6 +26,7 @@ final readonly class ReservationCommand
         array $routes,
         public ?ExcursionReservationInput $excursion = null,
         public bool $implicitTransfer = false,
+        public bool $reactivate = false,
     ) {
         if (! array_is_list($routes) || count($routes) > self::MAX_ROUTES
             || (($excursion !== null) === ($routes !== []))
@@ -47,7 +48,7 @@ final readonly class ReservationCommand
         }
         if (! ReservationText::isId($id) || ! ReservationText::isId($operationId)
             || $expectedRevision < 0 || $expectedRevision >= 2147483647
-            || ($expectedRevision === 0 && $id !== $operationId)) {
+            || ($expectedRevision === 0 && ($id !== $operationId || $reactivate))) {
             throw new InvalidArgumentException('Invalid reservation command.');
         }
         $this->routes = $routes;
@@ -64,7 +65,7 @@ final readonly class ReservationCommand
             return true;
         }
 
-        if ($legacyRouteId === null || count($this->routes) !== 1) {
+        if ($this->reactivate || $legacyRouteId === null || count($this->routes) !== 1) {
             return false;
         }
         $route = $this->routes[0];
@@ -91,11 +92,13 @@ final readonly class ReservationCommand
     /** @param array<array-key, mixed> $routes */
     private function hashIntent(array $routes): string
     {
-        return hash('sha256', json_encode([
+        $intent = [
             $this->id,
             $this->expectedRevision,
             $this->header->fingerprintData(),
             $routes,
-        ], JSON_THROW_ON_ERROR));
+        ];
+
+        return hash('sha256', json_encode($this->reactivate ? ['reactivate' => $intent] : $intent, JSON_THROW_ON_ERROR));
     }
 }

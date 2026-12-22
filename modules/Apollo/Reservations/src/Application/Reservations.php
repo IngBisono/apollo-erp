@@ -7,6 +7,7 @@ namespace Apollo\Reservations\Application;
 use Apollo\Catalog\Contracts\CatalogDirectory;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
+use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\Contracts\OperatorMembers;
 use Apollo\Parties\Contracts\AgencyDirectory;
@@ -17,13 +18,19 @@ use Apollo\Reservations\Contracts\OperationalServiceInProgress;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\FrozenRate;
+use Apollo\Reservations\Domain\RateChoice;
+use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationSchedule;
+use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
 use Apollo\Reservations\Domain\VoucherProjection;
 use InvalidArgumentException;
+use LogicException;
 use Ramsey\Uuid\Uuid;
 
 final readonly class Reservations
@@ -36,6 +43,10 @@ final readonly class Reservations
 
     private const WRITE = ['reservations.write'];
 
+    private const SUSPEND = ['reservations.suspend'];
+
+    private const CANCEL = ['reservations.cancel'];
+
     public function __construct(
         private OperatorAccess $access,
         private ActorNames $actors,
@@ -47,6 +58,7 @@ final readonly class Reservations
         private RouteSync $routeSync,
         private ResolveExcursion $resolveExcursion,
         private SupplierRead $supplierRead,
+        private ReservationClock $clock,
     ) {}
 
     /** @return list<array{id: int, name: string}> */
@@ -108,100 +120,240 @@ final readonly class Reservations
     /** @return array<string, mixed> */
     public function apply(ReservationCommand $command): array
     {
-        $actor = $this->access->authorizeAny(self::WRITE);
+        return $this->idempotent(
+            $command->reactivate ? [self::SUSPEND, self::WRITE] : [self::WRITE],
+            $command->operationId,
+            $command->matchesFingerprint(...),
+            fn (AuthorizedActor $actor): array => $this->saveCommand($actor, $command),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    public function changeStatus(ReservationStatusCommand $command): array
+    {
+        return $this->idempotent(
+            [$command->target === ReservationStatus::Cancelled ? self::CANCEL : self::SUSPEND],
+            $command->operationId,
+            static fn (string $stored): bool => hash_equals($stored, $command->fingerprint()),
+            function (AuthorizedActor $actor) use ($command): array {
+                $operator = $actor->operatorId;
+                $before = $this->current($operator, $actor->branchId, $command->id, $command->expectedRevision);
+                $this->requireTransition($before, $command->target);
+                $routes = $this->operationalRoutes($operator, $before);
+                $after = $this->store->saveStatus($actor, $command, $before);
+                $cause = $command->target === ReservationStatus::Cancelled
+                    ? RouteWithdrawalCause::ReservationCancelled
+                    : RouteWithdrawalCause::ReservationSuspended;
+                $this->syncRoutes($actor, $command->operationId, $after, array_map(
+                    static fn (array $route): array => ['route' => $route, 'withdrawal' => $cause],
+                    $routes,
+                ));
+
+                return $after;
+            },
+        );
+    }
+
+    /**
+     * Runs one change exactly once per operation identifier and replays its recorded result.
+     *
+     * @param  non-empty-list<non-empty-list<string>>  $capabilities  Every group must be authorized.
+     * @param  callable(string, ?string): bool  $matches
+     * @param  callable(AuthorizedActor): array<string, mixed>  $work
+     * @return array<string, mixed>
+     */
+    private function idempotent(array $capabilities, string $operationId, callable $matches, callable $work): array
+    {
+        $actor = $this->authorizeAll($capabilities);
         $operator = $actor->operatorId;
 
-        $saved = $this->store->atomic($operator, $command->operationId, function () use ($actor, $operator, $command): array {
-            $current = $this->access->authorizeAny(self::WRITE);
+        $saved = $this->store->atomic($operator, $operationId, function () use ($actor, $operator, $capabilities, $operationId, $matches, $work): array {
+            $current = $this->authorizeAll($capabilities);
             if ($actor != $current) {
                 throw new AccessDenied;
             }
-            $previous = $this->store->previous($operator, $command->operationId);
-            if ($previous !== null) {
-                if ($previous['actor_user_id'] !== $current->userId || $previous['actor_membership_id'] !== $current->membershipId
-                    || ! $command->matchesFingerprint($previous['fingerprint'], $previous['legacy_route_id'])) {
-                    throw new ReservationConflict;
-                }
-                if ($current->branchId !== null && ($previous['after']['branch_id'] ?? null) !== $current->branchId) {
-                    throw new ReservationNotFound;
-                }
-
-                return $previous['after'];
+            $previous = $this->store->previous($operator, $operationId);
+            if ($previous === null) {
+                return $work($current);
             }
-
-            if ($command->implicitTransfer) {
-                throw new ReservationFieldInvalid('type');
-            }
-            if ($command->expectedRevision === 0) {
-                if ($this->store->find($operator, null, $command->id) !== null) {
-                    throw new ReservationConflict;
-                }
-                $before = null;
-            } else {
-                $before = $this->store->find($operator, $current->branchId, $command->id) ?? throw new ReservationNotFound;
-                if ($before['type'] !== $command->type()) {
-                    throw new ReservationFieldInvalid('type');
-                }
-                if ($before['revision'] !== $command->expectedRevision) {
-                    throw new ReservationConflict;
-                }
-            }
-
-            $this->validateAttribution($operator, $command, $before);
-            if ($command->excursion !== null) {
-                $excursion = $this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before);
-
-                return $this->store->save($current, $command, [], $before, $excursion);
-            }
-
-            $beforeRoutes = array_column($before['routes'] ?? [], null, 'id');
-            $resolved = [];
-            foreach ($command->routes as $route) {
-                $existing = $route->id === null ? null : ($beforeRoutes[$route->id] ?? throw new InvalidArgumentException('Route does not belong to this reservation.'));
-                [$kind, $portId, $zoneId] = $this->classifyRoute($operator, $route, $existing);
-                $resolved[] = [
-                    'kind' => $kind,
-                    'rate' => $this->resolveRate($operator, $command, $route, $before, $existing, $kind, $portId, $zoneId),
-                ];
-            }
-
-            $after = $this->store->save($current, $command, $resolved, $before);
-            $afterRoutes = array_column($after['routes'], null, 'id');
-            $usedOperationId = false;
-            $occurredAt = gmdate('c');
-            try {
-                foreach ($afterRoutes + $beforeRoutes as $routeId => $route) {
-                    $oldRoute = $beforeRoutes[$routeId] ?? null;
-                    $removed = ! isset($afterRoutes[$routeId]);
-                    $fields = $oldRoute === null || $removed ? [] : $this->changedFields($oldRoute, $route);
-                    // Preserve the public operation ID on the first event and give additional missions stable IDs.
-                    $eventId = $usedOperationId ? Uuid::uuid5($command->operationId, $routeId)->toString() : $command->operationId;
-                    $recorded = $this->routeSync->syncRoute(new RouteSyncRequest(
-                        $operator,
-                        $eventId,
-                        $current->userId,
-                        $current->membershipId,
-                        $after['branch_id'],
-                        $after['id'],
-                        $routeId,
-                        $oldRoute === null,
-                        $fields,
-                        $occurredAt,
-                        TransferRouteKind::from($route['kind']),
-                        $removed,
-                    ));
-                    $usedOperationId = $usedOperationId || $recorded;
-                }
-            } catch (OperationalServiceInProgress) {
-                throw new ReservationConflict('service_in_progress');
-            } catch (RouteSyncConflict) {
+            if ($previous['actor_user_id'] !== $current->userId || $previous['actor_membership_id'] !== $current->membershipId
+                || ! $matches($previous['fingerprint'], $previous['legacy_route_id'])) {
                 throw new ReservationConflict;
             }
+            if ($current->branchId !== null && ($previous['after']['branch_id'] ?? null) !== $current->branchId) {
+                throw new ReservationNotFound;
+            }
 
-            return $after;
+            return $previous['after'];
         });
 
         return $this->enrichBatch($operator, [$saved])[0];
+    }
+
+    /** @param non-empty-list<non-empty-list<string>> $capabilities */
+    private function authorizeAll(array $capabilities): AuthorizedActor
+    {
+        foreach ($capabilities as $group) {
+            $actor = $this->access->authorizeAny($group);
+        }
+
+        return $actor;
+    }
+
+    /** @return array<string, mixed> */
+    private function current(string $operator, ?string $branchId, string $id, int $expectedRevision, ?string $type = null): array
+    {
+        $before = $this->store->find($operator, $branchId, $id) ?? throw new ReservationNotFound;
+        if ($type !== null && $before['type'] !== $type) {
+            throw new ReservationFieldInvalid('type');
+        }
+        if ($before['revision'] !== $expectedRevision) {
+            throw new ReservationConflict;
+        }
+
+        return $before;
+    }
+
+    /** @param array<string, mixed> $before */
+    private function requireTransition(array $before, ReservationStatus $target): void
+    {
+        $status = ReservationStatus::from($before['status']);
+        if ($status === ReservationStatus::Cancelled) {
+            throw new ReservationConflict('reservation_cancelled');
+        }
+        if (! $status->canBecome($target)) {
+            throw new ReservationConflict('invalid_status_change');
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function saveCommand(AuthorizedActor $actor, ReservationCommand $command): array
+    {
+        $operator = $actor->operatorId;
+        if ($command->implicitTransfer) {
+            throw new ReservationFieldInvalid('type');
+        }
+        $before = null;
+        if ($command->expectedRevision !== 0) {
+            $before = $this->current($operator, $actor->branchId, $command->id, $command->expectedRevision, $command->type());
+            if ($command->reactivate) {
+                $this->requireTransition($before, ReservationStatus::Active);
+                $this->validateReschedule($operator, $command);
+            } elseif ($before['status'] === ReservationStatus::Cancelled->value) {
+                throw new ReservationConflict('reservation_cancelled');
+            }
+        } elseif ($this->store->find($operator, null, $command->id) !== null) {
+            throw new ReservationConflict;
+        }
+
+        $this->validateAttribution($operator, $command, $before);
+        if ($command->excursion !== null) {
+            $excursion = $this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before, $command->reactivate);
+
+            return $this->store->save($actor, $command, [], $before, $excursion);
+        }
+
+        $beforeRoutes = array_column($before['routes'] ?? [], null, 'id');
+        $resolved = [];
+        foreach ($command->routes as $route) {
+            $existing = $route->id === null ? null : ($beforeRoutes[$route->id] ?? throw new InvalidArgumentException('Route does not belong to this reservation.'));
+            [$kind, $portId, $zoneId] = $this->classifyRoute($operator, $route, $command->reactivate ? null : $existing);
+            $resolved[] = [
+                'kind' => $kind,
+                'rate' => $this->resolveRate($operator, $command, $route, $before, $existing, $kind, $portId, $zoneId),
+            ];
+        }
+
+        $knownRoutes = $command->reactivate ? $this->operationalRoutes($operator, $before) : $beforeRoutes;
+        $after = $this->store->save($actor, $command, $resolved, $before);
+        if ($after['status'] === ReservationStatus::Suspended->value) {
+            // Operations receives these changes when the reservation is reactivated.
+            return $after;
+        }
+
+        $afterRoutes = array_column($after['routes'], null, 'id');
+        $changes = [];
+        foreach ($afterRoutes + $knownRoutes as $routeId => $route) {
+            $oldRoute = $knownRoutes[$routeId] ?? null;
+            $changes[] = match (true) {
+                $oldRoute === null              => ['route' => $route, 'create' => true],
+                ! isset($afterRoutes[$routeId]) => ['route' => $route, 'withdrawal' => RouteWithdrawalCause::RouteRemoved],
+                $command->reactivate            => ['route' => $route, 'reactivation' => true],
+                default                         => ['route' => $route, 'fields' => $this->changedFields($oldRoute, $route)],
+            };
+        }
+        $this->syncRoutes($actor, $command->operationId, $after, $changes);
+
+        return $after;
+    }
+
+    private function validateReschedule(string $operator, ReservationCommand $command): void
+    {
+        $suspended = $this->store->lastSuspension($operator, $command->id) ?? throw new LogicException('Suspension history is missing.');
+        if (ReservationSchedule::fromSnapshot($suspended) === ReservationSchedule::fromInput($command->routes, $command->excursion)) {
+            throw new ReservationConflict('reschedule_required');
+        }
+        $dates = $command->excursion === null
+            ? array_map(static fn (ReservationRouteInput $route): string => $route->businessDate, $command->routes)
+            : [$command->excursion->serviceDate];
+        if (min($dates) < ReservationText::businessDate($this->clock->now())) {
+            throw new ReservationConflict('service_date_past');
+        }
+    }
+
+    /**
+     * Routes whose missions Operations may still hold: the current ones plus those removed while suspended.
+     *
+     * @param  array<string, mixed>  $reservation
+     * @return array<string, array<string, mixed>>
+     */
+    private function operationalRoutes(string $operator, array $reservation): array
+    {
+        $routes = array_column($reservation['routes'] ?? [], null, 'id');
+        if ($reservation['status'] !== ReservationStatus::Suspended->value) {
+            return $routes;
+        }
+
+        return $routes + array_column($this->store->lastSuspension($operator, $reservation['id'])['routes'] ?? [], null, 'id');
+    }
+
+    /**
+     * @param  array<string, mixed>  $reservation
+     * @param  array<array-key, array{route: array<string, mixed>, create?: bool, reactivation?: bool, withdrawal?: RouteWithdrawalCause, fields?: list<string>}>  $changes
+     */
+    private function syncRoutes(AuthorizedActor $actor, string $operationId, array $reservation, array $changes): void
+    {
+        $usedOperationId = false;
+        $occurredAt = gmdate('c');
+        try {
+            foreach ($changes as $change) {
+                $route = $change['route'];
+                $withdrawal = $change['withdrawal'] ?? null;
+                // Preserve the public operation ID on the first event and give additional missions stable IDs.
+                $eventId = $usedOperationId ? Uuid::uuid5($operationId, $route['id'])->toString() : $operationId;
+                $recorded = $this->routeSync->syncRoute(new RouteSyncRequest(
+                    $actor->operatorId,
+                    $eventId,
+                    $actor->userId,
+                    $actor->membershipId,
+                    $reservation['branch_id'],
+                    $reservation['id'],
+                    $route['id'],
+                    $change['create'] ?? false,
+                    $change['fields'] ?? [],
+                    $occurredAt,
+                    TransferRouteKind::from($route['kind']),
+                    $withdrawal,
+                    $change['reactivation'] ?? false,
+                    $withdrawal === null ? null : $route['scheduled_at'],
+                ));
+                $usedOperationId = $usedOperationId || $recorded;
+            }
+        } catch (OperationalServiceInProgress) {
+            throw new ReservationConflict('service_in_progress');
+        } catch (RouteSyncConflict) {
+            throw new ReservationConflict;
+        }
     }
 
     /**
@@ -305,7 +457,13 @@ final readonly class Reservations
                 throw new ReservationConflict('rate_selection_required');
             }
 
-            return FrozenRate::fromStoredRoute($beforeRoute);
+            if (! $command->reactivate) {
+                return FrozenRate::fromStoredRoute($beforeRoute);
+            }
+            // Reactivation only keeps a rate that could still be selected today.
+            $choice = $beforeRoute['rate'] === null
+                ? RateChoice::pending()
+                : RateChoice::authorized($beforeRoute['rate']['id'], $beforeRoute['rate']['revision']);
         }
 
         $options = $portId === null || $zoneId === null ? [] : $this->rates->options($operator, new TransferRateSearch(

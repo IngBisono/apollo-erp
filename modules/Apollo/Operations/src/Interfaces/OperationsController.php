@@ -41,12 +41,13 @@ final readonly class OperationsController
                 'planning_status'  => ['sometimes', 'required', Rule::in(MissionState::PLANNING_STATUSES)],
                 'execution_status' => ['sometimes', 'required', Rule::in(MissionState::EXECUTION_STATUSES)],
                 'mode'             => ['sometimes', 'required', Rule::in(['private', 'shared'])],
+                'closed'           => ['sometimes', 'required', Rule::in(['true', 'false'])],
                 'page'             => $this->pageRules(),
             ]);
             if (! OperationText::isDate($params['date'])) {
                 throw new InvalidArgumentException('Invalid business date filter.');
             }
-            $filters = [];
+            $filters = ['closed' => ($params['closed'] ?? 'false') === 'true'];
             foreach (['planning_status', 'execution_status', 'mode'] as $key) {
                 if (isset($params[$key])) {
                     $filters[$key] = $params[$key];
