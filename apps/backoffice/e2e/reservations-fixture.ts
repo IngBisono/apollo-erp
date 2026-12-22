@@ -136,6 +136,8 @@ export async function installMockReservationsBackend(page: Page) {
   type MockReservationRecord = {
     id: string;
     code: string;
+    status: "active" | "suspended" | "cancelled";
+    status_reason: string | null;
     type: "transfer";
     branch_id: string | null;
     holder_name: string;
@@ -163,6 +165,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: RES_ID,
       code: "R-0001",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Elena Navarro",
@@ -206,6 +210,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: "77777777-7777-4777-8777-777777777772",
       code: "R-0002",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Roberto Díaz",
@@ -249,6 +255,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: LONG_VOUCHER_ID,
       code: "R-0003",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Mateo Jiménez",
@@ -300,6 +308,8 @@ export async function installMockReservationsBackend(page: Page) {
     {
       id: MULTI_ROUTE_ID,
       code: "R-0004",
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: "Lucía Herrera",
@@ -626,6 +636,7 @@ export async function installMockReservationsBackend(page: Page) {
           data: {
             type: found.type,
             code: found.code,
+            status: found.status,
             revision: found.revision,
             holder_name: found.holder_name,
             members: found.members,
@@ -779,6 +790,8 @@ export async function installExcursionReservationBackend(page: Page) {
         ...header,
         id: EXCURSION_RESERVATION_ID,
         code: "R-EX-001",
+        status: "active",
+        status_reason: null,
         branch_id: null,
         revision: expected_revision + 1,
         email: header.email ?? null,
@@ -848,6 +861,7 @@ export async function installExcursionReservationBackend(page: Page) {
     if (saved && path === `${prefix}/${saved.id}/voucher`) {
       const {
         code,
+        status,
         revision,
         holder_name,
         adults,
@@ -863,6 +877,7 @@ export async function installExcursionReservationBackend(page: Page) {
         data: {
           type: "excursion",
           code,
+          status,
           revision,
           holder_name,
           adults,

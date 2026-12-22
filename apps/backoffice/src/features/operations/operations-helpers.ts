@@ -126,6 +126,18 @@ export function formatOperationEventLines(event: OperationMissionEvent): readonl
     return [copy.routeRemoved];
   }
 
+  if (event.event_type === "reservation_suspended") {
+    return [copy.reservationSuspended];
+  }
+
+  if (event.event_type === "reservation_cancelled") {
+    return [copy.reservationCancelled];
+  }
+
+  if (event.event_type === "reservation_reactivated") {
+    return [copy.reservationReactivated];
+  }
+
   if (event.event_type === "route_reviewed") {
     return [copy.routeReviewed];
   }

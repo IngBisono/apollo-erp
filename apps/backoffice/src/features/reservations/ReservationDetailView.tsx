@@ -18,6 +18,7 @@ import { es } from "../../i18n/es";
 import { ApiRequestError } from "../../lib/server-errors";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import {
   excursionSnapshotFields,
@@ -357,7 +358,7 @@ export function ReservationDetailView({
             <ArrowLeft aria-hidden="true" />
             {es.reservations.actions.backToList}
           </Link>
-          {canWrite && (
+          {canWrite && reservation.status !== "cancelled" && (
             <Link
               to="/app/reservaciones/$reservationId/editar"
               params={{ reservationId }}
@@ -402,6 +403,16 @@ export function ReservationDetailView({
           <dl className="context-details">
             <dt>{es.reservations.columns.code}</dt>
             <dd>{reservation.code}</dd>
+            <dt>{es.reservations.statusLabel}</dt>
+            <dd>
+              <ReservationStatusBadge status={reservation.status} />
+            </dd>
+            {reservation.status_reason && (
+              <>
+                <dt>{es.reservations.statusReason}</dt>
+                <dd>{reservation.status_reason}</dd>
+              </>
+            )}
             <dt>{es.reservations.typeLabel}</dt>
             <dd>{es.reservations.typeNames[reservation.type]}</dd>
             <dt>{es.reservations.columns.holder}</dt>

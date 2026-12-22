@@ -15,6 +15,7 @@ export const ClientVoucher: Story = {
     voucher: {
       type: "transfer",
       code: "R-0007",
+      status: "active",
       revision: 2,
       holder_name: "Camila Herrera",
       members: ["Mateo Herrera", "Sofía Herrera"],
