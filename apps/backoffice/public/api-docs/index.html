@@ -1728,6 +1728,9 @@ pre {
 <li><a href="#listReservationRepresentatives"><span class="api-method">GET</span> /api/apollo/v1/reservations/representatives</a></li>
 <li><a href="#getReservation"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}</a></li>
 <li><a href="#reviseReservation"><span class="api-method">PATCH</span> /api/apollo/v1/reservations/{id}</a></li>
+<li><a href="#suspendReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/suspend</a></li>
+<li><a href="#reactivateReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/reactivate</a></li>
+<li><a href="#cancelReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/cancel</a></li>
 <li><a href="#getReservationVoucher"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</a></li>
 <li><a href="#getReservationHistory"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/history</a></li>
 <li><a href="#listTransferRates"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers</a></li>
@@ -2430,7 +2433,7 @@ pre {
 <section class="api-operation" aria-labelledby="listOperationServices">
 <h2 id="listOperationServices" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/services</h2>
 <p><code>listOperationServices</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields.</p>
+<p lang="en">Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, which returns only those scheduled for the date when they were withdrawn.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -2486,6 +2489,18 @@ pre {
       &quot;enum&quot;: [
         &quot;private&quot;,
         &quot;shared&quot;
+      ]
+    }
+  },
+  {
+    &quot;name&quot;: &quot;closed&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;true&quot;,
+        &quot;false&quot;
       ]
     }
   },
@@ -2801,14 +2816,14 @@ pre {
 <section class="api-operation" aria-labelledby="listReservations">
 <h2 id="listReservations" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations</h2>
 <p><code>listReservations</code> · Sesión autenticada</p>
-<p lang="en">Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Sorted by first route or shift time, then ID.</p>
+<p lang="en">Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
     &quot;ApolloSession&quot;: []
   }
 ]</code></pre></details>
-<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
   {
     &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
@@ -2898,6 +2913,14 @@ pre {
         &quot;transfer&quot;,
         &quot;excursion&quot;
       ]
+    }
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
     }
   }
 ]</code></pre></details>
@@ -3058,7 +3081,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviseReservation">
 <h2 id="reviseReservation" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/reservations/{id}</h2>
 <p><code>reviseReservation</code> · Sesión autenticada</p>
-<p lang="en">Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. Replay with identical actor and intent returns the recorded snapshot.</p>
+<p lang="en">Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. A suspended reservation stays suspended and its changes reach Operations on reactivation. A cancelled reservation is rejected. Replay with identical actor and intent returns the recorded snapshot.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3102,6 +3125,219 @@ pre {
 <details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
 <pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
   &quot;description&quot;: &quot;Revision, operation or rate resolution conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 422</summary><p>Referencias: <a href="#schemas-ReservationValidationError">ReservationValidationError</a></p>
+<pre tabindex="0" aria-label="Respuesta 422: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Invalid reservation input&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationValidationError&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="suspendReservation">
+<h2 id="suspendReservation" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/suspend</h2>
+<p><code>suspendReservation</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.suspend. Suspends the whole active reservation without changing its data and withdraws its missions from active operations. Rejected with service_in_progress if any service started or finished. Replay with identical actor and intent returns the recorded snapshot.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ReservationSuspendInput">ReservationSuspendInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationSuspendInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Suspended reservation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation, status or operational service conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 422</summary><p>Referencias: <a href="#schemas-ReservationValidationError">ReservationValidationError</a></p>
+<pre tabindex="0" aria-label="Respuesta 422: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Invalid reservation input&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationValidationError&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reactivateReservation">
+<h2 id="reactivateReservation" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/reactivate</h2>
+<p><code>reactivateReservation</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.suspend and reservations.write. Saves the canonical fields and reactivates in one transaction. Places, availability, supplier and rates are validated as new. The date, time, route, excursion or shift must differ from the suspended reservation, and no service date may be past in America/Santo_Domingo. Surviving missions return pending and unassigned.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ReservationRevision">ReservationRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Reactivated reservation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation, status, schedule, availability or rate conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 422</summary><p>Referencias: <a href="#schemas-ReservationValidationError">ReservationValidationError</a></p>
+<pre tabindex="0" aria-label="Respuesta 422: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Invalid reservation input&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationValidationError&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="cancelReservation">
+<h2 id="cancelReservation" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/cancel</h2>
+<p><code>cancelReservation</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.cancel and a reason. Final from active or suspended. Withdraws its missions from active operations. Rejected with service_in_progress if any service started or finished. Replay with identical actor and intent returns the recorded snapshot.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ReservationCancelInput">ReservationCancelInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationCancelInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Cancelled reservation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation, status or operational service conflict&quot;,
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
@@ -8001,9 +8237,26 @@ pre {
     &quot;as_of&quot;,
     &quot;kind&quot;,
     &quot;lead_name&quot;,
-    &quot;closed&quot;
+    &quot;closed&quot;,
+    &quot;closed_cause&quot;
   ],
   &quot;properties&quot;: {
+    &quot;closed_cause&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;route_removed&quot;,
+            &quot;reservation_suspended&quot;,
+            &quot;reservation_cancelled&quot;
+          ]
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn.&quot;
+    },
     &quot;id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
     },
@@ -8397,7 +8650,10 @@ pre {
         &quot;assigned&quot;,
         &quot;unassigned&quot;,
         &quot;execution_transition&quot;,
-        &quot;route_removed&quot;
+        &quot;route_removed&quot;,
+        &quot;reservation_suspended&quot;,
+        &quot;reservation_cancelled&quot;,
+        &quot;reservation_reactivated&quot;
       ]
     },
     &quot;actor_user_id&quot;: {
@@ -9764,7 +10020,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-TransferReservationSnapshot" tabindex="-1"><details><summary>TransferReservationSnapshot</summary><p>Referencias: <a href="#schemas-ReservationRouteSnapshot">ReservationRouteSnapshot</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-TransferReservationSnapshot" tabindex="-1"><details><summary>TransferReservationSnapshot</summary><p>Referencias: <a href="#schemas-ReservationRouteSnapshot">ReservationRouteSnapshot</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="TransferReservationSnapshot: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -9790,9 +10046,27 @@ pre {
     &quot;representative_user_id&quot;,
     &quot;revision&quot;,
     &quot;type&quot;,
+    &quot;status&quot;,
+    &quot;status_reason&quot;,
     &quot;routes&quot;
   ],
   &quot;properties&quot;: {
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
+    &quot;status_reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Internal reason for the current status. Never included in the voucher.&quot;
+    },
     &quot;id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
     },
@@ -9972,7 +10246,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ExcursionReservationSnapshot" tabindex="-1"><details><summary>ExcursionReservationSnapshot</summary><p>Referencias: <a href="#schemas-ReservationExcursionSnapshot">ReservationExcursionSnapshot</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-ExcursionReservationSnapshot" tabindex="-1"><details><summary>ExcursionReservationSnapshot</summary><p>Referencias: <a href="#schemas-ReservationExcursionSnapshot">ReservationExcursionSnapshot</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ExcursionReservationSnapshot: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -9998,9 +10272,27 @@ pre {
     &quot;representative_user_id&quot;,
     &quot;revision&quot;,
     &quot;type&quot;,
+    &quot;status&quot;,
+    &quot;status_reason&quot;,
     &quot;excursion&quot;
   ],
   &quot;properties&quot;: {
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
+    &quot;status_reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Internal reason for the current status. Never included in the voucher.&quot;
+    },
     &quot;id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
     },
@@ -10187,7 +10479,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-TransferReservation" tabindex="-1"><details><summary>TransferReservation</summary><p>Referencias: <a href="#schemas-ReservationRoute">ReservationRoute</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-TransferReservation" tabindex="-1"><details><summary>TransferReservation</summary><p>Referencias: <a href="#schemas-ReservationRoute">ReservationRoute</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="TransferReservation: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -10214,9 +10506,27 @@ pre {
     &quot;representative_user_id&quot;,
     &quot;revision&quot;,
     &quot;type&quot;,
+    &quot;status&quot;,
+    &quot;status_reason&quot;,
     &quot;routes&quot;
   ],
   &quot;properties&quot;: {
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
+    &quot;status_reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Internal reason for the current status. Never included in the voucher.&quot;
+    },
     &quot;id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
     },
@@ -10406,7 +10716,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ExcursionReservation" tabindex="-1"><details><summary>ExcursionReservation</summary><p>Referencias: <a href="#schemas-ReservationExcursionSnapshot">ReservationExcursionSnapshot</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-ExcursionReservation" tabindex="-1"><details><summary>ExcursionReservation</summary><p>Referencias: <a href="#schemas-ReservationExcursionSnapshot">ReservationExcursionSnapshot</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ScopeId">ScopeId</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="ExcursionReservation: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -10433,9 +10743,27 @@ pre {
     &quot;representative_user_id&quot;,
     &quot;revision&quot;,
     &quot;type&quot;,
+    &quot;status&quot;,
+    &quot;status_reason&quot;,
     &quot;excursion&quot;
   ],
   &quot;properties&quot;: {
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
+    &quot;status_reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Internal reason for the current status. Never included in the voucher.&quot;
+    },
     &quot;id&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
     },
@@ -12636,7 +12964,7 @@ pre {
     }
   ]
 }</code></pre></details></div>
-<div id="schemas-TransferReservationVoucher" tabindex="-1"><details><summary>TransferReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationVoucherRoute">ReservationVoucherRoute</a></p>
+<div id="schemas-TransferReservationVoucher" tabindex="-1"><details><summary>TransferReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-ReservationVoucherRoute">ReservationVoucherRoute</a></p>
 <pre tabindex="0" aria-label="TransferReservationVoucher: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -12652,9 +12980,13 @@ pre {
     &quot;agency_name&quot;,
     &quot;agency_reference&quot;,
     &quot;type&quot;,
+    &quot;status&quot;,
     &quot;routes&quot;
   ],
   &quot;properties&quot;: {
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
     &quot;code&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
@@ -12739,7 +13071,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-ExcursionReservationVoucher" tabindex="-1"><details><summary>ExcursionReservationVoucher</summary>
+<div id="schemas-ExcursionReservationVoucher" tabindex="-1"><details><summary>ExcursionReservationVoucher</summary><p>Referencias: <a href="#schemas-ReservationStatus">ReservationStatus</a></p>
 <pre tabindex="0" aria-label="ExcursionReservationVoucher: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -12755,9 +13087,13 @@ pre {
     &quot;agency_name&quot;,
     &quot;agency_reference&quot;,
     &quot;type&quot;,
+    &quot;status&quot;,
     &quot;excursion&quot;
   ],
   &quot;properties&quot;: {
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
     &quot;code&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
@@ -12926,6 +13262,74 @@ pre {
     }
   }
 }</code></pre></details></div>
+<div id="schemas-ReservationStatus" tabindex="-1"><details><summary>ReservationStatus</summary>
+<pre tabindex="0" aria-label="ReservationStatus: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;active&quot;,
+    &quot;suspended&quot;,
+    &quot;cancelled&quot;
+  ],
+  &quot;description&quot;: &quot;Commercial validity, separate from operational and financial states. Cancelled is final.&quot;
+}</code></pre></details></div>
+<div id="schemas-ReservationSuspendInput" tabindex="-1"><details><summary>ReservationSuspendInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationSuspendInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationCancelInput" tabindex="-1"><details><summary>ReservationCancelInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationCancelInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 500,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-ReservationConflict" tabindex="-1"><details><summary>ReservationConflict</summary>
 <pre tabindex="0" aria-label="ReservationConflict: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -12933,7 +13337,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;Conflict envelope for reservations. service_in_progress is returned when the reservation&#39;s operational service is already in progress or completed.&quot;,
+  &quot;description&quot;: &quot;Conflict envelope for reservations. service_in_progress is returned when the reservation&#39;s operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -12951,7 +13355,11 @@ pre {
             &quot;rate_available&quot;,
             &quot;rate_selection_required&quot;,
             &quot;service_in_progress&quot;,
-            &quot;excursion_unavailable&quot;
+            &quot;excursion_unavailable&quot;,
+            &quot;reservation_cancelled&quot;,
+            &quot;invalid_status_change&quot;,
+            &quot;reschedule_required&quot;,
+            &quot;service_date_past&quot;
           ]
         },
         &quot;message&quot;: {
