@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
@@ -5,12 +6,118 @@ import {
   AGENCY_ID,
   AIRPORT_ID,
   adminMembership,
+  EXCURSION_DATE,
+  EXCURSION_ID,
+  installExcursionReservationBackend,
   installMockReservationsBackend,
   LAST_LONG_VOUCHER_MEMBER,
   LODGING_ID,
   MULTI_ROUTE_ID,
+  SHIFT_ID,
+  SUPPLIERS,
   salesMembership,
 } from "./reservations-fixture";
+
+test("creates and edits an excursion with accessible pickup overrides at desktop and 360 px", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const fixture = await installExcursionReservationBackend(page);
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  const snapshot = async (name: string) => {
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]);
+      expect((await axe.analyze()).violations).toEqual([]);
+      if (process.env.APOLLO_F22C_SHOTS) {
+        await page.screenshot({
+          path: join(process.env.APOLLO_F22C_SHOTS, `${name}-${width}.png`),
+          fullPage: true,
+        });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await page.goto("/app/reservaciones/nueva");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  const transferChoice = page.getByRole("radio", { name: "Traslado", exact: true });
+  const excursionChoice = page.getByRole("radio", { name: "Excursión", exact: true });
+  await expect(transferChoice).not.toBeChecked();
+  await expect(excursionChoice).not.toBeChecked();
+  await excursionChoice.focus();
+  await page.keyboard.press("Space");
+  await expect(excursionChoice).toBeChecked();
+
+  await page.getByRole("combobox", { name: "Excursión", exact: true }).selectOption(EXCURSION_ID);
+  await page.getByLabel("Fecha de excursión").fill(EXCURSION_DATE);
+  await page.getByLabel("Turno", { exact: true }).selectOption(SHIFT_ID);
+  await page.getByLabel("Proveedor", { exact: true }).selectOption(SUPPLIERS[0].id);
+  await page.getByLabel("Alojamiento", { exact: true }).selectOption(LODGING_ID);
+  await page.getByLabel("Nombre completo del titular").fill("Pasajera de prueba");
+  await page.getByLabel("Correo electrónico").fill("pasajera@example.invalid");
+  await page.getByRole("radio", { name: /Oficina/ }).check();
+  await page.getByLabel("Detalles", { exact: true }).fill("Muestra interna de circuito");
+  const pickupTime = page.getByLabel("Hora de recogida", { exact: true });
+  const pickupLocation = page.getByLabel("Lugar de recogida", { exact: true });
+  await expect(pickupTime).toHaveValue("07:30");
+  await expect(pickupTime).toHaveAttribute("readonly", "");
+  await expect(pickupLocation).toHaveValue("Lobby principal");
+  await snapshot("alta-recogida");
+
+  const children = page.getByLabel("Niños", { exact: true });
+  await children.fill("1");
+  await expect(children).toHaveAttribute("aria-invalid", "true");
+  await expect(children).toHaveAccessibleDescription(/no admite niños|no permite niños/i);
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  expect(fixture.writes).toHaveLength(0);
+  await snapshot("alta-error-ninos");
+  await children.fill("0");
+
+  await page.getByLabel("Modificar hora de recogida").check();
+  await pickupTime.fill("07:45");
+  await page.getByLabel("Proveedor", { exact: true }).selectOption(SUPPLIERS[1].id);
+  await expect(pickupLocation).toHaveValue("Entrada exterior");
+  await expect(pickupTime).toHaveValue("07:45");
+  await page.getByLabel("Confirmo guardar esta excursión con tarifa pendiente").check();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await page.getByRole("link", { name: "Ver", exact: true }).click();
+  expect(fixture.writes[0].excursion.pickup).toEqual({ time: "07:45", location: null });
+  await page.getByRole("link", { name: "Editar", exact: true }).click();
+  await expect(page.getByLabel("Proveedor", { exact: true })).toHaveValue(SUPPLIERS[1].id);
+  await expect(pickupTime).toHaveValue("07:45");
+  await snapshot("edicion-proveedor");
+
+  await page.getByLabel("Modificar hora de recogida").uncheck();
+  await expect(pickupTime).toHaveValue("08:10");
+  await page.getByLabel("Detalles", { exact: true }).fill("Muestra interna ampliada");
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(page.getByText("Muestra interna ampliada", { exact: true })).toBeVisible();
+  expect(fixture.writes[1].excursion.pickup).toEqual({ time: null, location: null });
+  await page.getByRole("button", { name: "Historial" }).click();
+  await expect(
+    page.getByText(/Muestra interna de circuito.*Muestra interna ampliada/),
+  ).toBeVisible();
+  await snapshot("historial");
+  await page.getByRole("button", { name: "Historial", exact: true }).click();
+  const voucher = page.locator(".voucher-card");
+  await expect(voucher.getByText("Entrada exterior")).toBeVisible();
+  await expect(voucher).not.toContainText("Operador Costa Clara");
+  await expect(voucher).not.toContainText("Muestra interna ampliada");
+  await snapshot("detalle");
+  await page.getByRole("link", { name: "Volver al listado" }).click();
+  await page.getByLabel("Tipo de reserva", { exact: true }).selectOption("excursion");
+  await expect(page).toHaveURL(/type=excursion/);
+  await expect(
+    page.getByRole("row", { name: /R-EX-001.*Excursión.*Isla Serena.*Mañana/ }),
+  ).toBeVisible();
+  await snapshot("listado");
+  expect(failures).toEqual([]);
+});
 
 function decodeUtf16BeHex(hex: string): string {
   const bytes = Buffer.from(hex, "hex");
@@ -215,7 +322,8 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
 
   // Navigate to Create B2B
   await page.getByRole("link", { name: "Nueva reservación" }).click();
-  await expect(page.getByRole("heading", { name: "Nueva reservación de traslado" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nueva reservación", exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "Traslado", exact: true }).check();
   await page.getByLabel("Origen").selectOption(AIRPORT_ID);
   await page.getByLabel("Hotel o alojamiento de destino").selectOption(LODGING_ID);
   await page.getByLabel("Nombre completo del titular").fill("Carlos Valdés");
@@ -328,6 +436,7 @@ test("creates inbound and outbound routes and replaces a saved route at 360px", 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/app/reservaciones/nueva");
   await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await page.getByRole("radio", { name: "Traslado", exact: true }).check();
   await page.getByRole("button", { name: "Añadir ruta" }).click();
   const arrival = page.getByRole("group", { name: "Ruta 1", exact: true });
   const departure = page.getByRole("group", { name: "Ruta 2", exact: true });
