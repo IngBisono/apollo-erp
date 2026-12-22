@@ -474,6 +474,82 @@ describe("Operations daily board and detail UI (#17)", () => {
     expect(transitionApi.listSuppliers).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { execution: "pending", planning: "unassigned", routeChanged: false },
+    { execution: "pending", planning: "assigned", routeChanged: false },
+    { execution: "pending", planning: "assigned", routeChanged: true },
+    { execution: "in_progress", planning: "assigned", routeChanged: false },
+    { execution: "completed", planning: "assigned", routeChanged: false },
+  ] as const)(
+    "hides actions for a retired $execution/$planning service (route changed: $routeChanged)",
+    async ({ execution, planning, routeChanged }) => {
+      const service: OperationService = {
+        ...baseService,
+        closed: true,
+        execution_status: execution,
+        planning_status: planning,
+        route_changed: routeChanged,
+        assignment:
+          planning === "assigned"
+            ? { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" }
+            : null,
+      };
+      const api = buildMockOpsApi({
+        listServices: vi.fn().mockResolvedValue({
+          data: [service],
+          page: 1,
+          has_more: false,
+          as_of: service.as_of,
+        }),
+        getService: vi.fn().mockResolvedValue(service),
+      });
+      const board = renderWithOpsRouter(
+        ({ search, setSearch }) => (
+          <OperationsListView
+            operationsApi={api}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            search={search}
+            onSearchChange={setSearch}
+          />
+        ),
+        "/app/operaciones",
+      );
+      const row = within(await screen.findByRole("row", { name: /R-0101/ }));
+      expect(row.getByText("Retirado")).toBeTruthy();
+      expect(row.getByRole("link", { name: es.operations.actions.detail })).toBeTruthy();
+      expect(row.queryAllByRole("button")).toHaveLength(0);
+      board.unmount();
+
+      renderWithOpsRouter(
+        () => (
+          <OperationDetailView
+            operationsApi={api}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            serviceId={SERVICE_1_ID}
+          />
+        ),
+        `/app/operaciones/${SERVICE_1_ID}`,
+      );
+      expect(await screen.findByText("Retirado")).toBeTruthy();
+      expect(await screen.findByText("Actualización desde reserva")).toBeTruthy();
+      const actions = es.operations.actions;
+      for (const name of [
+        actions.assign,
+        actions.changeAssignment,
+        actions.unassign,
+        actions.reviewChange,
+        actions.start,
+        actions.complete,
+        actions.returnToPending,
+        actions.reopen,
+      ]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
+    },
+  );
+
   it("handles URL filters without personal data and formats Santo Domingo midnight crossings consistently", async () => {
     const parsed = parseOperationsUrlSearch(
       "?date=2026-12-20&planning_status=assigned&execution_status=in_progress&mode=shared&page=2&holder=leak&phone=809",
