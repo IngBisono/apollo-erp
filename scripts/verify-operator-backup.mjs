@@ -78,10 +78,15 @@ try {
     "('operator-i21','10000000-0000-4000-a000-000000000006',null,'R-000001','transfer','Synthetic backup holder',2,0,0,'office',1);" +
     "INSERT INTO apollo_reservation_members (operator_id,reservation_id,position,name) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000006',1,'Synthetic backup member');" +
-    "INSERT INTO apollo_reservation_routes (operator_id,id,reservation_id,position,origin_id,destination_id,classification,mode,scheduled_at,business_date,zone_id,rate_status,rate_id,rate_revision,rate_amount,rate_charge_unit,rate_currency,rate_vehicle,rate_max_passengers,total_amount,total_status) VALUES " +
-    "('operator-i21','10000000-0000-4000-a000-000000000007','10000000-0000-4000-a000-000000000006',1,'10000000-0000-4000-a000-000000000004','10000000-0000-4000-a000-000000000002','arrival','private','2031-01-01T14:00:00+00:00','2031-01-01','10000000-0000-4000-a000-000000000001','authorized','10000000-0000-4000-a000-000000000005',1,0.10,'service','USD','Synthetic van',4,0.10,'calculated');" +
-    "INSERT INTO apollo_reservation_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) VALUES " +
-    "('operator-i21','10000000-0000-4000-a000-000000000008','10000000-0000-4000-a000-000000000006',1,'10000000-0000-4000-a000-000000000003',repeat('a',64),'{\"id\":\"10000000-0000-4000-a000-000000000006\",\"revision\":1}'::jsonb,now());" +
+    "INSERT INTO apollo_reservation_routes (operator_id,id,reservation_id,position,origin_id,destination_id,kind,lead_name,adults,children,infants,mode,scheduled_at,business_date,zone_id,rate_status,rate_id,rate_revision,rate_amount,rate_charge_unit,rate_currency,rate_vehicle,rate_max_passengers,total_amount,total_status) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000007','10000000-0000-4000-a000-000000000006',1,'10000000-0000-4000-a000-000000000004','10000000-0000-4000-a000-000000000002','arrival',NULL,NULL,NULL,NULL,'private','2031-01-01T14:00:00+00:00','2031-01-01','10000000-0000-4000-a000-000000000001','authorized','10000000-0000-4000-a000-000000000005',1,0.10,'service','USD','Synthetic van',4,0.10,'calculated');" +
+    "INSERT INTO apollo_reservation_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
+    "SELECT r.operator_id,'10000000-0000-4000-a000-000000000008',r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
+    "jsonb_build_object('id',r.id,'revision',r.revision,'routes',jsonb_build_array(jsonb_build_object(" +
+    "'id',route.id,'kind',route.kind,'lead_name',route.lead_name,'adults',route.adults,'children',route.children,'infants',route.infants," +
+    "'effective',jsonb_build_object('lead_name',r.holder_name,'adults',r.adults,'children',r.children,'infants',r.infants)))),now() " +
+    "FROM apollo_reservations r JOIN apollo_reservation_routes route ON route.operator_id=r.operator_id AND route.reservation_id=r.id " +
+    "WHERE r.operator_id='operator-i21' AND r.id='10000000-0000-4000-a000-000000000006' AND route.position=1;" +
     "INSERT INTO apollo_excursions (operator_id,id,name,description,active,duration_minutes,transport_included,children_allowed,infants_allowed,min_passengers,max_passengers,weekdays,seasons,closed_dates,supplier_ids,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000009','Synthetic backup excursion',null,true,120,true,true,false,1,10,'[1,2,3]','[]','[]','[]',1);" +
     "INSERT INTO apollo_excursion_shifts (operator_id,excursion_id,id,position,name,departure_time,active) VALUES " +
