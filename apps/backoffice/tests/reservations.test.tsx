@@ -15,13 +15,14 @@ import type { CatalogApi, CatalogPlace } from "../src/api/catalog-api";
 import type { Membership } from "../src/api/identity-response";
 import type { PartiesApi, PartyAgencyRead, PartyContactRead } from "../src/api/parties-api";
 import type { RatesApi, TransferRateOption } from "../src/api/rates-api";
-import type {
-  Reservation,
-  ReservationRepresentative,
-  ReservationRevision,
-  ReservationSnapshot,
-  ReservationsApi,
-  ReservationVoucher,
+import {
+  createReservationsApi,
+  type Reservation,
+  type ReservationRepresentative,
+  type ReservationRevision,
+  type ReservationSnapshot,
+  type ReservationsApi,
+  type ReservationVoucher,
 } from "../src/api/reservations-api";
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
@@ -2167,7 +2168,7 @@ describe("Review points 1 to 10 on #203", () => {
     expect(screen.getByText(es.reservations.detail.multipleRoutesEditNotice)).toBeTruthy();
   });
 
-  it("blocks /editar with a read-only StatePanel and link to detail without calling reviseReservation when routes.length > 1", async () => {
+  it("opens /editar for two routes in read-only mode without sending PATCH", async () => {
     const multiRouteReservation: Reservation = {
       ...sampleReservation,
       routes: [
@@ -2201,20 +2202,22 @@ describe("Review points 1 to 10 on #203", () => {
       ],
     };
 
-    const reviseSpy = vi.fn();
-    const mocks = buildMockApis({
-      reservations: {
-        getReservation: vi.fn().mockResolvedValue(multiRouteReservation),
-        reviseReservation: reviseSpy,
-      },
+    const transport = vi.fn(async (input: RequestInfo | URL) => {
+      const request = new Request(input);
+      if (request.method !== "GET") {
+        throw new Error(`Unexpected reservation request: ${request.method}`);
+      }
+      return Response.json({ data: multiRouteReservation });
     });
+    const reservationsApi = createReservationsApi(window.location.origin, transport);
+    const mocks = buildMockApis();
 
     renderWithReservationRouter(
       () => (
         <ReservationFormView
           mode="edit"
           reservationId={multiRouteReservation.id}
-          reservationsApi={mocks.reservationsApi}
+          reservationsApi={reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           ratesApi={mocks.ratesApi}
@@ -2236,7 +2239,7 @@ describe("Review points 1 to 10 on #203", () => {
     expect(document.querySelector("form")).toBeNull();
     const detailLink = screen.getByRole("link", { name: es.reservations.actions.view });
     expect(detailLink.getAttribute("href")).toBe(`/app/reservaciones/${multiRouteReservation.id}`);
-    expect(reviseSpy).not.toHaveBeenCalled();
+    expect(transport.mock.calls.map(([input]) => new Request(input).method)).toEqual(["GET"]);
   });
 
   it("disables Editar with accessible explanation in ReservationsListView when item.routes.length > 1", async () => {

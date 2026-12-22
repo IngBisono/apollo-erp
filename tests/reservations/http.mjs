@@ -374,6 +374,26 @@ export async function checkReservationsHttp(client, users, fixture) {
   for (const routes of [[], Array.from({ length: 21 }, () => local), [{ ...arrival, adults: 3 }], [{ ...local, kind: 'local' }]]) {
     await resActor(base, 'POST', cmd(basePayload({ routes })), 422);
   }
+
+  // Date filtering and ordering use the first active route, even when another route is earlier.
+  const datedTransfer = (await resActor(base, 'POST', cmd(basePayload({
+    routes: [
+      { ...arrival, scheduled_at: '2030-01-21T08:00:00-04:00' },
+      { ...departure, scheduled_at: '2030-01-22T12:00:00-04:00' },
+    ],
+  })))).data;
+  const earlierTransfer = (await resActor(base, 'POST', cmd(basePayload({
+    routes: [{ ...arrival, scheduled_at: '2030-01-22T10:00:00-04:00' }],
+  })))).data;
+  const dateRange = `${base}?date_from=2030-01-22&date_to=2030-01-22`;
+  assert.deepEqual((await resActor(dateRange)).data.map(res => res.id), [earlierTransfer.id]);
+  const [outsideRange, insideRange] = patchPayload(datedTransfer).routes;
+  const reorderedTransfer = (await resActor(`${base}/${datedTransfer.id}`, 'PATCH', cmd(
+    patchPayload(datedTransfer, { routes: [insideRange, outsideRange] }), datedTransfer.revision,
+  ))).data;
+  assert.deepEqual(reorderedTransfer.routes.map(route => route.id), [insideRange.id, outsideRange.id]);
+  assert.deepEqual((await resActor(dateRange)).data.map(res => res.id), [earlierTransfer.id, datedTransfer.id]);
+
   const multiBody = cmd(basePayload({ routes: [arrival, local, departure, interport] }));
   const multi = (await resActor(base, 'POST', multiBody)).data;
   assert.deepEqual((await resActor(base, 'POST', multiBody)).data, multi);
@@ -494,10 +514,26 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   await create({ routes: [] }, 422);
   await create({ excursion: { ...excursion, rate: { choice: 'keep' } } }, 422);
   await resActor(base, 'POST', cmd({ ...payload, type: undefined }), 422);
-  const pending = (await create({ excursion: { ...excursion, lodging_id: null, pickup: { time: null, location: null } } }, 200)).data;
-  assert.equal(pending.excursion.pickup.pending, true);
-  assert.equal(pending.excursion.pickup.time, null);
-  assert.equal(pending.excursion.pickup.location, null);
+  const manualPickupIds = [];
+  for (const [time, location, pending] of [
+    ['07:10', 'Manual meeting point', false],
+    ['07:10', null, true],
+    [null, 'Manual meeting point', true],
+    [null, null, true],
+  ]) {
+    const pickup = { time, location };
+    const created = (await create({ excursion: { ...excursion, lodging_id: null, pickup } }, 200)).data;
+    manualPickupIds.push(created.id);
+    const detail = (await resActor(base + '/' + created.id)).data;
+    for (const reservation of [created, detail]) {
+      assert.equal(reservation.excursion.pickup.configuration_id, null);
+      assert.equal(reservation.excursion.pickup.pending, pending);
+      assert.equal(reservation.excursion.pickup.time, time);
+      assert.equal(reservation.excursion.pickup.location, location);
+    }
+    const voucher = (await resActor(base + '/' + created.id + '/voucher')).data;
+    assert.deepEqual(voucher.excursion.pickup, { ...pickup, instructions: null, pending });
+  }
 
   const operation = cmd(payload);
   const saved = (await resActor(base, 'POST', operation)).data;
@@ -513,7 +549,7 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   assert.equal(saved.excursion.rate_status, 'pending');
   assert.equal(saved.excursion.total, null);
   const { data: rows } = await resActor(base + '?type=excursion&date_from=2031-01-01&date_to=2031-01-01&rate_status=pending');
-  assert.deepEqual(rows.map(row => row.id), [pending.id, saved.id].sort());
+  assert.deepEqual(rows.map(row => row.id), [...manualPickupIds, saved.id].sort());
   assert.deepEqual((await resActor(base + '?type=excursion&date_from=2031-01-02')).data, []);
   await branchActor(base + '/' + saved.id, 'GET', undefined, 404);
   const path = base + '/' + saved.id;

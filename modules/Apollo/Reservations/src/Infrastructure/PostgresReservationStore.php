@@ -9,6 +9,7 @@ use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStore;
+use Apollo\Reservations\Domain\ExcursionPickup;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
 use DateTimeImmutable;
@@ -412,7 +413,6 @@ final readonly class PostgresReservationStore implements ReservationStore
                 'configured_location'    => $row->pickup_configured_location,
                 'time_overridden'        => (bool) $row->pickup_time_overridden,
                 'location_overridden'    => (bool) $row->pickup_location_overridden,
-                'pending'                => $row->pickup_configuration_id === null,
             ],
         ];
     }
@@ -435,6 +435,9 @@ final readonly class PostgresReservationStore implements ReservationStore
     {
         $reservation['type'] ??= 'transfer';
         if ($reservation['type'] === 'excursion') {
+            $pickup = $reservation['excursion']['pickup'];
+            $reservation['excursion']['pickup']['pending'] = ExcursionPickup::isPending($pickup['time'], $pickup['location']);
+
             return $reservation;
         }
         foreach ($reservation['routes'] as &$route) {

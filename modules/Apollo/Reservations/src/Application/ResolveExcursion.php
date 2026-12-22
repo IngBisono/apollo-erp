@@ -9,6 +9,7 @@ use Apollo\Excursions\Contracts\ExcursionDirectory;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Parties\Contracts\SupplierRead;
+use Apollo\Reservations\Domain\ExcursionPickup;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 
@@ -99,9 +100,12 @@ final readonly class ResolveExcursion
         $configuredLocation = $resolveConfigured ? ($configured['location'] ?? null) : $before['configured_location'];
         $configurationId = $resolveConfigured ? ($configured['id'] ?? null) : $before['configuration_id'];
 
+        $time = $input->pickupTime ?? $configuredTime;
+        $location = $input->pickupLocation ?? $configuredLocation;
+
         return [
-            'time'                   => $input->pickupTime ?? $configuredTime,
-            'location'               => $input->pickupLocation ?? $configuredLocation,
+            'time'                   => $time,
+            'location'               => $location,
             'configured_time'        => $configuredTime,
             'configured_location'    => $configuredLocation,
             'instructions'           => $resolveConfigured ? ($configured['instructions'] ?? null) : $before['instructions'],
@@ -109,7 +113,7 @@ final readonly class ResolveExcursion
             'configuration_revision' => $resolveConfigured ? ($configured['revision'] ?? null) : $before['configuration_revision'],
             'time_overridden'        => $input->pickupTime !== null,
             'location_overridden'    => $input->pickupLocation !== null,
-            'pending'                => $configurationId === null,
+            'pending'                => ExcursionPickup::isPending($time, $location),
         ];
     }
 }

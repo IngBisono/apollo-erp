@@ -26,6 +26,7 @@ use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Contracts\RouteSync;
+use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\RateChoice;
@@ -461,6 +462,33 @@ try {
     check($conflict->errorCode === 'conflict', 'Operations operation_id collision on route edit maps to conflict');
 }
 check($operations->findService($unassignedSvcId)['flight'] === 'BB123', 'Rolled-back operation_id edit collision leaves flight unchanged');
+
+// A change reaching RouteSync after removal cannot reopen the closed mission.
+$closedReservationId = (string) Str::uuid();
+$closedReservation = $reservations->apply(opsReservationCommand(
+    $closedReservationId, $closedReservationId, 0, '2032-01-19T10:00:00-04:00',
+));
+$closedRouteId = $closedReservation['routes'][0]['id'];
+$closedServiceId = (string) DB::table('apollo_operations_services')
+    ->where('operator_id', OPS_OPERATOR)->where('route_id', $closedRouteId)->value('id');
+$removalSync = new RouteSyncRequest(
+    OPS_OPERATOR, (string) Str::uuid(), $actorUserId, 'c518f09e-fe26-4bd0-90a9-be1262486314',
+    null, $closedReservationId, $closedRouteId, false, [], '2032-01-19T00:00:00+00:00',
+    TransferRouteKind::Arrival, isRemoval: true,
+);
+check(DB::transaction(fn () => $originalSync->syncRoute($removalSync)), 'Removal sync closes the mission');
+$closedService = $operations->findService($closedServiceId);
+check($closedService['closed'] === true, 'Mission is closed after removal sync');
+$closedEvents = $operations->events($closedServiceId, 1);
+$lateSync = new RouteSyncRequest(
+    OPS_OPERATOR, (string) Str::uuid(), $actorUserId, 'c518f09e-fe26-4bd0-90a9-be1262486314',
+    null, $closedReservationId, $closedRouteId, false, ['flight'], '2032-01-19T00:01:00+00:00',
+    TransferRouteKind::Arrival,
+);
+fails(fn () => DB::transaction(fn () => $originalSync->syncRoute($lateSync)), RouteSyncConflict::class);
+check($operations->findService($closedServiceId) === $closedService
+    && $operations->events($closedServiceId, 1) === $closedEvents,
+    'Rejected sync preserves the closed mission and its event history');
 
 foreach ([
     new RouteSyncRequest('INVALID_OPERATOR', (string) Str::uuid(), 1, (string) Str::uuid(), null, (string) Str::uuid(), (string) Str::uuid(), true, [], '2032-01-19T00:00:00+00:00', TransferRouteKind::Arrival),

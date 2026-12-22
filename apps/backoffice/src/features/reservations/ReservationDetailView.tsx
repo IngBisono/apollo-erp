@@ -406,9 +406,16 @@ export function ReservationDetailView({
                 </dd>
                 <dt>{es.reservations.excursion.pickup}</dt>
                 <dd>
-                  {reservation.excursion.pickup.pending
-                    ? es.reservations.excursion.pickupPending
-                    : reservation.excursion.pickup.location}
+                  {reservation.excursion.pickup.pending && es.reservations.excursion.pickupPending}
+                  {reservation.excursion.pickup.time && (
+                    <div>{reservation.excursion.pickup.time}</div>
+                  )}
+                  {reservation.excursion.pickup.location && (
+                    <div>{reservation.excursion.pickup.location}</div>
+                  )}
+                  {reservation.excursion.pickup.instructions && (
+                    <div>{reservation.excursion.pickup.instructions}</div>
+                  )}
                 </dd>
               </>
             )}

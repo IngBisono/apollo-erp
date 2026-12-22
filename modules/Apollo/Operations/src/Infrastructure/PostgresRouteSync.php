@@ -71,6 +71,10 @@ final readonly class PostgresRouteSync implements RouteSync
             return false;
         }
 
+        if ($mission->closed && ! $request->isRemoval) {
+            throw new RouteSyncConflict;
+        }
+
         if ($mission->execution_status === 'in_progress' || $mission->execution_status === 'completed') {
             throw new OperationalServiceInProgress('Operational service is already in progress or completed.');
         }
