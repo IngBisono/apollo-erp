@@ -6,4 +6,4 @@ namespace Apollo\Reservations\Contracts;
 
 use RuntimeException;
 
-final class ArrivalRouteSyncConflict extends RuntimeException {}
+final class RouteSyncConflict extends RuntimeException {}

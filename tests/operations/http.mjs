@@ -57,12 +57,11 @@ export async function checkOperationsHttp(client, users, fixture) {
     adults: res.adults, children: res.children, infants: res.infants,
     members: res.members, language: res.language, public_notes: res.public_notes, internal_notes: res.internal_notes,
     source: res.source, agency_id: res.agency_id, contact_id: res.contact_id, agency_reference: res.agency_reference,
-    routes: [{
-      origin_id: res.routes[0].origin_id, destination_id: res.routes[0].destination_id,
-      scheduled_at: res.routes[0].scheduled_at, mode: res.routes[0].mode, flight: res.routes[0].flight,
+    routes: res.routes.map(({ id, origin_id, destination_id, scheduled_at, mode, flight, lead_name, adults, children, infants }, index) => ({
+      id, origin_id, destination_id, scheduled_at, mode, flight, lead_name, adults, children, infants,
       rate: { choice: 'keep' },
-      ...(overrides.route ?? {}),
-    }],
+      ...(index === 0 ? overrides.route : {}),
+    })),
     ...overrides.header,
   });
 
@@ -123,6 +122,8 @@ export async function checkOperationsHttp(client, users, fixture) {
   }, 1), 409)).error.code, 'conflict');
   const jan14Updated = (await ops(`${base}/services/${jan14[0].id}`)).data;
   assert.equal(jan14Updated.revision, 2);
+  assert.equal(lateNightRes.routes[0].id, jan14[0].route_id);
+  assert.equal(jan14Updated.mission_id, jan14[0].mission_id);
   assert.equal(jan14Updated.route_changed, false);
   const jan14Assigned = (await ops(`${base}/missions/${jan14[0].mission_id}/assignment`, 'POST', cmd({
     assignment: { kind: 'own', driver_name: 'Visto Nuevo', vehicle_label: 'Van N' },
@@ -145,9 +146,9 @@ export async function checkOperationsHttp(client, users, fixture) {
 
   // Exact key sets & complete exclusion of sentinel rate/price/commercial/email fields.
   const expectedRowKeys = [
-    'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'code',
+    'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'code',
     'destination_name', 'execution_status', 'flight', 'holder_name', 'id', 'infants', 'internal_notes',
-    'language', 'mission_id', 'mode', 'origin_name', 'phone', 'planning_status', 'public_notes',
+    'kind', 'language', 'lead_name', 'mission_id', 'mode', 'origin_name', 'phone', 'planning_status', 'public_notes',
     'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops',
   ];
   assert.deepEqual(Object.keys(mainRow).sort(), expectedRowKeys);
@@ -325,6 +326,74 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.deepEqual((await branchActor(`${base}/services?date=2033-01-15`)).data.map(r => r.id), [branchRow.id]);
   assert.equal((await branchActor(`${base}/services/${branchRow.id}`)).data.id, branchRow.id);
   await branchActor(`${base}/services/${mainRow.id}`, 'GET', undefined, 404);
+
+  // Each route owns its service and mission. Removal retains the audit trail.
+  const transferPort = (await admin('/catalog/places', 'POST', cmd({
+    name: 'Puerto Operativo Sintético', type: 'seaport', active: true,
+  }))).data.id;
+  const firstRoute = resPayload({ route: {
+    scheduled_at: '2033-01-25T08:00:00-04:00', lead_name: null, adults: null, children: null, infants: null,
+  } }).routes[0];
+  const secondRoute = {
+    ...firstRoute, origin_id: airport, destination_id: transferPort, scheduled_at: '2033-01-25T10:00:00-04:00',
+    lead_name: 'Encargado alterno', adults: 1, children: 0, infants: 0, rate: { choice: 'pending' },
+  };
+  const multiCreateCollision = await resActor(resBase, 'POST', {
+    ...cmd({ ...resPayload(), routes: [firstRoute, secondRoute] }),
+    operation_id: routeReviewBody.operation_id,
+  }, 409);
+  assert.equal(multiCreateCollision.error.code, 'conflict');
+  const multi = (await resActor(resBase, 'POST', cmd({ ...resPayload(), routes: [firstRoute, secondRoute] }))).data;
+  const daily = base + '/services?date=2033-01-25&execution_status=pending';
+  const [firstService, secondService] = (await ops(daily)).data;
+  assert.equal(firstService.route_id, multi.routes[0].id);
+  assert.equal(secondService.route_id, multi.routes[1].id);
+  assert.notEqual(firstService.mission_id, secondService.mission_id);
+  assert.equal(secondService.kind, 'interport');
+  assert.equal(secondService.lead_name, secondRoute.lead_name);
+  assert.equal(secondService.adults, 1);
+
+  const revisedRoute = { ...firstRoute, id: firstService.route_id, lead_name: 'Nuevo encargado', flight: 'AA728', rate: { choice: 'keep' } };
+  const removePayload = { ...patchResPayload(multi), routes: [revisedRoute] };
+  const removal = cmd(removePayload, multi.revision);
+  const reduced = (await resActor(resBase + '/' + multi.id, 'PATCH', removal)).data;
+  assert.deepEqual((await resActor(resBase + '/' + multi.id, 'PATCH', removal)).data, reduced);
+  assert.deepEqual(reduced.routes.map(route => route.id), [firstService.route_id]);
+  assert.deepEqual((await ops(daily)).data.map(service => service.id), [firstService.id]);
+  const removed = (await ops(base + '/services/' + secondService.id)).data;
+  assert.equal(removed.closed, true);
+  const [closedEvent] = (await ops(base + '/services/' + secondService.id + '/events')).data;
+  assert.equal(closedEvent.event_type, 'route_removed');
+  assert.equal(closedEvent.before.closed, false);
+  assert.equal(closedEvent.after.closed, true);
+  assert.ok(closedEvent.actor_user_id);
+  const [advanceEvent] = (await ops(base + '/services/' + firstService.id + '/events')).data;
+  assert.deepEqual(advanceEvent.changed_fields, ['flight', 'lead_name']);
+  assert.equal(advanceEvent.mission_id, firstService.mission_id);
+  const assignment = { kind: 'own', driver_name: 'Conductor sintético', vehicle_label: 'UN-09' };
+  await ops(base + '/missions/' + secondService.mission_id + '/assignment', 'POST', cmd({ assignment }, removed.revision), 409);
+
+  const expanded = (await resActor(resBase + '/' + multi.id, 'PATCH', cmd({
+    ...removePayload, routes: [revisedRoute, secondRoute],
+  }, reduced.revision))).data;
+  const fresh = (await ops(daily)).data.find(service => service.route_id === expanded.routes[1].id);
+  const assignCommand = cmd({ assignment }, fresh.revision);
+  const assigned = (await ops(base + '/missions/' + fresh.mission_id + '/assignment', 'POST', assignCommand)).data;
+  const collision = await resActor(resBase + '/' + multi.id, 'PATCH', cmd({
+    ...removePayload, operation_id: assignCommand.operation_id,
+    routes: [{ ...revisedRoute, lead_name: 'Colisión sintética' }, { ...secondRoute, id: fresh.route_id }],
+  }, expanded.revision), 409);
+  assert.equal(collision.error.code, 'conflict');
+  assert.deepEqual((await resActor(resBase + '/' + multi.id)).data, expanded);
+  await ops(base + '/missions/' + fresh.mission_id + '/transitions', 'POST', cmd({ target_status: 'in_progress' }, assigned.revision));
+  const flightRefused = await resActor(resBase + '/' + multi.id, 'PATCH', cmd({
+    ...patchResPayload(expanded),
+    routes: [revisedRoute, { ...secondRoute, id: fresh.route_id, flight: 'AA729', rate: { choice: 'keep' } }],
+  }, expanded.revision), 409);
+  assert.equal(flightRefused.error.code, 'service_in_progress');
+  const refused = await resActor(resBase + '/' + multi.id, 'PATCH', cmd(removePayload, expanded.revision), 409);
+  assert.equal(refused.error.code, 'service_in_progress');
+  assert.deepEqual((await resActor(resBase + '/' + multi.id)).data, expanded);
 
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }

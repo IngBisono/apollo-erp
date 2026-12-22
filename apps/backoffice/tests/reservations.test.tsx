@@ -15,12 +15,13 @@ import type { CatalogApi, CatalogPlace } from "../src/api/catalog-api";
 import type { Membership } from "../src/api/identity-response";
 import type { PartiesApi, PartyAgencyRead, PartyContactRead } from "../src/api/parties-api";
 import type { RatesApi, TransferRateOption } from "../src/api/rates-api";
-import type {
-  Reservation,
-  ReservationRepresentative,
-  ReservationSnapshot,
-  ReservationsApi,
-  ReservationVoucher,
+import {
+  createReservationsApi,
+  type Reservation,
+  type ReservationRepresentative,
+  type ReservationSnapshot,
+  type ReservationsApi,
+  type ReservationVoucher,
 } from "../src/api/reservations-api";
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
@@ -219,6 +220,14 @@ const singleRateOption: TransferRateOption = {
   max_passengers: 6,
 };
 
+const inheritedRouteTravelers = {
+  lead_name: null,
+  adults: null,
+  children: null,
+  infants: null,
+  effective: { lead_name: "Titular", adults: 2, children: 0, infants: 0 },
+};
+
 const sampleReservation: Reservation = {
   id: "77777777-7777-4777-8777-777777777771",
   code: "R-0001",
@@ -249,7 +258,8 @@ const sampleReservation: Reservation = {
       origin_name: airportOrigin.name,
       destination_id: hotelWithZone.id,
       destination_name: hotelWithZone.name,
-      classification: "arrival",
+      kind: "arrival",
+      ...inheritedRouteTravelers,
       mode: "private",
       scheduled_at: "2026-12-20T14:30:00-04:00",
       business_date: "2026-12-20",
@@ -284,7 +294,7 @@ const sampleVoucher: ReservationVoucher = {
   agency_reference: "REF-884",
   routes: [
     {
-      classification: "arrival",
+      kind: "arrival",
       mode: "private",
       origin_name: airportOrigin.name,
       destination_name: hotelWithZone.name,
@@ -914,6 +924,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
     await userEvent.clear(flightInput);
     await userEvent.type(flightInput, "DL 890");
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(reviseMock.mock.calls[0][3].routes[0].id).toBe(sampleReservation.routes[0].id);
     expect(reviseMock.mock.calls[0][3].routes[0].rate).toEqual({ choice: "keep" });
     expect(
       (await screen.findAllByText(es.reservations.form.conflicts.service_in_progress)).length,
@@ -1618,7 +1629,8 @@ describe("Review points 1 to 10 on #203", () => {
           id: sampleReservation.routes[0].id,
           origin_id: airportOrigin.id,
           destination_id: hotelWithZone.id,
-          classification: "arrival",
+          kind: "arrival",
+          ...inheritedRouteTravelers,
           mode: "private",
           scheduled_at: "2026-12-20T14:30:00-04:00",
           business_date: "2026-12-20",
@@ -1801,6 +1813,16 @@ describe("Review points 1 to 10 on #203", () => {
     expect(reviseMock.mock.calls[0]?.[3]).toMatchObject({
       expected_revision: 1,
       holder_name: "Elena Navarro Editada",
+      routes: [
+        {
+          id: sampleReservation.routes[0].id,
+          flight: sampleReservation.routes[0].flight,
+          lead_name: sampleReservation.routes[0].lead_name,
+          adults: sampleReservation.routes[0].adults,
+          children: sampleReservation.routes[0].children,
+          infants: sampleReservation.routes[0].infants,
+        },
+      ],
     });
   });
 
@@ -2056,7 +2078,8 @@ describe("Review points 1 to 10 on #203", () => {
           origin_name: hotelWithZone.name,
           destination_id: airportOrigin.id,
           destination_name: airportOrigin.name,
-          classification: "arrival",
+          kind: "arrival",
+          ...inheritedRouteTravelers,
           mode: "shared",
           scheduled_at: "2026-12-27T11:15:00-04:00",
           business_date: "2026-12-27",
@@ -2090,7 +2113,7 @@ describe("Review points 1 to 10 on #203", () => {
       agency_name: multiRouteReservation.agency_name,
       agency_reference: multiRouteReservation.agency_reference,
       routes: multiRouteReservation.routes.map((routeItem) => ({
-        classification: routeItem.classification,
+        kind: routeItem.kind,
         mode: routeItem.mode,
         origin_name: routeItem.origin_name,
         destination_name: routeItem.destination_name,
@@ -2131,7 +2154,7 @@ describe("Review points 1 to 10 on #203", () => {
     expect(screen.getByText(es.reservations.detail.multipleRoutesEditNotice)).toBeTruthy();
   });
 
-  it("blocks /editar with a read-only StatePanel and link to detail without calling reviseReservation when routes.length > 1", async () => {
+  it("opens /editar for two routes in read-only mode without sending PATCH", async () => {
     const multiRouteReservation: Reservation = {
       ...sampleReservation,
       routes: [
@@ -2142,7 +2165,8 @@ describe("Review points 1 to 10 on #203", () => {
           origin_name: hotelWithZone.name,
           destination_id: airportOrigin.id,
           destination_name: airportOrigin.name,
-          classification: "arrival",
+          kind: "arrival",
+          ...inheritedRouteTravelers,
           mode: "shared",
           scheduled_at: "2026-12-27T11:15:00-04:00",
           business_date: "2026-12-27",
@@ -2164,20 +2188,22 @@ describe("Review points 1 to 10 on #203", () => {
       ],
     };
 
-    const reviseSpy = vi.fn();
-    const mocks = buildMockApis({
-      reservations: {
-        getReservation: vi.fn().mockResolvedValue(multiRouteReservation),
-        reviseReservation: reviseSpy,
-      },
+    const transport = vi.fn(async (input: RequestInfo | URL) => {
+      const request = new Request(input);
+      if (request.method !== "GET") {
+        throw new Error(`Unexpected reservation request: ${request.method}`);
+      }
+      return Response.json({ data: multiRouteReservation });
     });
+    const reservationsApi = createReservationsApi(window.location.origin, transport);
+    const mocks = buildMockApis();
 
     renderWithReservationRouter(
       () => (
         <ReservationFormView
           mode="edit"
           reservationId={multiRouteReservation.id}
-          reservationsApi={mocks.reservationsApi}
+          reservationsApi={reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           ratesApi={mocks.ratesApi}
@@ -2199,7 +2225,7 @@ describe("Review points 1 to 10 on #203", () => {
     expect(document.querySelector("form")).toBeNull();
     const detailLink = screen.getByRole("link", { name: es.reservations.actions.view });
     expect(detailLink.getAttribute("href")).toBe(`/app/reservaciones/${multiRouteReservation.id}`);
-    expect(reviseSpy).not.toHaveBeenCalled();
+    expect(transport.mock.calls.map(([input]) => new Request(input).method)).toEqual(["GET"]);
   });
 
   it("disables Editar with accessible explanation in ReservationsListView when item.routes.length > 1", async () => {
@@ -2267,7 +2293,7 @@ describe("Review points 1 to 10 on #203", () => {
 
   it("renders both route cards cleanly in ReservationVoucherPreview when two routes share identical time, mode and places", () => {
     const identicalRoute = {
-      classification: "arrival" as const,
+      kind: "arrival" as const,
       mode: "private" as const,
       origin_name: airportOrigin.name,
       destination_name: hotelWithZone.name,

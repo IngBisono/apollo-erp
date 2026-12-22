@@ -12,14 +12,18 @@ use Apollo\Identity\Contracts\OperatorMembers;
 use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
-use Apollo\Reservations\Contracts\ArrivalRouteSync;
-use Apollo\Reservations\Contracts\ArrivalRouteSyncConflict;
-use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
 use Apollo\Reservations\Contracts\OperationalServiceInProgress;
+use Apollo\Reservations\Contracts\RouteSync;
+use Apollo\Reservations\Contracts\RouteSyncConflict;
+use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\FrozenRate;
+use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Domain\RouteTravelers;
 use Apollo\Reservations\Domain\VoucherProjection;
 use InvalidArgumentException;
+use Ramsey\Uuid\Uuid;
 
 final readonly class Reservations
 {
@@ -39,7 +43,7 @@ final readonly class Reservations
         private CatalogDirectory $catalog,
         private AgencyDirectory $agencies,
         private TransferRateOptions $rates,
-        private ArrivalRouteSync $routeSync,
+        private RouteSync $routeSync,
     ) {}
 
     /** @return list<array{id: int, name: string}> */
@@ -106,7 +110,7 @@ final readonly class Reservations
             $previous = $this->store->previous($operator, $command->operationId);
             if ($previous !== null) {
                 if ($previous['actor_user_id'] !== $current->userId || $previous['actor_membership_id'] !== $current->membershipId
-                    || ! hash_equals($previous['fingerprint'], $command->fingerprint())) {
+                    || ! $command->matchesFingerprint($previous['fingerprint'], $previous['legacy_route_id'])) {
                     throw new ReservationConflict;
                 }
                 if ($current->branchId !== null && ($previous['after']['branch_id'] ?? null) !== $current->branchId) {
@@ -120,9 +124,6 @@ final readonly class Reservations
                 if ($this->store->find($operator, null, $command->id) !== null) {
                     throw new ReservationConflict;
                 }
-                if ($command->route->rateChoice->choice === 'keep') {
-                    throw new InvalidArgumentException('Keep rate choice requires an existing reservation.');
-                }
                 $before = null;
             } else {
                 $before = $this->store->find($operator, $current->branchId, $command->id) ?? throw new ReservationNotFound;
@@ -131,50 +132,48 @@ final readonly class Reservations
                 }
             }
 
-            $destinationZoneId = $this->validateReferences($operator, $command, $before);
-            $rate = $this->resolveRate($operator, $command, $before, $destinationZoneId);
-            $after = $this->store->save($current, $command, $rate, $before);
-            $afterRoute = $after['routes'][0];
-            $changedFields = [];
-            if ($before !== null) {
-                $beforeRoute = $before['routes'][0];
-                if ($beforeRoute['origin_id'] !== $afterRoute['origin_id']) {
-                    $changedFields[] = 'origin';
-                }
-                if ($beforeRoute['destination_id'] !== $afterRoute['destination_id']) {
-                    $changedFields[] = 'destination';
-                }
-                if ($beforeRoute['scheduled_at'] !== $afterRoute['scheduled_at']) {
-                    $changedFields[] = 'scheduled_at';
-                }
-                if ($beforeRoute['mode'] !== $afterRoute['mode']) {
-                    $changedFields[] = 'mode';
-                }
-                if ($beforeRoute['flight'] !== $afterRoute['flight']) {
-                    $changedFields[] = 'flight';
-                }
-                if ($before['adults'] !== $after['adults']
-                    || $before['children'] !== $after['children']
-                    || $before['infants'] !== $after['infants']) {
-                    $changedFields[] = 'passengers';
-                }
+            $this->validateAttribution($operator, $command, $before);
+            $beforeRoutes = array_column($before['routes'] ?? [], null, 'id');
+            $resolved = [];
+            foreach ($command->routes as $route) {
+                $existing = $route->id === null ? null : ($beforeRoutes[$route->id] ?? throw new InvalidArgumentException('Route does not belong to this reservation.'));
+                [$kind, $portId, $zoneId] = $this->classifyRoute($operator, $route, $existing);
+                $resolved[] = [
+                    'kind' => $kind,
+                    'rate' => $this->resolveRate($operator, $command, $route, $before, $existing, $kind, $portId, $zoneId),
+                ];
             }
+
+            $after = $this->store->save($current, $command, $resolved, $before);
+            $afterRoutes = array_column($after['routes'], null, 'id');
+            $usedOperationId = false;
+            $occurredAt = gmdate('c');
             try {
-                $this->routeSync->syncRoute(new ArrivalRouteSyncRequest(
-                    $operator,
-                    $command->operationId,
-                    $current->userId,
-                    $current->membershipId,
-                    $after['branch_id'],
-                    $after['id'],
-                    $afterRoute['id'],
-                    $before === null,
-                    $changedFields,
-                    gmdate('c'),
-                ));
+                foreach ($afterRoutes + $beforeRoutes as $routeId => $route) {
+                    $oldRoute = $beforeRoutes[$routeId] ?? null;
+                    $removed = ! isset($afterRoutes[$routeId]);
+                    $fields = $oldRoute === null || $removed ? [] : $this->changedFields($oldRoute, $route);
+                    // Preserve the public operation ID on the first event and give additional missions stable IDs.
+                    $eventId = $usedOperationId ? Uuid::uuid5($command->operationId, $routeId)->toString() : $command->operationId;
+                    $recorded = $this->routeSync->syncRoute(new RouteSyncRequest(
+                        $operator,
+                        $eventId,
+                        $current->userId,
+                        $current->membershipId,
+                        $after['branch_id'],
+                        $after['id'],
+                        $routeId,
+                        $oldRoute === null,
+                        $fields,
+                        $occurredAt,
+                        TransferRouteKind::from($route['kind']),
+                        $removed,
+                    ));
+                    $usedOperationId = $usedOperationId || $recorded;
+                }
             } catch (OperationalServiceInProgress) {
                 throw new ReservationConflict('service_in_progress');
-            } catch (ArrivalRouteSyncConflict) {
+            } catch (RouteSyncConflict) {
                 throw new ReservationConflict;
             }
 
@@ -184,27 +183,37 @@ final readonly class Reservations
         return $this->enrichBatch($operator, [$saved])[0];
     }
 
-    /** @param array<string, mixed>|null $before */
-    private function validateReferences(string $operator, ReservationCommand $command, ?array $before): ?string
+    /**
+     * @param  array<string, mixed>|null  $before
+     * @return array{TransferRouteKind, ?string, ?string}
+     */
+    private function classifyRoute(string $operator, ReservationRouteInput $route, ?array $before): array
     {
-        $route = $command->route;
-        $header = $command->header;
-        $beforeRoute = $before['routes'][0] ?? null;
-
         $origin = $this->catalog->placeOn($operator, $route->originId, $route->businessDate);
         $destination = $this->catalog->placeOn($operator, $route->destinationId, $route->businessDate);
-        if ($origin === null || $destination === null
-            || ! in_array($origin['type'], ['airport', 'seaport'], true)
-            || $destination['type'] !== 'lodging') {
-            throw new InvalidArgumentException('Only arrival routes from airport or seaport to lodging are permitted.');
+        if ($origin === null || $destination === null) {
+            throw new InvalidArgumentException('Route places must exist on its business date.');
         }
-        if (($beforeRoute === null || $beforeRoute['origin_id'] !== $route->originId) && ! $origin['active']) {
+        if (($before === null || $before['origin_id'] !== $route->originId) && ! $origin['active']) {
             throw new InvalidArgumentException('Origin place must be active.');
         }
-        if (($beforeRoute === null || $beforeRoute['destination_id'] !== $route->destinationId) && ! $destination['active']) {
+        if (($before === null || $before['destination_id'] !== $route->destinationId) && ! $destination['active']) {
             throw new InvalidArgumentException('Destination place must be active.');
         }
 
+        $kind = TransferRouteKind::classify($origin['type'], $destination['type']);
+
+        return match ($kind) {
+            TransferRouteKind::Arrival   => [$kind, $route->originId, $destination['zone_id']],
+            TransferRouteKind::Departure => [$kind, $route->destinationId, $origin['zone_id']],
+            default                      => [$kind, null, null],
+        };
+    }
+
+    /** @param array<string, mixed>|null $before */
+    private function validateAttribution(string $operator, ReservationCommand $command, ?array $before): void
+    {
+        $header = $command->header;
         if ($header->source === 'agency') {
             $agencyId = (string) $header->agencyId;
             $agency = $this->agencies->agency($operator, $agencyId);
@@ -238,25 +247,39 @@ final readonly class Reservations
             }
         }
 
-        return $destination['zone_id'];
     }
 
-    /** @param array<string, mixed>|null $before */
-    private function resolveRate(string $operator, ReservationCommand $command, ?array $before, ?string $destinationZoneId): FrozenRate
-    {
-        $route = $command->route;
+    /** @param array<string, mixed>|null $before @param array<string, mixed>|null $beforeRoute */
+    private function resolveRate(
+        string $operator,
+        ReservationCommand $command,
+        ReservationRouteInput $route,
+        ?array $before,
+        ?array $beforeRoute,
+        TransferRouteKind $kind,
+        ?string $portId,
+        ?string $zoneId,
+    ): FrozenRate {
         $header = $command->header;
+        $travelers = RouteTravelers::effective($route->overrides(), [
+            'holder_name' => $header->holderName,
+            'adults'      => $header->adults,
+            'children'    => $header->children,
+            'infants'     => $header->infants,
+        ]);
+        $counts = array_intersect_key($travelers, array_flip(['adults', 'children', 'infants']));
         $choice = $route->rateChoice;
 
         if ($choice->choice === 'keep') {
-            $beforeRoute = $before['routes'][0];
+            if ($beforeRoute === null) {
+                throw new InvalidArgumentException('Keep rate choice requires an existing route.');
+            }
             if ($beforeRoute['origin_id'] !== $route->originId
                 || $beforeRoute['destination_id'] !== $route->destinationId
                 || $beforeRoute['business_date'] !== $route->businessDate
                 || $beforeRoute['mode'] !== $route->mode
-                || $before['adults'] !== $header->adults
-                || $before['children'] !== $header->children
-                || $before['infants'] !== $header->infants
+                || $beforeRoute['kind'] !== $kind->value
+                || array_intersect_key($beforeRoute['effective'], $counts) !== $counts
                 || $before['agency_id'] !== $header->agencyId) {
                 throw new ReservationConflict('rate_selection_required');
             }
@@ -264,13 +287,14 @@ final readonly class Reservations
             return FrozenRate::fromStoredRoute($beforeRoute);
         }
 
-        $options = $destinationZoneId === null ? [] : $this->rates->options($operator, new TransferRateSearch(
-            $route->originId,
-            $destinationZoneId,
+        $options = $portId === null || $zoneId === null ? [] : $this->rates->options($operator, new TransferRateSearch(
+            $portId,
+            $zoneId,
             $route->businessDate,
             $route->mode,
-            $header->totalPassengers(),
+            array_sum($counts),
             $header->agencyId,
+            $kind->value,
         ));
 
         if ($choice->choice === 'pending') {
@@ -278,16 +302,41 @@ final readonly class Reservations
                 throw new ReservationConflict('rate_available');
             }
 
-            return FrozenRate::pending($destinationZoneId);
+            return FrozenRate::pending($zoneId);
         }
 
         foreach ($options as $option) {
             if ($option['id'] === $choice->id && $option['revision'] === $choice->revision) {
-                return FrozenRate::authorized((string) $destinationZoneId, $option, $header->adults, $header->children, $header->infants);
+                return FrozenRate::authorized((string) $zoneId, $option, $counts['adults'], $counts['children'], $counts['infants']);
             }
         }
 
         throw new ReservationConflict('rate_changed');
+    }
+
+    /** @param array<string, mixed> $before @param array<string, mixed> $after @return list<string> */
+    private function changedFields(array $before, array $after): array
+    {
+        $fields = [];
+        foreach (['origin' => 'origin_id', 'destination' => 'destination_id', 'scheduled_at' => 'scheduled_at', 'mode' => 'mode'] as $field => $key) {
+            if ($before[$key] !== $after[$key]) {
+                $fields[] = $field;
+            }
+        }
+        foreach (['adults', 'children', 'infants'] as $key) {
+            if ($before['effective'][$key] !== $after['effective'][$key]) {
+                $fields[] = 'passengers';
+                break;
+            }
+        }
+        if ($before['flight'] !== $after['flight']) {
+            $fields[] = 'flight';
+        }
+        if ($before['effective']['lead_name'] !== $after['effective']['lead_name']) {
+            $fields[] = 'lead_name';
+        }
+
+        return $fields;
     }
 
     /**

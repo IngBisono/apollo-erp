@@ -23,7 +23,8 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
     public function byBusinessDate(string $operator, ?string $branchId, string $businessDate, ?string $mode = null): array
     {
         $query = $this->baseQuery($operator, $branchId)
-            ->where('route.business_date', $businessDate);
+            ->where('route.business_date', $businessDate)
+            ->whereNotNull('route.position');
         if ($mode !== null) {
             $query->where('route.mode', $mode);
         }
@@ -53,16 +54,12 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
                     ->on('res.id', '=', 'route.reservation_id');
             })
             ->where('route.operator_id', $operator)
-            ->where('route.classification', 'arrival')
             ->select([
                 'res.id as reservation_id',
                 'route.id as route_id',
                 'res.branch_id',
                 'res.code',
                 'res.holder_name',
-                'res.adults',
-                'res.children',
-                'res.infants',
                 'res.language',
                 'res.phone',
                 'res.public_notes',
@@ -73,7 +70,12 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
                 'route.business_date',
                 'route.mode',
                 'route.flight',
-            ]);
+                'route.kind',
+            ])
+            ->selectRaw('COALESCE(route.lead_name, res.holder_name) AS lead_name,
+                COALESCE(route.adults, res.adults) AS adults,
+                COALESCE(route.children, res.children) AS children,
+                COALESCE(route.infants, res.infants) AS infants');
 
         if ($branchId !== null) {
             $query->where('res.branch_id', $branchId);
@@ -90,6 +92,8 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
      *     branch_id: ?string,
      *     code: string,
      *     holder_name: string,
+     *     lead_name: string,
+     *     kind: string,
      *     adults: int,
      *     children: int,
      *     infants: int,
@@ -128,6 +132,8 @@ final readonly class PostgresOperationalRouteDirectory implements OperationalRou
                 'branch_id'        => $row->branch_id === null ? null : (string) $row->branch_id,
                 'code'             => (string) $row->code,
                 'holder_name'      => (string) $row->holder_name,
+                'lead_name'        => (string) $row->lead_name,
+                'kind'             => (string) $row->kind,
                 'adults'           => (int) $row->adults,
                 'children'         => (int) $row->children,
                 'infants'          => (int) $row->infants,

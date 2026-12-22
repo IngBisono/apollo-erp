@@ -137,7 +137,7 @@ try {
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_rates_transfer_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (holder_name, email, phone, adults, children, infants, language, public_notes, internal_notes, source, agency_id, contact_id, agency_reference, representative_user_id, revision) ON TABLE public.apollo_reservations TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.apollo_reservation_members TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT, UPDATE (origin_id, destination_id, classification, mode, scheduled_at, business_date, flight, zone_id, rate_status, rate_id, rate_revision, rate_amount, rate_charge_unit, rate_currency, rate_vehicle, rate_max_passengers, total_amount, total_status) ON TABLE public.apollo_reservation_routes TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (position, origin_id, destination_id, kind, mode, scheduled_at, business_date, flight, lead_name, adults, children, infants, zone_id, rate_status, rate_id, rate_revision, rate_amount, rate_charge_unit, rate_currency, rate_vehicle, rate_max_passengers, total_amount, total_status) ON TABLE public.apollo_reservation_routes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (last_number) ON TABLE public.apollo_reservation_sequences TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_reservation_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (name, description, active, duration_minutes, transport_included, children_allowed, infants_allowed, min_passengers, max_passengers, weekdays, seasons, closed_dates, supplier_ids, revision) ON TABLE public.apollo_excursions TO '.$role);
@@ -145,7 +145,7 @@ try {
         $connection->statement('GRANT SELECT, INSERT, UPDATE (place_id, shift_id, supplier_id, pickup_time, location, instructions, active, revision) ON TABLE public.apollo_excursion_pickups TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_excursion_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_services, public.apollo_operations_mission_services, public.apollo_operations_mission_stops TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT, UPDATE (planning_status, execution_status, route_changed, assignment_kind, supplier_id, driver_name, vehicle_label, revision) ON TABLE public.apollo_operations_missions TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (planning_status, execution_status, route_changed, closed, assignment_kind, supplier_id, driver_name, vehicle_label, revision) ON TABLE public.apollo_operations_missions TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_mission_events TO '.$role);
         foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
             $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);

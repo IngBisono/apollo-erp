@@ -25,8 +25,10 @@ use Apollo\Rates\RatesServiceProvider;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
-use Apollo\Reservations\Contracts\ArrivalRouteSync;
-use Apollo\Reservations\Contracts\ArrivalRouteSyncRequest;
+use Apollo\Reservations\Contracts\RouteSync;
+use Apollo\Reservations\Contracts\RouteSyncConflict;
+use Apollo\Reservations\Contracts\RouteSyncRequest;
+use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
@@ -114,12 +116,15 @@ if (($argv[1] ?? '') === 'assign-contender') {
 
 function opsReservationCommand(string $id, string $operation, int $expectedRevision, string $instant, int $adults = 2, string $originId = OPS_AIRPORT, string $mode = 'private', string $notes = 'Nota inicial', string $rateId = OPS_RATE, ?string $flight = 'AA900'): ReservationCommand
 {
+    $routeId = $expectedRevision === 0 ? null : DB::table('apollo_reservation_routes')
+        ->where('operator_id', OPS_OPERATOR)->where('reservation_id', $id)->where('position', 1)->value('id');
+
     return new ReservationCommand(
         $id,
         $operation,
         $expectedRevision,
         new ReservationHeaderInput('Titular Ops', 'ops-private@example.invalid', '809-555-0144', $adults, 0, 0, [], 'es', 'Public '.$notes, 'Internal '.$notes, 'office', null, null, null, false, null),
-        new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, $flight, RateChoice::authorized($rateId, 1)),
+        [new ReservationRouteInput($originId, OPS_LODGING, ReservationText::parseInstant($instant), $mode, $flight, RateChoice::authorized($rateId, 1), $routeId)],
     );
 }
 
@@ -172,15 +177,15 @@ $appWithoutOps->register(ReservationsServiceProvider::class);
 fails(fn () => $appWithoutOps->make(Reservations::class), BindingResolutionException::class);
 
 // 1. Atomic rollback test: if Operations sync fails, Reservation is NOT saved either.
-$failingSync = new class implements ArrivalRouteSync
+$failingSync = new class implements RouteSync
 {
-    public function syncRoute(ArrivalRouteSyncRequest $request): void
+    public function syncRoute(RouteSyncRequest $request): bool
     {
         throw new RuntimeException('Simulated operations failure');
     }
 };
-$originalSync = $app->make(ArrivalRouteSync::class);
-$app->instance(ArrivalRouteSync::class, $failingSync);
+$originalSync = $app->make(RouteSync::class);
+$app->instance(RouteSync::class, $failingSync);
 $rollbackResId = (string) Str::uuid();
 $rollbackReservations = $app->make(Reservations::class);
 try {
@@ -192,7 +197,7 @@ try {
         && DB::table('apollo_operations_services')->where('reservation_id', $rollbackResId)->doesntExist(),
         'Operations failure rolls back reservation and route atomically');
 }
-$app->instance(ArrivalRouteSync::class, $originalSync);
+$app->instance(RouteSync::class, $originalSync);
 
 // 2. Reservation create -> exactly 1 service, 1 mission, 2 stops (pickup, dropoff); replay duplicates nothing.
 $resId = (string) Str::uuid();
@@ -205,6 +210,17 @@ check($services->count() === 1, 'Create creates 1 operational service even after
 $svcId = (string) $services->first()->id;
 $view = $operations->findService($svcId);
 $missionId = $view['mission_id'];
+$legacySyncFingerprint = hash('sha256', json_encode([
+    'sync'           => 'create',
+    'operation_id'   => $createOpId,
+    'reservation_id' => $resId,
+    'route_id'       => $createdRes['routes'][0]['id'],
+    'mission_id'     => $missionId,
+    'changed_fields' => [],
+], JSON_THROW_ON_ERROR));
+check(DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)
+    ->where('operation_id', $createOpId)->value('fingerprint') === $legacySyncFingerprint,
+    'Arrival mission sync preserves the original fingerprint format');
 check(count($view['stops']) === 2 && $view['stops'][0]['stop_type'] === 'pickup' && $view['stops'][1]['stop_type'] === 'dropoff',
     'Two ordered pickup/dropoff stops created');
 check($view['stops'][0]['place_name'] === 'Ops Airport One' && $view['stops'][1]['place_name'] === 'Ops Hotel',
@@ -270,6 +286,68 @@ check($afterFlightEdit['route_changed'] === true && $afterFlightEdit['revision']
 check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['changed_fields'] === ['flight'],
     'Flight-only route_changed event records flight');
 
+// Other suites share this database and may leave history that the rollback guard rejects by design.
+// Set it aside only inside a transaction that is always rolled back, triggers and schema included.
+$incompatibleEvents = static fn () => DB::table('apollo_operations_mission_events')
+    ->where(static fn ($query) => $query->where('event_type', 'route_removed')->orWhereJsonContains('changed_fields', 'lead_name'));
+$incompatibleHistory = static fn (): array => [
+    DB::table('apollo_operations_missions')->where('closed', true)->orderBy('id')->pluck('id')->all(),
+    $incompatibleEvents()->orderBy('operation_id')->pluck('operation_id')->all(),
+];
+$withCompatibleHistory = static function (callable $test) use ($incompatibleEvents, $incompatibleHistory): void {
+    DB::beginTransaction();
+    try {
+        DB::statement('ALTER TABLE apollo_operations_mission_events DISABLE TRIGGER apollo_operations_mission_events_append_only');
+        $incompatibleEvents()->delete();
+        DB::statement('ALTER TABLE apollo_operations_mission_events ENABLE TRIGGER apollo_operations_mission_events_append_only');
+        DB::table('apollo_operations_missions')->where('closed', true)->update(['closed' => false]);
+        check($incompatibleHistory() === [[], []], 'Rollback checks start without incompatible history');
+        $test();
+    } finally {
+        DB::rollBack();
+    }
+};
+
+$sharedHistory = $incompatibleHistory();
+$syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_23_000001_sync_all_transfer_routes.php';
+$withCompatibleHistory(function () use ($syncMigration, $unassignedSvcId, $operations): void {
+    $syncMigration->down();
+    check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'), 'Rollback restores the previous mission schema');
+    $syncMigration->up();
+    check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
+});
+
+$rollbackMissionId = $afterFlightEdit['mission_id'];
+foreach (['closed', 'route_removed', 'lead_name'] as $history) {
+    $withCompatibleHistory(function () use ($syncMigration, $rollbackMissionId, $actorUserId, $history): void {
+        if ($history === 'closed') {
+            DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
+                ->update(['closed' => true, 'route_changed' => false]);
+        } else {
+            DB::table('apollo_operations_mission_events')->insert([
+                'operator_id'         => OPS_OPERATOR,
+                'operation_id'        => (string) Str::uuid(),
+                'mission_id'          => $rollbackMissionId,
+                'event_type'          => $history === 'route_removed' ? 'route_removed' : 'route_changed',
+                'actor_user_id'       => $actorUserId,
+                'actor_membership_id' => (string) Str::uuid(),
+                'fingerprint'         => str_repeat('0', 64),
+                'changed_fields'      => $history === 'lead_name' ? '["lead_name"]' : '[]',
+                'after'               => json_encode(['revision' => 5], JSON_THROW_ON_ERROR),
+                'occurred_at'         => '2032-01-16T20:00:00Z',
+            ]);
+        }
+        try {
+            $syncMigration->down();
+            check(false, 'Rollback must reject incompatible operations history: '.$history);
+        } catch (QueryException $error) {
+            check(str_contains($error->getMessage(), 'Cannot roll back transfer route sync'), 'Rollback reports the incompatible operations history');
+        }
+    });
+}
+check($incompatibleHistory() === $sharedHistory && DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'),
+    'Migration rollback checks leave shared history and schema untouched');
+
 // 6b. Legacy route created without an operations service is backfilled on first reservation edit.
 $legacyResId = (string) Str::uuid();
 $legacyRouteId = (string) Str::uuid();
@@ -286,7 +364,7 @@ DB::table('apollo_reservations')->insert([
 ]);
 DB::table('apollo_reservation_routes')->insert([
     'operator_id'         => OPS_OPERATOR, 'id' => $legacyRouteId, 'reservation_id' => $legacyResId, 'position' => 1,
-    'origin_id'           => OPS_AIRPORT, 'destination_id' => OPS_LODGING, 'classification' => 'arrival', 'mode' => 'private',
+    'origin_id'           => OPS_AIRPORT, 'destination_id' => OPS_LODGING, 'kind' => 'arrival', 'mode' => 'private',
     'scheduled_at'        => '2032-01-17T18:00:00Z', 'business_date' => '2032-01-17', 'flight' => null,
     'zone_id'             => OPS_ZONE, 'rate_status' => 'authorized', 'rate_id' => OPS_RATE, 'rate_revision' => 1,
     'rate_amount'         => '99.99', 'rate_charge_unit' => 'service', 'rate_currency' => 'USD', 'rate_vehicle' => 'SUV',
@@ -300,6 +378,46 @@ check($legacySvc !== null, 'Editing route without service backfills operational 
 $legacyView = $operations->findService((string) $legacySvc->id);
 check(count($legacyView['stops']) === 2 && $operations->events((string) $legacySvc->id, 1)['data'][0]['event_type'] === 'mission_created',
     'Backfilled route creates mission, two stops and mission_created event');
+
+$legacyMissionId = $legacyView['mission_id'];
+$legacyAssignmentOp = (string) Str::uuid();
+$legacyAssignment = AssignmentInput::own('Legacy Driver', 'Legacy Van');
+$legacyMissionBefore = [
+    'planning_status' => 'unassigned', 'execution_status' => 'pending', 'route_changed' => false,
+    'assignment'      => null, 'revision' => 1,
+];
+$legacyMissionAfter = [
+    ...$legacyMissionBefore, 'planning_status' => 'assigned', 'assignment' => $legacyAssignment->toArray(), 'revision' => 2,
+];
+DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $legacyMissionId)->update([
+    'planning_status' => 'assigned', 'assignment_kind' => 'own', 'driver_name' => 'Legacy Driver',
+    'vehicle_label'   => 'Legacy Van', 'revision' => 2,
+]);
+DB::table('apollo_operations_mission_events')->insert([
+    'operator_id'         => OPS_OPERATOR,
+    'operation_id'        => $legacyAssignmentOp,
+    'mission_id'          => $legacyMissionId,
+    'event_type'          => 'assigned',
+    'actor_user_id'       => $actorUserId,
+    'actor_membership_id' => 'c518f09e-fe26-4bd0-90a9-be1262486314',
+    'fingerprint'         => hash('sha256', json_encode([
+        'action'     => 'assign', 'mission_id' => $legacyMissionId, 'expected_revision' => 1,
+        'assignment' => $legacyAssignment->toArray(), 'reason' => null,
+    ], JSON_THROW_ON_ERROR)),
+    'reason'              => null,
+    'changed_fields'      => '[]',
+    'before'              => json_encode($legacyMissionBefore, JSON_THROW_ON_ERROR),
+    'after'               => json_encode($legacyMissionAfter, JSON_THROW_ON_ERROR),
+    'occurred_at'         => gmdate('c'),
+]);
+$legacyEvents = array_column($operations->events((string) $legacySvc->id, 1)['data'], null, 'operation_id');
+$legacyEvent = $legacyEvents[$legacyAssignmentOp];
+check($legacyEvent['before']['closed'] === false && $legacyEvent['after']['closed'] === false,
+    'Legacy mission history defaults both event snapshots to open');
+$legacyMissionReplay = $operations->assign($legacyMissionId, $legacyAssignmentOp, 1, $legacyAssignment, null);
+check($legacyMissionReplay['revision'] === 2 && $legacyMissionReplay['closed'] === false
+    && $legacyMissionReplay['mission_id'] === $legacyMissionId,
+    'Legacy mission assignment replays with its original fingerprint and open state');
 
 // 6c. Simultaneous assignment with same expected_revision: one wins, one gets conflict with no losing event.
 $assignConn = 'apollo-ops-assign-'.Str::uuid();
@@ -369,13 +487,40 @@ try {
 }
 check($operations->findService($unassignedSvcId)['flight'] === 'BB123', 'Rolled-back operation_id edit collision leaves flight unchanged');
 
+// A change reaching RouteSync after removal cannot reopen the closed mission.
+$closedReservationId = (string) Str::uuid();
+$closedReservation = $reservations->apply(opsReservationCommand(
+    $closedReservationId, $closedReservationId, 0, '2032-01-19T10:00:00-04:00',
+));
+$closedRouteId = $closedReservation['routes'][0]['id'];
+$closedServiceId = (string) DB::table('apollo_operations_services')
+    ->where('operator_id', OPS_OPERATOR)->where('route_id', $closedRouteId)->value('id');
+$removalSync = new RouteSyncRequest(
+    OPS_OPERATOR, (string) Str::uuid(), $actorUserId, 'c518f09e-fe26-4bd0-90a9-be1262486314',
+    null, $closedReservationId, $closedRouteId, false, [], '2032-01-19T00:00:00+00:00',
+    TransferRouteKind::Arrival, isRemoval: true,
+);
+check(DB::transaction(fn () => $originalSync->syncRoute($removalSync)), 'Removal sync closes the mission');
+$closedService = $operations->findService($closedServiceId);
+check($closedService['closed'] === true, 'Mission is closed after removal sync');
+$closedEvents = $operations->events($closedServiceId, 1);
+$lateSync = new RouteSyncRequest(
+    OPS_OPERATOR, (string) Str::uuid(), $actorUserId, 'c518f09e-fe26-4bd0-90a9-be1262486314',
+    null, $closedReservationId, $closedRouteId, false, ['flight'], '2032-01-19T00:01:00+00:00',
+    TransferRouteKind::Arrival,
+);
+fails(fn () => DB::transaction(fn () => $originalSync->syncRoute($lateSync)), RouteSyncConflict::class);
+check($operations->findService($closedServiceId) === $closedService
+    && $operations->events($closedServiceId, 1) === $closedEvents,
+    'Rejected sync preserves the closed mission and its event history');
+
 foreach ([
-    new ArrivalRouteSyncRequest('INVALID_OPERATOR', (string) Str::uuid(), 1, (string) Str::uuid(), null, (string) Str::uuid(), (string) Str::uuid(), true, [], '2032-01-19T00:00:00+00:00'),
-    new ArrivalRouteSyncRequest(OPS_OPERATOR, (string) Str::uuid(), -1, (string) Str::uuid(), null, $unassignedEditResId, $operations->findService($unassignedSvcId)['route_id'], false, ['flight'], '2032-01-19T00:00:00+00:00'),
+    new RouteSyncRequest('INVALID_OPERATOR', (string) Str::uuid(), 1, (string) Str::uuid(), null, (string) Str::uuid(), (string) Str::uuid(), true, [], '2032-01-19T00:00:00+00:00', TransferRouteKind::Arrival),
+    new RouteSyncRequest(OPS_OPERATOR, (string) Str::uuid(), -1, (string) Str::uuid(), null, $unassignedEditResId, $operations->findService($unassignedSvcId)['route_id'], false, ['flight'], '2032-01-19T00:00:00+00:00', TransferRouteKind::Arrival),
 ] as $badSyncRequest) {
     try {
         DB::transaction(fn () => $originalSync->syncRoute($badSyncRequest));
-        check(false, 'Non-23505 SQL violation must not be swallowed by ArrivalRouteSync');
+        check(false, 'Non-23505 SQL violation must not be swallowed by RouteSync');
     } catch (QueryException $error) {
         check($error->getCode() === '23514', 'Non-23505 QueryException propagates unchanged');
     }

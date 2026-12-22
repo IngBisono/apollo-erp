@@ -348,6 +348,7 @@ function ReservationFormInner({
           reservationId: existingReservation.id,
           body: buildReviseReservationBody({
             expectedRevision: existingReservation.revision,
+            route: existingReservation.routes[0],
             values,
             scheduledAt: check.scheduledAt,
             adults: check.adults,

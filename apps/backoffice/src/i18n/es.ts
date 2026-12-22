@@ -1628,6 +1628,7 @@ export const es = {
         reasonColumn: "Motivo",
         noReason: "—",
         missionCreated: "Servicio operativo creado",
+        routeRemoved: "Ruta retirada de la planificación",
         routeReviewed: "Cambio de reservación revisado: se mantuvo la asignación",
         routeChangedFallback: "Cambió la ruta o los datos de la reservación",
         changedPrefix: "Cambió",
@@ -1638,6 +1639,7 @@ export const es = {
           mode: "la modalidad",
           passengers: "los pasajeros",
           flight: "el vuelo",
+          lead_name: "el encargado",
         },
         unassigned: "Se quitó la asignación",
         executionTransitions: {

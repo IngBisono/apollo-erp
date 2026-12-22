@@ -7,11 +7,11 @@ namespace Apollo\Operations;
 use Apollo\Operations\Application\OperationStore;
 use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationText;
-use Apollo\Operations\Infrastructure\PostgresArrivalRouteSync;
 use Apollo\Operations\Infrastructure\PostgresOperationStore;
+use Apollo\Operations\Infrastructure\PostgresRouteSync;
 use Apollo\Operations\Infrastructure\SystemOperationClock;
 use Apollo\Operations\Interfaces\OperationsController;
-use Apollo\Reservations\Contracts\ArrivalRouteSync;
+use Apollo\Reservations\Contracts\RouteSync;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -22,7 +22,7 @@ final class OperationsServiceProvider extends ServiceProvider
     {
         $this->app->bindIf(OperationClock::class, SystemOperationClock::class);
         $this->app->bind(OperationStore::class, fn (): PostgresOperationStore => new PostgresOperationStore(DB::connection()));
-        $this->app->bind(ArrivalRouteSync::class, fn (): PostgresArrivalRouteSync => new PostgresArrivalRouteSync(DB::connection()));
+        $this->app->bind(RouteSync::class, fn (): PostgresRouteSync => new PostgresRouteSync(DB::connection()));
     }
 
     public function boot(): void

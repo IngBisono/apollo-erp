@@ -6,9 +6,9 @@ namespace Apollo\Reservations\Contracts;
 
 use InvalidArgumentException;
 
-final readonly class ArrivalRouteSyncRequest
+final readonly class RouteSyncRequest
 {
-    public const CHANGEABLE_FIELDS = ['origin', 'destination', 'scheduled_at', 'mode', 'passengers', 'flight'];
+    public const CHANGEABLE_FIELDS = ['origin', 'destination', 'scheduled_at', 'mode', 'passengers', 'flight', 'lead_name'];
 
     /** @param list<string> $changedFields */
     public function __construct(
@@ -22,8 +22,12 @@ final readonly class ArrivalRouteSyncRequest
         public bool $isCreate,
         public array $changedFields,
         public string $occurredAt,
+        public TransferRouteKind $kind,
+        public bool $isRemoval = false,
     ) {
-        if (count(array_unique($changedFields)) !== count($changedFields)) {
+        if (($isCreate && $isRemoval)
+            || (($isCreate || $isRemoval) && $changedFields !== [])
+            || count(array_unique($changedFields)) !== count($changedFields)) {
             throw new InvalidArgumentException('Invalid changed fields list.');
         }
         foreach ($changedFields as $field) {

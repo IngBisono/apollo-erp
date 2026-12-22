@@ -236,7 +236,7 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * List daily operational arrival services
+         * List daily operational transfer services
          * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields.
          */
         readonly get: operations["listOperationServices"];
@@ -262,7 +262,7 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * Read an operational arrival service
+         * Read an operational transfer service
          * @description Requires operations.view. Branch-scoped memberships receive 404 for services outside their branch. Never includes price, rate, total, commercial condition or customer email.
          */
         readonly get: operations["getOperationService"];
@@ -412,14 +412,14 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * List arrival transfer reservations
-         * @description Requires a current operator membership with reservations.view. Operations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator reservations. Sorted by scheduled_at and id, up to 25 per page with batch-resolved place and agency names.
+         * List transfer reservations
+         * @description Requires a current operator membership with reservations.view. Operations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator reservations. Date, mode and rate status filters use the first route. Sorted by its scheduled_at and reservation id, up to 25 per page with batch-resolved place and agency names.
          */
         readonly get: operations["listReservations"];
         readonly put?: never;
         /**
-         * Create an arrival transfer reservation
-         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Creating with an already used reservation id returns a generic 409 conflict without exposing details of the existing reservation. Saves actor branchId and freezes route zone, rate snapshot and exact decimal total.
+         * Create a transfer reservation
+         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Creating with an already used reservation id returns a generic 409 conflict without exposing details of the existing reservation. Saves the actor branch, classifies each route and freezes its zone, rate snapshot and exact decimal total when available.
          */
         readonly post: operations["createReservation"];
         readonly delete?: never;
@@ -465,7 +465,7 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * Read an arrival reservation
+         * Read a transfer reservation
          * @description Requires reservations.view. Branch-scoped memberships receive 404 for reservations outside their branch.
          */
         readonly get: operations["getReservation"];
@@ -475,8 +475,8 @@ export interface paths {
         readonly options?: never;
         readonly head?: never;
         /**
-         * Revise an arrival reservation
-         * @description Requires reservations.write and explicit canonical fields. Preserves original branch and route ID. Replay with identical actor and intent returns the recorded snapshot.
+         * Revise a transfer reservation
+         * @description Requires reservations.write and explicit canonical fields. Preserves the original branch and IDs of retained routes. Omitted existing routes are removed in the same revision. Replay with identical actor and intent returns the recorded snapshot.
          */
         readonly patch: operations["reviseReservation"];
         readonly trace?: never;
@@ -572,7 +572,7 @@ export interface paths {
         };
         /**
          * Find authorized transfer rate options
-         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates valid on the service date and able to carry the passenger total. Compatible agency rates take precedence; otherwise the general rates apply. An empty list means rate pending. The result does not select a rate or calculate totals.
+         * @description Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates valid on the service date and able to carry the passenger total. Compatible agency rates take precedence; otherwise the general rates apply. For departures (direction=departure), only bidirectional rates are eligible. The departure rule is provisional pending owner confirmation. An empty list means rate pending. The result does not select a rate or calculate totals.
          */
         readonly get: operations["getTransferRateOptions"];
         readonly put?: never;
@@ -1865,6 +1865,9 @@ export interface components {
             readonly stops: readonly components["schemas"]["OperationStop"][];
             readonly attention: readonly ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
             readonly as_of: components["schemas"]["OperationBusinessInstant"];
+            readonly kind: components["schemas"]["TransferRouteKind"];
+            readonly lead_name: string;
+            readonly closed: boolean;
         };
         readonly OperationServiceResponse: {
             readonly data: components["schemas"]["OperationService"];
@@ -1912,16 +1915,17 @@ export interface components {
             readonly route_changed: boolean;
             readonly assignment: components["schemas"]["OperationEventAssignment"];
             readonly revision: number;
+            readonly closed: boolean;
         };
         readonly OperationMissionEvent: {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly mission_id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition";
+            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition" | "route_removed";
             readonly actor_user_id: number;
             readonly actor_name: string | null;
             readonly reason: string | null;
-            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight")[];
+            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight" | "lead_name")[];
             readonly before: components["schemas"]["OperationEventMissionState"] | null;
             readonly after: components["schemas"]["OperationEventMissionState"];
             readonly occurred_at: components["schemas"]["UtcInstant"];
@@ -1976,6 +1980,9 @@ export interface components {
             /** @constant */
             readonly choice: "keep";
         };
+        /** @enum {string} */
+        readonly TransferRouteKind: "arrival" | "departure" | "interport" | "local";
+        /** @description Null overrides inherit from the header. Passenger overrides must be supplied as three integers or left unset. */
         readonly ReservationRouteInput: {
             readonly origin_id: components["schemas"]["Uuid"];
             readonly destination_id: components["schemas"]["Uuid"];
@@ -1984,7 +1991,12 @@ export interface components {
             readonly mode: "private" | "shared";
             readonly flight?: string | null;
             readonly rate: components["schemas"]["ReservationRateChoiceCreate"];
+            readonly lead_name?: string | null;
+            readonly adults?: number | null;
+            readonly children?: number | null;
+            readonly infants?: number | null;
         };
+        /** @description Null overrides inherit from the header. Passenger overrides must be supplied as three integers or three nulls. */
         readonly ReservationRouteRevisionInput: {
             readonly origin_id: components["schemas"]["Uuid"];
             readonly destination_id: components["schemas"]["Uuid"];
@@ -1993,6 +2005,12 @@ export interface components {
             readonly mode: "private" | "shared";
             readonly flight: string | null;
             readonly rate: components["schemas"]["ReservationRateChoiceRevision"];
+            readonly lead_name: string | null;
+            readonly adults: number | null;
+            readonly children: number | null;
+            readonly infants: number | null;
+            /** @description Existing route on this reservation. Omit to add a route. */
+            readonly id?: components["schemas"]["Uuid"];
         };
         readonly ReservationFrozenRate: {
             readonly id: components["schemas"]["Uuid"];
@@ -2009,8 +2027,6 @@ export interface components {
             readonly id: components["schemas"]["Uuid"];
             readonly origin_id: components["schemas"]["Uuid"];
             readonly destination_id: components["schemas"]["Uuid"];
-            /** @constant */
-            readonly classification: "arrival";
             /** @enum {string} */
             readonly mode: "private" | "shared";
             readonly scheduled_at: components["schemas"]["ReservationBusinessInstant"];
@@ -2024,6 +2040,17 @@ export interface components {
             readonly total: string | null;
             /** @enum {string} */
             readonly total_status: "calculated" | "rule_pending" | "rate_pending";
+            readonly kind: components["schemas"]["TransferRouteKind"];
+            readonly lead_name: string | null;
+            readonly adults: number | null;
+            readonly children: number | null;
+            readonly infants: number | null;
+            readonly effective: {
+                readonly lead_name: string;
+                readonly adults: number;
+                readonly children: number;
+                readonly infants: number;
+            };
         };
         readonly ReservationRoute: {
             readonly id: components["schemas"]["Uuid"];
@@ -2031,8 +2058,6 @@ export interface components {
             readonly origin_name: string | null;
             readonly destination_id: components["schemas"]["Uuid"];
             readonly destination_name: string | null;
-            /** @constant */
-            readonly classification: "arrival";
             /** @enum {string} */
             readonly mode: "private" | "shared";
             readonly scheduled_at: components["schemas"]["ReservationBusinessInstant"];
@@ -2046,6 +2071,17 @@ export interface components {
             readonly total: string | null;
             /** @enum {string} */
             readonly total_status: "calculated" | "rule_pending" | "rate_pending";
+            readonly kind: components["schemas"]["TransferRouteKind"];
+            readonly lead_name: string | null;
+            readonly adults: number | null;
+            readonly children: number | null;
+            readonly infants: number | null;
+            readonly effective: {
+                readonly lead_name: string;
+                readonly adults: number;
+                readonly children: number;
+                readonly infants: number;
+            };
         };
         readonly ReservationSnapshot: {
             readonly id: components["schemas"]["Uuid"];
@@ -2241,14 +2277,13 @@ export interface components {
             readonly data: readonly components["schemas"]["ReservationRepresentative"][];
         };
         readonly ReservationVoucherRoute: {
-            /** @constant */
-            readonly classification: "arrival";
             /** @enum {string} */
             readonly mode: "private" | "shared";
             readonly origin_name: string | null;
             readonly destination_name: string | null;
             readonly scheduled_at: components["schemas"]["ReservationBusinessInstant"];
             readonly flight: string | null;
+            readonly kind: components["schemas"]["TransferRouteKind"];
         };
         readonly ReservationVoucher: {
             readonly code: string;
@@ -3610,7 +3645,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Daily arrival operation services */
+            /** @description Daily transfer operation services */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3637,7 +3672,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Operational arrival service */
+            /** @description Operational transfer service */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3851,7 +3886,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description List arrival reservations */
+            /** @description List transfer reservations */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3881,7 +3916,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Created arrival reservation */
+            /** @description Created transfer reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3941,7 +3976,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Arrival reservation */
+            /** @description Transfer reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3974,7 +4009,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Revised arrival reservation */
+            /** @description Revised transfer reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;

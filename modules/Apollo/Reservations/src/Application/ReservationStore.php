@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Reservations\Application;
 
 use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\FrozenRate;
 
 interface ReservationStore
@@ -21,8 +22,12 @@ interface ReservationStore
     /** @param array<string, mixed> $filters @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
     public function list(string $operator, ?string $branchId, array $filters, int $page): array;
 
-    /** @param array<string, mixed>|null $before @return array<string, mixed> */
-    public function save(AuthorizedActor $actor, ReservationCommand $command, FrozenRate $rate, ?array $before): array;
+    /**
+     * @param  list<array{kind: TransferRouteKind, rate: FrozenRate}>  $resolved
+     * @param  array<string, mixed>|null  $before
+     * @return array<string, mixed>
+     */
+    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before): array;
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
     public function history(string $operator, string $id, int $page): array;

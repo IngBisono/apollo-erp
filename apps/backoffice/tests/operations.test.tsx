@@ -145,6 +145,9 @@ const baseService: OperationService = {
   route_id: ROUTE_1_ID,
   branch_id: "puj-01",
   code: "R-0101",
+  kind: "arrival",
+  lead_name: "Titular sintético",
+  closed: false,
   holder_name: "Mateo Santana",
   adults: 2,
   children: 1,
@@ -191,6 +194,7 @@ const sampleEvents: readonly OperationMissionEvent[] = [
     reason: "Actualización desde reserva",
     changed_fields: ["scheduled_at", "passengers"],
     before: {
+      closed: false,
       planning_status: "assigned",
       execution_status: "pending",
       route_changed: false,
@@ -204,6 +208,7 @@ const sampleEvents: readonly OperationMissionEvent[] = [
       revision: 1,
     },
     after: {
+      closed: false,
       planning_status: "assigned",
       execution_status: "pending",
       route_changed: true,
@@ -1358,6 +1363,7 @@ describe("Operations daily board and detail UI (#17)", () => {
       changed_fields: [],
       before: null,
       after: {
+        closed: false,
         planning_status: "assigned",
         execution_status: "pending",
         route_changed: false,

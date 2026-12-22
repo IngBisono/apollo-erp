@@ -54,12 +54,15 @@ $reservations = $app->make(Reservations::class);
 
 function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder'): ReservationCommand
 {
+    $routeId = $expectedRevision === 0 ? null : DB::table('apollo_reservation_routes')
+        ->where('operator_id', RES_OPERATOR)->where('reservation_id', $id)->where('position', 1)->value('id');
+
     return new ReservationCommand(
         $id,
         $operation,
         $expectedRevision,
         new ReservationHeaderInput($holder, null, null, 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
-        new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant($instant), 'private', null, $choice),
+        [new ReservationRouteInput(RES_AIRPORT, RES_LODGING, ReservationText::parseInstant($instant), 'private', null, $choice, $routeId)],
     );
 }
 
@@ -216,5 +219,46 @@ check(count($page2['data']) === 1 && $page2['has_more'] === false, 'Page 2 retur
 $allPagedIds = array_merge(array_column($page1['data'], 'id'), array_column($page2['data'], 'id'));
 sort($tiedIds, SORT_STRING);
 check($allPagedIds === $tiedIds, 'Same scheduled_at breaks ties by reservation id ascending');
+
+// A pre-upgrade revision stores classification and has no route overrides or effective travelers.
+$legacyOperationId = (string) Str::uuid();
+$legacyCommand = reservationCommand($firstId, $legacyOperationId, 2, '2031-01-01T04:00:00Z', RateChoice::keep(), 'Legacy Holder');
+$legacyRouteIntent = array_diff_key($legacyCommand->routes[0]->fingerprintData(), [
+    'id' => null, 'lead_name' => null, 'adults' => null, 'children' => null, 'infants' => null,
+]);
+$legacyBefore = $edited;
+$legacyBefore['routes'][0] = [
+    ...array_diff_key($edited['routes'][0], [
+        'kind' => null, 'lead_name' => null, 'adults' => null, 'children' => null, 'infants' => null, 'effective' => null,
+    ]),
+    'classification' => 'arrival',
+];
+$legacyAfter = [...$legacyBefore, 'holder_name' => 'Legacy Holder', 'revision' => 3];
+DB::table('apollo_reservations')->where('operator_id', RES_OPERATOR)->where('id', $firstId)
+    ->update(['holder_name' => $legacyAfter['holder_name'], 'revision' => $legacyAfter['revision']]);
+DB::table('apollo_reservation_changes')->insert([
+    'operator_id'         => RES_OPERATOR,
+    'operation_id'        => $legacyOperationId,
+    'entity_id'           => $firstId,
+    'actor_user_id'       => 1,
+    'actor_membership_id' => 'b518f09e-fe26-4bd0-90a9-be1262486314',
+    'fingerprint'         => hash('sha256', json_encode([
+        $firstId, 2, $legacyCommand->header->fingerprintData(), $legacyRouteIntent,
+    ], JSON_THROW_ON_ERROR)),
+    'before'              => json_encode($legacyBefore, JSON_THROW_ON_ERROR),
+    'after'               => json_encode($legacyAfter, JSON_THROW_ON_ERROR),
+    'occurred_at'         => gmdate('c'),
+]);
+$legacyEvent = array_column($reservations->history($firstId, 1)['data'], null, 'operation_id')[$legacyOperationId];
+foreach (['before' => $legacyBefore, 'after' => $legacyAfter] as $side => $snapshot) {
+    $legacyRoute = $legacyEvent[$side]['routes'][0];
+    check($legacyRoute['kind'] === 'arrival' && ! array_key_exists('classification', $legacyRoute)
+        && array_intersect_key($legacyRoute, $legacyCommand->routes[0]->overrides()) === $legacyCommand->routes[0]->overrides()
+        && $legacyRoute['effective'] === ['lead_name' => $snapshot['holder_name'], 'adults' => 2, 'children' => 0, 'infants' => 0],
+        'Legacy history projects the route using the header from its own revision');
+}
+$legacyReplay = $reservations->apply($legacyCommand);
+check($legacyReplay['revision'] === 3 && $legacyReplay['routes'][0] === $legacyEvent['after']['routes'][0],
+    'Replay accepts the stored pre-upgrade fingerprint with the existing route ID');
 
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";

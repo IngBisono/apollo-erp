@@ -21,17 +21,35 @@ final readonly class ReservationRouteInput
         public string $mode,
         public ?string $flight,
         public RateChoice $rateChoice,
+        public ?string $id = null,
+        public ?string $leadName = null,
+        public ?int $adults = null,
+        public ?int $children = null,
+        public ?int $infants = null,
     ) {
         if (! ReservationText::isId($originId) || ! ReservationText::isId($destinationId)
+            || $originId === $destinationId
+            || ($id !== null && ! ReservationText::isId($id))
+            || ($leadName !== null && ! ReservationText::isVisibleLine($leadName, 160))
             || ! in_array($mode, self::MODES, true)
             || ($flight !== null && ! ReservationText::isVisibleLine($flight, 20))) {
             throw new InvalidArgumentException('Invalid transfer route.');
+        }
+        $counts = array_filter([$adults, $children, $infants], static fn (?int $count): bool => $count !== null);
+        if ($counts !== [] && (count($counts) !== 3 || min($counts) < 0 || max($counts) > 999 || array_sum($counts) < 1)) {
+            throw new InvalidArgumentException('Route passenger overrides require three valid counts and at least one traveler.');
         }
         $businessDate = ReservationText::businessDate($scheduledAt);
         if (! ReservationText::isDate($businessDate) || preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $businessDate) !== 1) {
             throw new InvalidArgumentException('Transfer route business date must be between 2000-01-01 and 2099-12-31.');
         }
         $this->businessDate = $businessDate;
+    }
+
+    /** @return array{lead_name: ?string, adults: ?int, children: ?int, infants: ?int} */
+    public function overrides(): array
+    {
+        return ['lead_name' => $this->leadName, 'adults' => $this->adults, 'children' => $this->children, 'infants' => $this->infants];
     }
 
     /** @return array<string, mixed> */
@@ -44,6 +62,8 @@ final readonly class ReservationRouteInput
             'mode'           => $this->mode,
             'flight'         => $this->flight,
             'rate'           => $this->rateChoice->fingerprintData(),
+            'id'             => $this->id,
+            ...$this->overrides(),
         ];
     }
 }
