@@ -221,6 +221,7 @@ export function ExcursionEditorForm({
     [editingExcursion],
   );
 
+  const verifiedSuppliers = useRef<{ operationId: string; ids: string[] } | null>(null);
   const controller = useServerValidatedForm<ExcursionFormValues, Excursion>({
     defaultValues,
     allowedFields: allowedExcursionFields,
@@ -233,6 +234,44 @@ export function ExcursionEditorForm({
           fieldErrors: clientErrors,
           uncertain: false,
         });
+      }
+      let supplierIds = canSeeSuppliers ? [...values.supplier_ids] : [];
+      if (mode === "edit" && editingExcursion && !canSeeSuppliers) {
+        if (verifiedSuppliers.current?.operationId !== operationId) {
+          const fresh = await excursionsApi
+            .getExcursion(membership, editingExcursion.id)
+            .catch(() => {
+              throw new ApiRequestError(
+                422,
+                "validation_failed",
+                es.catalog.excursions.supplierVisibilityRequired,
+                {
+                  uncertain: false,
+                },
+              );
+            });
+          if (!hasExcursionSupplierVisibility(fresh)) {
+            throw new ApiRequestError(
+              422,
+              "validation_failed",
+              es.catalog.excursions.supplierVisibilityRequired,
+              {
+                uncertain: false,
+              },
+            );
+          }
+          if (fresh.revision !== editingExcursion.revision) {
+            throw new ApiRequestError(409, "revision_conflict", es.patterns.conflict.title, {
+              currentRevision: fresh.revision,
+              uncertain: false,
+            });
+          }
+          verifiedSuppliers.current = {
+            operationId,
+            ids: (fresh.suppliers ?? []).map(({ id }) => id),
+          };
+        }
+        supplierIds = verifiedSuppliers.current.ids;
       }
       const duration = parseDurationInputs(values.duration_hours, values.duration_minutes);
       const minTrim = values.min_passengers.trim();
@@ -260,7 +299,7 @@ export function ExcursionEditorForm({
           departure_time: shift.departure_time.trim(),
           active: shift.active,
         })),
-        supplier_ids: canSeeSuppliers ? [...values.supplier_ids] : [],
+        supplier_ids: supplierIds,
       };
 
       if (mode === "edit" && editingExcursion) {

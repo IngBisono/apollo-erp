@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -15,13 +15,12 @@ import type { CatalogApi, CatalogPlace } from "../src/api/catalog-api";
 import type { Membership } from "../src/api/identity-response";
 import type { PartiesApi, PartyAgencyRead, PartyContactRead } from "../src/api/parties-api";
 import type { RatesApi, TransferRateOption } from "../src/api/rates-api";
-import {
-  createReservationsApi,
-  type Reservation,
-  type ReservationRepresentative,
-  type ReservationSnapshot,
-  type ReservationsApi,
-  type ReservationVoucher,
+import type {
+  Reservation,
+  ReservationRepresentative,
+  ReservationSnapshot,
+  ReservationsApi,
+  ReservationVoucher,
 } from "../src/api/reservations-api";
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
@@ -36,6 +35,7 @@ import { ReservationVoucherPreview } from "../src/features/reservations/Reservat
 import {
   buildReservationConflictComparison,
   formatReservationChangeSummary,
+  reservationRouteScheduleLabel,
   reservationToFormValues,
 } from "../src/features/reservations/reservation-helpers";
 import {
@@ -225,7 +225,7 @@ const inheritedRouteTravelers = {
   adults: null,
   children: null,
   infants: null,
-  effective: { lead_name: "Titular", adults: 2, children: 0, infants: 0 },
+  effective: { lead_name: "Elena Navarro", adults: 2, children: 1, infants: 0 },
 };
 
 const sampleReservation: Reservation = {
@@ -2036,7 +2036,7 @@ describe("Review points 1 to 10 on #203", () => {
           es.reservations.unavailableLabel,
         resolveRepresentativeName: () => "—",
       },
-      { draftRateLabel: "Van Ejecutiva · 55.00 USD por vehículo (rev. 1)" },
+      { draftRateLabels: ["Van Ejecutiva · 55.00 USD por vehículo (rev. 1)"] },
     );
     const byLabel = new Map(rows.map((r) => [r.label, r]));
     expect(byLabel.get(es.reservations.form.fields.email)).toEqual({
@@ -2044,11 +2044,9 @@ describe("Review points 1 to 10 on #203", () => {
       serverValue: "otro@example.com",
       draftValue: "elena@example.invalid",
     });
-    expect(byLabel.get(es.reservations.form.fields.flight)).toEqual({
-      label: es.reservations.form.fields.flight,
-      serverValue: "JB 999",
-      draftValue: "AA 1042",
-    });
+    const routeComparison = byLabel.get(es.reservations.routes.title(1));
+    expect(routeComparison?.serverValue).toContain("JB 999");
+    expect(routeComparison?.draftValue).toContain("AA 1042");
     expect(byLabel.get(es.reservations.form.fields.members)).toEqual({
       label: es.reservations.form.fields.members,
       serverValue: "Otro Acompañante",
@@ -2059,15 +2057,44 @@ describe("Review points 1 to 10 on #203", () => {
       serverValue: "REF-SERVER-9",
       draftValue: "REF-884",
     });
-    expect(byLabel.get(es.reservations.detail.appliedRateLabel)?.serverValue).toContain(
-      "SUV VIP · 75.00 USD por vehículo (rev. 2)",
-    );
-    expect(byLabel.get(es.reservations.detail.appliedRateLabel)?.draftValue).toBe(
+    expect(routeComparison?.serverValue).toContain("SUV VIP · 75.00 USD por vehículo (rev. 2)");
+    expect(routeComparison?.draftValue).toContain(
       "Van Ejecutiva · 55.00 USD por vehículo (rev. 1)",
     );
   });
 
-  it("renders all routes and disables Editar with the multi-route notice when a reservation has more than one route", async () => {
+  it("compares reordered, removed, and new routes by saved ID", () => {
+    const [first] = sampleReservation.routes;
+    const second = { ...first, id: "second-route", flight: "DL 100" };
+    const removed = { ...first, id: "removed-route", flight: "IB 501" };
+    const base = { ...sampleReservation, routes: [first, second, removed] };
+    const draft = reservationToFormValues(base);
+    draft.routes = [
+      { ...draft.routes[1], flight: "DL 200" },
+      draft.routes[0],
+      { ...draft.routes[2], routeId: null, flight: "AA 301" },
+    ];
+    const rows = buildReservationConflictComparison(draft, base, {
+      resolvePlaceName: (id) => id,
+      resolveAgencyName: (id) => id ?? "",
+      resolveRepresentativeName: (id) => String(id),
+    });
+    const byLabel = new Map(rows.map((row) => [row.label, row]));
+    expect(byLabel.get(es.reservations.routes.title(1))).toMatchObject({
+      serverValue: expect.stringContaining("DL 100"),
+      draftValue: expect.stringContaining("DL 200"),
+    });
+    expect(byLabel.get(es.reservations.routes.title(2))?.serverValue).toContain(first.flight);
+    expect(byLabel.get(es.reservations.routes.title(3))?.serverValue).toBe(
+      es.reservations.routes.absent,
+    );
+    expect(byLabel.get(es.reservations.routes.serverOnly(3))).toMatchObject({
+      serverValue: expect.stringContaining("IB 501"),
+      draftValue: es.reservations.routes.absent,
+    });
+  });
+
+  it("renders the routes, combined total and edit link for a multi-route reservation", async () => {
     const multiRouteReservation: Reservation = {
       ...sampleReservation,
       routes: [
@@ -2078,7 +2105,7 @@ describe("Review points 1 to 10 on #203", () => {
           origin_name: hotelWithZone.name,
           destination_id: airportOrigin.id,
           destination_name: airportOrigin.name,
-          kind: "arrival",
+          kind: "departure",
           ...inheritedRouteTravelers,
           mode: "shared",
           scheduled_at: "2026-12-27T11:15:00-04:00",
@@ -2149,12 +2176,219 @@ describe("Review points 1 to 10 on #203", () => {
     expect(screen.getByText("55.00 USD")).toBeTruthy();
     expect(screen.getByText("70.00 USD")).toBeTruthy();
 
-    const editButton = screen.getByRole("button", { name: es.catalog.actions.edit });
-    expect((editButton as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(es.reservations.detail.multipleRoutesEditNotice)).toBeTruthy();
+    expect(screen.getByText("125.00 USD")).toBeTruthy();
+    expect(screen.getAllByText("Fecha y hora de llegada")).toHaveLength(2);
+    expect(screen.getAllByText("Fecha y hora de recogida")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: es.catalog.actions.edit })).toBeTruthy();
   });
 
-  it("opens /editar for two routes in read-only mode without sending PATCH", async () => {
+  it.each([
+    ["arrival", "de llegada"],
+    ["departure", "de recogida"],
+    ["local", "de recogida"],
+    ["interport", "del servicio"],
+    [undefined, "del servicio"],
+  ] as const)("labels the schedule for route type %s", (kind, suffix) => {
+    expect(reservationRouteScheduleLabel(kind, "date")).toBe(`Fecha ${suffix}`);
+    expect(reservationRouteScheduleLabel(kind, "time")).toBe(`Hora ${suffix}`);
+    expect(reservationRouteScheduleLabel(kind)).toBe(`Fecha y hora ${suffix}`);
+  });
+
+  it("creates an arrival and a departure with explicit rate choices and route traveler overrides", async () => {
+    const mocks = buildMockApis();
+    const user = userEvent.setup();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    await user.click(await screen.findByRole("button", { name: es.reservations.routes.add }));
+    const first = screen.getByRole("group", { name: "Ruta 1" });
+    const second = screen.getByRole("group", { name: "Ruta 2" });
+    expect(screen.getByRole("heading", { name: "1. Rutas del traslado" })).toBeTruthy();
+    expect(within(second).getByLabelText("Fecha del servicio")).toBeTruthy();
+    await within(first).findByRole("option", { name: airportOrigin.name });
+    await user.selectOptions(
+      within(first).getByLabelText(es.reservations.form.fields.origin_id),
+      airportOrigin.id,
+    );
+    await user.selectOptions(
+      within(first).getByLabelText(es.reservations.lodgingPicker.selectLabel),
+      hotelWithZone.id,
+    );
+    expect(await within(first).findByLabelText("Fecha de llegada")).toBeTruthy();
+    await user.selectOptions(
+      within(second).getByLabelText(es.reservations.form.fields.origin_id),
+      "lodging",
+    );
+    await user.selectOptions(
+      within(second).getByLabelText(es.reservations.routes.origin, { exact: true }),
+      hotelWithZone.id,
+    );
+    await user.selectOptions(
+      within(second).getByLabelText(es.reservations.routes.placeType),
+      "airport",
+    );
+    await within(within(second).getByLabelText(es.reservations.routes.destination)).findByRole(
+      "option",
+      { name: airportOrigin.name },
+    );
+    await user.selectOptions(
+      within(second).getByLabelText(es.reservations.routes.destination),
+      airportOrigin.id,
+    );
+    expect(await within(second).findByLabelText("Fecha de recogida")).toBeTruthy();
+    expect(within(second).getByLabelText("Hora de recogida")).toBeTruthy();
+    await user.click(
+      within(second).getByRole("switch", { name: es.reservations.routes.leadOverride }),
+    );
+    await user.type(
+      within(second).getByLabelText(es.reservations.routes.lead, { exact: true }),
+      "Encargada sintética",
+    );
+    await user.click(
+      within(second).getByRole("switch", { name: es.reservations.routes.passengerOverride }),
+    );
+    const adults = within(second).getByLabelText(es.reservations.form.fields.adults);
+    await user.clear(adults);
+    await user.type(adults, "2");
+    await user.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Titular sintético",
+    );
+    await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    await user.click(await within(first).findByRole("radio", { name: /Van Ejecutiva/ }));
+    await user.click(await within(second).findByRole("radio", { name: /Van Ejecutiva/ }));
+    await user.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(mocks.reservationsApi.createReservation).toHaveBeenCalledOnce());
+    for (const [direction, passengers] of [
+      ["arrival", 1],
+      ["departure", 2],
+    ] as const) {
+      expect(mocks.ratesApi.getTransferRateOptions).toHaveBeenCalledWith(
+        adminMembership,
+        expect.objectContaining({
+          direction,
+          passengers,
+          origin_id: airportOrigin.id,
+          zone_id: zoneBavaroId,
+        }),
+        expect.anything(),
+      );
+    }
+    expect(vi.mocked(mocks.reservationsApi.createReservation).mock.calls[0][2].routes).toEqual([
+      expect.objectContaining({
+        origin_id: airportOrigin.id,
+        destination_id: hotelWithZone.id,
+        lead_name: null,
+        adults: null,
+        children: null,
+        infants: null,
+        rate: {
+          choice: "authorized",
+          id: singleRateOption.id,
+          revision: singleRateOption.revision,
+        },
+      }),
+      expect.objectContaining({
+        origin_id: hotelWithZone.id,
+        destination_id: airportOrigin.id,
+        lead_name: "Encargada sintética",
+        adults: 2,
+        children: 0,
+        infants: 0,
+        rate: {
+          choice: "authorized",
+          id: singleRateOption.id,
+          revision: singleRateOption.revision,
+        },
+      }),
+    ]);
+  });
+
+  it("requires renewed pending-rate confirmation when a local route changes", async () => {
+    const mocks = buildMockApis();
+    const user = userEvent.setup();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          mode="create"
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    const route = within(await screen.findByRole("group", { name: "1. Rutas del traslado" }));
+    await user.selectOptions(
+      route.getByLabelText(es.reservations.form.fields.origin_id),
+      "lodging",
+    );
+    const origin = await route.findByLabelText(es.reservations.routes.origin, { exact: true });
+    await within(origin).findByRole("option", { name: hotelWithZone.name });
+    await user.selectOptions(origin, hotelWithZone.id);
+    const destination = await route.findByLabelText(es.reservations.lodgingPicker.selectLabel);
+    await within(destination).findByRole("option", { name: hotelWithoutZone.name });
+    await user.selectOptions(destination, hotelWithoutZone.id);
+    await user.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Titular sintético",
+    );
+    await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+
+    const confirmation = () =>
+      route.findByRole<HTMLInputElement>("checkbox", {
+        name: es.reservations.routes.pendingConfirm,
+      });
+    const save = screen.getByRole("button", { name: es.catalog.actions.save });
+    const createReservation = vi.mocked(mocks.reservationsApi.createReservation);
+    await confirmation();
+    await user.click(save);
+    expect(createReservation).not.toHaveBeenCalled();
+
+    await user.click(await confirmation());
+    const date = route.getByLabelText<HTMLInputElement>("Fecha de recogida");
+    const originalDate = date.value;
+    const nextDate = new Date(originalDate);
+    nextDate.setUTCDate(nextDate.getUTCDate() + 1);
+    fireEvent.change(date, { target: { value: nextDate.toISOString().slice(0, 10) } });
+    expect((await confirmation()).checked).toBe(false);
+    fireEvent.change(date, { target: { value: originalDate } });
+    expect((await confirmation()).checked).toBe(false);
+
+    await user.click(await confirmation());
+    await user.selectOptions(destination, "");
+    await user.selectOptions(destination, hotelWithoutZone.id);
+    expect((await confirmation()).checked).toBe(false);
+
+    await user.click(await confirmation());
+    const adults = screen.getByLabelText(es.reservations.form.fields.adults);
+    await user.clear(adults);
+    await user.type(adults, "2");
+    expect((await confirmation()).checked).toBe(false);
+    await user.click(save);
+    expect(createReservation).not.toHaveBeenCalled();
+
+    await user.click(await confirmation());
+    await user.click(save);
+    await waitFor(() => expect(createReservation).toHaveBeenCalledOnce());
+    expect(createReservation.mock.calls[0][2].routes[0].rate).toEqual({ choice: "pending" });
+  });
+
+  it("reorders, removes and restores existing routes and submits both IDs with explicit nullable fields", async () => {
     const multiRouteReservation: Reservation = {
       ...sampleReservation,
       routes: [
@@ -2165,7 +2399,7 @@ describe("Review points 1 to 10 on #203", () => {
           origin_name: hotelWithZone.name,
           destination_id: airportOrigin.id,
           destination_name: airportOrigin.name,
-          kind: "arrival",
+          kind: "departure",
           ...inheritedRouteTravelers,
           mode: "shared",
           scheduled_at: "2026-12-27T11:15:00-04:00",
@@ -2188,22 +2422,20 @@ describe("Review points 1 to 10 on #203", () => {
       ],
     };
 
-    const transport = vi.fn(async (input: RequestInfo | URL) => {
-      const request = new Request(input);
-      if (request.method !== "GET") {
-        throw new Error(`Unexpected reservation request: ${request.method}`);
-      }
-      return Response.json({ data: multiRouteReservation });
+    const reviseSpy = vi.fn().mockResolvedValue(multiRouteReservation);
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(multiRouteReservation),
+        reviseReservation: reviseSpy,
+      },
     });
-    const reservationsApi = createReservationsApi(window.location.origin, transport);
-    const mocks = buildMockApis();
 
     renderWithReservationRouter(
       () => (
         <ReservationFormView
           mode="edit"
           reservationId={multiRouteReservation.id}
-          reservationsApi={reservationsApi}
+          reservationsApi={mocks.reservationsApi}
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           ratesApi={mocks.ratesApi}
@@ -2219,16 +2451,33 @@ describe("Review points 1 to 10 on #203", () => {
         name: es.reservations.form.editHeading(multiRouteReservation.code),
       }),
     ).toBeTruthy();
-    const statusMessage = screen.getByRole("status");
-    expect(statusMessage.textContent).toContain(es.reservations.detail.multipleRoutesEditNotice);
-    expect(screen.queryByRole("button", { name: es.catalog.actions.save })).toBeNull();
-    expect(document.querySelector("form")).toBeNull();
-    const detailLink = screen.getByRole("link", { name: es.reservations.actions.view });
-    expect(detailLink.getAttribute("href")).toBe(`/app/reservaciones/${multiRouteReservation.id}`);
-    expect(transport.mock.calls.map(([input]) => new Request(input).method)).toEqual(["GET"]);
+    const second = screen.getByRole("group", { name: "Ruta 2" });
+    await userEvent.click(within(second).getByRole("button", { name: "Subir Ruta 2" }));
+    const first = screen.getByRole("group", { name: "Ruta 1" });
+    expect(first).toBe(document.activeElement);
+    await userEvent.click(within(first).getByRole("button", { name: "Quitar Ruta 1" }));
+    expect(screen.getByText(/se retirará de Operaciones al guardar/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+    expect(screen.getByRole("group", { name: "Ruta 1" })).toBe(document.activeElement);
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(reviseSpy).toHaveBeenCalledOnce());
+    const [, , , payload] = reviseSpy.mock.calls[0];
+    expect(payload.expected_revision).toBe(multiRouteReservation.revision);
+    expect(payload.routes).toEqual([
+      expect.objectContaining({
+        id: multiRouteReservation.routes[1].id,
+        flight: "DL 408",
+        lead_name: null,
+        adults: null,
+        children: null,
+        infants: null,
+        rate: { choice: "keep" },
+      }),
+      expect.objectContaining({ id: multiRouteReservation.routes[0].id, rate: { choice: "keep" } }),
+    ]);
   });
 
-  it("disables Editar with accessible explanation in ReservationsListView when item.routes.length > 1", async () => {
+  it("shows the edit link on every row, including multi-route reservations", async () => {
     const multiRouteRow: Reservation = {
       ...sampleReservation,
       id: "77777777-7777-4777-8777-777777777779",
@@ -2267,27 +2516,20 @@ describe("Review points 1 to 10 on #203", () => {
     const tableRegion = await screen.findByRole("region", { name: es.reservations.tableTitle });
     const singleRow = (await within(tableRegion).findByText("R-0001")).closest("tr");
     const multiRow = (await within(tableRegion).findByText("R-0009")).closest("tr");
-    const notice = screen.getByText(es.reservations.detail.multipleRoutesEditNotice);
-    expect(notice.getAttribute("role")).toBe("status");
-    expect(notice.id).toBeTruthy();
-
     expect(singleRow).not.toBeNull();
     expect(multiRow).not.toBeNull();
     if (singleRow && multiRow) {
-      const editLink = within(singleRow).getByRole("link", { name: es.reservations.actions.edit });
-      expect(editLink.getAttribute("href")).toBe(
-        `/app/reservaciones/${sampleReservation.id}/editar`,
-      );
-
       expect(
-        within(multiRow).queryByRole("link", { name: es.reservations.actions.edit }),
-      ).toBeNull();
-      const disabledEdit = within(multiRow).getByRole("button", {
-        name: es.reservations.actions.edit,
-      }) as HTMLButtonElement;
-      expect(disabledEdit.disabled).toBe(true);
-      expect(disabledEdit.title).toBe(es.reservations.detail.multipleRoutesEditNotice);
-      expect(disabledEdit.getAttribute("aria-describedby")).toBe(notice.id);
+        within(singleRow)
+          .getByRole("link", { name: es.reservations.actions.edit })
+          .getAttribute("href"),
+      ).toBe(`/app/reservaciones/${sampleReservation.id}/editar`);
+      expect(
+        within(multiRow)
+          .getByRole("link", { name: es.reservations.actions.edit })
+          .getAttribute("href"),
+      ).toBe(`/app/reservaciones/${multiRouteRow.id}/editar`);
+      expect(multiRow.querySelectorAll(".reservation-list-routes li")).toHaveLength(2);
     }
   });
 

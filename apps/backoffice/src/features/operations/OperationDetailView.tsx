@@ -194,7 +194,7 @@ export function OperationDetailView({
               <p>{es.operations.routeChangedBannerDescription}</p>
             </div>
           </div>
-          {canDispatch && (
+          {canDispatch && !service.closed && (
             <div className="actions">
               <Button
                 variant="primary"
@@ -217,6 +217,10 @@ export function OperationDetailView({
             <dd>{service.code}</dd>
             <dt>{es.operations.columns.holder}</dt>
             <dd>{service.holder_name}</dd>
+            <dt>{es.reservations.routes.lead}</dt>
+            <dd>{service.lead_name ?? service.holder_name}</dd>
+            <dt>{es.reservations.routes.type}</dt>
+            <dd>{es.reservations.routes.kinds[service.kind]}</dd>
             <dt>{es.operations.detail.scheduledAtLabel}</dt>
             <dd>{formatOperationDateTime(service.scheduled_at)}</dd>
             <dt>{es.operations.columns.mode}</dt>
@@ -247,75 +251,84 @@ export function OperationDetailView({
             <dt>{es.operations.detail.planningLabel}</dt>
             <dd>{formatOperationPlanningStatus(service.planning_status)}</dd>
             <dt>{es.operations.detail.executionLabel}</dt>
-            <dd>{formatOperationExecutionStatus(service.execution_status)}</dd>
+            <dd>
+              {service.closed
+                ? es.operations.retired
+                : formatOperationExecutionStatus(service.execution_status)}
+            </dd>
             <dt>{es.operations.columns.assignment}</dt>
             <dd>{formatOperationAssignmentSummary(service.assignment)}</dd>
           </dl>
 
-          <div className="actions operation-detail-actions">
-            {canDispatch && service.route_changed && (
-              <Button
-                onClick={() => setActiveAction({ kind: "route_review", serviceId: service.id })}
-              >
-                {es.operations.actions.reviewChange}
-              </Button>
-            )}
-            {canDispatch && service.execution_status !== "completed" && (
-              <Button onClick={() => setActiveAction({ kind: "assign", serviceId: service.id })}>
-                {service.planning_status === "assigned"
-                  ? es.operations.actions.changeAssignment
-                  : es.operations.actions.assign}
-              </Button>
-            )}
-            {canDispatch &&
-              service.execution_status === "pending" &&
-              service.planning_status === "assigned" && (
+          {!service.closed && (
+            <div className="actions operation-detail-actions">
+              {canDispatch && service.route_changed && (
                 <Button
-                  onClick={() => setActiveAction({ kind: "unassign", serviceId: service.id })}
+                  onClick={() => setActiveAction({ kind: "route_review", serviceId: service.id })}
                 >
-                  {es.operations.actions.unassign}
+                  {es.operations.actions.reviewChange}
                 </Button>
               )}
-            {canTransition && service.execution_status === "pending" && (
-              <Button
-                variant={canStartNow ? "primary" : "default"}
-                disabled={!canStartNow || startController.pending}
-                pending={startController.startingServiceId === service.id}
-                pendingLabel={es.operations.actions.starting}
-                aria-describedby={startBlockedReason ? "detail-start-blocked" : undefined}
-                onClick={() => void startController.startService(service)}
-              >
-                {es.operations.actions.start}
-              </Button>
-            )}
-            {canTransition && service.execution_status === "in_progress" && (
-              <>
-                <Button
-                  variant="primary"
-                  onClick={() => setActiveAction({ kind: "complete", serviceId: service.id })}
-                >
-                  {es.operations.actions.complete}
+              {canDispatch && service.execution_status !== "completed" && (
+                <Button onClick={() => setActiveAction({ kind: "assign", serviceId: service.id })}>
+                  {service.planning_status === "assigned"
+                    ? es.operations.actions.changeAssignment
+                    : es.operations.actions.assign}
                 </Button>
+              )}
+              {canDispatch &&
+                service.execution_status === "pending" &&
+                service.planning_status === "assigned" && (
+                  <Button
+                    onClick={() => setActiveAction({ kind: "unassign", serviceId: service.id })}
+                  >
+                    {es.operations.actions.unassign}
+                  </Button>
+                )}
+              {canTransition && service.execution_status === "pending" && (
                 <Button
-                  onClick={() =>
-                    setActiveAction({ kind: "return_to_pending", serviceId: service.id })
-                  }
+                  variant={canStartNow ? "primary" : "default"}
+                  disabled={!canStartNow || startController.pending}
+                  pending={startController.startingServiceId === service.id}
+                  pendingLabel={es.operations.actions.starting}
+                  aria-describedby={startBlockedReason ? "detail-start-blocked" : undefined}
+                  onClick={() => void startController.startService(service)}
                 >
-                  {es.operations.actions.returnToPending}
+                  {es.operations.actions.start}
                 </Button>
-              </>
-            )}
-            {canTransition && service.execution_status === "completed" && (
-              <Button onClick={() => setActiveAction({ kind: "reopen", serviceId: service.id })}>
-                {es.operations.actions.reopen}
-              </Button>
-            )}
-          </div>
-          {canTransition && service.execution_status === "pending" && startBlockedReason && (
-            <p id="detail-start-blocked" className="help operation-start-hint">
-              {startBlockedReason}
-            </p>
+              )}
+              {canTransition && service.execution_status === "in_progress" && (
+                <>
+                  <Button
+                    variant="primary"
+                    onClick={() => setActiveAction({ kind: "complete", serviceId: service.id })}
+                  >
+                    {es.operations.actions.complete}
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      setActiveAction({ kind: "return_to_pending", serviceId: service.id })
+                    }
+                  >
+                    {es.operations.actions.returnToPending}
+                  </Button>
+                </>
+              )}
+              {canTransition && service.execution_status === "completed" && (
+                <Button onClick={() => setActiveAction({ kind: "reopen", serviceId: service.id })}>
+                  {es.operations.actions.reopen}
+                </Button>
+              )}
+            </div>
           )}
+          {!service.closed &&
+            canTransition &&
+            service.execution_status === "pending" &&
+            startBlockedReason && (
+              <p id="detail-start-blocked" className="help operation-start-hint">
+                {startBlockedReason}
+              </p>
+            )}
         </section>
 
         <section className="editor home-card" aria-labelledby="op-stops-heading">
@@ -357,7 +370,7 @@ export function OperationDetailView({
       />
 
       <OperationActionDialogHost
-        action={activeAction}
+        action={service.closed ? null : activeAction}
         onClose={() => setActiveAction(null)}
         onCompleted={handleMutationCompleted}
         onSwitchAction={setActiveAction}

@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, History, Pencil, Printer } from "lucide-react";
-import { type RefObject, useCallback, useId, useMemo, useState } from "react";
+import { type RefObject, useCallback, useMemo, useState } from "react";
 import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
@@ -21,6 +21,9 @@ import {
   formatReservationChannelAgency,
   formatReservationRateSummary,
   formatReservationRouteTotal,
+  formatReservationTotal,
+  reservationRouteScheduleLabel,
+  routeTravelerLabels,
 } from "./reservation-helpers";
 import { formatSantoDomingoDateTime } from "./santo-domingo-time";
 
@@ -44,7 +47,6 @@ export function ReservationDetailView({
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const canWrite = hasCapability(membership, "reservations.write");
-  const multiRouteNoticeId = useId();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyEntries, setHistoryEntries] = useState<readonly ReservationChange[]>([]);
 
@@ -237,6 +239,7 @@ export function ReservationDetailView({
 
   const hasMultipleRoutes = reservation.routes.length > 1;
   const primaryRoute = reservation.routes[0];
+  const total = hasMultipleRoutes ? formatReservationTotal(reservation.routes) : null;
   const currentZone =
     !hasMultipleRoutes && primaryRoute?.zone_id
       ? zonesDirectoryQuery.data?.byId.get(primaryRoute.zone_id)
@@ -249,8 +252,14 @@ export function ReservationDetailView({
         {routeItem.origin_name ?? es.reservations.unavailableLabel} →{" "}
         {routeItem.destination_name ?? es.reservations.unavailableLabel}
       </dd>
-      <dt>{es.reservations.columns.scheduledAt}</dt>
+      <dt>{reservationRouteScheduleLabel(routeItem.kind)}</dt>
       <dd>{formatSantoDomingoDateTime(routeItem.scheduled_at)}</dd>
+      <dt>{es.reservations.routes.type}</dt>
+      <dd>{es.reservations.routes.kinds[routeItem.kind]}</dd>
+      <dt>{es.reservations.routes.lead}</dt>
+      <dd>{routeTravelerLabels(routeItem).lead}</dd>
+      <dt>{es.reservations.columns.passengers}</dt>
+      <dd>{routeTravelerLabels(routeItem).passengers}</dd>
       <dt>{es.reservations.columns.mode}</dt>
       <dd>{formatTransferModeLabel(routeItem.mode)}</dd>
       <dt>{es.reservations.voucher.flightLabel}</dt>
@@ -305,27 +314,17 @@ export function ReservationDetailView({
             <ArrowLeft aria-hidden="true" />
             {es.reservations.actions.backToList}
           </Link>
-          {canWrite &&
-            (hasMultipleRoutes ? (
-              <Button
-                disabled
-                title={es.reservations.detail.multipleRoutesEditNotice}
-                aria-describedby={multiRouteNoticeId}
-              >
-                <Pencil aria-hidden="true" />
-                {es.reservations.actions.edit}
-              </Button>
-            ) : (
-              <Link
-                to="/app/reservaciones/$reservationId/editar"
-                params={{ reservationId: reservation.id }}
-                className="button-link primary"
-              >
-                <Pencil aria-hidden="true" />
-                {es.reservations.actions.edit}
-              </Link>
-            ))}
-          <Button onClick={() => setHistoryOpen((open) => !open)}>
+          {canWrite && (
+            <Link
+              to="/app/reservaciones/$reservationId/editar"
+              params={{ reservationId }}
+              className="button-link"
+            >
+              <Pencil aria-hidden="true" />
+              {es.reservations.actions.edit}
+            </Link>
+          )}
+          <Button onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>
             <History aria-hidden="true" />
             {es.catalog.actions.history}
           </Button>
@@ -337,12 +336,6 @@ export function ReservationDetailView({
           )}
         </div>
       </div>
-
-      {canWrite && hasMultipleRoutes && (
-        <p id={multiRouteNoticeId} className="status" role="status">
-          {es.reservations.detail.multipleRoutesEditNotice}
-        </p>
-      )}
 
       {detailQuery.isError && (
         <div className="conflict-banner" role="alert">
@@ -395,7 +388,7 @@ export function ReservationDetailView({
             <>
               {reservation.routes.map((routeItem, index) => (
                 <div key={routeItem.id} className="voucher-route-card">
-                  <p className="state-title">{es.reservations.detail.routeItemLabel(index + 1)}</p>
+                  <p className="state-title">{es.reservations.routes.title(index + 1)}</p>
                   <dl className="context-details">{renderRouteRows(routeItem)}</dl>
                 </div>
               ))}
@@ -406,6 +399,11 @@ export function ReservationDetailView({
 
         <section className="editor home-card" aria-labelledby="res-pricing-heading">
           <h2 id="res-pricing-heading">{es.reservations.detail.pricingHeading}</h2>
+          {total && (
+            <p>
+              {es.reservations.routes.grandTotal} · <strong>{total}</strong>
+            </p>
+          )}
           {reservation.routes.length > 0 ? (
             reservation.routes.map((routeItem, index) => (
               <div
@@ -413,7 +411,7 @@ export function ReservationDetailView({
                 className={hasMultipleRoutes ? "voucher-route-card" : undefined}
               >
                 {hasMultipleRoutes && (
-                  <p className="state-title">{es.reservations.detail.routeItemLabel(index + 1)}</p>
+                  <p className="state-title">{es.reservations.routes.title(index + 1)}</p>
                 )}
                 <dl className="context-details">
                   <dt>{es.reservations.filters.rateStatus}</dt>

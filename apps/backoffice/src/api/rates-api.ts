@@ -34,6 +34,7 @@ export type TransferRateOptionsQuery = {
   agency_id?: string;
   date: string;
   passengers: number;
+  direction?: "arrival" | "departure";
 };
 
 export function createRatesApi(
@@ -165,6 +166,7 @@ export function createRatesApi(
                 ...(query.agency_id ? { agency_id: query.agency_id } : {}),
                 date: query.date,
                 passengers: query.passengers,
+                ...(query.direction ? { direction: query.direction } : {}),
               },
             },
             signal: bounded,

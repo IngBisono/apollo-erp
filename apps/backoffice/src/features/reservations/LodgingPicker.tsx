@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import type { CatalogApi, CatalogPlace } from "../../api/catalog-api";
+import type { CatalogApi, CatalogPlace, CatalogPlaceType } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
@@ -20,6 +20,8 @@ export function LodgingPicker({
   currentInactivePlace,
   disabled = false,
   error,
+  placeType = "lodging",
+  label,
 }: {
   catalogApi: CatalogApi;
   membership: Membership;
@@ -30,6 +32,8 @@ export function LodgingPicker({
   currentInactivePlace?: CatalogPlace | null;
   disabled?: boolean;
   error?: string;
+  placeType?: CatalogPlaceType;
+  label?: string;
 }) {
   const [searchText, setSearchText] = useState("");
   const [committedQuery, setCommittedQuery] = useState("");
@@ -57,6 +61,7 @@ export function LodgingPicker({
       membership,
       "reservations",
       "active-lodging-picker",
+      placeType,
       committedQuery,
       page,
     ),
@@ -64,7 +69,7 @@ export function LodgingPicker({
       catalogApi.listPlaces(
         membership,
         {
-          type: "lodging",
+          type: placeType,
           active: "true",
           ...(committedQuery ? { q: committedQuery } : {}),
           page,
@@ -188,7 +193,12 @@ export function LodgingPicker({
       </div>
 
       <div className="zone-picker-select-field">
-        <label htmlFor={selectId}>{es.reservations.lodgingPicker.selectLabel}</label>
+        <label htmlFor={selectId}>
+          {label ??
+            (placeType === "lodging"
+              ? es.reservations.lodgingPicker.selectLabel
+              : es.reservations.routes.destination)}
+        </label>
         <select
           id={selectId}
           className="input"

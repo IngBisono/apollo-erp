@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { ReservationVoucher } from "../../api/reservations-api";
 import { es } from "../../i18n/es";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { reservationRouteScheduleLabel } from "./reservation-helpers";
 import { formatSantoDomingoDateTime } from "./santo-domingo-time";
 
 /**
@@ -15,7 +16,7 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
     <article className="editor voucher-card print-voucher-only" aria-labelledby={headingId}>
       <div className="voucher-header">
         <div>
-          <p className="eyebrow">{es.reservations.voucher.arrivalTransferLabel}</p>
+          <p className="eyebrow">{es.reservations.voucher.transferLabel}</p>
           <h2 id={headingId}>{voucher.code}</h2>
           <p className="help">{es.reservations.voucher.subtitle}</p>
         </div>
@@ -71,8 +72,10 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
                 {route.destination_name ?? es.catalog.rates.directoryUnavailableName}
               </p>
               <dl className="context-details">
-                <dt>{es.reservations.columns.scheduledAt}</dt>
+                <dt>{reservationRouteScheduleLabel(route.kind)}</dt>
                 <dd>{formatSantoDomingoDateTime(route.scheduled_at)}</dd>
+                <dt>{es.reservations.routes.type}</dt>
+                <dd>{es.reservations.routes.kinds[route.kind]}</dd>
                 <dt>{es.reservations.columns.mode}</dt>
                 <dd>{formatTransferModeLabel(route.mode)}</dd>
                 {route.flight && (
