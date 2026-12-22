@@ -1412,6 +1412,15 @@ export const es = {
       empty: "No hay alojamientos activos con ese criterio.",
       pageInfo: (page: number) => `Página ${page} de alojamientos activos`,
     },
+    placePicker: {
+      searchLabel: "Buscar lugar",
+      searchPlaceholder: "Nombre o alias del lugar…",
+      emptyOption: "Selecciona un lugar",
+      loading: "Buscando lugares activos…",
+      error: "No se pudieron cargar los lugares.",
+      empty: "No hay lugares activos con ese criterio.",
+      pageInfo: (page: number) => `Página ${page} de lugares activos`,
+    },
     form: {
       createHeading: "Nueva reservación",
       editHeading: (code: string) => `Editar reservación ${code}`,
@@ -1425,7 +1434,7 @@ export const es = {
       },
       fields: {
         origin_id: "Origen",
-        destination_id: "Alojamiento de destino",
+        destination_id: "Lugar de destino",
         flight: "Vuelo (opcional)",
         mode: "Modalidad",
         holder_name: "Nombre completo del titular",
@@ -1476,7 +1485,7 @@ export const es = {
           "Se limpió el contacto (y la referencia si no aplica) al cambiar de agencia.",
       },
       lodgingNoZoneNotice:
-        "El alojamiento elegido no tiene zona operativa asignada para esa fecha. La reservación se guardará con tarifa pendiente.",
+        "El lugar elegido no tiene zona operativa asignada para esa fecha. La reservación se guardará con tarifa pendiente.",
       keepFrozenNotice:
         "Se conserva la tarifa congelada de la reservación. Si el catálogo cambió desde que se creó, el precio guardado no cambia solo.",
       keepPendingNotice:
@@ -1504,8 +1513,8 @@ export const es = {
           "El servicio de esta reservación ya está en curso o completado: no se pueden cambiar fecha, hora, lugares, modalidad ni pasajeros, aunque sí notas, datos de contacto y nombres. Tus cambios siguen en el formulario.",
       },
       validation: {
-        originRequired: "Selecciona el aeropuerto o puerto de origen.",
-        destinationRequired: "Selecciona el alojamiento de destino.",
+        originRequired: "Selecciona el lugar de origen.",
+        destinationRequired: "Selecciona el lugar de destino.",
         dateRequired: "Indica una fecha válida.",
         timeRequired: "Indica una hora válida (HH:MM).",
         holderRequired: "El nombre del titular es obligatorio.",
@@ -1591,7 +1600,7 @@ export const es = {
   operations: {
     retired: "Retirado",
     eyebrow: "EJECUCIÓN / OPERACIONES",
-    title: "Operación de llegadas",
+    title: "Operación de traslados",
     subtitle: "Tablero operativo por fecha en hora de Santo Domingo (UTC-04:00).",
     accessDeniedTitle: "No tienes permiso para ver Operaciones",
     accessDeniedDescription:
@@ -1665,12 +1674,11 @@ export const es = {
     startUncertainTitle: (code: string) => `No se pudo confirmar si inició el servicio ${code}`,
     startActionErrorTitle: "No se pudo iniciar el servicio",
     table: {
-      title: (dateText: string) => `Servicios de llegada · ${dateText}`,
-      caption: "Servicios operativos de llegada ordenados por hora de Santo Domingo",
+      title: (dateText: string) => `Servicios de traslado · ${dateText}`,
+      caption: "Servicios operativos de traslado ordenados por hora de Santo Domingo",
       loadingTitle: "Cargando servicios operativos…",
-      emptyTitle: "Sin servicios de llegada para esta fecha",
-      emptyDescription:
-        "No hay traslados de llegada que coincidan con la fecha o filtros seleccionados.",
+      emptyTitle: "Sin servicios de traslado para esta fecha",
+      emptyDescription: "No hay traslados que coincidan con la fecha o filtros seleccionados.",
     },
     assignment: {
       emptyLabel: "—",
@@ -1789,7 +1797,7 @@ export const es = {
         "La ruta o los datos del traslado cambiaron desde la reserva. Confirma si mantienes la asignación actual o cámbiala por otro recurso.",
       completeTitle: (code: string) => `Completar servicio · ${code}`,
       completeDescription:
-        "Confirma que este servicio de llegada ha finalizado. Si necesitas corregirlo después podrás reabrirlo con motivo.",
+        "Confirma que este servicio ha finalizado. Si necesitas corregirlo después podrás reabrirlo con motivo.",
       returnToPendingTitle: (code: string) => `Volver a pendiente · ${code}`,
       returnToPendingDescription:
         "Corrige el estado de En curso a Pendiente indicando el motivo operativo.",
@@ -1807,7 +1815,7 @@ export const es = {
       reasonMaxLength: "El motivo no puede exceder 500 caracteres.",
     },
     errors: {
-      loadListFailed: "No se pudo cargar el tablero operativo de llegadas.",
+      loadListFailed: "No se pudo cargar el tablero operativo de traslados.",
       loadDetailFailed: "No se pudo cargar el detalle del servicio operativo.",
       loadSuppliersFailed: "No se pudieron cargar los proveedores de transporte.",
       saveFailed: "No se pudo registrar el cambio operativo.",

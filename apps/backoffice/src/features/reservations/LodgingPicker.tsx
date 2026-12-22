@@ -39,6 +39,8 @@ export function LodgingPicker({
   const [committedQuery, setCommittedQuery] = useState("");
   const [page, setPage] = useState(1);
   const [knownById, setKnownById] = useState<Readonly<Record<string, CatalogPlace>>>({});
+  const copy =
+    placeType === "lodging" ? es.reservations.lodgingPicker : es.reservations.placePicker;
   const searchId = useId();
   const selectId = useId();
   const helpId = useId();
@@ -158,14 +160,14 @@ export function LodgingPicker({
     <div className="zone-picker">
       <div className="zone-picker-search">
         <div className="zone-picker-search-field">
-          <label htmlFor={searchId}>{es.reservations.lodgingPicker.searchLabel}</label>
+          <label htmlFor={searchId}>{copy.searchLabel}</label>
           <div className="zone-picker-search-row">
             <Input
               id={searchId}
               type="search"
               value={searchText}
               disabled={disabled}
-              placeholder={es.reservations.lodgingPicker.searchPlaceholder}
+              placeholder={copy.searchPlaceholder}
               onChange={(event) => {
                 setSearchText(event.target.value);
               }}
@@ -208,7 +210,7 @@ export function LodgingPicker({
           aria-describedby={[helpId, error ? errorId : ""].filter(Boolean).join(" ") || undefined}
           onChange={(event) => handleSelectChange(event.target.value)}
         >
-          <option value="">{es.reservations.lodgingPicker.emptyOption}</option>
+          <option value="">{copy.emptyOption}</option>
           {value && !resolvedSelected && (
             <option value={value}>
               {fallbackPlaceQuery.isError
@@ -226,20 +228,20 @@ export function LodgingPicker({
 
         {lodgingsQuery.isPending && (
           <p id={helpId} className="help" role="status">
-            {es.reservations.lodgingPicker.loading}
+            {copy.loading}
           </p>
         )}
 
         {lodgingsQuery.isError && (
           <div id={helpId} className="zone-picker-error" role="alert">
-            <span>{es.reservations.lodgingPicker.error}</span>
+            <span>{copy.error}</span>
             <Button onClick={() => void lodgingsQuery.refetch()}>{es.catalog.actions.retry}</Button>
           </div>
         )}
 
         {!lodgingsQuery.isPending && !lodgingsQuery.isError && activeLodgings.length === 0 && (
           <p id={helpId} className="help" role="status">
-            {es.reservations.lodgingPicker.empty}
+            {copy.empty}
           </p>
         )}
 
@@ -248,7 +250,7 @@ export function LodgingPicker({
           activeLodgings.length > 0 &&
           hasMultiplePages && (
             <p id={helpId} className="help">
-              {es.reservations.lodgingPicker.pageInfo(lodgingsQuery.data?.page ?? page)}
+              {copy.pageInfo(lodgingsQuery.data?.page ?? page)}
             </p>
           )}
 
