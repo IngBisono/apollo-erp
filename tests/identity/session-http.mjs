@@ -40,8 +40,14 @@ function sessionClient(base, password, initialCookies = []) {
           const duplicate = path.startsWith('/catalog/') && status === 409 && value.error.code === 'catalog_duplicate';
           const partyDuplicate = path.startsWith('/parties/') && status === 409 && value.error.code === 'party_duplicate';
           const rateOverlap = path.startsWith('/rates/transfers') && status === 409 && value.error.code === 'rate_overlap';
+          const reservationField = /^\/reservations(?:\/[^/?]+)?$/.test(path) && ['POST', 'PATCH'].includes(method)
+            && status === 422 && value.error.code === 'validation_failed' && Object.hasOwn(value.error, 'field');
           assert.deepEqual(Object.keys(value.error), ['code', 'message',
-            ...(duplicate || rateOverlap ? ['existing_id'] : partyDuplicate ? ['existing_partner_id'] : [])]);
+            ...(duplicate || rateOverlap ? ['existing_id'] : partyDuplicate ? ['existing_partner_id'] : reservationField ? ['field'] : [])],
+          `${method} ${path}: unexpected error fields`);
+          if (reservationField) {
+            assert.match(value.error.field, /^(?:type|email|excursion(?:\.(?:shift_id|lodging_id|supplier_id))?)$/);
+          }
           assert.equal(typeof value.error.message, 'string');
           assert.ok(value.error.message.length > 0 && value.error.message.length <= 256);
         }
