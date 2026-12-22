@@ -430,7 +430,7 @@ export function ReservationDetailView({
           <h2 id="res-pricing-heading">{es.reservations.detail.pricingHeading}</h2>
           {total && (
             <p>
-              {es.reservations.routes.grandTotal} ? <strong>{total}</strong>
+              {es.reservations.routes.grandTotal} · <strong>{total}</strong>
             </p>
           )}
           {reservation.type === "excursion" ? (
