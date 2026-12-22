@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "27433cd55d606907cb90c08adc7db68d70726a1215f1bbb77bc59c7026822edc"
+        "value": "53f49a4b09daa24c06d93f65b7946f74fb65b5cbbf92e2e5140db87329f8457b"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "75e56c385e11cdee64f1a81634ff201afe7e0073d0d41121e701fb3c0cc08904"
+        "value": "9803aa26bf0133234bc3b7945fbaf781bb1c68df1e7e5d41711257f04116bf2e"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -4341,8 +4341,8 @@
     {
       "type": "library",
       "name": "league/commonmark",
-      "version": "2.10.9",
-      "bom-ref": "composer:league/commonmark@2.10.9",
+      "version": "2.11.1",
+      "bom-ref": "composer:league/commonmark@2.11.1",
       "licenses": [
         {
           "expression": "(BSD-3-Clause)"
@@ -4351,7 +4351,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/ab5ff8c80fd69abaeb4d57d7711d389248f219e4"
+          "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d"
         },
         {
           "type": "vcs",

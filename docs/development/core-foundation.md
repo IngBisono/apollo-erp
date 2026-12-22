@@ -33,8 +33,9 @@ registrar Barcode. Repetir el instalador es seguro para un checkout aprobado.
 Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
 v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
-`d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0)
-o `7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), ejecuta de nuevo
+`d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0),
+`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0) o `a9983e2` (CommonMark 2.10.9),
+ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
 contenido. Si coincide con un árbol histórico aprobado, aplica la transición
@@ -106,6 +107,14 @@ fija `guzzlehttp/guzzle` en `7.19.1`, su dependencia `guzzlehttp/psr7` en
 `node scripts/setup-core.mjs` actualiza el árbol aprobado de `7f45b2c`.
 Después, `node scripts/verify-core.mjs integrity` comprueba la composición y
 `node scripts/verify-core.mjs audit` comprueba el lock sin exclusiones.
+
+### Addendum 2026-12-22 — CommonMark 2.11.1
+
+La composición fija `league/commonmark` en `2.11.1` (BSD-3-Clause) para corregir
+[GHSA-3jp3-hwvj-8g9p](https://github.com/advisories/GHSA-3jp3-hwvj-8g9p).
+`node scripts/setup-core.mjs` actualiza el árbol aprobado de `a9983e2`.
+Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
+la composición y el lock resultantes.
 
 ## Verificación
 
