@@ -320,6 +320,65 @@ check($legacyReplay['revision'] === 3 && $legacyReplay['routes'][0] === $legacyE
     'Replay accepts the stored pre-upgrade fingerprint with the existing route ID');
 
 $excursionMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_22_000001_support_excursion_reservations.php';
+$lifecycleMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_24_000001_add_reservation_lifecycle.php';
+
+// Every module shares this database in CI. Rehearse rollbacks only with this suite's reservations,
+// inside a transaction that is always rolled back, triggers and schema included.
+$rehearseRollback = static function (callable $test): void {
+    DB::beginTransaction();
+    try {
+        DB::statement('SET LOCAL session_replication_role = replica');
+        foreach (['changes', 'excursions', 'routes', 'members'] as $table) {
+            DB::table('apollo_reservation_'.$table)->where('operator_id', '<>', RES_OPERATOR)->delete();
+        }
+        DB::table('apollo_reservations')->where('operator_id', '<>', RES_OPERATOR)->delete();
+        DB::statement('SET LOCAL session_replication_role = origin');
+        $test();
+    } finally {
+        DB::rollBack();
+    }
+};
+$multiRouteMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_21_000002_support_multiple_transfer_routes.php';
+$ownRoute = static fn (string $reservationId) => DB::table('apollo_reservation_routes')
+    ->where('operator_id', RES_OPERATOR)->where('reservation_id', $reservationId);
+$transfersBeforeRehearsal = [$reservations->find($firstId), $reservations->find($midnightPendingOp)];
+$rehearseRollback(function () use ($lifecycleMigration, $excursionMigration, $multiRouteMigration, $ownRoute, $reservations, $firstId, $midnightPendingOp): void {
+    $ownRoute($midnightPendingOp)->update(['kind' => 'local']);
+    $before = [$reservations->find($firstId), $reservations->find($midnightPendingOp)];
+    $lifecycleMigration->down();
+    $excursionMigration->down();
+    $multiRouteMigration->down();
+    $schema = DB::getSchemaBuilder();
+    check(! $schema->hasColumn('apollo_reservation_routes', 'kind') && ! $schema->hasColumn('apollo_reservation_routes', 'lead_name')
+        && $ownRoute($firstId)->value('classification') === 'arrival' && $ownRoute($midnightPendingOp)->value('classification') === 'interhotel',
+        'Multiple route rollback restores the previous classification');
+    $multiRouteMigration->up();
+    $excursionMigration->up();
+    $lifecycleMigration->up();
+    check([$reservations->find($firstId), $reservations->find($midnightPendingOp)] === $before, 'Multiple route rollback and reapply preserve transfers');
+});
+foreach ([
+    'retired route'       => ['position' => null],
+    'more than one route' => ['position' => 2],
+    'lead override'       => ['lead_name' => 'Synthetic lead'],
+    'passenger override'  => ['adults' => 1, 'children' => 0, 'infants' => 0],
+] as $case => $incompatible) {
+    $rehearseRollback(function () use ($lifecycleMigration, $excursionMigration, $multiRouteMigration, $ownRoute, $firstId, $case, $incompatible): void {
+        $lifecycleMigration->down();
+        $excursionMigration->down();
+        $ownRoute($firstId)->update($incompatible);
+        try {
+            $multiRouteMigration->down();
+            check(false, 'Multiple route rollback must reject: '.$case);
+        } catch (QueryException $error) {
+            check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'Cannot downgrade reservations with retired routes, multiple routes or overrides'),
+                'Multiple route rollback explains its refusal: '.$case);
+        }
+    });
+}
+check([$reservations->find($firstId), $reservations->find($midnightPendingOp)] === $transfersBeforeRehearsal
+    && DB::getSchemaBuilder()->hasColumn('apollo_reservations', 'status'), 'Rollback rehearsals leave data and schema untouched');
+
 $transferBeforeRollback = $reservations->find($firstId);
 $excursionMigration->down();
 check(! DB::getSchemaBuilder()->hasTable('apollo_reservation_excursions')
@@ -433,12 +492,13 @@ $reactivate = static fn (string $id, int $revision, string $instant, ?RateChoice
 check($legacyEvent['before']['status'] === 'active' && $legacyEvent['after']['status'] === 'active' && $legacyEvent['after']['status_reason'] === null,
     'History recorded before the lifecycle reads as active');
 
-$lifecycleMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_24_000001_add_reservation_lifecycle.php';
-$beforeLifecycleRollback = $reservations->find($bookingId);
-$lifecycleMigration->down();
-check(! DB::getSchemaBuilder()->hasColumn('apollo_reservations', 'status'), 'Lifecycle rollback removes the status');
-$lifecycleMigration->up();
-check($reservations->find($bookingId) === $beforeLifecycleRollback, 'Earlier reservations migrate as active');
+$rehearseRollback(function () use ($lifecycleMigration, $reservations, $bookingId): void {
+    $before = $reservations->find($bookingId);
+    $lifecycleMigration->down();
+    check(! DB::getSchemaBuilder()->hasColumn('apollo_reservations', 'status'), 'Lifecycle rollback removes the status');
+    $lifecycleMigration->up();
+    check($reservations->find($bookingId) === $before, 'Earlier reservations migrate as active');
+});
 
 $lifeId = $book();
 $active = $reservations->find($lifeId);

@@ -607,9 +607,9 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   await refusal(lifePath + '/suspend', 'POST', { ...suspension, reason: 'Otro' }, 'conflict');
   await refusal(lifePath + '/suspend', 'POST', cmd({}, 1), 'conflict');
   await refusal(lifePath + '/suspend', 'POST', cmd({}, 2), 'invalid_status_change');
-  assert.ok((await resActor(base + '?status=suspended')).data.some(row => row.id === life.id));
-  assert.ok(!(await resActor(base + '?status=active&type=excursion')).data.some(row => row.id === life.id));
-  assert.ok((await resActor(base + '?type=excursion')).data.some(row => row.id === life.id && row.status === 'suspended'));
+  assert.ok((await resActor(base + '?status=suspended&date_from=2031-01-01&date_to=2031-01-01')).data.some(row => row.id === life.id));
+  assert.ok(!(await resActor(base + '?status=active&type=excursion&date_from=2031-01-01&date_to=2031-01-01')).data.some(row => row.id === life.id));
+  assert.ok((await resActor(base + '?type=excursion&date_from=2031-01-01&date_to=2031-01-01')).data.some(row => row.id === life.id && row.status === 'suspended'));
   for (const [action, body] of [['suspend', {}], ['cancel', { reason: 'Motivo' }], ['reactivate', payload]]) {
     await branchActor(`${lifePath}/${action}`, 'POST', cmd(body, 2), 404);
   }
