@@ -215,7 +215,13 @@ export function countActiveFilters(filters: UrlListFilters): number {
   return count;
 }
 
+export function parseReservationType(value: unknown): "transfer" | "excursion" | undefined {
+  if (value === "transfer" || value === "traslado") return "transfer";
+  if (value === "excursion" || value === "excursión") return "excursion";
+}
+
 export type ReservationsUrlSearch = {
+  type?: "all" | "transfer" | "excursion";
   date_from: string;
   all_dates: boolean;
   date_to: string;
@@ -232,6 +238,7 @@ export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
   return {
     date_from: "",
     all_dates: false,
+    type: "all",
     date_to: "",
     code: "",
     agency_id: "all",
@@ -286,6 +293,7 @@ export function parseReservationsUrlSearch(
   return {
     date_from,
     all_dates,
+    type: parseReservationType(get("type")) ?? "all",
     date_to,
     code,
     agency_id,
@@ -306,6 +314,7 @@ export function serializeReservationsUrlSearch(
     out.date_from = search.date_from;
   }
 
+  if (search.type && search.type !== "all") out.type = search.type;
   if (search.date_to) out.date_to = search.date_to;
   if (search.code.trim()) out.code = search.code.trim().slice(0, 32);
   if (search.agency_id !== "all") out.agency_id = search.agency_id;

@@ -13,6 +13,7 @@ import {
 } from "react";
 import { type Path, useFieldArray } from "react-hook-form";
 import { type CatalogApi, loadOriginsDirectory } from "../../api/catalog-api";
+import type { ExcursionsApi } from "../../api/excursions-api";
 import type { Membership } from "../../api/identity-response";
 import type { PartiesApi, PartyContactRead } from "../../api/parties-api";
 import type { RatesApi } from "../../api/rates-api";
@@ -22,7 +23,6 @@ import type {
   ReservationRouteRevisionInput,
   ReservationSource,
   ReservationsApi,
-  TransferReservation,
 } from "../../api/reservations-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
@@ -35,12 +35,17 @@ import { useServerValidatedForm, ValidatedForm } from "../../components/Validate
 import { es } from "../../i18n/es";
 import { ApiRequestError, isReservationRateConflictError } from "../../lib/server-errors";
 import { AgencyPicker, type AgencyPickerRef } from "../catalog/AgencyPicker";
+import { ExcursionReservationFields } from "./ExcursionReservationFields";
+import { useExcursionReservation } from "./excursion-reservation";
 import {
   attachOperationIdToCreateBody,
   attachOperationIdToRevisionBody,
   buildCreateReservationBody,
+  buildExcursionCreateBody,
+  buildExcursionRevisionBody,
   buildReservationConflictComparison,
   buildReviseReservationBody,
+  excursionToDraft,
   parsePassengerField,
   type ReservationCreateBody,
   type ReservationFormValues,
@@ -55,6 +60,7 @@ import {
   todayInSantoDomingo,
 } from "./santo-domingo-time";
 import { type RoutePricing, TransferRouteEditor } from "./TransferRouteEditor";
+import { useExcursionConflict } from "./useExcursionConflict";
 
 type PreparedReservationCommand =
   | { mode: "create"; body: ReservationCreateBody }
@@ -88,9 +94,20 @@ const allowedReservationFields = new Set<Path<ReservationFormValues>>([
   "representative_user_id",
   "public_notes",
   "internal_notes",
+  "excursion.excursion_id",
+  "excursion.service_date",
+  "excursion.shift_id",
+  "excursion.lodging_id",
+  "excursion.supplier_id",
+  "excursion.pickup.time",
+  "excursion.pickup.location",
+  "excursion.pendingSignature",
+  "excursion.details",
 ]);
 
-const routeFieldAliases: Record<string, Path<ReservationFormValues>> = {};
+const routeFieldAliases: Record<string, Path<ReservationFormValues>> = {
+  excursion: "excursion.excursion_id",
+};
 for (let index = 0; index < maxRoutes; index++) {
   allowedReservationFields.add(`routes.${index}`);
   for (const field of routeFields) allowedReservationFields.add(`routes.${index}.${field}`);
@@ -122,10 +139,12 @@ function newRoute(): TransferRouteDraft {
 
 function ReservationFormInner({
   mode,
+  initialType,
   existingReservation,
   onReloadExisting,
   onSuccessSaved,
   reservationsApi,
+  excursionsApi,
   catalogApi,
   partiesApi,
   ratesApi,
@@ -134,10 +153,12 @@ function ReservationFormInner({
   headingRef,
 }: {
   mode: "create" | "edit";
-  existingReservation: TransferReservation | null;
-  onReloadExisting?: (fresh: TransferReservation) => void;
+  initialType?: Reservation["type"];
+  existingReservation: Reservation | null;
+  onReloadExisting?: (fresh: Reservation) => void;
   onSuccessSaved: (saved: Reservation) => void;
   reservationsApi: ReservationsApi;
+  excursionsApi: ExcursionsApi;
   catalogApi: CatalogApi;
   partiesApi: PartiesApi;
   ratesApi: RatesApi;
@@ -146,6 +167,12 @@ function ReservationFormInner({
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const queryClient = useQueryClient();
+  const [createType, setCreateType] = useState(initialType);
+  const type = existingReservation?.type ?? createType;
+  const [requestedType, setRequestedType] = useState<Reservation["type"] | null>(null);
+  const formContainer = useRef<HTMLDivElement>(null);
+  const focusRequested = useRef(false);
+  const typeRadioRefs = useRef<Partial<Record<Reservation["type"], HTMLInputElement>>>({});
   const contactSelectId = useId();
   const repSelectId = useId();
   const repErrorId = useId();
@@ -185,6 +212,7 @@ function ReservationFormInner({
         ? reservationToFormValues(existingReservation)
         : {
             routes: [newRoute()],
+            excursion: excursionToDraft(),
             holder_name: "",
             email: "",
             phone: "",
@@ -207,10 +235,16 @@ function ReservationFormInner({
   const originsDirectoryQuery = useQuery({
     queryKey: scopedQueryKey(membership, "catalog", "origins-directory"),
     queryFn: ({ signal }) => loadOriginsDirectory(catalogApi, membership, signal),
+    enabled: type === "transfer",
   });
 
   const baseRoutes = useMemo(
-    () => new Map(existingReservation?.routes.map((route) => [route.id, route])),
+    () =>
+      new Map(
+        existingReservation?.type === "transfer"
+          ? existingReservation.routes.map((route) => [route.id, route])
+          : [],
+      ),
     [existingReservation],
   );
   const existingAgencyId = existingReservation?.agency_id ?? "";
@@ -246,6 +280,7 @@ function ReservationFormInner({
     fieldAliases: routeFieldAliases,
     expectedRevision: mode === "edit" && existingReservation ? existingReservation.revision : 0,
     prepareCommandPayload: (values): PreparedReservationCommand => {
+      if (!type) throw new Error(es.reservations.chooseType);
       if (values.source === "agency" && values.agency_id.trim() && resolvedAgencyPolicy === null) {
         const message = agencyDetailQuery.isPending
           ? es.reservations.form.agencyPolicyLoading
@@ -258,6 +293,30 @@ function ReservationFormInner({
       const policy = values.source === "agency" ? resolvedAgencyPolicy : null;
       const header = validateReservationFormDraft(values, policy);
       const fieldErrors = header.fieldErrors;
+      if (type === "excursion") {
+        const input = excursionModel.validate(fieldErrors);
+        const firstError = Object.values(fieldErrors)[0];
+        if (firstError) {
+          focusRequested.current = true;
+          throw new ApiRequestError(422, "validation_failed", firstError, {
+            fieldErrors,
+            uncertain: false,
+          });
+        }
+        return existingReservation
+          ? {
+              mode: "edit",
+              reservationId: existingReservation.id,
+              body: buildExcursionRevisionBody(
+                values,
+                header,
+                input,
+                policy,
+                existingReservation.revision,
+              ),
+            }
+          : { mode: "create", body: buildExcursionCreateBody(values, header, input, policy) };
+      }
       const routes: ReservationRouteRevisionInput[] = [];
       values.routes.forEach((route, index) => {
         const path = `routes.${index}`;
@@ -349,13 +408,24 @@ function ReservationFormInner({
       try {
         return await writeMutation.mutateAsync({ prepared, operationId });
       } catch (error) {
+        if (prepared.body.type === "excursion") {
+          if (
+            error instanceof ApiRequestError &&
+            (error.status === 422 || error.code === "excursion_unavailable")
+          ) {
+            focusRequested.current = true;
+          }
+          throw excursionModel.writeError(error);
+        }
         if (isReservationRateConflictError(error)) {
           let candidates: number[] = [];
           if (error.code === "service_in_progress") {
             if (prepared.mode === "edit") {
               const sentIds = new Set(prepared.body.routes.map((route) => route.id));
               const removed =
-                existingReservation?.routes.filter((route) => !sentIds.has(route.id)) ?? [];
+                existingReservation?.type === "transfer"
+                  ? existingReservation.routes.filter((route) => !sentIds.has(route.id))
+                  : [];
               if (removed.length === 1) removedFocus.current = removed[0].id;
               if (!removed.length && prepared.body.routes.length === 1) candidates = [0];
             }
@@ -405,6 +475,59 @@ function ReservationFormInner({
 
   const draftValues = watch();
   const routeArray = useFieldArray({ control, name: "routes" });
+  const existingExcursion =
+    existingReservation?.type === "excursion" ? existingReservation : undefined;
+  const excursionModel = useExcursionReservation({
+    api: excursionsApi,
+    membership,
+    values: draftValues,
+    existing: existingExcursion,
+    enabled: type === "excursion",
+  });
+
+  function changeCreateType(nextType: Reservation["type"]) {
+    if (nextType === type) return;
+    if (type && isDirty) setRequestedType(nextType);
+    else setCreateType(nextType);
+  }
+
+  function confirmTypeChange() {
+    if (!requestedType) return;
+    setValue("excursion", excursionToDraft(), { shouldDirty: true });
+    routeArray.replace([newRoute()]);
+    pricingByKey.current.clear();
+    setRemovedRoutes([]);
+    clearErrors();
+    setCreateType(requestedType);
+    setRequestedType(null);
+    window.requestAnimationFrame(() => typeRadioRefs.current[requestedType]?.focus());
+  }
+
+  useLayoutEffect(() => {
+    if (pending || !focusRequested.current || !Object.keys(errors).length) return;
+    focusRequested.current = false;
+    formContainer.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
+      ?.focus();
+  }, [errors, pending]);
+
+  // The confirmed price and the availability errors only hold for the service they were given for.
+  const checkedService = useRef(excursionModel.rateSignature);
+  useEffect(() => {
+    if (checkedService.current === excursionModel.rateSignature) return;
+    checkedService.current = excursionModel.rateSignature;
+    if (type !== "excursion") return;
+    setValue("excursion.pendingSignature", "", { shouldDirty: true });
+    clearErrors([
+      "adults",
+      "children",
+      "infants",
+      "excursion.excursion_id",
+      "excursion.service_date",
+      "excursion.shift_id",
+      "excursion.lodging_id",
+    ]);
+  }, [type, excursionModel.rateSignature, setValue, clearErrors]);
 
   useLayoutEffect(() => {
     if (pending) return;
@@ -626,13 +749,28 @@ function ReservationFormInner({
     ],
   );
 
+  const excursionConflict = useExcursionConflict({
+    server: conflict ? serverSnapshot : null,
+    draft: draftValues.excursion,
+    model: excursionModel,
+    catalogApi,
+    partiesApi,
+    membership,
+  });
   const conflictComparison =
     conflict && serverSnapshot
       ? buildReservationConflictComparison(
           draftValues,
           serverSnapshot,
-          conflictComparisonResolvers,
+          serverSnapshot.type === "excursion"
+            ? {
+                ...conflictComparisonResolvers,
+                resolvePlaceName: excursionConflict.resolvePlaceName,
+                resolveSupplierName: excursionConflict.resolveSupplierName,
+              }
+            : conflictComparisonResolvers,
           {
+            excursionFields: excursionConflict.draftFields,
             draftRateLabels: routeArray.fields.map(
               (field) => pricingByKey.current.get(field.id)?.label ?? "",
             ),
@@ -648,7 +786,7 @@ function ReservationFormInner({
         serverSnapshot ??
         (await reservationsApi.getReservation(membership, existingReservation.id));
       await queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "reservations") });
-      if (fresh.type === "transfer") onReloadExisting(fresh);
+      onReloadExisting(fresh);
     } catch (error) {
       setReloadError(
         error instanceof Error ? error.message : es.reservations.errors.loadDetailFailed,
@@ -750,7 +888,7 @@ function ReservationFormInner({
       : es.reservations.form.createHeading;
 
   return (
-    <div className="business-page">
+    <div className="business-page" ref={formContainer}>
       <div className="page-heading">
         <div>
           <p className="eyebrow">{es.reservations.eyebrow}</p>
@@ -793,487 +931,582 @@ function ReservationFormInner({
         className="reservation-form-stack"
         aria-label={heading}
       >
-        <section
-          aria-label={es.reservations.form.blocks.service}
-          className="reservation-form-stack"
-        >
-          {routeArray.fields.length > 1 && (
-            <h2 className="state-title">{es.reservations.form.blocks.service}</h2>
-          )}
-          {routeArray.fields.map((field, index) => {
-            const route = draftValues.routes[index];
-            if (!route) return null;
-            const title = es.reservations.routes.title(index + 1);
-            const multi = routeArray.fields.length > 1;
-            return (
-              <fieldset
-                key={field.id}
-                className="editor catalog-editor"
-                disabled={pending}
-                tabIndex={-1}
-                ref={(node) => {
-                  if (node) routeRefs.current.set(field.id, node);
-                  else routeRefs.current.delete(field.id);
-                }}
-              >
-                <legend>{multi ? title : es.reservations.form.blocks.service}</legend>
-                {multi && (
-                  <div className="actions">
-                    <Button
-                      disabled={index === 0}
-                      aria-label={`${es.reservations.routes.up} ${title}`}
-                      onClick={() => {
-                        nextFocus.current = index - 1;
-                        routeArray.move(index, index - 1);
-                      }}
-                    >
-                      {es.reservations.routes.up}
-                    </Button>
-                    <Button
-                      disabled={index === routeArray.fields.length - 1}
-                      aria-label={`${es.reservations.routes.down} ${title}`}
-                      onClick={() => {
-                        nextFocus.current = index + 1;
-                        routeArray.move(index, index + 1);
-                      }}
-                    >
-                      {es.reservations.routes.down}
-                    </Button>
-                    <Button
-                      aria-label={`${es.reservations.routes.remove} ${title}`}
-                      onClick={() => removeRoute(index)}
-                    >
-                      {es.reservations.routes.remove}
-                    </Button>
-                  </div>
-                )}
-                <TransferRouteEditor
-                  catalogApi={catalogApi}
-                  ratesApi={ratesApi}
-                  membership={membership}
-                  existing={route.routeId ? baseRoutes.get(route.routeId) : undefined}
-                  originalAgencyId={existingReservation?.agency_id}
-                  origins={originsDirectoryQuery.data?.places ?? []}
-                  originsLoading={originsDirectoryQuery.isPending}
-                  originsError={originsDirectoryQuery.isError}
-                  retryOrigins={() => void originsDirectoryQuery.refetch()}
-                  route={route}
-                  header={draftValues}
-                  index={index}
-                  fieldKey={field.id}
-                  register={register}
-                  setValue={setValue}
-                  errors={errors.routes?.[index]}
-                  onPricing={storePricing}
-                />
-              </fieldset>
-            );
-          })}
-          {removedRoutes.map(({ route, index }) => (
-            <div
-              className="status lab-notice"
-              key={route.routeId}
-              role="status"
-              id={`${route.routeId}-removed`}
-              tabIndex={-1}
-            >
-              <p>{es.reservations.routes.removedNotice(es.reservations.routes.title(index + 1))}</p>
-              <Button
-                disabled={pending || routeArray.fields.length >= maxRoutes}
-                onClick={() => {
-                  const insertion = Math.min(index, routeArray.fields.length);
-                  nextFocus.current = insertion;
-                  routeArray.insert(insertion, route, { shouldFocus: false });
-                  setRemovedRoutes((previous) =>
-                    previous.filter((item) => item.route.routeId !== route.routeId),
-                  );
-                }}
-              >
-                {es.reservations.routes.undo}
-              </Button>
-            </div>
-          ))}
-          <div className="actions">
-            <Button
-              ref={addRouteRef}
-              disabled={pending || routeArray.fields.length >= maxRoutes}
-              onClick={() => {
-                nextFocus.current = routeArray.fields.length;
-                routeArray.append(newRoute(), { shouldFocus: false });
-              }}
-            >
-              <Plus aria-hidden="true" /> {es.reservations.routes.add}
-            </Button>
-            {routeArray.fields.length >= maxRoutes && (
-              <p className="help">{es.reservations.routes.max}</p>
-            )}
-          </div>
-        </section>
-
-        <fieldset className="editor catalog-editor" disabled={pending}>
-          <legend>{es.reservations.form.blocks.holder}</legend>
-          <div className="catalog-form-grid">
-            <FormField
-              label={es.reservations.form.fields.holder_name}
-              required
-              maxLength={160}
-              error={errors.holder_name?.message}
-              {...register("holder_name")}
-            />
-            <FormField
-              label={es.reservations.form.fields.email}
-              type="email"
-              maxLength={254}
-              error={errors.email?.message}
-              {...register("email")}
-            />
-            <FormField
-              label={es.reservations.form.fields.phone}
-              type="tel"
-              maxLength={40}
-              error={errors.phone?.message}
-              {...register("phone")}
-            />
-            <FormField
-              label={es.reservations.form.fields.language}
-              maxLength={2}
-              placeholder="es"
-              hint={es.reservations.form.languageHint}
-              error={errors.language?.message}
-              {...register("language")}
-            />
-          </div>
-        </fieldset>
-
-        <fieldset className="editor catalog-editor" disabled={pending}>
-          <legend>{es.reservations.form.blocks.passengers}</legend>
-          <div className="catalog-form-grid">
-            <FormField
-              label={es.reservations.form.fields.adults}
-              type="number"
-              min={0}
-              max={999}
-              required
-              error={errors.adults?.message}
-              {...register("adults")}
-            />
-            <FormField
-              label={es.reservations.form.fields.children}
-              type="number"
-              min={0}
-              max={999}
-              required
-              error={errors.children?.message}
-              {...register("children")}
-            />
-            <FormField
-              label={es.reservations.form.fields.infants}
-              type="number"
-              min={0}
-              max={999}
-              required
-              error={errors.infants?.message}
-              {...register("infants")}
-            />
-          </div>
-
-          <p className="help">
-            {es.reservations.form.passengersExplanation(
-              draftValues.holder_name.trim(),
-              expectedCompanions,
-              totalPassengers,
-            )}
+        {existingReservation ? (
+          <p className="badge badge-active">
+            {es.reservations.typeLabel} · {es.reservations.typeNames[existingReservation.type]}
           </p>
-
-          {memberMatchesHolder && (
-            <p className="status lab-notice" role="status">
-              {es.reservations.form.membersMatchesHolderNotice}
-            </p>
-          )}
-
-          {nonEmptyMembers.length < expectedCompanions && (
-            <p className="help">
-              {es.reservations.form.membersMissingCountHint(
-                nonEmptyMembers.length,
-                expectedCompanions,
-              )}
-            </p>
-          )}
-
-          <div className="members-list">
-            {draftValues.members.map((memberValue, index) => (
-              <div key={memberRowKeys[index] ?? `member-${index}`} className="member-row">
-                <FormField
-                  label={es.reservations.form.memberLabel(index)}
-                  value={memberValue}
-                  maxLength={160}
-                  placeholder={es.reservations.form.memberPlaceholder}
-                  onChange={(event) => {
-                    const next = [...draftValues.members];
-                    next[index] = event.target.value;
-                    setValue("members", next, { shouldDirty: true });
-                  }}
-                />
-                <Button
-                  aria-label={`${es.reservations.actions.removeMember} ${es.reservations.form.memberLabel(index)}`}
-                  onClick={() => {
-                    setMemberRowKeys((prev) => prev.filter((_, idx) => idx !== index));
-                    const next = draftValues.members.filter((_, idx) => idx !== index);
-                    setValue("members", next, { shouldDirty: true });
+        ) : (
+          <fieldset className="editor catalog-editor" disabled={pending}>
+            <legend>{es.reservations.typeLabel}</legend>
+            <div className="source-selector-row">
+              {(["transfer", "excursion"] as const).map((candidate) => (
+                <label className="catalog-checkbox" key={candidate}>
+                  <input
+                    type="radio"
+                    name="reservation-type"
+                    value={candidate}
+                    checked={type === candidate}
+                    ref={(node) => {
+                      if (node) typeRadioRefs.current[candidate] = node;
+                    }}
+                    onChange={() => changeCreateType(candidate)}
+                  />
+                  {es.reservations.typeNames[candidate]}
+                </label>
+              ))}
+            </div>
+            {!type && <p className="help">{es.reservations.chooseType}</p>}
+          </fieldset>
+        )}
+        {type === "excursion" && (
+          <ExcursionReservationFields
+            api={excursionsApi}
+            catalogApi={catalogApi}
+            membership={membership}
+            draft={draftValues.excursion}
+            existing={existingExcursion}
+            form={controller.form}
+            model={excursionModel}
+            pending={pending}
+          />
+        )}
+        {type === "transfer" && (
+          <section
+            aria-label={es.reservations.form.blocks.service}
+            className="reservation-form-stack"
+          >
+            {routeArray.fields.length > 1 && (
+              <h2 className="state-title">{es.reservations.form.blocks.service}</h2>
+            )}
+            {routeArray.fields.map((field, index) => {
+              const route = draftValues.routes[index];
+              if (!route) return null;
+              const title = es.reservations.routes.title(index + 1);
+              const multi = routeArray.fields.length > 1;
+              return (
+                <fieldset
+                  key={field.id}
+                  className="editor catalog-editor"
+                  disabled={pending}
+                  tabIndex={-1}
+                  ref={(node) => {
+                    if (node) routeRefs.current.set(field.id, node);
+                    else routeRefs.current.delete(field.id);
                   }}
                 >
-                  <Trash2 aria-hidden="true" />
-                  {es.reservations.actions.removeMember}
+                  <legend>{multi ? title : es.reservations.form.blocks.service}</legend>
+                  {multi && (
+                    <div className="actions">
+                      <Button
+                        disabled={index === 0}
+                        aria-label={`${es.reservations.routes.up} ${title}`}
+                        onClick={() => {
+                          nextFocus.current = index - 1;
+                          routeArray.move(index, index - 1);
+                        }}
+                      >
+                        {es.reservations.routes.up}
+                      </Button>
+                      <Button
+                        disabled={index === routeArray.fields.length - 1}
+                        aria-label={`${es.reservations.routes.down} ${title}`}
+                        onClick={() => {
+                          nextFocus.current = index + 1;
+                          routeArray.move(index, index + 1);
+                        }}
+                      >
+                        {es.reservations.routes.down}
+                      </Button>
+                      <Button
+                        aria-label={`${es.reservations.routes.remove} ${title}`}
+                        onClick={() => removeRoute(index)}
+                      >
+                        {es.reservations.routes.remove}
+                      </Button>
+                    </div>
+                  )}
+                  <TransferRouteEditor
+                    catalogApi={catalogApi}
+                    ratesApi={ratesApi}
+                    membership={membership}
+                    existing={route.routeId ? baseRoutes.get(route.routeId) : undefined}
+                    originalAgencyId={existingReservation?.agency_id}
+                    origins={originsDirectoryQuery.data?.places ?? []}
+                    originsLoading={originsDirectoryQuery.isPending}
+                    originsError={originsDirectoryQuery.isError}
+                    retryOrigins={() => void originsDirectoryQuery.refetch()}
+                    route={route}
+                    header={draftValues}
+                    index={index}
+                    fieldKey={field.id}
+                    register={register}
+                    setValue={setValue}
+                    errors={errors.routes?.[index]}
+                    onPricing={storePricing}
+                  />
+                </fieldset>
+              );
+            })}
+            {removedRoutes.map(({ route, index }) => (
+              <div
+                className="status lab-notice"
+                key={route.routeId}
+                role="status"
+                id={`${route.routeId}-removed`}
+                tabIndex={-1}
+              >
+                <p>
+                  {es.reservations.routes.removedNotice(es.reservations.routes.title(index + 1))}
+                </p>
+                <Button
+                  disabled={pending || routeArray.fields.length >= maxRoutes}
+                  onClick={() => {
+                    const insertion = Math.min(index, routeArray.fields.length);
+                    nextFocus.current = insertion;
+                    routeArray.insert(insertion, route, { shouldFocus: false });
+                    setRemovedRoutes((previous) =>
+                      previous.filter((item) => item.route.routeId !== route.routeId),
+                    );
+                  }}
+                >
+                  {es.reservations.routes.undo}
                 </Button>
               </div>
             ))}
             <div className="actions">
               <Button
+                ref={addRouteRef}
+                disabled={pending || routeArray.fields.length >= maxRoutes}
                 onClick={() => {
-                  setMemberRowKeys((prev) => [...prev, crypto.randomUUID()]);
-                  setValue("members", [...draftValues.members, ""], { shouldDirty: true });
+                  nextFocus.current = routeArray.fields.length;
+                  routeArray.append(newRoute(), { shouldFocus: false });
                 }}
               >
-                <Plus aria-hidden="true" />
-                {es.reservations.actions.addMember}
+                <Plus aria-hidden="true" /> {es.reservations.routes.add}
               </Button>
+              {routeArray.fields.length >= maxRoutes && (
+                <p className="help">{es.reservations.routes.max}</p>
+              )}
             </div>
-          </div>
-        </fieldset>
+          </section>
+        )}
+        {type && (
+          <>
+            <fieldset className="editor catalog-editor" disabled={pending}>
+              <legend>{es.reservations.form.blocks.holder}</legend>
+              <div className="catalog-form-grid">
+                <div className="field">
+                  <FormField
+                    label={es.reservations.form.fields.holder_name}
+                    required
+                    maxLength={160}
+                    error={errors.holder_name?.message}
+                    {...register("holder_name")}
+                  />
+                </div>
+                <div className="field">
+                  <FormField
+                    label={
+                      type === "excursion"
+                        ? es.reservations.excursion.email
+                        : es.reservations.form.fields.email
+                    }
+                    type="email"
+                    hint={type === "excursion" ? es.reservations.excursion.contactHint : undefined}
+                    maxLength={254}
+                    error={errors.email?.message}
+                    {...register("email")}
+                  />
+                </div>
+                <div className="field">
+                  <FormField
+                    label={
+                      type === "excursion"
+                        ? es.reservations.excursion.phone
+                        : es.reservations.form.fields.phone
+                    }
+                    type="tel"
+                    maxLength={40}
+                    error={errors.phone?.message}
+                    {...register("phone", {
+                      onChange: () => {
+                        if (errors.email?.message === es.reservations.excursion.contactRequired)
+                          clearErrors("email");
+                      },
+                    })}
+                  />
+                </div>
+                <div className="field">
+                  <FormField
+                    label={es.reservations.form.fields.language}
+                    maxLength={2}
+                    placeholder="es"
+                    hint={es.reservations.form.languageHint}
+                    error={errors.language?.message}
+                    {...register("language")}
+                  />
+                </div>
+              </div>
+            </fieldset>
 
-        <fieldset className="editor catalog-editor" disabled={pending}>
-          <legend>{es.reservations.form.blocks.attribution}</legend>
-          <div
-            className="source-selector-row"
-            role="radiogroup"
-            aria-label={es.reservations.form.fields.source}
-          >
-            {(["agency", "representative", "office"] as const).map((sourceOption) => (
-              <label key={sourceOption} className="catalog-checkbox">
-                <input
-                  type="radio"
-                  name="reservation_source"
-                  value={sourceOption}
-                  checked={draftValues.source === sourceOption}
-                  onChange={() => handleSourceChange(sourceOption)}
-                />
-                <span>{es.reservations.sources[sourceOption]}</span>
-              </label>
-            ))}
-          </div>
+            <fieldset className="editor catalog-editor" disabled={pending}>
+              <legend>{es.reservations.form.blocks.passengers}</legend>
+              <div className="catalog-form-grid">
+                <div className="field">
+                  <FormField
+                    label={es.reservations.form.fields.adults}
+                    type="number"
+                    min={0}
+                    max={999}
+                    required
+                    error={excursionModel.fieldErrors.adults ?? errors.adults?.message}
+                    {...register("adults")}
+                  />
+                </div>
+                <div className="field">
+                  <FormField
+                    label={es.reservations.form.fields.children}
+                    type="number"
+                    min={0}
+                    max={999}
+                    required
+                    error={excursionModel.fieldErrors.children ?? errors.children?.message}
+                    {...register("children")}
+                  />
+                </div>
+                <div className="field">
+                  <FormField
+                    label={es.reservations.form.fields.infants}
+                    type="number"
+                    min={0}
+                    max={999}
+                    required
+                    error={excursionModel.fieldErrors.infants ?? errors.infants?.message}
+                    {...register("infants")}
+                  />
+                </div>
+              </div>
 
-          {sourceCleanupNotice && (
-            <p className="status lab-notice" role="status">
-              {sourceCleanupNotice}
-            </p>
-          )}
+              <p className="help">
+                {es.reservations.form.passengersExplanation(
+                  draftValues.holder_name.trim(),
+                  expectedCompanions,
+                  totalPassengers,
+                )}
+              </p>
 
-          {draftValues.source === "agency" && (
-            <div className="place-zone-subform">
-              <AgencyPicker
-                partiesApi={partiesApi}
-                membership={membership}
-                value={draftValues.agency_id}
-                emptyLabel={es.reservations.form.selectAgencyOption}
-                selectedAgency={
-                  agencyDetailQuery.data?.id === draftValues.agency_id
-                    ? agencyDetailQuery.data
-                    : undefined
-                }
-                currentInactiveAgency={existingUnavailableAgency}
-                disabled={pending}
-                error={errors.agency_id?.message}
-                onChange={handleAgencySelectionChange}
-              />
+              {memberMatchesHolder && (
+                <p className="status lab-notice" role="status">
+                  {es.reservations.form.membersMatchesHolderNotice}
+                </p>
+              )}
 
-              {draftValues.agency_id && (
-                <div className="catalog-form-grid">
-                  <div className="field">
-                    <label htmlFor={contactSelectId}>
-                      {es.reservations.form.fields.contact_id}
-                    </label>
-                    <select
-                      id={contactSelectId}
-                      className="input"
-                      disabled={contactsQuery.isPending}
-                      {...register("contact_id")}
+              {nonEmptyMembers.length < expectedCompanions && (
+                <p className="help">
+                  {es.reservations.form.membersMissingCountHint(
+                    nonEmptyMembers.length,
+                    expectedCompanions,
+                  )}
+                </p>
+              )}
+
+              <div className="members-list">
+                {draftValues.members.map((memberValue, index) => (
+                  <div key={memberRowKeys[index] ?? `member-${index}`} className="member-row">
+                    <FormField
+                      label={es.reservations.form.memberLabel(index)}
+                      value={memberValue}
+                      maxLength={160}
+                      placeholder={es.reservations.form.memberPlaceholder}
+                      onChange={(event) => {
+                        const next = [...draftValues.members];
+                        next[index] = event.target.value;
+                        setValue("members", next, { shouldDirty: true });
+                      }}
+                    />
+                    <Button
+                      aria-label={`${es.reservations.actions.removeMember} ${es.reservations.form.memberLabel(index)}`}
+                      onClick={() => {
+                        setMemberRowKeys((prev) => prev.filter((_, idx) => idx !== index));
+                        const next = draftValues.members.filter((_, idx) => idx !== index);
+                        setValue("members", next, { shouldDirty: true });
+                      }}
                     >
-                      <option value="">{es.reservations.form.noContactOption}</option>
-                      {contactOptions.map((contact) => (
-                        <option key={contact.id} value={contact.id}>
-                          {contact.name}
-                          {!contact.active ? ` (${es.catalog.contacts.statusInactive})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                    {contactsQuery.isPending && (
-                      <p className="help" role="status">
-                        {es.reservations.form.contactsLoading}
-                      </p>
-                    )}
-                    {contactsQuery.isError && (
-                      <div className="zone-picker-error" role="alert">
-                        <span>{es.reservations.form.contactsError}</span>
-                        <Button onClick={() => void contactsQuery.refetch()}>
-                          {es.catalog.actions.retry}
-                        </Button>
-                      </div>
-                    )}
+                      <Trash2 aria-hidden="true" />
+                      {es.reservations.actions.removeMember}
+                    </Button>
                   </div>
+                ))}
+                <div className="actions">
+                  <Button
+                    onClick={() => {
+                      setMemberRowKeys((prev) => [...prev, crypto.randomUUID()]);
+                      setValue("members", [...draftValues.members, ""], { shouldDirty: true });
+                    }}
+                  >
+                    <Plus aria-hidden="true" />
+                    {es.reservations.actions.addMember}
+                  </Button>
+                </div>
+              </div>
+            </fieldset>
 
-                  {resolvedAgencyPolicy === null ? (
-                    <div className="field">
-                      <span className="label">{es.reservations.form.fields.agency_reference}</span>
-                      {agencyDetailQuery.isPending ? (
-                        <p className="help" role="status">
-                          {es.reservations.form.agencyPolicyLoading}
-                        </p>
-                      ) : (
-                        <div className="zone-picker-error" role="alert">
-                          <span>{es.reservations.form.agencyPolicyError}</span>
-                          <Button onClick={() => void agencyDetailQuery.refetch()}>
-                            {es.catalog.actions.retry}
-                          </Button>
+            <fieldset className="editor catalog-editor" disabled={pending}>
+              <legend>{es.reservations.form.blocks.attribution}</legend>
+              <div
+                className="source-selector-row"
+                role="radiogroup"
+                aria-label={es.reservations.form.fields.source}
+              >
+                {(["agency", "representative", "office"] as const).map((sourceOption) => (
+                  <label key={sourceOption} className="catalog-checkbox">
+                    <input
+                      type="radio"
+                      name="reservation_source"
+                      value={sourceOption}
+                      checked={draftValues.source === sourceOption}
+                      onChange={() => handleSourceChange(sourceOption)}
+                    />
+                    <span>{es.reservations.sources[sourceOption]}</span>
+                  </label>
+                ))}
+              </div>
+
+              {sourceCleanupNotice && (
+                <p className="status lab-notice" role="status">
+                  {sourceCleanupNotice}
+                </p>
+              )}
+
+              {draftValues.source === "agency" && (
+                <div className="place-zone-subform">
+                  <AgencyPicker
+                    partiesApi={partiesApi}
+                    membership={membership}
+                    value={draftValues.agency_id}
+                    emptyLabel={es.reservations.form.selectAgencyOption}
+                    selectedAgency={
+                      agencyDetailQuery.data?.id === draftValues.agency_id
+                        ? agencyDetailQuery.data
+                        : undefined
+                    }
+                    currentInactiveAgency={existingUnavailableAgency}
+                    disabled={pending}
+                    error={errors.agency_id?.message}
+                    onChange={handleAgencySelectionChange}
+                  />
+
+                  {draftValues.agency_id && (
+                    <div className="catalog-form-grid">
+                      <div className="field">
+                        <label htmlFor={contactSelectId}>
+                          {es.reservations.form.fields.contact_id}
+                        </label>
+                        <select
+                          id={contactSelectId}
+                          className="input"
+                          disabled={contactsQuery.isPending}
+                          {...register("contact_id")}
+                        >
+                          <option value="">{es.reservations.form.noContactOption}</option>
+                          {contactOptions.map((contact) => (
+                            <option key={contact.id} value={contact.id}>
+                              {contact.name}
+                              {!contact.active ? ` (${es.catalog.contacts.statusInactive})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                        {contactsQuery.isPending && (
+                          <p className="help" role="status">
+                            {es.reservations.form.contactsLoading}
+                          </p>
+                        )}
+                        {contactsQuery.isError && (
+                          <div className="zone-picker-error" role="alert">
+                            <span>{es.reservations.form.contactsError}</span>
+                            <Button onClick={() => void contactsQuery.refetch()}>
+                              {es.catalog.actions.retry}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+
+                      {resolvedAgencyPolicy === null ? (
+                        <div className="field">
+                          <span className="label">
+                            {es.reservations.form.fields.agency_reference}
+                          </span>
+                          {agencyDetailQuery.isPending ? (
+                            <p className="help" role="status">
+                              {es.reservations.form.agencyPolicyLoading}
+                            </p>
+                          ) : (
+                            <div className="zone-picker-error" role="alert">
+                              <span>{es.reservations.form.agencyPolicyError}</span>
+                              <Button onClick={() => void agencyDetailQuery.refetch()}>
+                                {es.catalog.actions.retry}
+                              </Button>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  ) : resolvedAgencyPolicy === "unused" ? (
-                    <div className="field">
-                      <p className="help" role="status">
-                        {es.reservations.form.agencyReferenceUnusedNotice}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="field">
-                      <label htmlFor={agencyRefInputId}>
-                        {es.reservations.form.fields.agency_reference}
-                        {resolvedAgencyPolicy === "required" ? " *" : ""}
-                      </label>
-                      <Input
-                        id={agencyRefInputId}
-                        maxLength={120}
-                        aria-required={resolvedAgencyPolicy === "required"}
-                        aria-invalid={errors.agency_reference ? "true" : undefined}
-                        aria-describedby={
-                          errors.agency_reference ? agencyRefErrorId : agencyRefHintId
-                        }
-                        {...register("agency_reference")}
-                      />
-                      {errors.agency_reference ? (
-                        <p id={agencyRefErrorId} className="field-error" role="alert">
-                          {errors.agency_reference.message}
-                        </p>
+                      ) : resolvedAgencyPolicy === "unused" ? (
+                        <div className="field">
+                          <p className="help" role="status">
+                            {es.reservations.form.agencyReferenceUnusedNotice}
+                          </p>
+                        </div>
                       ) : (
-                        <p id={agencyRefHintId} className="help">
-                          {resolvedAgencyPolicy === "required"
-                            ? es.reservations.form.agencyReferenceRequiredHint
-                            : es.reservations.form.agencyReferenceOptionalHint}
-                        </p>
+                        <div className="field">
+                          <label htmlFor={agencyRefInputId}>
+                            {es.reservations.form.fields.agency_reference}
+                            {resolvedAgencyPolicy === "required" ? " *" : ""}
+                          </label>
+                          <Input
+                            id={agencyRefInputId}
+                            maxLength={120}
+                            aria-required={resolvedAgencyPolicy === "required"}
+                            aria-invalid={errors.agency_reference ? "true" : undefined}
+                            aria-describedby={
+                              errors.agency_reference ? agencyRefErrorId : agencyRefHintId
+                            }
+                            {...register("agency_reference")}
+                          />
+                          {errors.agency_reference ? (
+                            <p id={agencyRefErrorId} className="field-error" role="alert">
+                              {errors.agency_reference.message}
+                            </p>
+                          ) : (
+                            <p id={agencyRefHintId} className="help">
+                              {resolvedAgencyPolicy === "required"
+                                ? es.reservations.form.agencyReferenceRequiredHint
+                                : es.reservations.form.agencyReferenceOptionalHint}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
                 </div>
               )}
-            </div>
-          )}
 
-          {draftValues.source === "representative" && (
-            <div className="field">
-              <label htmlFor={repSelectId}>
-                {es.reservations.form.fields.representative_user_id}
-              </label>
-              <select
-                id={repSelectId}
-                className="input"
-                aria-invalid={errors.representative_user_id ? "true" : undefined}
-                aria-describedby={errors.representative_user_id ? repErrorId : undefined}
-                {...register("representative_user_id")}
-              >
-                <option value="">{es.reservations.form.validation.representativeRequired}</option>
-                {repMissingFromActiveList && editingRepId !== null && (
-                  <option value={String(editingRepId)}>
-                    {es.reservations.form.representativeUnavailable(editingRepId)}
-                  </option>
-                )}
-                {representativesList.map((rep) => (
-                  <option key={rep.id} value={String(rep.id)}>
-                    {rep.name}
-                  </option>
-                ))}
-              </select>
-              {representativesQuery.isPending && (
-                <p className="help" role="status">
-                  {es.reservations.form.representativesLoading}
-                </p>
-              )}
-              {representativesQuery.isError && (
-                <div className="zone-picker-error" role="alert">
-                  <span>{es.reservations.form.representativesError}</span>
-                  <Button onClick={() => void representativesQuery.refetch()}>
-                    {es.catalog.actions.retry}
-                  </Button>
+              {draftValues.source === "representative" && (
+                <div className="field">
+                  <label htmlFor={repSelectId}>
+                    {es.reservations.form.fields.representative_user_id}
+                  </label>
+                  <select
+                    id={repSelectId}
+                    className="input"
+                    aria-invalid={errors.representative_user_id ? "true" : undefined}
+                    aria-describedby={errors.representative_user_id ? repErrorId : undefined}
+                    {...register("representative_user_id")}
+                  >
+                    <option value="">
+                      {es.reservations.form.validation.representativeRequired}
+                    </option>
+                    {repMissingFromActiveList && editingRepId !== null && (
+                      <option value={String(editingRepId)}>
+                        {es.reservations.form.representativeUnavailable(editingRepId)}
+                      </option>
+                    )}
+                    {representativesList.map((rep) => (
+                      <option key={rep.id} value={String(rep.id)}>
+                        {rep.name}
+                      </option>
+                    ))}
+                  </select>
+                  {representativesQuery.isPending && (
+                    <p className="help" role="status">
+                      {es.reservations.form.representativesLoading}
+                    </p>
+                  )}
+                  {representativesQuery.isError && (
+                    <div className="zone-picker-error" role="alert">
+                      <span>{es.reservations.form.representativesError}</span>
+                      <Button onClick={() => void representativesQuery.refetch()}>
+                        {es.catalog.actions.retry}
+                      </Button>
+                    </div>
+                  )}
+                  {errors.representative_user_id && (
+                    <p id={repErrorId} className="field-error" role="alert">
+                      {errors.representative_user_id.message}
+                    </p>
+                  )}
                 </div>
               )}
-              {errors.representative_user_id && (
-                <p id={repErrorId} className="field-error" role="alert">
-                  {errors.representative_user_id.message}
-                </p>
+            </fieldset>
+
+            <fieldset className="editor catalog-editor" disabled={pending}>
+              <legend>{es.reservations.form.blocks.notes}</legend>
+              <div className="catalog-form-grid">
+                <div className="field">
+                  <label htmlFor={publicNotesId}>{es.reservations.form.fields.public_notes}</label>
+                  <textarea
+                    id={publicNotesId}
+                    className="input"
+                    rows={3}
+                    maxLength={2000}
+                    {...register("public_notes")}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor={internalNotesId}>
+                    {es.reservations.form.fields.internal_notes}
+                  </label>
+                  <textarea
+                    id={internalNotesId}
+                    className="input"
+                    rows={3}
+                    maxLength={2000}
+                    {...register("internal_notes")}
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            <div className="actions catalog-form-actions">
+              <Button
+                type="submit"
+                variant="primary"
+                pending={pending}
+                pendingLabel={es.patterns.form.submitting}
+              >
+                {es.catalog.actions.save}
+              </Button>
+              {mode === "edit" && existingReservation ? (
+                <Link
+                  to="/app/reservaciones/$reservationId"
+                  params={{ reservationId: existingReservation.id }}
+                  className="button-link"
+                >
+                  {es.catalog.actions.cancelForm}
+                </Link>
+              ) : (
+                <Link to="/app/reservaciones" className="button-link">
+                  {es.catalog.actions.cancelForm}
+                </Link>
               )}
             </div>
-          )}
-        </fieldset>
-
-        <fieldset className="editor catalog-editor" disabled={pending}>
-          <legend>{es.reservations.form.blocks.notes}</legend>
-          <div className="catalog-form-grid">
-            <div className="field">
-              <label htmlFor={publicNotesId}>{es.reservations.form.fields.public_notes}</label>
-              <textarea
-                id={publicNotesId}
-                className="input"
-                rows={3}
-                maxLength={2000}
-                {...register("public_notes")}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor={internalNotesId}>{es.reservations.form.fields.internal_notes}</label>
-              <textarea
-                id={internalNotesId}
-                className="input"
-                rows={3}
-                maxLength={2000}
-                {...register("internal_notes")}
-              />
-            </div>
-          </div>
-        </fieldset>
-
-        <div className="actions catalog-form-actions">
-          <Button
-            type="submit"
-            variant="primary"
-            pending={pending}
-            pendingLabel={es.patterns.form.submitting}
-          >
-            {es.catalog.actions.save}
-          </Button>
-          {mode === "edit" && existingReservation ? (
-            <Link
-              to="/app/reservaciones/$reservationId"
-              params={{ reservationId: existingReservation.id }}
-              className="button-link"
-            >
-              {es.catalog.actions.cancelForm}
-            </Link>
-          ) : (
-            <Link to="/app/reservaciones" className="button-link">
-              {es.catalog.actions.cancelForm}
-            </Link>
-          )}
-        </div>
+          </>
+        )}
       </ValidatedForm>
 
+      {requestedType && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setRequestedType(null);
+              if (type) window.requestAnimationFrame(() => typeRadioRefs.current[type]?.focus());
+            }
+          }}
+          title={es.reservations.changeType}
+          description={es.reservations.changeTypeDescription}
+          confirmLabel={es.reservations.changeType}
+          onConfirm={confirmTypeChange}
+        />
+      )}
       {blocker.status === "blocked" && (
         <ConfirmDialog
           open
@@ -1297,45 +1530,11 @@ function ReservationFormInner({
   );
 }
 
-function ReservationReadOnlyPanel({
-  reservation,
-  headingRef,
-}: {
-  reservation: Reservation;
-  headingRef?: RefObject<HTMLHeadingElement | null>;
-}) {
-  return (
-    <div className="business-page">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">{es.reservations.eyebrow}</p>
-          <h1 ref={headingRef} tabIndex={-1}>
-            {es.reservations.form.editHeading(reservation.code)}
-          </h1>
-        </div>
-      </div>
-      <StatePanel kind="empty" title={es.reservations.excursion.editUnavailable} />
-      <div className="actions">
-        <Link
-          to="/app/reservaciones/$reservationId"
-          params={{ reservationId: reservation.id }}
-          className="button-link primary"
-        >
-          {es.reservations.actions.view}
-        </Link>
-        <Link to="/app/reservaciones" className="button-link">
-          <ArrowLeft aria-hidden="true" />
-          {es.reservations.actions.backToList}
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 function ReservationEditHost({
   initialRecord,
   onSuccessSaved,
   reservationsApi,
+  excursionsApi,
   catalogApi,
   partiesApi,
   ratesApi,
@@ -1343,9 +1542,10 @@ function ReservationEditHost({
   csrfToken,
   headingRef,
 }: {
-  initialRecord: TransferReservation;
+  initialRecord: Reservation;
   onSuccessSaved: (saved: Reservation) => void;
   reservationsApi: ReservationsApi;
+  excursionsApi: ExcursionsApi;
   catalogApi: CatalogApi;
   partiesApi: PartiesApi;
   ratesApi: RatesApi;
@@ -1355,7 +1555,7 @@ function ReservationEditHost({
 }) {
   // Pin the edit base record on mount so background refetches preserve typed draft,
   // idempotency state, and expected_revision until "Cargar última versión" is requested.
-  const [baseRecord, setBaseRecord] = useState<TransferReservation>(initialRecord);
+  const [baseRecord, setBaseRecord] = useState(initialRecord);
   const [reloadSeq, setReloadSeq] = useState(0);
 
   return (
@@ -1369,6 +1569,7 @@ function ReservationEditHost({
       }}
       onSuccessSaved={onSuccessSaved}
       reservationsApi={reservationsApi}
+      excursionsApi={excursionsApi}
       catalogApi={catalogApi}
       partiesApi={partiesApi}
       ratesApi={ratesApi}
@@ -1381,8 +1582,10 @@ function ReservationEditHost({
 
 export function ReservationFormView({
   mode,
+  initialType,
   reservationId,
   reservationsApi,
+  excursionsApi,
   catalogApi,
   partiesApi,
   ratesApi,
@@ -1391,8 +1594,10 @@ export function ReservationFormView({
   headingRef,
 }: {
   mode: "create" | "edit";
+  initialType?: Reservation["type"];
   reservationId?: string;
   reservationsApi: ReservationsApi;
+  excursionsApi: ExcursionsApi;
   catalogApi: CatalogApi;
   partiesApi: PartiesApi;
   ratesApi: RatesApi;
@@ -1415,6 +1620,10 @@ export function ReservationFormView({
   const handleSuccessSaved = useCallback(
     (saved: Reservation) => {
       void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "reservations") });
+      queryClient.setQueryData(
+        scopedQueryKey(membership, "reservations", "detail", saved.id),
+        saved,
+      );
       if (mode === "create") {
         setCreatedReservation(saved);
       } else {
@@ -1442,7 +1651,9 @@ export function ReservationFormView({
               </h1>
               <p className="muted">
                 {es.reservations.form.createdDescriptionFor(
-                  createdRoute?.rate_status,
+                  createdReservation.type === "excursion"
+                    ? createdReservation.excursion.rate_status
+                    : createdRoute?.rate_status,
                   createdRoute?.total_status,
                 )}
               </p>
@@ -1521,16 +1732,13 @@ export function ReservationFormView({
       return null;
     }
 
-    if (initialRecord.type === "excursion") {
-      return <ReservationReadOnlyPanel reservation={initialRecord} headingRef={headingRef} />;
-    }
-
     return (
       <ReservationEditHost
         key={initialRecord.id}
         initialRecord={initialRecord}
         onSuccessSaved={handleSuccessSaved}
         reservationsApi={reservationsApi}
+        excursionsApi={excursionsApi}
         catalogApi={catalogApi}
         partiesApi={partiesApi}
         ratesApi={ratesApi}
@@ -1545,9 +1753,11 @@ export function ReservationFormView({
     <ReservationFormInner
       key={`create:${formInstance}`}
       mode="create"
+      initialType={initialType}
       existingReservation={null}
       onSuccessSaved={handleSuccessSaved}
       reservationsApi={reservationsApi}
+      excursionsApi={excursionsApi}
       catalogApi={catalogApi}
       partiesApi={partiesApi}
       ratesApi={ratesApi}

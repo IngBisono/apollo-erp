@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
+import { createExcursionsApi } from "../../api/excursions-api";
 import { createPartiesApi } from "../../api/parties-api";
 import { createRatesApi } from "../../api/rates-api";
 import { createReservationsApi } from "../../api/reservations-api";
@@ -19,7 +20,7 @@ export type ReservationsPageView =
       search: ReservationsUrlSearch;
       onNavigateSearch: (next: ReservationsUrlSearch) => void;
     }
-  | { kind: "create" }
+  | { kind: "create"; initialType?: "transfer" | "excursion" }
   | { kind: "detail"; reservationId: string }
   | { kind: "edit"; reservationId: string };
 
@@ -40,6 +41,7 @@ export function ReservationsPage({
   );
 
   const reservationsApi = useMemo(() => createReservationsApi(), []);
+  const excursionsApi = useMemo(() => createExcursionsApi(), []);
   const catalogApi = useMemo(() => createCatalogApi(), []);
   const partiesApi = useMemo(() => createPartiesApi(), []);
   const ratesApi = useMemo(() => createRatesApi(), []);
@@ -107,8 +109,10 @@ export function ReservationsPage({
       {view.kind === "create" && (
         <ReservationFormView
           mode="create"
+          initialType={view.initialType}
           reservationsApi={reservationsApi}
           catalogApi={catalogApi}
+          excursionsApi={excursionsApi}
           partiesApi={partiesApi}
           ratesApi={ratesApi}
           membership={membership}
@@ -134,6 +138,7 @@ export function ReservationsPage({
           reservationId={view.reservationId}
           reservationsApi={reservationsApi}
           catalogApi={catalogApi}
+          excursionsApi={excursionsApi}
           partiesApi={partiesApi}
           ratesApi={ratesApi}
           membership={membership}

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-Y0pBHcQc8EnlC8RT322xeuCZUGbiO7y4MGQLCG8oUnU='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-7/XPMXtlEWxR5WFlRgFxqvH4I7p/vIMhUHll26se2EM='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1629,6 +1629,18 @@ textarea.input {
 
 .reservation-form-stack .catalog-form-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+.reservation-form-stack .input:read-only:not(select) {
+  background: var(--canvas);
+}
+
+.reservation-form-stack .catalog-checkbox input {
+  flex: none;
+}
+
+.reservation-form-stack .field {
+  min-width: 0;
 }
 
 a {

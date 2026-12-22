@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, History, Pencil, Printer } from "lucide-react";
-import { type RefObject, useCallback, useMemo, useState } from "react";
+import { Fragment, type RefObject, useCallback, useMemo, useState } from "react";
 import { type CatalogApi, loadOriginsDirectory, loadZonesDirectory } from "../../api/catalog-api";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
@@ -10,7 +10,7 @@ import type {
   ReservationRoute,
   ReservationsApi,
 } from "../../api/reservations-api";
-import { hasCapability } from "../../app/navigation";
+import { hasCapability, hasCatalogTabAccess } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { StatePanel } from "../../components/StatePanel";
@@ -20,6 +20,7 @@ import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import {
+  excursionSnapshotFields,
   formatPassengersCompact,
   formatReservationChangeSummary,
   formatReservationChannelAgency,
@@ -84,6 +85,38 @@ export function ReservationDetailView({
   });
 
   const reservation = detailQuery.data;
+  const canReadSuppliers = hasCatalogTabAccess(membership, "proveedores");
+  const { lodgingIds, supplierIds } = useMemo(() => {
+    const snapshots = [
+      reservation,
+      ...(historyOpen ? historyEntries.flatMap((entry) => [entry.before, entry.after]) : []),
+    ].flatMap((record) => (record?.type === "excursion" ? [record.excursion] : []));
+    return {
+      lodgingIds: [
+        ...new Set(snapshots.flatMap((entry) => (entry.lodging_id ? [entry.lodging_id] : []))),
+      ],
+      supplierIds: canReadSuppliers
+        ? [...new Set(snapshots.flatMap((entry) => (entry.supplier_id ? [entry.supplier_id] : [])))]
+        : [],
+    };
+  }, [reservation, historyEntries, historyOpen, canReadSuppliers]);
+  const lodgingQueries = useQueries({
+    queries: lodgingIds.map((id) => ({
+      queryKey: scopedQueryKey(membership, "catalog", "place-detail", id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => catalogApi.getPlace(membership, id, signal),
+    })),
+  });
+  const supplierQueries = useQueries({
+    queries: supplierIds.map((id) => ({
+      queryKey: scopedQueryKey(membership, "parties", "supplier-detail", id),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        partiesApi.getSupplier(membership, id, signal),
+    })),
+  });
+  const resolveSupplierName = canReadSuppliers
+    ? (id: string) =>
+        supplierQueries[supplierIds.indexOf(id)]?.data?.name ?? es.reservations.unavailableLabel
+    : undefined;
 
   const representativesQuery = useQuery({
     queryKey: scopedQueryKey(membership, "reservations", "representatives"),
@@ -156,7 +189,9 @@ export function ReservationDetailView({
     });
 
     return {
+      resolveSupplierName,
       resolvePlaceName: (placeId: string) =>
+        lodgingQueries[lodgingIds.indexOf(placeId)]?.data?.name ??
         knownPlaceNames.get(placeId) ??
         (originsDirectoryQuery.isPending
           ? es.catalog.rates.directoryLoadingLabel
@@ -193,6 +228,9 @@ export function ReservationDetailView({
     agenciesDirectoryQuery.isPending,
     contactPairs,
     contactQueries,
+    resolveSupplierName,
+    lodgingQueries,
+    lodgingIds,
     originsDirectoryQuery.data?.places,
     originsDirectoryQuery.isPending,
     representativesQuery.data,
@@ -319,7 +357,7 @@ export function ReservationDetailView({
             <ArrowLeft aria-hidden="true" />
             {es.reservations.actions.backToList}
           </Link>
-          {canWrite && reservation.type === "transfer" && (
+          {canWrite && (
             <Link
               to="/app/reservaciones/$reservationId/editar"
               params={{ reservationId }}
@@ -364,11 +402,13 @@ export function ReservationDetailView({
           <dl className="context-details">
             <dt>{es.reservations.columns.code}</dt>
             <dd>{reservation.code}</dd>
+            <dt>{es.reservations.typeLabel}</dt>
+            <dd>{es.reservations.typeNames[reservation.type]}</dd>
             <dt>{es.reservations.columns.holder}</dt>
             <dd>{reservation.holder_name}</dd>
-            <dt>{es.reservations.form.fields.email}</dt>
+            <dt>{es.reservations.excursion.email}</dt>
             <dd>{reservation.email ?? es.catalog.history.valueEmpty}</dd>
-            <dt>{es.reservations.form.fields.phone}</dt>
+            <dt>{es.reservations.excursion.phone}</dt>
             <dd>{reservation.phone ?? es.catalog.history.valueEmpty}</dd>
             <dt>{es.reservations.form.fields.language}</dt>
             <dd>{reservation.language ?? es.catalog.history.valueEmpty}</dd>
@@ -389,26 +429,20 @@ export function ReservationDetailView({
             {!hasMultipleRoutes && primaryRoute && renderRouteRows(primaryRoute)}
             {reservation.type === "excursion" && (
               <>
-                <dt>{es.reservations.excursion.label}</dt>
-                <dd>{reservation.excursion.excursion_name}</dd>
-                <dt>{es.reservations.columns.scheduledAt}</dt>
-                <dd>
-                  {reservation.excursion.service_date} {reservation.excursion.shift_name}{" "}
-                  {reservation.excursion.shift_time}
-                </dd>
-                <dt>{es.reservations.excursion.pickup}</dt>
-                <dd>
-                  {reservation.excursion.pickup.pending && es.reservations.excursion.pickupPending}
-                  {reservation.excursion.pickup.time && (
-                    <div>{reservation.excursion.pickup.time}</div>
-                  )}
-                  {reservation.excursion.pickup.location && (
-                    <div>{reservation.excursion.pickup.location}</div>
-                  )}
-                  {reservation.excursion.pickup.instructions && (
-                    <div>{reservation.excursion.pickup.instructions}</div>
-                  )}
-                </dd>
+                {excursionSnapshotFields(reservation.excursion, historyResolvers).map(
+                  ([label, value]) => (
+                    <Fragment key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </Fragment>
+                  ),
+                )}
+                {reservation.excursion.pickup.pending && (
+                  <>
+                    <dt>{es.reservations.excursion.pickup}</dt>
+                    <dd>{es.reservations.excursion.pickupPending}</dd>
+                  </>
+                )}
               </>
             )}
             {!hasMultipleRoutes && renderChannelRows()}
@@ -427,14 +461,22 @@ export function ReservationDetailView({
         </section>
 
         <section className="editor home-card" aria-labelledby="res-pricing-heading">
-          <h2 id="res-pricing-heading">{es.reservations.detail.pricingHeading}</h2>
+          <h2 id="res-pricing-heading">
+            {reservation.type === "excursion"
+              ? es.reservations.excursion.rateHeading
+              : es.reservations.detail.pricingHeading}
+          </h2>
           {total && (
             <p>
-              {es.reservations.routes.grandTotal} ? <strong>{total}</strong>
+              {es.reservations.routes.grandTotal} · <strong>{total}</strong>
             </p>
           )}
           {reservation.type === "excursion" ? (
-            <p>{es.reservations.pricing.ratePendingBadge}</p>
+            <p>
+              <span className="badge badge-inactive">
+                {es.reservations.pricing.ratePendingBadge}
+              </span>
+            </p>
           ) : routes.length > 0 ? (
             routes.map((routeItem, index) => (
               <div
