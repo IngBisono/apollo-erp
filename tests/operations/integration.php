@@ -289,34 +289,48 @@ check($afterFlightEdit['route_changed'] === true && $afterFlightEdit['revision']
 check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['changed_fields'] === ['flight'],
     'Flight-only route_changed event records flight');
 
+// Other suites share this database and may leave history that the rollback guard rejects by design.
+// Set it aside only inside a transaction that is always rolled back, triggers and schema included.
+$incompatibleEvents = static fn () => DB::table('apollo_operations_mission_events')
+    ->where(static fn ($query) => $query
+        ->whereIn('event_type', ['route_removed', 'reservation_suspended', 'reservation_cancelled', 'reservation_reactivated'])
+        ->orWhereJsonContains('changed_fields', 'lead_name'));
+$incompatibleHistory = static fn (): array => [
+    DB::table('apollo_operations_missions')->where('closed', true)->orderBy('id')->pluck('id')->all(),
+    $incompatibleEvents()->orderBy('operation_id')->pluck('operation_id')->all(),
+];
+$withCompatibleHistory = static function (callable $test) use ($incompatibleEvents, $incompatibleHistory): void {
+    DB::beginTransaction();
+    try {
+        DB::statement('ALTER TABLE apollo_operations_mission_events DISABLE TRIGGER apollo_operations_mission_events_append_only');
+        $incompatibleEvents()->delete();
+        DB::statement('ALTER TABLE apollo_operations_mission_events ENABLE TRIGGER apollo_operations_mission_events_append_only');
+        DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_withdrawn_final');
+        DB::table('apollo_operations_missions')->where('closed', true)
+            ->update(['closed' => false, 'closed_cause' => null, 'closed_scheduled_at' => null]);
+        DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_withdrawn_final');
+        check($incompatibleHistory() === [[], []], 'Rollback checks start without incompatible history');
+        $test();
+    } finally {
+        DB::rollBack();
+    }
+};
+
+$sharedHistory = $incompatibleHistory();
 $syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_23_000001_sync_all_transfer_routes.php';
 $withdrawalMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_24_000002_withdraw_reservation_missions.php';
-// The shared contract database keeps withdrawals from other suites. Hide them only inside each rolled-back rehearsal.
-$onlyOwnHistory = static function (): void {
-    DB::statement('SET LOCAL session_replication_role = replica');
-    foreach (['apollo_operations_mission_events', 'apollo_operations_missions'] as $table) {
-        DB::table($table)->where('operator_id', '<>', OPS_OPERATOR)->delete();
-    }
-    DB::statement('SET LOCAL session_replication_role = origin');
-};
-DB::beginTransaction();
-try {
-    $onlyOwnHistory();
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $unassignedSvcId, $operations): void {
     $withdrawalMigration->down();
     $syncMigration->down();
     check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'), 'Rollback restores the previous mission schema');
     $syncMigration->up();
     $withdrawalMigration->up();
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
-} finally {
-    DB::rollBack();
-}
+});
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    DB::beginTransaction();
-    try {
-        $onlyOwnHistory();
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -334,15 +348,17 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
                 'occurred_at'         => '2032-01-16T20:00:00Z',
             ]);
         }
-        $withdrawalMigration->down();
-        $syncMigration->down();
-        check(false, 'Rollback must reject incompatible operations history: '.$history);
-    } catch (QueryException $error) {
-        check(str_contains($error->getMessage(), 'Cannot roll back transfer route sync'), 'Rollback reports the incompatible operations history');
-    } finally {
-        DB::rollBack();
-    }
+        try {
+            $withdrawalMigration->down();
+            $syncMigration->down();
+            check(false, 'Rollback must reject incompatible operations history: '.$history);
+        } catch (QueryException $error) {
+            check(str_contains($error->getMessage(), 'Cannot roll back transfer route sync'), 'Rollback reports the incompatible operations history');
+        }
+    });
 }
+check($incompatibleHistory() === $sharedHistory && DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'),
+    'Migration rollback checks leave shared history and schema untouched');
 
 // 6b. Legacy route created without an operations service is backfilled on first reservation edit.
 $legacyResId = (string) Str::uuid();
