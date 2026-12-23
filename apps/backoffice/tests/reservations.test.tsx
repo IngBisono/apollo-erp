@@ -31,6 +31,7 @@ import type {
   Reservation,
   ReservationRepresentative,
   ReservationRevision,
+  ReservationRoute,
   ReservationSnapshot,
   ReservationsApi,
   ReservationVoucher,
@@ -42,6 +43,7 @@ import { ReservationsPage } from "../src/app/pages/ReservationsPage";
 import { scopedQueryKey } from "../src/app/query-client";
 import { createBusinessRouter } from "../src/app/router";
 import { UnsavedChangesProvider } from "../src/app/unsaved-changes";
+import { LodgingPicker } from "../src/features/reservations/LodgingPicker";
 import { ReservationDetailView } from "../src/features/reservations/ReservationDetailView";
 import { ReservationFormView } from "../src/features/reservations/ReservationFormView";
 import { ReservationsListView } from "../src/features/reservations/ReservationsListView";
@@ -49,6 +51,7 @@ import { ReservationVoucherPreview } from "../src/features/reservations/Reservat
 import {
   buildReservationConflictComparison,
   formatReservationChangeSummary,
+  formatReservationTotal,
   reservationRouteScheduleLabel,
   reservationToFormValues,
 } from "../src/features/reservations/reservation-helpers";
@@ -946,6 +949,392 @@ describe("F22c excursion reservations", () => {
     expect(transfer.checked).toBe(true);
     expect(field(es.reservations.form.fields.holder_name).value).toBe("Titular común");
   });
+});
+
+function PickerHarness({ catalogApi }: { catalogApi: CatalogApi }) {
+  const [placeType, setPlaceType] = useState<"lodging" | "airport">("lodging");
+  const [value, setValue] = useState("");
+  return (
+    <>
+      <button type="button" onClick={() => setPlaceType("airport")}>
+        Cambiar tipo
+      </button>
+      <LodgingPicker
+        catalogApi={catalogApi}
+        membership={adminMembership}
+        placeType={placeType}
+        value={value}
+        onChange={setValue}
+        label="Lugar"
+      />
+    </>
+  );
+}
+
+describe("F22c fix1 lodging picker, block numbers and combined total", () => {
+  it("restarts the picker search when the place type changes, not when the value does", async () => {
+    const listPlaces = vi
+      .fn<CatalogApi["listPlaces"]>()
+      .mockImplementation(async (_actor, filters) => ({
+        data: filters?.type === "airport" ? [airportOrigin] : [hotelWithZone, hotelWithoutZone],
+        page: filters?.page ?? 1,
+        has_more: filters?.type === "lodging",
+      }));
+    const mocks = buildMockApis({ catalog: { listPlaces } });
+    const user = userEvent.setup();
+    renderWithReservationRouter(() => <PickerHarness catalogApi={mocks.catalogApi} />);
+    const search = await screen.findByRole<HTMLInputElement>("searchbox");
+    await user.type(search, "hotel");
+    await waitFor(() =>
+      expect(listPlaces.mock.lastCall?.[1]).toEqual({
+        type: "lodging",
+        active: "true",
+        q: "hotel",
+        page: 1,
+      }),
+    );
+    const next = screen.getByRole("button", { name: es.catalog.places.zonePickerNext });
+    await waitFor(() => expect(next).toHaveProperty("disabled", false));
+    await user.click(next);
+    await waitFor(() => expect(listPlaces.mock.lastCall?.[1]).toMatchObject({ page: 2 }));
+    await screen.findByText(es.reservations.lodgingPicker.pageInfo(2));
+
+    const calls = listPlaces.mock.calls.length;
+    await user.selectOptions(screen.getByLabelText("Lugar"), hotelWithZone.id);
+    expect(search.value).toBe("hotel");
+    expect(screen.getByText(es.reservations.lodgingPicker.pageInfo(2))).toBeTruthy();
+    expect(listPlaces).toHaveBeenCalledTimes(calls);
+
+    await user.click(screen.getByRole("button", { name: "Cambiar tipo" }));
+    expect(search.value).toBe("");
+    // The previous type's places must not be offered while the new list loads.
+    expect(screen.queryByRole("option", { name: hotelWithoutZone.name })).toBeNull();
+    await screen.findByRole("option", { name: airportOrigin.name });
+    expect(listPlaces.mock.calls.slice(calls).map(([, filters]) => filters)).toEqual([
+      { type: "airport", active: "true", page: 1 },
+    ]);
+  });
+
+  it.each([
+    [
+      "transfer",
+      ["1. Rutas del traslado", "2. Titular", "3. Pasajeros", "4. Procedencia", "5. Notas"],
+    ],
+    [
+      "excursion",
+      [
+        "1. Excursión",
+        "2. Recogida",
+        "3. Tarifa",
+        "4. Titular",
+        "5. Pasajeros",
+        "6. Procedencia",
+        "7. Notas",
+      ],
+    ],
+  ] as const)("numbers every %s block in one sequence", async (initialType, expected) => {
+    const mocks = buildMockApis();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="create"
+          initialType={initialType}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    await screen.findByRole("group", { name: expected[0] });
+    const numbered = [...document.querySelectorAll("legend")]
+      .map((legend) => legend.textContent ?? "")
+      .filter((text) => /^\d/.test(text));
+    expect(numbered).toHaveLength(expected.length);
+    for (const [index, prefix] of expected.entries())
+      expect(numbered[index].startsWith(prefix)).toBe(true);
+  });
+
+  it("adds route totals only when every amount has exactly two decimals", () => {
+    const [route] = sampleReservation.type === "transfer" ? sampleReservation.routes : [];
+    const total = (...amounts: string[]) =>
+      formatReservationTotal(amounts.map((amount) => ({ ...route, total: amount })));
+    expect(total("55.00", "70.05")).toBe("125.05 USD");
+    for (const amount of ["10.125", "10.5", "10", "-1.00", "1,000.00", "abc"])
+      expect(total("55.00", amount)).toBeNull();
+    expect(
+      formatReservationTotal([route, { ...route, total: null, total_status: "rate_pending" }]),
+    ).toBeNull();
+  });
+});
+
+describe("F22c fix1 transfers with several routes", () => {
+  const conflicts = es.reservations.form.conflicts;
+  const routesCopy = es.reservations.routes;
+  const [arrival] = sampleReservation.type === "transfer" ? sampleReservation.routes : [];
+  const departure: ReservationRoute = {
+    ...arrival,
+    id: "88888888-8888-4888-8888-888888888882",
+    origin_id: hotelWithZone.id,
+    origin_name: hotelWithZone.name,
+    destination_id: airportOrigin.id,
+    destination_name: airportOrigin.name,
+    kind: "departure",
+    scheduled_at: "2026-12-27T11:15:00-04:00",
+    business_date: "2026-12-27",
+    flight: "DL 408",
+  };
+  const local: ReservationRoute = {
+    ...departure,
+    id: "88888888-8888-4888-8888-888888888883",
+    destination_id: hotelWithoutZone.id,
+    destination_name: hotelWithoutZone.name,
+    kind: "local",
+    rate_status: "pending",
+    rate: null,
+    total: null,
+    total_status: "rate_pending",
+  };
+  const group = (number: number) => screen.getByRole("group", { name: routesCopy.title(number) });
+  const offer = (number: number) =>
+    within(group(number)).findByRole<HTMLInputElement>("radio", { name: /Van Ejecutiva/ });
+  const kept = (number: number) =>
+    within(group(number)).queryByText(es.reservations.form.keepFrozenNotice);
+
+  async function edit(routes: ReservationRoute[], code: string, options: Partial<RatesApi> = {}) {
+    const record = { ...sampleReservation, routes } as Reservation;
+    const revise = vi
+      .fn<ReservationsApi["reviseReservation"]>()
+      .mockImplementationOnce(async () => {
+        // A real response never arrives in the same task, so the pending state gets rendered.
+        await new Promise((resolve) => window.setTimeout(resolve));
+        throw new ApiRequestError(409, code, "Conflicto");
+      })
+      .mockResolvedValue(record);
+    const mocks = buildMockApis({
+      rates: options,
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(record),
+        reviseReservation: revise,
+      },
+    });
+    const user = userEvent.setup();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={record.id}
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${record.id}/editar`,
+    );
+    await screen.findByRole("group", { name: routesCopy.title(routes.length) });
+    const consult = (number: number) =>
+      user.click(
+        within(group(number)).getByRole("button", {
+          name: es.reservations.actions.consultCurrentRates,
+        }),
+      );
+    const save = () => user.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    const sentRates = (call: number) =>
+      requireTransferRevision(revise.mock.calls[call][3]).routes.map((route) => route.rate.choice);
+    return { user, revise, consult, save, sentRates, rates: mocks.ratesApi };
+  }
+
+  it("rate_changed refreshes and focuses the authorized route, keeping the frozen one", async () => {
+    const { user, consult, save, sentRates, revise } = await edit(
+      [arrival, departure],
+      "rate_changed",
+    );
+    await consult(2);
+    await user.click(await offer(2));
+    await save();
+    await screen.findByText(conflicts.rate_changed);
+    expect(sentRates(0)).toEqual(["keep", "authorized"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect(kept(1)).toBeTruthy();
+    await user.click(await offer(2));
+    await save();
+    await waitFor(() => expect(revise).toHaveBeenCalledTimes(2));
+    expect(sentRates(1)).toEqual(["keep", "authorized"]);
+  });
+
+  it("rate_changed keeps the still valid choice of another authorized route", async () => {
+    let stale = false;
+    const { user, consult, save } = await edit([arrival, departure], "rate_changed", {
+      getTransferRateOptions: vi.fn().mockImplementation(async (_actor, filters) => ({
+        data: [
+          stale && filters.direction === "departure"
+            ? { ...singleRateOption, revision: 2 }
+            : singleRateOption,
+        ],
+      })),
+    });
+    await consult(1);
+    await user.click(await offer(1));
+    await consult(2);
+    await user.click(await offer(2));
+    stale = true;
+    await save();
+    await screen.findByText(conflicts.rate_changed);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(1)).checked).toBe(true);
+    expect((await offer(2)).checked).toBe(false);
+  });
+
+  it("rate_available refreshes and focuses the priced route, keeping a confirmed local one", async () => {
+    let published = false;
+    const { user, consult, save, sentRates } = await edit([local, departure], "rate_available", {
+      getTransferRateOptions: vi
+        .fn()
+        .mockImplementation(async () => ({ data: published ? [singleRateOption] : [] })),
+    });
+    await consult(1);
+    const confirmed = await within(group(1)).findByRole<HTMLInputElement>("checkbox", {
+      name: routesCopy.pendingConfirm,
+    });
+    await user.click(confirmed);
+    await consult(2);
+    await within(group(2)).findByText(es.reservations.form.optionsEmptyPendingNotice);
+    published = true;
+    await save();
+    await screen.findByText(conflicts.rate_available);
+    expect(sentRates(0)).toEqual(["pending", "pending"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect(confirmed.checked).toBe(true);
+  });
+
+  it("rate_selection_required refreshes and focuses the kept route, not the authorized one", async () => {
+    const { user, consult, save, sentRates } = await edit(
+      [arrival, departure],
+      "rate_selection_required",
+    );
+    await consult(1);
+    await user.click(await offer(1));
+    await save();
+    await screen.findByText(conflicts.rate_selection_required);
+    expect(sentRates(0)).toEqual(["authorized", "keep"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect((await offer(1)).checked).toBe(true);
+  });
+
+  it("service_in_progress focuses the changed route and leaves every rate as it was", async () => {
+    const { user, save, sentRates, rates } = await edit(
+      [arrival, departure],
+      "service_in_progress",
+    );
+    const flight = within(group(2)).getByLabelText<HTMLInputElement>(
+      es.reservations.form.fields.flight,
+    );
+    await user.clear(flight);
+    await user.type(flight, "DL 999");
+    await save();
+    await screen.findByText(conflicts.service_in_progress);
+    expect(sentRates(0)).toEqual(["keep", "keep"]);
+    await waitFor(() => expect(document.activeElement).toBe(group(2)));
+    expect(flight.value).toBe("DL 999");
+    expect(kept(1)).toBeTruthy();
+    expect(kept(2)).toBeTruthy();
+    expect(rates.getTransferRateOptions).not.toHaveBeenCalled();
+  });
+
+  it("service_in_progress focuses the notice of a removed route", async () => {
+    const { user, save } = await edit([arrival, departure], "service_in_progress");
+    await user.click(within(group(2)).getByRole("button", { name: `${routesCopy.remove} Ruta 2` }));
+    await save();
+    await screen.findByText(conflicts.service_in_progress);
+    await waitFor(() => expect(document.activeElement?.id).toBe(`${departure.id}-removed`));
+  });
+
+  function create() {
+    const mocks = buildMockApis();
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          {...mocks}
+          excursionsApi={createExcursionsApi()}
+          mode="create"
+          initialType="transfer"
+          membership={adminMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      "/app/reservaciones/nueva",
+    );
+    return { ...mocks, user: userEvent.setup() };
+  }
+
+  it("stops at 20 routes and allows adding again after removing one", async () => {
+    create();
+    const add = await screen.findByRole<HTMLButtonElement>("button", { name: routesCopy.add });
+    for (let count = 1; count < 20; count++) {
+      expect(add.disabled).toBe(false);
+      fireEvent.click(add);
+    }
+    expect(group(20)).toBeTruthy();
+    expect(add.disabled).toBe(true);
+    expect(screen.getByText(routesCopy.max)).toBeTruthy();
+    fireEvent.click(add);
+    expect(screen.queryByRole("group", { name: routesCopy.title(21) })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: `${routesCopy.remove} Ruta 20` }));
+    expect(add.disabled).toBe(false);
+    expect(screen.queryByText(routesCopy.max)).toBeNull();
+  }, 20_000);
+
+  it("drops the rate choice of a new route when it is removed", async () => {
+    const { user, reservationsApi } = create();
+    const fillArrival = async (scope: ReturnType<typeof within>) => {
+      await scope.findByRole("option", { name: airportOrigin.name });
+      await user.selectOptions(
+        scope.getByLabelText(es.reservations.form.fields.origin_id),
+        airportOrigin.id,
+      );
+      await scope.findByRole("option", { name: hotelWithZone.name });
+      await user.selectOptions(
+        scope.getByLabelText(es.reservations.lodgingPicker.selectLabel),
+        hotelWithZone.id,
+      );
+    };
+    await user.click(await screen.findByRole("button", { name: routesCopy.add }));
+    await user.type(
+      screen.getByLabelText(es.reservations.form.fields.holder_name),
+      "Titular sintético",
+    );
+    await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
+    await fillArrival(within(group(1)));
+    await fillArrival(within(group(2)));
+    await user.click(await offer(1));
+    await user.click(await offer(2));
+    await user.click(within(group(2)).getByRole("button", { name: `${routesCopy.remove} Ruta 2` }));
+    // A route that was never saved leaves nothing to undo.
+    expect(screen.queryByRole("button", { name: routesCopy.undo })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: routesCopy.add }));
+    await fillArrival(within(group(2)));
+    expect((await offer(2)).checked).toBe(false);
+    expect((await offer(1)).checked).toBe(true);
+    const save = screen.getByRole("button", { name: es.catalog.actions.save });
+    await user.click(save);
+    expect(
+      await within(group(2)).findByText(es.reservations.form.rateSelectionRequiredError),
+    ).toBeTruthy();
+    expect(reservationsApi.createReservation).not.toHaveBeenCalled();
+
+    await user.click(within(group(2)).getByRole("button", { name: `${routesCopy.remove} Ruta 2` }));
+    await user.click(save);
+    await waitFor(() => expect(reservationsApi.createReservation).toHaveBeenCalledOnce());
+    const body = vi.mocked(reservationsApi.createReservation).mock
+      .calls[0][2] as TransferReservationCreate;
+    expect(body.routes.map((route) => route.rate.choice)).toEqual(["authorized"]);
+  }, 20_000);
 });
 
 describe("F16c pure timezone converter & privacy URL filters", () => {

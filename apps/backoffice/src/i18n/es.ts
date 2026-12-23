@@ -1297,7 +1297,15 @@ export const es = {
     tableCaption: "Reservaciones ordenadas por fecha y hora en Santo Domingo",
     excursion: {
       label: "Excursión",
-      serviceHeading: "1. Excursión",
+      blocks: {
+        service: "1. Excursión",
+        pickup: "2. Recogida",
+        rate: "3. Tarifa",
+        holder: "4. Titular y contacto",
+        passengers: "5. Pasajeros y acompañantes",
+        attribution: "6. Procedencia y referencia",
+        notes: "7. Notas operativas y del cliente",
+      },
       rateHeading: "Tarifa",
       email: "Correo electrónico",
       phone: "Teléfono",

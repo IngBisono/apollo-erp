@@ -1604,3 +1604,14 @@ textarea.input {
 .reservation-form-stack .field {
   min-width: 0;
 }
+
+/* Keeps the override checkboxes level when only one field shows its help or error. */
+.excursion-pickup-grid .field {
+  display: flex;
+  flex-direction: column;
+}
+
+.excursion-pickup-grid .catalog-checkbox {
+  align-self: flex-start;
+  margin-top: auto;
+}

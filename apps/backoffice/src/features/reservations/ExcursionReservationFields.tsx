@@ -108,7 +108,7 @@ export function ExcursionReservationFields({
   return (
     <>
       <fieldset className="editor catalog-editor" disabled={pending}>
-        <legend>{copy.serviceHeading}</legend>
+        <legend>{copy.blocks.service}</legend>
         <div className="zone-picker">
           <div className="field">
             <FormField
@@ -307,7 +307,7 @@ export function ExcursionReservationFields({
         </div>
       </fieldset>
       <fieldset className="editor catalog-editor" disabled={pending}>
-        <legend>{copy.pickup}</legend>
+        <legend>{copy.blocks.pickup}</legend>
         <LodgingPicker
           catalogApi={catalogApi}
           membership={membership}
@@ -339,7 +339,7 @@ export function ExcursionReservationFields({
             </p>
           )
         )}
-        <div className="catalog-form-grid">
+        <div className="catalog-form-grid excursion-pickup-grid">
           <div className="field">
             {draft.modifyTime ? (
               <FormField
@@ -422,7 +422,7 @@ export function ExcursionReservationFields({
         </div>
       </fieldset>
       <fieldset className="editor catalog-editor" disabled={pending}>
-        <legend>{copy.rateHeading}</legend>
+        <legend>{copy.blocks.rate}</legend>
         <p className="badge badge-inactive">{es.reservations.pricing.ratePendingBadge}</p>
         <label className="catalog-checkbox" htmlFor={`${id}-pending`}>
           <input

@@ -1029,14 +1029,20 @@ function summarizeHistoryRoute(
 }
 
 export function formatReservationTotal(routes: TransferReservation["routes"]): string | null {
+  // Anything else would add up wrong: the caller then shows the total of each route instead.
+  const twoDecimals = /^\d+\.\d{2}$/;
   const currency = routes[0]?.rate?.currency;
   if (!currency) return null;
   let minorUnits = 0n;
   for (const route of routes) {
-    if (route.rate?.currency !== currency || route.total_status !== "calculated" || !route.total)
+    if (
+      route.rate?.currency !== currency ||
+      route.total_status !== "calculated" ||
+      !route.total ||
+      !twoDecimals.test(route.total)
+    )
       return null;
-    const [whole, fraction = ""] = route.total.split(".");
-    minorUnits += BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+    minorUnits += BigInt(route.total.replace(".", ""));
   }
   return (
     (minorUnits / 100n).toString() +
@@ -1044,6 +1050,25 @@ export function formatReservationTotal(routes: TransferReservation["routes"]): s
     (minorUnits % 100n).toString().padStart(2, "0") +
     " " +
     currency
+  );
+}
+
+/** Mirrors the fields Reservations reports to Operations, which rejects them once under way. */
+export function hasOperationalChange(
+  base: ReservationRoute,
+  route: ReservationRouteRevisionInput,
+  header: Pick<ReservationRevision, "holder_name" | "adults" | "children" | "infants">,
+): boolean {
+  return (
+    base.origin_id !== route.origin_id ||
+    base.destination_id !== route.destination_id ||
+    base.scheduled_at !== route.scheduled_at ||
+    base.mode !== route.mode ||
+    base.flight !== route.flight ||
+    base.effective.lead_name !== (route.lead_name ?? header.holder_name) ||
+    base.effective.adults !== (route.adults ?? header.adults) ||
+    base.effective.children !== (route.children ?? header.children) ||
+    base.effective.infants !== (route.infants ?? header.infants)
   );
 }
 

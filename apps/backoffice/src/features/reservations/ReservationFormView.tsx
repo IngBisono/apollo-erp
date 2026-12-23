@@ -46,6 +46,7 @@ import {
   buildReservationConflictComparison,
   buildReviseReservationBody,
   excursionToDraft,
+  hasOperationalChange,
   parsePassengerField,
   type ReservationCreateBody,
   type ReservationFormValues,
@@ -426,8 +427,14 @@ function ReservationFormInner({
                 existingReservation?.type === "transfer"
                   ? existingReservation.routes.filter((route) => !sentIds.has(route.id))
                   : [];
-              if (removed.length === 1) removedFocus.current = removed[0].id;
-              if (!removed.length && prepared.body.routes.length === 1) candidates = [0];
+              const { body } = prepared;
+              candidates = body.routes.flatMap((route, index) => {
+                const base = route.id ? baseRoutes.get(route.id) : undefined;
+                return base && hasOperationalChange(base, route, body) ? [index] : [];
+              });
+              if (removed.length === 1 && !candidates.length) removedFocus.current = removed[0].id;
+              if (removed.length) candidates = [];
+              else if (!candidates.length && body.routes.length === 1) candidates = [0];
             }
           } else {
             const expected = {
@@ -440,12 +447,24 @@ function ReservationFormInner({
               route.rate.choice === rejectedChoice ? [index] : [],
             );
             if (candidates.length === 0 && prepared.body.routes.length === 1) candidates = [0];
+            // The response does not name the route, so ask which choices no longer hold.
+            if (candidates.length > 1 && rejectedChoice !== "keep") {
+              const outdated = await Promise.all(
+                candidates.map((index) =>
+                  pricingByKey.current.get(routeArray.fields[index]?.id ?? "")?.isOutdated(),
+                ),
+              );
+              const confirmed = candidates.filter((_, position) => outdated[position]);
+              if (confirmed.length) candidates = confirmed;
+            }
             for (const index of candidates) {
               const field = routeArray.fields[index];
               if (field) pricingByKey.current.get(field.id)?.refresh();
             }
           }
-          if (candidates.length === 1) nextFocus.current = candidates[0];
+          // The server stops at the first rejected route.
+          if (candidates.length === 1 || error.code !== "service_in_progress")
+            nextFocus.current = candidates[0] ?? null;
           throw new ApiRequestError(409, error.code, es.reservations.form.conflicts[error.code], {
             uncertain: false,
           });
@@ -484,6 +503,9 @@ function ReservationFormInner({
     existing: existingExcursion,
     enabled: type === "excursion",
   });
+
+  const blocks =
+    type === "excursion" ? es.reservations.excursion.blocks : es.reservations.form.blocks;
 
   function changeCreateType(nextType: Reservation["type"]) {
     if (nextType === type) return;
@@ -1093,7 +1115,7 @@ function ReservationFormInner({
         {type && (
           <>
             <fieldset className="editor catalog-editor" disabled={pending}>
-              <legend>{es.reservations.form.blocks.holder}</legend>
+              <legend>{blocks.holder}</legend>
               <div className="catalog-form-grid">
                 <div className="field">
                   <FormField
@@ -1150,7 +1172,7 @@ function ReservationFormInner({
             </fieldset>
 
             <fieldset className="editor catalog-editor" disabled={pending}>
-              <legend>{es.reservations.form.blocks.passengers}</legend>
+              <legend>{blocks.passengers}</legend>
               <div className="catalog-form-grid">
                 <div className="field">
                   <FormField
@@ -1252,7 +1274,7 @@ function ReservationFormInner({
             </fieldset>
 
             <fieldset className="editor catalog-editor" disabled={pending}>
-              <legend>{es.reservations.form.blocks.attribution}</legend>
+              <legend>{blocks.attribution}</legend>
               <div
                 className="source-selector-row"
                 role="radiogroup"
@@ -1438,7 +1460,7 @@ function ReservationFormInner({
             </fieldset>
 
             <fieldset className="editor catalog-editor" disabled={pending}>
-              <legend>{es.reservations.form.blocks.notes}</legend>
+              <legend>{blocks.notes}</legend>
               <div className="catalog-form-grid">
                 <div className="field">
                   <label htmlFor={publicNotesId}>{es.reservations.form.fields.public_notes}</label>
