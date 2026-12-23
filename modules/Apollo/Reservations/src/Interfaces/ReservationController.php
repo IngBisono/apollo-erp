@@ -59,8 +59,8 @@ final readonly class ReservationController
                 'status'             => ['sometimes', 'required', Rule::enum(ReservationStatus::class)],
                 'mode'               => ['sometimes', 'required', Rule::in(ReservationRouteInput::MODES)],
                 'rate_status'        => ['sometimes', 'required', Rule::in(['authorized', 'pending'])],
-                'search_by'          => ['sometimes', 'required', 'required_with:search', Rule::enum(SearchCriterion::class)],
-                'search'             => ['required_with:search_by,search_destination', ...self::SEARCH_TEXT],
+                'search_by'          => ['filled', 'required_with:search,search_destination', Rule::enum(SearchCriterion::class)],
+                'search'             => ['filled', 'required_with:search_by,search_destination', ...self::SEARCH_TEXT],
                 'search_destination' => ['sometimes', 'required', ...self::SEARCH_TEXT],
                 'page'               => $this->pageRules(),
             ]);

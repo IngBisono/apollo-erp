@@ -710,7 +710,7 @@ async function checkCalendarAndSearch(admin, resActor, branchActor, branchB, tra
   assert.ok((await search('sales_contact', 'synthetic session')).every(row => row.source === 'representative'));
   assert.deepEqual(await search('holder', '%%'), []);
   assert.deepEqual(await search('agency_reference', 'ag-2030', {}, branchB), []);
-  for (const query of ['search=ana', 'search_by=holder', 'search_by=phone&search=ana', 'search_by=holder&search=a', 'search_by=holder&search=%20a%20',
+  for (const query of ['search=ana', 'search=', 'search_by=', 'search_by=holder', 'search_by=phone&search=ana', 'search_by=holder&search=a', 'search_by=holder&search=%20a%20',
     'search_by=holder&search=', 'search_by=origin_destination&search=ana', 'search_by=holder&search=ana&search_destination=ana', 'search_destination=ana',
     `search_by=holder&search=${'a'.repeat(161)}`, 'search_by[]=holder&search=ana', 'search_by=holder&search[]=ana']) {
     assert.equal((await resActor(`${base}?${query}`, 'GET', undefined, 422)).error.code, 'validation_failed', query);
