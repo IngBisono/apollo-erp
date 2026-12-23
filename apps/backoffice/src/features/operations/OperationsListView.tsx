@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
+  ArchiveX,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -35,6 +36,7 @@ import {
   formatOperationExecutionStatus,
   formatOperationModeSummary,
   formatOperationTime,
+  formatOperationWithdrawal,
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
 
@@ -75,6 +77,7 @@ export function OperationsListView({
       search.planning_status,
       search.execution_status,
       search.mode,
+      search.closed,
       search.page,
     ),
     queryFn: ({ signal }) =>
@@ -85,6 +88,7 @@ export function OperationsListView({
           planning_status: search.planning_status !== "all" ? search.planning_status : undefined,
           execution_status: search.execution_status !== "all" ? search.execution_status : undefined,
           mode: search.mode !== "all" ? search.mode : undefined,
+          closed: search.closed,
           page: search.page,
         },
         signal,
@@ -276,7 +280,9 @@ export function OperationsListView({
       },
       {
         key: "assignment",
-        header: es.operations.columns.assignment,
+        header: search.closed
+          ? es.operations.withdrawn.assignmentLabel
+          : es.operations.columns.assignment,
         render: (row) =>
           row.assignment
             ? formatOperationAssignmentSummary(row.assignment)
@@ -284,9 +290,13 @@ export function OperationsListView({
       },
       {
         key: "status",
-        header: es.operations.columns.status,
+        header: search.closed ? es.operations.withdrawn.causeLabel : es.operations.columns.status,
         render: (row) =>
-          row.closed ? es.operations.retired : formatOperationExecutionStatus(row.execution_status),
+          row.closed ? (
+            <span className="badge">{formatOperationWithdrawal(row.closed_cause)}</span>
+          ) : (
+            formatOperationExecutionStatus(row.execution_status)
+          ),
       },
       {
         key: "actions",
@@ -365,8 +375,12 @@ export function OperationsListView({
         },
       },
     ],
-    [canDispatch, canTransition, startController],
+    [canDispatch, canTransition, search.closed, startController],
   );
+  // Withdrawn services never raise attention flags.
+  const visibleColumns = search.closed
+    ? columns.filter((column) => column.key !== "attention")
+    : columns;
 
   const hasLoadedData = Boolean(servicesQuery.data);
   const rows = servicesQuery.data?.data ?? [];
@@ -444,6 +458,10 @@ export function OperationsListView({
             {es.operations.filters.nextDay}
             <ChevronRight aria-hidden="true" />
           </Button>
+          <Button onClick={() => onSearchChange({ ...search, closed: !search.closed, page: 1 })}>
+            {search.closed ? <Truck aria-hidden="true" /> : <ArchiveX aria-hidden="true" />}
+            {search.closed ? es.operations.withdrawn.showActive : es.operations.withdrawn.show}
+          </Button>
         </div>
         <div className="filter-field filter-date">
           <label htmlFor={dateInputId}>{es.operations.filters.dateLabel}</label>
@@ -475,7 +493,7 @@ export function OperationsListView({
           { value: "assigned", label: es.operations.planningStatuses.assigned },
         ]}
         extraSelects={extraSelects}
-        extraActiveCount={isDefaultToday ? 0 : 1}
+        extraActiveCount={(isDefaultToday ? 0 : 1) + (search.closed ? 1 : 0)}
         onChange={(next) =>
           onSearchChange({
             ...search,
@@ -490,6 +508,12 @@ export function OperationsListView({
           onSearchChange(createDefaultOperationsUrlSearch());
         }}
       />
+
+      {search.closed && (
+        <p className="status lab-notice" role="status">
+          {es.operations.withdrawn.notice}
+        </p>
+      )}
 
       {dayChangedNotice && (
         <div className="status lab-notice" role="status">
@@ -536,16 +560,24 @@ export function OperationsListView({
 
       <div className="operations-board-table">
         <DataTable
-          title={es.operations.table.title(formatOperationDateHeading(search.date))}
+          title={(search.closed ? es.operations.withdrawn.tableTitle : es.operations.table.title)(
+            formatOperationDateHeading(search.date),
+          )}
           icon={<Truck aria-hidden="true" />}
-          caption={es.operations.table.caption}
-          columns={columns}
+          caption={search.closed ? es.operations.withdrawn.caption : es.operations.table.caption}
+          columns={visibleColumns}
           rows={rows}
           getRowKey={(row) => row.id}
           status={tableStatus}
           loadingTitle={es.operations.table.loadingTitle}
-          emptyTitle={es.operations.table.emptyTitle}
-          emptyDescription={es.operations.table.emptyDescription}
+          emptyTitle={
+            search.closed ? es.operations.withdrawn.emptyTitle : es.operations.table.emptyTitle
+          }
+          emptyDescription={
+            search.closed
+              ? es.operations.withdrawn.emptyDescription
+              : es.operations.table.emptyDescription
+          }
           errorTitle={es.operations.errors.loadListFailed}
           errorDescription={servicesQuery.isError ? servicesQuery.error.message : undefined}
           onRetry={() => void servicesQuery.refetch()}

@@ -560,6 +560,7 @@ describe("Operations daily board and detail UI (#17)", () => {
       planning_status: "assigned",
       execution_status: "in_progress",
       mode: "shared",
+      closed: false,
       page: 2,
     });
     const serialized = serializeOperationsUrlSearch(parsed);
@@ -603,6 +604,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         planning_status: "all",
         execution_status: "all",
         mode: "all",
+        closed: false,
         page: 1,
       },
     );
@@ -1304,6 +1306,7 @@ describe("Operations daily board and detail UI (#17)", () => {
           planning_status: "all",
           execution_status: "all",
           mode: "all",
+          closed: false,
           page: 1,
         },
       );
@@ -1537,4 +1540,102 @@ describe("Operations daily board and detail UI (#17)", () => {
       }
     }
   });
+});
+
+describe("F25b withdrawn services", () => {
+  const copy = es.operations.withdrawn;
+  const withdrawn: OperationService = {
+    ...baseService,
+    closed: true,
+    closed_cause: "reservation_suspended",
+    planning_status: "assigned",
+    assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+    attention: [],
+  };
+
+  it("keeps withdrawn services out of the default board and shows cause and last assignment on demand", async () => {
+    expect(parseOperationsUrlSearch("?closed=true").closed).toBe(true);
+    expect(parseOperationsUrlSearch("?closed=1").closed).toBe(false);
+    expect(
+      serializeOperationsUrlSearch({ ...createDefaultOperationsUrlSearch(), closed: true }),
+    ).toMatchObject({ closed: true });
+
+    const listServices = vi
+      .fn<OperationsApi["listServices"]>()
+      .mockImplementation(async (_actor, filters) => ({
+        data: filters.closed
+          ? [
+              withdrawn,
+              { ...withdrawn, id: "w-2", code: "R-0102", closed_cause: "route_removed" },
+              { ...withdrawn, id: "w-3", code: "R-0103", closed_cause: "reservation_cancelled" },
+            ]
+          : [baseService],
+        page: 1,
+        has_more: false,
+        as_of: baseService.as_of,
+      }));
+    renderWithOpsRouter(({ search, setSearch }) => (
+      <OperationsListView
+        operationsApi={buildMockOpsApi({ listServices })}
+        membership={fullOpsMembership}
+        csrfToken="csrf-1"
+        search={search}
+        onSearchChange={setSearch}
+      />
+    ));
+    expect(await screen.findByRole("button", { name: es.operations.actions.assign })).toBeTruthy();
+    expect(listServices.mock.calls[0][1].closed).toBeFalsy();
+    expect(screen.queryByText(copy.causes.reservation_suspended)).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.show }));
+    for (const cause of Object.values(copy.causes)) {
+      expect(await screen.findByText(cause)).toBeTruthy();
+    }
+    expect(listServices.mock.lastCall?.[1].closed).toBe(true);
+    expect(screen.getByRole("columnheader", { name: copy.assignmentLabel })).toBeTruthy();
+    expect(screen.getAllByText(/Luis Soto/)).toHaveLength(3);
+    for (const name of [
+      es.operations.actions.assign,
+      es.operations.actions.changeAssignment,
+      es.operations.actions.start,
+    ]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    await userEvent.click(screen.getByRole("button", { name: copy.showActive }));
+    await waitFor(() => expect(listServices.mock.lastCall?.[1].closed).toBeFalsy());
+  });
+
+  it.each([
+    ["route_removed", copy.causes.route_removed],
+    ["reservation_suspended", copy.causes.reservation_suspended],
+    ["reservation_cancelled", copy.causes.reservation_cancelled],
+    [null, es.operations.retired],
+  ] as const)(
+    "explains in the detail why a service was withdrawn (%s) without offering actions",
+    async (closed_cause, label) => {
+      renderWithOpsRouter(
+        () => (
+          <OperationDetailView
+            operationsApi={buildMockOpsApi({
+              getService: vi.fn().mockResolvedValue({ ...withdrawn, closed_cause }),
+            })}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            serviceId={SERVICE_1_ID}
+          />
+        ),
+        `/app/operaciones/${SERVICE_1_ID}`,
+      );
+      expect(await screen.findByText(copy.detailTitle(label))).toBeTruthy();
+      expect(screen.getByText(copy.assignmentLabel)).toBeTruthy();
+      for (const name of [
+        es.operations.actions.assign,
+        es.operations.actions.changeAssignment,
+        es.operations.actions.unassign,
+        es.operations.actions.start,
+      ]) {
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      }
+    },
+  );
 });

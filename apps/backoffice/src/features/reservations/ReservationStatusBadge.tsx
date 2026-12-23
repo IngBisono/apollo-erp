@@ -1,9 +1,18 @@
-import type { Reservation } from "../../api/reservations-api";
+import { Ban, CircleCheck, CirclePause } from "lucide-react";
+import type { ReservationStatus } from "../../api/reservations-api";
 import { es } from "../../i18n/es";
 
-export function ReservationStatusBadge({ status }: { status: Reservation["status"] }) {
+const presentation = {
+  active: { Icon: CircleCheck, className: "badge badge-active" },
+  suspended: { Icon: CirclePause, className: "badge badge-attention-warn" },
+  cancelled: { Icon: Ban, className: "badge badge-attention-danger" },
+} as const;
+
+export function ReservationStatusBadge({ status }: { status: ReservationStatus }) {
+  const { Icon, className } = presentation[status];
   return (
-    <span className={`badge ${status === "active" ? "badge-active" : "badge-inactive"}`}>
+    <span className={className}>
+      <Icon aria-hidden="true" />
       {es.reservations.statusNames[status]}
     </span>
   );

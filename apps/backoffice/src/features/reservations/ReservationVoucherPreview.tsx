@@ -3,6 +3,7 @@ import type { ReservationVoucher } from "../../api/reservations-api";
 import { es } from "../../i18n/es";
 import { formatCalendarDate } from "../../lib/calendar-date";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import { reservationRouteScheduleLabel } from "./reservation-helpers";
 import { formatSantoDomingoDateTime } from "./santo-domingo-time";
 
@@ -25,9 +26,12 @@ export function ReservationVoucherPreview({ voucher }: { voucher: ReservationVou
           <h2 id={headingId}>{voucher.code}</h2>
           <p className="help">{es.reservations.voucher.subtitle}</p>
         </div>
-        <span className="badge badge-active">
-          {es.reservations.detail.revisionLabel(voucher.revision)}
-        </span>
+        <div className="voucher-badges">
+          {voucher.status !== "active" && <ReservationStatusBadge status={voucher.status} />}
+          <span className="badge badge-active">
+            {es.reservations.detail.revisionLabel(voucher.revision)}
+          </span>
+        </div>
       </div>
 
       <dl className="context-details voucher-details">

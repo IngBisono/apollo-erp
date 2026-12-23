@@ -404,6 +404,11 @@ function renderWithReservationRouter(
       path: "/app/reservaciones/$reservationId/editar",
       component: renderComponent,
     }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/app/reservaciones/$reservationId/reactivar",
+      component: renderComponent,
+    }),
   ];
   const router = createRouter({
     routeTree: rootRoute.addChildren(routes),
@@ -520,6 +525,13 @@ function buildMockApis(overrides?: {
     }),
     createReservation: vi.fn().mockResolvedValue({ ...sampleReservation, code: "R-0099" }),
     reviseReservation: vi.fn().mockResolvedValue({ ...sampleReservation, revision: 2 }),
+    reactivateReservation: vi.fn().mockResolvedValue({ ...sampleReservation, revision: 3 }),
+    suspendReservation: vi
+      .fn()
+      .mockResolvedValue({ ...sampleReservation, status: "suspended", revision: 2 }),
+    cancelReservation: vi
+      .fn()
+      .mockResolvedValue({ ...sampleReservation, status: "cancelled", revision: 2 }),
     ...overrides?.reservations,
   };
 
@@ -567,9 +579,11 @@ describe("F22c excursion reservations", () => {
       total: null,
     },
   };
+  const activeReservation = reservation;
   function open(
     options: {
       edit?: boolean;
+      reactivate?: boolean;
       noType?: boolean;
       hidden?: boolean;
       inactive?: boolean;
@@ -577,7 +591,11 @@ describe("F22c excursion reservations", () => {
       error?: ApiRequestError;
     } = {},
   ) {
-    const { edit, noType, hidden, inactive, reasons = [], error } = options;
+    const { reactivate, noType, hidden, inactive, reasons = [], error } = options;
+    const edit = options.edit || reactivate;
+    const reservation: ExcursionReservation = reactivate
+      ? { ...activeReservation, status: "suspended" }
+      : activeReservation;
     const backend = buildMockApis({
       reservations: {
         getReservation: vi
@@ -594,6 +612,9 @@ describe("F22c excursion reservations", () => {
         reviseReservation: error
           ? vi.fn().mockRejectedValue(error)
           : vi.fn().mockResolvedValue({ ...reservation, revision: 2 }),
+        reactivateReservation: error
+          ? vi.fn().mockRejectedValue(error)
+          : vi.fn().mockResolvedValue({ ...activeReservation, revision: 2 }),
       },
     });
     const product = { ...excursionProduct, active: !inactive };
@@ -618,6 +639,7 @@ describe("F22c excursion reservations", () => {
       () => (
         <ReservationFormView
           mode={edit ? "edit" : "create"}
+          reactivate={reactivate}
           initialType={noType ? undefined : "excursion"}
           reservationId={reservation.id}
           catalogApi={backend.catalogApi}
@@ -650,6 +672,30 @@ describe("F22c excursion reservations", () => {
     await user.click(screen.getByRole("radio", { name: es.reservations.sources.office }));
     await user.click(confirmation());
   }
+
+  it("revalidates unchanged selections when reactivating and puts the 409 beside the date", async () => {
+    const lifecycle = es.reservations.lifecycle;
+    const submit = () => screen.findByRole("button", { name: lifecycle.reactivateSubmit });
+    const blocked = open({ reactivate: true, reasons: ["closed_date"] });
+    expect(await screen.findByText(lifecycle.reactivateNotice.excursion)).toBeTruthy();
+    await waitFor(() => expect(blocked.excursionsApi.checkAvailability).toHaveBeenCalled());
+    await waitFor(() => expect(field(c.date).getAttribute("aria-invalid")).toBe("true"));
+    await blocked.user.click(await submit());
+    expect(blocked.reactivateReservation).not.toHaveBeenCalled();
+
+    cleanup();
+    const { user, reactivateReservation } = open({
+      reactivate: true,
+      error: new ApiRequestError(409, "reschedule_required", "Servidor", { uncertain: false }),
+    });
+    await waitFor(() => expect(field(c.pickupTime).value).toBe("07:30"));
+    await user.click(await submit());
+    await waitFor(() => expect(reactivateReservation).toHaveBeenCalledTimes(1));
+    expect(
+      (await screen.findAllByText(lifecycle.conflicts.reschedule_required.excursion)).length,
+    ).toBeGreaterThan(0);
+    await waitFor(() => expect(document.activeElement).toBe(field(c.date)));
+  });
 
   it("sends the creation body, preserves manual pickup on supplier change and reconfirms pending price", async () => {
     const { user, createReservation } = open();
@@ -830,6 +876,7 @@ describe("F22c excursion reservations", () => {
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           membership={salesMembership}
+          csrfToken="csrf-1"
         />
       ),
       `/app/reservaciones/${reservation.id}`,
@@ -1395,6 +1442,7 @@ describe("F16c pure timezone converter & privacy URL filters", () => {
       date_from: "",
       all_dates: false,
       type: "all",
+      status: "all",
       date_to: "",
       code: "R-0001",
       agency_id: "all",
@@ -1491,6 +1539,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
         reservationsApi={mocks.reservationsApi}
         partiesApi={mocks.partiesApi}
         membership={adminMembership}
+        csrfToken="csrf-1"
         search={search}
         onSearchChange={setSearch}
       />
@@ -1525,6 +1574,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           reservationId="missing-id"
         />
       ),
@@ -1867,6 +1917,7 @@ describe("F16c permissions, list, create (B2B/B2C & 3 policies), pricing, confli
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           reservationId={sampleReservation.id}
         />
       ),
@@ -2153,6 +2204,7 @@ describe("Review points 1 to 10 on #203", () => {
         reservationsApi={mocks.reservationsApi}
         partiesApi={mocks.partiesApi}
         membership={adminMembership}
+        csrfToken="csrf-1"
         search={search}
         onSearchChange={setSearch}
       />
@@ -2423,6 +2475,7 @@ describe("Review points 1 to 10 on #203", () => {
           catalogApi={failContactMocks.catalogApi}
           partiesApi={failContactMocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           reservationId={sampleReservation.id}
         />
       ),
@@ -2454,6 +2507,7 @@ describe("Review points 1 to 10 on #203", () => {
           catalogApi={repMocks.catalogApi}
           partiesApi={repMocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           reservationId={repReservation.id}
         />
       ),
@@ -2736,6 +2790,7 @@ describe("Review points 1 to 10 on #203", () => {
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           reservationId={sampleReservation.id}
         />
       ),
@@ -3056,6 +3111,7 @@ describe("Review points 1 to 10 on #203", () => {
           catalogApi={mocks.catalogApi}
           partiesApi={mocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           reservationId={multiRouteReservation.id}
         />
       ),
@@ -3096,6 +3152,7 @@ describe("Review points 1 to 10 on #203", () => {
           reservationsApi={mocks.reservationsApi}
           partiesApi={mocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           search={search}
           onSearchChange={setSearch}
         />
@@ -3114,6 +3171,7 @@ describe("Review points 1 to 10 on #203", () => {
             catalogApi={mocks.catalogApi}
             partiesApi={mocks.partiesApi}
             membership={adminMembership}
+            csrfToken="csrf-1"
             reservationId={reservation.id}
           />
         ),
@@ -3468,6 +3526,7 @@ describe("Review points 1 to 10 on #203", () => {
         reservationsApi={mocks.reservationsApi}
         partiesApi={mocks.partiesApi}
         membership={adminMembership}
+        csrfToken="csrf-1"
         search={search}
         onSearchChange={setSearch}
       />
@@ -3564,6 +3623,7 @@ describe("Review points 1 to 10 on #203", () => {
           reservationsApi={relativeMocks.reservationsApi}
           partiesApi={relativeMocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           search={search}
           onSearchChange={setSearch}
         />
@@ -3623,6 +3683,7 @@ describe("Review points 1 to 10 on #203", () => {
           reservationsApi={pinnedMocks.reservationsApi}
           partiesApi={pinnedMocks.partiesApi}
           membership={adminMembership}
+          csrfToken="csrf-1"
           search={pinnedSearch}
           onSearchChange={vi.fn()}
         />
@@ -3803,5 +3864,444 @@ describe("Review points 1 to 10 on #203", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("F25b reservation lifecycle", () => {
+  const copy = es.reservations.lifecycle;
+  const lifecycleMembership: Membership = {
+    ...adminMembership,
+    capabilities: [...adminMembership.capabilities, "reservations.suspend", "reservations.cancel"],
+  };
+  const withCapabilities = (...capabilities: string[]): Membership => ({
+    ...reservationsReadOnlyMembership,
+    capabilities: ["reservations.view", ...capabilities],
+  });
+  const suspended: Reservation = {
+    ...sampleReservation,
+    status: "suspended",
+    status_reason: "Vuelo aplazado: dato interno",
+    revision: 4,
+  };
+  const cancelled: Reservation = { ...suspended, status: "cancelled" };
+  const conflict = (code: string) =>
+    new ApiRequestError(409, code, "Mensaje del servidor", { uncertain: false });
+
+  function openDetail(
+    reservation: Reservation,
+    reservations: Partial<ReservationsApi> = {},
+    membership = lifecycleMembership,
+  ) {
+    const mocks = buildMockApis({
+      reservations: { getReservation: vi.fn().mockResolvedValue(reservation), ...reservations },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={membership}
+          csrfToken="csrf-1"
+          reservationId={reservation.id}
+        />
+      ),
+      `/app/reservaciones/${reservation.id}`,
+    );
+    return mocks.reservationsApi;
+  }
+
+  function openForm(
+    reservation: Reservation,
+    reservations: Partial<ReservationsApi> = {},
+    { reactivate = true, options = [singleRateOption] as TransferRateOption[] } = {},
+  ) {
+    const mocks = buildMockApis({
+      reservations: { getReservation: vi.fn().mockResolvedValue(reservation), ...reservations },
+      rates: { getTransferRateOptions: vi.fn().mockResolvedValue({ data: options }) },
+    });
+    renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reactivate={reactivate}
+          reservationId={reservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={lifecycleMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${reservation.id}/reactivar`,
+    );
+    return mocks.reservationsApi;
+  }
+
+  const openDialog = async (label: string) => {
+    await userEvent.click(await screen.findByRole("button", { name: label }));
+    return within(await screen.findByRole("alertdialog"));
+  };
+  const reactivateButton = () => screen.findByRole("button", { name: copy.reactivateSubmit });
+  const dateInput = () =>
+    screen.getByLabelText<HTMLInputElement>(reservationRouteScheduleLabel("arrival", "date"));
+
+  it.each([
+    ["reservations.suspend", "active", [copy.suspend]],
+    ["reservations.suspend", "suspended", []],
+    ["reservations.cancel", "active", [copy.cancel]],
+    ["reservations.cancel", "suspended", [copy.cancel]],
+    ["reservations.write", "active", []],
+    ["reservations.write", "suspended", []],
+    ["reservations.suspend reservations.write", "suspended", [copy.reactivate]],
+    [
+      "reservations.suspend reservations.write reservations.cancel",
+      "active",
+      [copy.suspend, copy.cancel],
+    ],
+    ["reservations.suspend reservations.write reservations.cancel", "cancelled", []],
+  ] as const)(
+    "with %s offers only the allowed actions on a %s reservation",
+    async (granted, status, expected) => {
+      openDetail({ ...suspended, status }, {}, withCapabilities(...granted.split(" ")));
+      await screen.findByRole("heading", { name: /R-0001/, level: 1 });
+      const offered = [copy.suspend, copy.reactivate, copy.cancel].filter(
+        (name) => screen.queryByRole("button", { name }) ?? screen.queryByRole("link", { name }),
+      );
+      expect(offered).toEqual(expected);
+    },
+  );
+
+  it("suspends the whole reservation with an optional internal reason and moves focus", async () => {
+    const suspendReservation = vi.fn().mockResolvedValue({ ...suspended, revision: 2 });
+    openDetail(sampleReservation, { suspendReservation });
+    const dialog = await openDialog(copy.suspend);
+    expect(dialog.getByText(copy.suspendDescription)).toBeTruthy();
+    expect(dialog.getByText(copy.reasonHint)).toBeTruthy();
+    const reason = dialog.getByLabelText<HTMLTextAreaElement>(copy.reasonOptional);
+    expect(document.activeElement).toBe(reason);
+    expect(reason.maxLength).toBe(500);
+
+    await userEvent.click(dialog.getByRole("button", { name: copy.back }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: copy.suspend })),
+    );
+
+    const again = await openDialog(copy.suspend);
+    await userEvent.click(again.getByRole("button", { name: copy.suspend }));
+    const notice = await screen.findByText(copy.suspendedNotice("R-0001"));
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(suspendReservation).toHaveBeenCalledWith(
+      lifecycleMembership,
+      "csrf-1",
+      sampleReservation.id,
+      { operation_id: expect.any(String), expected_revision: 1 },
+    );
+  });
+
+  it("requires a reason to cancel, never labels the exit as cancel and sends the trimmed reason", async () => {
+    const api = openDetail(suspended);
+    const dialog = await openDialog(copy.cancel);
+    expect(dialog.getByText(copy.cancelDescription)).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Cancelar" })).toBeNull();
+    const reason = dialog.getByLabelText(copy.reasonRequired);
+    await userEvent.type(reason, "   ");
+    await userEvent.click(dialog.getByRole("button", { name: copy.cancel }));
+    expect((await dialog.findAllByText(copy.reasonMissing)).length).toBeGreaterThan(0);
+    expect(reason.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(reason);
+    expect(api.cancelReservation).not.toHaveBeenCalled();
+
+    await userEvent.type(reason, "Desistió el pasajero ");
+    await userEvent.click(dialog.getByRole("button", { name: copy.cancel }));
+    expect(await screen.findByText(copy.cancelledNotice("R-0001"))).toBeTruthy();
+    expect(api.cancelReservation).toHaveBeenCalledWith(
+      lifecycleMembership,
+      "csrf-1",
+      suspended.id,
+      {
+        operation_id: expect.any(String),
+        expected_revision: 4,
+        reason: "Desistió el pasajero",
+      },
+    );
+  });
+
+  it("retries an uncertain suspension with the same operation_id", async () => {
+    const suspendReservation = vi
+      .fn<ReservationsApi["suspendReservation"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "timeout", "Red", { uncertain: true }))
+      .mockResolvedValueOnce(suspended);
+    openDetail(sampleReservation, { suspendReservation });
+    const dialog = await openDialog(copy.suspend);
+    await userEvent.type(dialog.getByLabelText(copy.reasonOptional), "Vuelo aplazado");
+    await userEvent.click(dialog.getByRole("button", { name: copy.suspend }));
+    await userEvent.click(
+      await dialog.findByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    await waitFor(() => expect(suspendReservation).toHaveBeenCalledTimes(2));
+    expect(suspendReservation.mock.calls[1][3]).toEqual(suspendReservation.mock.calls[0][3]);
+  });
+
+  it.each([
+    [copy.suspend, "service_in_progress", copy.conflicts.suspend_in_progress],
+    [copy.cancel, "service_in_progress", copy.conflicts.cancel_in_progress],
+    [copy.suspend, "reservation_cancelled", copy.conflicts.reservation_cancelled],
+    [copy.suspend, "invalid_status_change", copy.conflicts.invalid_status_change],
+    [copy.cancel, "reservation_cancelled", copy.conflicts.reservation_cancelled],
+  ])("explains in the %s dialog the 409 %s", async (action, code, message) => {
+    openDetail(sampleReservation, {
+      suspendReservation: vi.fn().mockRejectedValue(conflict(code)),
+      cancelReservation: vi.fn().mockRejectedValue(conflict(code)),
+    });
+    const dialog = await openDialog(action);
+    await userEvent.type(dialog.getByRole("textbox"), "Prueba");
+    await userEvent.click(dialog.getByRole("button", { name: action }));
+    expect(await dialog.findByText(message)).toBeTruthy();
+    expect(dialog.queryByText("Mensaje del servidor")).toBeNull();
+    expect(dialog.queryByRole("button", { name: action })).toBeNull();
+    expect(dialog.getByRole("button", { name: copy.back })).toBeTruthy();
+  });
+
+  it("shows what changed after a revision conflict and continues with the current one", async () => {
+    const suspendReservation = vi
+      .fn<ReservationsApi["suspendReservation"]>()
+      .mockRejectedValueOnce(conflict("conflict"))
+      .mockResolvedValueOnce(suspended);
+    openDetail(sampleReservation, {
+      suspendReservation,
+      getReservation: vi
+        .fn()
+        .mockResolvedValueOnce(sampleReservation)
+        .mockResolvedValue({ ...sampleReservation, holder_name: "Elena Cambiada", revision: 7 }),
+    });
+    const dialog = await openDialog(copy.suspend);
+    await userEvent.type(dialog.getByLabelText(copy.reasonOptional), "Vuelo aplazado");
+    await userEvent.click(dialog.getByRole("button", { name: copy.suspend }));
+    expect(await dialog.findByText("Elena Cambiada")).toBeTruthy();
+    await userEvent.click(dialog.getByRole("button", { name: copy.conflictAdopt }));
+    await userEvent.click(dialog.getByRole("button", { name: copy.suspend }));
+    await waitFor(() => expect(suspendReservation).toHaveBeenCalledTimes(2));
+    const [first, second] = suspendReservation.mock.calls.map((call) => call[3]);
+    expect(second).toMatchObject({ expected_revision: 7, reason: "Vuelo aplazado" });
+    expect(second.operation_id).not.toBe(first.operation_id);
+  });
+
+  it("withdraws the action when the current version no longer allows it", async () => {
+    openDetail(sampleReservation, {
+      suspendReservation: vi.fn().mockRejectedValue(conflict("conflict")),
+      getReservation: vi.fn().mockResolvedValueOnce(sampleReservation).mockResolvedValue(cancelled),
+    });
+    const dialog = await openDialog(copy.suspend);
+    await userEvent.click(dialog.getByRole("button", { name: copy.suspend }));
+    expect(
+      await dialog.findByText(copy.notApplicable(es.reservations.statusNames.cancelled)),
+    ).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: copy.suspend })).toBeNull();
+    expect(dialog.queryByRole("button", { name: copy.conflictAdopt })).toBeNull();
+  });
+
+  it("reactivates from the edit form with the new schedule and the revision contract", async () => {
+    const api = openForm(suspended);
+    expect(
+      await screen.findByRole("heading", { name: copy.reactivateHeading("R-0001") }),
+    ).toBeTruthy();
+    expect(screen.getByText(copy.reactivateNotice.transfer)).toBeTruthy();
+    expect(await screen.findByText(copy.reactivateKeepRate)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(reservationRouteScheduleLabel("arrival", "time")), {
+      target: { value: "18:45" },
+    });
+    await userEvent.click(await reactivateButton());
+    await waitFor(() => expect(api.reactivateReservation).toHaveBeenCalledTimes(1));
+    expect(api.reviseReservation).not.toHaveBeenCalled();
+    const body = requireTransferRevision(vi.mocked(api.reactivateReservation).mock.calls[0][3]);
+    expect(body).toMatchObject({ expected_revision: 4, operation_id: expect.any(String) });
+    expect(body.routes[0]).toMatchObject({
+      id: suspended.type === "transfer" ? suspended.routes[0].id : "",
+      rate: { choice: "keep" },
+    });
+    expect(extractSantoDomingoDateTime(body.routes[0].scheduled_at)?.time).toBe("18:45");
+  });
+
+  it("retries an uncertain reactivation with the same body and operation_id", async () => {
+    const reactivateReservation = vi
+      .fn<ReservationsApi["reactivateReservation"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "timeout", "Red", { uncertain: true }))
+      .mockResolvedValueOnce(sampleReservation);
+    openForm(suspended, { reactivateReservation });
+    await screen.findByText(copy.reactivateKeepRate);
+    await userEvent.click(await reactivateButton());
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    await waitFor(() => expect(reactivateReservation).toHaveBeenCalledTimes(2));
+    expect(reactivateReservation.mock.calls[1][3]).toEqual(reactivateReservation.mock.calls[0][3]);
+  });
+
+  it.each([
+    ["reschedule_required", copy.conflicts.reschedule_required.transfer, true],
+    ["service_date_past", copy.conflicts.service_date_past, true],
+    ["reservation_cancelled", copy.conflicts.reservation_cancelled, false],
+    ["invalid_status_change", copy.conflicts.invalid_status_change, false],
+  ])("explains the reactivation 409 %s where it belongs", async (code, message, besideDate) => {
+    if (suspended.type !== "transfer") throw new Error("Expected a transfer");
+    const past = {
+      ...suspended,
+      routes: [
+        {
+          ...suspended.routes[0],
+          scheduled_at: "2026-01-10T14:30:00-04:00",
+          business_date: "2026-01-10",
+        },
+      ],
+    };
+    openForm(past, { reactivateReservation: vi.fn().mockRejectedValue(conflict(code)) });
+    await screen.findByText(copy.reactivateKeepRate);
+    await userEvent.click(await reactivateButton());
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+    expect(dateInput().getAttribute("aria-invalid")).toBe(besideDate ? "true" : null);
+    await waitFor(() => {
+      if (besideDate) expect(document.activeElement).toBe(dateInput());
+      else expect(document.activeElement?.className).toContain("form-error-summary");
+    });
+  });
+
+  it("asks to choose the rate again when the kept one is no longer current", async () => {
+    openForm(
+      suspended,
+      { reactivateReservation: vi.fn().mockRejectedValue(conflict("rate_changed")) },
+      { options: [{ ...singleRateOption, revision: 2, amount: "72.00" }] },
+    );
+    await screen.findByText(copy.reactivateKeepRate);
+    await userEvent.click(await reactivateButton());
+    expect(await screen.findByRole("radio", { name: /72\.00/ })).toBeTruthy();
+    expect(screen.queryByText(copy.reactivateKeepRate)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: es.reservations.actions.keepFrozenRate }),
+    ).toBeNull();
+  });
+
+  it("keeps a suspended reservation suspended when it is only edited and says so", async () => {
+    const api = openForm(suspended, {}, { reactivate: false });
+    expect(await screen.findByText(copy.editSuspendedDescription)).toBeTruthy();
+    expect(screen.getByRole("link", { name: copy.reactivate })).toBeTruthy();
+    await screen.findByText(es.reservations.form.keepFrozenNotice);
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    await waitFor(() => expect(api.reviseReservation).toHaveBeenCalledTimes(1));
+    expect(api.reactivateReservation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [sampleReservation, true, copy.cannotReactivateTitle],
+    [cancelled, true, copy.cannotReactivateTitle],
+    [cancelled, false, copy.cannotEditTitle],
+  ])(
+    "replaces the form when the validity does not allow it (%#)",
+    async (record, reactivate, title) => {
+      openForm(record, {}, { reactivate });
+      expect(await screen.findByText(title)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Guardar/ })).toBeNull();
+    },
+  );
+
+  it("filters by validity from the URL and opens the reschedule tray for every date", async () => {
+    const search = parseReservationsUrlSearch("?status=suspended&all_dates=true");
+    expect(search).toMatchObject({ status: "suspended", all_dates: true });
+    expect(serializeReservationsUrlSearch(search)).toEqual({
+      status: "suspended",
+      all_dates: "1",
+    });
+    expect(parseReservationsUrlSearch("?status=otra").status).toBe("all");
+
+    const listReservations = vi.fn().mockResolvedValue({
+      data: [
+        sampleReservation,
+        { ...suspended, id: "77777777-7777-4777-8777-777777777772", code: "R-0002" },
+        { ...cancelled, id: "77777777-7777-4777-8777-777777777773", code: "R-0003" },
+      ],
+      page: 1,
+      has_more: false,
+    });
+    const mocks = buildMockApis({ reservations: { listReservations } });
+    renderWithReservationRouter(({ search: current, setSearch }) => (
+      <ReservationsListView
+        reservationsApi={mocks.reservationsApi}
+        partiesApi={mocks.partiesApi}
+        membership={lifecycleMembership}
+        csrfToken="csrf-1"
+        search={current}
+        onSearchChange={setSearch}
+      />
+    ));
+    expect(await screen.findByRole("button", { name: `${copy.suspend} R-0001` })).toBeTruthy();
+    expect(screen.getByRole("link", { name: `${copy.reactivate} R-0002` })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: `${copy.cancel} R-0003` })).toBeNull();
+    const rows = screen.getAllByRole("row");
+    for (const [code, label] of [
+      ["R-0001", "Vigente"],
+      ["R-0002", "Suspendida"],
+      ["R-0003", "Cancelada"],
+    ]) {
+      const row = rows.find((item) => item.textContent?.includes(code));
+      expect(row?.querySelector(".badge svg")?.parentElement?.textContent).toBe(label);
+    }
+
+    await userEvent.selectOptions(screen.getByLabelText(es.reservations.statusLabel), "cancelled");
+    await waitFor(() =>
+      expect(listReservations.mock.lastCall?.[1]).toMatchObject({ status: "cancelled" }),
+    );
+    const tray = screen.getByRole("button", { name: copy.rescheduleTrayAction });
+    await userEvent.click(tray);
+    await waitFor(() =>
+      expect(listReservations.mock.lastCall?.[1]).toMatchObject({ status: "suspended" }),
+    );
+    expect(listReservations.mock.lastCall?.[1].date_from).toBeUndefined();
+    expect(tray.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    [suspended, "Suspendida"],
+    [cancelled, "Cancelada"],
+  ])("labels the voucher by validity and never prints the reason (%#)", async (record, label) => {
+    openDetail(record, {
+      getReservationVoucher: vi.fn().mockResolvedValue({ ...sampleVoucher, status: record.status }),
+    });
+    const voucher = await screen.findByRole("article", { name: "R-0001" });
+    expect(within(voucher).getByText(label)).toBeTruthy();
+    expect(voucher.textContent).not.toContain(record.status_reason);
+    expect(voucher.textContent).not.toMatch(/motivo/i);
+  });
+
+  it("opens the creation form with the type from ?type=, like the list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ data: [], page: 1, has_more: false }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
+    const open = (entry: string) => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const router = createBusinessRouter({
+        authGateway: createFakeAuthGateway(adminMembership),
+        queryClient,
+        onNavigateExternal: vi.fn(),
+        history: createMemoryHistory({ initialEntries: [entry] }),
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      return screen.findByRole<HTMLInputElement>("radio", { name: "Excursión" });
+    };
+    expect((await open("/app/reservaciones/nueva?type=excursion")).checked).toBe(true);
+    cleanup();
+    expect((await open("/app/reservaciones/nueva?tipo=excursion")).checked).toBe(false);
   });
 });

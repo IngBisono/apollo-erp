@@ -203,14 +203,14 @@ export function createBusinessRouter(options: {
     getParentRoute: () => appLayoutRoute,
     path: "/reservaciones/nueva",
     validateSearch: (search: Record<string, unknown>) => ({
-      tipo: parseReservationType(search.tipo),
+      type: parseReservationType(search.type),
     }),
     component: function ReservationCreateRouteComp() {
-      const { tipo } = reservationsCreateRoute.useSearch();
+      const { type } = reservationsCreateRoute.useSearch();
       return (
         <ReservationsRouteView
           authGateway={authGateway}
-          buildView={() => ({ kind: "create", initialType: tipo })}
+          buildView={() => ({ kind: "create", initialType: type })}
         />
       );
     },
@@ -239,6 +239,20 @@ export function createBusinessRouter(options: {
         <ReservationsRouteView
           authGateway={authGateway}
           buildView={() => ({ kind: "edit", reservationId })}
+        />
+      );
+    },
+  });
+
+  const reservationsReactivateRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/reservaciones/$reservationId/reactivar",
+    component: function ReservationReactivateRouteComp() {
+      const { reservationId } = reservationsReactivateRoute.useParams();
+      return (
+        <ReservationsRouteView
+          authGateway={authGateway}
+          buildView={() => ({ kind: "reactivate", reservationId })}
         />
       );
     },
@@ -279,6 +293,7 @@ export function createBusinessRouter(options: {
       reservationsCreateRoute,
       reservationsDetailRoute,
       reservationsEditRoute,
+      reservationsReactivateRoute,
       operationsRoute,
       operationsDetailRoute,
       catchAllRoute,
