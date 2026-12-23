@@ -51,6 +51,8 @@ export type RoutePricing = {
   label: string;
   error?: string;
   refresh: () => void;
+  /** Whether the current options contradict the submitted choice; true when they cannot be read. */
+  isOutdated: () => Promise<boolean>;
 };
 
 type Props = {
@@ -256,6 +258,14 @@ export function TransferRouteEditor({
         setConfirmedPending("");
         setConsultRates(true);
         if (enabled) void options.refetch();
+      },
+      isOutdated: async () => {
+        if (!enabled) return false;
+        const fresh = await options.refetch({ cancelRefetch: false });
+        if (!fresh.isSuccess) return true;
+        return selectedOption
+          ? !fresh.data.data.some((option) => optionKey(option) === optionKey(selectedOption))
+          : fresh.data.data.length > 0;
       },
     });
   });

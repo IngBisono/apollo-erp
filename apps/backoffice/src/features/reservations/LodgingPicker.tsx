@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { CatalogApi, CatalogPlace, CatalogPlaceType } from "../../api/catalog-api";
@@ -38,6 +38,14 @@ export function LodgingPicker({
   const [searchText, setSearchText] = useState("");
   const [committedQuery, setCommittedQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [searchedType, setSearchedType] = useState(placeType);
+  // Reset while rendering so the new type is never requested with the previous page or search.
+  if (searchedType !== placeType) {
+    setSearchedType(placeType);
+    setSearchText("");
+    setCommittedQuery("");
+    setPage(1);
+  }
   const [knownById, setKnownById] = useState<Readonly<Record<string, CatalogPlace>>>({});
   const copy =
     placeType === "lodging" ? es.reservations.lodgingPicker : es.reservations.placePicker;
@@ -78,7 +86,8 @@ export function LodgingPicker({
         },
         signal,
       ),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey.at(-3) === placeType ? previous : undefined,
   });
 
   const hasMultiplePages = page > 1 || Boolean(lodgingsQuery.data?.has_more);

@@ -90,6 +90,11 @@ test("creates and edits an excursion with accessible pickup overrides at desktop
   await page.getByRole("link", { name: "Editar", exact: true }).click();
   await expect(page.getByLabel("Proveedor", { exact: true })).toHaveValue(SUPPLIERS[1].id);
   await expect(pickupTime).toHaveValue("07:45");
+  // Only the time is overridden and shows its help; both checkboxes still share a line.
+  const timeBox = await page.getByLabel("Modificar hora de recogida").boundingBox();
+  const locationBox = await page.getByLabel("Modificar lugar de recogida").boundingBox();
+  expect(timeBox?.y).toBeGreaterThan(0);
+  expect(Math.abs((timeBox?.y ?? 0) - (locationBox?.y ?? 0))).toBeLessThan(1);
   await snapshot("edicion-proveedor");
 
   await page.getByLabel("Modificar hora de recogida").uncheck();
