@@ -34,7 +34,8 @@ Si `apps/core` ya tiene la composición de `2fcef9a`, `f084ad7` (PR #139),
 `5f4eece` (PR #145, sin los assets de Filament v5.12.1), `c30250f` (Laravel
 v13.40.0), `6ac9ee3` (Laravel v13.43.0), `4c1b526` (Laravel v13.44.1),
 `d39a61e` (CommonMark 2.10.3), `904b3a4` (Pint v1.29.3 y HTML5 2.11.0),
-`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0) o `a9983e2` (CommonMark 2.10.9),
+`7f45b2c` (Pint v1.32.3 y HTML5 2.12.0), `a9983e2` (CommonMark 2.10.9) o
+`bafaf44` (CommonMark 2.11.1),
 ejecuta de nuevo
 `node scripts/setup-core.mjs` y luego `node scripts/verify-core.mjs integrity`.
 El instalador verifica el pin y compara el árbol Git de la composición por
@@ -115,6 +116,22 @@ La composición fija `league/commonmark` en `2.11.1` (BSD-3-Clause) para corregi
 `node scripts/setup-core.mjs` actualiza el árbol aprobado de `a9983e2`.
 Los controles `integrity` y `audit` de `scripts/verify-core.mjs` verifican
 la composición y el lock resultantes.
+
+### Addendum 2026-12-23 — Retirada de `openspout/openspout`
+
+La composición sustituye `openspout/openspout` mediante
+`"replace": {"openspout/openspout": "*"}` en `composer.json` y lo retira de
+`composer.lock` ante [GHSA-84qc-g7hh-cwgg](https://github.com/advisories/GHSA-84qc-g7hh-cwgg)
+(agotamiento de memoria al leer ODS/XLSX en versiones `3.4.0–5.16.0`, fijado
+antes en `4.32.0`). Ninguna ruta de `modules/` ni código propio usa
+`OpenSpout\`, `filament/actions` (`v5.12.1`) exige `^4.23` solo para la
+escritura XLSX en el panel web de AureusERP (que Apollo no publica), y la
+exportación CSV usa `league/csv` (`9.28.1`). Aunque `Exporter` y
+`ExportAction` cargan sin la librería, `Exporter::getFormats()` sigue
+ofreciendo XLSX por defecto y la generación o descarga XLSX fallaría si se
+invocara. `node scripts/setup-core.mjs` actualiza el árbol aprobado de
+`bafaf44`. Solo se podrá reintroducir cuando el runtime use PHP 8.4 y exista
+una versión compatible de Filament que admita `openspout/openspout >= 5.16.1`.
 
 ## Verificación
 

@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "53f49a4b09daa24c06d93f65b7946f74fb65b5cbbf92e2e5140db87329f8457b"
+        "value": "db57a0e4ed62f7b52a29bff2b59074b7ef3284d43dc28fe8f3e637d773d78603"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "9803aa26bf0133234bc3b7945fbaf781bb1c68df1e7e5d41711257f04116bf2e"
+        "value": "a1322501ca5303678481e6479bcebb95217e8218c0cde5ccd586a61883371930"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -5587,49 +5587,6 @@
         {
           "name": "apollo:lock-locations",
           "value": "[\"apps/core/composer.lock#packages/nunomaduro/termwind\"]"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "openspout/openspout",
-      "version": "v4.32.0",
-      "bom-ref": "composer:openspout/openspout@v4.32.0",
-      "licenses": [
-        {
-          "expression": "(MIT)"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://api.github.com/repos/openspout/openspout/zipball/41f045c1f632e1474e15d4c7bc3abcb4a153563d"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/openspout/openspout.git"
-        }
-      ],
-      "properties": [
-        {
-          "name": "apollo:decision",
-          "value": "permitted-for-local-development"
-        },
-        {
-          "name": "apollo:selected-licenses",
-          "value": "MIT"
-        },
-        {
-          "name": "apollo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "apollo:direct",
-          "value": "false"
-        },
-        {
-          "name": "apollo:lock-locations",
-          "value": "[\"apps/core/composer.lock#packages/openspout/openspout\"]"
         }
       ]
     },

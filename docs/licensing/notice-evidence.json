@@ -1618,23 +1618,6 @@
       ]
     },
     {
-      "id": "composer:openspout/openspout@v4.32.0",
-      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/41f045c1f632e1474e15d4c7bc3abcb4a153563d",
-      "declaredLicense": "(MIT)",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/openspout/openspout/LICENSE",
-          "file": "docs/licensing/texts/d88ea20fec9e7f33400cbba4b363dbe592d330bc0abcd51607c4388ed75bc21b.txt",
-          "sha256": "d88ea20fec9e7f33400cbba4b363dbe592d330bc0abcd51607c4388ed75bc21b"
-        },
-        {
-          "origin": "apps/core/vendor/openspout/openspout/LICENSE-for-cc42c1d",
-          "file": "docs/licensing/texts/c666b2511719a979ae3311021b97e0e8e0a16000946024e7262670dee0615144.txt",
-          "sha256": "c666b2511719a979ae3311021b97e0e8e0a16000946024e7262670dee0615144"
-        }
-      ]
-    },
-    {
       "id": "composer:paragonie/constant_time_encoding@v3.1.3",
       "distribution": "https://api.github.com/repos/paragonie/constant_time_encoding/zipball/d5b01a39b3415c2cd581d3bd3a3575c1ebbd8e77",
       "declaredLicense": "(MIT)",

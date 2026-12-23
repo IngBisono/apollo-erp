@@ -4219,43 +4219,6 @@
       "errors": []
     },
     {
-      "id": "composer:openspout/openspout@v4.32.0",
-      "name": "openspout/openspout",
-      "version": "v4.32.0",
-      "declaredLicense": "(MIT)",
-      "scope": "runtime",
-      "direct": false,
-      "locations": [
-        "apps/core/composer.lock#packages/openspout/openspout"
-      ],
-      "sourceUrl": "https://github.com/openspout/openspout.git",
-      "sourceReference": "41f045c1f632e1474e15d4c7bc3abcb4a153563d",
-      "distribution": "https://api.github.com/repos/openspout/openspout/zipball/41f045c1f632e1474e15d4c7bc3abcb4a153563d",
-      "selectedLicenses": [
-        "MIT"
-      ],
-      "decision": "permitted-for-local-development",
-      "notices": [
-        {
-          "origin": "apps/core/vendor/openspout/openspout/LICENSE",
-          "file": "docs/licensing/texts/d88ea20fec9e7f33400cbba4b363dbe592d330bc0abcd51607c4388ed75bc21b.txt",
-          "sha256": "d88ea20fec9e7f33400cbba4b363dbe592d330bc0abcd51607c4388ed75bc21b"
-        },
-        {
-          "origin": "apps/core/vendor/openspout/openspout/LICENSE-for-cc42c1d",
-          "file": "docs/licensing/texts/c666b2511719a979ae3311021b97e0e8e0a16000946024e7262670dee0615144.txt",
-          "sha256": "c666b2511719a979ae3311021b97e0e8e0a16000946024e7262670dee0615144"
-        }
-      ],
-      "sourceNotices": [],
-      "modification": "unmodified",
-      "modifiedFiles": [],
-      "obligations": [
-        "Retain applicable copyright, license and notice texts with any redistribution."
-      ],
-      "errors": []
-    },
-    {
       "id": "composer:paragonie/constant_time_encoding@v3.1.3",
       "name": "paragonie/constant_time_encoding",
       "version": "v3.1.3",
@@ -27686,7 +27649,7 @@
   "inputs": [
     {
       "path": "apps/core/composer.lock",
-      "sha256": "53f49a4b09daa24c06d93f65b7946f74fb65b5cbbf92e2e5140db87329f8457b"
+      "sha256": "db57a0e4ed62f7b52a29bff2b59074b7ef3284d43dc28fe8f3e637d773d78603"
     },
     {
       "path": "apps/core/package-lock.json",
@@ -27710,7 +27673,7 @@
     },
     {
       "path": "docs/licensing/notice-evidence.json",
-      "sha256": "9803aa26bf0133234bc3b7945fbaf781bb1c68df1e7e5d41711257f04116bf2e"
+      "sha256": "a1322501ca5303678481e6479bcebb95217e8218c0cde5ccd586a61883371930"
     },
     {
       "path": "scripts/legal/fragments.mjs",
