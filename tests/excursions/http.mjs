@@ -277,7 +277,10 @@ export async function checkExcursionsHttp(client, users, fixture) {
   // List & filter coverage (name normalized, active, pickups filters).
   const activeList = (await actors.reservations(`${base}?active=true&name=saona`)).data;
   assert.deepEqual(activeList.map(row => row.id), [created.id]);
-  const inactiveList = (await actors.operations(`${base}?active=false`)).data;
+  // "http" matches only this module's names, on both sides of the active filter.
+  const activeOwnList = (await actors.reservations(`${base}?active=true&name=http`)).data;
+  assert.deepEqual(activeOwnList.map(row => row.id).sort(), [created.id, boundaryExc.id].sort());
+  const inactiveList = (await actors.operations(`${base}?active=false&name=http`)).data;
   assert.deepEqual(inactiveList.map(row => row.id), [secondExc.id]);
   const filteredPickups = (await actors.reservations(`${base}/${created.id}/pickups?place_id=${lodging.id}&shift_id=${shiftAm.id}&active=true`)).data;
   assert.deepEqual(filteredPickups.map(row => row.id).sort(), [shiftPickup.id, specificPickup.id].sort());
