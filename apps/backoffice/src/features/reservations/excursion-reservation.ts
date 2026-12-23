@@ -33,18 +33,21 @@ export function useExcursionReservation({
   membership,
   values,
   existing,
+  asNew = false,
   enabled,
 }: {
   api: ExcursionsApi;
   membership: Membership;
   values: ReservationFormValues;
   existing?: ExcursionReservation;
+  /** Reactivation validates every selection again, even the unchanged ones. */
+  asNew?: boolean;
   enabled: boolean;
 }) {
   const draft = values.excursion;
   const saved = existing?.excursion;
   const canReadSuppliers = hasCatalogTabAccess(membership, "proveedores");
-  const productChanged = draft.excursion_id !== saved?.excursion_id;
+  const productChanged = asNew || draft.excursion_id !== saved?.excursion_id;
   const availabilityChanged =
     productChanged ||
     draft.service_date !== saved?.service_date ||

@@ -42,7 +42,7 @@ function classifyRoute(origin: CatalogPlace, destination: CatalogPlace): Transfe
   return isPort(destination) ? "departure" : "local";
 }
 
-function optionKey(option: TransferRateOption) {
+function optionKey(option: Pick<TransferRateOption, "id" | "revision">) {
   return `${option.id}:${option.revision}`;
 }
 
@@ -60,6 +60,8 @@ type Props = {
   ratesApi: RatesApi;
   membership: Membership;
   existing?: ReservationRoute;
+  /** Reactivation only keeps a saved rate that could still be selected today. */
+  reactivate?: boolean;
   originalAgencyId?: string | null;
   origins: readonly CatalogPlace[];
   originsLoading: boolean;
@@ -80,6 +82,7 @@ export function TransferRouteEditor({
   ratesApi,
   membership,
   existing,
+  reactivate = false,
   originalAgencyId,
   origins,
   originsLoading,
@@ -176,9 +179,8 @@ export function TransferRouteEditor({
     }
   }, [selected, confirmedPending, signature, prefix, setValue]);
 
-  const enabled = Boolean(
-    !keep &&
-      direction &&
+  const priced = Boolean(
+    direction &&
       port &&
       zoneId &&
       route.date &&
@@ -186,6 +188,7 @@ export function TransferRouteEditor({
       effectiveCounts.every((count) => count !== null) &&
       (header.source !== "agency" || agencyId),
   );
+  const enabled = priced && !keep;
   const options = useQuery({
     queryKey: scopedQueryKey(
       membership,
@@ -260,11 +263,12 @@ export function TransferRouteEditor({
         if (enabled) void options.refetch();
       },
       isOutdated: async () => {
-        if (!enabled) return false;
+        if (!priced || (keep && !reactivate)) return false;
+        const current = keep ? existing?.rate : selectedOption;
         const fresh = await options.refetch({ cancelRefetch: false });
         if (!fresh.isSuccess) return true;
-        return selectedOption
-          ? !fresh.data.data.some((option) => optionKey(option) === optionKey(selectedOption))
+        return current
+          ? !fresh.data.data.some((option) => optionKey(option) === optionKey(current))
           : fresh.data.data.length > 0;
       },
     });
@@ -394,28 +398,34 @@ export function TransferRouteEditor({
         </p>
       )}
       <div className="catalog-form-grid">
-        <FormField
-          label={reservationRouteScheduleLabel(kind, "date")}
-          type="date"
-          required
-          error={errors?.date?.message}
-          {...register(`${prefix}.date`)}
-        />
-        <FormField
-          label={reservationRouteScheduleLabel(kind, "time")}
-          type="time"
-          required
-          hint={formCopy.timeZoneHint}
-          error={errors?.time?.message}
-          {...register(`${prefix}.time`)}
-        />
-        <FormField
-          label={formCopy.fields.flight}
-          maxLength={20}
-          hint={formCopy.flightHint}
-          error={errors?.flight?.message}
-          {...register(`${prefix}.flight`)}
-        />
+        <div className="field">
+          <FormField
+            label={reservationRouteScheduleLabel(kind, "date")}
+            type="date"
+            required
+            error={errors?.date?.message}
+            {...register(`${prefix}.date`)}
+          />
+        </div>
+        <div className="field">
+          <FormField
+            label={reservationRouteScheduleLabel(kind, "time")}
+            type="time"
+            required
+            hint={formCopy.timeZoneHint}
+            error={errors?.time?.message}
+            {...register(`${prefix}.time`)}
+          />
+        </div>
+        <div className="field">
+          <FormField
+            label={formCopy.fields.flight}
+            maxLength={20}
+            hint={formCopy.flightHint}
+            error={errors?.flight?.message}
+            {...register(`${prefix}.flight`)}
+          />
+        </div>
       </div>
       <label className="catalog-checkbox">
         <input
@@ -487,8 +497,12 @@ export function TransferRouteEditor({
             <>
               <p className="status lab-notice" role="status">
                 {existing.rate_status === "pending"
-                  ? formCopy.keepPendingNotice
-                  : formCopy.keepFrozenNotice}
+                  ? reactivate
+                    ? es.reservations.lifecycle.reactivateKeepPending
+                    : formCopy.keepPendingNotice
+                  : reactivate
+                    ? es.reservations.lifecycle.reactivateKeepRate
+                    : formCopy.keepFrozenNotice}
               </p>
               <p>
                 {rateLabel} · {formatReservationRouteTotal(existing)}
@@ -499,7 +513,7 @@ export function TransferRouteEditor({
             </>
           ) : (
             <>
-              {canKeep && (
+              {canKeep && !reactivate && (
                 <Button
                   onClick={() => {
                     setConsultRates(false);

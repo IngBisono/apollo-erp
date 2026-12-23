@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Eye, Filter, Pencil, Plus } from "lucide-react";
+import { CalendarClock, Eye, Filter, Pencil, Plus } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
@@ -19,7 +19,9 @@ import {
 } from "../../lib/url-filters";
 import { isValidCalendarDate, todayInSantoDomingo } from "../catalog/catalog-format";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationStatusActions } from "./ReservationStatusActions";
 import { ReservationStatusBadge } from "./ReservationStatusBadge";
+import { useReservationStatusDialog } from "./ReservationStatusDialog";
 import {
   formatReservationChannelAgency,
   formatReservationRouteTotal,
@@ -32,6 +34,7 @@ export function ReservationsListView({
   reservationsApi,
   partiesApi,
   membership,
+  csrfToken,
   search,
   onSearchChange,
   headingRef,
@@ -39,11 +42,18 @@ export function ReservationsListView({
   reservationsApi: ReservationsApi;
   partiesApi: PartiesApi;
   membership: Membership;
+  csrfToken: string;
   search: ReservationsUrlSearch;
   onSearchChange: (next: ReservationsUrlSearch) => void;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const canWrite = hasCapability(membership, "reservations.write");
+  const statusDialog = useReservationStatusDialog({
+    reservationsApi,
+    membership,
+    csrfToken,
+    headingRef,
+  });
   const dateFromId = useId();
   const dateToId = useId();
   const codeFilterId = useId();
@@ -116,6 +126,7 @@ export function ReservationsListView({
       search.agency_id,
       search.mode,
       search.type,
+      search.status,
       search.rate_status,
       search.page,
     ),
@@ -124,6 +135,7 @@ export function ReservationsListView({
         membership,
         {
           type: search.type === "all" ? undefined : search.type,
+          status: search.status === "all" ? undefined : search.status,
           date_from: effectiveDateFrom || undefined,
           date_to: search.date_to || undefined,
           code: search.code || undefined,
@@ -138,6 +150,9 @@ export function ReservationsListView({
   });
 
   const isPendingTrayActive = search.rate_status === "pending";
+  // Suspended reservations usually keep a past date, so the tray ignores the date range.
+  const isRescheduleTrayActive =
+    search.status === "suspended" && search.all_dates && !search.date_to;
   const agencies = agenciesDirectoryQuery.data?.agencies ?? [];
 
   const extraSelects = useMemo<readonly FilterSelectConfig[]>(
@@ -217,7 +232,7 @@ export function ReservationsListView({
       isRowHeader: true,
       render: (item) => (
         <Link to="/app/reservaciones/$reservationId" params={{ reservationId: item.id }}>
-          <strong>{item.code}</strong>
+          <strong className="reservation-code">{item.code}</strong>
         </Link>
       ),
     },
@@ -326,6 +341,12 @@ export function ReservationsListView({
               {es.reservations.actions.edit}
             </Link>
           )}
+          <ReservationStatusActions
+            reservation={item}
+            membership={membership}
+            onRequest={statusDialog.requestAction}
+            nameWithCode
+          />
         </div>
       ),
     },
@@ -349,6 +370,23 @@ export function ReservationsListView({
         </div>
         <div className="actions">
           <Button
+            variant={isRescheduleTrayActive ? "primary" : "default"}
+            aria-pressed={isRescheduleTrayActive}
+            onClick={() =>
+              onSearchChange({
+                ...search,
+                status: isRescheduleTrayActive ? "all" : "suspended",
+                all_dates: !isRescheduleTrayActive,
+                date_from: "",
+                date_to: "",
+                page: 1,
+              })
+            }
+          >
+            <CalendarClock aria-hidden="true" />
+            {es.reservations.lifecycle.rescheduleTrayAction}
+          </Button>
+          <Button
             variant={isPendingTrayActive ? "primary" : "default"}
             aria-pressed={isPendingTrayActive}
             onClick={() =>
@@ -371,6 +409,14 @@ export function ReservationsListView({
         </div>
       </div>
 
+      {statusDialog.notice}
+
+      {isRescheduleTrayActive && (
+        <p className="status lab-notice" role="status">
+          {es.reservations.lifecycle.rescheduleTrayNotice}
+        </p>
+      )}
+
       {isPendingTrayActive && (
         <p className="status lab-notice" role="status">
           {es.reservations.pendingRateTrayActiveNotice}
@@ -379,7 +425,14 @@ export function ReservationsListView({
 
       <FilterBar
         hideSearch
-        values={{ q: "", status: "all", page: search.page }}
+        values={{ q: "", status: search.status, page: search.page }}
+        statusLabel={es.reservations.statusLabel}
+        statusOptions={[
+          { value: "all", label: es.reservations.lifecycle.allStatuses },
+          { value: "active", label: es.reservations.statusNames.active },
+          { value: "suspended", label: es.reservations.statusNames.suspended },
+          { value: "cancelled", label: es.reservations.statusNames.cancelled },
+        ]}
         extraSelects={extraSelects}
         extraActiveCount={extraActiveCount}
         extraFields={
@@ -469,6 +522,7 @@ export function ReservationsListView({
         }
         onChange={(next) =>
           commitSearch({
+            status: next.status as ReservationsUrlSearch["status"],
             page: next.page,
           })
         }
@@ -505,6 +559,8 @@ export function ReservationsListView({
             : undefined
         }
       />
+
+      {statusDialog.dialog}
     </div>
   );
 }

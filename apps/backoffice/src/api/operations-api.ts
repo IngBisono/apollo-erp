@@ -30,6 +30,8 @@ export type ListOperationServicesFilter = {
   planning_status?: OperationPlanningStatus;
   execution_status?: OperationExecutionStatus;
   mode?: "private" | "shared";
+  /** Lists only the services withdrawn from that date. */
+  closed?: boolean;
   page?: number;
 };
 
@@ -51,6 +53,7 @@ export function createOperationsApi(
                 ...(filters.planning_status ? { planning_status: filters.planning_status } : {}),
                 ...(filters.execution_status ? { execution_status: filters.execution_status } : {}),
                 ...(filters.mode ? { mode: filters.mode } : {}),
+                ...(filters.closed ? { closed: "true" as const } : {}),
                 ...(filters.page && filters.page > 1 ? { page: filters.page } : {}),
               },
             },

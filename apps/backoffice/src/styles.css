@@ -1085,6 +1085,26 @@ textarea.input {
   border-radius: 5px;
   background: var(--canvas);
 }
+.notice-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reservation-code,
+.reservation-list-routes .tabular-amount {
+  overflow-wrap: normal;
+}
+.reservation-code {
+  white-space: nowrap;
+}
+.reservation-detail-heading > :first-child {
+  flex-shrink: 0;
+}
+.voucher-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .voucher-public-notes {
   padding-top: 8px;
   border-top: 1px solid var(--line);

@@ -8,6 +8,7 @@ import type {
   OperationMissionEvent,
   OperationPlanningStatus,
   OperationRouteReviewInput,
+  OperationService,
   OperationTransitionInput,
 } from "../../api/operations-api";
 import { es } from "../../i18n/es";
@@ -58,6 +59,10 @@ export function formatOperationPlanningStatus(status: OperationPlanningStatus): 
 
 export function formatOperationExecutionStatus(status: OperationExecutionStatus): string {
   return es.operations.executionStatuses[status];
+}
+
+export function formatOperationWithdrawal(cause: OperationService["closed_cause"]): string {
+  return cause ? es.operations.withdrawn.causes[cause] : es.operations.retired;
 }
 
 export function formatOperationAttentionLabel(flag: OperationAttentionFlag): string {
