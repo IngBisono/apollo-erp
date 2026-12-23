@@ -2,9 +2,19 @@
 
 declare(strict_types=1);
 
+use Apollo\Excursions\Application\ExcursionCommand;
+use Apollo\Excursions\Application\Excursions;
+use Apollo\Excursions\Domain\ExcursionInput;
+use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\Contracts\OperatorMembers;
+use Apollo\Parties\Application\PartnerDirectory;
+use Apollo\Parties\Application\PartyStore;
+use Apollo\Parties\Contracts\SupplierRead;
+use Apollo\Parties\Domain\PartnerDetails;
+use Apollo\Parties\Domain\PartyKind;
+use Apollo\Parties\Domain\PartyProfile;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Application\TransferRates;
 use Apollo\Rates\Contracts\TransferRateOptions;
@@ -12,7 +22,9 @@ use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\TransferTerms;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
+use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
@@ -43,13 +55,22 @@ const RES_LODGING = '7411b15b-2200-4a85-99e4-48df3c964f51';
 const RES_ZONE = '88b34034-f6ed-43c3-b4be-c919558a9bf7';
 const RES_RATE = '99b34034-f6ed-43c3-b4be-c919558a9bf7';
 
-$app->instance(OperatorAccess::class, new class implements OperatorAccess
+$reservationAccess = new class implements OperatorAccess
 {
+    public string $operator = RES_OPERATOR;
+
+    public bool $showSuppliers = true;
+
     public function authorizeAny(array $capabilities): AuthorizedActor
     {
-        return new AuthorizedActor(1, 'b518f09e-fe26-4bd0-90a9-be1262486314', RES_OPERATOR, null);
+        if (! $this->showSuppliers && $capabilities === SupplierRead::CAPABILITIES) {
+            throw new AccessDenied;
+        }
+
+        return new AuthorizedActor(1, 'b518f09e-fe26-4bd0-90a9-be1262486314', $this->operator, null);
     }
-});
+};
+$app->instance(OperatorAccess::class, $reservationAccess);
 $reservations = $app->make(Reservations::class);
 
 function reservationCommand(string $id, string $operation, int $expectedRevision, string $instant, RateChoice $choice, string $holder = 'Synthetic Holder'): ReservationCommand
@@ -227,6 +248,7 @@ $legacyRouteIntent = array_diff_key($legacyCommand->routes[0]->fingerprintData()
     'id' => null, 'lead_name' => null, 'adults' => null, 'children' => null, 'infants' => null,
 ]);
 $legacyBefore = $edited;
+unset($legacyBefore['type']);
 $legacyBefore['routes'][0] = [
     ...array_diff_key($edited['routes'][0], [
         'kind' => null, 'lead_name' => null, 'adults' => null, 'children' => null, 'infants' => null, 'effective' => null,
@@ -252,7 +274,7 @@ DB::table('apollo_reservation_changes')->insert([
 $legacyEvent = array_column($reservations->history($firstId, 1)['data'], null, 'operation_id')[$legacyOperationId];
 foreach (['before' => $legacyBefore, 'after' => $legacyAfter] as $side => $snapshot) {
     $legacyRoute = $legacyEvent[$side]['routes'][0];
-    check($legacyRoute['kind'] === 'arrival' && ! array_key_exists('classification', $legacyRoute)
+    check($legacyEvent[$side]['type'] === 'transfer' && $legacyRoute['kind'] === 'arrival' && ! array_key_exists('classification', $legacyRoute)
         && array_intersect_key($legacyRoute, $legacyCommand->routes[0]->overrides()) === $legacyCommand->routes[0]->overrides()
         && $legacyRoute['effective'] === ['lead_name' => $snapshot['holder_name'], 'adults' => 2, 'children' => 0, 'infants' => 0],
         'Legacy history projects the route using the header from its own revision');
@@ -260,5 +282,91 @@ foreach (['before' => $legacyBefore, 'after' => $legacyAfter] as $side => $snaps
 $legacyReplay = $reservations->apply($legacyCommand);
 check($legacyReplay['revision'] === 3 && $legacyReplay['routes'][0] === $legacyEvent['after']['routes'][0],
     'Replay accepts the stored pre-upgrade fingerprint with the existing route ID');
+
+$excursionMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_22_000001_support_excursion_reservations.php';
+$transferBeforeRollback = $reservations->find($firstId);
+$excursionMigration->down();
+check(! DB::getSchemaBuilder()->hasTable('apollo_reservation_excursions')
+    && ! DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'reservation_type'), 'Rollback removes excursion schema');
+$excursionMigration->up();
+check($reservations->find($firstId) === $transferBeforeRollback, 'Rollback and reapply preserve existing transfers');
+
+$excursionId = (string) Str::uuid();
+$supplierId = (string) Str::uuid();
+$partner = $app->make(PartnerDirectory::class)->create(
+    PartyKind::Supplier, null, new PartnerDetails('Synthetic reservation supplier', null, null, null), $repA,
+);
+$app->make(PartyStore::class)->save(RES_OPERATOR, new PartyProfile(PartyKind::Supplier, $supplierId, $partner->id, null, true, 1, null, ['excursion']));
+$product = $app->make(Excursions::class)->applyExcursion(new ExcursionCommand(
+    $excursionId, $excursionId, 0, new ExcursionInput(
+        'Synthetic reservation excursion', null, true, 120, false, true, false, 2, 10, [3], [], [],
+        [['id' => null, 'name' => 'Morning', 'departure_time' => '08:00', 'active' => true]], [$supplierId],
+    ),
+));
+$shiftId = $product['shifts'][0]['id'];
+$bookingId = (string) Str::uuid();
+$excursionCommand = static function (int $revision, bool $hasSupplier, ?string $assignment, string $holder) use ($bookingId, $excursionId, $shiftId): ReservationCommand {
+    return new ReservationCommand(
+        $bookingId, $revision === 0 ? $bookingId : (string) Str::uuid(), $revision,
+        new ReservationHeaderInput($holder, null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+        [], new ExcursionReservationInput($excursionId, '2031-01-01', $shiftId, RES_LODGING, $assignment, $hasSupplier, null, null, null),
+    );
+};
+$created = $reservations->apply($excursionCommand(0, true, $supplierId, 'Synthetic excursion holder'));
+check($created['excursion']['supplier_id'] === $supplierId && $created['excursion']['pickup']['pending']
+    && ! isset($created['routes']), 'Excursion stores supplier and pending pickup without creating routes');
+$reservationAccess->showSuppliers = false;
+fails(fn () => $reservations->apply($excursionCommand(1, true, null, 'Unauthorized supplier removal')), AccessDenied::class);
+$updated = $reservations->apply($excursionCommand(1, false, null, 'Edited holder'));
+$reservationBeforeRollback = $reservations->find($bookingId);
+$storedExcursion = DB::table('apollo_reservation_excursions')->where('operator_id', RES_OPERATOR)->where('reservation_id', $bookingId);
+$excursionBeforeRollback = (array) (clone $storedExcursion)->first();
+foreach ([
+    fn () => (clone $storedExcursion)->delete(),
+    fn () => DB::statement('TRUNCATE TABLE apollo_reservation_excursions'),
+] as $statement) {
+    try {
+        $statement();
+        check(false, 'Excursion details must reject deletion and truncation');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23514' && str_contains($error->getMessage(), 'Reservations and changes must be retained'),
+            'Excursion details use the reservation retention trigger');
+    }
+}
+try {
+    $excursionMigration->down();
+    check(false, 'Rollback must reject existing excursion reservations');
+} catch (QueryException $error) {
+    check($error->getCode() === 'P0001' && str_contains($error->getMessage(), 'Cannot downgrade reservations with excursion reservations'),
+        'Rollback explains why excursion reservations prevent downgrade');
+}
+check((array) $storedExcursion->first() === $excursionBeforeRollback, 'Rejected rollback preserves stored excursion details');
+check($reservations->find($bookingId) === $reservationBeforeRollback, 'Rejected rollback preserves reservation projection');
+check(DB::getSchemaBuilder()->hasColumn('apollo_reservation_routes', 'reservation_type'), 'Rejected rollback preserves route schema');
+foreach ([$updated, $reservations->find($bookingId), $reservations->list(['type' => 'excursion'], 1)['data'][0]] as $visible) {
+    check(! array_key_exists('supplier_id', $visible['excursion']), 'Supplier withheld from unauthorized reservation responses');
+}
+$history = $reservations->history($bookingId, 1)['data'];
+check(count($history) === 2 && ! array_key_exists('supplier_id', $history[0]['before']['excursion'])
+    && ! array_key_exists('supplier_id', $history[0]['after']['excursion']), 'Supplier withheld from both history snapshots');
+$reservationAccess->showSuppliers = true;
+check($reservations->find($bookingId)['excursion']['supplier_id'] === $supplierId, 'Unrelated edit preserves hidden supplier');
+$reservationAccess->operator = 'operator-res-other';
+fails(fn () => $reservations->find($bookingId), ReservationNotFound::class);
+fails(fn () => $reservations->history($bookingId, 1), ReservationNotFound::class);
+fails(fn () => $reservations->apply($excursionCommand(2, false, null, 'Foreign edit')), ReservationNotFound::class);
+check($reservations->list(['type' => 'excursion'], 1)['data'] === [], 'Excursion is absent in another operator');
+
+$excursionRow = (array) DB::table('apollo_reservation_excursions')
+    ->where('operator_id', RES_OPERATOR)->where('reservation_id', $bookingId)->first();
+unset($excursionRow['reservation_type']);
+foreach ([['operator_id' => 'operator-res-other'], ['reservation_id' => $firstId]] as $override) {
+    try {
+        DB::table('apollo_reservation_excursions')->insert([...$excursionRow, ...$override]);
+        check(false, 'Excursion details require a matching excursion header in the same operator');
+    } catch (QueryException $error) {
+        check($error->getCode() === '23503', 'Discriminated operator-scoped foreign key');
+    }
+}
 
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";

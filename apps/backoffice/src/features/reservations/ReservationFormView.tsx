@@ -22,6 +22,7 @@ import type {
   ReservationRouteRevisionInput,
   ReservationSource,
   ReservationsApi,
+  TransferReservation,
 } from "../../api/reservations-api";
 import { scopedQueryKey } from "../../app/query-client";
 import { useUnsavedChangesRegistry } from "../../app/unsaved-changes";
@@ -133,8 +134,8 @@ function ReservationFormInner({
   headingRef,
 }: {
   mode: "create" | "edit";
-  existingReservation: Reservation | null;
-  onReloadExisting?: (fresh: Reservation) => void;
+  existingReservation: TransferReservation | null;
+  onReloadExisting?: (fresh: TransferReservation) => void;
   onSuccessSaved: (saved: Reservation) => void;
   reservationsApi: ReservationsApi;
   catalogApi: CatalogApi;
@@ -647,7 +648,7 @@ function ReservationFormInner({
         serverSnapshot ??
         (await reservationsApi.getReservation(membership, existingReservation.id));
       await queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "reservations") });
-      onReloadExisting(fresh);
+      if (fresh.type === "transfer") onReloadExisting(fresh);
     } catch (error) {
       setReloadError(
         error instanceof Error ? error.message : es.reservations.errors.loadDetailFailed,
@@ -1296,6 +1297,41 @@ function ReservationFormInner({
   );
 }
 
+function ReservationReadOnlyPanel({
+  reservation,
+  headingRef,
+}: {
+  reservation: Reservation;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+}) {
+  return (
+    <div className="business-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{es.reservations.eyebrow}</p>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {es.reservations.form.editHeading(reservation.code)}
+          </h1>
+        </div>
+      </div>
+      <StatePanel kind="empty" title={es.reservations.excursion.editUnavailable} />
+      <div className="actions">
+        <Link
+          to="/app/reservaciones/$reservationId"
+          params={{ reservationId: reservation.id }}
+          className="button-link primary"
+        >
+          {es.reservations.actions.view}
+        </Link>
+        <Link to="/app/reservaciones" className="button-link">
+          <ArrowLeft aria-hidden="true" />
+          {es.reservations.actions.backToList}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 function ReservationEditHost({
   initialRecord,
   onSuccessSaved,
@@ -1307,7 +1343,7 @@ function ReservationEditHost({
   csrfToken,
   headingRef,
 }: {
-  initialRecord: Reservation;
+  initialRecord: TransferReservation;
   onSuccessSaved: (saved: Reservation) => void;
   reservationsApi: ReservationsApi;
   catalogApi: CatalogApi;
@@ -1319,7 +1355,7 @@ function ReservationEditHost({
 }) {
   // Pin the edit base record on mount so background refetches preserve typed draft,
   // idempotency state, and expected_revision until "Cargar última versión" is requested.
-  const [baseRecord, setBaseRecord] = useState<Reservation>(initialRecord);
+  const [baseRecord, setBaseRecord] = useState<TransferReservation>(initialRecord);
   const [reloadSeq, setReloadSeq] = useState(0);
 
   return (
@@ -1392,7 +1428,8 @@ export function ReservationFormView({
   );
 
   if (mode === "create" && createdReservation) {
-    const createdRoute = createdReservation.routes[0];
+    const createdRoute =
+      createdReservation.type === "transfer" ? createdReservation.routes[0] : undefined;
     return (
       <div className="business-page">
         <section className="editor home-card" role="status" aria-live="polite">
@@ -1482,6 +1519,10 @@ export function ReservationFormView({
         );
       }
       return null;
+    }
+
+    if (initialRecord.type === "excursion") {
+      return <ReservationReadOnlyPanel reservation={initialRecord} headingRef={headingRef} />;
     }
 
     return (

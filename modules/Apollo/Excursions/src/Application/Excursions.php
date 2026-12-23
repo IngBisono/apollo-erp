@@ -15,6 +15,7 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\ActorNames;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Contracts\SupplierDirectory;
+use Apollo\Parties\Contracts\SupplierRead;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
@@ -34,7 +35,7 @@ final readonly class Excursions
 
     private const WRITE = ['configuration.manage'];
 
-    private const SUPPLIER_READ = ['reservations.view', 'reservations.write', 'operations.view', 'operations.dispatch', 'finance.view', 'configuration.manage'];
+    private const SUPPLIER_READ = SupplierRead::CAPABILITIES;
 
     public function __construct(
         private OperatorAccess $access,

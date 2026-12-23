@@ -25,9 +25,10 @@ interface ReservationStore
     /**
      * @param  list<array{kind: TransferRouteKind, rate: FrozenRate}>  $resolved
      * @param  array<string, mixed>|null  $before
+     * @param  array<string, mixed>|null  $excursion
      * @return array<string, mixed>
      */
-    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before): array;
+    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before, ?array $excursion = null): array;
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
     public function history(string $operator, string $id, int $page): array;

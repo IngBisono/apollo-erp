@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test";
-import type { ReservationCreate, ReservationRevision } from "../src/api/reservations-api";
+import type {
+  TransferReservationCreate,
+  TransferReservationRevision,
+} from "../src/api/reservations-api";
 
 type MembershipFixture = {
   id: string;
@@ -55,7 +58,7 @@ export async function installMockReservationsBackend(page: Page) {
   let activeMembership: MembershipFixture = adminMembership;
   let reservationsRequestsBySales = 0;
   const directions: string[] = [];
-  const revisions: ReservationRevision[] = [];
+  const revisions: TransferReservationRevision[] = [];
 
   const airport = {
     id: AIRPORT_ID,
@@ -374,7 +377,7 @@ export async function installMockReservationsBackend(page: Page) {
   });
 
   const writeRoutes = (
-    input: ReservationCreate["routes"] | ReservationRevision["routes"],
+    input: TransferReservationCreate["routes"] | TransferReservationRevision["routes"],
     before: MockRoute[],
   ): MockRoute[] =>
     input.map((item) => {
@@ -534,7 +537,7 @@ export async function installMockReservationsBackend(page: Page) {
     }
 
     if (url.pathname === "/api/apollo/v1/reservations" && request.method() === "POST") {
-      const body = request.postDataJSON() as ReservationCreate;
+      const body = request.postDataJSON() as TransferReservationCreate;
       const created: MockReservationRecord = {
         ...records[0],
         id: "77777777-7777-4777-8777-777777777799",
@@ -571,7 +574,7 @@ export async function installMockReservationsBackend(page: Page) {
     if (detailMatch && request.method() === "PATCH") {
       const found = records.find((item) => item.id === detailMatch[1]);
       if (found) {
-        const body = request.postDataJSON() as ReservationRevision;
+        const body = request.postDataJSON() as TransferReservationRevision;
         revisions.push(body);
         const updated = {
           ...found,
@@ -617,6 +620,7 @@ export async function installMockReservationsBackend(page: Page) {
         headers,
         body: JSON.stringify({
           data: {
+            type: found.type,
             code: found.code,
             revision: found.revision,
             holder_name: found.holder_name,

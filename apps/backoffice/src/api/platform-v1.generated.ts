@@ -412,14 +412,14 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * List transfer reservations
-         * @description Requires a current operator membership with reservations.view. Operations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator reservations. Date, mode and rate status filters use the first route. Sorted by its scheduled_at and reservation id, up to 25 per page with batch-resolved place and agency names.
+         * List reservations
+         * @description Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Sorted by first route or shift time, then ID.
          */
         readonly get: operations["listReservations"];
         readonly put?: never;
         /**
-         * Create a transfer reservation
-         * @description Requires reservations.write. Replay with the same actor and operation intent returns the original snapshot and code. Creating with an already used reservation id returns a generic 409 conflict without exposing details of the existing reservation. Saves the actor branch, classifies each route and freezes its zone, rate snapshot and exact decimal total when available.
+         * Create a reservation
+         * @description Requires reservations.write and an explicit reservation type. Excursions require contact, available date and shift, and confirmation of a pending rate. Replay with the same actor and operation ID returns the recorded snapshot.
          */
         readonly post: operations["createReservation"];
         readonly delete?: never;
@@ -475,8 +475,8 @@ export interface paths {
         readonly options?: never;
         readonly head?: never;
         /**
-         * Revise a transfer reservation
-         * @description Requires reservations.write and explicit canonical fields. Preserves the original branch and IDs of retained routes. Omitted existing routes are removed in the same revision. Replay with identical actor and intent returns the recorded snapshot.
+         * Revise a reservation
+         * @description Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. Replay with identical actor and intent returns the recorded snapshot.
          */
         readonly patch: operations["reviseReservation"];
         readonly trace?: never;
@@ -2083,7 +2083,55 @@ export interface components {
                 readonly infants: number;
             };
         };
-        readonly ReservationSnapshot: {
+        readonly ReservationExcursionInput: {
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            readonly service_date: string;
+            readonly shift_id: components["schemas"]["Uuid"];
+            readonly lodging_id?: components["schemas"]["Uuid"] | null;
+            /** @description Internal. Omit to preserve the supplier on edit. Null clears the assignment. */
+            readonly supplier_id?: components["schemas"]["Uuid"] | null;
+            readonly details?: string | null;
+            readonly pickup: {
+                readonly time: string | null;
+                readonly location: string | null;
+            };
+            readonly rate: {
+                /** @constant */
+                readonly choice: "pending";
+            };
+        };
+        readonly ReservationExcursionPickup: {
+            readonly time: string | null;
+            readonly location: string | null;
+            readonly instructions: string | null;
+            readonly pending: boolean;
+            readonly configuration_id: components["schemas"]["Uuid"] | null;
+            readonly configuration_revision: number | null;
+            readonly configured_time: string | null;
+            readonly configured_location: string | null;
+            readonly time_overridden: boolean;
+            readonly location_overridden: boolean;
+        };
+        readonly ReservationExcursionSnapshot: {
+            readonly excursion_id: components["schemas"]["Uuid"];
+            /** Format: date */
+            readonly service_date: string;
+            readonly shift_id: components["schemas"]["Uuid"];
+            readonly lodging_id: components["schemas"]["Uuid"] | null;
+            readonly details: string | null;
+            readonly excursion_name: string;
+            readonly shift_name: string;
+            readonly shift_time: string;
+            readonly pickup: components["schemas"]["ReservationExcursionPickup"];
+            /** @constant */
+            readonly rate_status: "pending";
+            readonly total: null;
+            /** @description Internal. Omit to preserve the supplier on edit. Null clears the assignment. */
+            readonly supplier_id?: components["schemas"]["Uuid"] | null;
+        };
+        readonly ReservationSnapshot: components["schemas"]["TransferReservationSnapshot"] | components["schemas"]["ExcursionReservationSnapshot"];
+        readonly TransferReservationSnapshot: {
             readonly id: components["schemas"]["Uuid"];
             readonly code: string;
             /** @constant */
@@ -2110,7 +2158,35 @@ export interface components {
             readonly revision: number;
             readonly routes: readonly components["schemas"]["ReservationRouteSnapshot"][];
         };
-        readonly Reservation: {
+        readonly ExcursionReservationSnapshot: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly code: string;
+            /** @constant */
+            readonly type: "excursion";
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly source: "agency" | "representative" | "office";
+            /** @enum {string} */
+            readonly channel: "b2b" | "b2c";
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            readonly contact_id: components["schemas"]["Uuid"] | null;
+            readonly agency_reference: string | null;
+            readonly representative_user_id: number | null;
+            readonly revision: number;
+            readonly excursion: components["schemas"]["ReservationExcursionSnapshot"];
+        };
+        readonly Reservation: components["schemas"]["TransferReservation"] | components["schemas"]["ExcursionReservation"];
+        readonly TransferReservation: {
             readonly id: components["schemas"]["Uuid"];
             readonly code: string;
             /** @constant */
@@ -2138,7 +2214,36 @@ export interface components {
             readonly revision: number;
             readonly routes: readonly components["schemas"]["ReservationRoute"][];
         };
-        readonly ReservationCreate: {
+        readonly ExcursionReservation: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly code: string;
+            /** @constant */
+            readonly type: "excursion";
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly source: "agency" | "representative" | "office";
+            /** @enum {string} */
+            readonly channel: "b2b" | "b2c";
+            readonly agency_id: components["schemas"]["Uuid"] | null;
+            readonly agency_name: string | null;
+            readonly contact_id: components["schemas"]["Uuid"] | null;
+            readonly agency_reference: string | null;
+            readonly representative_user_id: number | null;
+            readonly revision: number;
+            readonly excursion: components["schemas"]["ReservationExcursionSnapshot"];
+        };
+        readonly ReservationCreate: components["schemas"]["TransferReservationCreate"] | components["schemas"]["ExcursionReservationCreate"];
+        readonly TransferReservationCreate: {
             readonly operation_id: components["schemas"]["Uuid"];
             /** @constant */
             readonly expected_revision: 0;
@@ -2158,6 +2263,8 @@ export interface components {
             readonly contact_id?: components["schemas"]["Uuid"] | null;
             readonly agency_reference?: string | null;
             readonly routes: readonly components["schemas"]["ReservationRouteInput"][];
+            /** @constant */
+            readonly type: "transfer";
         } | {
             readonly operation_id: components["schemas"]["Uuid"];
             /** @constant */
@@ -2176,6 +2283,8 @@ export interface components {
             readonly source: "representative";
             readonly representative_user_id: number;
             readonly routes: readonly components["schemas"]["ReservationRouteInput"][];
+            /** @constant */
+            readonly type: "transfer";
         } | {
             readonly operation_id: components["schemas"]["Uuid"];
             /** @constant */
@@ -2193,8 +2302,73 @@ export interface components {
             /** @constant */
             readonly source: "office";
             readonly routes: readonly components["schemas"]["ReservationRouteInput"][];
+            /** @constant */
+            readonly type: "transfer";
         };
-        readonly ReservationRevision: {
+        readonly ExcursionReservationCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly holder_name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members?: readonly string[];
+            readonly language?: string | null;
+            readonly public_notes?: string | null;
+            readonly internal_notes?: string | null;
+            /** @constant */
+            readonly source: "agency";
+            readonly agency_id: components["schemas"]["Uuid"];
+            readonly contact_id?: components["schemas"]["Uuid"] | null;
+            readonly agency_reference?: string | null;
+            /** @constant */
+            readonly type: "excursion";
+            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly holder_name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members?: readonly string[];
+            readonly language?: string | null;
+            readonly public_notes?: string | null;
+            readonly internal_notes?: string | null;
+            /** @constant */
+            readonly source: "representative";
+            readonly representative_user_id: number;
+            /** @constant */
+            readonly type: "excursion";
+            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly holder_name: string;
+            readonly email?: string | null;
+            readonly phone?: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members?: readonly string[];
+            readonly language?: string | null;
+            readonly public_notes?: string | null;
+            readonly internal_notes?: string | null;
+            /** @constant */
+            readonly source: "office";
+            /** @constant */
+            readonly type: "excursion";
+            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+        };
+        readonly ReservationRevision: components["schemas"]["TransferReservationRevision"] | components["schemas"]["ExcursionReservationRevision"];
+        readonly TransferReservationRevision: {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
             readonly holder_name: string;
@@ -2213,6 +2387,8 @@ export interface components {
             readonly contact_id: components["schemas"]["Uuid"] | null;
             readonly agency_reference?: string | null;
             readonly routes: readonly components["schemas"]["ReservationRouteRevisionInput"][];
+            /** @constant */
+            readonly type: "transfer";
         } | {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
@@ -2230,6 +2406,8 @@ export interface components {
             readonly source: "representative";
             readonly representative_user_id: number;
             readonly routes: readonly components["schemas"]["ReservationRouteRevisionInput"][];
+            /** @constant */
+            readonly type: "transfer";
         } | {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
@@ -2246,6 +2424,67 @@ export interface components {
             /** @constant */
             readonly source: "office";
             readonly routes: readonly components["schemas"]["ReservationRouteRevisionInput"][];
+            /** @constant */
+            readonly type: "transfer";
+        };
+        readonly ExcursionReservationRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @constant */
+            readonly source: "agency";
+            readonly agency_id: components["schemas"]["Uuid"];
+            readonly contact_id: components["schemas"]["Uuid"] | null;
+            readonly agency_reference?: string | null;
+            /** @constant */
+            readonly type: "excursion";
+            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @constant */
+            readonly source: "representative";
+            readonly representative_user_id: number;
+            /** @constant */
+            readonly type: "excursion";
+            readonly excursion: components["schemas"]["ReservationExcursionInput"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly holder_name: string;
+            readonly email: string | null;
+            readonly phone: string | null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly members: readonly string[];
+            readonly language: string | null;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @constant */
+            readonly source: "office";
+            /** @constant */
+            readonly type: "excursion";
+            readonly excursion: components["schemas"]["ReservationExcursionInput"];
         };
         readonly ReservationResponse: {
             readonly data: components["schemas"]["Reservation"];
@@ -2285,7 +2524,8 @@ export interface components {
             readonly flight: string | null;
             readonly kind: components["schemas"]["TransferRouteKind"];
         };
-        readonly ReservationVoucher: {
+        readonly ReservationVoucher: components["schemas"]["TransferReservationVoucher"] | components["schemas"]["ExcursionReservationVoucher"];
+        readonly TransferReservationVoucher: {
             readonly code: string;
             readonly revision: number;
             readonly holder_name: string;
@@ -2297,6 +2537,35 @@ export interface components {
             readonly agency_name: string | null;
             readonly agency_reference: string | null;
             readonly routes: readonly components["schemas"]["ReservationVoucherRoute"][];
+            /** @constant */
+            readonly type: "transfer";
+        };
+        readonly ExcursionReservationVoucher: {
+            readonly code: string;
+            readonly revision: number;
+            readonly holder_name: string;
+            readonly members: readonly string[];
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly public_notes: string | null;
+            readonly agency_name: string | null;
+            readonly agency_reference: string | null;
+            /** @constant */
+            readonly type: "excursion";
+            readonly excursion: {
+                readonly excursion_name: string;
+                /** Format: date */
+                readonly service_date: string;
+                readonly shift_name: string;
+                readonly shift_time: string;
+                readonly pickup: {
+                    readonly time: string | null;
+                    readonly location: string | null;
+                    readonly instructions: string | null;
+                    readonly pending: boolean;
+                };
+            };
         };
         readonly ReservationVoucherResponse: {
             readonly data: components["schemas"]["ReservationVoucher"];
@@ -2305,8 +2574,17 @@ export interface components {
         readonly ReservationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress";
+                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable";
                 readonly message: string;
+            };
+        };
+        readonly ReservationValidationError: {
+            readonly error: {
+                /** @constant */
+                readonly code: "validation_failed";
+                readonly message: string;
+                /** @enum {string} */
+                readonly field?: "type" | "email" | "excursion" | "excursion.shift_id" | "excursion.lodging_id" | "excursion.supplier_id";
             };
         };
         readonly TransferRate: {
@@ -3876,6 +4154,7 @@ export interface operations {
                 readonly agency_id?: components["schemas"]["Uuid"];
                 readonly mode?: "private" | "shared";
                 readonly rate_status?: "authorized" | "pending";
+                readonly type?: "transfer" | "excursion";
             };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
@@ -3886,7 +4165,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description List transfer reservations */
+            /** @description List reservations */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3916,7 +4195,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Created transfer reservation */
+            /** @description Created reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3932,6 +4211,15 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid reservation input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationValidationError"];
                 };
             };
             readonly default: components["responses"]["Failure"];
@@ -4009,7 +4297,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description Revised transfer reservation */
+            /** @description Revised reservation */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4025,6 +4313,15 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid reservation input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationValidationError"];
                 };
             };
             readonly default: components["responses"]["Failure"];

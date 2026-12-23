@@ -13,6 +13,7 @@ type Story = StoryObj<typeof meta>;
 export const ClientVoucher: Story = {
   args: {
     voucher: {
+      type: "transfer",
       code: "R-0007",
       revision: 2,
       holder_name: "Camila Herrera",

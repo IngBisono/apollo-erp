@@ -214,7 +214,14 @@ export function ReservationsListView({
       key: "route",
       header: es.reservations.columns.route,
       render: (item) =>
-        item.routes.length ? (
+        item.type === "excursion" ? (
+          <div className="place-name-cell">
+            <strong>{item.excursion.excursion_name}</strong>
+            <span>
+              {item.excursion.service_date} {item.excursion.shift_time}
+            </span>
+          </div>
+        ) : item.routes.length ? (
           <ol className="reservation-list-routes">
             {item.routes.map((route) => {
               const travelers = routeTravelerLabels(route);
@@ -253,6 +260,7 @@ export function ReservationsListView({
       header: es.reservations.columns.price,
       align: "right",
       render: (item) => {
+        if (item.type === "excursion") return es.reservations.pricing.ratePendingBadge;
         const total = formatReservationTotal(item.routes);
         if (total) return <span className="tabular-amount">{total}</span>;
         return (
@@ -281,7 +289,7 @@ export function ReservationsListView({
             <Eye aria-hidden="true" />
             {es.reservations.actions.view}
           </Link>
-          {canWrite && (
+          {canWrite && item.type === "transfer" && (
             <Link
               to="/app/reservaciones/$reservationId/editar"
               params={{ reservationId: item.id }}

@@ -9,6 +9,7 @@ use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStore;
+use Apollo\Reservations\Domain\ExcursionPickup;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
 use DateTimeImmutable;
@@ -72,10 +73,14 @@ final readonly class PostgresReservationStore implements ReservationStore
     public function list(string $operator, ?string $branchId, array $filters, int $page): array
     {
         $query = $this->database->table('apollo_reservations as res')
-            ->join('apollo_reservation_routes as route', function ($join): void {
+            ->leftJoin('apollo_reservation_routes as route', function ($join): void {
                 $join->on('route.operator_id', '=', 'res.operator_id')
                     ->on('route.reservation_id', '=', 'res.id')
                     ->where('route.position', '=', 1);
+            })
+            ->leftJoin('apollo_reservation_excursions as exc', function ($join): void {
+                $join->on('exc.operator_id', '=', 'res.operator_id')
+                    ->on('exc.reservation_id', '=', 'res.id');
             })
             ->where('res.operator_id', $operator)
             ->select('res.*');
@@ -83,11 +88,14 @@ final readonly class PostgresReservationStore implements ReservationStore
         if ($branchId !== null) {
             $query->where('res.branch_id', $branchId);
         }
+        if (isset($filters['type'])) {
+            $query->where('res.type', $filters['type']);
+        }
         if (isset($filters['date_from'])) {
-            $query->where('route.business_date', '>=', $filters['date_from']);
+            $query->whereRaw('COALESCE(route.business_date, exc.service_date) >= ?', [$filters['date_from']]);
         }
         if (isset($filters['date_to'])) {
-            $query->where('route.business_date', '<=', $filters['date_to']);
+            $query->whereRaw('COALESCE(route.business_date, exc.service_date) <= ?', [$filters['date_to']]);
         }
         if (isset($filters['code'])) {
             $query->where('res.code', $filters['code']);
@@ -102,10 +110,10 @@ final readonly class PostgresReservationStore implements ReservationStore
             $query->where('route.mode', $filters['mode']);
         }
         if (isset($filters['rate_status'])) {
-            $query->where('route.rate_status', $filters['rate_status']);
+            $query->whereRaw("COALESCE(route.rate_status, CASE WHEN exc.reservation_id IS NOT NULL THEN 'pending' END) = ?", [$filters['rate_status']]);
         }
 
-        $rows = $query->orderBy('route.scheduled_at')
+        $rows = $query->orderByRaw("COALESCE(route.scheduled_at, (exc.service_date + exc.shift_time) AT TIME ZONE 'America/Santo_Domingo')")
             ->orderBy('res.id')
             ->offset(($page - 1) * Reservations::PAGE_SIZE)
             ->limit(Reservations::PAGE_SIZE + 1)
@@ -120,7 +128,7 @@ final readonly class PostgresReservationStore implements ReservationStore
         ];
     }
 
-    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before): array
+    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before, ?array $excursion = null): array
     {
         $operator = $actor->operatorId;
         $header = $command->header;
@@ -155,7 +163,7 @@ final readonly class PostgresReservationStore implements ReservationStore
                     'id'          => $command->id,
                     'branch_id'   => $branchId,
                     'code'        => $code,
-                    'type'        => 'transfer',
+                    'type'        => $command->type(),
                 ]);
             } elseif ($this->reservations($operator)->where('id', $command->id)
                 ->where('revision', $command->expectedRevision)
@@ -188,10 +196,13 @@ final readonly class PostgresReservationStore implements ReservationStore
             $this->database->table('apollo_reservation_members')->insert($memberRows);
         }
 
+        if ($excursion !== null) {
+            $this->saveExcursion($operator, $command->id, $excursion);
+        }
         $routes = $this->database->table('apollo_reservation_routes')
             ->where('operator_id', $operator)
             ->where('reservation_id', $command->id);
-        if ($before !== null) {
+        if ($before !== null && $excursion === null) {
             // A null position retires omitted routes and frees the unique positions for reordering.
             (clone $routes)->whereNotNull('position')->update(['position' => null]);
         }
@@ -259,6 +270,22 @@ final readonly class PostgresReservationStore implements ReservationStore
             'page'     => $page,
             'has_more' => $page < Reservations::MAX_PAGE && $rows->count() > Reservations::PAGE_SIZE,
         ];
+    }
+
+    /** @param array<string, mixed> $excursion */
+    private function saveExcursion(string $operator, string $id, array $excursion): void
+    {
+        $pickup = $excursion['pickup'];
+        unset($excursion['pickup']);
+        foreach (['time', 'location', 'instructions', 'configuration_id', 'configuration_revision', 'configured_time',
+            'configured_location', 'time_overridden', 'location_overridden'] as $field) {
+            $excursion['pickup_'.$field] = $pickup[$field];
+        }
+        $this->database->table('apollo_reservation_excursions')->upsert([
+            ...$excursion,
+            'operator_id'    => $operator,
+            'reservation_id' => $id,
+        ], ['operator_id', 'reservation_id'], array_keys($excursion));
     }
 
     private function nextCode(string $operator): string
@@ -329,7 +356,11 @@ final readonly class PostgresReservationStore implements ReservationStore
             ];
         }
 
-        return array_map(static fn (stdClass $row): array => self::withEffectiveTravelers([
+        $excursionIds = array_column(array_filter($rows, static fn (stdClass $row): bool => $row->type === 'excursion'), 'id');
+        $excursions = $excursionIds === [] ? [] : $this->database->table('apollo_reservation_excursions')
+            ->where('operator_id', $operator)->whereIn('reservation_id', $excursionIds)->get()->keyBy('reservation_id')->all();
+
+        return array_map(static fn (stdClass $row): array => self::normalizeSnapshot([
             'id'                     => $row->id,
             'code'                   => $row->code,
             'type'                   => $row->type,
@@ -351,8 +382,39 @@ final readonly class PostgresReservationStore implements ReservationStore
             'agency_reference'       => $row->agency_reference,
             'representative_user_id' => $row->representative_user_id === null ? null : (int) $row->representative_user_id,
             'revision'               => (int) $row->revision,
-            'routes'                 => $routesByReservation[$row->id] ?? [],
+            ...($row->type === 'excursion'
+                ? ['excursion' => self::excursionSnapshot($excursions[$row->id])]
+                : ['routes' => $routesByReservation[$row->id] ?? []]),
         ]), $rows);
+    }
+
+    /** @return array<string, mixed> */
+    private static function excursionSnapshot(stdClass $row): array
+    {
+        return [
+            'excursion_id'   => $row->excursion_id,
+            'excursion_name' => $row->excursion_name,
+            'service_date'   => $row->service_date,
+            'shift_id'       => $row->shift_id,
+            'shift_name'     => $row->shift_name,
+            'shift_time'     => substr($row->shift_time, 0, 5),
+            'lodging_id'     => $row->lodging_id,
+            'supplier_id'    => $row->supplier_id,
+            'details'        => $row->details,
+            'rate_status'    => 'pending',
+            'total'          => null,
+            'pickup'         => [
+                'time'                   => $row->pickup_time === null ? null : substr($row->pickup_time, 0, 5),
+                'location'               => $row->pickup_location,
+                'instructions'           => $row->pickup_instructions,
+                'configuration_id'       => $row->pickup_configuration_id,
+                'configuration_revision' => $row->pickup_configuration_revision === null ? null : (int) $row->pickup_configuration_revision,
+                'configured_time'        => $row->pickup_configured_time === null ? null : substr($row->pickup_configured_time, 0, 5),
+                'configured_location'    => $row->pickup_configured_location,
+                'time_overridden'        => (bool) $row->pickup_time_overridden,
+                'location_overridden'    => (bool) $row->pickup_location_overridden,
+            ],
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -362,15 +424,22 @@ final readonly class PostgresReservationStore implements ReservationStore
             'operation_id'  => $row->operation_id,
             'entity_id'     => $row->entity_id,
             'actor_user_id' => (int) $row->actor_user_id,
-            'before'        => $row->before === null ? null : self::withEffectiveTravelers(json_decode($row->before, true, flags: JSON_THROW_ON_ERROR)),
-            'after'         => self::withEffectiveTravelers(json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)),
+            'before'        => $row->before === null ? null : self::normalizeSnapshot(json_decode($row->before, true, flags: JSON_THROW_ON_ERROR)),
+            'after'         => self::normalizeSnapshot(json_decode($row->after, true, flags: JSON_THROW_ON_ERROR)),
             'occurred_at'   => (new DateTimeImmutable($row->occurred_at))->setTimezone(new DateTimeZone('UTC'))->format('c'),
         ];
     }
 
     /** @param array<string, mixed> $reservation @return array<string, mixed> */
-    private static function withEffectiveTravelers(array $reservation): array
+    private static function normalizeSnapshot(array $reservation): array
     {
+        $reservation['type'] ??= 'transfer';
+        if ($reservation['type'] === 'excursion') {
+            $pickup = $reservation['excursion']['pickup'];
+            $reservation['excursion']['pickup']['pending'] = ExcursionPickup::isPending($pickup['time'], $pickup['location']);
+
+            return $reservation;
+        }
         foreach ($reservation['routes'] as &$route) {
             // Snapshots predating route overrides are kept intact on disk.
             $route += [

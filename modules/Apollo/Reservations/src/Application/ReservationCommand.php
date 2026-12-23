@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Apollo\Reservations\Application;
 
+use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationText;
@@ -23,9 +24,16 @@ final readonly class ReservationCommand
         public int $expectedRevision,
         public ReservationHeaderInput $header,
         array $routes,
+        public ?ExcursionReservationInput $excursion = null,
+        public bool $implicitTransfer = false,
     ) {
-        if (! array_is_list($routes) || $routes === [] || count($routes) > self::MAX_ROUTES) {
+        if (! array_is_list($routes) || count($routes) > self::MAX_ROUTES
+            || (($excursion !== null) === ($routes !== []))
+            || ($excursion !== null && $implicitTransfer)) {
             throw new InvalidArgumentException('Invalid transfer routes list.');
+        }
+        if ($excursion !== null && $header->email === null && $header->phone === null) {
+            throw new ReservationFieldInvalid('email');
         }
         $ids = [];
         foreach ($routes as $route) {
@@ -43,6 +51,11 @@ final readonly class ReservationCommand
             throw new InvalidArgumentException('Invalid reservation command.');
         }
         $this->routes = $routes;
+    }
+
+    public function type(): string
+    {
+        return $this->excursion === null ? 'transfer' : 'excursion';
     }
 
     public function matchesFingerprint(string $stored, ?string $legacyRouteId): bool
@@ -68,6 +81,10 @@ final readonly class ReservationCommand
 
     public function fingerprint(): string
     {
+        if ($this->excursion !== null) {
+            return $this->hashIntent(['excursion' => get_object_vars($this->excursion)]);
+        }
+
         return $this->hashIntent(array_map(static fn (ReservationRouteInput $route): array => $route->fingerprintData(), $this->routes));
     }
 

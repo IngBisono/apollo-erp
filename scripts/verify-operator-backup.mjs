@@ -73,7 +73,7 @@ try {
     "INSERT INTO apollo_rates_transfer_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
     "SELECT r.operator_id,r.id,r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
     "(to_jsonb(r) - 'operator_id' - 'normalized_vehicle' - 'amount') || jsonb_build_object('amount',r.amount::text),now() FROM apollo_rates_transfers r;" +
-    "INSERT INTO apollo_reservation_sequences (operator_id,last_number) VALUES ('operator-i21',1);" +
+    "INSERT INTO apollo_reservation_sequences (operator_id,last_number) VALUES ('operator-i21',2);" +
     "INSERT INTO apollo_reservations (operator_id,id,branch_id,code,type,holder_name,adults,children,infants,source,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000006',null,'R-000001','transfer','Synthetic backup holder',2,0,0,'office',1);" +
     "INSERT INTO apollo_reservation_members (operator_id,reservation_id,position,name) VALUES " +
@@ -95,6 +95,12 @@ try {
     "('operator-i21','10000000-0000-4000-a000-000000000011','10000000-0000-4000-a000-000000000009','10000000-0000-4000-a000-000000000002','10000000-0000-4000-a000-000000000010',null,'08:15','Main lobby',null,true,1);" +
     "INSERT INTO apollo_excursion_changes (operator_id,operation_id,actor_user_id,actor_membership_id,entity,entity_id,fingerprint,after,occurred_at) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000012',1,'10000000-0000-4000-a000-000000000003','excursions','10000000-0000-4000-a000-000000000009',repeat('a',64),'{\"id\":\"10000000-0000-4000-a000-000000000009\",\"revision\":1}'::jsonb,now());");
+  source.sql(
+    "INSERT INTO apollo_reservations (operator_id,id,code,type,holder_name,email,adults,children,infants,source,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000013','R-000002','excursion','Synthetic excursion holder','fixture@example.invalid',2,0,0,'office',1);" +
+    "INSERT INTO apollo_reservation_excursions (operator_id,reservation_id,excursion_id,excursion_name,service_date,shift_id,shift_name,shift_time,pickup_time,pickup_location,pickup_time_overridden,pickup_location_overridden) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000013','10000000-0000-4000-a000-000000000009','Synthetic backup excursion','2031-01-01'," +
+    "'10000000-0000-4000-a000-000000000010','Morning','09:00','08:15','Main lobby',true,true);");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');

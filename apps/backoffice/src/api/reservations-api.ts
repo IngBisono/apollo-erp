@@ -5,6 +5,9 @@ import { createPlatformClient } from "./platform-client";
 import type { components } from "./platform-v1.generated";
 
 export type Reservation = components["schemas"]["Reservation"];
+export type TransferReservation = components["schemas"]["TransferReservation"];
+export type TransferReservationCreate = components["schemas"]["TransferReservationCreate"];
+export type TransferReservationRevision = components["schemas"]["TransferReservationRevision"];
 export type ReservationSnapshot = components["schemas"]["ReservationSnapshot"];
 export type ReservationRoute = components["schemas"]["ReservationRoute"];
 export type ReservationRouteSnapshot = components["schemas"]["ReservationRouteSnapshot"];
@@ -28,6 +31,7 @@ export type ReservationSource = Reservation["source"];
 export type ReservationRateStatus = "authorized" | "pending";
 
 export type ListReservationsFilter = {
+  type?: Reservation["type"];
   date_from?: string;
   date_to?: string;
   code?: string;
@@ -56,6 +60,7 @@ export function createReservationsApi(
             params: {
               header: requireMembershipHeader(actor),
               query: {
+                ...(filters.type ? { type: filters.type } : {}),
                 ...(filters.date_from ? { date_from: filters.date_from } : {}),
                 ...(filters.date_to ? { date_to: filters.date_to } : {}),
                 ...(filters.code?.trim() ? { code: filters.code.trim() } : {}),

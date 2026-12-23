@@ -2,9 +2,15 @@
 
 declare(strict_types=1);
 
+use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Identity\Contracts\AuthorizedActor;
+use Apollo\Identity\Contracts\OperatorAccess;
+use Apollo\Parties\Contracts\SupplierRead;
 use Apollo\Reservations\Application\ReservationCommand;
+use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\TransferRouteKind;
+use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
@@ -15,6 +21,7 @@ use Apollo\Reservations\Domain\VoucherProjection;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Reservations\\', $root.'/modules/Apollo/Reservations/src');
+$loader->addPsr4('Apollo\\Parties\\', $root.'/modules/Apollo/Parties/src');
 
 $id = '00000000-0000-4000-8000-000000000013';
 $otherId = '00000000-0000-4000-8000-000000000014';
@@ -158,7 +165,7 @@ $voucher = VoucherProjection::fromReservation([
         'total'            => '50.00',
     ]],
 ]);
-$expectedVoucherKeys = ['adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name', 'infants', 'members', 'public_notes', 'revision', 'routes'];
+$expectedVoucherKeys = ['adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name', 'infants', 'members', 'public_notes', 'revision', 'routes', 'type'];
 $voucherKeys = array_keys($voucher);
 sort($voucherKeys);
 check($voucherKeys === $expectedVoucherKeys, 'Voucher matches exact allowlist keys');
@@ -191,5 +198,45 @@ check($syncReq->changedFields === ['origin', 'destination', 'scheduled_at', 'mod
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['flight', 'flight'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['scheduled_at', 'scheduled_at'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $otherId, null, $id, $otherId, false, ['holder_name'], '2026-12-20T00:00:00+00:00', TransferRouteKind::Arrival), InvalidArgumentException::class);
+
+$excursion = new ExcursionReservationInput($id, '2031-01-01', $otherId, null, null, false, '07:30', null, null);
+fails(fn () => new ReservationCommand($id, $id, 0, $header, [], $excursion), ReservationFieldInvalid::class);
+fails(fn () => new ReservationCommand($id, $id, 0, $header, [$routeA], $excursion), InvalidArgumentException::class);
+fails(fn () => new ExcursionReservationInput($id, '2031-01-01', $otherId, null, null, false, '24:00', null, null), InvalidArgumentException::class);
+fails(fn () => new ExcursionReservationInput($id, '2031-01-01', $otherId, null, null, false, null, null, str_repeat('a', 2001)), InvalidArgumentException::class);
+
+$access = new class($id) implements OperatorAccess
+{
+    public bool $showSuppliers = false;
+
+    public function __construct(private readonly string $membershipId) {}
+
+    public function authorizeAny(array $capabilities): AuthorizedActor
+    {
+        check($capabilities === SupplierRead::CAPABILITIES, 'Supplier read uses the published Parties policy');
+        if (! $this->showSuppliers) {
+            throw new AccessDenied;
+        }
+
+        return new AuthorizedActor(1, $this->membershipId, 'operator-a', null);
+    }
+};
+$supplierRead = new SupplierRead($access);
+check(! $supplierRead->allowed(), 'Supplier permission fails closed');
+$access->showSuppliers = true;
+check($supplierRead->allowed(), 'Supplier permission respects the authorizer');
+
+$excursionVoucher = VoucherProjection::fromReservation([
+    ...$voucher,
+    'type'      => 'excursion',
+    'excursion' => [
+        'excursion_name' => 'Synthetic excursion', 'service_date' => '2031-01-01', 'shift_name' => 'Morning', 'shift_time' => '08:00',
+        'supplier_id'    => $id, 'details' => 'Internal fixture details',
+        'pickup'         => ['time' => '07:30', 'location' => 'Lobby', 'instructions' => 'Wait by the sign', 'pending' => false, 'configuration_id' => $otherId],
+    ],
+]);
+check(array_keys($excursionVoucher['excursion']) === ['excursion_name', 'service_date', 'shift_name', 'shift_time', 'pickup']
+    && array_keys($excursionVoucher['excursion']['pickup']) === ['time', 'location', 'instructions', 'pending']
+    && ! isset($excursionVoucher['routes']), 'Excursion voucher projects only public service and pickup fields');
 
 echo "Apollo reservations domain verified\n";

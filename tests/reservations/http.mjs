@@ -76,6 +76,7 @@ export async function checkReservationsHttp(client, users, fixture) {
     mode: 'private', rate: { choice: 'authorized', id: serviceRate.id, revision: serviceRate.revision }, ...overrides,
   });
   const basePayload = (overrides = {}) => ({
+    type: "transfer",
     holder_name: 'José   Peña', adults: 2, children: 0, infants: 0, source: 'office',
     routes: [baseRoute()], ...overrides,
   });
@@ -204,6 +205,7 @@ export async function checkReservationsHttp(client, users, fixture) {
 
   // PATCH: keep preserves frozen 65.00 after rate increased to 90.00; changing pax with keep -> 409 rate_selection_required.
   const patchPayload = (res, overrides = {}) => ({
+    type: "transfer",
     holder_name: res.holder_name, email: res.email, phone: res.phone,
     adults: res.adults, children: res.children, infants: res.infants,
     members: res.members, language: res.language, public_notes: res.public_notes, internal_notes: res.internal_notes,
@@ -265,7 +267,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   const voucher = (await resActor(`${base}/${b2bRes.id}/voucher`)).data;
   assert.deepEqual(Object.keys(voucher).sort(), [
     'adults', 'agency_name', 'agency_reference', 'children', 'code', 'holder_name',
-    'infants', 'members', 'public_notes', 'revision', 'routes',
+    'infants', 'members', 'public_notes', 'revision', 'routes', 'type',
   ]);
   assert.deepEqual(Object.keys(voucher.routes[0]).sort(), [
     'destination_name', 'flight', 'kind', 'mode', 'origin_name', 'scheduled_at',
@@ -449,5 +451,139 @@ export async function checkReservationsHttp(client, users, fixture) {
   assert.deepEqual(revisionEvent.before.routes.map(route => route.id), multi.routes.map(route => route.id));
   assert.deepEqual(revisionEvent.after.routes.map(route => route.id), editedMulti.routes.map(route => route.id));
 
+  await checkExcursionReservations(admin, resActor, branchActor, lodging);
+
   console.log('Apollo reservations HTTP, pricing, branch scope and voucher verified');
+}
+
+async function checkExcursionReservations(admin, resActor, branchActor, lodging) {
+  const supplier = async name => (await admin('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['excursion'], partner: { name },
+  }))).data.id;
+  const firstSupplier = await supplier('Excursion reservation supplier A');
+  const secondSupplier = await supplier('Excursion reservation supplier B');
+  const unassignedSupplier = await supplier('Excursion reservation supplier C');
+  const setup = {
+    name: 'Synthetic excursion reservation', active: true, description: null, duration_minutes: 120,
+    transport_included: true, children_allowed: false, infants_allowed: false,
+    min_passengers: 2, max_passengers: 4, weekdays: [3], seasons: [], closed_dates: ['2031-01-08'],
+    shifts: [
+      { name: 'Morning', departure_time: '08:00', active: true },
+      { name: 'Closed', departure_time: '12:00', active: false },
+    ],
+    supplier_ids: [firstSupplier, secondSupplier],
+  };
+  const excursionBase = '/excursions';
+  const product = (await admin(excursionBase, 'POST', cmd(setup))).data;
+  const other = (await admin(excursionBase, 'POST', cmd({ ...setup, name: 'Other synthetic excursion' }))).data;
+  const [shift, closedShift] = product.shifts;
+  const pickupPath = excursionBase + '/' + product.id + '/pickups';
+  const pickup = (location, pickup_time, options = {}) => admin(pickupPath, 'POST', cmd({
+    place_id: lodging, location, pickup_time, active: true, ...options,
+  }));
+  await pickup('Default lobby', '07:00');
+  await pickup('Shift lobby', '07:15', { shift_id: shift.id });
+  await pickup('Supplier A entrance', '07:25', {
+    shift_id: shift.id, supplier_id: firstSupplier, instructions: 'Wait outside the entrance.',
+  });
+  await pickup('Supplier B lobby', '07:35', { supplier_id: secondSupplier });
+  const excursion = {
+    excursion_id: product.id, service_date: '2031-01-01', shift_id: shift.id, lodging_id: lodging,
+    supplier_id: firstSupplier, pickup: { time: '07:10', location: null },
+    details: 'PRIVATE DETAILS SENTINEL', rate: { choice: 'pending' },
+  };
+  const header = {
+    holder_name: 'Synthetic excursion passenger', email: 'excursion@example.invalid', phone: null,
+    adults: 2, children: 0, infants: 0, members: [], language: null, public_notes: 'Bring water.',
+    internal_notes: 'PRIVATE NOTES SENTINEL', source: 'office',
+  };
+  const payload = { ...header, type: 'excursion', excursion };
+  const create = (overrides, status) => resActor(base, 'POST', cmd({ ...payload, ...overrides }), status);
+  for (const overrides of [
+    { excursion: { ...excursion, service_date: '2031-01-02' } },
+    { excursion: { ...excursion, service_date: '2031-01-08' } },
+    { children: 1 }, { adults: 1 }, { adults: 5 },
+  ]) {
+    assert.equal((await create(overrides, 409)).error.code, 'excursion_unavailable');
+  }
+  for (const shift_id of [closedShift.id, other.shifts[0].id]) {
+    assert.equal((await create({ excursion: { ...excursion, shift_id } }, 422)).error.field, 'excursion.shift_id');
+  }
+  assert.equal((await create({ email: null }, 422)).error.field, 'email');
+  assert.equal((await create({ excursion: { ...excursion, supplier_id: unassignedSupplier } }, 422)).error.field, 'excursion.supplier_id');
+  await create({ routes: [] }, 422);
+  await create({ excursion: { ...excursion, rate: { choice: 'keep' } } }, 422);
+  await resActor(base, 'POST', cmd({ ...payload, type: undefined }), 422);
+  const manualPickupIds = [];
+  for (const [time, location, pending] of [
+    ['07:10', 'Manual meeting point', false],
+    ['07:10', null, true],
+    [null, 'Manual meeting point', true],
+    [null, null, true],
+  ]) {
+    const pickup = { time, location };
+    const created = (await create({ excursion: { ...excursion, lodging_id: null, pickup } }, 200)).data;
+    manualPickupIds.push(created.id);
+    const detail = (await resActor(base + '/' + created.id)).data;
+    for (const reservation of [created, detail]) {
+      assert.equal(reservation.excursion.pickup.configuration_id, null);
+      assert.equal(reservation.excursion.pickup.pending, pending);
+      assert.equal(reservation.excursion.pickup.time, time);
+      assert.equal(reservation.excursion.pickup.location, location);
+    }
+    const voucher = (await resActor(base + '/' + created.id + '/voucher')).data;
+    assert.deepEqual(voucher.excursion.pickup, { ...pickup, instructions: null, pending });
+  }
+
+  const operation = cmd(payload);
+  const saved = (await resActor(base, 'POST', operation)).data;
+  assert.deepEqual((await resActor(base, 'POST', operation)).data, saved);
+  assert.equal(saved.type, 'excursion');
+  assert.ok(!Object.hasOwn(saved, 'routes'));
+  assert.equal(saved.excursion.excursion_name, setup.name);
+  assert.equal(saved.excursion.shift_name, shift.name);
+  assert.equal(saved.excursion.shift_time, shift.departure_time);
+  assert.equal(saved.excursion.pickup.time, '07:10');
+  assert.equal(saved.excursion.pickup.time_overridden, true);
+  assert.equal(saved.excursion.pickup.location, 'Supplier A entrance');
+  assert.equal(saved.excursion.rate_status, 'pending');
+  assert.equal(saved.excursion.total, null);
+  const { data: rows } = await resActor(base + '?type=excursion&date_from=2031-01-01&date_to=2031-01-01&rate_status=pending');
+  assert.deepEqual(rows.map(row => row.id), [...manualPickupIds, saved.id].sort());
+  assert.deepEqual((await resActor(base + '?type=excursion&date_from=2031-01-02')).data, []);
+  await branchActor(base + '/' + saved.id, 'GET', undefined, 404);
+  const path = base + '/' + saved.id;
+  const voucher = (await resActor(path + '/voucher')).data;
+  assert.deepEqual(voucher.excursion, {
+    excursion_name: setup.name, service_date: '2031-01-01', shift_name: shift.name, shift_time: shift.departure_time,
+    pickup: { time: '07:10', location: 'Supplier A entrance', instructions: 'Wait outside the entrance.', pending: false },
+  });
+  assert.equal(voucher.public_notes, header.public_notes);
+  assert.doesNotMatch(JSON.stringify(voucher), /supplier_id|PRIVATE (NOTES|DETAILS) SENTINEL|example\.invalid/);
+
+  const change = cmd({ ...payload, excursion: { ...excursion, supplier_id: secondSupplier } }, 1);
+  const changed = (await resActor(path, 'PATCH', change)).data;
+  assert.equal(changed.excursion.pickup.time, '07:10');
+  assert.equal(changed.excursion.pickup.location, 'Supplier B lobby');
+  assert.deepEqual((await resActor(path, 'PATCH', change)).data, changed);
+  assert.equal((await resActor(path, 'PATCH', { ...change, operation_id: randomUUID() }, 409)).error.code, 'conflict');
+  assert.equal((await resActor(path, 'PATCH', cmd({ ...header, type: 'transfer', routes: [{
+    id: randomUUID(), origin_id: randomUUID(), destination_id: lodging, scheduled_at: '2031-01-01T12:00:00-04:00',
+    mode: 'private', flight: null, lead_name: null, adults: null, children: null, infants: null,
+    rate: { choice: 'pending' },
+  }] }, 2), 422)).error.field, 'type');
+
+  await admin(excursionBase + '/' + product.id, 'PATCH', cmd({
+    ...setup, active: false, shifts: setup.shifts.map((item, index) => ({ ...item, id: product.shifts[index].id })),
+  }, 1));
+  const { supplier_id: _omitted, ...keepSupplier } = excursion;
+  const afterNotes = (await resActor(path, 'PATCH', cmd({
+    ...payload, internal_notes: 'Updated while inactive', excursion: keepSupplier,
+  }, 2))).data;
+  assert.equal(afterNotes.excursion.supplier_id, secondSupplier);
+  assert.deepEqual(afterNotes.excursion.pickup, changed.excursion.pickup);
+  assert.equal((await resActor(path, 'PATCH', cmd({ ...payload, adults: 3, excursion: keepSupplier }, 3), 409)).error.code,
+    'excursion_unavailable');
+  const revisions = (await resActor(path + '/history')).data;
+  assert.deepEqual(revisions.map(event => event.after.excursion.supplier_id), [secondSupplier, secondSupplier, firstSupplier]);
 }

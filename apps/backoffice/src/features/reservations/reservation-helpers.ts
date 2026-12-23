@@ -2,13 +2,14 @@ import type { TransferRateOption } from "../../api/rates-api";
 import type {
   Reservation,
   ReservationChange,
-  ReservationCreate,
   ReservationFrozenRate,
-  ReservationRevision,
   ReservationRoute,
   ReservationRouteInput,
   ReservationRouteRevisionInput,
   ReservationSource,
+  TransferReservation,
+  TransferReservationCreate,
+  TransferReservationRevision,
   TransferRouteKind,
 } from "../../api/reservations-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
@@ -217,27 +218,27 @@ export function validateReservationFormDraft(
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
-export type ReservationCreateBody = DistributiveOmit<ReservationCreate, "operation_id">;
-export type ReservationRevisionBody = DistributiveOmit<ReservationRevision, "operation_id">;
+export type ReservationCreateBody = DistributiveOmit<TransferReservationCreate, "operation_id">;
+export type ReservationRevisionBody = DistributiveOmit<TransferReservationRevision, "operation_id">;
 
 export function attachOperationIdToCreateBody(
   body: ReservationCreateBody,
   operationId: string,
-): ReservationCreate {
+): TransferReservationCreate {
   return {
     operation_id: operationId,
     ...body,
-  } as ReservationCreate;
+  } as TransferReservationCreate;
 }
 
 export function attachOperationIdToRevisionBody(
   body: ReservationRevisionBody,
   operationId: string,
-): ReservationRevision {
+): TransferReservationRevision {
   return {
     operation_id: operationId,
     ...body,
-  } as ReservationRevision;
+  } as TransferReservationRevision;
 }
 
 type HeaderPayload = Pick<
@@ -292,6 +293,7 @@ export function buildCreateReservationBody(
   return {
     expected_revision: 0,
     ...buildCommonReservationBody(values, header, agencyPolicy),
+    type: "transfer",
     routes,
   };
 }
@@ -306,6 +308,7 @@ export function buildReviseReservationBody(
   return {
     expected_revision: expectedRevision,
     ...buildCommonReservationBody(values, header, agencyPolicy),
+    type: "transfer",
     routes,
   };
 }
@@ -333,7 +336,14 @@ export function formatReservationChangeSummary(
       es.catalog.history.createdEntry,
       es.catalog.history.fieldInitial(fields.holder_name, after.holder_name),
       ...(after.language ? [es.catalog.history.fieldInitial(fields.language, after.language)] : []),
-      ...after.routes.map((route, index) => summarizeHistoryRoute(route, index, resolvers)),
+      ...(after.type === "transfer"
+        ? after.routes.map((route, index) => summarizeHistoryRoute(route, index, resolvers))
+        : [
+            es.catalog.history.fieldInitial(
+              es.reservations.excursion.label,
+              after.excursion.excursion_name,
+            ),
+          ]),
       es.catalog.history.fieldInitial(
         es.reservations.columns.passengers,
         formatPassengersCompact(after.adults, after.children, after.infants),
@@ -458,6 +468,8 @@ export function formatReservationChangeSummary(
       ),
     );
   }
+
+  if (before.type !== "transfer" || after.type !== "transfer") return lines;
 
   const beforeById = new Map(before.routes.map((route) => [route.id, route]));
   const afterIds = new Set(after.routes.map((route) => route.id));
@@ -735,13 +747,15 @@ export function buildReservationConflictComparison(
       serverValue: serverRecord.internal_notes ?? es.catalog.history.valueEmpty,
       draftValue: draft.internal_notes.trim() || es.catalog.history.valueEmpty,
     },
-    ...compareReservationRoutes(draft, serverRecord, resolvers, options?.draftRateLabels ?? []),
+    ...(serverRecord.type === "transfer"
+      ? compareReservationRoutes(draft, serverRecord, resolvers, options?.draftRateLabels ?? [])
+      : []),
   ];
 }
 
 function compareReservationRoutes(
   draft: ReservationFormValues,
-  server: Reservation,
+  server: TransferReservation,
   resolvers: ReservationConflictComparisonResolvers,
   rateLabels: readonly string[],
 ): ConflictFieldComparison[] {
@@ -822,7 +836,7 @@ function formatStoredRouteForComparison(
   ].join(" · ");
 }
 
-type RouteSnapshot = ReservationChange["after"]["routes"][number];
+type RouteSnapshot = Extract<ReservationChange["after"], { type: "transfer" }>["routes"][number];
 
 export function routeTravelerLabels(
   route: Pick<RouteSnapshot, "effective" | "lead_name" | "adults">,
@@ -856,7 +870,7 @@ function summarizeHistoryRoute(
   ].join(" · ");
 }
 
-export function formatReservationTotal(routes: Reservation["routes"]): string | null {
+export function formatReservationTotal(routes: TransferReservation["routes"]): string | null {
   const currency = routes[0]?.rate?.currency;
   if (!currency) return null;
   let minorUnits = 0n;
@@ -879,7 +893,7 @@ export function formatRouteTraveler(value: string, own: boolean): string {
   return own ? es.reservations.routes.ownValue(value) : value;
 }
 
-export function reservationToFormValues(reservation: Reservation): ReservationFormValues {
+export function reservationToFormValues(reservation: TransferReservation): ReservationFormValues {
   return {
     routes: reservation.routes.map((route) => {
       const extracted = extractSantoDomingoDateTime(route.scheduled_at);

@@ -528,6 +528,7 @@ route('get', ratePath + '/{id}/history', async local => {
 const reservationPath = '/reservations';
 const reservationBody = (fixture, revision = 0) => ({
   operation_id: randomUUID(), expected_revision: revision,
+  type: 'transfer',
   holder_name: 'Synthetic Isolation Holder',
   ...(revision > 0 ? { email: null, phone: null, members: [], language: null, public_notes: null, internal_notes: null } : {}),
   adults: 2, children: 0, infants: 0, source: 'office',
