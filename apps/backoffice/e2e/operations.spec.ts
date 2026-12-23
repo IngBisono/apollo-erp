@@ -496,7 +496,7 @@ test("operations board & detail: assign, route review, transitions, corrections,
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/operaciones?date=2026-12-20");
   await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
-  await expect(page.getByRole("heading", { name: "Operación de llegadas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operación de traslados" })).toBeVisible();
   await expect(page.getByText("Mateo Santana")).toBeVisible();
   await expect(page.getByText("23:45")).toBeVisible();
   await expect(page.getByText("Actualizado a las 23:55")).toBeVisible();
@@ -583,7 +583,7 @@ test("operations board & detail: assign, route review, transitions, corrections,
 
   // Back to daily board, test 320px dark theme + overflow + axe WCAG AA
   await page.getByRole("link", { name: "Volver al tablero" }).click();
-  await expect(page.getByRole("heading", { name: "Operación de llegadas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operación de traslados" })).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.dataset.theme = "dark";
   });
@@ -625,7 +625,7 @@ test("operations assign 409 conflict comparison shows server changes, preserves 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app/operaciones?date=2026-12-20");
   await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
-  await expect(page.getByRole("heading", { name: "Operación de llegadas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Operación de traslados" })).toBeVisible();
 
   await page.getByRole("button", { name: "Asignar", exact: true }).click();
   const dialog = page.getByRole("alertdialog");

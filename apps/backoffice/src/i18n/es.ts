@@ -1274,7 +1274,14 @@ export const es = {
 
     eyebrow: "VENTA Y RESERVA / RESERVACIONES",
     heading: "Reservaciones",
-    subtitle: "Traslados con hora de Santo Domingo, procedencia y precio congelado.",
+    subtitle: "Traslados y excursiones con hora de Santo Domingo.",
+    typeLabel: "Tipo de reserva",
+    typeNames: { transfer: "Traslado", excursion: "Excursión" },
+    allTypes: "Todos los tipos",
+    chooseType: "Selecciona el tipo de reserva para continuar.",
+    changeType: "Cambiar tipo de reserva",
+    changeTypeDescription:
+      "Se borrarán los datos del servicio. Se conservarán el titular, los contactos, los pasajeros, el canal y las notas.",
     accessDeniedTitle: "No tienes permiso para ver reservaciones",
     accessDeniedDescription:
       "Tu perfil activo no incluye permiso de lectura de reservaciones. Si intentas crear o editar, además se requiere permiso de escritura.",
@@ -1287,9 +1294,59 @@ export const es = {
     tableCaption: "Reservaciones ordenadas por fecha y hora en Santo Domingo",
     excursion: {
       label: "Excursión",
+      blocks: {
+        service: "1. Excursión",
+        pickup: "2. Recogida",
+        rate: "3. Tarifa",
+        holder: "4. Titular y contacto",
+        passengers: "5. Pasajeros y acompañantes",
+        attribution: "6. Procedencia y referencia",
+        notes: "7. Notas operativas y del cliente",
+      },
+      rateHeading: "Tarifa",
+      email: "Correo electrónico",
+      phone: "Teléfono",
+      contactHint: "Hace falta al menos un correo o un teléfono.",
+      lodgingUnavailable:
+        "Este alojamiento no está disponible para la fecha indicada. Selecciona otro.",
       pickup: "Recogida",
       pickupPending: "Recogida pendiente",
-      editUnavailable: "La edición de excursiones todavía no está disponible en esta pantalla.",
+      search: "Buscar excursiones activas",
+      select: "Selecciona una excursión",
+      noResults: "No hay excursiones activas que coincidan con la búsqueda.",
+      date: "Fecha de excursión",
+      dateRequired: "Indica una fecha válida entre 2000 y 2099.",
+      shift: "Turno",
+      selectShift: "Selecciona un turno disponible",
+      shiftUnavailable: "Este turno ya no está disponible. Selecciona otro.",
+      contactRequired: "Indica al menos un correo electrónico o un teléfono.",
+      checking: "Comprobando disponibilidad…",
+      unavailable:
+        "La excursión ya no está disponible con estos datos. Revisa la fecha, el turno y las cantidades.",
+      lodging: "Alojamiento",
+      supplier: "Proveedor",
+      supplierHelp: "Dato interno. No aparece en el voucher.",
+      unassigned: "Por asignar",
+      supplierUnavailable: "Selecciona un proveedor autorizado para esta excursión.",
+      supplierCleared:
+        "Se quitó el proveedor anterior porque no está autorizado para esta excursión.",
+      assignmentConflict:
+        "No se puede cambiar a esta excursión con la asignación actual. Pide ayuda a Operaciones.",
+      pickupTime: "Hora de recogida",
+      pickupLocation: "Lugar de recogida",
+      pickupInstructions: "Instrucciones de recogida",
+      modifyTime: "Modificar hora de recogida",
+      modifyLocation: "Modificar lugar de recogida",
+      manual: "Valor introducido manualmente.",
+      manualTag: "modificado manualmente",
+      recalculated: "La recogida se recalculará al guardar.",
+      manualTimeRequired: "Indica la hora o desactiva la modificación.",
+      manualLocationRequired: "Indica el lugar o desactiva la modificación.",
+      pendingConfirm: "Confirmo guardar esta excursión con tarifa pendiente",
+      pendingRequired: "Confirma que deseas guardar con tarifa pendiente.",
+      details: "Detalles",
+      detailsHelp: "Información interna de muestreo. Máximo 2000 caracteres.",
+      detailsTooLong: "Escribe hasta 2000 caracteres.",
     },
     loadingTitle: "Cargando reservaciones…",
     emptyTitle: "No hay reservaciones para los filtros seleccionados",
@@ -1320,6 +1377,7 @@ export const es = {
       holder: "Titular",
       scheduledAt: "Fecha y hora (RD)",
       route: "Origen y destino",
+      service: "Servicio",
       mode: "Modalidad",
       passengers: "Pasajeros",
       channelAgency: "Agencia / Canal",
@@ -1362,8 +1420,17 @@ export const es = {
       empty: "No hay alojamientos activos con ese criterio.",
       pageInfo: (page: number) => `Página ${page} de alojamientos activos`,
     },
+    placePicker: {
+      searchLabel: "Buscar lugar",
+      searchPlaceholder: "Nombre o alias del lugar…",
+      emptyOption: "Selecciona un lugar",
+      loading: "Buscando lugares activos…",
+      error: "No se pudieron cargar los lugares.",
+      empty: "No hay lugares activos con ese criterio.",
+      pageInfo: (page: number) => `Página ${page} de lugares activos`,
+    },
     form: {
-      createHeading: "Nueva reservación de traslado",
+      createHeading: "Nueva reservación",
       editHeading: (code: string) => `Editar reservación ${code}`,
       blocks: {
         service: "1. Rutas del traslado",
@@ -1375,7 +1442,7 @@ export const es = {
       },
       fields: {
         origin_id: "Origen",
-        destination_id: "Alojamiento de destino",
+        destination_id: "Lugar de destino",
         flight: "Vuelo (opcional)",
         mode: "Modalidad",
         holder_name: "Nombre completo del titular",
@@ -1426,7 +1493,7 @@ export const es = {
           "Se limpió el contacto (y la referencia si no aplica) al cambiar de agencia.",
       },
       lodgingNoZoneNotice:
-        "El alojamiento elegido no tiene zona operativa asignada para esa fecha. La reservación se guardará con tarifa pendiente.",
+        "El lugar elegido no tiene zona operativa asignada para esa fecha. La reservación se guardará con tarifa pendiente.",
       keepFrozenNotice:
         "Se conserva la tarifa congelada de la reservación. Si el catálogo cambió desde que se creó, el precio guardado no cambia solo.",
       keepPendingNotice:
@@ -1454,8 +1521,8 @@ export const es = {
           "El servicio de esta reservación ya está en curso o completado: no se pueden cambiar fecha, hora, lugares, modalidad ni pasajeros, aunque sí notas, datos de contacto y nombres. Tus cambios siguen en el formulario.",
       },
       validation: {
-        originRequired: "Selecciona el aeropuerto o puerto de origen.",
-        destinationRequired: "Selecciona el alojamiento de destino.",
+        originRequired: "Selecciona el lugar de origen.",
+        destinationRequired: "Selecciona el lugar de destino.",
         dateRequired: "Indica una fecha válida.",
         timeRequired: "Indica una hora válida (HH:MM).",
         holderRequired: "El nombre del titular es obligatorio.",
@@ -1504,7 +1571,7 @@ export const es = {
     },
     detail: {
       title: (code: string) => `Reservación ${code}`,
-      dataHeading: "Datos del traslado",
+      dataHeading: "Datos de la reservación",
       pricingHeading: "Precio y tarifa congelada",
       notesHeading: "Notas",
       historyHeading: "Historial de cambios",
@@ -1541,7 +1608,7 @@ export const es = {
   operations: {
     retired: "Retirado",
     eyebrow: "EJECUCIÓN / OPERACIONES",
-    title: "Operación de llegadas",
+    title: "Operación de traslados",
     subtitle: "Tablero operativo por fecha en hora de Santo Domingo (UTC-04:00).",
     accessDeniedTitle: "No tienes permiso para ver Operaciones",
     accessDeniedDescription:
@@ -1615,12 +1682,11 @@ export const es = {
     startUncertainTitle: (code: string) => `No se pudo confirmar si inició el servicio ${code}`,
     startActionErrorTitle: "No se pudo iniciar el servicio",
     table: {
-      title: (dateText: string) => `Servicios de llegada · ${dateText}`,
-      caption: "Servicios operativos de llegada ordenados por hora de Santo Domingo",
+      title: (dateText: string) => `Servicios de traslado · ${dateText}`,
+      caption: "Servicios operativos de traslado ordenados por hora de Santo Domingo",
       loadingTitle: "Cargando servicios operativos…",
-      emptyTitle: "Sin servicios de llegada para esta fecha",
-      emptyDescription:
-        "No hay traslados de llegada que coincidan con la fecha o filtros seleccionados.",
+      emptyTitle: "Sin servicios de traslado para esta fecha",
+      emptyDescription: "No hay traslados que coincidan con la fecha o filtros seleccionados.",
     },
     assignment: {
       emptyLabel: "—",
@@ -1739,7 +1805,7 @@ export const es = {
         "La ruta o los datos del traslado cambiaron desde la reserva. Confirma si mantienes la asignación actual o cámbiala por otro recurso.",
       completeTitle: (code: string) => `Completar servicio · ${code}`,
       completeDescription:
-        "Confirma que este servicio de llegada ha finalizado. Si necesitas corregirlo después podrás reabrirlo con motivo.",
+        "Confirma que este servicio ha finalizado. Si necesitas corregirlo después podrás reabrirlo con motivo.",
       returnToPendingTitle: (code: string) => `Volver a pendiente · ${code}`,
       returnToPendingDescription:
         "Corrige el estado de En curso a Pendiente indicando el motivo operativo.",
@@ -1757,7 +1823,7 @@ export const es = {
       reasonMaxLength: "El motivo no puede exceder 500 caracteres.",
     },
     errors: {
-      loadListFailed: "No se pudo cargar el tablero operativo de llegadas.",
+      loadListFailed: "No se pudo cargar el tablero operativo de traslados.",
       loadDetailFailed: "No se pudo cargar el detalle del servicio operativo.",
       loadSuppliersFailed: "No se pudieron cargar los proveedores de transporte.",
       saveFailed: "No se pudo registrar el cambio operativo.",
