@@ -413,7 +413,7 @@ export interface paths {
         };
         /**
          * List reservations
-         * @description Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID.
+         * @description Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID. A search needs search_by and search, compares ignoring case and accents, and treats % and _ literally. Origin and destination match any current transfer route; agency, contact and representative names match even when no longer available.
          */
         readonly get: operations["listReservations"];
         readonly put?: never;
@@ -443,6 +443,52 @@ export interface paths {
          * @description Requires reservations.write. Returns active internal members of the operator (excluding temporary technical support) with ID and visible name only.
          */
         readonly get: operations["listReservationRepresentatives"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/calendar": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Count reservation services by day
+         * @description Requires reservations.view and respects the membership branch. Counts services by America/Santo_Domingo business date for at most 42 days and returns every day of the range. Each current transfer route counts on its own date. Suspended services are counted apart on the date they had when suspended; cancelled services are never counted.
+         */
+        readonly get: operations["getReservationCalendar"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/calendar/{date}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List reservation services of a day
+         * @description Requires reservations.view and respects the membership branch. Returns one entry per service sorted by time. Suspended and, on request, cancelled services appear with the schedule they had when they stopped being active, even if edited later. Rate status is the current one. Never exposes driver, vehicle, supplier or internal reasons.
+         */
+        readonly get: operations["listReservationCalendarDay"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -2696,6 +2742,84 @@ export interface components {
                 readonly field?: "type" | "email" | "excursion" | "excursion.shift_id" | "excursion.lodging_id" | "excursion.supplier_id";
             };
         };
+        /**
+         * @description sales_contact covers the agency contact and the internal representative credited with the sale.
+         * @enum {string}
+         */
+        readonly ReservationSearchCriterion: "code" | "holder" | "origin" | "destination" | "origin_destination" | "agency" | "agency_reference" | "sales_contact";
+        readonly ReservationCalendarDay: {
+            /** Format: date */
+            readonly date: string;
+            readonly transfers: number;
+            readonly excursions: number;
+            /** @description Suspended services, not included in the other counts. */
+            readonly suspended: number;
+        };
+        readonly ReservationCalendarSummary: {
+            readonly data: readonly components["schemas"]["ReservationCalendarDay"][];
+        };
+        /** @description Operational state owned by Operations. none means that the service has no mission; withdrawn keeps the last state of a mission removed from dispatch. */
+        readonly ReservationServiceOperationalState: {
+            /** @constant */
+            readonly mission: "none";
+            readonly planning_status: null;
+            readonly execution_status: null;
+        } | {
+            /** @enum {string} */
+            readonly mission: "open" | "withdrawn";
+            /** @enum {string} */
+            readonly planning_status: "unassigned" | "assigned";
+            /** @enum {string} */
+            readonly execution_status: "pending" | "in_progress" | "completed";
+        };
+        readonly ReservationCalendarTransfer: {
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly code: string;
+            /** @constant */
+            readonly type: "transfer";
+            readonly status: components["schemas"]["ReservationStatus"];
+            readonly holder_name: string;
+            /** @description Route time in America/Santo_Domingo. */
+            readonly time: string;
+            /** @enum {string} */
+            readonly rate_status: "authorized" | "pending";
+            readonly route_id: components["schemas"]["Uuid"];
+            /** @description Lead of this route when it differs from the holder. */
+            readonly lead_name: string | null;
+            /** @enum {string} */
+            readonly kind: "arrival" | "departure" | "interport" | "local";
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly origin_name: string | null;
+            readonly destination_name: string | null;
+            readonly operational: components["schemas"]["ReservationServiceOperationalState"];
+        };
+        readonly ReservationCalendarExcursion: {
+            readonly reservation_id: components["schemas"]["Uuid"];
+            readonly code: string;
+            /** @constant */
+            readonly type: "excursion";
+            readonly status: components["schemas"]["ReservationStatus"];
+            readonly holder_name: string;
+            /** @description Shift time in America/Santo_Domingo. */
+            readonly time: string;
+            /** @constant */
+            readonly rate_status: "pending";
+            readonly excursion_name: string;
+            readonly shift_name: string;
+            readonly pickup: {
+                readonly time: string | null;
+                readonly location: string | null;
+                readonly pending: boolean;
+            };
+            readonly operational: components["schemas"]["ReservationServiceOperationalState"];
+        };
+        readonly ReservationCalendarService: components["schemas"]["ReservationCalendarTransfer"] | components["schemas"]["ReservationCalendarExcursion"];
+        readonly ReservationCalendarPage: {
+            readonly data: readonly components["schemas"]["ReservationCalendarService"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
         readonly TransferRate: {
             readonly id: components["schemas"]["Uuid"];
             readonly origin_id: components["schemas"]["Uuid"];
@@ -4266,6 +4390,12 @@ export interface operations {
                 readonly rate_status?: "authorized" | "pending";
                 readonly type?: "transfer" | "excursion";
                 readonly status?: components["schemas"]["ReservationStatus"];
+                /** @description Search criterion. Clients must tolerate new values. */
+                readonly search_by?: components["schemas"]["ReservationSearchCriterion"];
+                /** @description Text for search_by; at least two characters other than spaces. */
+                readonly search?: string;
+                /** @description Destination text, required only with search_by=origin_destination; search is then the origin. */
+                readonly search_destination?: string;
             };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
@@ -4355,6 +4485,63 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ReservationRepresentativeList"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getReservationCalendar: {
+        readonly parameters: {
+            readonly query: {
+                readonly date_from: string;
+                readonly date_to: string;
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Count reservation services by day */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationCalendarSummary"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listReservationCalendarDay: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+                readonly include_cancelled?: "true" | "false";
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                readonly date: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description List reservation services of a day */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationCalendarPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];

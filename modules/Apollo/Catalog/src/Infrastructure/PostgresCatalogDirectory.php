@@ -36,6 +36,16 @@ final readonly class PostgresCatalogDirectory implements CatalogDirectory
         return $ids === [] ? [] : $this->places($operator)->whereIn('id', $ids)->pluck('name', 'id')->all();
     }
 
+    public function placeIdsMatching(string $operator, string $text): array
+    {
+        return $this->places($operator)->where(function (Builder $matching) use ($text): void {
+            $matching->whereRaw('strpos(normalized_name, apollo_catalog_normalize(?)) > 0', [$text])
+                ->orWhereRaw('strpos(lower(iata_code), apollo_catalog_normalize(?)) > 0', [$text])
+                ->orWhereRaw('EXISTS (SELECT 1 FROM jsonb_array_elements_text(aliases) AS alias(value)
+                    WHERE strpos(apollo_catalog_normalize(alias.value), apollo_catalog_normalize(?)) > 0)', [$text]);
+        })->pluck('id')->all();
+    }
+
     public function zoneNames(string $operator, array $ids): array
     {
         return $ids === [] ? [] : $this->zones($operator)->whereIn('id', $ids)->pluck('name', 'id')->all();

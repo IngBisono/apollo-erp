@@ -20,19 +20,23 @@ use Apollo\Rates\Application\TransferRates;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
 use Apollo\Rates\Domain\TransferTerms;
+use Apollo\Reservations\Application\ReservationCalendar;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationSearch;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Domain\SearchCriterion;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -654,5 +658,206 @@ check($excursionReactivated['status'] === 'active' && $excursionReactivated['exc
     && $excursionReactivated['excursion']['supplier_id'] === $supplierId, 'Excursion reactivates on a new date with its revalidated supplier');
 check($changeStatus($bookingId, 4, ReservationStatus::Cancelled, 'Clima')['status'] === 'cancelled'
     && DB::table('apollo_operations_services')->where('reservation_id', $bookingId)->doesntExist(), 'Cancelling an excursion creates no operational service');
+
+// Calendar: one entry per service on its Santo Domingo date.
+$calendar = $app->make(ReservationCalendar::class);
+$reservationAccess->capabilities = null;
+$month = static fn (string $from = '2031-03-01', string $to = '2031-03-31'): array => array_column($calendar->summary(new CalendarRange($from, $to))['data'], null, 'date');
+$counts = static function (string $date) use ($month): array {
+    $day = $month()[$date];
+
+    return [$day['transfers'], $day['excursions'], $day['suspended']];
+};
+$dayOf = static fn (string $date, bool $cancelled = false, int $page = 1): array => $calendar->day($date, $cancelled, $page)['data'];
+/** @param list<array{0: ?string, 1: string, 2?: ?string, 3?: string, 4?: string}> $legs route ID, instant, lead name, origin and destination */
+$transfer = static function (string $id, int $revision, array $legs, bool $reactivate = false, array $header = []) use ($reservations): array {
+    $header += ['holder' => 'Calendar Holder', 'source' => 'office', 'agency' => null, 'contact' => null, 'reference' => null, 'representative' => null];
+
+    return $reservations->apply(new ReservationCommand(
+        $id, $revision === 0 ? $id : (string) Str::uuid(), $revision,
+        new ReservationHeaderInput($header['holder'], null, null, 2, 0, 0, [], null, null, null, $header['source'],
+            $header['agency'], $header['contact'], $header['reference'], $header['reference'] !== null, $header['representative']),
+        array_map(static fn (array $leg): ReservationRouteInput => new ReservationRouteInput(
+            $leg[3] ?? RES_AIRPORT, $leg[4] ?? RES_LODGING, ReservationText::parseInstant($leg[1]), 'private', null, RateChoice::pending(), $leg[0], $leg[2] ?? null,
+        ), $legs),
+        reactivate: $reactivate,
+    ));
+};
+
+$multiDate = $transfer((string) Str::uuid(), 0, [
+    [null, '2031-03-02T03:59:59Z', 'Route lead'], [null, '2031-03-02T04:00:00Z'], [null, '2031-03-02T15:00:00Z'], [null, '2031-03-04T15:00:00Z'],
+]);
+check($counts('2031-03-01') === [1, 0, 0] && $counts('2031-03-02') === [2, 0, 0] && $counts('2031-03-03') === [0, 0, 0] && $counts('2031-03-04') === [1, 0, 0],
+    'A multi-date transfer counts each route on its own date, split at the Santo Domingo midnight');
+check(count($month()) === 31, 'The summary returns every day of the range');
+check($dayOf('2031-03-01') === [[
+    'reservation_id'   => $multiDate['id'], 'code' => $multiDate['code'], 'type' => 'transfer', 'status' => 'active',
+    'holder_name'      => 'Calendar Holder', 'time' => '23:59', 'rate_status' => 'pending', 'route_id' => $multiDate['routes'][0]['id'],
+    'lead_name'        => 'Route lead', 'kind' => 'arrival', 'mode' => 'private', 'origin_name' => 'Synthetic Airport',
+    'destination_name' => 'Synthetic Lodging', 'operational' => ['mission' => 'open', 'planning_status' => 'unassigned', 'execution_status' => 'pending'],
+]], 'A transfer entry shows its route and operational state');
+check(array_column($dayOf('2031-03-02'), 'time') === ['00:00', '11:00'] && $dayOf('2031-03-02')[0]['lead_name'] === null, 'Day entries are ordered by time');
+
+// Retired routes leave the calendar.
+[$routeA, $routeB] = array_column($multiDate['routes'], 'id');
+$multiDate = $transfer($multiDate['id'], 1, [[$routeA, '2031-03-02T03:59:59Z', 'Route lead'], [$routeB, '2031-03-02T04:00:00Z']]);
+check($counts('2031-03-02') === [1, 0, 0] && $counts('2031-03-04') === [0, 0, 0], 'Routes removed from the reservation disappear');
+
+// A route without a mission is explicit.
+DB::beginTransaction();
+DB::statement('SET LOCAL session_replication_role = replica');
+DB::table('apollo_operations_services')->where('operator_id', RES_OPERATOR)->where('route_id', $routeA)->delete();
+check($dayOf('2031-03-01')[0]['operational'] === ['mission' => 'none', 'planning_status' => null, 'execution_status' => null], 'A service without a mission is not given a state');
+DB::rollBack();
+
+// Suspended: stays where it was even after edits, apart from the active counts.
+$changeStatus($multiDate['id'], 2, ReservationStatus::Suspended);
+$transfer($multiDate['id'], 3, [[$routeB, '2031-03-20T12:00:00-04:00', null, RES_LODGING, RES_AIRPORT]], header: ['holder' => 'Corrected Holder']);
+check($counts('2031-03-01') === [0, 0, 1] && $counts('2031-03-02') === [0, 0, 1] && $counts('2031-03-20') === [0, 0, 0], 'A suspended reservation keeps its suspension date when edited');
+$suspendedEntry = $dayOf('2031-03-02')[0];
+check($suspendedEntry['status'] === 'suspended' && $suspendedEntry['time'] === '00:00' && $suspendedEntry['kind'] === 'arrival'
+    && $suspendedEntry['origin_name'] === 'Synthetic Airport' && $suspendedEntry['holder_name'] === 'Corrected Holder'
+    && $suspendedEntry['operational']['mission'] === 'withdrawn' && $dayOf('2031-03-20') === [], 'The suspended entry shows the suspended service and the current holder');
+check($dayOf('2031-03-01')[0]['lead_name'] === 'Route lead' && $dayOf('2031-03-01')[0]['rate_status'] === 'pending', 'A route removed while suspended stays on its suspension date');
+
+// Reactivated: moves to the new date. A second suspension uses the new schedule.
+$transfer($multiDate['id'], 4, [[$routeB, '2031-03-21T12:00:00-04:00']], true);
+check($counts('2031-03-01') === [0, 0, 0] && $counts('2031-03-02') === [0, 0, 0] && $counts('2031-03-21') === [1, 0, 0]
+    && $dayOf('2031-03-21')[0]['operational']['mission'] === 'open', 'A reactivated reservation moves to its new date');
+$changeStatus($multiDate['id'], 5, ReservationStatus::Suspended);
+$transfer($multiDate['id'], 6, [[$routeB, '2031-03-22T12:00:00-04:00']]);
+check($counts('2031-03-21') === [0, 0, 1] && $counts('2031-03-02') === [0, 0, 0], 'Each suspension keeps its own date');
+
+// Cancelled: hidden unless requested, never counted. From suspended it stays where it was shown.
+$changeStatus($multiDate['id'], 7, ReservationStatus::Cancelled, 'PRIVATE CANCEL REASON');
+$directCancel = $transfer((string) Str::uuid(), 0, [[null, '2031-03-21T08:00:00-04:00']]);
+$changeStatus($directCancel['id'], 1, ReservationStatus::Cancelled, 'PRIVATE CANCEL REASON');
+$withCancelled = $dayOf('2031-03-21', true);
+check($counts('2031-03-21') === [0, 0, 0] && $dayOf('2031-03-21') === [] && $dayOf('2031-03-22', true) === []
+    && array_column($withCancelled, 'reservation_id') === [$directCancel['id'], $multiDate['id']]
+    && array_unique(array_column($withCancelled, 'status')) === ['cancelled']
+    && ! str_contains(json_encode($withCancelled, JSON_THROW_ON_ERROR), 'PRIVATE'), 'Cancelled services appear only on request, without the reason');
+
+// Excursions.
+$excursionBooking = (string) Str::uuid();
+$excursionOn = static fn (int $revision, string $date, bool $reactivate = false): array => $reservations->apply(new ReservationCommand(
+    $excursionBooking, $revision === 0 ? $excursionBooking : (string) Str::uuid(), $revision,
+    new ReservationHeaderInput('Excursion Holder', null, '8095550100', 2, 0, 0, [], null, null, null, 'office', null, null, null, false, null),
+    [], new ExcursionReservationInput($excursionId, $date, $shiftId, null, $supplierId, true, '07:20', null, 'PRIVATE DETAILS'), reactivate: $reactivate,
+));
+$excursionOn(0, '2031-03-05');
+check($counts('2031-03-05') === [0, 1, 0] && $dayOf('2031-03-05') === [[
+    'reservation_id' => $excursionBooking, 'code' => $reservations->find($excursionBooking)['code'], 'type' => 'excursion', 'status' => 'active',
+    'holder_name'    => 'Excursion Holder', 'time' => '08:00', 'rate_status' => 'pending', 'excursion_name' => 'Synthetic reservation excursion',
+    'shift_name'     => 'Morning', 'pickup' => ['time' => '07:20', 'location' => null, 'pending' => true],
+    'operational'    => ['mission' => 'none', 'planning_status' => null, 'execution_status' => null],
+]], 'An excursion entry shows its shift and pickup without supplier or invented operational state');
+$changeStatus($excursionBooking, 1, ReservationStatus::Suspended);
+$excursionOn(2, '2031-03-12');
+check($counts('2031-03-05') === [0, 0, 1] && $counts('2031-03-12') === [0, 0, 0] && $dayOf('2031-03-05')[0]['pickup']['time'] === '07:20', 'A suspended excursion keeps its date');
+$excursionOn(3, '2031-03-19', true);
+check($counts('2031-03-05') === [0, 0, 0] && $counts('2031-03-19') === [0, 1, 0], 'A reactivated excursion moves');
+
+// Pagination and scope.
+for ($i = 0; $i < 26; $i++) {
+    $transfer((string) Str::uuid(), 0, [[null, '2031-03-25T10:00:00-04:00']]);
+}
+$firstPage = $calendar->day('2031-03-25', false, 1);
+$secondPage = $calendar->day('2031-03-25', false, 2);
+$pagedCodes = array_column([...$firstPage['data'], ...$secondPage['data']], 'code');
+$sortedCodes = $pagedCodes;
+sort($sortedCodes);
+check(count($firstPage['data']) === 25 && $firstPage['has_more'] && count($secondPage['data']) === 1 && ! $secondPage['has_more']
+    && $pagedCodes === $sortedCodes && count(array_unique($pagedCodes)) === 26 && $counts('2031-03-25') === [26, 0, 0], 'A busy day is paginated in a stable order');
+$reservationAccess->branch = 'branch-other';
+check($counts('2031-03-25') === [0, 0, 0] && $dayOf('2031-03-25') === [] && $dayOf('2031-03-21', true) === [], 'Another branch sees nothing');
+$branchTransfer = $transfer((string) Str::uuid(), 0, [[null, '2031-03-25T09:00:00-04:00']]);
+check(array_column($dayOf('2031-03-25'), 'reservation_id') === [$branchTransfer['id']], 'A branch sees its own services');
+$changeStatus($branchTransfer['id'], 1, ReservationStatus::Suspended);
+check($counts('2031-03-25') === [0, 0, 1], 'A branch sees its own suspended services');
+$reservationAccess->branch = null;
+check($counts('2031-03-25') === [26, 0, 1], 'Without a branch every service is visible');
+$reservationAccess->operator = 'operator-res-other';
+check($counts('2031-03-25') === [0, 0, 0] && $dayOf('2031-03-25', true) === [], 'Another operator sees nothing');
+$reservationAccess->operator = RES_OPERATOR;
+$reservationAccess->capabilities = ['reservations.write'];
+fails(fn () => $counts('2031-03-25'), AccessDenied::class);
+fails(fn () => $dayOf('2031-03-25'), AccessDenied::class);
+fails(fn () => $reservations->list([], 1, new ReservationSearch(SearchCriterion::Holder, 'calendar')), AccessDenied::class);
+$reservationAccess->capabilities = null;
+
+// Search: every criterion, ignoring case and accents, with literal wildcards.
+$partners = $app->make(PartnerDirectory::class);
+$partyStore = $app->make(PartyStore::class);
+$agencyIds = $contactIds = [];
+foreach (['Viajes Ámbar' => 'Íngrid Núñez', 'Turismo 100%_Sol' => 'Pedro Sosa'] as $agencyName => $contactName) {
+    $agencyPartner = $partners->create(PartyKind::Agency, null, new PartnerDetails($agencyName, null, null, null), $repA);
+    $contactPartner = $partners->create(PartyKind::Contact, $agencyPartner->id, new PartnerDetails($contactName, null, null, null), $repA);
+    $partyStore->save(RES_OPERATOR, new PartyProfile(PartyKind::Agency, $agencyIds[] = (string) Str::uuid(), $agencyPartner->id, null, true, 1, 'optional', []));
+    $partyStore->save(RES_OPERATOR, new PartyProfile(PartyKind::Contact, $contactIds[] = (string) Str::uuid(), $contactPartner->id, end($agencyIds), true, 1, null, []));
+}
+$cove = (string) Str::uuid();
+$pier = (string) Str::uuid();
+DB::table('apollo_catalog_places')->insert([
+    ['operator_id' => RES_OPERATOR, 'id' => $cove, 'name' => 'Bahía Ñandú', 'type' => 'point_of_interest', 'aliases' => '["Caleta Vieja"]', 'active' => true, 'revision' => 1],
+    ['operator_id' => RES_OPERATOR, 'id' => $pier, 'name' => 'Muelle Este', 'type' => 'seaport', 'aliases' => '[]', 'active' => true, 'revision' => 1],
+]);
+$amber = $transfer((string) Str::uuid(), 0, [
+    [null, '2031-04-01T10:00:00-04:00', null, $cove, $pier], [null, '2031-04-02T10:00:00-04:00', null, RES_AIRPORT, $cove],
+], header: ['holder' => 'María  Peña', 'source' => 'agency', 'agency' => $agencyIds[0], 'contact' => $contactIds[0], 'reference' => 'TKT-Ñ/77_a']);
+$percent = $transfer((string) Str::uuid(), 0, [[null, '2031-04-03T10:00:00-04:00', null, $pier, $cove]],
+    header: ['holder' => 'Ana 50% Off', 'source' => 'agency', 'agency' => $agencyIds[1], 'contact' => $contactIds[1], 'reference' => 'TKT-77Xa']);
+$represented = $transfer((string) Str::uuid(), 0, [[null, '2031-04-04T10:00:00-04:00']],
+    header: ['holder' => 'Luis Rey', 'source' => 'representative', 'representative' => $repB]);
+$search = static fn (SearchCriterion $by, string $text, ?string $destination = null, array $filters = []): array => array_column(
+    $reservations->list($filters + ['date_from' => '2031-04-01'], 1, new ReservationSearch($by, $text, $destination))['data'], 'id');
+foreach ([
+    [SearchCriterion::Code, strtolower($amber['code']), null, [$amber]],
+    [SearchCriterion::Code, substr($amber['code'], -3), null, [$amber]],
+    [SearchCriterion::Holder, 'MARIA peña', null, [$amber]],
+    [SearchCriterion::Holder, '0%', null, [$percent]],
+    [SearchCriterion::Holder, '%%', null, []],
+    [SearchCriterion::Holder, 'a_a', null, []],
+    [SearchCriterion::Origin, 'bahia nandu', null, [$amber]],
+    [SearchCriterion::Origin, 'caleta', null, [$amber]],
+    [SearchCriterion::Destination, 'ÑANDU', null, [$amber, $percent]],
+    [SearchCriterion::OriginDestination, 'muelle', 'bahía', [$percent]],
+    // Both places are in the reservation, but in different routes.
+    [SearchCriterion::OriginDestination, 'synthetic airport', 'muelle', []],
+    [SearchCriterion::Agency, 'ambar', null, [$amber]],
+    [SearchCriterion::Agency, '%_s', null, [$percent]],
+    [SearchCriterion::AgencyReference, 'tkt-n', null, [$amber]],
+    [SearchCriterion::AgencyReference, '77_A', null, [$amber]],
+    [SearchCriterion::AgencyReference, '77', null, [$amber, $percent]],
+    [SearchCriterion::SalesContact, 'ingrid nunez', null, [$amber]],
+    [SearchCriterion::SalesContact, 'rep béta', null, [$represented]],
+    [SearchCriterion::SalesContact, 'nobody here', null, []],
+] as [$by, $text, $destination, $expected]) {
+    check($search($by, $text, $destination) === array_column($expected, 'id'), 'Search by '.$by->value.': '.$text);
+}
+check($search(SearchCriterion::AgencyReference, '77', null, ['agency_id' => $agencyIds[1]]) === [$percent['id']]
+    && $search(SearchCriterion::Destination, 'bahia', null, ['date_to' => '2031-04-01']) === [$amber['id']], 'Search combines with the existing filters');
+
+// Records no longer available remain searchable; retired routes do not.
+DB::table('apollo_parties_profiles')->where('operator_id', RES_OPERATOR)->whereIn('id', [$agencyIds[0], $contactIds[0]])->update(['active' => false]);
+DB::table('apollo_catalog_places')->where('operator_id', RES_OPERATOR)->where('id', $cove)->update(['active' => false]);
+DB::table('users')->where('id', $repB)->update(['is_active' => false]);
+check($search(SearchCriterion::Agency, 'ambar') === [$amber['id']] && $search(SearchCriterion::SalesContact, 'ingrid') === [$amber['id']]
+    && $search(SearchCriterion::SalesContact, 'rep beta') === [$represented['id']] && $search(SearchCriterion::Origin, 'caleta') === [$amber['id']], 'Unavailable records are still found');
+$retiredRoute = DB::table('apollo_reservation_routes')->where('operator_id', RES_OPERATOR)->where('id', $amber['routes'][0]['id']);
+(clone $retiredRoute)->update(['position' => null]);
+check($search(SearchCriterion::Origin, 'caleta') === [], 'Retired routes are not searched');
+(clone $retiredRoute)->update(['position' => 1]);
+
+$reservationAccess->branch = 'branch-other';
+check($search(SearchCriterion::Holder, 'maria') === [] && $search(SearchCriterion::SalesContact, 'rep beta') === [], 'Search respects the branch');
+$reservationAccess->branch = null;
+$reservationAccess->operator = 'operator-res-other';
+foreach (SearchCriterion::cases() as $criterion) {
+    check($search($criterion, 'an', $criterion === SearchCriterion::OriginDestination ? 'an' : null) === [], 'Search respects the operator: '.$criterion->value);
+}
+$reservationAccess->operator = RES_OPERATOR;
+$searchPages = array_map(static fn (int $page): array => $reservations->list([], $page, new ReservationSearch(SearchCriterion::Holder, 'paged')), [1, 2]);
+check(count($searchPages[0]['data']) === 25 && $searchPages[0]['has_more'] && count($searchPages[1]['data']) === 1 && ! $searchPages[1]['has_more'], 'Search results are paginated');
 
 echo "Apollo reservations PostgreSQL constraints, sequences, concurrency and audit verified\n";

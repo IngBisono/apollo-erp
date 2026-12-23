@@ -24,7 +24,7 @@ final class PartiesServiceProvider extends ServiceProvider
     {
         $this->app->bind(AureusPartnerDirectory::class, fn () => new AureusPartnerDirectory(DB::connection()));
         $this->app->bind(PartnerDirectory::class, AureusPartnerDirectory::class);
-        $this->app->bind(AgencyDirectory::class, fn () => new PostgresAgencyDirectory(DB::connection(), $this->app->make(PartnerDirectory::class)));
+        $this->app->bind(AgencyDirectory::class, fn () => new PostgresAgencyDirectory(DB::connection(), $this->app->make(AureusPartnerDirectory::class)));
         $this->app->bind(SupplierDirectory::class, fn () => new PostgresSupplierDirectory(DB::connection(), $this->app->make(PartnerDirectory::class)));
         $this->app->bind(PartyStore::class, fn () => new PostgresPartyStore(DB::connection(), $this->app->make(AureusPartnerDirectory::class)));
     }

@@ -7,6 +7,7 @@ namespace Apollo\Reservations\Domain;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use Normalizer;
 
 final class ReservationText
 {
@@ -32,6 +33,14 @@ final class ReservationText
         return $value !== '' && mb_strlen($value) <= $maxLength
             && preg_match('/[^\s\p{Z}\p{M}]/u', $value) === 1
             && preg_match(self::SINGLE_LINE_CTRL, $value) !== 1;
+    }
+
+    /** Case, accent and spacing insensitive form; mirrors apollo_reservations_normalize. */
+    public static function normalize(string $value): string
+    {
+        $plain = preg_replace('/[\x{0300}-\x{036f}]/u', '', (string) Normalizer::normalize($value, Normalizer::FORM_D));
+
+        return mb_strtolower(trim((string) preg_replace('/[\s\p{Z}]+/u', ' ', (string) $plain)));
     }
 
     public static function isMultilineText(string $value, int $maxLength): bool

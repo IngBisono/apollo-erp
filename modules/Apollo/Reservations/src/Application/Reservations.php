@@ -25,9 +25,11 @@ use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationClock;
 use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationSchedule;
+use Apollo\Reservations\Domain\ReservationSearch;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
+use Apollo\Reservations\Domain\SearchCriterion;
 use Apollo\Reservations\Domain\VoucherProjection;
 use InvalidArgumentException;
 use LogicException;
@@ -70,13 +72,39 @@ final readonly class Reservations
     }
 
     /** @param array<string, mixed> $filters @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
-    public function list(array $filters, int $page): array
+    public function list(array $filters, int $page, ?ReservationSearch $search = null): array
     {
         $actor = $this->access->authorizeAny(self::READ);
-        $result = $this->store->list($actor->operatorId, $actor->branchId, $filters, $page);
+        $result = $this->store->list($actor->operatorId, $actor->branchId, $filters, $page,
+            $search === null ? null : $this->resolveSearch($actor, $search));
         $result['data'] = $this->enrichBatch($actor->operatorId, $result['data']);
 
         return $result;
+    }
+
+    /** @return array{criterion: SearchCriterion, text?: string, origin_ids?: list<string>, destination_ids?: list<string>, agency_ids?: list<string>, contact_ids?: list<string>, representative_ids?: list<int>} */
+    private function resolveSearch(AuthorizedActor $actor, ReservationSearch $search): array
+    {
+        $operator = $actor->operatorId;
+        $text = $search->text;
+
+        return ['criterion'                                                                  => $search->criterion, ...match ($search->criterion) {
+            SearchCriterion::Code, SearchCriterion::Holder, SearchCriterion::AgencyReference => ['text' => $text],
+            SearchCriterion::Origin                                                          => ['origin_ids' => $this->catalog->placeIdsMatching($operator, $text)],
+            SearchCriterion::Destination                                                     => ['destination_ids' => $this->catalog->placeIdsMatching($operator, $text)],
+            SearchCriterion::OriginDestination                                               => [
+                'origin_ids'      => $this->catalog->placeIdsMatching($operator, $text),
+                'destination_ids' => $this->catalog->placeIdsMatching($operator, (string) $search->destinationText),
+            ],
+            SearchCriterion::Agency       => ['agency_ids' => $this->agencies->agencyIdsMatching($operator, $text)],
+            SearchCriterion::SalesContact => [
+                'contact_ids'        => $this->agencies->contactIdsMatching($operator, $text),
+                'representative_ids' => array_keys(array_filter(
+                    $this->actors->lookup($this->store->representativeIds($operator, $actor->branchId)),
+                    static fn (string $name): bool => str_contains(ReservationText::normalize($name), ReservationText::normalize($text)),
+                )),
+            ],
+        }];
     }
 
     /** @return array<string, mixed> */

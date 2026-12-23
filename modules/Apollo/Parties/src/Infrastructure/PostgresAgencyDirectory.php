@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Apollo\Parties\Infrastructure;
 
-use Apollo\Parties\Application\PartnerDirectory;
 use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Parties\Domain\PartyKind;
 use Illuminate\Database\ConnectionInterface;
@@ -12,7 +11,7 @@ use Illuminate\Database\Query\Builder;
 
 final readonly class PostgresAgencyDirectory implements AgencyDirectory
 {
-    public function __construct(private ConnectionInterface $database, private PartnerDirectory $partners) {}
+    public function __construct(private ConnectionInterface $database, private AureusPartnerDirectory $partners) {}
 
     public function agency(string $operator, string $agencyId): ?array
     {
@@ -67,6 +66,28 @@ final readonly class PostgresAgencyDirectory implements AgencyDirectory
             PartyKind::Contact,
             (int) $parent,
         );
+    }
+
+    public function agencyIdsMatching(string $operator, string $text): array
+    {
+        return $this->profiles($operator, PartyKind::Agency)
+            ->whereIn('partner_id', $this->partners->searchIds(PartyKind::Agency, null, $text))
+            ->pluck('id')->all();
+    }
+
+    public function contactIdsMatching(string $operator, string $text): array
+    {
+        // A contact is visible only while its canonical partner still belongs to the agency.
+        return $this->database->table('apollo_parties_profiles as contact')
+            ->join('apollo_parties_profiles as agency', function ($join): void {
+                $join->on('agency.operator_id', '=', 'contact.operator_id')->on('agency.id', '=', 'contact.agency_id');
+            })
+            ->joinSub($this->partners->searchContacts($text), 'person', function ($join): void {
+                $join->on('person.id', '=', 'contact.partner_id')->on('person.parent_id', '=', 'agency.partner_id');
+            })
+            ->where('contact.operator_id', $operator)
+            ->where('contact.kind', PartyKind::Contact->value)
+            ->pluck('contact.id')->all();
     }
 
     /** @return array<string, ?string> */

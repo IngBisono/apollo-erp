@@ -26,6 +26,7 @@ use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
@@ -721,6 +722,15 @@ foreach (['in_progress' => 2, 'completed' => 3] as $execution => $revision) {
             && count($operations->listServices('2032-01-25', [], 1)['data']) === 2, 'A blocked change leaves reservation and missions intact');
     }
 }
+
+$statuses = $app->make(OperationalStatusDirectory::class);
+[$idleRoute, $busyRoute] = array_column($busy['routes'], 'id');
+check($statuses->byRouteIds(OPS_OPERATOR, [$idleRoute, $busyRoute, $keptRoute, OPS_LODGING]) == [
+    $idleRoute => ['mission' => 'open', 'planning_status' => 'unassigned', 'execution_status' => 'pending'],
+    $busyRoute => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'completed'],
+    $keptRoute => ['mission' => 'withdrawn', 'planning_status' => 'unassigned', 'execution_status' => 'pending'],
+], 'Operational states are read in one batch and omit routes without a mission');
+check($statuses->byRouteIds('operator-other', [$busyRoute]) === [] && $statuses->byRouteIds(OPS_OPERATOR, []) === [], 'Operational states are isolated by operator');
 
 $missions = DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR);
 foreach ([
