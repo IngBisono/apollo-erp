@@ -19,7 +19,7 @@
     "properties": [
       {
         "name": "apollo:input:apps/core/composer.lock",
-        "value": "27433cd55d606907cb90c08adc7db68d70726a1215f1bbb77bc59c7026822edc"
+        "value": "53f49a4b09daa24c06d93f65b7946f74fb65b5cbbf92e2e5140db87329f8457b"
       },
       {
         "name": "apollo:input:apps/core/package-lock.json",
@@ -27,7 +27,7 @@
       },
       {
         "name": "apollo:input:apps/backoffice/package-lock.json",
-        "value": "00c2c0acbf7ae08445f0c85bf332e9ef0867d7d12c69574062f8920d55be8d0d"
+        "value": "aea5c2f290d5a11ee5d5d15f0838454b7e15b267f8de9ef09bebcec4219dd513"
       },
       {
         "name": "apollo:input:tools/api-contracts/package-lock.json",
@@ -43,7 +43,7 @@
       },
       {
         "name": "apollo:input:docs/licensing/notice-evidence.json",
-        "value": "20728b7b970e4d64cfdeab5bb6df4e813c2d1fa2394b0e001b368ea97364cb1d"
+        "value": "9803aa26bf0133234bc3b7945fbaf781bb1c68df1e7e5d41711257f04116bf2e"
       },
       {
         "name": "apollo:input:scripts/legal/fragments.mjs",
@@ -4341,8 +4341,8 @@
     {
       "type": "library",
       "name": "league/commonmark",
-      "version": "2.10.9",
-      "bom-ref": "composer:league/commonmark@2.10.9",
+      "version": "2.11.1",
+      "bom-ref": "composer:league/commonmark@2.11.1",
       "licenses": [
         {
           "expression": "(BSD-3-Clause)"
@@ -4351,7 +4351,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/ab5ff8c80fd69abaeb4d57d7711d389248f219e4"
+          "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d"
         },
         {
           "type": "vcs",
@@ -26024,8 +26024,8 @@
     {
       "type": "library",
       "name": "entities",
-      "version": "8.1.0",
-      "bom-ref": "npm:entities@8.1.0",
+      "version": "9.0.0",
+      "bom-ref": "npm:entities@9.0.0",
       "licenses": [
         {
           "expression": "BSD-2-Clause"
@@ -26034,7 +26034,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/entities/-/entities-8.1.0.tgz"
+          "url": "https://registry.npmjs.org/entities/-/entities-9.0.0.tgz"
         }
       ],
       "properties": [
@@ -26060,7 +26060,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="
+          "value": "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg=="
         }
       ]
     },
@@ -31617,8 +31617,8 @@
     {
       "type": "library",
       "name": "parse5",
-      "version": "8.0.1",
-      "bom-ref": "npm:parse5@8.0.1",
+      "version": "8.1.1",
+      "bom-ref": "npm:parse5@8.1.1",
       "licenses": [
         {
           "expression": "MIT"
@@ -31627,7 +31627,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/parse5/-/parse5-8.0.1.tgz"
+          "url": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz"
         }
       ],
       "properties": [
@@ -31653,7 +31653,7 @@
         },
         {
           "name": "apollo:distribution-integrity",
-          "value": "sha512-z1e/HMG90obSGeidlli3hj7cbocou0/wa5HacvI3ASx34PecNjNQeaHNo5WIZpWofN9kgkqV1q5YvXe3F0FoPw=="
+          "value": "sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w=="
         }
       ]
     },
