@@ -19,6 +19,7 @@ import { ApiRequestError } from "../../lib/server-errors";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
 import { ReservationDetailStatusNotice } from "./ReservationLifecycleNotices";
+import { useReservationRestoreDialog } from "./ReservationRestoreDialog";
 import { ReservationStatusActions } from "./ReservationStatusActions";
 import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import { useReservationStatusDialog } from "./ReservationStatusDialog";
@@ -34,6 +35,7 @@ import {
   reservationRouteScheduleLabel,
   routeTravelerLabels,
 } from "./reservation-helpers";
+import { canRestoreReservations } from "./reservation-lifecycle";
 import { formatSantoDomingoDateTime } from "./santo-domingo-time";
 
 function isNotFoundError(error: unknown): boolean {
@@ -58,7 +60,14 @@ export function ReservationDetailView({
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const canWrite = hasCapability(membership, "reservations.write");
+  const canRestore = canRestoreReservations(membership);
   const statusDialog = useReservationStatusDialog({
+    reservationsApi,
+    membership,
+    csrfToken,
+    headingRef,
+  });
+  const restoreDialog = useReservationRestoreDialog({
     reservationsApi,
     membership,
     csrfToken,
@@ -398,6 +407,7 @@ export function ReservationDetailView({
       </div>
 
       {statusDialog.notice}
+      {restoreDialog.notice}
       <ReservationDetailStatusNotice status={reservation.status} />
 
       {detailQuery.isError && (
@@ -583,6 +593,29 @@ export function ReservationDetailView({
               reservationsApi.getReservationHistory(membership, reservation.id, page, signal)
             }
             formatEntryChanges={(entry) => formatReservationChangeSummary(entry, historyResolvers)}
+            renderRowActions={
+              canRestore && reservation.status !== "cancelled"
+                ? (entry) =>
+                    entry.after.revision < reservation.revision ? (
+                      <Button
+                        aria-label={es.reservations.restore.actionForRevision(entry.after.revision)}
+                        aria-haspopup="dialog"
+                        onClick={(event) =>
+                          restoreDialog.requestRestore(
+                            reservation,
+                            entry,
+                            historyResolvers,
+                            event.currentTarget,
+                          )
+                        }
+                      >
+                        {es.reservations.restore.action}
+                      </Button>
+                    ) : (
+                      <span className="muted">{es.reservations.restore.currentRevisionBadge}</span>
+                    )
+                : undefined
+            }
             onEntriesLoaded={handleHistoryEntriesLoaded}
             onClose={() => setHistoryOpen(false)}
           />
@@ -611,6 +644,7 @@ export function ReservationDetailView({
       </section>
 
       {statusDialog.dialog}
+      {restoreDialog.dialog}
     </div>
   );
 }

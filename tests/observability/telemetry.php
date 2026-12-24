@@ -53,7 +53,9 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/voucher', '
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/suspend', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/reactivate', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/cancel', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/restore', 'POST') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/cancel', 'GET') === 'other');
+telemetryCheck(RedMetrics::route('api/apollo/v1/reservations/private/restore', 'GET') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/availability', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/excursions/private/pickup', 'GET') === 'catalog');

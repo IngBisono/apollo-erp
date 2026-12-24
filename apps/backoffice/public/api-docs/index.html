@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-TjegnZMSVejeWs8ENFuo8HSvSFN5RMahMFZjJYioOfQ='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-HSJ97t10z9bDQ1vQDmeAjFdOAh7P+Iirh/Qj9NKPXQ0='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -823,6 +823,19 @@ footer {
   border: 1px solid var(--line);
   border-radius: 5px;
 }
+.restore-notice {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--action);
+  border-radius: 5px;
+  background: var(--subtle);
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+.restore-summary {
+  display: grid;
+  gap: 6px;
+}
 .catalog-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1152,7 +1165,7 @@ textarea.input {
   font-size: 14px;
 }
 .dialog-content-wide {
-  width: min(calc(100vw - 24px), 620px);
+  width: min(calc(100vw - 24px), 760px);
 }
 .reservation-search-fields {
   align-items: flex-start;
@@ -1336,6 +1349,26 @@ textarea.input {
   padding: 8px;
   font-size: 13px;
 }
+.conflict-comparison {
+  max-height: 280px;
+  overflow: auto;
+}
+.conflict-comparison .dense-table th,
+.conflict-comparison .dense-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.conflict-comparison .dense-table tbody th[scope="row"] {
+  min-width: 150px;
+}
+.conflict-comparison .dense-table tr.restore-diff-row td {
+  background: var(--subtle);
+  font-weight: 500;
+}
+.restore-notice p,
+.restore-summary p {
+  margin: 0;
+}
 .operations-board-table .catalog-row-actions {
   flex-wrap: wrap;
   max-width: 210px;
@@ -1424,6 +1457,19 @@ textarea.input {
     border: 0;
     text-align: left;
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .conflict-comparison .data-table-responsive {
+    display: block;
+    width: 100%;
+  }
+  .conflict-comparison .dense-table tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .conflict-comparison .dense-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
     overflow-wrap: anywhere;
   }
   .data-table-responsive td[data-label]::before {
@@ -1931,6 +1977,7 @@ pre {
 <li><a href="#suspendReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/suspend</a></li>
 <li><a href="#reactivateReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/reactivate</a></li>
 <li><a href="#cancelReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/cancel</a></li>
+<li><a href="#restoreReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/restore</a></li>
 <li><a href="#getReservationVoucher"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</a></li>
 <li><a href="#getReservationHistory"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/history</a></li>
 <li><a href="#listExcursionRates"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions</a></li>
@@ -3698,6 +3745,77 @@ pre {
 <details><summary>Respuesta 422</summary><p>Referencias: <a href="#schemas-ReservationValidationError">ReservationValidationError</a></p>
 <pre tabindex="0" aria-label="Respuesta 422: JSON" lang="en"><code>{
   &quot;description&quot;: &quot;Invalid reservation input&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationValidationError&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="restoreReservation">
+<h2 id="restoreReservation" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/restore</h2>
+<p><code>restoreReservation</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.write. Restores commercial and service fields from an earlier revision of the same reservation as a new revision without changing validity or operational state, revalidating places, agencies, contacts, excursions, shifts, suppliers and rates. Retained transfer routes keep their IDs and removed routes are created anew without reopening withdrawn missions. Rejected for cancelled reservations, invalid source revisions or services in progress. Replay with identical actor and intent returns the recorded snapshot.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ReservationRestoreInput">ReservationRestoreInput</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationRestoreInput&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationResponse">ReservationResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Restored reservation&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ReservationConflict">ReservationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision, operation, status, source revision, rate or operational service conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 422</summary><p>Referencias: <a href="#schemas-ReservationValidationError">ReservationValidationError</a></p>
+<pre tabindex="0" aria-label="Respuesta 422: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Invalid restore input or obsolete reference&quot;,
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
@@ -13560,6 +13678,30 @@ pre {
     &quot;after&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationSnapshot&quot;
     },
+    &quot;restored_from_revision&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 2147483646
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
     &quot;occurred_at&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
     }
@@ -14064,6 +14206,44 @@ pre {
     }
   }
 }</code></pre></details></div>
+<div id="schemas-ReservationRestoreInput" tabindex="-1"><details><summary>ReservationRestoreInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationRestoreInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;source_revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;source_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;reason&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 500,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-ReservationConflict" tabindex="-1"><details><summary>ReservationConflict</summary>
 <pre tabindex="0" aria-label="ReservationConflict: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -14071,7 +14251,7 @@ pre {
   &quot;required&quot;: [
     &quot;error&quot;
   ],
-  &quot;description&quot;: &quot;Conflict envelope for reservations. service_in_progress is returned when the reservation&#39;s operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation.&quot;,
+  &quot;description&quot;: &quot;Conflict envelope for reservations. service_in_progress is returned when the reservation&#39;s operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. invalid_restore_source rejects an unavailable or non-prior source revision on restore.&quot;,
   &quot;properties&quot;: {
     &quot;error&quot;: {
       &quot;type&quot;: &quot;object&quot;,
@@ -14093,7 +14273,8 @@ pre {
             &quot;reservation_cancelled&quot;,
             &quot;invalid_status_change&quot;,
             &quot;reschedule_required&quot;,
-            &quot;service_date_past&quot;
+            &quot;service_date_past&quot;,
+            &quot;invalid_restore_source&quot;
           ]
         },
         &quot;message&quot;: {

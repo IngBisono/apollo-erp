@@ -1,5 +1,10 @@
 import type { Membership } from "../../api/identity-response";
-import type { Reservation, ReservationRoute, ReservationStatus } from "../../api/reservations-api";
+import type {
+  Reservation,
+  ReservationRoute,
+  ReservationSnapshot,
+  ReservationStatus,
+} from "../../api/reservations-api";
 import { hasCapability } from "../../app/navigation";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
@@ -9,7 +14,15 @@ import {
   isReservationLifecycleConflictError,
   type ReservationRateConflictCode,
 } from "../../lib/server-errors";
-import { formatPassengersCompact, type ReservationRevisionBody } from "./reservation-helpers";
+import {
+  buildReservationConflictComparison,
+  excursionSnapshotFields,
+  formatPassengersCompact,
+  formatReservationRateChoiceLabel,
+  type ReservationConflictComparisonResolvers,
+  type ReservationRevisionBody,
+  reservationToFormValues,
+} from "./reservation-helpers";
 import {
   extractSantoDomingoDateTime,
   formatSantoDomingoDateTime,
@@ -17,9 +30,17 @@ import {
 } from "./santo-domingo-time";
 
 const copy = es.reservations.lifecycle;
+const restoreCopy = es.reservations.restore;
+
+/** Provisional pending owner decision on who restores versions and when a reason is required. */
+export const RESTORE_REASON_REQUIRED = false;
 
 /** Validity changes confirmed in a dialog. Reactivating goes through the edit form instead. */
 export type ReservationStatusAction = "suspend" | "cancel";
+
+export function canRestoreReservations(membership: Membership): boolean {
+  return hasCapability(membership, "reservations.write");
+}
 
 export function statusActionApplies(
   action: ReservationStatusAction,
@@ -169,4 +190,70 @@ export function reservationSummaryComparison(
         : [{ label, serverValue: after[index], draftValue: before[index] }],
     ),
   ];
+}
+
+export function buildReservationRestoreComparison(
+  current: Reservation,
+  target: ReservationSnapshot,
+  resolvers: ReservationConflictComparisonResolvers,
+): readonly ConflictFieldComparison[] {
+  const draft = reservationToFormValues(target as Reservation);
+  if (target.type === "excursion") {
+    return buildReservationConflictComparison(draft, current, resolvers, {
+      excursionFields: new Map(excursionSnapshotFields(target.excursion, resolvers)),
+    });
+  }
+  return buildReservationConflictComparison(draft, current, resolvers, {
+    draftRateLabels: target.routes.map((route) => formatReservationRateChoiceLabel(route.rate)),
+  });
+}
+
+export function restoreActionErrorMessage(error: ApiRequestError): {
+  message: string;
+  offerEdit: boolean;
+  terminal: boolean;
+} | null {
+  if (error.status === 409) {
+    if (error.code === "reservation_cancelled" || error.code === "invalid_restore_source") {
+      return {
+        message: restoreCopy.errors[error.code],
+        offerEdit: false,
+        terminal: true,
+      };
+    }
+    if (
+      error.code === "rate_changed" ||
+      error.code === "rate_available" ||
+      error.code === "rate_selection_required" ||
+      error.code === "excursion_unavailable" ||
+      error.code === "service_in_progress"
+    ) {
+      return {
+        message: restoreCopy.errors[error.code],
+        offerEdit: true,
+        terminal: false,
+      };
+    }
+    return null;
+  }
+  if (error.status === 422) {
+    const fields = error.fieldErrors ?? {};
+    if (Object.keys(fields).length === 1 && "reason" in fields) {
+      return null;
+    }
+    if ("excursion.shift_id" in fields) {
+      return { message: restoreCopy.errors.shiftInvalid, offerEdit: true, terminal: false };
+    }
+    if ("excursion.lodging_id" in fields) {
+      return { message: restoreCopy.errors.lodgingInvalid, offerEdit: true, terminal: false };
+    }
+    if ("excursion.supplier_id" in fields) {
+      return { message: restoreCopy.errors.supplierInvalid, offerEdit: true, terminal: false };
+    }
+    if ("email" in fields) {
+      return { message: restoreCopy.errors.contactInvalid, offerEdit: true, terminal: false };
+    }
+    return { message: restoreCopy.errors.invalidReference, offerEdit: true, terminal: false };
+  }
+  return null;
 }

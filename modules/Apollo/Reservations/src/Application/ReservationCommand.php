@@ -27,10 +27,12 @@ final readonly class ReservationCommand
         public ?ExcursionReservationInput $excursion = null,
         public bool $implicitTransfer = false,
         public bool $reactivate = false,
+        public ?ReservationRestoreCommand $restore = null,
     ) {
         if (! array_is_list($routes) || count($routes) > self::MAX_ROUTES
             || (($excursion !== null) === ($routes !== []))
-            || ($excursion !== null && $implicitTransfer)) {
+            || ($excursion !== null && $implicitTransfer)
+            || ($reactivate && $restore !== null)) {
             throw new InvalidArgumentException('Invalid transfer routes list.');
         }
         if ($excursion !== null && $header->email === null && $header->phone === null) {
@@ -48,7 +50,8 @@ final readonly class ReservationCommand
         }
         if (! ReservationText::isId($id) || ! ReservationText::isId($operationId)
             || $expectedRevision < 0 || $expectedRevision >= 2147483647
-            || ($expectedRevision === 0 && ($id !== $operationId || $reactivate))) {
+            || ($expectedRevision === 0 && ($id !== $operationId || $reactivate || $restore !== null))
+            || ($restore !== null && ($restore->id !== $id || $restore->operationId !== $operationId || $restore->expectedRevision !== $expectedRevision))) {
             throw new InvalidArgumentException('Invalid reservation command.');
         }
         $this->routes = $routes;
@@ -65,7 +68,7 @@ final readonly class ReservationCommand
             return true;
         }
 
-        if ($this->reactivate || $legacyRouteId === null || count($this->routes) !== 1) {
+        if ($this->reactivate || $this->restore !== null || $legacyRouteId === null || count($this->routes) !== 1) {
             return false;
         }
         $route = $this->routes[0];
@@ -82,6 +85,9 @@ final readonly class ReservationCommand
 
     public function fingerprint(): string
     {
+        if ($this->restore !== null) {
+            return $this->restore->fingerprint();
+        }
         if ($this->excursion !== null) {
             return $this->hashIntent(['excursion' => get_object_vars($this->excursion)]);
         }

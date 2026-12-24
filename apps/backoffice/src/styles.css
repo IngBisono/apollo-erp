@@ -785,6 +785,19 @@ footer {
   border: 1px solid var(--line);
   border-radius: 5px;
 }
+.restore-notice {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--action);
+  border-radius: 5px;
+  background: var(--subtle);
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+}
+.restore-summary {
+  display: grid;
+  gap: 6px;
+}
 .catalog-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1114,7 +1127,7 @@ textarea.input {
   font-size: 14px;
 }
 .dialog-content-wide {
-  width: min(calc(100vw - 24px), 620px);
+  width: min(calc(100vw - 24px), 760px);
 }
 .reservation-search-fields {
   align-items: flex-start;
@@ -1298,6 +1311,26 @@ textarea.input {
   padding: 8px;
   font-size: 13px;
 }
+.conflict-comparison {
+  max-height: 280px;
+  overflow: auto;
+}
+.conflict-comparison .dense-table th,
+.conflict-comparison .dense-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.conflict-comparison .dense-table tbody th[scope="row"] {
+  min-width: 150px;
+}
+.conflict-comparison .dense-table tr.restore-diff-row td {
+  background: var(--subtle);
+  font-weight: 500;
+}
+.restore-notice p,
+.restore-summary p {
+  margin: 0;
+}
 .operations-board-table .catalog-row-actions {
   flex-wrap: wrap;
   max-width: 210px;
@@ -1386,6 +1419,19 @@ textarea.input {
     border: 0;
     text-align: left;
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .conflict-comparison .data-table-responsive {
+    display: block;
+    width: 100%;
+  }
+  .conflict-comparison .dense-table tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .conflict-comparison .dense-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
     overflow-wrap: anywhere;
   }
   .data-table-responsive td[data-label]::before {
