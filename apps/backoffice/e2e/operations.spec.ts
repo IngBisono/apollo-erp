@@ -1225,13 +1225,51 @@ test("excursion operations board: mixed list, type filter clearing mode, empty s
         fx.EXC_SVC_3_ID,
         [
           {
-            operation_id: "op-exc3-rc",
+            operation_id: "op-exc3-rc-2",
             mission_id: fx.EXC_MIS_3_ID,
             event_type: "route_changed",
             actor_user_id: 8,
             actor_name: "Clara Gómez",
             reason: null,
-            changed_fields: ["shift", "pickup", "supplier"],
+            changed_fields: ["shift", "pickup"],
+            before: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: true,
+              closed: false,
+              assignment: {
+                kind: "supplier",
+                supplier_id: fx.EXC_SUP_A,
+                supplier_name: "Operadora Isla",
+                driver_name: null,
+                vehicle_label: null,
+              },
+              revision: 3,
+            },
+            after: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: true,
+              closed: false,
+              assignment: {
+                kind: "supplier",
+                supplier_id: fx.EXC_SUP_A,
+                supplier_name: "Operadora Isla",
+                driver_name: null,
+                vehicle_label: null,
+              },
+              revision: 4,
+            },
+            occurred_at: "2026-12-20T06:35:00-04:00",
+          },
+          {
+            operation_id: "op-exc3-rc-1",
+            mission_id: fx.EXC_MIS_3_ID,
+            event_type: "route_changed",
+            actor_user_id: 8,
+            actor_name: "Clara Gómez",
+            reason: null,
+            changed_fields: ["supplier"],
             before: {
               planning_status: "assigned",
               execution_status: "pending",
@@ -1261,6 +1299,38 @@ test("excursion operations board: mixed list, type filter clearing mode, empty s
               revision: 3,
             },
             occurred_at: "2026-12-20T06:30:00-04:00",
+          },
+          {
+            operation_id: "op-exc3-assigned",
+            mission_id: fx.EXC_MIS_3_ID,
+            event_type: "assigned",
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            reason: null,
+            changed_fields: [],
+            before: {
+              planning_status: "unassigned",
+              execution_status: "pending",
+              route_changed: false,
+              closed: false,
+              assignment: null,
+              revision: 1,
+            },
+            after: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: false,
+              closed: false,
+              assignment: {
+                kind: "supplier",
+                supplier_id: fx.EXC_SUP_A,
+                supplier_name: "Operadora Isla",
+                driver_name: null,
+                vehicle_label: null,
+              },
+              revision: 2,
+            },
+            occurred_at: "2026-12-20T06:15:00-04:00",
           },
         ],
       ],
@@ -1309,6 +1379,7 @@ test("excursion operations board: mixed list, type filter clearing mode, empty s
     .getByRole("button", { name: "Revisar cambio" })
     .click();
   const reviewDialog = page.getByRole("alertdialog");
+  await expect(reviewDialog.getByText("Cambió el proveedor, el turno y la recogida")).toBeVisible();
   await expect(
     reviewDialog.getByText(/Cambió el proveedor en la reservación\. Operaciones conserva el suyo/),
   ).toBeVisible();

@@ -2006,6 +2006,12 @@ export const es = {
       "Debes revisar el proveedor actual («Mantener proveedor» o «Cambiar proveedor») antes de poder iniciar esta excursión.",
     routeChangedSupplierNotice:
       "Cambió el proveedor en la reservación. Operaciones conserva el suyo hasta que decidas si mantenerlo o cambiarlo.",
+    routeChangedPartialSummary: (summary: string) =>
+      `Últimos cambios en el historial: ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`,
+    routeChangedPartialEmpty:
+      "Hay cambios pendientes anteriores a la primera página del historial.",
+    routeChangedPartialNotice:
+      "No se alcanzó la última revisión o asignación en la primera página del historial; puede haber cambios anteriores sin mostrar.",
     startBlockedRouteChanged: "No se puede iniciar: revisa el cambio en la reservación.",
     startBlockedUnassigned: "No se puede iniciar: asigna un recurso primero.",
     startBlockedUnassignedExcursion: "No se puede iniciar: asigna un proveedor primero.",

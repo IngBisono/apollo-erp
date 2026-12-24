@@ -27,6 +27,7 @@ import { todayInSantoDomingo } from "../src/features/catalog/catalog-format";
 import { OperationDetailView } from "../src/features/operations/OperationDetailView";
 import { OperationsListView } from "../src/features/operations/OperationsListView";
 import {
+  findPendingRouteChangeEvent,
   formatOperationAsOf,
   formatOperationChangedFields,
   formatOperationEventLines,
@@ -2375,5 +2376,244 @@ describe("F27b excursion operations UI", () => {
       target_status: "in_progress",
       reason: "Reapertura por confirmación del proveedor",
     });
+  });
+
+  it("accumulates pending changed_fields across consecutive changes, stops on clean states, and flags incomplete first pages", async () => {
+    const makeEvt = (
+      id: string,
+      eventType: OperationMissionEvent["event_type"],
+      routeChangedAfter: boolean,
+      changedFields: OperationMissionEvent["changed_fields"] = [],
+    ): OperationMissionEvent => ({
+      operation_id: id,
+      mission_id: EXC_MISSION_ID,
+      event_type: eventType,
+      actor_user_id: 9,
+      actor_name: "Clara Gómez",
+      reason: null,
+      changed_fields: changedFields,
+      before: {
+        closed: false,
+        planning_status: "assigned",
+        execution_status: "pending",
+        route_changed: eventType === "route_changed" && changedFields[0] !== "supplier",
+        assignment: {
+          kind: "supplier",
+          supplier_id: EXC_SUPPLIER_1,
+          supplier_name: "Operadora Saona",
+          driver_name: null,
+          vehicle_label: null,
+        },
+        revision: 2,
+      },
+      after: {
+        closed: false,
+        planning_status: "assigned",
+        execution_status: "pending",
+        route_changed: routeChangedAfter,
+        assignment: {
+          kind: "supplier",
+          supplier_id: EXC_SUPPLIER_1,
+          supplier_name: "Operadora Saona",
+          driver_name: null,
+          vehicle_label: null,
+        },
+        revision: 3,
+      },
+      occurred_at: "2026-12-20T06:40:00Z",
+    });
+
+    // 1. Two consecutive changes before review (supplier first, then shift & pickup with duplicate)
+    const twoChanges = findPendingRouteChangeEvent(
+      [
+        makeEvt("e2", "route_changed", true, ["shift", "pickup"]),
+        makeEvt("e1", "route_changed", true, ["supplier", "pickup"]),
+        makeEvt("e0", "mission_created", false),
+      ],
+      false,
+    );
+    expect(twoChanges).toEqual({
+      changed_fields: ["supplier", "pickup", "shift"],
+      complete: true,
+    });
+
+    // 2. Intermediate route_reviewed stops accumulation before prior supplier change
+    const afterReview = findPendingRouteChangeEvent(
+      [
+        makeEvt("e3", "route_changed", true, ["pickup"]),
+        makeEvt("e2", "route_reviewed", false),
+        makeEvt("e1", "route_changed", true, ["supplier"]),
+      ],
+      false,
+    );
+    expect(afterReview).toEqual({
+      changed_fields: ["pickup"],
+      complete: true,
+    });
+
+    // 3. Intermediate reassignment (assigned with after.route_changed = false) stops accumulation
+    const afterReassign = findPendingRouteChangeEvent(
+      [
+        makeEvt("e3", "route_changed", true, ["shift"]),
+        makeEvt("e2", "assigned", false),
+        makeEvt("e1", "route_changed", true, ["supplier"]),
+      ],
+      false,
+    );
+    expect(afterReassign).toEqual({
+      changed_fields: ["shift"],
+      complete: true,
+    });
+
+    // 4. Intermediate reactivation with after.route_changed = false stops accumulation
+    const afterReactivate = findPendingRouteChangeEvent(
+      [
+        makeEvt("e3", "route_changed", true, ["lodging"]),
+        makeEvt("e2", "reservation_reactivated", false),
+        makeEvt("e1", "route_changed", true, ["supplier"]),
+      ],
+      false,
+    );
+    expect(afterReactivate).toEqual({
+      changed_fields: ["lodging"],
+      complete: true,
+    });
+
+    // 5. First page has_more = true without reaching any after.route_changed = false event
+    const partialWithFields = findPendingRouteChangeEvent(
+      [
+        makeEvt("e2", "route_changed", true, ["pickup"]),
+        makeEvt("e1", "route_changed", true, ["shift"]),
+      ],
+      true,
+    );
+    expect(partialWithFields).toEqual({
+      changed_fields: ["shift", "pickup"],
+      complete: false,
+    });
+    expect(
+      findPendingRouteChangeEvent([makeEvt("e1", "execution_transition", true)], true),
+    ).toEqual({
+      changed_fields: [],
+      complete: false,
+    });
+
+    // 6. UI check: two consecutive changes render supplier notice & accumulated summary in dialog;
+    // intermediate review or reassignment omits earlier supplier change; partial page adds caveat.
+    const changedExcursion: OperationExcursionService = {
+      ...baseExcursion,
+      revision: 4,
+      planning_status: "assigned",
+      route_changed: true,
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+      attention: ["route_changed"],
+    };
+
+    const twoChangesView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(changedExcursion),
+            getServiceEvents: vi.fn().mockResolvedValue({
+              data: [
+                makeEvt("e2", "route_changed", true, ["shift"]),
+                makeEvt("e1", "route_changed", true, ["supplier"]),
+                makeEvt("e0", "assigned", false),
+              ],
+              page: 1,
+              has_more: false,
+            }),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+    expect(await screen.findByText(es.operations.routeChangedSupplierNotice)).toBeTruthy();
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.operations.actions.reviewChange })[0] as HTMLElement,
+    );
+    const twoChangesDialog = await screen.findByRole("alertdialog");
+    expect(within(twoChangesDialog).getByText("Cambió el proveedor y el turno")).toBeTruthy();
+    expect(
+      within(twoChangesDialog).getByText(es.operations.routeChangedSupplierNotice),
+    ).toBeTruthy();
+    twoChangesView.unmount();
+
+    for (const separatorEvent of ["route_reviewed", "assigned"] as const) {
+      const isolatedView = renderWithOpsRouter(
+        () => (
+          <OperationDetailView
+            operationsApi={buildMockOpsApi({
+              getService: vi.fn().mockResolvedValue(changedExcursion),
+              getServiceEvents: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvt("e2", "route_changed", true, ["pickup"]),
+                  makeEvt("e1", separatorEvent, false),
+                  makeEvt("e0", "route_changed", true, ["supplier"]),
+                ],
+                page: 1,
+                has_more: false,
+              }),
+            })}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            serviceId={EXC_SERVICE_ID}
+          />
+        ),
+        `/app/operaciones/${EXC_SERVICE_ID}`,
+      );
+      await userEvent.click(
+        (
+          await screen.findAllByRole("button", {
+            name: es.operations.actions.reviewChange,
+          })
+        )[0] as HTMLElement,
+      );
+      expect(screen.queryByText(es.operations.routeChangedSupplierNotice)).toBeNull();
+      const dialog = await screen.findByRole("alertdialog");
+      expect(within(dialog).getByText("Cambió la recogida")).toBeTruthy();
+      expect(within(dialog).queryByText(es.operations.routeChangedSupplierNotice)).toBeNull();
+      isolatedView.unmount();
+    }
+
+    const partialView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(changedExcursion),
+            getServiceEvents: vi.fn().mockResolvedValue({
+              data: [makeEvt("e2", "route_changed", true, ["pickup"])],
+              page: 1,
+              has_more: true,
+            }),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+    expect(await screen.findByText(es.operations.routeChangedPartialNotice)).toBeTruthy();
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.operations.actions.reviewChange })[0] as HTMLElement,
+    );
+    const partialDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(partialDialog).getByText(
+        es.operations.routeChangedPartialSummary("Cambió la recogida"),
+      ),
+    ).toBeTruthy();
+    expect(within(partialDialog).getByText(es.operations.routeChangedPartialNotice)).toBeTruthy();
+    partialView.unmount();
   });
 });

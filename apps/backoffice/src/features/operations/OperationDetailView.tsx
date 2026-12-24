@@ -140,7 +140,7 @@ export function OperationDetailView({
 
   const isExcursion = service.type === "excursion";
   const pendingChange = isExcursion
-    ? findPendingRouteChangeEvent(recentEventsQuery.data?.data)
+    ? findPendingRouteChangeEvent(recentEventsQuery.data?.data, recentEventsQuery.data?.has_more)
     : null;
   const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
 
@@ -241,6 +241,9 @@ export function OperationDetailView({
               </p>
               {supplierChangedInReservation && (
                 <p className="help">{es.operations.routeChangedSupplierNotice}</p>
+              )}
+              {pendingChange && !pendingChange.complete && (
+                <p className="help">{es.operations.routeChangedPartialNotice}</p>
               )}
             </div>
           </div>

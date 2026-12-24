@@ -132,19 +132,50 @@ export function formatOperationChangedFields(
   return `${es.operations.detail.history.changedPrefix} ${head} y ${tail}`;
 }
 
+export interface PendingRouteChangeSummary {
+  readonly changed_fields: readonly OperationChangedField[];
+  readonly complete: boolean;
+}
+
 export function findPendingRouteChangeEvent(
   events: readonly OperationMissionEvent[] | undefined,
-): OperationMissionEvent | null {
+  hasMore = false,
+): PendingRouteChangeSummary | null {
   if (!events) return null;
+
+  const pendingEvents: OperationMissionEvent[] = [];
+  let foundCleanState = false;
+
   for (const event of events) {
-    if (event.event_type === "route_reviewed") {
-      return null;
+    if (!event.after.route_changed) {
+      foundCleanState = true;
+      break;
     }
     if (event.event_type === "route_changed") {
-      return event;
+      pendingEvents.push(event);
     }
   }
-  return null;
+
+  const changedFields: OperationChangedField[] = [];
+  const seen = new Set<OperationChangedField>();
+  for (const event of [...pendingEvents].reverse()) {
+    for (const field of event.changed_fields) {
+      if (!seen.has(field)) {
+        seen.add(field);
+        changedFields.push(field);
+      }
+    }
+  }
+
+  const complete = foundCleanState || !hasMore;
+  if (pendingEvents.length === 0 && complete) {
+    return null;
+  }
+
+  return {
+    changed_fields: changedFields,
+    complete,
+  };
 }
 
 export function formatOperationEventLines(

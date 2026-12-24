@@ -834,7 +834,7 @@ function SimpleReasonCommandForm({
   });
   const pendingChange =
     kind === "route_review" && isExcursion
-      ? findPendingRouteChangeEvent(recentEventsQuery.data?.data)
+      ? findPendingRouteChangeEvent(recentEventsQuery.data?.data, recentEventsQuery.data?.has_more)
       : null;
   const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
 
@@ -911,8 +911,15 @@ function SimpleReasonCommandForm({
       {kind === "route_review" && isExcursion && pendingChange && (
         <div className="status lab-notice" role="status">
           <p className="state-title">
-            {formatOperationChangedFields(pendingChange.changed_fields, "excursion")}
+            {pendingChange.complete
+              ? formatOperationChangedFields(pendingChange.changed_fields, "excursion")
+              : pendingChange.changed_fields.length > 0
+                ? es.operations.routeChangedPartialSummary(
+                    formatOperationChangedFields(pendingChange.changed_fields, "excursion"),
+                  )
+                : es.operations.routeChangedPartialEmpty}
           </p>
+          {!pendingChange.complete && <p>{es.operations.routeChangedPartialNotice}</p>}
           {supplierChangedInReservation && <p>{es.operations.routeChangedSupplierNotice}</p>}
         </div>
       )}
