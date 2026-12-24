@@ -8,6 +8,7 @@ import type { components } from "./platform-v1.generated";
 export type OperationService = components["schemas"]["OperationService"];
 export type OperationAnyService = OperationService;
 export type OperationTransferService = components["schemas"]["OperationTransferService"];
+export type OperationUnregularizedService = components["schemas"]["OperationUnregularizedService"];
 export type OperationExcursionService = components["schemas"]["OperationExcursionService"];
 export type OperationExcursionPickup = components["schemas"]["OperationExcursionPickup"];
 export type OperationServicePage = components["schemas"]["OperationServicePage"];

@@ -151,11 +151,13 @@ export async function checkOperationsHttp(client, users, fixture) {
   const expectedRowKeys = [
     'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'closed_cause', 'code',
     'destination_name', 'execution_status', 'flight', 'holder_name', 'id', 'infants', 'internal_notes',
-    'kind', 'language', 'lead_name', 'mission_id', 'mode', 'no_show', 'origin_name', 'phone', 'planning_status', 'public_notes',
-    'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops', 'type',
+    'kind', 'language', 'lead_name', 'mission_id', 'mode', 'no_show', 'origin', 'origin_name', 'phone', 'planning_status', 'public_notes',
+    'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops', 'type', 'unplanned',
   ];
   assert.deepEqual(Object.keys(mainRow).sort(), expectedRowKeys);
   assert.equal(mainRow.type, 'transfer');
+  assert.equal(mainRow.origin, 'reservation');
+  assert.equal(mainRow.unplanned, null);
   assert.deepEqual(Object.keys(mainRow).sort(), expectedRowKeys);
   assert.deepEqual(mainRow.stops.map(s => Object.keys(s).sort()), [
     ['id', 'place_name', 'position', 'stop_type'],
@@ -396,7 +398,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     routes: [revisedRoute, { ...secondRoute, id: fresh.route_id, flight: 'AA729', rate: { choice: 'keep' } }],
   }, expanded.revision), 409);
   assert.equal(flightRefused.error.code, 'service_in_progress');
-  const refused = await resActor(resBase + '/' + multi.id, 'PATCH', cmd(removePayload, expanded.revision), 409);
+  const declined = await resActor(resBase + '/' + multi.id, 'PATCH', cmd(removePayload, expanded.revision), 409);
   assert.equal(refused.error.code, 'service_in_progress');
   assert.deepEqual((await resActor(resBase + '/' + multi.id)).data, expanded);
 
@@ -573,7 +575,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   const expectedExcursionKeys = [
     'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'closed_cause', 'code',
     'details', 'excursion_id', 'excursion_name', 'execution_status', 'holder_name', 'id', 'infants', 'internal_notes',
-    'language', 'mission_id', 'no_show', 'phone', 'pickup', 'planning_status', 'public_notes', 'reservation_id', 'revision',
+    'language', 'mission_id', 'no_show', 'origin', 'phone', 'pickup', 'planning_status', 'public_notes', 'reservation_id', 'revision',
     'route_changed', 'scheduled_at', 'shift_id', 'shift_name', 'shift_time', 'type',
   ];
   assert.deepEqual(Object.keys(excAssignedRow).sort(), expectedExcursionKeys);
@@ -1071,6 +1073,115 @@ export async function checkOperationsHttp(client, users, fixture) {
     await resActor(`${resBase}/${morning.booked.id}`), await resActor(`${resBase}/${morning.booked.id}/voucher`), await resActor(`${resBase}/calendar/2033-03-05`),
   ]);
   assert.doesNotMatch(reservationText, /Rosa Chofer|Ficha 21|I-778899|driver_id|vehicle_id|resource_conflict/);
+
+  fixture('clear-limits');
+
+  // Go-show and urgent services: recorded and performed without a reservation, regularized by linking a route.
+  const unplanned = `${base}/unplanned-services`;
+  const declared = (overrides = {}) => cmd({
+    origin: 'go_show', lead_name: 'SENTINEL-PASAJERA', adults: 2, children: 0, infants: 0, origin_id: airport, destination_id: lodging,
+    scheduled_at: `${nsDate}T17:00:00-04:00`, mode: 'private', flight: 'DL101', phone: '809-555-0166', language: 'en',
+    claimed_agency_name: 'SENTINEL-AGENCIA', internal_note: 'SENTINEL-NOTA', authorized_by: 'SENTINEL-AUTORIZA', authorization_reason: 'Vuelo en tierra',
+    evidence: { available: false, kinds: [], note: null }, ...overrides,
+  });
+  const follow = (target, revision, extra = {}) => cmd({ target_status: target, reason: 'Seguimiento', ...extra }, revision);
+  for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
+    await actors[role](unplanned, 'GET', undefined, 403);
+    await actors[role](unplanned, 'POST', declared(), 403);
+    await actors[role](`${unplanned}/${missing}/regularization`, 'POST', follow('investigating', 1), 403);
+    await actors[role](`${unplanned}/${missing}/regularization-events`, 'GET', undefined, 403);
+  }
+  for (const bad of [
+    declared({ price: 'SENTINEL-PRECIO' }), declared({ origin: 'reservation' }), declared({ lead_name: ' ' }), declared({ adults: 0 }), declared({ adults: '2' }),
+    declared({ destination_id: airport }), declared({ origin_id: missing }), declared({ scheduled_at: `${nsDate}T17:00:00` }), declared({ phone: 'sin numero' }),
+    declared({ authorized_by: '' }), declared({ authorization_reason: null }), declared({ evidence: { available: true, kinds: [], note: null } }),
+    declared({ evidence: { available: false, kinds: ['voucher'], note: null } }), declared({ evidence: { available: true, kinds: ['rumor'], note: null } }),
+    declared({ scheduled_at: `${santoDomingoDate(3 * 86_400_000)}T10:00:00-04:00` }), (({ claimed_agency_name, ...rest }) => rest)(declared()), { ...declared(), expected_revision: 1 },
+  ]) {
+    assert.doesNotMatch(JSON.stringify(await ops(unplanned, 'POST', bad, 422)), /SENTINEL/);
+  }
+  fixture('clear-limits');
+  const registerBody = declared();
+  const goShow = (await ops(unplanned, 'POST', registerBody)).data;
+  assert.equal(goShow.id, registerBody.operation_id);
+  assert.deepEqual([goShow.origin, goShow.reservation_id, goShow.route_id, goShow.code, goShow.holder_name], ['go_show', null, null, null, null]);
+  assert.deepEqual(goShow.attention, ['unassigned', 'unregularized', 'overdue']);
+  assert.deepEqual(goShow.unplanned.claimed_agency, { name: 'SENTINEL-AGENCIA', verified: false });
+  assert.deepEqual(goShow.unplanned.evidence, { available: false, kinds: [], note: null });
+  assert.deepEqual({ ...(await ops(unplanned, 'POST', registerBody)).data, as_of: goShow.as_of }, goShow);
+  await ops(unplanned, 'POST', { ...registerBody, adults: 3 }, 409);
+  const urgent = (await ops(unplanned, 'POST', declared({
+    origin: 'agency_urgent', scheduled_at: `${futureDate}T09:00:00-04:00`, evidence: { available: true, kinds: ['voucher', 'message'], note: 'Foto del voucher' },
+  }))).data;
+  assert.deepEqual(urgent.unplanned.evidence, { available: true, kinds: ['message', 'voucher'], note: 'Foto del voucher' });
+  assert.deepEqual((await ops(`${unplanned}?regularization_status=pending&page=1`)).data.map(row => row.id), [goShow.id, urgent.id]);
+  assert.deepEqual((await ops(`${unplanned}?regularization_status=rejected`)).data, []);
+  await ops(`${unplanned}?regularization_status=other`, 'GET', undefined, 422);
+  await ops(`${unplanned}?q=SENTINEL`, 'GET', undefined, 422);
+  assert.ok((await ops(`${base}/services?date=${nsDate}`)).data.some(row => row.id === goShow.id));
+
+  // Performed with the usual mission operations.
+  const goShowMission = `${base}/missions/${goShow.mission_id}`;
+  await ops(`${goShowMission}/resources`);
+  await ops(`${goShowMission}/assignment`, 'POST', cmd({ assignment: { kind: 'own', driver_name: 'SENTINEL-CHOFER', vehicle_label: 'SENTINEL-VAN' } }, 1));
+  await ops(`${goShowMission}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 2));
+  assert.deepEqual((await ops(`${goShowMission}/transitions`, 'POST', cmd({ target_status: 'completed' }, 3))).data.attention, ['unregularized']);
+
+  // Regularization: errors with their own code, link, reservation side, blocked changes and undo.
+  const follows = `${unplanned}/${goShow.id}/regularization`;
+  const bookedFor = async (actor, date, time = '16:30') => (await actor(resBase, 'POST', cmd(resPayload({
+    header: { holder_name: 'Regulariza' }, route: { scheduled_at: `${date}T${time}:00-04:00`, rate: { choice: 'pending' } },
+  })))).data;
+  const late = await bookedFor(resActor, nsDate);
+  const lateRoute = late.routes[0].id;
+  for (const bad of [
+    follow('regularized', 1), follow('rejected', 1), follow('investigating', 1, { resolution: 'No aplica' }), follow('investigating', 1, { route_id: lateRoute }),
+    follow('regularized', 1, { route_id: missing }), follow('pending', 1), { ...follow('investigating', 1), reason: ' ' }, follow('investigating', 0),
+  ]) await ops(follows, 'POST', bad, 422);
+  await ops(`${unplanned}/${missing}/regularization`, 'POST', follow('investigating', 1), 404);
+  await ops(`${unplanned}/${missing}/regularization-events`, 'GET', undefined, 404);
+  await ops(`${unplanned}/${nsTransferSvc.id}/regularization`, 'POST', follow('investigating', 1), 404);
+  const investigating = follow('investigating', 1);
+  assert.equal((await ops(follows, 'POST', investigating)).data.unplanned.regularization.revision, 2);
+  assert.equal((await ops(follows, 'POST', investigating)).data.unplanned.regularization.revision, 2);
+  await ops(follows, 'POST', follow('rejected', 1, { resolution: 'Tarde' }), 409);
+  const otherDay = await bookedFor(resActor, nsOlderDate);
+  assert.equal((await ops(follows, 'POST', follow('regularized', 2, { route_id: otherDay.routes[0].id }), 409)).error.code, 'route_date_mismatch');
+  assert.equal((await ops(follows, 'POST', follow('regularized', 2, { route_id: nsTransferRes.routes[0].id }), 409)).error.code, 'route_not_linkable');
+  const linkBody = follow('regularized', 2, { route_id: lateRoute });
+  const linkedService = (await ops(follows, 'POST', linkBody)).data;
+  assert.equal(linkedService.code, late.code);
+  assert.deepEqual(linkedService.unplanned.differences, ['scheduled_at', 'passengers']);
+  assert.equal(linkedService.unplanned.declared_applies, true);
+  assert.equal((await ops(follows, 'POST', linkBody)).data.unplanned.regularization.revision, 3);
+  assert.deepEqual((await ops(`${base}/services?date=${nsDate}&closed=true`)).data.filter(row => row.closed_cause === 'unplanned_linked').map(row => row.route_id), [lateRoute]);
+  const calendarEntry = (await resActor(`${resBase}/calendar/${nsDate}`)).data.find(row => row.reservation_id === late.id);
+  assert.deepEqual(calendarEntry.operational, { mission: 'open', planning_status: 'assigned', execution_status: 'completed' });
+  assert.deepEqual((await resActor(`${resBase}/${late.id}`)).data, late);
+  assert.doesNotMatch(JSON.stringify([calendarEntry, await resActor(`${resBase}/${late.id}/history`), await resActor(`${resBase}/${late.id}/voucher`)]), /SENTINEL|go_show|unplanned/);
+  assert.equal((await resActor(`${resBase}/${late.id}/cancel`, 'POST', cmd({ reason: 'Intento' }, late.revision), 409)).error.code, 'service_in_progress');
+  assert.equal((await ops(follows, 'POST', follow('investigating', 3))).data.reservation_id, null);
+  await ops(follows, 'POST', follow('regularized', 4, { route_id: lateRoute }));
+  const followed = (await ops(`${unplanned}/${goShow.id}/regularization-events`)).data;
+  assert.deepEqual(followed.map(event => event.after.status), ['regularized', 'investigating', 'regularized', 'investigating', 'pending']);
+  assert.ok(followed.every(event => event.actor_name && !('fingerprint' in event) && !('actor_membership_id' in event)));
+  assert.ok((await ops(`${base}/services/${goShow.id}/events`)).data.length >= 4);
+  const urgentRejected = (await ops(`${unplanned}/${urgent.id}/regularization`, 'POST', follow('rejected', 1, { resolution: 'La agencia no lo reconoce' }))).data;
+  assert.deepEqual([urgentRejected.closed_cause, urgentRejected.unplanned.regularization.resolution], ['unplanned_rejected', 'La agencia no lo reconoce']);
+  assert.deepEqual((await ops(`${base}/services?date=${futureDate}&closed=true`)).data.map(row => row.id), [urgent.id]);
+  assert.equal((await ops(`${unplanned}/${urgent.id}/regularization`, 'POST', follow('investigating', 2))).data.planning_status, 'unassigned');
+
+  // Branch scope: another branch neither sees the service nor links its routes.
+  fixture('clear-limits');
+  const inB = { 'X-Apollo-Membership': opsBranchB };
+  const branchGoShow = (await branchActor(unplanned, 'POST', declared())).data;
+  assert.equal(branchGoShow.branch_id, 'branch-a');
+  assert.deepEqual((await opsBranchClient.request(unplanned, 'GET', undefined, 200, inB)).data, []);
+  await opsBranchClient.request(`${unplanned}/${branchGoShow.id}/regularization`, 'POST', follow('investigating', 1), 404, inB);
+  await opsBranchClient.request(`${unplanned}/${branchGoShow.id}/regularization-events`, 'GET', undefined, 404, inB);
+  await branchActor(`${unplanned}/${branchGoShow.id}/regularization`, 'POST', follow('regularized', 1, { route_id: otherDay.routes[0].id }), 422);
+  const branchLate = await bookedFor(branchActor, nsDate, '18:00');
+  assert.equal((await branchActor(`${unplanned}/${branchGoShow.id}/regularization`, 'POST', follow('regularized', 1, { route_id: branchLate.routes[0].id }))).data.code, branchLate.code);
 
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }

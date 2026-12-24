@@ -6,15 +6,18 @@ namespace Apollo\Operations;
 
 use Apollo\Operations\Application\FleetStore;
 use Apollo\Operations\Application\OperationStore;
+use Apollo\Operations\Application\UnplannedServiceStore;
 use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationText;
 use Apollo\Operations\Infrastructure\PostgresFleetStore;
 use Apollo\Operations\Infrastructure\PostgresOperationalStatusDirectory;
 use Apollo\Operations\Infrastructure\PostgresOperationStore;
 use Apollo\Operations\Infrastructure\PostgresRouteSync;
+use Apollo\Operations\Infrastructure\PostgresUnplannedServiceStore;
 use Apollo\Operations\Infrastructure\SystemOperationClock;
 use Apollo\Operations\Interfaces\FleetController;
 use Apollo\Operations\Interfaces\OperationsController;
+use Apollo\Operations\Interfaces\UnplannedServicesController;
 use Apollo\Reservations\Contracts\OperationalStatusDirectory;
 use Apollo\Reservations\Contracts\RouteSync;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +31,7 @@ final class OperationsServiceProvider extends ServiceProvider
         $this->app->bindIf(OperationClock::class, SystemOperationClock::class);
         $this->app->bind(OperationStore::class, fn (): PostgresOperationStore => new PostgresOperationStore(DB::connection()));
         $this->app->bind(FleetStore::class, fn (): PostgresFleetStore => new PostgresFleetStore(DB::connection()));
+        $this->app->bind(UnplannedServiceStore::class, fn (): PostgresUnplannedServiceStore => new PostgresUnplannedServiceStore(DB::connection()));
         $this->app->bind(RouteSync::class, fn (): PostgresRouteSync => new PostgresRouteSync(DB::connection()));
         $this->app->bind(OperationalStatusDirectory::class, fn (): PostgresOperationalStatusDirectory => new PostgresOperationalStatusDirectory(DB::connection()));
     }
@@ -39,6 +43,13 @@ final class OperationsServiceProvider extends ServiceProvider
             Route::get('/services', [OperationsController::class, 'index']);
             Route::get('/services/{id}', [OperationsController::class, 'show'])->where('id', OperationText::UUID);
             Route::get('/services/{id}/events', [OperationsController::class, 'events'])->where('id', OperationText::UUID);
+            Route::get('/unplanned-services', [UnplannedServicesController::class, 'index']);
+            Route::post('/unplanned-services', [UnplannedServicesController::class, 'register'])
+                ->middleware('throttle:apollo-business-write');
+            Route::get('/unplanned-services/{id}/regularization-events', [UnplannedServicesController::class, 'events'])->where('id', OperationText::UUID);
+            Route::post('/unplanned-services/{id}/regularization', [UnplannedServicesController::class, 'regularize'])
+                ->where('id', OperationText::UUID)
+                ->middleware('throttle:apollo-business-write');
             Route::get('/suppliers', [OperationsController::class, 'suppliers']);
             foreach (['drivers' => 'driver', 'vehicles' => 'vehicle'] as $collection => $entry) {
                 Route::get('/'.$collection, [FleetController::class, $collection]);

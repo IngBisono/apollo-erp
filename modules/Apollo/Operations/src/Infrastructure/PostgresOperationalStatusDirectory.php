@@ -36,9 +36,14 @@ final readonly class PostgresOperationalStatusDirectory implements OperationalSt
     private function queryStatuses(string $operator, string $keyColumn, array $ids, string $serviceType): array
     {
         $rows = $this->database->table('apollo_operations_services as service')
+            // A route regularized by an unplanned service is performed by the mission of that service.
+            ->leftJoin('apollo_operations_regularizations as link', function ($join): void {
+                $join->on('link.operator_id', '=', 'service.operator_id')
+                    ->on('link.linked_service_id', '=', 'service.id');
+            })
             ->join('apollo_operations_mission_services as assignment', function ($join): void {
                 $join->on('assignment.operator_id', '=', 'service.operator_id')
-                    ->on('assignment.service_id', '=', 'service.id');
+                    ->whereRaw('assignment.service_id = COALESCE(link.service_id, service.id)');
             })
             ->join('apollo_operations_missions as mission', function ($join): void {
                 $join->on('mission.operator_id', '=', 'assignment.operator_id')

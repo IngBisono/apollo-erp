@@ -12,10 +12,11 @@ final class OperationServiceProjection
      * Builds the strict allowlisted operational projection with zero pricing, commercial terms or email fields.
      *
      * @param  array<string, mixed>  $detail
-     * @param  array{id: string, service_type?: string, route_id: ?string, reservation_id: string, branch_id: ?string}  $service
+     * @param  array{id: string, service_type?: string, route_id: ?string, reservation_id: ?string, branch_id: ?string, origin?: string, unplanned?: ?array<string, mixed>, regularization?: ?array<string, mixed>}  $service
      * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, closed_cause?: ?string, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
      * @param  list<array{id: string, position: int, stop_type: string}>  $stops
      * @param  array<string, ?string>  $supplierNames
+     * @param  array<string, string>  $placeNames  Places declared by unplanned services.
      * @return array<string, mixed>
      */
     public static function project(
@@ -26,6 +27,7 @@ final class OperationServiceProjection
         array $supplierNames,
         DateTimeImmutable $asOf,
         bool $resourceConflict = false,
+        array $placeNames = [],
     ): array {
         $scheduledAt = new DateTimeImmutable((string) $detail['sort_instant']);
         $assignment = match ($mission['assignment_kind']) {
@@ -40,8 +42,15 @@ final class OperationServiceProjection
             default => null,
         };
 
+        $unplanned = ($service['unplanned'] ?? null) === null
+            ? null
+            : UnplannedServiceProjection::project($service, $mission['execution_status'], $detail, $placeNames);
+        $originName = $detail['origin_name'] ?? $placeNames[$detail['origin_id'] ?? ''] ?? null;
+        $destinationName = $detail['destination_name'] ?? $placeNames[$detail['destination_id'] ?? ''] ?? null;
+
         $common = [
             'id'               => $service['id'],
+            'origin'           => $service['origin'] ?? 'reservation',
             'mission_id'       => $mission['id'],
             'revision'         => $mission['revision'],
             'reservation_id'   => $service['reservation_id'],
@@ -73,7 +82,8 @@ final class OperationServiceProjection
                     'recorded_at'      => $mission['no_show_evidence']['recorded_at'],
                 ]
                 : null,
-            'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf, $resourceConflict),
+            'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf, $resourceConflict,
+                $unplanned !== null && in_array($unplanned['regularization']['status'], RegularizationState::UNRESOLVED, true)),
             'as_of'            => OperationText::formatBusinessInstant($asOf),
         ];
 
@@ -102,7 +112,7 @@ final class OperationServiceProjection
             'id'         => $stop['id'],
             'position'   => $stop['position'],
             'stop_type'  => $stop['stop_type'],
-            'place_name' => $stop['stop_type'] === 'pickup' ? $detail['origin_name'] : $detail['destination_name'],
+            'place_name' => $stop['stop_type'] === 'pickup' ? $originName : $destinationName,
         ], $stops);
 
         return [
@@ -113,9 +123,10 @@ final class OperationServiceProjection
             'kind'             => $detail['kind'],
             'flight'           => $detail['flight'],
             'mode'             => $detail['mode'],
-            'origin_name'      => $detail['origin_name'],
-            'destination_name' => $detail['destination_name'],
+            'origin_name'      => $originName,
+            'destination_name' => $destinationName,
             'stops'            => $projectedStops,
+            'unplanned'        => $unplanned,
         ];
     }
 

@@ -20,6 +20,9 @@ use stdClass;
 
 final readonly class PostgresOperationStore implements OperationStore
 {
+    /** Once linked, an unplanned service belongs to the branch of its reservation. */
+    private const BRANCH = 'CASE WHEN linked.id IS NULL THEN svc.branch_id ELSE linked.branch_id END';
+
     public function __construct(private ConnectionInterface $database) {}
 
     public function atomic(string $operator, string $operationId, callable $work): array
@@ -38,9 +41,18 @@ final readonly class PostgresOperationStore implements OperationStore
     public function previous(string $operator, string $operationId): ?array
     {
         $row = $this->eventQuery($operator)->where('operation_id', $operationId)->first();
+        if ($row !== null) {
+            return [
+                ...$this->event($row),
+                'fingerprint'         => $row->fingerprint,
+                'actor_membership_id' => $row->actor_membership_id,
+            ];
+        }
+        $row = $this->database->table('apollo_operations_regularization_events')
+            ->where('operator_id', $operator)->where('operation_id', $operationId)->first();
 
         return $row === null ? null : [
-            ...$this->event($row),
+            'actor_user_id'       => (int) $row->actor_user_id,
             'fingerprint'         => $row->fingerprint,
             'actor_membership_id' => $row->actor_membership_id,
         ];
@@ -54,7 +66,14 @@ final readonly class PostgresOperationStore implements OperationStore
 
         $bundles = $this->bundles($operator, $this->services($operator, $branchId, $filters)
             ->where('svc.service_type', 'transfer')
-            ->whereIn('svc.route_id', $routeIds)
+            ->whereIn('svc.id', $this->database->table('apollo_operations_services')
+                ->where('operator_id', $operator)->whereIn('route_id', $routeIds)->select('id')
+                ->union($this->database->table('apollo_operations_regularizations as link')
+                    ->join('apollo_operations_services as origin', function ($join): void {
+                        $join->on('origin.operator_id', '=', 'link.operator_id')
+                            ->on('origin.id', '=', 'link.linked_service_id');
+                    })
+                    ->where('link.operator_id', $operator)->whereIn('origin.route_id', $routeIds)->select('link.service_id')))
             ->where('m.closed', false));
 
         $result = [];
@@ -96,6 +115,34 @@ final readonly class PostgresOperationStore implements OperationStore
             }));
     }
 
+    public function unlinkedOn(string $operator, ?string $branchId, array $businessDates, array $filters): array
+    {
+        return $businessDates === [] ? [] : $this->bundles($operator, $this->services($operator, $branchId, $filters)
+            ->whereIn('declared.business_date', $businessDates)
+            ->whereNull('regularization.linked_service_id')
+            ->where('m.closed', false));
+    }
+
+    public function unplanned(string $operator, ?string $branchId, ?string $status, int $page): array
+    {
+        $query = $this->services($operator, $branchId)->whereNotNull('declared.service_id');
+        if ($status !== null) {
+            $query->where('regularization.status', $status);
+        }
+        $bundles = $this->bundles($operator, $query
+            ->orderByRaw("CASE WHEN regularization.status IN ('pending', 'investigating') THEN 0 ELSE 1 END")
+            ->orderBy('declared.scheduled_at')
+            ->orderBy('svc.id')
+            ->offset(($page - 1) * Operations::PAGE_SIZE)
+            ->limit(Operations::PAGE_SIZE + 1));
+
+        return [
+            'data'     => array_slice($bundles, 0, Operations::PAGE_SIZE),
+            'page'     => $page,
+            'has_more' => $page < Operations::MAX_PAGE && count($bundles) > Operations::PAGE_SIZE,
+        ];
+    }
+
     public function findByServiceId(string $operator, ?string $branchId, string $serviceId): ?array
     {
         return $this->findOne($operator, $branchId, 'svc.id', $serviceId);
@@ -116,6 +163,7 @@ final readonly class PostgresOperationStore implements OperationStore
         array $afterMission,
         ?array $evidence = null,
         ?string $occurredAt = null,
+        array $changedFields = [],
     ): array {
         $operator = $actor->operatorId;
         $missionId = $afterMission['id'];
@@ -126,16 +174,19 @@ final readonly class PostgresOperationStore implements OperationStore
                 ->where('id', $missionId)
                 ->where('revision', $beforeMission['revision'])
                 ->update([
-                    'planning_status'  => $afterMission['planning_status'],
-                    'execution_status' => $afterMission['execution_status'],
-                    'route_changed'    => $afterMission['route_changed'],
-                    'assignment_kind'  => $afterMission['assignment_kind'],
-                    'supplier_id'      => $afterMission['supplier_id'],
-                    'driver_name'      => $afterMission['driver_name'],
-                    'vehicle_label'    => $afterMission['vehicle_label'],
-                    'driver_id'        => $afterMission['driver_id'] ?? null,
-                    'vehicle_id'       => $afterMission['vehicle_id'] ?? null,
-                    'no_show_evidence' => ($afterMission['no_show_evidence'] ?? null) === null
+                    'planning_status'     => $afterMission['planning_status'],
+                    'execution_status'    => $afterMission['execution_status'],
+                    'route_changed'       => $afterMission['route_changed'],
+                    'closed'              => $afterMission['closed'],
+                    'closed_cause'        => $afterMission['closed_cause'],
+                    'closed_scheduled_at' => $afterMission['closed_scheduled_at'],
+                    'assignment_kind'     => $afterMission['assignment_kind'],
+                    'supplier_id'         => $afterMission['supplier_id'],
+                    'driver_name'         => $afterMission['driver_name'],
+                    'vehicle_label'       => $afterMission['vehicle_label'],
+                    'driver_id'           => $afterMission['driver_id'] ?? null,
+                    'vehicle_id'          => $afterMission['vehicle_id'] ?? null,
+                    'no_show_evidence'    => ($afterMission['no_show_evidence'] ?? null) === null
                         ? null
                         : json_encode($afterMission['no_show_evidence'], JSON_THROW_ON_ERROR),
                     'revision' => $afterMission['revision'],
@@ -153,7 +204,7 @@ final readonly class PostgresOperationStore implements OperationStore
                 'actor_membership_id' => $actor->membershipId,
                 'fingerprint'         => $fingerprint,
                 'reason'              => $reason,
-                'changed_fields'      => '[]',
+                'changed_fields'      => json_encode($changedFields, JSON_THROW_ON_ERROR),
                 'before'              => json_encode(OperationServiceProjection::eventState($beforeMission), JSON_THROW_ON_ERROR),
                 'after'               => json_encode(OperationServiceProjection::eventState($afterMission), JSON_THROW_ON_ERROR),
                 'evidence'            => $evidence === null ? null : json_encode($evidence, JSON_THROW_ON_ERROR),
@@ -209,13 +260,27 @@ final readonly class PostgresOperationStore implements OperationStore
                 $join->on('m.operator_id', '=', 'ms.operator_id')
                     ->on('m.id', '=', 'ms.mission_id');
             })
+            ->leftJoin('apollo_operations_unplanned_services as declared', function ($join): void {
+                $join->on('declared.operator_id', '=', 'svc.operator_id')
+                    ->on('declared.service_id', '=', 'svc.id');
+            })
+            ->leftJoin('apollo_operations_regularizations as regularization', function ($join): void {
+                $join->on('regularization.operator_id', '=', 'svc.operator_id')
+                    ->on('regularization.service_id', '=', 'svc.id');
+            })
+            ->leftJoin('apollo_operations_services as linked', function ($join): void {
+                $join->on('linked.operator_id', '=', 'regularization.operator_id')
+                    ->on('linked.id', '=', 'regularization.linked_service_id');
+            })
             ->where('svc.operator_id', $operator)
-            ->select([
+            ->selectRaw('COALESCE(linked.route_id, svc.route_id) AS route_id,
+                COALESCE(linked.reservation_id, svc.reservation_id) AS reservation_id,
+                '.self::BRANCH.' AS branch_id, to_jsonb(declared) AS declared, to_jsonb(regularization) AS regularization')
+            ->addSelect([
                 'svc.id as service_id',
                 'svc.service_type',
-                'svc.route_id',
-                'svc.reservation_id',
-                'svc.branch_id',
+                'svc.origin',
+                'svc.branch_id as own_branch_id',
                 'm.id as mission_id',
                 'm.planning_status',
                 'm.execution_status',
@@ -234,7 +299,7 @@ final readonly class PostgresOperationStore implements OperationStore
             ]);
 
         if ($branchId !== null) {
-            $query->where('svc.branch_id', $branchId);
+            $query->whereRaw(self::BRANCH.' = ?', [$branchId]);
         }
         if (isset($filters['type'])) {
             $query->where('svc.service_type', $filters['type']);
@@ -299,8 +364,12 @@ final readonly class PostgresOperationStore implements OperationStore
                 'id'             => (string) $row->service_id,
                 'service_type'   => (string) $row->service_type,
                 'route_id'       => $row->route_id === null ? null : (string) $row->route_id,
-                'reservation_id' => (string) $row->reservation_id,
+                'reservation_id' => $row->reservation_id === null ? null : (string) $row->reservation_id,
                 'branch_id'      => $row->branch_id === null ? null : (string) $row->branch_id,
+                'own_branch_id'  => $row->own_branch_id === null ? null : (string) $row->own_branch_id,
+                'origin'         => (string) $row->origin,
+                'unplanned'      => $row->declared === null ? null : json_decode((string) $row->declared, true, flags: JSON_THROW_ON_ERROR),
+                'regularization' => $row->regularization === null ? null : json_decode((string) $row->regularization, true, flags: JSON_THROW_ON_ERROR),
             ],
             'mission' => [
                 'id'                  => (string) $row->mission_id,

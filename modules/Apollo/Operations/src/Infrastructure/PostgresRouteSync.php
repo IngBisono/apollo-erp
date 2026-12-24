@@ -14,6 +14,7 @@ use Apollo\Reservations\Contracts\TransferRouteKind;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
+use stdClass;
 
 final readonly class PostgresRouteSync implements RouteSync
 {
@@ -56,22 +57,19 @@ final readonly class PostgresRouteSync implements RouteSync
             return false;
         }
 
-        $missionId = $this->database->table('apollo_operations_mission_services')
+        $mission = $this->lockMission($request->operatorId, (string) $serviceId);
+        // Read only once the route mission is held: linking an unplanned service withdraws it under the same lock.
+        $unplannedServiceId = $this->database->table('apollo_operations_regularizations')
             ->where('operator_id', $request->operatorId)
-            ->where('service_id', $serviceId)
-            ->value('mission_id');
-        if ($missionId === null) {
-            return false;
+            ->where('linked_service_id', $serviceId)
+            ->value('service_id');
+        if ($unplannedServiceId !== null) {
+            $mission = $this->lockMission($request->operatorId, (string) $unplannedServiceId);
         }
-
-        $mission = $this->database->table('apollo_operations_missions')
-            ->where('operator_id', $request->operatorId)
-            ->where('id', $missionId)
-            ->lockForUpdate()
-            ->first();
         if ($mission === null) {
             return false;
         }
+        $missionId = (string) $mission->id;
 
         $suspended = $mission->closed_cause === RouteWithdrawalCause::ReservationSuspended->value;
         if ($request->withdrawal !== null) {
@@ -144,7 +142,7 @@ final readonly class PostgresRouteSync implements RouteSync
             'event_type'          => $eventType,
             'actor_user_id'       => $request->actorUserId,
             'actor_membership_id' => $request->actorMembershipId,
-            'fingerprint'         => $this->fingerprint($request, (string) $missionId, $eventType),
+            'fingerprint'         => $this->fingerprint($request, $missionId, $eventType),
             'reason'              => null,
             'changed_fields'      => json_encode($request->changedFields, JSON_THROW_ON_ERROR),
             'before'              => json_encode(OperationServiceProjection::eventState($beforeState), JSON_THROW_ON_ERROR),
@@ -153,6 +151,20 @@ final readonly class PostgresRouteSync implements RouteSync
         ]);
 
         return true;
+    }
+
+    private function lockMission(string $operator, string $serviceId): ?stdClass
+    {
+        $missionId = $this->database->table('apollo_operations_mission_services')
+            ->where('operator_id', $operator)
+            ->where('service_id', $serviceId)
+            ->value('mission_id');
+
+        return $missionId === null ? null : $this->database->table('apollo_operations_missions')
+            ->where('operator_id', $operator)
+            ->where('id', $missionId)
+            ->lockForUpdate()
+            ->first();
     }
 
     private function createServiceAndMission(RouteSyncRequest $request): void

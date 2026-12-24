@@ -14,6 +14,17 @@ final class MissionState
 
     public const TRANSITION_TARGET_STATUSES = ['pending', 'in_progress', 'completed'];
 
+    public const UNASSIGNED = [
+        'planning_status' => 'unassigned',
+        'route_changed'   => false,
+        'assignment_kind' => null,
+        'supplier_id'     => null,
+        'driver_name'     => null,
+        'vehicle_label'   => null,
+        'driver_id'       => null,
+        'vehicle_id'      => null,
+    ];
+
     /**
      * @param  array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
      * @return array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}
@@ -32,18 +43,7 @@ final class MissionState
                 throw new OperationStateConflict('invalid_transition');
             }
 
-            return [
-                ...$mission,
-                'planning_status' => 'unassigned',
-                'route_changed'   => false,
-                'assignment_kind' => null,
-                'supplier_id'     => null,
-                'driver_name'     => null,
-                'vehicle_label'   => null,
-                'driver_id'       => null,
-                'vehicle_id'      => null,
-                'revision'        => $mission['revision'] + 1,
-            ];
+            return [...$mission, ...self::UNASSIGNED, 'revision' => $mission['revision'] + 1];
         }
         if ($execution === 'in_progress' && $reason === null) {
             throw new InvalidArgumentException('Reason is required when changing assignment in progress.');
