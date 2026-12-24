@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-4nCwFfX1UE4C9VJ4Rn/Isz05A9uCjj4VuN7m8raw9Gg='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-eYyP2sHagQnT4unNN5jmJWV6kkIpJbgRcS8sxk7DkfE='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1375,6 +1375,83 @@ textarea.input {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
+}
+.operation-indicators {
+  display: grid;
+  gap: 12px;
+}
+.operation-indicators h2,
+.operation-indicators p {
+  margin: 0;
+}
+.operation-indicators-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.operation-indicator-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.operation-indicator {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+}
+.operation-indicator-label {
+  font-size: 13px;
+  line-height: 1.25;
+}
+.operation-indicator-label svg {
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.operation-indicator-figure {
+  font-size: 20px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.operation-indicator-empty {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.operation-indicator-empty .operation-indicator-figure {
+  font-weight: 400;
+}
+.operation-indicator[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--subtle);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.operation-indicator[aria-pressed="true"] .operation-indicator-label {
+  font-weight: 600;
+}
+.operation-assignee-notes {
+  flex: 1 1 100%;
+  order: 1;
+}
+.operation-assignee-notes p {
+  margin: 0;
+}
+.operation-assignee-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
 }
 .operation-attention-list {
   display: flex;
@@ -2820,14 +2897,14 @@ pre {
 <section class="api-operation" aria-labelledby="listOperationServices">
 <h2 id="listOperationServices" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/services</h2>
 <p><code>listOperationServices</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Unplanned services appear on their declared date until regularized and on the date of their reservation afterwards. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Transfer mode filters apply to transfer services only. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, together with rejected unplanned services and with route missions that an unplanned service performs. closed=true returns only those scheduled for the date when they were withdrawn.</p>
+<p lang="en">Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Unplanned services appear on their declared date until regularized and on the date of their reservation afterwards. Daily view for one America/Santo_Domingo business_date, up to 50 per page with derived server-side attention flags and no pricing fields. Transfer mode filters apply to transfer services only. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, together with rejected unplanned services and with route missions that an unplanned service performs. closed=true returns only those scheduled for the date when they were withdrawn. sort=time (default) orders by scheduled_at and service id. sort=priority puts first: 1) overdue; 2) starting within 60 minutes with a problem; 3) starting between 60 and 120 minutes with a problem; 4) starting within 60 minutes; 5) starting between 60 and 120 minutes; 6) later or in progress with a problem; 7) other pending or in progress; 8) completed or no-show; then by scheduled_at and service id. A problem is unassigned, route_changed or resource_conflict. Pages of the priority order are consistent for the same as_of. At most one of driver_id, vehicle_id and supplier_id is accepted; an unknown id returns no services, and so does one of another operator. With closed=true, indicator and sort=priority are rejected with 422.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
     &quot;ApolloSession&quot;: []
   }
 ]</code></pre></details>
-<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
   {
     &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
@@ -2905,17 +2982,73 @@ pre {
     }
   },
   {
+    &quot;name&quot;: &quot;driver_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;vehicle_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;supplier_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;indicator&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;unassigned&quot;,
+        &quot;route_changed&quot;,
+        &quot;resource_conflict&quot;,
+        &quot;unregularized&quot;,
+        &quot;next_60&quot;,
+        &quot;next_120&quot;,
+        &quot;overdue&quot;,
+        &quot;no_show&quot;,
+        &quot;unplanned&quot;
+      ]
+    }
+  },
+  {
+    &quot;name&quot;: &quot;sort&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;time&quot;,
+        &quot;priority&quot;
+      ],
+      &quot;default&quot;: &quot;time&quot;
+    }
+  },
+  {
     &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
   }
 ]</code></pre></details>
 <p class="muted">Sin cuerpo de solicitud declarado.</p>
-<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationServicePage">OperationServicePage</a></p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationDayPage">OperationDayPage</a></p>
 <pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
   &quot;description&quot;: &quot;Daily operational services&quot;,
   &quot;content&quot;: {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
-        &quot;$ref&quot;: &quot;#/components/schemas/OperationServicePage&quot;
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDayPage&quot;
       }
     }
   }
@@ -12326,6 +12459,145 @@ pre {
   &quot;properties&quot;: {
     &quot;data&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/OperationService&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDayIndicators" tabindex="-1"><details><summary>OperationDayIndicators</summary>
+<pre tabindex="0" aria-label="OperationDayIndicators: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;description&quot;: &quot;Services of the day in each indicator, with every filter applied except indicator itself. A service may count in several. next_60 and next_120 exclude each other: up to 60 minutes, and from 60 to 120.&quot;,
+  &quot;required&quot;: [
+    &quot;unassigned&quot;,
+    &quot;route_changed&quot;,
+    &quot;resource_conflict&quot;,
+    &quot;unregularized&quot;,
+    &quot;next_60&quot;,
+    &quot;next_120&quot;,
+    &quot;overdue&quot;,
+    &quot;no_show&quot;,
+    &quot;unplanned&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;unassigned&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;route_changed&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;resource_conflict&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;unregularized&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;next_60&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;next_120&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;overdue&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;no_show&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;unplanned&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationAssignee" tabindex="-1"><details><summary>OperationAssignee</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationAssignee: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;kind&quot;,
+    &quot;id&quot;,
+    &quot;name&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;kind&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;driver&quot;,
+        &quot;supplier&quot;,
+        &quot;vehicle&quot;
+      ]
+    },
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDayPage" tabindex="-1"><details><summary>OperationDayPage</summary><p>Referencias: <a href="#schemas-OperationAssignee">OperationAssignee</a> · <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationDayIndicators">OperationDayIndicators</a> · <a href="#schemas-OperationService">OperationService</a></p>
+<pre tabindex="0" aria-label="OperationDayPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;,
+    &quot;as_of&quot;,
+    &quot;indicators&quot;,
+    &quot;assignees&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationService&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;as_of&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;indicators&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/OperationDayIndicators&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null with closed=true: withdrawn services raise no indicators.&quot;
+    },
+    &quot;assignees&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;description&quot;: &quot;Drivers, vehicles and suppliers assigned by id to any service of the day in scope, whatever the filters. Assignments written by hand have no id and are not listed.&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignee&quot;
+      }
     }
   }
 }</code></pre></details></div>

@@ -21,7 +21,10 @@ export type OperationRegularizationEventPage =
 export type OperationRegularizationStatus = OperationUnplannedDetails["regularization"]["status"];
 export type OperationExcursionService = components["schemas"]["OperationExcursionService"];
 export type OperationExcursionPickup = components["schemas"]["OperationExcursionPickup"];
-export type OperationServicePage = components["schemas"]["OperationServicePage"];
+export type OperationDayPage = components["schemas"]["OperationDayPage"];
+export type OperationDayIndicators = components["schemas"]["OperationDayIndicators"];
+export type OperationIndicator = keyof OperationDayIndicators;
+export type OperationAssignee = components["schemas"]["OperationAssignee"];
 export type OperationStop = components["schemas"]["OperationStop"];
 export type OperationAssignmentOwn = components["schemas"]["OperationAssignmentOwn"];
 export type OperationAssignmentSupplier = components["schemas"]["OperationAssignmentSupplier"];
@@ -120,6 +123,9 @@ export type ListOperationServicesFilter = {
   planning_status?: OperationPlanningStatus;
   execution_status?: OperationExecutionStatus;
   mode?: "private" | "shared";
+  indicator?: OperationIndicator;
+  sort?: "time" | "priority";
+  assignee?: Pick<OperationAssignee, "kind" | "id">;
   /** Lists only the services withdrawn from that date. */
   closed?: boolean;
   page?: number;
@@ -141,9 +147,9 @@ export function createOperationsApi(
       actor: Membership,
       filters: ListOperationServicesFilter,
       signal?: AbortSignal,
-    ): Promise<OperationServicePage> {
+    ): Promise<OperationDayPage> {
       const mode = filters.type === "excursion" ? undefined : filters.mode;
-      const result = await runPlatformCall<components["schemas"]["OperationServicePage"]>(
+      const result = await runPlatformCall<OperationDayPage>(
         (bounded) =>
           client.GET("/api/apollo/v1/operations/services", {
             params: {
@@ -154,6 +160,11 @@ export function createOperationsApi(
                 ...(filters.planning_status ? { planning_status: filters.planning_status } : {}),
                 ...(filters.execution_status ? { execution_status: filters.execution_status } : {}),
                 ...(mode ? { mode } : {}),
+                ...(filters.assignee
+                  ? { [`${filters.assignee.kind}_id`]: filters.assignee.id }
+                  : {}),
+                ...(filters.indicator ? { indicator: filters.indicator } : {}),
+                ...(filters.sort === "priority" ? { sort: filters.sort } : {}),
                 ...(filters.closed ? { closed: "true" as const } : {}),
                 ...(filters.page && filters.page > 1 ? { page: filters.page } : {}),
               },

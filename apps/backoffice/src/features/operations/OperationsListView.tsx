@@ -15,15 +15,20 @@ import {
 } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Membership } from "../../api/identity-response";
-import type { OperationService, OperationsApi } from "../../api/operations-api";
+import type { OperationDayPage, OperationService, OperationsApi } from "../../api/operations-api";
 import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { DataTable, type DataTableColumn } from "../../components/DataTable";
 import { FilterBar, type FilterSelectConfig } from "../../components/FilterBar";
 import { Input } from "../../components/Input";
+import { Spinner } from "../../components/Spinner";
 import { es } from "../../i18n/es";
-import { createDefaultOperationsUrlSearch, type OperationsUrlSearch } from "../../lib/url-filters";
+import {
+  createDefaultOperationsUrlSearch,
+  type OperationsUrlSearch,
+  parseOperationAssignee,
+} from "../../lib/url-filters";
 import {
   addCalendarDays,
   isValidCalendarDate,
@@ -31,12 +36,15 @@ import {
 } from "../catalog/catalog-format";
 import { formatPassengersCompact } from "../reservations/reservation-helpers";
 import { OperationActionDialogHost, type OperationActionRequest } from "./OperationActionDialogs";
+import { OperationAssigneeFilter } from "./OperationAssigneeFilter";
 import { OperationAttentionBadges } from "./OperationAttentionBadges";
+import { OperationsIndicators } from "./OperationsIndicators";
 import {
   formatOperationAsOf,
   formatOperationAssignmentSummary,
   formatOperationDateHeading,
   formatOperationExecutionStatus,
+  formatOperationIndicatorLabel,
   formatOperationModeSummary,
   formatOperationServiceCode,
   formatOperationTime,
@@ -75,19 +83,28 @@ export function OperationsListView({
 
   const effectiveMode = search.type === "excursion" ? "all" : search.mode;
 
-  const servicesQuery = useQuery({
-    queryKey: scopedQueryKey(
-      membership,
-      "operations",
-      "list",
-      search.date,
-      search.type,
-      search.planning_status,
-      search.execution_status,
-      effectiveMode,
-      search.closed,
-      search.page,
-    ),
+  // The figures and the people of the day depend only on this part of the key.
+  const scopeKey = scopedQueryKey(
+    membership,
+    "operations",
+    "list",
+    search.date,
+    search.type,
+    search.planning_status,
+    search.execution_status,
+    effectiveMode,
+    search.assignee,
+    search.closed,
+  );
+  const scope = JSON.stringify(scopeKey);
+
+  const servicesQuery = useQuery<OperationDayPage>({
+    queryKey: [...scopeKey, search.indicator, search.sort, search.page],
+    // Another indicator, order or page keeps the figures on screen while its rows load.
+    placeholderData: (previous, previousQuery) =>
+      JSON.stringify(previousQuery?.queryKey.slice(0, scopeKey.length)) === scope
+        ? previous
+        : undefined,
     queryFn: ({ signal }) =>
       operationsApi.listServices(
         membership,
@@ -97,6 +114,9 @@ export function OperationsListView({
           planning_status: search.planning_status !== "all" ? search.planning_status : undefined,
           execution_status: search.execution_status !== "all" ? search.execution_status : undefined,
           mode: effectiveMode !== "all" ? effectiveMode : undefined,
+          assignee: parseOperationAssignee(search.assignee),
+          indicator: search.indicator !== "all" ? search.indicator : undefined,
+          sort: search.sort,
           closed: search.closed,
           page: search.page,
         },
@@ -465,14 +485,10 @@ export function OperationsListView({
     ? columns.filter((column) => column.key !== "attention")
     : columns;
 
-  const hasLoadedData = Boolean(servicesQuery.data);
-  const rows = servicesQuery.data?.data ?? [];
+  const hasLoadedData = Boolean(servicesQuery.data) && !servicesQuery.isPlaceholderData;
+  const rows = hasLoadedData ? (servicesQuery.data?.data ?? []) : [];
   const tableStatus =
-    servicesQuery.isPending && !hasLoadedData
-      ? "loading"
-      : servicesQuery.isError && !hasLoadedData
-        ? "error"
-        : "ready";
+    servicesQuery.isError && !hasLoadedData ? "error" : hasLoadedData ? "ready" : "loading";
   const isStaleError = Boolean(servicesQuery.isError && hasLoadedData);
   const isDefaultToday = search.date === currentToday;
   const dayChangedNotice = currentToday !== openedToday && search.date === openedToday;
@@ -488,13 +504,18 @@ export function OperationsListView({
           <p className="muted">{es.operations.subtitle}</p>
         </div>
         <div className="actions operations-refresh-bar">
-          <span className="help" role="status" aria-live="polite">
+          {/* Not a live region: the indicators announce an update only when a figure changes. */}
+          <span className="help">
             {servicesQuery.data
               ? formatOperationAsOf(servicesQuery.data.as_of)
               : es.operations.refresh.loadingTimestamp}
           </span>
-          <Button pending={servicesQuery.isFetching} onClick={() => void servicesQuery.refetch()}>
-            <RefreshCw aria-hidden="true" />
+          {/* Never disabled: the automatic update must not take the focus away from it. */}
+          <Button
+            aria-busy={servicesQuery.isFetching}
+            onClick={() => void servicesQuery.refetch({ cancelRefetch: false })}
+          >
+            {servicesQuery.isFetching ? <Spinner decorative /> : <RefreshCw aria-hidden="true" />}
             {es.operations.refresh.button}
           </Button>
           <Link to="/app/operaciones/sin-regularizar" className="button-link">
@@ -551,7 +572,17 @@ export function OperationsListView({
             {es.operations.filters.nextDay}
             <ChevronRight aria-hidden="true" />
           </Button>
-          <Button onClick={() => onSearchChange({ ...search, closed: !search.closed, page: 1 })}>
+          <Button
+            onClick={() =>
+              onSearchChange({
+                ...search,
+                closed: !search.closed,
+                indicator: "all",
+                sort: "time",
+                page: 1,
+              })
+            }
+          >
             {search.closed ? <Truck aria-hidden="true" /> : <ArchiveX aria-hidden="true" />}
             {search.closed ? es.operations.withdrawn.showActive : es.operations.withdrawn.show}
           </Button>
@@ -572,6 +603,17 @@ export function OperationsListView({
         </div>
       </section>
 
+      {!search.closed && (
+        <OperationsIndicators
+          indicators={servicesQuery.data?.indicators ?? undefined}
+          scope={scope}
+          selected={search.indicator}
+          sort={search.sort}
+          onSelect={(indicator) => onSearchChange({ ...search, indicator, page: 1 })}
+          onSort={(sort) => onSearchChange({ ...search, sort, page: 1 })}
+        />
+      )}
+
       <FilterBar
         hideSearch
         values={{
@@ -586,7 +628,19 @@ export function OperationsListView({
           { value: "assigned", label: es.operations.planningStatuses.assigned },
         ]}
         extraSelects={extraSelects}
-        extraActiveCount={(isDefaultToday ? 0 : 1) + (search.closed ? 1 : 0)}
+        extraFields={
+          <OperationAssigneeFilter
+            value={search.assignee}
+            assignees={servicesQuery.data?.assignees}
+            onChange={(assignee) => onSearchChange({ ...search, assignee, page: 1 })}
+          />
+        }
+        extraActiveCount={
+          (isDefaultToday ? 0 : 1) +
+          (search.closed ? 1 : 0) +
+          (search.indicator !== "all" ? 1 : 0) +
+          (search.assignee !== "all" ? 1 : 0)
+        }
         onChange={(next) =>
           onSearchChange({
             ...search,
@@ -598,7 +652,7 @@ export function OperationsListView({
           const nowToday = todayInSantoDomingo();
           setCurrentToday(nowToday);
           setOpenedToday(nowToday);
-          onSearchChange(createDefaultOperationsUrlSearch());
+          onSearchChange({ ...createDefaultOperationsUrlSearch(), sort: search.sort });
         }}
       />
 
@@ -666,7 +720,9 @@ export function OperationsListView({
           caption={
             search.closed
               ? es.operations.withdrawn.caption
-              : es.operations.table.captions[search.type]
+              : search.sort === "priority"
+                ? es.operations.sort.priorityCaption
+                : es.operations.table.captions[search.type]
           }
           columns={visibleColumns}
           rows={rows}
@@ -676,23 +732,28 @@ export function OperationsListView({
           emptyTitle={
             search.closed
               ? es.operations.withdrawn.emptyTitle
-              : es.operations.table.emptyTitles[search.type]
+              : search.indicator !== "all"
+                ? es.operations.indicators.emptyTitle(
+                    formatOperationIndicatorLabel(search.indicator),
+                  )
+                : es.operations.table.emptyTitles[search.type]
           }
           emptyDescription={
             search.closed
               ? es.operations.withdrawn.emptyDescriptions[search.type]
-              : es.operations.table.emptyDescriptions[search.type]
+              : search.indicator !== "all"
+                ? es.operations.indicators.emptyDescription
+                : es.operations.table.emptyDescriptions[search.type]
           }
           errorTitle={es.operations.errors.loadListFailed}
           errorDescription={servicesQuery.isError ? servicesQuery.error.message : undefined}
           onRetry={() => void servicesQuery.refetch()}
           pagination={
-            servicesQuery.data
+            servicesQuery.data && hasLoadedData
               ? {
                   page: servicesQuery.data.page,
                   hasMore: servicesQuery.data.has_more,
                   onPageChange: (page) => onSearchChange({ ...search, page }),
-                  disabled: servicesQuery.isFetching,
                 }
               : undefined
           }
