@@ -30,6 +30,12 @@ final readonly class SessionOperatorAccess implements OperatorAccess
         $membership = $this->access->authorizeOperator($userId, $operatorId, $membershipId,
             array_map(Capability::from(...), $capabilities), new DateTimeImmutable);
 
-        return new AuthorizedActor($membership->userId, $membership->id, $membership->operatorId, $membership->branchId);
+        return new AuthorizedActor(
+            $membership->userId,
+            $membership->id,
+            $membership->operatorId,
+            $membership->branchId,
+            array_map(static fn (Capability $capability): string => $capability->value, $membership->capabilities()),
+        );
     }
 }

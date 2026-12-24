@@ -102,7 +102,9 @@ $app->instance(OperatorAccess::class, new class($capabilitiesRef) implements Ope
             throw new AccessDenied;
         }
 
-        return new AuthorizedActor((int) $this->state->userId, 'c518f09e-fe26-4bd0-90a9-be1262486314', OPS_OPERATOR, $this->state->branch);
+        $capabilities = $this->state->capabilities ?? ['operations.view', 'operations.dispatch', 'operations.transition', 'operations.costs'];
+
+        return new AuthorizedActor((int) $this->state->userId, 'c518f09e-fe26-4bd0-90a9-be1262486314', OPS_OPERATOR, $this->state->branch, $capabilities);
     }
 });
 
@@ -1543,7 +1545,15 @@ foreach (['DELETE FROM apollo_operations_drivers', 'DELETE FROM apollo_operation
 
 $capabilitiesRef->capabilities = ['operations.view'];
 fails(fn () => $saveDriver(), AccessDenied::class);
-check($fleet->find(FleetKind::Driver, $driverA['id']) == $driverA, 'operations.view reads drivers');
+$redactedDriverA = $fleet->find(FleetKind::Driver, $driverA['id']);
+check(! array_key_exists('phone', $redactedDriverA) && $redactedDriverA['name'] === $driverA['name']
+    && $redactedDriverA['license_expires_on'] === $driverA['license_expires_on'],
+    'operations.view reads drivers without phone');
+$redactedHistoryA = $fleet->history(FleetKind::Driver, $driverA['id'], 1)['data'];
+check(($redactedHistoryA[0]['restricted_changes'] ?? []) === ['phone']
+    && ! array_key_exists('phone', $redactedHistoryA[0]['before'])
+    && ! array_key_exists('phone', $redactedHistoryA[0]['after']),
+    'operations.view driver history omits phone and marks restricted phone change');
 $capabilitiesRef->capabilities = ['operations.transition', 'reservations.view', 'reservations.manage'];
 fails(fn () => $fleet->list(FleetKind::Driver, [], 1), AccessDenied::class);
 fails(fn () => $fleet->history(FleetKind::Vehicle, $vehicleA['id'], 1), AccessDenied::class);
@@ -1568,6 +1578,35 @@ $restingDriver = $saveDriver(['name' => 'De descanso', 'unavailability' => [
 $workshopVehicle = $saveVehicle(['name' => 'En taller', 'unavailability' => [
     ['starts_at' => '2032-01-19T10:00:00-04:00', 'ends_at' => '2032-01-20T10:00:01-04:00', 'reason' => 'Mantenimiento'],
 ]]);
+// Edit only restingDriver's unavailability reason and verify read-only vs dispatch projection + vehicle preservation.
+$restingDriverUpdated = $saveDriver([
+    'name'           => $restingDriver['name'],
+    'phone'          => '809-555-9876',
+    'unavailability' => [
+        ['starts_at' => '2032-01-20T10:00:00-04:00', 'ends_at' => '2032-01-20T18:00:00-04:00', 'reason' => 'Reposo privado'],
+    ],
+], $restingDriver['id'], 1);
+$capabilitiesRef->capabilities = ['operations.view'];
+$restingListJson = json_encode($fleet->list(FleetKind::Driver, ['q' => 'descanso'], 1)['data'], JSON_THROW_ON_ERROR);
+$restingDetailViewOnly = $fleet->find(FleetKind::Driver, $restingDriver['id']);
+$restingHistoryViewOnly = $fleet->history(FleetKind::Driver, $restingDriver['id'], 1)['data'];
+check(! array_key_exists('phone', $restingDetailViewOnly)
+    && ! array_key_exists('reason', $restingDetailViewOnly['unavailability'][0])
+    && $restingDetailViewOnly['unavailability'][0]['starts_at'] === '2032-01-20T10:00:00-04:00'
+    && $restingDetailViewOnly['unavailability'][0]['ends_at'] === '2032-01-20T18:00:00-04:00'
+    && ($restingHistoryViewOnly[0]['restricted_changes'] ?? []) === ['phone', 'unavailability_reason']
+    && ! str_contains($restingListJson.json_encode([$restingDetailViewOnly, $restingHistoryViewOnly], JSON_THROW_ON_ERROR), '809-555-9876')
+    && ! str_contains($restingListJson.json_encode([$restingDetailViewOnly, $restingHistoryViewOnly], JSON_THROW_ON_ERROR), 'Reposo privado')
+    && ! str_contains($restingListJson.json_encode([$restingDetailViewOnly, $restingHistoryViewOnly], JSON_THROW_ON_ERROR), 'Descanso'),
+    'Read-only driver list, detail and history omit phone and unavailability reasons while keeping dates');
+$workshopVehicleViewOnly = $fleet->find(FleetKind::Vehicle, $workshopVehicle['id']);
+check($workshopVehicleViewOnly['unavailability'][0]['reason'] === 'Mantenimiento', 'Vehicle unavailability reason stays visible to operations.view');
+$capabilitiesRef->capabilities = ['operations.dispatch', 'operations.view'];
+$restingDetailDispatch = $fleet->find(FleetKind::Driver, $restingDriver['id']);
+check($restingDetailDispatch['phone'] === '809-555-9876'
+    && $restingDetailDispatch['unavailability'][0]['reason'] === 'Reposo privado',
+    'Dispatch receives phone and reason immediately without cache interference');
+$capabilitiesRef->capabilities = null;
 $smallVehicle = $saveVehicle(['name' => 'Sedán', 'passengerCapacity' => 1]);
 $conflicts(fn () => $assignFleet($first, $expiredDriver['id'], $vehicleA['id'], 'Con motivo'), 'license_expired', 'A reason never lifts an expired license');
 $conflicts(fn () => $assignFleet($first, $restingDriver['id'], $vehicleA['id'], 'Con motivo'), 'resource_unavailable', 'Driver unavailability blocks');

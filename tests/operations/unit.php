@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\AttentionEvaluator;
 use Apollo\Operations\Domain\DriverInput;
+use Apollo\Operations\Domain\DriverProjection;
 use Apollo\Operations\Domain\MissionState;
 use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationServiceProjection;
@@ -509,5 +510,54 @@ check(UnplannedServiceProjection::project($unplannedService, 'completed', $reser
     && UnplannedServiceProjection::operationalInstant($unplannedService, 'pending', $reservedDetail) == new DateTimeImmutable('2030-01-15T05:00:00Z')
     && UnplannedServiceProjection::operationalInstant($unplannedService, 'in_progress', $reservedDetail) == new DateTimeImmutable('2030-01-15T03:59:59Z'),
     'Once started, what was declared is what was performed');
+
+// Driver privacy projection: omit phone & unavailability reason unless caller has operations.dispatch.
+$rawDriverV1 = [
+    'id'                 => $id,
+    'name'               => 'Luis Chofer',
+    'phone'              => '809-555-0199',
+    'languages'          => ['es'],
+    'license_expires_on' => '2033-05-01',
+    'active'             => true,
+    'unavailability'     => [
+        ['starts_at' => '2030-01-15T08:00:00-04:00', 'ends_at' => '2030-01-15T12:00:00-04:00', 'reason' => 'Cita personal'],
+    ],
+    'revision' => 1,
+];
+$rawDriverV2Phone = [...$rawDriverV1, 'phone' => null, 'revision' => 2];
+$rawDriverV3Reason = [
+    ...$rawDriverV2Phone,
+    'unavailability' => [
+        ['starts_at' => '2030-01-15T08:00:00-04:00', 'ends_at' => '2030-01-15T12:00:00-04:00', 'reason' => 'Descanso medico'],
+    ],
+    'revision' => 3,
+];
+check(DriverProjection::forReader($rawDriverV1, true) === $rawDriverV1, 'Dispatch keeps full driver record');
+check(DriverProjection::forReader($rawDriverV2Phone, true)['phone'] === null, 'Dispatch distinguishes null phone');
+$redactedV1 = DriverProjection::forReader($rawDriverV1, false);
+check(! array_key_exists('phone', $redactedV1)
+    && $redactedV1['license_expires_on'] === '2033-05-01'
+    && $redactedV1['unavailability'] === [['starts_at' => '2030-01-15T08:00:00-04:00', 'ends_at' => '2030-01-15T12:00:00-04:00']]
+    && ! str_contains(json_encode($redactedV1, JSON_THROW_ON_ERROR), '809-555-0199')
+    && ! str_contains(json_encode($redactedV1, JSON_THROW_ON_ERROR), 'Cita personal'),
+    'Read-only projection omits phone and unavailability reason while preserving dates and license');
+$histPhoneOnly = DriverProjection::historyForReader([
+    'operation_id' => $id, 'entity_id' => $id, 'actor_user_id' => 1, 'before' => $rawDriverV1, 'after' => $rawDriverV2Phone, 'occurred_at' => '2030-01-15T12:00:00+00:00',
+], false);
+$histReasonOnly = DriverProjection::historyForReader([
+    'operation_id' => $missionId, 'entity_id' => $id, 'actor_user_id' => 1, 'before' => $rawDriverV2Phone, 'after' => $rawDriverV3Reason, 'occurred_at' => '2030-01-15T12:05:00+00:00',
+], false);
+$histInitial = DriverProjection::historyForReader([
+    'operation_id' => $supplierId, 'entity_id' => $id, 'actor_user_id' => 1, 'before' => null, 'after' => $rawDriverV1, 'occurred_at' => '2030-01-15T11:55:00+00:00',
+], false);
+check(($histPhoneOnly['restricted_changes'] ?? []) === ['phone']
+    && ($histReasonOnly['restricted_changes'] ?? []) === ['unavailability_reason']
+    && ! array_key_exists('restricted_changes', $histInitial)
+    && ! array_key_exists('phone', $histPhoneOnly['before']) && ! array_key_exists('phone', $histPhoneOnly['after'])
+    && ! array_key_exists('reason', $histReasonOnly['after']['unavailability'][0])
+    && ! str_contains(json_encode([$histInitial, $histPhoneOnly, $histReasonOnly], JSON_THROW_ON_ERROR), 'Cita personal')
+    && ! str_contains(json_encode([$histInitial, $histPhoneOnly, $histReasonOnly], JSON_THROW_ON_ERROR), 'Descanso medico')
+    && ! str_contains(json_encode([$histInitial, $histPhoneOnly, $histReasonOnly], JSON_THROW_ON_ERROR), '809-555-0199'),
+    'History flags hidden phone or reason changes without exposing values');
 
 echo "Apollo operations domain verified\n";

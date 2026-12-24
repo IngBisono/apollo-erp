@@ -37,6 +37,17 @@ const reservationsOnlyMembership: MembershipFixture = {
   scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
 };
 
+const opsViewOnlyMembership: MembershipFixture = {
+  id: "90000000-0000-4000-8000-000000000003",
+  profile: "operations",
+  label: "Operaciones Solo Lectura",
+  package_version: 1,
+  revision: 1,
+  additional_package: null,
+  capabilities: ["operations.view"],
+  scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
+};
+
 const SERVICE_1_ID = "aaaa1111-1111-4111-8111-111111111111";
 const MISSION_1_ID = "bbbb1111-1111-4111-8111-111111111111";
 const SERVICE_2_ID = "aaaa2222-2222-4222-8222-222222222222";
@@ -238,6 +249,7 @@ async function installMockOperationsBackend(
     excursionSuppliersByExcursionId?: Record<string, { id: string; name: string }[]>;
     initialEventsByService?: [string, unknown[]][];
     initialDrivers?: MockDriverRecord[];
+    initialDriverHistory?: [string, unknown[]][];
     initialVehicles?: MockVehicleRecord[];
     customResourcesByMission?: Record<
       string,
@@ -466,9 +478,52 @@ async function installMockOperationsBackend(
           revision: 1,
         },
       ];
-  const driverHistory = new Map<string, unknown[]>();
+  const driverHistory = new Map<string, unknown[]>(options?.initialDriverHistory ?? []);
   const vehicleHistory = new Map<string, unknown[]>();
-  const memberships = [fullOpsMembership, reservationsOnlyMembership];
+  const memberships = [fullOpsMembership, opsViewOnlyMembership, reservationsOnlyMembership];
+  const canDispatch = () => activeMembership.capabilities.includes("operations.dispatch");
+  const redactDriver = (driver: MockDriverRecord) => {
+    if (canDispatch()) return driver;
+    const { phone: _phone, unavailability, ...rest } = driver;
+    return {
+      ...rest,
+      unavailability: unavailability.map(({ starts_at, ends_at }) => ({ starts_at, ends_at })),
+    };
+  };
+  const redactDriverChange = (rawChange: unknown) => {
+    if (canDispatch()) return rawChange;
+    const change = rawChange as {
+      operation_id: string;
+      entity_id: string;
+      actor_user_id: number | null;
+      actor_name: string | null;
+      before: MockDriverRecord | null;
+      after: MockDriverRecord;
+      occurred_at: string;
+    };
+    const restricted: ("phone" | "unavailability_reason")[] = [];
+    if (change.before && (change.before.phone ?? null) !== (change.after.phone ?? null)) {
+      restricted.push("phone");
+    }
+    if (change.before) {
+      const stripReason = (list: MockDriverRecord["unavailability"]) =>
+        list.map(({ starts_at, ends_at }) => `${starts_at}|${ends_at}`).join(";");
+      const fullReason = (list: MockDriverRecord["unavailability"]) =>
+        list.map(({ starts_at, ends_at, reason }) => `${starts_at}|${ends_at}|${reason}`).join(";");
+      if (
+        stripReason(change.before.unavailability) === stripReason(change.after.unavailability) &&
+        fullReason(change.before.unavailability) !== fullReason(change.after.unavailability)
+      ) {
+        restricted.push("unavailability_reason");
+      }
+    }
+    return {
+      ...change,
+      before: change.before ? redactDriver(change.before) : null,
+      after: redactDriver(change.after),
+      ...(restricted.length > 0 ? { restricted_changes: restricted } : {}),
+    };
+  };
 
   await page.route("**/api/apollo/v1/**", async (route) => {
     const request = route.request();
@@ -595,7 +650,7 @@ async function installMockOperationsBackend(
         await route.fulfill({
           status: 200,
           headers,
-          body: JSON.stringify({ data: filtered, page: 1, has_more: false }),
+          body: JSON.stringify({ data: filtered.map(redactDriver), page: 1, has_more: false }),
         });
         return;
       }
@@ -636,7 +691,7 @@ async function installMockOperationsBackend(
           status: 200,
           headers,
           body: JSON.stringify({
-            data: driverHistory.get(driverHistoryMatch[1]) ?? [],
+            data: (driverHistory.get(driverHistoryMatch[1]) ?? []).map(redactDriverChange),
             page: 1,
             has_more: false,
           }),
@@ -650,7 +705,9 @@ async function installMockOperationsBackend(
         await route.fulfill({
           status: found ? 200 : 404,
           headers,
-          body: JSON.stringify(found ? { data: found } : { error: { code: "not_found" } }),
+          body: JSON.stringify(
+            found ? { data: redactDriver(found) } : { error: { code: "not_found" } },
+          ),
         });
         return;
       }
@@ -2872,6 +2929,167 @@ test("F29b large fleet (30 drivers), local filter, assigned non-eligible, focus 
   expect(darkContrast.nameRatio).toBeGreaterThanOrEqual(4.5);
   expect(darkContrast.reasonRatio).toBeGreaterThanOrEqual(4.5);
   await captureF29bSnapshot(page, "asignacion-flota-30-oscuro", true);
+
+  expect(errors).toEqual([]);
+});
+
+async function captureF29cSnapshot(page: Page, name: string, modal = false) {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    const axe = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(axe.violations).toEqual([]);
+    if (process.env.APOLLO_F29C_SHOTS) {
+      mkdirSync(process.env.APOLLO_F29C_SHOTS, { recursive: true });
+      await page.screenshot({
+        path: join(process.env.APOLLO_F29C_SHOTS, `${name}-${width}.png`),
+        fullPage: !modal,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+test("F29c driver privacy: dispatch sees phone and unavailability reason; operations.view sees Solo Despacho in list & history and never stale cache across switches", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  const driverWithSecret: MockDriverRecord = {
+    id: DRIVER_CARLOS_ID,
+    name: "Carlos Vega",
+    phone: "809-555-0190",
+    languages: ["es", "en"],
+    license_expires_on: "2028-06-01",
+    active: true,
+    unavailability: [
+      {
+        starts_at: "2026-12-23T08:00:00-04:00",
+        ends_at: "2026-12-23T12:00:00-04:00",
+        reason: "Cita médica privada",
+      },
+    ],
+    revision: 3,
+  };
+  const driverNoPhone: MockDriverRecord = {
+    id: "11111111-1111-4111-8111-111111111109",
+    name: "Pedro Sin Teléfono",
+    phone: null,
+    languages: ["es"],
+    license_expires_on: null,
+    active: true,
+    unavailability: [],
+    revision: 1,
+  };
+  const v1: MockDriverRecord = {
+    ...driverWithSecret,
+    phone: "809-555-0100",
+    unavailability: [
+      {
+        starts_at: "2026-12-23T08:00:00-04:00",
+        ends_at: "2026-12-23T12:00:00-04:00",
+        reason: "Motivo inicial",
+      },
+    ],
+    revision: 1,
+  };
+  const v2: MockDriverRecord = { ...v1, phone: "809-555-0190", revision: 2 };
+
+  await installMockOperationsBackend(page, undefined, {
+    initialDrivers: [driverWithSecret, driverNoPhone],
+    initialDriverHistory: [
+      [
+        DRIVER_CARLOS_ID,
+        [
+          {
+            operation_id: "op-f29c-3",
+            entity_id: DRIVER_CARLOS_ID,
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            before: v2,
+            after: driverWithSecret,
+            occurred_at: "2026-12-20T16:00:00Z",
+          },
+          {
+            operation_id: "op-f29c-2",
+            entity_id: DRIVER_CARLOS_ID,
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            before: v1,
+            after: v2,
+            occurred_at: "2026-12-20T15:00:00Z",
+          },
+          {
+            operation_id: "op-f29c-1",
+            entity_id: DRIVER_CARLOS_ID,
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            before: null,
+            after: v1,
+            occurred_at: "2026-12-20T14:00:00Z",
+          },
+        ],
+      ],
+    ],
+  });
+
+  await page.addInitScript(() => {
+    const style = document.createElement("style");
+    style.textContent =
+      "body, input, select, textarea, button { font-family: Verdana, sans-serif !important; }";
+    document.addEventListener("DOMContentLoaded", () => {
+      document.head.appendChild(style);
+    });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app/operaciones/choferes");
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByText("Carlos Vega")).toBeVisible();
+  await expect(page.getByText("809-555-0190")).toBeVisible();
+  await expect(page.getByText("Pedro Sin Teléfono")).toBeVisible();
+  await expect(page.getByText(/solo Despacho/i)).toHaveCount(0);
+  await captureF29cSnapshot(page, "choferes-detalle-despacho");
+
+  await page.getByRole("button", { name: "Historial" }).first().click();
+  const historyRegion = page.getByRole("region", { name: /Historial de cambios: Carlos Vega/ });
+  await expect(historyRegion.getByText(/Cita médica privada/)).toBeVisible();
+  await captureF29cSnapshot(page, "choferes-historial-despacho");
+  await historyRegion.getByRole("button", { name: "Cerrar historial" }).click();
+
+  // Switch active membership to operations.view-only: cache must clear and hide phone & reason immediately
+  await page.getByLabel("Perfil").selectOption(opsViewOnlyMembership.id);
+  await expect(page.getByText(/Modo de solo lectura/)).toBeVisible();
+  await expect(page.getByText("809-555-0190")).toHaveCount(0);
+  await expect(page.getByText("Cita médica privada")).toHaveCount(0);
+  await expect(page.getByText("Teléfono: solo Despacho", { exact: true })).toHaveCount(2);
+  await captureF29cSnapshot(page, "choferes-detalle-solo-lectura");
+
+  await page.getByRole("button", { name: "Historial" }).first().click();
+  const viewOnlyHistoryRegion = page.getByRole("region", {
+    name: /Historial de cambios: Carlos Vega/,
+  });
+  await expect(
+    viewOnlyHistoryRegion.getByText("Teléfono: cambió un dato reservado a Despacho."),
+  ).toBeVisible();
+  await expect(
+    viewOnlyHistoryRegion.getByText(
+      "Motivo de no disponibilidad: cambió un dato reservado a Despacho.",
+    ),
+  ).toBeVisible();
+  await expect(viewOnlyHistoryRegion.getByText("Teléfono (opcional): Solo Despacho")).toBeVisible();
+  await expect(viewOnlyHistoryRegion.getByText(/\(motivo: solo Despacho\)/)).toBeVisible();
+  await expect(viewOnlyHistoryRegion.getByText("809-555-0190")).toHaveCount(0);
+  await expect(viewOnlyHistoryRegion.getByText("Cita médica privada")).toHaveCount(0);
+  await captureF29cSnapshot(page, "choferes-historial-solo-lectura");
 
   expect(errors).toEqual([]);
 });

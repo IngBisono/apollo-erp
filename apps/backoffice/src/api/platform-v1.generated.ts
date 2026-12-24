@@ -414,7 +414,7 @@ export interface paths {
         };
         /**
          * List own drivers
-         * @description Requires operations.view. Operator-wide list ordered by name, up to 50 items per page.
+         * @description Requires operations.view. Operator-wide list ordered by name, up to 50 items per page. Driver phone and unavailability reason are omitted unless the caller has operations.dispatch.
          */
         readonly get: operations["listOperationDrivers"];
         readonly put?: never;
@@ -444,7 +444,7 @@ export interface paths {
         };
         /**
          * Read an own driver
-         * @description Requires operations.view. Operator-wide record; another operator's id returns the same 404 as a missing one.
+         * @description Requires operations.view. Operator-wide record; another operator's id returns the same 404 as a missing one. Driver phone and unavailability reason are omitted unless the caller has operations.dispatch.
          */
         readonly get: operations["getOperationDriver"];
         readonly put?: never;
@@ -474,7 +474,7 @@ export interface paths {
         };
         /**
          * List the changes of an own driver
-         * @description Requires operations.view. Append-only changes, newest first, up to 25 items per page.
+         * @description Requires operations.view. Append-only changes, newest first, up to 25 items per page. Driver phone and unavailability reason in before/after are omitted unless the caller has operations.dispatch; when an omitted field changes, restricted_changes flags it without exposing values.
          */
         readonly get: operations["getOperationDriverHistory"];
         readonly put?: never;
@@ -2912,7 +2912,8 @@ export interface components {
         readonly OperationUnavailability: {
             readonly starts_at: components["schemas"]["OperationBusinessInstant"];
             readonly ends_at: components["schemas"]["OperationBusinessInstant"];
-            readonly reason: string;
+            /** @description Short reason. Always present for vehicles and for dispatch readers; omitted on driver records and history for memberships without operations.dispatch. */
+            readonly reason?: string;
         };
         readonly OperationUnavailabilityInput: {
             readonly starts_at: components["schemas"]["ReservationInstantInput"];
@@ -2922,7 +2923,8 @@ export interface components {
         readonly OperationDriver: {
             readonly id: components["schemas"]["Uuid"];
             readonly name: string;
-            readonly phone: string | null;
+            /** @description Phone number (`null` when none is registered). Omitted for memberships without operations.dispatch. */
+            readonly phone?: string | null;
             readonly languages: readonly string[];
             readonly license_expires_on: string | null;
             readonly active: boolean;
@@ -2965,6 +2967,8 @@ export interface components {
             readonly actor_name: string | null;
             readonly before: components["schemas"]["OperationDriver"] | null;
             readonly after: components["schemas"]["OperationDriver"];
+            /** @description Dispatch-only fields that changed in this revision. Present only for memberships without operations.dispatch when an omitted field changed. */
+            readonly restricted_changes?: readonly ("phone" | "unavailability_reason")[];
             readonly occurred_at: components["schemas"]["UtcInstant"];
         };
         readonly OperationDriverHistoryPage: {
