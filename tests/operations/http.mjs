@@ -970,6 +970,7 @@ export async function checkOperationsHttp(client, users, fixture) {
   await ops(`${base}/drivers/${missing}/history`, 'GET', undefined, 404);
   assert.equal((await ops(`${base}/vehicles/${vehicle.id}`, 'PATCH', vehicleBody({ luggage_capacity: 8 }, 1))).data.luggage_capacity, 8);
   assert.deepEqual((await ops(`${base}/drivers/${driver.id}`)).data, edited);
+  assert.equal((await ops(`${base}/vehicles/${vehicle.id}`)).data.plate, 'I-778899');
   const driverHistory = (await ops(`${base}/drivers/${driver.id}/history`)).data;
   assert.deepEqual(driverHistory.map(change => change.after.revision), [2, 1]);
   assert.ok(driverHistory.every(change => change.actor_name && !('fingerprint' in change) && !('actor_membership_id' in change)));
