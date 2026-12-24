@@ -75,6 +75,11 @@ export function formatOperationWithdrawal(cause: OperationService["closed_cause"
   return cause ? es.operations.withdrawn.causes[cause] : es.operations.retired;
 }
 
+/** An unplanned service has no code until a reservation regularizes it. */
+export function formatOperationServiceCode(service: Pick<OperationService, "code">): string {
+  return service.code ?? es.operations.noReservation;
+}
+
 export function formatOperationAttentionLabel(flag: OperationAttentionFlag): string {
   return es.operations.attention[flag];
 }
@@ -220,6 +225,22 @@ export function formatOperationEventLines(
 
   if (event.event_type === "reservation_reactivated") {
     return [copy.reservationReactivated];
+  }
+
+  if (event.event_type === "unplanned_linked") {
+    return [copy.unplannedLinked];
+  }
+
+  if (event.event_type === "unplanned_unlinked") {
+    return [copy.unplannedUnlinked];
+  }
+
+  if (event.event_type === "unplanned_rejected") {
+    return [copy.unplannedRejected];
+  }
+
+  if (event.event_type === "unplanned_reopened") {
+    return [copy.unplannedReopened];
   }
 
   if (event.event_type === "route_reviewed") {

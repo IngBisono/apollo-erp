@@ -128,7 +128,19 @@ try {
     "('operator-i21','10000000-0000-4000-a000-000000000017','excursion','unassigned','pending',false,null,null,null,null,true,'reservation_cancelled','2031-01-01T12:15:00+00:00',null,2);" +
     "INSERT INTO apollo_operations_mission_services (operator_id,mission_id,service_id,position) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000015','10000000-0000-4000-a000-000000000014',1)," +
-    "('operator-i21','10000000-0000-4000-a000-000000000017','10000000-0000-4000-a000-000000000016',1);");
+    "('operator-i21','10000000-0000-4000-a000-000000000017','10000000-0000-4000-a000-000000000016',1);" +
+    "INSERT INTO apollo_operations_services (operator_id,id,origin,route_id,reservation_id,branch_id) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000021','go_show',null,null,null);" +
+    "INSERT INTO apollo_operations_unplanned_services (operator_id,service_id,lead_name,adults,children,infants,origin_id,destination_id,kind,scheduled_at,business_date,mode,claimed_agency_name,authorized_by,authorization_reason,evidence_kinds) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000021','Synthetic walk-in',2,0,0,'10000000-0000-4000-a000-000000000001','10000000-0000-4000-a000-000000000002','arrival','2031-01-01T15:00:00+00:00','2031-01-01','private','Synthetic claimed agency','Synthetic dispatcher','Synthetic authorization','[\"voucher\"]');" +
+    "INSERT INTO apollo_operations_regularizations (operator_id,service_id,status,resolution,linked_service_id,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000021','pending',null,null,1);" +
+    "INSERT INTO apollo_operations_regularization_events (operator_id,operation_id,service_id,actor_user_id,actor_membership_id,fingerprint,reason,before,after,occurred_at) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000021','10000000-0000-4000-a000-000000000021',1,'10000000-0000-4000-a000-000000000003',repeat('a',64),'Synthetic authorization',null,'{\"revision\":1}'::jsonb,now());" +
+    "INSERT INTO apollo_operations_missions (operator_id,id,planning_status,execution_status,route_changed,closed,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000022','unassigned','pending',false,false,1);" +
+    "INSERT INTO apollo_operations_mission_services (operator_id,mission_id,service_id,position) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000022','10000000-0000-4000-a000-000000000021',1);");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
@@ -362,6 +374,22 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_operations_fleet_changes','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_fleet_changes','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_fleet_changes','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_unplanned_services','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_unplanned_services','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_unplanned_services','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_unplanned_services','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_regularizations','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_regularizations','INSERT') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_regularizations','status','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_regularizations','resolution','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_regularizations','linked_service_id','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_regularizations','revision','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_regularizations','service_id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_regularizations','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_regularization_events','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_regularization_events','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_regularization_events','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_regularization_events','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','driver_id','UPDATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','vehicle_id','UPDATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_events','SELECT') " +

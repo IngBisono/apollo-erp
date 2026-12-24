@@ -78,6 +78,7 @@ export const es = {
       title: "Operaciones",
       driversTitle: "Choferes",
       vehiclesTitle: "Vehículos",
+      noReservation: "Sin reserva",
       eyebrow: "EJECUCIÓN / OPERACIONES",
       heading: "Operaciones",
       unavailableTitle: "Sección aún no disponible",
@@ -2030,6 +2031,8 @@ export const es = {
         route_removed: "Ruta retirada",
         reservation_suspended: "Reserva suspendida",
         reservation_cancelled: "Reserva cancelada",
+        unplanned_linked: "Atendida por un servicio no previsto",
+        unplanned_rejected: "Servicio no previsto rechazado",
       },
       detailTitle: (cause: string) => `Servicio retirado · ${cause}`,
       detailDescription: {
@@ -2039,6 +2042,10 @@ export const es = {
           "Se suspendió la reservación completa. Si se reactiva, el servicio volverá sin asignar. Mientras tanto no admite acciones.",
         reservation_cancelled:
           "Se canceló la reservación de forma definitiva. El servicio se conserva solo para consulta y no admite acciones.",
+        unplanned_linked:
+          "Un servicio no previsto ya enlazado presta esta ruta. Este servicio se conserva solo para consulta y no admite acciones.",
+        unplanned_rejected:
+          "Se rechazó la regularización antes de prestar el servicio. Se conserva solo para consulta y no admite acciones.",
       },
       excursionDetailDescription: {
         route_removed:
@@ -2049,6 +2056,7 @@ export const es = {
           "Se canceló la reservación de forma definitiva. El servicio se conserva solo para consulta y no admite acciones.",
       },
     },
+    noReservation: "Sin reserva",
     eyebrow: "EJECUCIÓN / OPERACIONES",
     title: "Operaciones del día",
     subtitle: "Tablero operativo por fecha en hora de Santo Domingo (UTC-04:00).",
@@ -2094,6 +2102,7 @@ export const es = {
       route_changed: "Cambió la reservación",
       resource_conflict: "Revisar chofer o vehículo",
       resource_conflict_help: "El chofer o vehículo ya no cumple las reglas para este servicio.",
+      unregularized: "Sin regularizar",
       next_60: "En 60 min",
       next_120: "En 120 min",
       overdue: "Atrasado",
@@ -2356,6 +2365,10 @@ export const es = {
         reservationSuspended: "Retirado: se suspendió la reservación",
         reservationCancelled: "Retirado: se canceló la reservación",
         reservationReactivated: "Vuelve a la planificación: se reactivó la reservación",
+        unplannedLinked: "Un servicio no previsto pasó a prestar esta ruta",
+        unplannedUnlinked: "Se deshizo el enlace con el servicio no previsto",
+        unplannedRejected: "Se rechazó la regularización y se retiró el servicio",
+        unplannedReopened: "Se reabrió la investigación y el servicio volvió sin asignar",
         routeReviewed: "Cambio de reservación revisado: se mantuvo la asignación",
         routeReviewedExcursion: "Cambio de reservación revisado: se mantuvo el proveedor",
         overlapAccepted: "Se aceptó solape con otro servicio cercano",

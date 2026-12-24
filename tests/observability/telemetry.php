@@ -82,6 +82,11 @@ foreach (['drivers', 'vehicles'] as $fleet) {
     telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet.'/private/history', 'GET') === 'catalog');
     telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet.'/private', 'DELETE') === 'other');
 }
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/unplanned-services', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/unplanned-services', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/unplanned-services/private/regularization', 'POST') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/unplanned-services/private/regularization-events', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/unplanned-services/private', 'GET') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/resources', 'GET') === 'catalog');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/resources', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');

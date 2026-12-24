@@ -12,6 +12,7 @@ import {
   type OperationMissionEvent,
   type OperationMissionResources,
   type OperationTransferService,
+  type OperationUnregularizedService,
   type OperationVehicle,
   type OperationVehicleChange,
 } from "../src/api/operations-api";
@@ -688,6 +689,8 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
   ): OperationTransferService {
     return {
       id: SERVICE_ID,
+      origin: "reservation",
+      unplanned: null,
       mission_id: MISSION_ID,
       revision: 1,
       reservation_id: "cccc1111-1111-4111-8111-111111111111",
@@ -2161,5 +2164,201 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
     expect(await screen.findByText(es.operations.vehicles.updatedNotice("Van 04"))).toBeTruthy();
     expect(vehiclePatchOperationIds).toHaveLength(3);
     expect(vehiclePatchOperationIds[1]).toBe(vehiclePatchOperationIds[2]);
+  });
+
+  it("assigns own fleet and renders route review cleanly for a go-show service without reservation (null code and holder_name)", async () => {
+    let goShowService: OperationUnregularizedService = {
+      id: SERVICE_ID,
+      mission_id: MISSION_ID,
+      revision: 1,
+      reservation_id: null,
+      type: "transfer",
+      route_id: null,
+      branch_id: "puj-01",
+      code: null,
+      holder_name: null,
+      adults: 2,
+      children: 1,
+      infants: 0,
+      language: "es",
+      phone: "+1 809 555 0144",
+      flight: null,
+      mode: "private",
+      origin_name: "PUJ",
+      destination_name: "Hotel Sol",
+      scheduled_at: "2026-12-20T14:00:00-04:00",
+      business_date: "2026-12-20",
+      public_notes: null,
+      internal_notes: "Pasajero en mostrador",
+      planning_status: "unassigned",
+      execution_status: "pending",
+      route_changed: false,
+      assignment: null,
+      no_show: null,
+      stops: [
+        {
+          id: "ffff1111-1111-4111-8111-111111111111",
+          position: 1,
+          stop_type: "pickup",
+          place_name: "PUJ",
+        },
+        {
+          id: "ffff2222-2222-4222-8222-222222222222",
+          position: 2,
+          stop_type: "dropoff",
+          place_name: "Hotel Sol",
+        },
+      ],
+      attention: ["unassigned", "unregularized"],
+      as_of: "2026-12-20T12:00:00-04:00",
+      kind: "arrival",
+      lead_name: "Camila Go-Show",
+      closed: false,
+      closed_cause: null,
+      origin: "go_show",
+      unplanned: {
+        declared: {
+          lead_name: "Camila Go-Show",
+          adults: 2,
+          children: 1,
+          infants: 0,
+          origin_name: "PUJ",
+          destination_name: "Hotel Sol",
+          scheduled_at: "2026-12-20T14:00:00-04:00",
+          mode: "private",
+          flight: null,
+          phone: "+1 809 555 0144",
+          language: "es",
+          internal_note: "Pasajero en mostrador",
+        },
+        declared_applies: false,
+        differences: [],
+        claimed_agency: null,
+        authorization: { authorized_by: "Despacho", reason: "Presentación directa" },
+        evidence: { available: false, kinds: [], note: null },
+        regularization: { status: "pending", resolution: null, revision: 1 },
+      },
+    };
+    const resources: OperationMissionResources = {
+      mission_id: MISSION_ID,
+      revision: 1,
+      scheduled_at: goShowService.scheduled_at,
+      passengers: 3,
+      overlap_minutes: 60,
+      drivers: [
+        {
+          id: DRIVER_ELIGIBLE,
+          name: "Ana Lista",
+          languages: ["es"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+      vehicles: [
+        {
+          id: VEHICLE_ELIGIBLE,
+          name: "Minibús 08",
+          plate: "I000008",
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: 8,
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+    };
+
+    const assignBodies: unknown[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = input instanceof Request ? input : new Request(String(input), init);
+      const url = new URL(req.url);
+      if (url.pathname === `/api/apollo/v1/operations/services/${SERVICE_ID}`) {
+        return jsonResponse({ data: goShowService });
+      }
+      if (url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/resources`) {
+        return jsonResponse({ data: { ...resources, revision: goShowService.revision } });
+      }
+      if (url.pathname === "/api/apollo/v1/operations/suppliers") {
+        return jsonResponse({ data: [] });
+      }
+      if (
+        url.pathname === `/api/apollo/v1/operations/missions/${MISSION_ID}/assignment` &&
+        req.method === "POST"
+      ) {
+        const body = JSON.parse(await req.clone().text());
+        assignBodies.push(body);
+        goShowService = {
+          ...goShowService,
+          revision: goShowService.revision + 1,
+          planning_status: "assigned",
+          route_changed: true,
+          assignment: {
+            kind: "own",
+            driver_id: DRIVER_ELIGIBLE,
+            vehicle_id: VEHICLE_ELIGIBLE,
+            driver_name: "Ana Lista",
+            vehicle_label: "Minibús 08",
+          },
+          attention: ["unregularized", "route_changed"],
+        };
+        return jsonResponse({ data: goShowService });
+      }
+      return jsonResponse({ data: [], page: 1, has_more: false });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const user = userEvent.setup();
+    renderFleetApp(dispatchMembership, `/app/operaciones/${SERVICE_ID}`);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: es.operations.detail.title(es.operations.noReservation),
+      }),
+    ).toBeTruthy();
+
+    await user.click(await screen.findByRole("button", { name: es.operations.actions.assign }));
+    const assignDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(assignDialog).getByRole("heading", {
+        name: es.operations.dialogs.assignTitle(es.operations.noReservation, false),
+      }),
+    ).toBeTruthy();
+    expect(
+      within(assignDialog).getAllByText(es.operations.noReservation).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(within(assignDialog).queryByText("null")).toBeNull();
+
+    await user.click(await within(assignDialog).findByRole("radio", { name: /Ana Lista/ }));
+    await user.click(within(assignDialog).getByRole("radio", { name: /Minibús 08/ }));
+    await user.click(within(assignDialog).getByRole("button", { name: es.catalog.actions.save }));
+
+    await waitFor(() => expect(assignBodies).toHaveLength(1));
+    expect(assignBodies[0]).toMatchObject({
+      expected_revision: 1,
+      assignment: {
+        kind: "own",
+        driver_id: DRIVER_ELIGIBLE,
+        vehicle_id: VEHICLE_ELIGIBLE,
+      },
+    });
+    expect(await screen.findByText("Flota propia · Ana Lista · Minibús 08")).toBeTruthy();
+
+    // Also verify Confirmar cambio de ruta dialog renders null code/holder_name cleanly
+    const reviewBtns = await screen.findAllByRole("button", {
+      name: es.operations.actions.reviewChange,
+    });
+    await user.click(reviewBtns[0]);
+    const reviewDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(reviewDialog).getByRole("heading", {
+        name: es.operations.dialogs.reviewTitle(es.operations.noReservation),
+      }),
+    ).toBeTruthy();
+    expect(
+      within(reviewDialog).getAllByText(es.operations.noReservation).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(within(reviewDialog).queryByText("null")).toBeNull();
   });
 });

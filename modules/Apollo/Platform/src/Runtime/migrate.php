@@ -153,6 +153,8 @@ try {
         $connection->statement('GRANT SELECT, INSERT, UPDATE (name, phone, languages, license_expires_on, active, unavailability, revision) ON TABLE public.apollo_operations_drivers TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (name, plate, vehicle_type, passenger_capacity, luggage_capacity, active, unavailability, revision) ON TABLE public.apollo_operations_vehicles TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_fleet_changes TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_unplanned_services, public.apollo_operations_regularization_events TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (status, resolution, linked_service_id, revision) ON TABLE public.apollo_operations_regularizations TO '.$role);
         foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
             $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);
         }

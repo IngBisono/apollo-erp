@@ -16,6 +16,7 @@ import {
   formatOperationAssignmentSummary,
   formatOperationExecutionStatus,
   formatOperationPlanningStatus,
+  formatOperationServiceCode,
 } from "./operations-helpers";
 
 type StartCommandPayload = {
@@ -136,14 +137,14 @@ export function useOperationStartCommand(options: {
             });
             setAlert({
               kind: "error",
-              serviceCode: service.code,
+              serviceCode: formatOperationServiceCode(service),
               message: es.operations.dialogs.notInBranch404,
             });
             return;
           }
           setAlert({
             kind: "error",
-            serviceCode: service.code,
+            serviceCode: formatOperationServiceCode(service),
             message: error instanceof Error ? error.message : es.operations.dialogs.freshError,
           });
           return;
@@ -155,7 +156,7 @@ export function useOperationStartCommand(options: {
           });
           setAlert({
             kind: "invalid_transition",
-            serviceCode: fresh.code,
+            serviceCode: formatOperationServiceCode(fresh),
             message: es.operations.startServiceChangedNotice,
             reloadedService: fresh,
           });
@@ -172,7 +173,7 @@ export function useOperationStartCommand(options: {
           });
           setAlert({
             kind: "invalid_transition",
-            serviceCode: fresh.code,
+            serviceCode: formatOperationServiceCode(fresh),
             message: fresh.route_changed
               ? es.operations.startBlockedRouteChanged
               : fresh.planning_status !== "assigned"
@@ -189,7 +190,7 @@ export function useOperationStartCommand(options: {
           serviceId: fresh.id,
           missionId: fresh.mission_id,
           expectedRevision: fresh.revision,
-          serviceCode: fresh.code,
+          serviceCode: formatOperationServiceCode(fresh),
         };
 
         try {
@@ -199,7 +200,7 @@ export function useOperationStartCommand(options: {
           }
         } catch (error) {
           if (!command.isUncertainFor(payload)) {
-            await handleTransitionFailure(error, fresh.id, fresh.code);
+            await handleTransitionFailure(error, fresh.id, formatOperationServiceCode(fresh));
           }
         }
       } finally {

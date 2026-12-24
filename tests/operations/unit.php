@@ -10,7 +10,12 @@ use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
+use Apollo\Operations\Domain\RegularizationState;
 use Apollo\Operations\Domain\ResourceEligibility;
+use Apollo\Operations\Domain\UnplannedOrigin;
+use Apollo\Operations\Domain\UnplannedServiceInput;
+use Apollo\Operations\Domain\UnplannedServicePolicy;
+use Apollo\Operations\Domain\UnplannedServiceProjection;
 use Apollo\Operations\Domain\VehicleInput;
 
 require dirname(__DIR__).'/identity/support.php';
@@ -219,11 +224,11 @@ $projected = OperationServiceProjection::project(
 $json = json_encode($projected, JSON_THROW_ON_ERROR);
 check(! str_contains($json, '99.99') && ! str_contains($json, 'forbidden-email@example.invalid'), 'Projection excludes pricing and email even if present in source map');
 check($projected['type'] === 'transfer' && array_keys($projected) === [
-    'id', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
+    'id', 'origin', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
     'adults', 'children', 'infants', 'language', 'phone', 'scheduled_at', 'business_date',
     'public_notes', 'internal_notes', 'planning_status', 'execution_status', 'route_changed',
     'closed', 'closed_cause', 'assignment', 'no_show', 'attention', 'as_of', 'type', 'route_id', 'lead_name',
-    'kind', 'flight', 'mode', 'origin_name', 'destination_name', 'stops',
+    'kind', 'flight', 'mode', 'origin_name', 'destination_name', 'stops', 'unplanned',
 ], 'Transfer projection key set is exact');
 
 // Excursion mission rejects own fleet and projects product, shift, pickup and supplier without pricing/email.
@@ -283,7 +288,7 @@ check($projectedExcursion['type'] === 'excursion' && $projectedExcursion['attent
         'pending'      => false,
     ]
     && array_keys($projectedExcursion) === [
-        'id', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
+        'id', 'origin', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
         'adults', 'children', 'infants', 'language', 'phone', 'scheduled_at', 'business_date',
         'public_notes', 'internal_notes', 'planning_status', 'execution_status', 'route_changed',
         'closed', 'closed_cause', 'assignment', 'no_show', 'attention', 'as_of', 'type', 'excursion_id',
@@ -417,5 +422,62 @@ check(OperationServiceProjection::eventState($assignedById)['assignment'] === ['
 
 check(AttentionEvaluator::derive([...$baseMission, 'route_changed' => true], $scheduled, $scheduled->modify('-1 day'), resourceConflict: true) === ['route_changed', 'resource_conflict'],
     'Resource conflict follows route_changed');
+
+check(AttentionEvaluator::derive(['planning_status' => 'assigned', 'execution_status' => 'completed', 'route_changed' => false], $scheduled, $scheduled, unregularized: true) === ['unregularized'],
+    'A completed service still asks for its regularization');
+
+// Regularization states: every allowed and every refused step.
+$allowedSteps = ['pending' => ['investigating', 'regularized', 'rejected'], 'investigating' => ['regularized', 'rejected'], 'regularized' => ['investigating'], 'rejected' => ['investigating']];
+foreach (RegularizationState::STATUSES as $from) {
+    foreach (RegularizationState::STATUSES as $to) {
+        if (in_array($to, $allowedSteps[$from], true)) {
+            RegularizationState::ensureTransition($from, $to);
+        } else {
+            fails(fn () => RegularizationState::ensureTransition($from, $to), OperationStateConflict::class);
+        }
+    }
+}
+RegularizationState::ensureCommand('investigating', null, null);
+RegularizationState::ensureCommand('rejected', 'Sin respaldo', null);
+RegularizationState::ensureCommand('regularized', null, $id);
+foreach ([['pending', null, null], ['rejected', null, null], ['regularized', null, null], ['investigating', 'Texto', null], ['investigating', null, $id], ['rejected', 'Texto', $id]] as $command) {
+    fails(fn () => RegularizationState::ensureCommand(...$command), InvalidArgumentException::class);
+}
+
+// Provisional policy: exact window limits, evidence and business date.
+$policyNow = new DateTimeImmutable('2030-01-15T12:00:00-04:00');
+foreach ([[UnplannedOrigin::GoShow, '+24 hours', '+86401 seconds'], [UnplannedOrigin::AgencyUrgent, '+168 hours', '+604801 seconds']] as [$origin, $lastAdmitted, $firstRefused]) {
+    foreach (['-168 hours', '+0 hours', $lastAdmitted] as $distance) {
+        UnplannedServicePolicy::ensureWindow($origin, $policyNow->modify($distance), $policyNow);
+    }
+    foreach (['-604801 seconds', $firstRefused] as $distance) {
+        fails(fn () => UnplannedServicePolicy::ensureWindow($origin, $policyNow->modify($distance), $policyNow), InvalidArgumentException::class);
+    }
+}
+UnplannedServicePolicy::ensureLinkableDate('2030-01-15', '2030-01-15');
+fails(fn () => UnplannedServicePolicy::ensureLinkableDate('2030-01-15', '2030-01-16'), OperationStateConflict::class);
+
+$declared = static fn (array $overrides = []): UnplannedServiceInput => new UnplannedServiceInput(...[
+    'origin'              => UnplannedOrigin::GoShow, 'leadName' => '  Ana   Pérez ', 'adults' => 2, 'children' => 0, 'infants' => 0, 'originId' => $id, 'destinationId' => $missionId,
+    'scheduledAt'         => '2030-01-15T03:59:59Z', 'mode' => 'private', 'flight' => null, 'phone' => null, 'language' => null, 'claimedAgencyName' => null, 'internalNote' => null,
+    'authorizedBy'        => 'Despacho', 'authorizationReason' => 'En sitio', 'evidenceKinds' => ['voucher', 'email'], 'evidenceNote' => null, ...$overrides,
+]);
+check($declared()->leadName === 'Ana Pérez' && $declared()->businessDate === '2030-01-14' && $declared()->evidenceKinds === ['email', 'voucher'], 'Declared data is normalized to the Santo Domingo date');
+foreach ([['adults' => 0], ['infants'                    => -1], ['adults' => 1000], ['destinationId' => $id], ['mode' => 'bus'], ['phone' => 'llamar'], ['language' => 'ES'], ['leadName' => ' '],
+    ['authorizedBy'       => ''], ['authorizationReason' => ' '], ['evidenceKinds' => ['rumor']], ['evidenceKinds' => ['email', 'email']], ['scheduledAt' => '2030-01-15T10:00:00']] as $invalid) {
+    fails(fn () => $declared($invalid), InvalidArgumentException::class);
+}
+
+// Declared against reserved: what differs, and which instant is the operational one.
+$declaredRow = [...$declared()->toArray(), 'kind' => 'arrival'];
+$reservedDetail = [...UnplannedServiceProjection::detail($declaredRow), 'adults' => 3, 'mode' => 'shared', 'sort_instant' => '2030-01-15T05:00:00.000000Z'];
+$unplannedService = ['unplanned' => $declaredRow, 'regularization' => ['status' => 'regularized', 'resolution' => null, 'revision' => 2]];
+$pendingView = UnplannedServiceProjection::project($unplannedService, 'pending', $reservedDetail, [$id => 'Aeropuerto']);
+check($pendingView['differences'] === ['scheduled_at', 'passengers'] && $pendingView['declared_applies'] === false && $pendingView['claimed_agency'] === null
+    && $pendingView['declared']['origin_name'] === 'Aeropuerto' && $pendingView['declared']['destination_name'] === null, 'Only time, passengers and places are marked as differences');
+check(UnplannedServiceProjection::project($unplannedService, 'completed', $reservedDetail, [])['declared_applies'] === true
+    && UnplannedServiceProjection::operationalInstant($unplannedService, 'pending', $reservedDetail) == new DateTimeImmutable('2030-01-15T05:00:00Z')
+    && UnplannedServiceProjection::operationalInstant($unplannedService, 'in_progress', $reservedDetail) == new DateTimeImmutable('2030-01-15T03:59:59Z'),
+    'Once started, what was declared is what was performed');
 
 echo "Apollo operations domain verified\n";
