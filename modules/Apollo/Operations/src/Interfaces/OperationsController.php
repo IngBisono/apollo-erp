@@ -98,10 +98,14 @@ final readonly class OperationsController
                 'operation_id'      => $this->idRules(required: true),
                 'expected_revision' => ['required', 'integer:strict', 'between:1,2147483647'],
                 'assignment'        => ['present'],
+                'accept_overlap'    => ['sometimes', 'required', 'boolean:strict'],
                 'reason'            => ['sometimes', 'nullable', 'string', 'max:500', self::MULTILINE, self::NONBLANK],
             ]);
 
             $assignment = $this->parseAssignment($body['assignment']);
+            if (array_key_exists('accept_overlap', $data) && $assignment->driverId === null) {
+                throw new InvalidArgumentException('accept_overlap belongs only to an own-fleet assignment by id.');
+            }
             $reason = OperationText::normalizeOptionalReason($data['reason'] ?? null);
 
             return ['data' => $this->operations->assign(
@@ -110,6 +114,7 @@ final readonly class OperationsController
                 $data['expected_revision'],
                 $assignment,
                 $reason,
+                $data['accept_overlap'] ?? false,
             )];
         });
     }
@@ -184,6 +189,7 @@ final readonly class OperationsController
             $data = $this->validate($body, [
                 'operation_id'      => $this->idRules(required: true),
                 'expected_revision' => ['required', 'integer:strict', 'between:1,2147483647'],
+                'accept_overlap'    => ['sometimes', 'required', 'boolean:strict'],
                 'reason'            => ['sometimes', 'nullable', 'string', 'max:500', self::MULTILINE, self::NONBLANK],
             ]);
 
@@ -194,6 +200,7 @@ final readonly class OperationsController
                 $data['operation_id'],
                 $data['expected_revision'],
                 $reason,
+                $data['accept_overlap'] ?? false,
             )];
         });
     }

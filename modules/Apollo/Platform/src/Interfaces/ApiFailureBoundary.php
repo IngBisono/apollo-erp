@@ -36,7 +36,7 @@ final class ApiFailureBoundary
         'resource_unavailable'    => 'El chofer o el vehículo no está disponible a la hora del servicio.',
         'license_expired'         => 'La licencia del chofer está vencida en la fecha del servicio.',
         'capacity_exceeded'       => 'Los pasajeros superan la capacidad del vehículo.',
-        'resource_overlap'        => 'El chofer o el vehículo tiene otro servicio cercano. Indica un motivo para continuar.',
+        'resource_overlap'        => 'El chofer o el vehículo tiene otro servicio cercano. Para continuar, acepta el solape e indica un motivo.',
         'csrf_mismatch'           => 'La sesión de seguridad venció. Actualiza e intenta de nuevo.',
         'validation_failed'       => 'Revisa los datos de la solicitud.',
         'too_many_attempts'       => 'Demasiados intentos. Espera antes de intentar de nuevo.',
