@@ -41,6 +41,31 @@ const MISSION_1_ID = "bbbb1111-1111-4111-8111-111111111111";
 const SERVICE_2_ID = "aaaa2222-2222-4222-8222-222222222222";
 const MISSION_2_ID = "bbbb2222-2222-4222-8222-222222222222";
 const SUPPLIER_1_ID = "eeee1111-1111-4111-8111-111111111111";
+const DRIVER_CARLOS_ID = "11111111-1111-4111-8111-111111111101";
+const VEHICLE_BUS12_ID = "22222222-2222-4222-8222-222222222201";
+
+type MockDriverRecord = {
+  id: string;
+  name: string;
+  phone: string | null;
+  languages: string[];
+  license_expires_on: string | null;
+  active: boolean;
+  unavailability: { starts_at: string; ends_at: string; reason: string }[];
+  revision: number;
+};
+
+type MockVehicleRecord = {
+  id: string;
+  name: string;
+  plate: string | null;
+  vehicle_type: string;
+  passenger_capacity: number;
+  luggage_capacity: number | null;
+  active: boolean;
+  unavailability: { starts_at: string; ends_at: string; reason: string }[];
+  revision: number;
+};
 
 type MockOpCommon = {
   id: string;
@@ -83,7 +108,7 @@ type MockOpCommon = {
 type MockTransferService = MockOpCommon & {
   type: "transfer";
   route_id: string;
-  kind?: "arrival";
+  kind?: "arrival" | "departure" | "inter_hotel" | "point_to_point";
   lead_name?: string;
   flight: string | null;
   mode: "private" | "shared";
@@ -194,6 +219,33 @@ async function installMockOperationsBackend(
     failFirstAssignConflict?: boolean;
     excursionSuppliersByExcursionId?: Record<string, { id: string; name: string }[]>;
     initialEventsByService?: [string, unknown[]][];
+    initialDrivers?: MockDriverRecord[];
+    initialVehicles?: MockVehicleRecord[];
+    customResourcesByMission?: Record<
+      string,
+      {
+        overlap_minutes: number;
+        drivers: {
+          id: string;
+          name: string;
+          languages: string[];
+          eligibility: "eligible" | "reason_required" | "blocked";
+          reasons: string[];
+          warnings: string[];
+        }[];
+        vehicles: {
+          id: string;
+          name: string;
+          plate: string | null;
+          vehicle_type: string;
+          passenger_capacity: number;
+          luggage_capacity: number | null;
+          eligibility: "eligible" | "reason_required" | "blocked";
+          reasons: string[];
+          warnings: string[];
+        }[];
+      }
+    >;
   },
 ) {
   let activeMembership = fullOpsMembership;
@@ -363,6 +415,37 @@ async function installMockOperationsBackend(
   );
 
   const suppliers = [{ id: SUPPLIER_1_ID, name: "Transporte Este" }];
+  const drivers: MockDriverRecord[] = options?.initialDrivers
+    ? [...options.initialDrivers]
+    : [
+        {
+          id: DRIVER_CARLOS_ID,
+          name: "Carlos Vega",
+          phone: "809-555-0190",
+          languages: ["es", "en"],
+          license_expires_on: "2028-06-01",
+          active: true,
+          unavailability: [],
+          revision: 1,
+        },
+      ];
+  const vehicles: MockVehicleRecord[] = options?.initialVehicles
+    ? [...options.initialVehicles]
+    : [
+        {
+          id: VEHICLE_BUS12_ID,
+          name: "Bus 12",
+          plate: "I123456",
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: 10,
+          active: true,
+          unavailability: [],
+          revision: 1,
+        },
+      ];
+  const driverHistory = new Map<string, unknown[]>();
+  const vehicleHistory = new Map<string, unknown[]>();
   const memberships = [fullOpsMembership, reservationsOnlyMembership];
 
   await page.route("**/api/apollo/v1/**", async (route) => {
@@ -476,6 +559,290 @@ async function installMockOperationsBackend(
         return;
       }
 
+      if (url.pathname === "/api/apollo/v1/operations/drivers" && request.method() === "GET") {
+        const q = (url.searchParams.get("q") ?? "").toLowerCase();
+        const activeParam = url.searchParams.get("active");
+        const filtered = drivers.filter((d) => {
+          if (q && !d.name.toLowerCase().includes(q)) return false;
+          if (activeParam === "true" && !d.active) return false;
+          if (activeParam === "false" && d.active) return false;
+          return true;
+        });
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: JSON.stringify({ data: filtered, page: 1, has_more: false }),
+        });
+        return;
+      }
+
+      if (url.pathname === "/api/apollo/v1/operations/drivers" && request.method() === "POST") {
+        const body = request.postDataJSON() as MockDriverRecord & { operation_id: string };
+        const created: MockDriverRecord = {
+          id: body.operation_id,
+          name: body.name,
+          phone: body.phone,
+          languages: body.languages,
+          license_expires_on: body.license_expires_on,
+          active: body.active,
+          unavailability: body.unavailability,
+          revision: 1,
+        };
+        drivers.push(created);
+        driverHistory.set(created.id, [
+          {
+            operation_id: body.operation_id,
+            entity_id: created.id,
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            before: null,
+            after: created,
+            occurred_at: "2026-12-20T14:00:00Z",
+          },
+        ]);
+        await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: created }) });
+        return;
+      }
+
+      const driverHistoryMatch = /^\/api\/apollo\/v1\/operations\/drivers\/([^/]+)\/history$/.exec(
+        url.pathname,
+      );
+      if (driverHistoryMatch && request.method() === "GET") {
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: JSON.stringify({
+            data: driverHistory.get(driverHistoryMatch[1]) ?? [],
+            page: 1,
+            has_more: false,
+          }),
+        });
+        return;
+      }
+
+      const driverMatch = /^\/api\/apollo\/v1\/operations\/drivers\/([^/]+)$/.exec(url.pathname);
+      if (driverMatch && request.method() === "GET") {
+        const found = drivers.find((d) => d.id === driverMatch[1]);
+        await route.fulfill({
+          status: found ? 200 : 404,
+          headers,
+          body: JSON.stringify(found ? { data: found } : { error: { code: "not_found" } }),
+        });
+        return;
+      }
+      if (driverMatch && request.method() === "PATCH") {
+        const idx = drivers.findIndex((d) => d.id === driverMatch[1]);
+        if (idx >= 0) {
+          const body = request.postDataJSON() as MockDriverRecord & {
+            operation_id: string;
+            expected_revision: number;
+          };
+          const prev = { ...drivers[idx] };
+          const updated: MockDriverRecord = {
+            ...prev,
+            name: body.name,
+            phone: body.phone,
+            languages: body.languages,
+            license_expires_on: body.license_expires_on,
+            active: body.active,
+            unavailability: body.unavailability,
+            revision: prev.revision + 1,
+          };
+          drivers[idx] = updated;
+          driverHistory.set(updated.id, [
+            {
+              operation_id: body.operation_id,
+              entity_id: updated.id,
+              actor_user_id: 7,
+              actor_name: "Despacho RD",
+              before: prev,
+              after: updated,
+              occurred_at: "2026-12-20T14:10:00Z",
+            },
+            ...(driverHistory.get(updated.id) ?? []),
+          ]);
+          await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: updated }) });
+          return;
+        }
+      }
+
+      if (url.pathname === "/api/apollo/v1/operations/vehicles" && request.method() === "GET") {
+        const q = (url.searchParams.get("q") ?? "").toLowerCase();
+        const activeParam = url.searchParams.get("active");
+        const filtered = vehicles.filter((v) => {
+          if (
+            q &&
+            !v.name.toLowerCase().includes(q) &&
+            !(v.plate ?? "").toLowerCase().includes(q)
+          ) {
+            return false;
+          }
+          if (activeParam === "true" && !v.active) return false;
+          if (activeParam === "false" && v.active) return false;
+          return true;
+        });
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: JSON.stringify({ data: filtered, page: 1, has_more: false }),
+        });
+        return;
+      }
+
+      if (url.pathname === "/api/apollo/v1/operations/vehicles" && request.method() === "POST") {
+        const body = request.postDataJSON() as MockVehicleRecord & { operation_id: string };
+        const created: MockVehicleRecord = {
+          id: body.operation_id,
+          name: body.name,
+          plate: body.plate,
+          vehicle_type: body.vehicle_type,
+          passenger_capacity: body.passenger_capacity,
+          luggage_capacity: body.luggage_capacity,
+          active: body.active,
+          unavailability: body.unavailability,
+          revision: 1,
+        };
+        vehicles.push(created);
+        vehicleHistory.set(created.id, [
+          {
+            operation_id: body.operation_id,
+            entity_id: created.id,
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            before: null,
+            after: created,
+            occurred_at: "2026-12-20T14:00:00Z",
+          },
+        ]);
+        await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: created }) });
+        return;
+      }
+
+      const vehicleHistoryMatch =
+        /^\/api\/apollo\/v1\/operations\/vehicles\/([^/]+)\/history$/.exec(url.pathname);
+      if (vehicleHistoryMatch && request.method() === "GET") {
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: JSON.stringify({
+            data: vehicleHistory.get(vehicleHistoryMatch[1]) ?? [],
+            page: 1,
+            has_more: false,
+          }),
+        });
+        return;
+      }
+
+      const vehicleMatch = /^\/api\/apollo\/v1\/operations\/vehicles\/([^/]+)$/.exec(url.pathname);
+      if (vehicleMatch && request.method() === "GET") {
+        const found = vehicles.find((v) => v.id === vehicleMatch[1]);
+        await route.fulfill({
+          status: found ? 200 : 404,
+          headers,
+          body: JSON.stringify(found ? { data: found } : { error: { code: "not_found" } }),
+        });
+        return;
+      }
+      if (vehicleMatch && request.method() === "PATCH") {
+        const idx = vehicles.findIndex((v) => v.id === vehicleMatch[1]);
+        if (idx >= 0) {
+          const body = request.postDataJSON() as MockVehicleRecord & {
+            operation_id: string;
+            expected_revision: number;
+          };
+          const prev = { ...vehicles[idx] };
+          const updated: MockVehicleRecord = {
+            ...prev,
+            name: body.name,
+            plate: body.plate,
+            vehicle_type: body.vehicle_type,
+            passenger_capacity: body.passenger_capacity,
+            luggage_capacity: body.luggage_capacity,
+            active: body.active,
+            unavailability: body.unavailability,
+            revision: prev.revision + 1,
+          };
+          vehicles[idx] = updated;
+          vehicleHistory.set(updated.id, [
+            {
+              operation_id: body.operation_id,
+              entity_id: updated.id,
+              actor_user_id: 7,
+              actor_name: "Despacho RD",
+              before: prev,
+              after: updated,
+              occurred_at: "2026-12-20T14:10:00Z",
+            },
+            ...(vehicleHistory.get(updated.id) ?? []),
+          ]);
+          await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: updated }) });
+          return;
+        }
+      }
+
+      const resourcesMatch = /^\/api\/apollo\/v1\/operations\/missions\/([^/]+)\/resources$/.exec(
+        url.pathname,
+      );
+      if (resourcesMatch && request.method() === "GET") {
+        const svc = services.find((s) => s.mission_id === resourcesMatch[1]);
+        const passengers = svc ? svc.adults + svc.children + svc.infants : 2;
+        const custom = options?.customResourcesByMission?.[resourcesMatch[1]];
+        if (custom) {
+          await route.fulfill({
+            status: 200,
+            headers,
+            body: JSON.stringify({
+              data: {
+                mission_id: resourcesMatch[1],
+                revision: svc?.revision ?? 1,
+                scheduled_at: svc?.scheduled_at ?? "2026-12-20T14:00:00-04:00",
+                passengers,
+                ...custom,
+              },
+            }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          headers,
+          body: JSON.stringify({
+            data: {
+              mission_id: resourcesMatch[1],
+              revision: svc?.revision ?? 1,
+              scheduled_at: svc?.scheduled_at ?? "2026-12-20T14:00:00-04:00",
+              passengers,
+              overlap_minutes: 60,
+              drivers: drivers.map((d) => ({
+                id: d.id,
+                name: d.name,
+                languages: d.languages,
+                eligibility: d.active ? "eligible" : "blocked",
+                reasons: d.active ? [] : ["resource_inactive"],
+                warnings: d.license_expires_on ? [] : ["license_missing"],
+              })),
+              vehicles: vehicles.map((v) => {
+                const blockedReasons: string[] = [];
+                if (!v.active) blockedReasons.push("resource_inactive");
+                if (passengers > v.passenger_capacity) blockedReasons.push("capacity_exceeded");
+                return {
+                  id: v.id,
+                  name: v.name,
+                  plate: v.plate,
+                  vehicle_type: v.vehicle_type,
+                  passenger_capacity: v.passenger_capacity,
+                  luggage_capacity: v.luggage_capacity,
+                  eligibility: blockedReasons.length > 0 ? "blocked" : "eligible",
+                  reasons: blockedReasons,
+                  warnings: [],
+                };
+              }),
+            },
+          }),
+        });
+        return;
+      }
+
       const assignMatch = /^\/api\/apollo\/v1\/operations\/missions\/([^/]+)\/assignment$/.exec(
         url.pathname,
       );
@@ -494,13 +861,20 @@ async function installMockOperationsBackend(
           expected_revision: number;
           assignment:
             | null
-            | { kind: "own"; driver_name: string; vehicle_label: string }
+            | {
+                kind: "own";
+                driver_id?: string;
+                vehicle_id?: string;
+                driver_name?: string;
+                vehicle_label?: string;
+              }
             | {
                 kind: "supplier";
                 supplier_id: string;
                 driver_name?: string | null;
                 vehicle_label?: string | null;
               };
+          accept_overlap?: boolean;
           reason?: string | null;
         };
         if (failNextAssignConflict && svc.type === "transfer") {
@@ -551,13 +925,28 @@ async function installMockOperationsBackend(
           svc.assignment = null;
           svc.attention = ["unassigned"];
         } else if (body.assignment.kind === "own") {
+          const ownAssignment = body.assignment;
           if (svc.type === "transfer") {
+            const matchedDriver = ownAssignment.driver_id
+              ? (drivers.find((d) => d.id === ownAssignment.driver_id) ??
+                options?.customResourcesByMission?.[svc.mission_id]?.drivers.find(
+                  (d) => d.id === ownAssignment.driver_id,
+                ))
+              : null;
+            const matchedVehicle = ownAssignment.vehicle_id
+              ? (vehicles.find((v) => v.id === ownAssignment.vehicle_id) ??
+                options?.customResourcesByMission?.[svc.mission_id]?.vehicles.find(
+                  (v) => v.id === ownAssignment.vehicle_id,
+                ))
+              : null;
             svc.planning_status = "assigned";
             svc.assignment = {
               kind: "own",
-              driver_name: body.assignment.driver_name,
-              vehicle_label: body.assignment.vehicle_label,
-            };
+              ...(ownAssignment.driver_id ? { driver_id: ownAssignment.driver_id } : {}),
+              ...(ownAssignment.vehicle_id ? { vehicle_id: ownAssignment.vehicle_id } : {}),
+              driver_name: matchedDriver?.name ?? ownAssignment.driver_name ?? "Carlos Vega",
+              vehicle_label: matchedVehicle?.name ?? ownAssignment.vehicle_label ?? "Bus 12",
+            } as MockTransferService["assignment"];
             svc.attention = ["next_60"];
           }
         } else {
@@ -605,6 +994,7 @@ async function installMockOperationsBackend(
               execution_status: svc.execution_status,
               route_changed: svc.route_changed,
               closed: Boolean(svc.closed),
+              ...(body.accept_overlap ? { overlap_accepted: true } : {}),
               assignment: svc.assignment,
               revision: svc.revision,
             },
@@ -861,8 +1251,8 @@ test("operations board & detail: assign, route review, transitions, corrections,
   });
 
   // Assign own fleet to R-0101 cleanly
-  await dialog.getByLabel(/Chofer/).fill("Carlos Vega");
-  await dialog.getByLabel(/Vehículo/).fill("Bus 12");
+  await dialog.getByRole("radio", { name: /Carlos Vega/ }).click();
+  await dialog.getByRole("radio", { name: /Bus 12/ }).click();
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Flota propia · Carlos Vega · Bus 12")).toBeVisible();
@@ -957,8 +1347,8 @@ test("operations assign 409 conflict comparison shows server changes, preserves 
   await page.getByRole("button", { name: "Asignar", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel(/Chofer/).fill("Carlos Vega");
-  await dialog.getByLabel(/Vehículo/).fill("Bus 12");
+  await dialog.getByRole("radio", { name: /Carlos Vega/ }).click();
+  await dialog.getByRole("radio", { name: /Bus 12/ }).click();
   await dialog.getByRole("button", { name: "Guardar" }).click();
 
   await expect(dialog.getByText("Otra persona cambió este servicio")).toBeVisible();
@@ -977,8 +1367,8 @@ test("operations assign 409 conflict comparison shows server changes, preserves 
   await expect(dialog.getByText("4 pax (3 ad, 1 ni)")).toBeVisible();
   await expect(dialog.getByText("AA 2099")).toBeVisible();
   await expect(dialog.getByText("Transporte Este · Ana Díaz")).toBeVisible();
-  await expect(dialog.getByLabel(/Chofer/)).toHaveValue("Carlos Vega");
-  await expect(dialog.getByLabel(/Vehículo/)).toHaveValue("Bus 12");
+  await expect(dialog.getByRole("radio", { name: /Carlos Vega/ })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: /Bus 12/ })).toBeChecked();
 
   const axeConflict = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
@@ -1805,6 +2195,305 @@ test("F33a no-show flow: dialog, validation, Now button, contacts, detail, filte
   await expect(page.getByText("Corrección: No-show → Pendiente")).toBeVisible();
   await expect(page.getByText(/Llegada: .* · Fin de espera: .* \(15 min\)/)).toBeVisible();
   await captureF33aSnapshot(page, "historial");
+
+  expect(errors).toEqual([]);
+});
+
+async function captureF29bSnapshot(page: Page, name: string, modal = false) {
+  for (const width of [1440, 1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const noHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(noHorizontalOverflow).toBe(true);
+    const axe = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(axe.violations).toEqual([]);
+    if (process.env.APOLLO_F29B_SHOTS && (width === 1440 || width === 390)) {
+      mkdirSync(process.env.APOLLO_F29B_SHOTS, { recursive: true });
+      await page.screenshot({
+        path: join(process.env.APOLLO_F29B_SHOTS, `${name}-${width}.png`),
+        fullPage: !modal,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
+test("F29b fleet management, unavailability periods, validated assignment, overlap acceptance, capacity, empty state, keyboard & axe WCAG AA", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  const DRIVER_OVERLAP_ID = "11111111-1111-4111-8111-111111111112";
+  const DRIVER_EXPIRED_ID = "11111111-1111-4111-8111-111111111113";
+  const VEHICLE_SMALL_ID = "22222222-2222-4222-8222-222222222202";
+
+  await installMockOperationsBackend(
+    page,
+    [
+      {
+        id: SERVICE_1_ID,
+        mission_id: MISSION_1_ID,
+        revision: 1,
+        reservation_id: "cccc1111-1111-4111-8111-111111111111",
+        type: "transfer",
+        route_id: "dddd1111-1111-4111-8111-111111111111",
+        branch_id: "puj-01",
+        code: "R-0101",
+        kind: "arrival",
+        lead_name: "Mateo Santana",
+        holder_name: "Mateo Santana",
+        adults: 2,
+        children: 1,
+        infants: 0,
+        language: "es",
+        phone: "+1 809 555 0101",
+        flight: "AA 1042",
+        mode: "private",
+        origin_name: "Aeropuerto Punta Cana",
+        destination_name: "Hotel Sol Bávaro",
+        scheduled_at: "2026-12-21T03:45:00Z",
+        business_date: "2026-12-20",
+        public_notes: "Cartel en puerta 3",
+        internal_notes: "Silla infantil confirmada",
+        planning_status: "unassigned",
+        execution_status: "pending",
+        route_changed: false,
+        assignment: null,
+        stops: [
+          {
+            id: "ffff1111-1111-4111-8111-111111111111",
+            position: 1,
+            stop_type: "pickup",
+            place_name: "Aeropuerto Punta Cana",
+          },
+          {
+            id: "ffff2222-2222-4222-8222-222222222222",
+            position: 2,
+            stop_type: "dropoff",
+            place_name: "Hotel Sol Bávaro",
+          },
+        ],
+        attention: ["unassigned", "next_60"],
+        as_of: "2026-12-21T03:55:00Z",
+      },
+      {
+        id: SERVICE_2_ID,
+        mission_id: MISSION_2_ID,
+        revision: 2,
+        reservation_id: "cccc2222-2222-4222-8222-222222222222",
+        type: "transfer",
+        route_id: "dddd2222-2222-4222-8222-222222222222",
+        branch_id: "puj-01",
+        code: "R-0102",
+        kind: "departure",
+        lead_name: "Lucía Domínguez",
+        holder_name: "Lucía Domínguez",
+        adults: 3,
+        children: 1,
+        infants: 0,
+        language: "en",
+        phone: "+1 809 555 0202",
+        flight: "DL 812",
+        mode: "shared",
+        origin_name: "Resort Playa Macao",
+        destination_name: "Aeropuerto Punta Cana",
+        scheduled_at: "2026-12-20T18:30:00Z",
+        business_date: "2026-12-20",
+        public_notes: null,
+        internal_notes: null,
+        planning_status: "assigned",
+        execution_status: "pending",
+        route_changed: true,
+        assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+        stops: [
+          {
+            id: "ffff3333-3333-4333-8333-333333333331",
+            position: 1,
+            stop_type: "pickup",
+            place_name: "Resort Playa Macao",
+          },
+          {
+            id: "ffff3333-3333-4333-8333-333333333332",
+            position: 2,
+            stop_type: "dropoff",
+            place_name: "Aeropuerto Punta Cana",
+          },
+        ],
+        attention: ["route_changed", "next_120", "overdue"],
+        as_of: "2026-12-21T03:55:00Z",
+      },
+    ],
+    {
+      initialDrivers: [],
+      initialVehicles: [],
+      customResourcesByMission: {
+        [MISSION_2_ID]: {
+          overlap_minutes: 60,
+          drivers: [
+            {
+              id: DRIVER_CARLOS_ID,
+              name: "Carlos Vega",
+              languages: ["es", "en"],
+              eligibility: "eligible",
+              reasons: [],
+              warnings: ["license_missing"],
+            },
+            {
+              id: DRIVER_OVERLAP_ID,
+              name: "Elena Cercana",
+              languages: ["es"],
+              eligibility: "reason_required",
+              reasons: ["resource_overlap"],
+              warnings: [],
+            },
+            {
+              id: DRIVER_EXPIRED_ID,
+              name: "Pedro Vencido",
+              languages: ["es"],
+              eligibility: "blocked",
+              reasons: ["license_expired"],
+              warnings: [],
+            },
+          ],
+          vehicles: [
+            {
+              id: VEHICLE_BUS12_ID,
+              name: "Minibús 12",
+              plate: "I123456",
+              vehicle_type: "Minibús",
+              passenger_capacity: 12,
+              luggage_capacity: 10,
+              eligibility: "eligible",
+              reasons: [],
+              warnings: [],
+            },
+            {
+              id: VEHICLE_SMALL_ID,
+              name: "Sedán 02",
+              plate: "A000002",
+              vehicle_type: "Sedán",
+              passenger_capacity: 2,
+              luggage_capacity: 2,
+              eligibility: "blocked",
+              reasons: ["capacity_exceeded"],
+              warnings: [],
+            },
+          ],
+        },
+      },
+    },
+  );
+
+  await page.addInitScript(() => {
+    const style = document.createElement("style");
+    style.textContent =
+      "body, input, select, textarea, button { font-family: Verdana, sans-serif !important; }";
+    document.addEventListener("DOMContentLoaded", () => {
+      document.head.appendChild(style);
+    });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app/operaciones?date=2026-12-20");
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
+
+  // Empty fleet state in assign dialog on R-0101
+  await page.getByRole("button", { name: "Asignar", exact: true }).click();
+  const emptyDialog = page.getByRole("alertdialog");
+  await expect(
+    emptyDialog.getByText("Sin choferes ni vehículos propios registrados"),
+  ).toBeVisible();
+  await captureF29bSnapshot(page, "asignacion-vacio", true);
+
+  // Navigate to Choferes via link inside empty state
+  await emptyDialog.getByRole("link", { name: "Ir a Choferes" }).click();
+  await expect(page.getByRole("heading", { name: "Choferes de flota propia" })).toBeVisible();
+
+  // Create driver via keyboard & form with unavailability period
+  await page.getByRole("button", { name: "Nuevo chofer" }).click();
+  await expect(page.getByRole("heading", { name: "Nuevo chofer" })).toBeFocused();
+  await page.getByLabel(/Nombre completo/).fill("Carlos Vega");
+  await page.getByLabel(/Teléfono/).fill("809-555-0190");
+  await page.getByRole("checkbox", { name: "Español" }).press("Space");
+  await page.getByRole("checkbox", { name: "Inglés" }).click();
+  await captureF29bSnapshot(page, "chofer-formulario");
+
+  await page.getByRole("button", { name: "Añadir periodo de no disponibilidad" }).click();
+  await expect(page.getByText("No escribas diagnósticos médicos ni datos de salud.")).toBeVisible();
+  await page.getByLabel(/Fecha de inicio/).fill("2026-12-28");
+  await page.getByLabel(/Hora de inicio/).fill("08:00");
+  await page.getByLabel(/Fecha de fin/).fill("2026-12-28");
+  await page.getByLabel(/Hora de fin/).fill("12:00");
+  await page.getByLabel(/Motivo corto/).fill("Capacitación operativa");
+  await captureF29bSnapshot(page, "chofer-periodos");
+
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText('Chofer "Carlos Vega" registrado correctamente.')).toBeVisible();
+  await captureF29bSnapshot(page, "choferes-lista");
+
+  await page.getByRole("button", { name: "Historial" }).click();
+  await expect(page.getByText(/No disponibilidad: .*Capacitación operativa/)).toBeVisible();
+  await captureF29bSnapshot(page, "chofer-historial");
+
+  // Navigate to Vehículos & create vehicle
+  await page.getByRole("link", { name: "Vehículos" }).click();
+  await expect(page.getByRole("heading", { name: "Vehículos de flota propia" })).toBeVisible();
+  await page.getByRole("button", { name: "Nuevo vehículo" }).click();
+  await page.getByLabel(/Nombre o ficha/).fill("Minibús 12");
+  await page.getByLabel(/Matrícula/).fill("I123456");
+  await page.getByLabel(/Tipo de vehículo/).fill("Minibús");
+  await page.getByLabel(/Capacidad de pasajeros/).fill("12");
+  await page.getByLabel(/Capacidad de equipaje/).fill("10");
+  await captureF29bSnapshot(page, "vehiculo-formulario");
+
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText('Vehículo "Minibús 12" registrado correctamente.')).toBeVisible();
+  await captureF29bSnapshot(page, "vehiculos-lista");
+
+  // Go to R-0102 detail to test eligible vs non-eligible, vehicle without capacity, and overlap acceptance
+  await page.goto(`/app/operaciones/${SERVICE_2_ID}`);
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operación R-0102" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Cambiar asignación" }).click();
+  const assignDialog = page.getByRole("alertdialog");
+  await expect(assignDialog.getByText("Pedro Vencido")).toBeVisible();
+  await expect(assignDialog.getByText("Licencia vencida")).toBeVisible();
+  await expect(assignDialog.getByText("Sedán 02")).toBeVisible();
+  await expect(assignDialog.getByText(/Capacidad insuficiente/)).toBeVisible();
+  await expect(assignDialog.getByRole("radio", { name: /Pedro Vencido/ })).toBeDisabled();
+  await expect(assignDialog.getByRole("radio", { name: /Sedán 02/ })).toBeDisabled();
+  await captureF29bSnapshot(page, "asignacion-elegibles-no-elegibles", true);
+
+  // Select overlap driver + eligible vehicle -> shows checkbox & required reason
+  await assignDialog.getByRole("radio", { name: /Elena Cercana/ }).click();
+  await assignDialog.getByRole("radio", { name: /Minibús 12/ }).click();
+  await expect(
+    assignDialog.getByRole("checkbox", {
+      name: /Acepto que tiene otro servicio a menos de 60 minutos/,
+    }),
+  ).toBeVisible();
+  await assignDialog
+    .getByRole("checkbox", { name: /Acepto que tiene otro servicio a menos de 60 minutos/ })
+    .click();
+  await assignDialog
+    .getByRole("textbox", { name: /Motivo/ })
+    .fill("Traslado confirmado con tiempo suficiente");
+  await captureF29bSnapshot(page, "asignacion-solape", true);
+
+  await assignDialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(assignDialog).toHaveCount(0);
+  await expect(page.getByText("Flota propia · Elena Cercana · Minibús 12")).toBeVisible();
+  await expect(page.getByText("Se aceptó solape con otro servicio cercano")).toBeVisible();
+  await captureF29bSnapshot(page, "mision-historial-solape");
 
   expect(errors).toEqual([]);
 });

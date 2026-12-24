@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Clock, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type Path, useFieldArray, useWatch } from "react-hook-form";
@@ -7,12 +8,17 @@ import {
   NO_SHOW_CHANNELS,
   NO_SHOW_MAX_CONTACT_ATTEMPTS,
   NO_SHOW_RESULTS,
+  type OperationDriverOption,
+  type OperationMissionResources,
+  type OperationResourceReason,
   type OperationService,
   type OperationSupplier,
   type OperationsApi,
   type OperationTransferService,
   type OperationTransitionInput,
+  type OperationVehicleOption,
 } from "../../api/operations-api";
+import { hasCapability } from "../../app/navigation";
 import { scopedQueryKey } from "../../app/query-client";
 import { Button } from "../../components/Button";
 import { FormDialog } from "../../components/FormDialog";
@@ -28,6 +34,14 @@ import {
 } from "../../lib/server-errors";
 import { formatPassengersCompact } from "../reservations/reservation-helpers";
 import { extractSantoDomingoDateTime } from "../reservations/santo-domingo-time";
+import {
+  formatDriverLanguagesList,
+  formatDriverWarningsList,
+  formatResourceReason,
+  formatResourceReasonsList,
+  isEligibilityConflictCode,
+  partitionResourceOptions,
+} from "./fleet-helpers";
 import {
   type AssignCommandBody,
   type AssignFormValues,
@@ -49,9 +63,12 @@ import {
   formatOperationTime,
   type NoShowFormValues,
   type ReasonFormValues,
+  type RouteReviewCommandBody,
+  type RouteReviewFormValues,
   validateAssignDraft,
   validateNoShowDraft,
   validateReasonDraft,
+  validateRouteReviewDraft,
 } from "./operations-helpers";
 
 export type OperationActionRequest =
@@ -350,9 +367,14 @@ function useOperationMutationFeedback(
 
 const assignFieldAliases: Readonly<Record<string, keyof AssignFormValues>> = {
   "assignment.supplier_id": "supplier_id",
+  "assignment.driver_id": "driver_id",
+  "assignment.vehicle_id": "vehicle_id",
   "assignment.driver_name": "driver_name",
   "assignment.vehicle_label": "vehicle_label",
   supplier_id: "supplier_id",
+  driver_id: "driver_id",
+  vehicle_id: "vehicle_id",
+  accept_overlap: "accept_overlap",
   driver_name: "driver_name",
   vehicle_label: "vehicle_label",
   reason: "reason",
@@ -360,11 +382,315 @@ const assignFieldAliases: Readonly<Record<string, keyof AssignFormValues>> = {
 
 const assignAllowedFields = new Set<keyof AssignFormValues>([
   "kind",
+  "driver_id",
+  "vehicle_id",
+  "accept_overlap",
   "driver_name",
   "vehicle_label",
   "supplier_id",
   "reason",
 ]);
+
+function EligibilityConflictAlert({ messages }: { messages: readonly string[] | null }) {
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (messages && messages.length > 0) {
+      alertRef.current?.focus();
+    }
+  }, [messages]);
+
+  if (!messages || messages.length === 0) return null;
+  return (
+    <div ref={alertRef} className="conflict-banner" role="alert" tabIndex={-1}>
+      <div className="conflict-banner-body">
+        <AlertTriangle aria-hidden="true" />
+        <div>
+          <p className="state-title">{es.operations.assignment.eligibility409Title}</p>
+          <ul className="catalog-change-list">
+            {messages.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OverlapAcceptanceBox({
+  overlapMinutes,
+  checked,
+  disabled,
+  error,
+  onChange,
+}: {
+  overlapMinutes: number;
+  checked: boolean;
+  disabled: boolean;
+  error?: string;
+  onChange: (nextChecked: boolean) => void;
+}) {
+  const checkboxId = useId();
+  const errorId = useId();
+  return (
+    <div className="status lab-notice story-stack">
+      <p className="state-title notice-title">
+        <AlertTriangle aria-hidden="true" />
+        <span>{es.operations.assignment.overlapNoticeTitle(overlapMinutes)}</span>
+      </p>
+      <p>{es.operations.assignment.overlapNoticeDescription}</p>
+      <label className="catalog-checkbox" htmlFor={checkboxId}>
+        <input
+          id={checkboxId}
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <span>{es.operations.assignment.acceptOverlapLabel(overlapMinutes)} *</span>
+      </label>
+      {error && (
+        <p id={errorId} className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function EmptyFleetNotice({
+  missingDrivers,
+  missingVehicles,
+  canDispatch,
+  onNavigate,
+}: {
+  missingDrivers: boolean;
+  missingVehicles: boolean;
+  canDispatch: boolean;
+  onNavigate: () => void;
+}) {
+  if (!missingDrivers && !missingVehicles) return null;
+  const title =
+    missingDrivers && missingVehicles
+      ? es.operations.assignment.emptyBothTitle
+      : missingDrivers
+        ? es.operations.assignment.emptyDriversTitle
+        : es.operations.assignment.emptyVehiclesTitle;
+  return (
+    <div className="status lab-notice story-stack" role="status">
+      <p className="state-title">{title}</p>
+      <p>{es.operations.assignment.emptyFleetDescription}</p>
+      {canDispatch && (
+        <div className="actions">
+          {missingDrivers && (
+            <Link to="/app/operaciones/choferes" className="button-link" onClick={onNavigate}>
+              {es.operations.assignment.registerDriversLink}
+            </Link>
+          )}
+          {missingVehicles && (
+            <Link to="/app/operaciones/vehiculos" className="button-link" onClick={onNavigate}>
+              {es.operations.assignment.registerVehiclesLink}
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FleetDriverOptionsList({
+  drivers,
+  overlapMinutes,
+  selectedDriverId,
+  disabled,
+  error,
+  onSelect,
+}: {
+  drivers: readonly OperationDriverOption[];
+  overlapMinutes: number;
+  selectedDriverId: string;
+  disabled: boolean;
+  error?: string;
+  onSelect: (driverId: string) => void;
+}) {
+  const legendId = useId();
+  const errorId = useId();
+  const radioName = useId();
+  const ordered = useMemo(() => partitionResourceOptions(drivers), [drivers]);
+  const selectableDrivers = ordered.filter((item) => item.eligibility !== "blocked");
+  const blockedDrivers = ordered.filter((item) => item.eligibility === "blocked");
+
+  function renderOption(driver: OperationDriverOption) {
+    const isBlocked = driver.eligibility === "blocked";
+    const isOverlap = driver.eligibility === "reason_required";
+    const languagesText =
+      driver.languages.length > 0 ? formatDriverLanguagesList(driver.languages) : null;
+    const warningsText =
+      driver.warnings.length > 0 ? formatDriverWarningsList(driver.warnings) : null;
+    const reasonText =
+      driver.reasons.length > 0 ? formatResourceReasonsList(driver.reasons, overlapMinutes) : null;
+
+    return (
+      <label
+        key={driver.id}
+        className={
+          isBlocked
+            ? "rate-option-card fleet-resource-card fleet-resource-card-disabled"
+            : "rate-option-card fleet-resource-card"
+        }
+      >
+        <input
+          type="radio"
+          name={radioName}
+          value={driver.id}
+          checked={selectedDriverId === driver.id}
+          disabled={disabled || isBlocked}
+          onChange={() => onSelect(driver.id)}
+        />
+        <span className="fleet-resource-card-body">
+          <strong>{driver.name}</strong>
+          {languagesText && <span className="help">{languagesText}</span>}
+          {warningsText && <span className="badge badge-attention-warn">{warningsText}</span>}
+          {isOverlap && reasonText && (
+            <span className="badge badge-attention-warn">{reasonText}</span>
+          )}
+          {isBlocked && reasonText && <span className="badge badge-inactive">{reasonText}</span>}
+        </span>
+      </label>
+    );
+  }
+
+  return (
+    <fieldset
+      className="rate-options-box story-stack"
+      aria-labelledby={legendId}
+      aria-invalid={error ? "true" : undefined}
+      aria-describedby={error ? errorId : undefined}
+    >
+      <legend id={legendId}>{es.operations.assignment.ownDriverSelectLabel} *</legend>
+      {selectableDrivers.length > 0 && (
+        <div className="fleet-resource-group">
+          <p className="help">{es.operations.assignment.eligibleGroupLabel}</p>
+          <div className="rate-options-list">{selectableDrivers.map(renderOption)}</div>
+        </div>
+      )}
+      {blockedDrivers.length > 0 && (
+        <div className="fleet-resource-group">
+          <p className="help">{es.operations.assignment.blockedGroupLabel}</p>
+          <div className="rate-options-list">{blockedDrivers.map(renderOption)}</div>
+        </div>
+      )}
+      {error && (
+        <p id={errorId} className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+function FleetVehicleOptionsList({
+  vehicles,
+  overlapMinutes,
+  servicePassengers,
+  selectedVehicleId,
+  disabled,
+  error,
+  onSelect,
+}: {
+  vehicles: readonly OperationVehicleOption[];
+  overlapMinutes: number;
+  servicePassengers: number;
+  selectedVehicleId: string;
+  disabled: boolean;
+  error?: string;
+  onSelect: (vehicleId: string) => void;
+}) {
+  const legendId = useId();
+  const errorId = useId();
+  const radioName = useId();
+  const ordered = useMemo(() => partitionResourceOptions(vehicles), [vehicles]);
+  const selectableVehicles = ordered.filter((item) => item.eligibility !== "blocked");
+  const blockedVehicles = ordered.filter((item) => item.eligibility === "blocked");
+
+  function renderOption(vehicle: OperationVehicleOption) {
+    const isBlocked = vehicle.eligibility === "blocked";
+    const isOverlap = vehicle.eligibility === "reason_required";
+    const titleParts = [vehicle.name, vehicle.plate, vehicle.vehicle_type].filter(Boolean);
+    const capacityText = es.operations.assignment.vehicleCapacitySummary(
+      vehicle.passenger_capacity,
+      vehicle.luggage_capacity,
+      servicePassengers,
+    );
+    const reasonText =
+      vehicle.reasons.length > 0
+        ? formatResourceReasonsList(
+            vehicle.reasons,
+            overlapMinutes,
+            vehicle.passenger_capacity,
+            servicePassengers,
+          )
+        : null;
+
+    return (
+      <label
+        key={vehicle.id}
+        className={
+          isBlocked
+            ? "rate-option-card fleet-resource-card fleet-resource-card-disabled"
+            : "rate-option-card fleet-resource-card"
+        }
+      >
+        <input
+          type="radio"
+          name={radioName}
+          value={vehicle.id}
+          checked={selectedVehicleId === vehicle.id}
+          disabled={disabled || isBlocked}
+          onChange={() => onSelect(vehicle.id)}
+        />
+        <span className="fleet-resource-card-body">
+          <strong>{titleParts.join(" · ")}</strong>
+          <span className="help">{capacityText}</span>
+          {isOverlap && reasonText && (
+            <span className="badge badge-attention-warn">{reasonText}</span>
+          )}
+          {isBlocked && reasonText && <span className="badge badge-inactive">{reasonText}</span>}
+        </span>
+      </label>
+    );
+  }
+
+  return (
+    <fieldset
+      className="rate-options-box story-stack"
+      aria-labelledby={legendId}
+      aria-invalid={error ? "true" : undefined}
+      aria-describedby={error ? errorId : undefined}
+    >
+      <legend id={legendId}>{es.operations.assignment.ownVehicleSelectLabel} *</legend>
+      {selectableVehicles.length > 0 && (
+        <div className="fleet-resource-group">
+          <p className="help">{es.operations.assignment.eligibleGroupLabel}</p>
+          <div className="rate-options-list">{selectableVehicles.map(renderOption)}</div>
+        </div>
+      )}
+      {blockedVehicles.length > 0 && (
+        <div className="fleet-resource-group">
+          <p className="help">{es.operations.assignment.blockedGroupLabel}</p>
+          <div className="rate-options-list">{blockedVehicles.map(renderOption)}</div>
+        </div>
+      )}
+      {error && (
+        <p id={errorId} className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 function AssignActionForm({
   initialService,
@@ -387,12 +713,15 @@ function AssignActionForm({
   const baseServiceRef = useRef(baseService);
   baseServiceRef.current = baseService;
   const isExcursion = baseService.type === "excursion";
+  const canDispatch = hasCapability(membership, "operations.dispatch");
 
   const supplierSelectId = useId();
   const supplierErrorId = useId();
   const reasonInputId = useId();
   const reasonErrorId = useId();
   const feedback = useOperationMutationFeedback(operationsApi, membership, initialService.id);
+  const [eligibilityAlert, setEligibilityAlert] = useState<readonly string[] | null>(null);
+  const [overlapConflictDetected, setOverlapConflictDetected] = useState(false);
 
   const suppliersQuery = useQuery<readonly OperationSupplier[]>({
     queryKey:
@@ -419,11 +748,15 @@ function AssignActionForm({
   const requireReason = baseService.execution_status === "in_progress";
   const requireReasonRef = useRef(requireReason);
   requireReasonRef.current = requireReason;
+  const requiresOverlapRef = useRef(false);
 
   const defaultValues: AssignFormValues = useMemo(() => {
     if (initialService.type === "excursion") {
       return {
         kind: "supplier",
+        driver_id: "",
+        vehicle_id: "",
+        accept_overlap: false,
         driver_name: "",
         vehicle_label: "",
         supplier_id: initialService.assignment?.supplier_id ?? "",
@@ -433,6 +766,9 @@ function AssignActionForm({
     if (initialService.assignment?.kind === "supplier") {
       return {
         kind: "supplier",
+        driver_id: "",
+        vehicle_id: "",
+        accept_overlap: false,
         driver_name: initialService.assignment.driver_name ?? "",
         vehicle_label: initialService.assignment.vehicle_label ?? "",
         supplier_id: initialService.assignment.supplier_id,
@@ -442,20 +778,31 @@ function AssignActionForm({
     if (initialService.assignment?.kind === "own") {
       return {
         kind: "own",
-        driver_name: initialService.assignment.driver_name,
-        vehicle_label: initialService.assignment.vehicle_label,
+        driver_id: initialService.assignment.driver_id ?? "",
+        vehicle_id: initialService.assignment.vehicle_id ?? "",
+        accept_overlap: false,
+        driver_name: "",
+        vehicle_label: "",
         supplier_id: "",
         reason: "",
       };
     }
     return {
       kind: "own",
+      driver_id: "",
+      vehicle_id: "",
+      accept_overlap: false,
       driver_name: "",
       vehicle_label: "",
       supplier_id: "",
       reason: "",
     };
   }, [initialService]);
+
+  const resourcesQueryRef = useRef<{
+    refetch: () => Promise<{ data?: OperationMissionResources }>;
+  } | null>(null);
+  const setValueRef = useRef<((name: keyof AssignFormValues, val: never) => void) | null>(null);
 
   const controller = useServerValidatedForm<AssignFormValues, OperationService, AssignCommandBody>({
     defaultValues,
@@ -467,8 +814,13 @@ function AssignActionForm({
         values,
         requireReasonRef.current,
         baseServiceRef.current.type,
+        requiresOverlapRef.current,
       );
       if (Object.keys(check.fieldErrors).length > 0) {
+        const firstField = Object.keys(check.fieldErrors)[0] as Path<AssignFormValues> | undefined;
+        if (firstField && firstField !== "driver_id" && firstField !== "vehicle_id") {
+          queueMicrotask(() => controller.form.setFocus(firstField));
+        }
         throw new ApiRequestError(422, "validation_failed", es.patterns.form.validationSummary, {
           fieldErrors: check.fieldErrors as Record<string, string>,
           uncertain: false,
@@ -478,6 +830,9 @@ function AssignActionForm({
         expectedRevision: baseServiceRef.current.revision,
         serviceType: baseServiceRef.current.type,
         kind: baseServiceRef.current.type === "excursion" ? "supplier" : values.kind,
+        driverId: check.driverId,
+        vehicleId: check.vehicleId,
+        acceptOverlap: check.acceptOverlap,
         driverName: check.driverName,
         vehicleLabel: check.vehicleLabel,
         supplierId: check.supplierId,
@@ -485,6 +840,7 @@ function AssignActionForm({
       });
     },
     onSubmitCommand: async (prepared, operationId) => {
+      setEligibilityAlert(null);
       try {
         return await feedback.wrapCommand(() =>
           operationsApi.assignMission(membership, csrfToken, baseServiceRef.current.mission_id, {
@@ -493,6 +849,87 @@ function AssignActionForm({
           }),
         );
       } catch (error) {
+        if (
+          error instanceof ApiRequestError &&
+          error.status === 409 &&
+          isEligibilityConflictCode(error.code) &&
+          baseServiceRef.current.type === "transfer" &&
+          prepared.assignment?.kind === "own" &&
+          "driver_id" in prepared.assignment
+        ) {
+          const sentDriverId = prepared.assignment.driver_id;
+          const sentVehicleId = prepared.assignment.vehicle_id;
+          const refreshed = await resourcesQueryRef.current?.refetch();
+          const freshData = refreshed?.data;
+          const changes: string[] = [];
+          const fieldErrors: Record<string, string> = {};
+
+          if (freshData) {
+            const freshDriver = freshData.drivers.find((d) => d.id === sentDriverId);
+            const freshVehicle = freshData.vehicles.find((v) => v.id === sentVehicleId);
+            if (!freshDriver) {
+              setValueRef.current?.("driver_id", "" as never);
+              changes.push(es.operations.assignment.eligibility409DriverRemoved);
+              fieldErrors.driver_id = es.operations.assignment.eligibility409DriverRemoved;
+            } else if (freshDriver.eligibility === "blocked") {
+              setValueRef.current?.("driver_id", "" as never);
+              const msg = es.operations.assignment.eligibility409DriverBlocked(
+                freshDriver.name,
+                formatResourceReasonsList(freshDriver.reasons, freshData.overlap_minutes),
+              );
+              changes.push(msg);
+              fieldErrors.driver_id = msg;
+            }
+            if (!freshVehicle) {
+              setValueRef.current?.("vehicle_id", "" as never);
+              changes.push(es.operations.assignment.eligibility409VehicleRemoved);
+              fieldErrors.vehicle_id = es.operations.assignment.eligibility409VehicleRemoved;
+            } else if (freshVehicle.eligibility === "blocked") {
+              setValueRef.current?.("vehicle_id", "" as never);
+              const msg = es.operations.assignment.eligibility409VehicleBlocked(
+                freshVehicle.name,
+                formatResourceReasonsList(
+                  freshVehicle.reasons,
+                  freshData.overlap_minutes,
+                  freshVehicle.passenger_capacity,
+                  freshData.passengers,
+                ),
+              );
+              changes.push(msg);
+              fieldErrors.vehicle_id = msg;
+            }
+            const overlapAppeared =
+              error.code === "resource_overlap" ||
+              freshDriver?.eligibility === "reason_required" ||
+              freshVehicle?.eligibility === "reason_required";
+            if (overlapAppeared) {
+              setValueRef.current?.("accept_overlap", false as never);
+              setOverlapConflictDetected(true);
+              const msg = es.operations.assignment.eligibility409OverlapAppeared(
+                freshData.overlap_minutes,
+              );
+              changes.push(msg);
+              fieldErrors.accept_overlap = es.operations.validation.acceptOverlapRequired;
+            }
+          }
+
+          if (changes.length === 0) {
+            changes.push(
+              es.operations.assignment.eligibility409GenericBlocked(
+                formatResourceReason(
+                  error.code as OperationResourceReason,
+                  freshData?.overlap_minutes ?? 60,
+                ),
+              ),
+            );
+          }
+
+          setEligibilityAlert(changes);
+          throw new ApiRequestError(409, error.code, changes[0], {
+            fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : { reason: changes[0] },
+            uncertain: false,
+          });
+        }
         if (
           error instanceof ApiRequestError &&
           error.status === 422 &&
@@ -529,9 +966,43 @@ function AssignActionForm({
     pending,
   } = controller;
 
+  setValueRef.current = (name, val) => setValue(name, val, { shouldDirty: true });
+
   const currentKind = isExcursion ? "supplier" : watch("kind");
+  const currentDriverId = watch("driver_id");
+  const currentVehicleId = watch("vehicle_id");
+  const currentAcceptOverlap = watch("accept_overlap");
   const currentSupplierId = watch("supplier_id");
   const activeSuppliers = suppliersQuery.data ?? [];
+
+  const resourcesQuery = useQuery<OperationMissionResources>({
+    queryKey: scopedQueryKey(membership, "operations", "resources", baseService.mission_id),
+    queryFn: ({ signal }) =>
+      operationsApi.getMissionResources(membership, baseService.mission_id, signal),
+    enabled:
+      baseService.type === "transfer" &&
+      baseService.execution_status !== "completed" &&
+      currentKind === "own",
+  });
+  resourcesQueryRef.current = resourcesQuery;
+
+  const selectedDriverOption =
+    resourcesQuery.data?.drivers.find((d) => d.id === currentDriverId) ?? null;
+  const selectedVehicleOption =
+    resourcesQuery.data?.vehicles.find((v) => v.id === currentVehicleId) ?? null;
+  const hasSelectedOverlap =
+    selectedDriverOption?.eligibility === "reason_required" ||
+    selectedVehicleOption?.eligibility === "reason_required";
+  const requiresOverlapAcceptance =
+    currentKind === "own" && (hasSelectedOverlap || overlapConflictDetected);
+  requiresOverlapRef.current = requiresOverlapAcceptance;
+
+  const effectiveRequireReason = requireReason || requiresOverlapAcceptance;
+
+  const isLegacyOwnFreeText =
+    baseService.type === "transfer" &&
+    baseService.assignment?.kind === "own" &&
+    !baseService.assignment.driver_id;
 
   const assignedSupplier =
     baseService.assignment?.kind === "supplier" ? baseService.assignment : null;
@@ -579,16 +1050,20 @@ function AssignActionForm({
               setBaseService(feedback.serverSnapshot as OperationService);
               feedback.clearFeedback();
               controller.dismissConflict();
+              void resourcesQuery.refetch();
             }
           : undefined
       }
       extraFeedback={
-        feedback.transitionReloaded ? (
-          <ServerStateSnapshotBox
-            service={feedback.transitionReloaded}
-            title={es.operations.dialogs.conflictServerStateTitle}
-          />
-        ) : undefined
+        <>
+          {feedback.transitionReloaded ? (
+            <ServerStateSnapshotBox
+              service={feedback.transitionReloaded}
+              title={es.operations.dialogs.conflictServerStateTitle}
+            />
+          ) : null}
+          <EligibilityConflictAlert messages={eligibilityAlert} />
+        </>
       }
       className="story-stack"
     >
@@ -613,6 +1088,9 @@ function AssignActionForm({
                 checked={currentKind === "own"}
                 onChange={() => {
                   setValue("kind", "own", { shouldDirty: true });
+                  setValue("accept_overlap", false);
+                  setOverlapConflictDetected(false);
+                  setEligibilityAlert(null);
                   clearErrors();
                 }}
               />
@@ -625,6 +1103,9 @@ function AssignActionForm({
                 checked={currentKind === "supplier"}
                 onChange={() => {
                   setValue("kind", "supplier", { shouldDirty: true });
+                  setValue("accept_overlap", false);
+                  setOverlapConflictDetected(false);
+                  setEligibilityAlert(null);
                   clearErrors();
                 }}
               />
@@ -636,22 +1117,84 @@ function AssignActionForm({
 
       {currentKind === "own" ? (
         <>
-          <FormField
-            label={es.operations.assignment.driverLabel}
-            required
-            maxLength={80}
-            disabled={pending}
-            error={errors.driver_name?.message}
-            {...register("driver_name")}
-          />
-          <FormField
-            label={es.operations.assignment.vehicleLabel}
-            required
-            maxLength={80}
-            disabled={pending}
-            error={errors.vehicle_label?.message}
-            {...register("vehicle_label")}
-          />
+          {isLegacyOwnFreeText && baseService.assignment?.kind === "own" && (
+            <p className="status lab-notice" role="status">
+              {es.operations.assignment.legacyOwnNotice(
+                baseService.assignment.driver_name,
+                baseService.assignment.vehicle_label,
+              )}
+            </p>
+          )}
+          {resourcesQuery.isPending && (
+            <p className="help" role="status">
+              {es.operations.assignment.resourcesLoading}
+            </p>
+          )}
+          {resourcesQuery.isError && (
+            <div className="zone-picker-error" role="alert">
+              <span>{es.operations.assignment.resourcesError}</span>
+              <Button onClick={() => void resourcesQuery.refetch()}>
+                {es.catalog.actions.retry}
+              </Button>
+            </div>
+          )}
+          {resourcesQuery.data && (
+            <>
+              <EmptyFleetNotice
+                missingDrivers={resourcesQuery.data.drivers.length === 0}
+                missingVehicles={resourcesQuery.data.vehicles.length === 0}
+                canDispatch={canDispatch}
+                onNavigate={onCancel}
+              />
+              {resourcesQuery.data.drivers.length > 0 && (
+                <FleetDriverOptionsList
+                  drivers={resourcesQuery.data.drivers}
+                  overlapMinutes={resourcesQuery.data.overlap_minutes}
+                  selectedDriverId={currentDriverId}
+                  disabled={pending}
+                  error={errors.driver_id?.message}
+                  onSelect={(driverId) => {
+                    setValue("driver_id", driverId, { shouldDirty: true });
+                    setValue("accept_overlap", false);
+                    setOverlapConflictDetected(false);
+                    setEligibilityAlert(null);
+                    clearErrors(["driver_id", "accept_overlap"]);
+                  }}
+                />
+              )}
+              {resourcesQuery.data.vehicles.length > 0 && (
+                <FleetVehicleOptionsList
+                  vehicles={resourcesQuery.data.vehicles}
+                  overlapMinutes={resourcesQuery.data.overlap_minutes}
+                  servicePassengers={resourcesQuery.data.passengers}
+                  selectedVehicleId={currentVehicleId}
+                  disabled={pending}
+                  error={errors.vehicle_id?.message}
+                  onSelect={(vehicleId) => {
+                    setValue("vehicle_id", vehicleId, { shouldDirty: true });
+                    setValue("accept_overlap", false);
+                    setOverlapConflictDetected(false);
+                    setEligibilityAlert(null);
+                    clearErrors(["vehicle_id", "accept_overlap"]);
+                  }}
+                />
+              )}
+              {requiresOverlapAcceptance && (
+                <OverlapAcceptanceBox
+                  overlapMinutes={resourcesQuery.data.overlap_minutes}
+                  checked={Boolean(currentAcceptOverlap)}
+                  disabled={pending}
+                  error={errors.accept_overlap?.message}
+                  onChange={(nextChecked) => {
+                    setValue("accept_overlap", nextChecked, { shouldDirty: true });
+                    if (nextChecked) {
+                      clearErrors("accept_overlap");
+                    }
+                  }}
+                />
+              )}
+            </>
+          )}
         </>
       ) : (
         <>
@@ -755,7 +1298,7 @@ function AssignActionForm({
 
       <div className="field">
         <label htmlFor={reasonInputId}>
-          {requireReason
+          {effectiveRequireReason
             ? `${es.operations.dialogs.reasonLabel} *`
             : es.operations.dialogs.reasonOptionalLabel}
         </label>
@@ -765,7 +1308,7 @@ function AssignActionForm({
           rows={3}
           maxLength={500}
           disabled={pending}
-          aria-required={requireReason}
+          aria-required={effectiveRequireReason}
           aria-invalid={errors.reason ? "true" : undefined}
           aria-describedby={errors.reason ? reasonErrorId : undefined}
           {...register("reason")}
@@ -789,6 +1332,413 @@ function AssignActionForm({
           pendingLabel={es.patterns.dialog.defaultPending}
         >
           {es.catalog.actions.save}
+        </Button>
+      </div>
+    </ValidatedForm>
+  );
+}
+
+const routeReviewAllowedFields = new Set<keyof RouteReviewFormValues>(["accept_overlap", "reason"]);
+const routeReviewFieldAliases: Readonly<Record<string, keyof RouteReviewFormValues>> = {
+  accept_overlap: "accept_overlap",
+  reason: "reason",
+};
+
+function RouteReviewActionForm({
+  initialService,
+  operationsApi,
+  membership,
+  csrfToken,
+  onSuccess,
+  onCancel,
+  onSwitchToAssign,
+  onPendingChange,
+}: {
+  initialService: OperationService;
+  operationsApi: OperationsApi;
+  membership: Membership;
+  csrfToken: string;
+  onSuccess: (updated: OperationService) => void;
+  onCancel: () => void;
+  onSwitchToAssign?: () => void;
+  onPendingChange: (pending: boolean) => void;
+}) {
+  const [baseService, setBaseService] = useState(initialService);
+  const baseServiceRef = useRef(baseService);
+  baseServiceRef.current = baseService;
+  const reasonId = useId();
+  const reasonErrorId = useId();
+  const feedback = useOperationMutationFeedback(operationsApi, membership, initialService.id);
+  const isExcursion = baseService.type === "excursion";
+  const [eligibilityAlert, setEligibilityAlert] = useState<readonly string[] | null>(null);
+  const [overlapConflictDetected, setOverlapConflictDetected] = useState(false);
+
+  const ownFleetIds =
+    baseService.type === "transfer" &&
+    baseService.assignment?.kind === "own" &&
+    baseService.assignment.driver_id &&
+    baseService.assignment.vehicle_id
+      ? {
+          driverId: baseService.assignment.driver_id,
+          vehicleId: baseService.assignment.vehicle_id,
+          driverName: baseService.assignment.driver_name,
+          vehicleLabel: baseService.assignment.vehicle_label,
+        }
+      : null;
+
+  const recentEventsQuery = useQuery({
+    queryKey: scopedQueryKey(membership, "operations", "events", initialService.id, 1),
+    queryFn: ({ signal }) =>
+      operationsApi.getServiceEvents(membership, initialService.id, 1, signal),
+    enabled: isExcursion,
+  });
+  const pendingChange = isExcursion
+    ? findPendingRouteChangeEvent(recentEventsQuery.data?.data, recentEventsQuery.data?.has_more)
+    : null;
+  const supplierChangedInReservation = Boolean(pendingChange?.changed_fields.includes("supplier"));
+
+  const resourcesQuery = useQuery<OperationMissionResources>({
+    queryKey: scopedQueryKey(membership, "operations", "resources", baseService.mission_id),
+    queryFn: ({ signal }) =>
+      operationsApi.getMissionResources(membership, baseService.mission_id, signal),
+    enabled: ownFleetIds !== null,
+  });
+  const resourcesQueryRef = useRef(resourcesQuery);
+  resourcesQueryRef.current = resourcesQuery;
+
+  const assignedDriverOption = ownFleetIds
+    ? (resourcesQuery.data?.drivers.find((d) => d.id === ownFleetIds.driverId) ?? null)
+    : null;
+  const assignedVehicleOption = ownFleetIds
+    ? (resourcesQuery.data?.vehicles.find((v) => v.id === ownFleetIds.vehicleId) ?? null)
+    : null;
+
+  const fleetBlockReasons: string[] = [];
+  if (ownFleetIds && resourcesQuery.data) {
+    if (!assignedDriverOption) {
+      fleetBlockReasons.push(es.operations.assignment.eligibility409DriverRemoved);
+    } else if (assignedDriverOption.eligibility === "blocked") {
+      fleetBlockReasons.push(
+        es.operations.assignment.routeReviewBlockedDriver(
+          assignedDriverOption.name,
+          formatResourceReasonsList(
+            assignedDriverOption.reasons,
+            resourcesQuery.data.overlap_minutes,
+          ),
+        ),
+      );
+    }
+    if (!assignedVehicleOption) {
+      fleetBlockReasons.push(es.operations.assignment.eligibility409VehicleRemoved);
+    } else if (assignedVehicleOption.eligibility === "blocked") {
+      fleetBlockReasons.push(
+        es.operations.assignment.routeReviewBlockedVehicle(
+          assignedVehicleOption.name,
+          formatResourceReasonsList(
+            assignedVehicleOption.reasons,
+            resourcesQuery.data.overlap_minutes,
+            assignedVehicleOption.passenger_capacity,
+            resourcesQuery.data.passengers,
+          ),
+        ),
+      );
+    }
+  }
+  const fleetBlocked = fleetBlockReasons.length > 0;
+  const requiresOverlapAcceptance =
+    ownFleetIds !== null &&
+    !fleetBlocked &&
+    (assignedDriverOption?.eligibility === "reason_required" ||
+      assignedVehicleOption?.eligibility === "reason_required" ||
+      overlapConflictDetected);
+  const requiresOverlapRef = useRef(requiresOverlapAcceptance);
+  requiresOverlapRef.current = requiresOverlapAcceptance;
+  const setValueRef = useRef<((name: keyof RouteReviewFormValues, val: never) => void) | null>(
+    null,
+  );
+
+  const controller = useServerValidatedForm<
+    RouteReviewFormValues,
+    OperationService,
+    RouteReviewCommandBody
+  >({
+    defaultValues: { accept_overlap: false, reason: "" },
+    allowedFields: routeReviewAllowedFields,
+    fieldAliases: routeReviewFieldAliases,
+    expectedRevision: baseService.revision,
+    prepareCommandPayload: (values) => {
+      const check = validateRouteReviewDraft(values, requiresOverlapRef.current);
+      if (Object.keys(check.fieldErrors).length > 0) {
+        const firstField = Object.keys(check.fieldErrors)[0] as
+          | Path<RouteReviewFormValues>
+          | undefined;
+        if (firstField) {
+          queueMicrotask(() => controller.form.setFocus(firstField));
+        }
+        throw new ApiRequestError(422, "validation_failed", es.patterns.form.validationSummary, {
+          fieldErrors: check.fieldErrors as Record<string, string>,
+          uncertain: false,
+        });
+      }
+      return buildRouteReviewCommandBody(
+        baseServiceRef.current.revision,
+        check.reason,
+        check.acceptOverlap,
+      );
+    },
+    onSubmitCommand: async (prepared, operationId) => {
+      setEligibilityAlert(null);
+      try {
+        return await feedback.wrapCommand(() =>
+          operationsApi.reviewRoute(membership, csrfToken, baseServiceRef.current.mission_id, {
+            operation_id: operationId,
+            ...prepared,
+          }),
+        );
+      } catch (error) {
+        if (
+          error instanceof ApiRequestError &&
+          error.status === 409 &&
+          isEligibilityConflictCode(error.code)
+        ) {
+          const refreshed = await resourcesQueryRef.current.refetch();
+          const freshData = refreshed.data;
+          const changes: string[] = [];
+          const fieldErrors: Record<string, string> = {};
+          if (freshData && ownFleetIds) {
+            const freshDriver = freshData.drivers.find((d) => d.id === ownFleetIds.driverId);
+            const freshVehicle = freshData.vehicles.find((v) => v.id === ownFleetIds.vehicleId);
+            if (!freshDriver) {
+              changes.push(es.operations.assignment.eligibility409DriverRemoved);
+            } else if (freshDriver.eligibility === "blocked") {
+              changes.push(
+                es.operations.assignment.routeReviewBlockedDriver(
+                  freshDriver.name,
+                  formatResourceReasonsList(freshDriver.reasons, freshData.overlap_minutes),
+                ),
+              );
+            }
+            if (!freshVehicle) {
+              changes.push(es.operations.assignment.eligibility409VehicleRemoved);
+            } else if (freshVehicle.eligibility === "blocked") {
+              changes.push(
+                es.operations.assignment.routeReviewBlockedVehicle(
+                  freshVehicle.name,
+                  formatResourceReasonsList(
+                    freshVehicle.reasons,
+                    freshData.overlap_minutes,
+                    freshVehicle.passenger_capacity,
+                    freshData.passengers,
+                  ),
+                ),
+              );
+            }
+            const overlapAppeared =
+              error.code === "resource_overlap" ||
+              freshDriver?.eligibility === "reason_required" ||
+              freshVehicle?.eligibility === "reason_required";
+            if (overlapAppeared && changes.length === 0) {
+              setValueRef.current?.("accept_overlap", false as never);
+              setOverlapConflictDetected(true);
+              changes.push(
+                es.operations.assignment.eligibility409OverlapAppeared(freshData.overlap_minutes),
+              );
+              fieldErrors.accept_overlap = es.operations.validation.acceptOverlapRequired;
+            }
+          }
+          if (changes.length === 0) {
+            changes.push(
+              es.operations.assignment.eligibility409GenericBlocked(
+                formatResourceReason(
+                  error.code as OperationResourceReason,
+                  freshData?.overlap_minutes ?? 60,
+                ),
+              ),
+            );
+          }
+          setEligibilityAlert(changes);
+          throw new ApiRequestError(409, error.code, changes[0], {
+            fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : { reason: changes[0] },
+            uncertain: false,
+          });
+        }
+        throw error;
+      }
+    },
+    onSuccess,
+  });
+
+  useEffect(() => {
+    onPendingChange(controller.pending);
+  }, [controller.pending, onPendingChange]);
+
+  const {
+    form: {
+      register,
+      watch,
+      setValue,
+      clearErrors,
+      formState: { errors },
+    },
+    pending,
+  } = controller;
+  setValueRef.current = (name, val) => setValue(name, val, { shouldDirty: true });
+
+  const currentAcceptOverlap = watch("accept_overlap");
+
+  return (
+    <ValidatedForm
+      controller={controller}
+      conflictTitle={es.operations.dialogs.conflictTitle}
+      conflictDescription={es.operations.dialogs.conflictDescription}
+      conflictReloadLabel={es.operations.dialogs.applyLatestRevision}
+      conflictCurrentRevision={feedback.serverSnapshot?.revision}
+      conflictComparison={buildServerStateComparison(feedback.serverSnapshot, baseService)}
+      conflictComparisonLoading={feedback.conflictLoading}
+      conflictDraftColumnLabel={es.operations.dialogs.conflictInitialColumn}
+      onReloadLatest={
+        feedback.serverSnapshot
+          ? () => {
+              setBaseService(feedback.serverSnapshot as OperationService);
+              feedback.clearFeedback();
+              controller.dismissConflict();
+              if (ownFleetIds) {
+                void resourcesQuery.refetch();
+              }
+            }
+          : undefined
+      }
+      extraFeedback={
+        <>
+          {feedback.transitionReloaded ? (
+            <ServerStateSnapshotBox
+              service={feedback.transitionReloaded}
+              title={es.operations.dialogs.conflictServerStateTitle}
+            />
+          ) : null}
+          <EligibilityConflictAlert messages={eligibilityAlert} />
+        </>
+      }
+      className="story-stack"
+    >
+      {isExcursion && pendingChange && (
+        <div className="status lab-notice" role="status">
+          <p className="state-title">
+            {pendingChange.complete
+              ? formatOperationChangedFields(pendingChange.changed_fields, "excursion")
+              : pendingChange.changed_fields.length > 0
+                ? es.operations.routeChangedPartialSummary(
+                    formatOperationChangedFields(pendingChange.changed_fields, "excursion"),
+                  )
+                : es.operations.routeChangedPartialEmpty}
+          </p>
+          {!pendingChange.complete && <p>{es.operations.routeChangedPartialNotice}</p>}
+          {supplierChangedInReservation && <p>{es.operations.routeChangedSupplierNotice}</p>}
+        </div>
+      )}
+
+      <OperationServiceSummary service={baseService} includeAssignment />
+
+      {ownFleetIds && resourcesQuery.isPending && (
+        <p className="help" role="status">
+          {es.operations.assignment.resourcesLoading}
+        </p>
+      )}
+      {ownFleetIds && resourcesQuery.isError && (
+        <div className="zone-picker-error" role="alert">
+          <span>{es.operations.assignment.resourcesError}</span>
+          <Button onClick={() => void resourcesQuery.refetch()}>{es.catalog.actions.retry}</Button>
+        </div>
+      )}
+
+      {fleetBlocked && (
+        <div className="conflict-banner" role="alert">
+          <div className="conflict-banner-body">
+            <AlertTriangle aria-hidden="true" />
+            <div>
+              <p className="state-title">{es.operations.assignment.routeReviewBlockedTitle}</p>
+              <ul className="catalog-change-list">
+                {fleetBlockReasons.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p className="help">{es.operations.assignment.routeReviewBlockedHint}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!fleetBlocked && assignedDriverOption && assignedDriverOption.warnings.length > 0 && (
+        <p className="status lab-notice" role="status">
+          {es.operations.assignment.routeReviewWarningsNotice(
+            formatDriverWarningsList(assignedDriverOption.warnings),
+          )}
+        </p>
+      )}
+
+      {requiresOverlapAcceptance && resourcesQuery.data && (
+        <OverlapAcceptanceBox
+          overlapMinutes={resourcesQuery.data.overlap_minutes}
+          checked={Boolean(currentAcceptOverlap)}
+          disabled={pending}
+          error={errors.accept_overlap?.message}
+          onChange={(nextChecked) => {
+            setValue("accept_overlap", nextChecked, { shouldDirty: true });
+            if (nextChecked) {
+              clearErrors("accept_overlap");
+            }
+          }}
+        />
+      )}
+
+      <div className="field">
+        <label htmlFor={reasonId}>
+          {requiresOverlapAcceptance
+            ? `${es.operations.dialogs.reasonLabel} *`
+            : es.operations.dialogs.reasonOptionalLabel}
+        </label>
+        <textarea
+          id={reasonId}
+          className="input"
+          rows={3}
+          maxLength={500}
+          disabled={pending}
+          aria-required={requiresOverlapAcceptance}
+          aria-invalid={errors.reason ? "true" : undefined}
+          aria-describedby={errors.reason ? reasonErrorId : undefined}
+          {...register("reason")}
+        />
+        <p className="help">{es.operations.dialogs.reasonHint}</p>
+        {errors.reason && (
+          <p id={reasonErrorId} className="field-error" role="alert">
+            {errors.reason.message}
+          </p>
+        )}
+      </div>
+
+      <div className="actions dialog-actions">
+        <Button onClick={onCancel} disabled={pending}>
+          {es.patterns.dialog.defaultCancel}
+        </Button>
+        {onSwitchToAssign && (
+          <Button
+            variant={fleetBlocked ? "primary" : "default"}
+            onClick={onSwitchToAssign}
+            disabled={pending}
+          >
+            {isExcursion
+              ? es.operations.actions.changeSupplier
+              : es.operations.actions.changeAssignment}
+          </Button>
+        )}
+        <Button
+          type="submit"
+          variant={fleetBlocked ? "default" : "primary"}
+          disabled={fleetBlocked || (ownFleetIds !== null && resourcesQuery.isPending)}
+          pending={pending}
+          pendingLabel={es.patterns.dialog.defaultPending}
+        >
+          {isExcursion ? es.operations.actions.keepSupplier : es.operations.actions.keepAssignment}
         </Button>
       </div>
     </ValidatedForm>
@@ -1705,29 +2655,12 @@ export function OperationActionDialogHost({
           }
           if (action.kind === "route_review") {
             return (
-              <SimpleReasonCommandForm
+              <RouteReviewActionForm
                 key={formKey}
-                kind="route_review"
                 initialService={freshService}
                 operationsApi={operationsApi}
                 membership={membership}
-                requireReason={false}
-                confirmLabel={
-                  freshService.type === "excursion"
-                    ? es.operations.actions.keepSupplier
-                    : es.operations.actions.keepAssignment
-                }
-                buildBody={(expectedRevision, reason) =>
-                  buildRouteReviewCommandBody(expectedRevision, reason)
-                }
-                sendCommand={(missionId, payload) =>
-                  operationsApi.reviewRoute(
-                    membership,
-                    csrfToken,
-                    missionId,
-                    payload as Parameters<OperationsApi["reviewRoute"]>[3],
-                  )
-                }
+                csrfToken={csrfToken}
                 onSuccess={onCompleted}
                 onCancel={onClose}
                 onSwitchToAssign={

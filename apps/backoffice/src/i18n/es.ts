@@ -2093,6 +2093,7 @@ export const es = {
       unassigned: "Sin asignar",
       route_changed: "Cambió la reservación",
       resource_conflict: "Revisar chofer o vehículo",
+      resource_conflict_help: "El chofer o vehículo ya no cumple las reglas para este servicio.",
       next_60: "En 60 min",
       next_120: "En 120 min",
       overdue: "Atrasado",
@@ -2210,6 +2211,61 @@ export const es = {
       vehicleLabel: "Vehículo",
       vehicleOptionalLabel: "Vehículo (opcional)",
       supplierLabel: "Proveedor",
+      ownDriverSelectLabel: "Chofer de flota propia",
+      ownVehicleSelectLabel: "Vehículo de flota propia",
+      legacyOwnNotice: (driverName: string, vehicleLabel: string) =>
+        `Asignación actual en texto libre: ${driverName} · ${vehicleLabel}. Selecciona un chofer y un vehículo de flota propia para actualizarla.`,
+      resourcesLoading: "Consultando disponibilidad de choferes y vehículos…",
+      resourcesError: "No se pudo consultar la disponibilidad de la flota propia.",
+      eligibleGroupLabel: "Elegibles",
+      blockedGroupLabel: "No elegibles",
+      emptyDriversTitle: "Sin choferes propios registrados",
+      emptyVehiclesTitle: "Sin vehículos propios registrados",
+      emptyBothTitle: "Sin choferes ni vehículos propios registrados",
+      emptyFleetDescription:
+        "Registra al menos un chofer y un vehículo propio para asignarlos a este servicio.",
+      registerDriversLink: "Ir a Choferes",
+      registerVehiclesLink: "Ir a Vehículos",
+      vehicleCapacitySummary: (capacity: number, luggage: number | null, passengers: number) =>
+        luggage !== null
+          ? `Capacidad: ${capacity} pax (servicio: ${passengers} pax) · ${luggage} maletas`
+          : `Capacidad: ${capacity} pax (servicio: ${passengers} pax)`,
+      reasons: {
+        resource_inactive: "Inactivo",
+        resource_unavailable: "No disponible en este horario",
+        license_expired: "Licencia vencida",
+        capacity_exceeded: (capacity: number, passengers: number) =>
+          `Capacidad insuficiente (${capacity} pax para ${passengers} pax)`,
+        capacity_exceeded_generic: "Capacidad insuficiente",
+        resource_overlap: (minutes: number) => `Otro servicio a menos de ${minutes} min`,
+      },
+      warnings: {
+        license_missing: "Sin fecha de licencia",
+      },
+      overlapNoticeTitle: (minutes: number) =>
+        `Servicio cercano detectado (a menos de ${minutes} minutos)`,
+      overlapNoticeDescription:
+        "Uno o ambos recursos tienen otro servicio abierto cercano. Para continuar debes aceptar el solape e indicar un motivo operativo.",
+      acceptOverlapLabel: (minutes: number) =>
+        `Acepto que tiene otro servicio a menos de ${minutes} minutos`,
+      eligibility409Title: "La disponibilidad cambió mientras completabas la asignación",
+      eligibility409OverlapAppeared: (minutes: number) =>
+        `Apareció otro servicio cercano (a menos de ${minutes} minutos). Revisa la selección, marca la casilla de aceptación e indica un motivo si deseas continuar.`,
+      eligibility409DriverBlocked: (name: string, reasons: string) =>
+        `El chofer ${name} ya no es elegible: ${reasons}.`,
+      eligibility409VehicleBlocked: (name: string, reasons: string) =>
+        `El vehículo ${name} ya no es elegible: ${reasons}.`,
+      eligibility409DriverRemoved: "El chofer seleccionado ya no está disponible.",
+      eligibility409VehicleRemoved: "El vehículo seleccionado ya no está disponible.",
+      eligibility409GenericBlocked: (reason: string) =>
+        `No se pudo guardar porque cambió la elegibilidad del recurso: ${reason}.`,
+      routeReviewBlockedTitle: "La asignación actual ya no sirve para este cambio",
+      routeReviewBlockedDriver: (name: string, reasons: string) => `Chofer ${name}: ${reasons}.`,
+      routeReviewBlockedVehicle: (name: string, reasons: string) => `Vehículo ${name}: ${reasons}.`,
+      routeReviewBlockedHint:
+        "No es posible mantener esta asignación con la nueva programación. Pulsa «Cambiar asignación» para elegir otro chofer o vehículo.",
+      routeReviewWarningsNotice: (warnings: string) =>
+        `Aviso sobre el chofer asignado: ${warnings}.`,
     },
     actions: {
       detail: "Detalle",
@@ -2254,6 +2310,9 @@ export const es = {
       stopOrderLabel: (position: number, kindLabel: string) => `Parada ${position} · ${kindLabel}`,
       planningLabel: "Planificación",
       executionLabel: "Ejecución",
+      resourceConflictTitle: "El chofer o vehículo asignado requiere revisión",
+      resourceConflictDescription:
+        "El recurso asignado está inactivo, tiene un periodo de no disponibilidad, su licencia venció, la capacidad ya no alcanza o coincide con otro servicio cercano.",
       history: {
         title: (code: string) => `Historial operativo · ${code}`,
         caption: "Eventos operativos registrados para este servicio",
@@ -2270,6 +2329,7 @@ export const es = {
         reservationReactivated: "Vuelve a la planificación: se reactivó la reservación",
         routeReviewed: "Cambio de reservación revisado: se mantuvo la asignación",
         routeReviewedExcursion: "Cambio de reservación revisado: se mantuvo el proveedor",
+        overlapAccepted: "Se aceptó solape con otro servicio cercano",
         routeChangedFallback: "Cambió la ruta o los datos de la reservación",
         routeChangedFallbackExcursion: "Cambiaron los datos de la excursión en la reservación",
         changedPrefix: "Cambió",
@@ -2432,6 +2492,10 @@ export const es = {
     validation: {
       driverRequired: "Indica el nombre del chofer (máx. 80 caracteres).",
       vehicleRequired: "Indica la identificación del vehículo (máx. 80 caracteres).",
+      ownDriverRequired: "Selecciona un chofer de flota propia.",
+      ownVehicleRequired: "Selecciona un vehículo de flota propia.",
+      acceptOverlapRequired:
+        "Debes marcar la casilla de aceptación del solape con otro servicio cercano.",
       supplierRequired: "Selecciona un proveedor de transporte.",
       excursionSupplierRequired: "Selecciona un proveedor autorizado.",
       supplierUnavailable422:

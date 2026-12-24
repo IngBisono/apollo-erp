@@ -2004,3 +2004,34 @@ textarea.input {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.fleet-resource-group {
+  display: grid;
+  gap: 6px;
+}
+
+.fleet-resource-group > .help {
+  margin: 0;
+  font-weight: 600;
+}
+
+.fleet-resource-card {
+  align-items: flex-start;
+}
+
+.fleet-resource-card-disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.fleet-resource-card-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.fleet-resource-card-body > strong {
+  flex: 1 1 100%;
+}

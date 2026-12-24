@@ -319,6 +319,10 @@ function renderWithOpsRouter(
   };
 }
 
+const DRIVER_LUIS_ID = "55555555-5555-4555-8555-555555555555";
+const DRIVER_PEDRO_ID = "77777777-7777-4777-8777-777777777777";
+const VEHICLE_VAN04_ID = "66666666-6666-4666-8666-666666666666";
+
 function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
   return {
     listServices: vi.fn().mockResolvedValue({
@@ -383,8 +387,37 @@ function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
       scheduled_at: baseService.scheduled_at,
       passengers: 3,
       overlap_minutes: 60,
-      drivers: [],
-      vehicles: [],
+      drivers: [
+        {
+          id: DRIVER_LUIS_ID,
+          name: "Luis Soto",
+          languages: ["es"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+        {
+          id: DRIVER_PEDRO_ID,
+          name: "Pedro Martínez",
+          languages: ["es", "en"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+      vehicles: [
+        {
+          id: VEHICLE_VAN04_ID,
+          name: "Van 04",
+          plate: "I123456",
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: 10,
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
     }),
     listDrivers: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
     getDriver: vi.fn(),
@@ -1147,14 +1180,11 @@ describe("Operations daily board and detail UI (#17)", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: es.operations.actions.changeAssignment }),
     );
-    const driverInput = await screen.findByLabelText<HTMLInputElement>(
-      new RegExp(es.operations.assignment.driverLabel),
-    );
-    await userEvent.clear(driverInput);
-    await userEvent.type(driverInput, "Pedro Martínez");
+    await userEvent.click(await screen.findByRole("radio", { name: /Pedro Martínez/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /Van 04/ }));
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
 
-    // Conflict banner shows only changed server rows titled "Lo que veías al abrir" while keeping "Pedro Martínez" in draft
+    // Conflict banner shows only changed server rows titled "Lo que veías al abrir" while keeping "Pedro Martínez" selected
     expect(await screen.findByText(es.operations.dialogs.conflictTitle)).toBeTruthy();
     const conflictDialog = screen.getByRole("alertdialog");
     expect(await within(conflictDialog).findByText("Transporte Este")).toBeTruthy();
@@ -1204,9 +1234,8 @@ describe("Operations daily board and detail UI (#17)", () => {
     expect(within(conflictDialog).getByText("4 pax (4 ad)")).toBeTruthy();
     expect(within(conflictDialog).getByText("JB 205")).toBeTruthy();
     expect(
-      screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
-        .value,
-    ).toBe("Pedro Martínez");
+      (screen.getByRole("radio", { name: /Pedro Martínez/ }) as HTMLInputElement).checked,
+    ).toBe(true);
 
     await userEvent.click(
       screen.getByRole("button", { name: es.operations.dialogs.applyLatestRevision }),
@@ -1215,7 +1244,7 @@ describe("Operations daily board and detail UI (#17)", () => {
     await waitFor(() => expect(assignConflictMock).toHaveBeenCalledTimes(2));
     expect(assignConflictMock.mock.calls[1]?.[3]).toMatchObject({
       expected_revision: 2,
-      assignment: { kind: "own", driver_name: "Pedro Martínez", vehicle_label: "Van 04" },
+      assignment: { kind: "own", driver_id: DRIVER_PEDRO_ID, vehicle_id: VEHICLE_VAN04_ID },
     });
     conflictView.unmount();
 
@@ -1393,13 +1422,13 @@ describe("Operations daily board and detail UI (#17)", () => {
       await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
       expect(await screen.findByText("Actualizado a las 14:06")).toBeTruthy();
 
-      // Point 1: open Assign dialog, type draft, fail background freshQuery refetch -> dialog keeps draft and stays mounted!
+      // Point 1: open Assign dialog, select a driver, fail background freshQuery refetch -> dialog keeps selection and stays mounted!
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("button", { name: es.operations.actions.assign }));
-      const driverInput = await screen.findByLabelText<HTMLInputElement>(
-        new RegExp(es.operations.assignment.driverLabel),
-      );
-      await user.type(driverInput, "Chofer Sin Perder");
+      const driverRadio = await screen.findByRole<HTMLInputElement>("radio", {
+        name: /Luis Soto/,
+      });
+      await user.click(driverRadio);
 
       await act(async () => {
         await queryClient.refetchQueries({
@@ -1407,10 +1436,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         });
       });
       expect(screen.queryByText(es.operations.dialogs.freshError)).toBeNull();
-      expect(
-        screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
-          .value,
-      ).toBe("Chofer Sin Perder");
+      expect(screen.getByRole<HTMLInputElement>("radio", { name: /Luis Soto/ }).checked).toBe(true);
 
       await act(async () => {
         vi.advanceTimersByTime(120_000);

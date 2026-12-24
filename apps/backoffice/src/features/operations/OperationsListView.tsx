@@ -261,7 +261,14 @@ export function OperationsListView({
       {
         key: "attention",
         header: es.operations.columns.attention,
-        render: (row) => <OperationAttentionBadges attention={row.attention} />,
+        render: (row) => (
+          <div className="place-name-cell">
+            <OperationAttentionBadges attention={row.attention} />
+            {row.attention.includes("resource_conflict") && (
+              <span className="help">{es.operations.attention.resource_conflict_help}</span>
+            )}
+          </div>
+        ),
       },
       {
         key: "reservation",

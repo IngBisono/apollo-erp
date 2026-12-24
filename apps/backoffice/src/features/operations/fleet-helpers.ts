@@ -2,12 +2,15 @@ import type {
   OperationDriver,
   OperationDriverChange,
   OperationDriverCreate,
+  OperationDriverOption,
   OperationDriverRevision,
+  OperationResourceReason,
   OperationUnavailability,
   OperationUnavailabilityInput,
   OperationVehicle,
   OperationVehicleChange,
   OperationVehicleCreate,
+  OperationVehicleOption,
   OperationVehicleRevision,
 } from "../../api/operations-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
@@ -784,4 +787,79 @@ export function formatVehicleChangeSummary(entry: OperationVehicleChange): reado
   appendUnavailabilityDiffLines(lines, before.unavailability, after.unavailability);
 
   return lines.length > 0 ? lines : [es.operations.fleet.historyUpdatedEntry];
+}
+
+const ELIGIBILITY_CONFLICT_CODES: ReadonlySet<string> = new Set([
+  "resource_inactive",
+  "resource_unavailable",
+  "license_expired",
+  "capacity_exceeded",
+  "resource_overlap",
+]);
+
+export function isEligibilityConflictCode(code: string): boolean {
+  return ELIGIBILITY_CONFLICT_CODES.has(code);
+}
+
+export function formatResourceReason(
+  reason: OperationResourceReason,
+  overlapMinutes: number,
+  vehicleCapacity?: number,
+  servicePassengers?: number,
+): string {
+  const r = es.operations.assignment.reasons;
+  switch (reason) {
+    case "resource_inactive":
+      return r.resource_inactive;
+    case "resource_unavailable":
+      return r.resource_unavailable;
+    case "license_expired":
+      return r.license_expired;
+    case "capacity_exceeded":
+      return vehicleCapacity !== undefined && servicePassengers !== undefined
+        ? r.capacity_exceeded(vehicleCapacity, servicePassengers)
+        : r.capacity_exceeded_generic;
+    case "resource_overlap":
+      return r.resource_overlap(overlapMinutes);
+  }
+}
+
+export function formatResourceReasonsList(
+  reasons: readonly OperationResourceReason[],
+  overlapMinutes: number,
+  vehicleCapacity?: number,
+  servicePassengers?: number,
+): string {
+  return reasons
+    .map((reason) =>
+      formatResourceReason(reason, overlapMinutes, vehicleCapacity, servicePassengers),
+    )
+    .join(" · ");
+}
+
+export function formatDriverWarningsList(
+  warnings: readonly OperationDriverOption["warnings"][number][],
+): string {
+  return warnings.map((warning) => es.operations.assignment.warnings[warning]).join(" · ");
+}
+
+/**
+ * Orders selectable options first (`eligible`, then `reason_required`) and blocked options last.
+ */
+export function partitionResourceOptions<
+  TOption extends Pick<OperationDriverOption | OperationVehicleOption, "eligibility">,
+>(options: readonly TOption[]): readonly TOption[] {
+  const eligible: TOption[] = [];
+  const reasonRequired: TOption[] = [];
+  const blocked: TOption[] = [];
+  for (const option of options) {
+    if (option.eligibility === "eligible") {
+      eligible.push(option);
+    } else if (option.eligibility === "reason_required") {
+      reasonRequired.push(option);
+    } else {
+      blocked.push(option);
+    }
+  }
+  return [...eligible, ...reasonRequired, ...blocked];
 }
