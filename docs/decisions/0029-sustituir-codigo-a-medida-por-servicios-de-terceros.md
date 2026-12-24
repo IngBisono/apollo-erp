@@ -85,7 +85,7 @@ Varias piezas escritas a mano, o planificadas a mano, ya existen como servicio o
 ### Precisión del propietario (2026-12-17) — Spike S1
 
 - Con base en [la nota del spike S1](../audits/keycloak-spike-2026-12.md), se **aplaza Keycloak**: `modules/Apollo/Identity` se conserva en el Tramo 1 y lo pendiente de APOLLO-020 sigue detenido hasta que el propietario lo reactive.
-- La adopción de Keycloak se reevalúa únicamente cuando se incorpore Krayin (spike S3, `#184`) o al abrir portales externos (B2B/B2C).
+- La adopción de Keycloak se reevalúa únicamente cuando se incorpore Krayin (spike S3, `#184`) o al abrir portales externos (B2B/B2C). Superado en parte por la precisión de 2026-12-24: sin Krayin, solo cuentan los portales externos.
 
 ### Precisión del propietario (2026-12-24) — Cierre de S3 (`#184`) y CRM fuera del MVP
 

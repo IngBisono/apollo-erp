@@ -425,6 +425,7 @@ Alcance reducido de M4: operaciones manuales #27–#29 (APOLLO-050–052) y, de 
 ### APOLLO-068 — Spike Krayin con Keycloak y membresías
 
 - Estado (2026-12-24): cerrado en `docs/audits/krayin-spike-2026-12.md`. Krayin descartado y `#184` cerrado (aceptando la omisión de la Fase 2 por bloqueantes hallados en código). El desarrollo completo del CRM (`M5`) pasa a después del MVP y Keycloak permanece aplazado hasta abrir portales externos; el perfil `Ventas` en `modules/Apollo/Identity` se conserva sin cambios.
+- Las líneas siguientes son el encargo original y se conservan como historial. La instalación prevista en «Verificación» se omitió: la lectura del código bastó para descartar Krayin y el propietario lo aceptó el 2026-12-24.
 - Descripción: instalar Krayin (MIT, Laravel) y medir si cubre leads, cuentas, contactos y actividades con el modelo de membresías de Apollo (spike S3). Probar primero con el acceso actual (`modules/Apollo/Identity`) y evaluar si hace falta un SSO; si hace falta, usar un Keycloak desechable con el patrón de `docs/audits/keycloak-spike-2026-12.md`.
 - Aceptación: se adopta Krayin si no requiere parches grandes; si no, CRM esencial propio con patrones de Atomic CRM. Ese resultado define si hace falta SSO y es el que reabre la decisión sobre Keycloak. Nota en `docs/audits/`, licencia y SBOM revisados, ADR si se adopta o se reabre Keycloak.
 - Verificación: instalación local desechable con el acceso actual de Apollo y una prueba negativa de membresía; si requiere SSO, añadir prueba desechable con Keycloak siguiendo el patrón de S1.
