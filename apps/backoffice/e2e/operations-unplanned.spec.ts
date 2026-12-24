@@ -122,8 +122,8 @@ test("go-show from the day board to its reservation", async ({ page }) => {
 
   await page.getByRole("button", { name: "Asignar", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
-  await dialog.getByLabel("Chofer").fill("Luis Soto");
-  await dialog.getByLabel("Vehículo").fill("Van 04");
+  await dialog.getByRole("radio", { name: /Luis Soto/ }).click();
+  await dialog.getByRole("radio", { name: /Van 04/ }).click();
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await page.getByRole("button", { name: "Iniciar" }).click();
   await page.getByRole("button", { name: "Completar" }).click();
