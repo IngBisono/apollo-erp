@@ -67,9 +67,11 @@ try {
     "SELECT z.operator_id,z.id,1,'10000000-0000-4000-a000-000000000003','zones',z.id,repeat('a',64),to_jsonb(z) - 'operator_id' - 'normalized_name',now() FROM apollo_catalog_zones z;");
   source.sql("INSERT INTO apollo_catalog_places (operator_id,id,type,name,aliases,active,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000004','seaport','Synthetic transfer port','[]',true,1);" +
-    "INSERT INTO apollo_rates_transfers (operator_id,id,origin_id,zone_id,mode,vehicle,max_passengers,charge_unit,currency,amount,starts_on,active,revision) VALUES " +
+    "INSERT INTO apollo_rates_transfers (operator_id,id,origin_id,zone_id,mode,vehicle,max_passengers,charge_unit,currency,amount,child_amount,infant_amount,starts_on,active,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000005','10000000-0000-4000-a000-000000000004'," +
-    "'10000000-0000-4000-a000-000000000001','private','Synthetic van',4,'service','USD',0.10,'2031-01-01',true,1);" +
+    "'10000000-0000-4000-a000-000000000001','private','Synthetic van',4,'service','USD',0.10,null,null,'2031-01-01',true,1)," +
+    "('operator-i21','10000000-0000-4000-a000-000000000016','10000000-0000-4000-a000-000000000004'," +
+    "'10000000-0000-4000-a000-000000000001','shared','Synthetic bus',40,'person','USD',20.00,10.00,0.00,'2031-01-01',true,1);" +
     "INSERT INTO apollo_rates_transfer_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
     "SELECT r.operator_id,r.id,r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
     "(to_jsonb(r) - 'operator_id' - 'normalized_vehicle' - 'amount') || jsonb_build_object('amount',r.amount::text),now() FROM apollo_rates_transfers r;" +
@@ -95,6 +97,12 @@ try {
     "('operator-i21','10000000-0000-4000-a000-000000000011','10000000-0000-4000-a000-000000000009','10000000-0000-4000-a000-000000000002','10000000-0000-4000-a000-000000000010',null,'08:15','Main lobby',null,true,1);" +
     "INSERT INTO apollo_excursion_changes (operator_id,operation_id,actor_user_id,actor_membership_id,entity,entity_id,fingerprint,after,occurred_at) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000012',1,'10000000-0000-4000-a000-000000000003','excursions','10000000-0000-4000-a000-000000000009',repeat('a',64),'{\"id\":\"10000000-0000-4000-a000-000000000009\",\"revision\":1}'::jsonb,now());");
+  source.sql("INSERT INTO apollo_rates_excursions (operator_id,id,excursion_id,shift_id,charge_unit,currency,amount,child_amount,infant_amount,unit_name,unit_capacity,starts_on,active,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000017','10000000-0000-4000-a000-000000000009','10000000-0000-4000-a000-000000000010','person','USD',80.00,40.00,0.00,null,null,'2031-01-01',true,1)," +
+    "('operator-i21','10000000-0000-4000-a000-000000000018','10000000-0000-4000-a000-000000000009',null,'unit','USD',75.50,null,null,'Synthetic buggy',2,'2031-01-01',true,1);" +
+    "INSERT INTO apollo_rates_excursion_changes (operator_id,operation_id,entity_id,actor_user_id,actor_membership_id,fingerprint,after,occurred_at) " +
+    "SELECT r.operator_id,r.id,r.id,1,'10000000-0000-4000-a000-000000000003',repeat('a',64)," +
+    "to_jsonb(r) - 'operator_id' - 'normalized_unit_name',now() FROM apollo_rates_excursions r;");
   source.sql(
     "INSERT INTO apollo_reservations (operator_id,id,code,type,holder_name,email,adults,children,infants,source,status,status_reason,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000013','R-000002','excursion','Synthetic excursion holder','fixture@example.invalid',2,0,0,'office','cancelled','Synthetic cancellation reason',2);" +
@@ -244,6 +252,15 @@ try {
     "AND has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_transfer_changes','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_transfer_changes','DELETE,TRUNCATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_rates_transfers','child_amount','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_rates_transfers','infant_amount','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_rates_excursions','amount','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_rates_excursions','operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_rates_excursions','id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_excursions','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_rates_excursion_changes','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_rates_excursion_changes','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_rates_excursion_changes','DELETE,TRUNCATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','holder_name','UPDATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','status','UPDATE') " +
     "AND has_column_privilege('i21_runtime','public.apollo_reservations','status_reason','UPDATE') " +

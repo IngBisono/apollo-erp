@@ -4,23 +4,20 @@ declare(strict_types=1);
 
 namespace Apollo\Rates\Interfaces;
 
-use Apollo\Identity\Contracts\AccessDenied;
-use Apollo\Rates\Application\RateConflict;
-use Apollo\Rates\Application\RateNotFound;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Application\TransferRates;
 use Apollo\Rates\Contracts\TransferRateSearch;
+use Apollo\Rates\Domain\Money;
 use Apollo\Rates\Domain\TransferTerms;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
-use JsonException;
-use stdClass;
 
 final readonly class TransferRateController
 {
+    use HandlesRateRequests;
+
     public function __construct(private TransferRates $rates) {}
 
     public function index(Request $request): JsonResponse
@@ -79,14 +76,7 @@ final readonly class TransferRateController
     public function change(Request $request, ?string $id = null): JsonResponse
     {
         return $this->respond(function () use ($request, $id): array {
-            if ($request->query() !== [] || ! $request->isJson() || strlen($request->getContent()) > 4096) {
-                throw new InvalidArgumentException('A JSON command is required.');
-            }
-            $body = json_decode($request->getContent(), false, 16, JSON_THROW_ON_ERROR);
-            if (! $body instanceof stdClass) {
-                throw new InvalidArgumentException('Invalid command body.');
-            }
-            $input = $this->validate((array) $body, [
+            $input = $this->command($request, [
                 'operation_id'            => $this->idRules(required: true),
                 'expected_revision'       => ['required', 'integer:strict', $id === null ? 'in:0' : 'between:1,2147483646'],
                 'origin_id'               => $this->idRules(required: true),
@@ -96,66 +86,28 @@ final readonly class TransferRateController
                 'max_passengers'          => ['required', 'integer:strict', 'between:1,2147483647'],
                 'charge_unit'             => ['required', Rule::in(TransferTerms::CHARGE_UNITS)],
                 'currency'                => ['required', Rule::in(TransferTerms::CURRENCIES)],
-                'amount'                  => ['required', 'string', 'regex:/^'.TransferTerms::AMOUNT.'$/D'],
+                'amount'                  => ['required', 'string', 'regex:/^'.Money::AMOUNT.'$/D'],
                 'starts_on'               => ['required', 'string', 'date_format:Y-m-d'],
                 'ends_on'                 => ['nullable', 'string', 'date_format:Y-m-d'],
                 'agency_id'               => ['nullable', 'string', 'regex:/^'.TransferTerms::UUID.'$/D'],
                 'active'                  => ['required', 'boolean:strict'],
                 'applies_both_directions' => ['required', 'boolean:strict'],
+                'child_amount'            => $this->ageAmountRules(),
+                'infant_amount'           => $this->ageAmountRules(),
             ]);
+            // Omitting both keeps the stored amounts. An explicit null clears them.
+            $declaresAgeAmounts = array_key_exists('child_amount', $input);
+            if ($declaresAgeAmounts !== array_key_exists('infant_amount', $input)) {
+                throw new InvalidArgumentException('Child and infant amounts are declared together.');
+            }
             $terms = new TransferTerms($input['origin_id'], $input['zone_id'], $input['mode'], $input['vehicle'],
                 $input['max_passengers'], $input['charge_unit'], $input['currency'], $input['amount'], $input['starts_on'],
-                $input['ends_on'] ?? null, $input['agency_id'] ?? null, $input['active'], $input['applies_both_directions']);
+                $input['ends_on'] ?? null, $input['agency_id'] ?? null, $input['active'], $input['applies_both_directions'],
+                $input['child_amount'] ?? null, $input['infant_amount'] ?? null);
             $operation = $input['operation_id'];
 
-            return ['data' => $this->rates->apply(new TransferRateCommand($id ?? $operation, $operation, $input['expected_revision'], $terms))];
+            return ['data' => $this->rates->apply(new TransferRateCommand($id ?? $operation, $operation, $input['expected_revision'], $terms,
+                $declaresAgeAmounts))];
         });
-    }
-
-    private function query(Request $request, array $rules): array
-    {
-        if ($request->getContent() !== '') {
-            throw new InvalidArgumentException('A read request cannot contain a body.');
-        }
-
-        return $this->validate($request->query(), $rules);
-    }
-
-    private function validate(array $input, array $rules): array
-    {
-        if (array_diff_key($input, $rules) !== []) {
-            throw new InvalidArgumentException('Unknown fields.');
-        }
-
-        return Validator::make($input, $rules)->validate();
-    }
-
-    private function pageRules(): array
-    {
-        return ['sometimes', 'required', 'string', 'regex:/^[1-9][0-9]{0,3}$/D', 'numeric', 'max:'.TransferRates::MAX_PAGE];
-    }
-
-    private function idRules(bool $required = false): array
-    {
-        return $required ? ['required', 'string', 'regex:/^'.TransferTerms::UUID.'$/D']
-            : ['sometimes', 'required', 'string', 'regex:/^'.TransferTerms::UUID.'$/D'];
-    }
-
-    private function respond(callable $operation): JsonResponse
-    {
-        try {
-            return response()->json($operation());
-        } catch (AccessDenied) {
-            return response()->json(['error' => ['code' => 'access_denied']], 403);
-        } catch (RateNotFound) {
-            return response()->json(['error' => ['code' => 'not_found']], 404);
-        } catch (RateConflict $conflict) {
-            $error = $conflict->existingId === null ? ['code' => 'conflict']
-                : ['code' => 'rate_overlap', 'existing_id' => $conflict->existingId];
-
-            return response()->json(['error' => $error], 409);
-        } catch (InvalidArgumentException|JsonException) {
-            return response()->json(['error' => ['code' => 'validation_failed']], 422);
-        }
     }
 }

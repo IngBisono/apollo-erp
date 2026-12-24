@@ -11,16 +11,23 @@ use Apollo\Parties\Contracts\AgencyDirectory;
 use Apollo\Parties\Domain\PartnerDetails;
 use Apollo\Parties\Domain\PartyKind;
 use Apollo\Parties\Domain\PartyProfile;
+use Apollo\Rates\Application\ExcursionRateCommand;
+use Apollo\Rates\Application\ExcursionRates;
 use Apollo\Rates\Application\RateConflict;
+use Apollo\Rates\Application\RateNotFound;
 use Apollo\Rates\Application\TransferRateCommand;
 use Apollo\Rates\Application\TransferRates;
+use Apollo\Rates\Contracts\ExcursionRateOptions;
+use Apollo\Rates\Contracts\ExcursionRateSearch;
 use Apollo\Rates\Contracts\TransferRateOptions;
 use Apollo\Rates\Contracts\TransferRateSearch;
+use Apollo\Rates\Domain\ExcursionTerms;
 use Apollo\Rates\Domain\TransferTerms;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 use Webkul\Security\Models\User;
@@ -40,6 +47,9 @@ check(str_starts_with((string) getenv('APOLLO_TEST_CONTAINER'), 'apollo-session-
 const RATE_OPERATOR = 'operator-rate-fixture';
 const ORIGIN = '3bc2c1c8-f340-401d-811b-9173a47c5e33';
 const ZONE = '78b34034-f6ed-43c3-b4be-c919558a9bf7';
+const EXCURSION = '5d0f3f6e-3c0b-4a57-8f0e-6a4f1f0d2b11';
+const MORNING = '5d0f3f6e-3c0b-4a57-8f0e-6a4f1f0d2b12';
+const EVENING = '5d0f3f6e-3c0b-4a57-8f0e-6a4f1f0d2b13';
 const LODGING = '3411b15b-2200-4a85-99e4-48df3c964f51';
 $app->instance(OperatorAccess::class, new class implements OperatorAccess
 {
@@ -55,6 +65,28 @@ function rateCommand(string $operation, string $vehicle): TransferRateCommand
     return new TransferRateCommand($operation, $operation, 0, new TransferTerms(
         ORIGIN, ZONE, 'shared', $vehicle, 10, 'person', 'DOP', '9999999999.99', '2031-01-01', '2031-06-01', null, true,
     ));
+}
+
+function excursionTerms(array $changes = []): ExcursionTerms
+{
+    return new ExcursionTerms(...array_values([...[
+        'excursion' => EXCURSION, 'shift' => null, 'agency' => null, 'unit' => 'person', 'currency' => 'USD', 'amount' => '80.00', 'child' => '40.05',
+        'infant'    => null, 'max' => null, 'name' => null, 'capacity' => null, 'starts' => '2031-01-01', 'ends' => '2031-06-01', 'active' => true,
+    ], ...$changes]));
+}
+
+$excursionRates = $app->make(ExcursionRates::class);
+if (($argv[1] ?? '') === 'excursion-contender') {
+    $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
+    DB::select("SELECT set_config('application_name', ?, false)", [$input['connection']]);
+    DB::statement("SET lock_timeout = '35s'");
+    try {
+        $excursionRates->apply(new ExcursionRateCommand($input['id'], $input['id'], 0, excursionTerms(['starts' => '2031-05-31', 'ends' => null])));
+        check(false, 'Competing active excursion rate must lose');
+    } catch (RateConflict $conflict) {
+        echo json_encode(['existing_id' => $conflict->existingId], JSON_THROW_ON_ERROR);
+    }
+    exit;
 }
 
 if (($argv[1] ?? '') === 'contender') {
@@ -244,4 +276,138 @@ foreach ([
         check($error->getCode() === '23514', 'Append-only SQL constraint');
     }
 }
+
+// Excursion rates.
+DB::table('apollo_excursions')->insert([
+    'operator_id'        => RATE_OPERATOR, 'id' => EXCURSION, 'name' => 'Synthetic rated excursion', 'active' => true, 'transport_included' => false,
+    'children_allowed'   => true, 'infants_allowed' => true, 'weekdays' => '[1,2,3,4,5,6,7]', 'seasons' => '[]', 'closed_dates' => '[]', 'supplier_ids' => '[]', 'revision' => 1,
+]);
+DB::table('apollo_excursion_shifts')->insert(array_map(static fn (string $shift, int $position): array => [
+    'operator_id'    => RATE_OPERATOR, 'excursion_id' => EXCURSION, 'id' => $shift, 'position' => $position, 'name' => 'Shift '.$position,
+    'departure_time' => '09:00', 'active' => true,
+], [MORNING, EVENING], [1, 2]));
+$winner = (string) Str::uuid();
+$loser = (string) Str::uuid();
+$connection = 'apollo-rate-fixture-'.Str::uuid();
+$process = new Process([PHP_BINARY, __FILE__, 'excursion-contender'], input: json_encode([
+    'id' => $loser, 'connection' => $connection,
+], JSON_THROW_ON_ERROR), timeout: 55);
+$command = new ExcursionRateCommand($winner, $winner, 0, excursionTerms());
+$competing = postgresContender($process, $connection, fn () => $excursionRates->apply($command), 'transactionid');
+check(json_decode($competing, true, flags: JSON_THROW_ON_ERROR) === ['existing_id' => $winner], 'Overlap on the last valid day returns the winner');
+check($excursionRates->apply($command) == $excursionRates->find($winner) && count($excursionRates->history($winner, 1)['data']) === 1, 'Excursion replay adds no event');
+check(DB::table('apollo_rates_excursion_changes')->where('entity_id', $loser)->doesntExist(), 'The losing excursion rate leaves no audit');
+
+$add = function (array $changes) use ($excursionRates): string {
+    $rate = (string) Str::uuid();
+    $excursionRates->apply(new ExcursionRateCommand($rate, $rate, 0, excursionTerms($changes)));
+
+    return $rate;
+};
+$conflicts = function (array $changes, string $existing) use ($add): void {
+    try {
+        $add($changes);
+        check(false, 'Overlapping excursion rate must be rejected');
+    } catch (RateConflict $conflict) {
+        check($conflict->existingId === $existing, 'Overlap names the existing excursion rate');
+    }
+};
+$optionIds = function (array $changes = []) use ($app): array {
+    $search = [...['shift' => MORNING, 'date' => '2031-01-01', 'adults' => 2, 'children' => 0, 'infants' => 0, 'agency' => null, 'operator' => RATE_OPERATOR], ...$changes];
+    $options = $app->make(ExcursionRateOptions::class)->options($search['operator'], new ExcursionRateSearch(EXCURSION, $search['shift'],
+        $search['date'], $search['adults'], $search['children'], $search['infants'], $search['agency']));
+    $ids = array_column($options, 'id');
+    sort($ids);
+
+    return $ids;
+};
+$sorted = function (string ...$ids): array {
+    sort($ids);
+
+    return $ids;
+};
+check($optionIds() === [$winner] && $optionIds(['date' => '2031-05-31']) === [$winner], 'Both ends of the validity period are priced');
+check($optionIds(['date' => '2030-12-31']) === [] && $optionIds(['date' => '2031-06-01']) === [], 'No rate outside the validity period');
+check($optionIds(['operator' => 'operator-other']) === [], 'Another operator has no rates');
+$adjacent = $add(['starts' => '2031-06-01', 'ends' => null]);
+check($optionIds(['date' => '2031-06-01']) === [$adjacent], 'Adjacent periods may touch');
+$conflicts(['amount' => '1.00'], $winner);
+$dop = $add(['currency' => 'DOP', 'amount' => '4800.00']);
+check($optionIds() === $sorted($winner, $dop), 'Each currency is a separate option');
+$shiftRate = $add(['shift' => EVENING, 'amount' => '95.00']);
+check($optionIds(['shift' => EVENING]) === $sorted($shiftRate, $dop) && $optionIds() === $sorted($winner, $dop), 'A shift rate only replaces its own currency and shift');
+$conflicts(['shift' => EVENING], $shiftRate);
+$group = $add(['unit' => 'group', 'child' => null, 'max' => 4, 'amount' => '300.00', 'agency' => $agency]);
+check($optionIds(['agency' => $agency, 'adults' => 3, 'infants' => 1]) === [$group], 'Agency rates replace every general rate');
+check($optionIds(['agency' => $agency, 'adults' => 5]) === $sorted($winner, $dop), 'A full group falls back to general rates');
+check($optionIds(['agency' => $supplier]) === $sorted($winner, $dop), 'An unknown agency only sees general rates');
+$buggy = $add(['unit' => 'unit', 'child' => null, 'name' => 'Buggy', 'capacity' => 2, 'agency' => $agency]);
+$conflicts(['unit' => 'unit', 'child' => null, 'name' => '  BÚGGY ', 'capacity' => 4, 'agency' => $agency], $buggy);
+$van = $add(['unit' => 'unit', 'child' => null, 'name' => 'Van', 'capacity' => 8, 'agency' => $agency]);
+check($optionIds(['agency' => $agency, 'adults' => 9]) === $sorted($buggy, $van), 'Units carry any number of passengers');
+check(array_column($excursionRates->list(['agency_id' => $agency], 1)['data'], 'id') === [$group, $buggy, $van], 'List orders by charge unit and unit name');
+check($excursionRates->list(['shift_id' => EVENING], 1)['data'][0]['id'] === $shiftRate, 'List filters by shift');
+
+$revise = fn (int $revision, array $changes): array => $excursionRates->apply(new ExcursionRateCommand($winner, (string) Str::uuid(), $revision, excursionTerms($changes)));
+check($revise(1, ['infant' => '0.00'])['revision'] === 2, 'Revision accepted');
+fails(fn () => $revise(1, []), RateConflict::class);
+fails(fn () => $excursionRates->find((string) Str::uuid()), RateNotFound::class);
+fails(fn () => $add(['shift' => ORIGIN, 'starts' => '2040-01-01', 'ends' => null]), InvalidArgumentException::class);
+fails(fn () => $add(['excursion' => ORIGIN]), InvalidArgumentException::class);
+DB::table('apollo_excursions')->where('operator_id', RATE_OPERATOR)->update(['active' => false]);
+check($optionIds() === [], 'An inactive excursion has no rates');
+fails(fn () => $revise(2, []), InvalidArgumentException::class);
+check($revise(2, ['active' => false])['active'] === false, 'A rate of an inactive excursion can be withdrawn');
+DB::table('apollo_excursions')->where('operator_id', RATE_OPERATOR)->update(['active' => true]);
+check($optionIds() === [$dop], 'A withdrawn rate is not offered');
+DB::table('apollo_excursion_shifts')->where('operator_id', RATE_OPERATOR)->where('id', EVENING)->update(['active' => false]);
+check($optionIds(['shift' => EVENING]) === [], 'An inactive shift has no rates');
+
+foreach ([
+    '23514' => [
+        fn () => DB::table('apollo_rates_excursion_changes')->where('entity_id', $winner)->update(['actor_user_id' => 9999]),
+        fn () => DB::table('apollo_rates_excursion_changes')->where('entity_id', $winner)->delete(),
+        fn () => DB::table('apollo_rates_excursions')->where('id', $winner)->delete(),
+        fn () => DB::table('apollo_rates_excursions')->where('id', $winner)->update(['max_passengers' => 4]),
+        fn () => DB::table('apollo_rates_excursions')->where('id', $group)->update(['child_amount' => '0.00']),
+        fn () => DB::table('apollo_rates_transfers')->where('id', $alphaRate)->update(['child_amount' => '0.00']),
+    ],
+    'P0001' => array_map(static fn (string $file): Closure => static function () use ($file, $root): void {
+        (require $root.'/modules/Apollo/Rates/database/migrations/'.$file)->down();
+    }, ['2026_12_25_000002_create_apollo_excursion_rates.php', '2026_12_25_000001_add_age_amounts_to_apollo_rates_transfers.php']),
+] as $code => $statements) {
+    if ($code === 'P0001') {
+        $aged = (string) Str::uuid();
+        $rates->apply(new TransferRateCommand($aged, $aged, 0, new TransferTerms(
+            $secondOrigin, $secondZone, 'shared', 'Aged coach', 40, 'person', 'USD', '20.00', '2031-01-01', null, null, true, false, '10.00', '0.00',
+        ), true));
+    }
+    foreach ($statements as $statement) {
+        try {
+            DB::transaction($statement);
+            check(false, 'Guarded change must be rejected');
+        } catch (QueryException $error) {
+            check($error->getCode() === (string) $code, 'Guarded change is rejected by PostgreSQL');
+        }
+    }
+}
+// Without recorded data both migrations roll back and apply again.
+DB::beginTransaction();
+foreach (['transfer' => 'transfers', 'excursion' => 'excursions'] as $kind => $table) {
+    foreach (['apollo_rates_'.$kind.'_changes', 'apollo_rates_'.$table] as $name) {
+        DB::statement('ALTER TABLE '.$name.' DISABLE TRIGGER USER');
+        DB::table($name)->delete();
+        DB::statement('ALTER TABLE '.$name.' ENABLE TRIGGER USER');
+    }
+}
+$migrations = array_map(static fn (string $file): object => require $root.'/modules/Apollo/Rates/database/migrations/'.$file,
+    ['2026_12_25_000001_add_age_amounts_to_apollo_rates_transfers.php', '2026_12_25_000002_create_apollo_excursion_rates.php']);
+$migrations[1]->down();
+$migrations[0]->down();
+check(! Schema::hasTable('apollo_rates_excursions') && ! Schema::hasColumn('apollo_rates_transfers', 'child_amount'), 'Empty rates can be rolled back');
+$migrations[0]->up();
+$migrations[1]->up();
+check(Schema::hasTable('apollo_rates_excursion_changes') && Schema::hasColumn('apollo_rates_transfers', 'infant_amount'), 'Rolled back migrations apply again');
+DB::rollBack();
+echo "Apollo excursion rates PostgreSQL constraints, precedence, audit and guarded rollback verified\n";
 echo "Apollo transfer rates PostgreSQL constraints, audit and exclusion verified\n";

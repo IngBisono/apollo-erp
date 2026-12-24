@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use Apollo\Rates\Application\ExcursionRateCommand;
 use Apollo\Rates\Application\TransferRateCommand;
+use Apollo\Rates\Contracts\ExcursionRateQuote;
+use Apollo\Rates\Contracts\ExcursionRateSearch;
 use Apollo\Rates\Contracts\TransferRateSearch;
+use Apollo\Rates\Domain\ExcursionTerms;
+use Apollo\Rates\Domain\RatePriority;
 use Apollo\Rates\Domain\TransferTerms;
 
 require dirname(__DIR__).'/identity/support.php';
@@ -33,5 +38,110 @@ $command = new TransferRateCommand($id, $id, 0, $terms('0.10'));
 check($command->fingerprint() === '87234637b13ced8303fc914a467debd07f80d71edb0b86e48b143cfc58e0a550', 'One-way command preserves legacy fingerprint without applies_both_directions');
 check($command->fingerprint() !== (new TransferRateCommand($id, $id, 0, $terms('0.11')))->fingerprint(), 'Amount is part of intent.');
 check($command->fingerprint() !== (new TransferRateCommand($id, $id, 0, $terms('0.10', '2030-03-02', true)))->fingerprint(), 'applies_both_directions is part of intent.');
+
+// Age amounts: undeclared, free and declared are three different states.
+$person = fn (?string $child, ?string $infant, string $unit = 'person'): TransferTerms => new TransferTerms(
+    $id, $id, 'shared', 'Bus', 40, $unit, 'USD', '20.00', '2030-03-01', null, null, true, false, $child, $infant,
+);
+check($person(null, '0.00')->fields()['child_amount'] === null && $person(null, '0.00')->fields()['infant_amount'] === '0.00', 'Undeclared and free are different');
+foreach (['-1.00', '1', '00.00', '10000000000.00', "0.00\n"] as $invalid) {
+    fails(fn () => $person($invalid, null), InvalidArgumentException::class);
+}
+fails(fn () => $person('5.00', null, 'service'), InvalidArgumentException::class);
+fails(fn () => new TransferRateCommand($id, $id, 0, $person('5.00', null)), InvalidArgumentException::class);
+$other = '00000000-0000-4000-8000-000000000014';
+$unaware = new TransferRateCommand($id, $other, 1, $person(null, null));
+$clears = new TransferRateCommand($id, $other, 1, $person(null, null), true);
+$stored = ['child_amount' => '10.00', 'infant_amount' => '0.00'];
+check($unaware->resolvedTerms($stored)->childAmount === '10.00' && $unaware->resolvedTerms($stored)->infantAmount === '0.00', 'An unaware client keeps the stored amounts');
+check($clears->resolvedTerms($stored)->childAmount === null, 'An explicit null clears the amount');
+check($unaware->fingerprint() !== $clears->fingerprint(), 'Keeping and clearing are different intents');
+check((new TransferRateCommand($id, $other, 1, $person(null, null, 'service')))->resolvedTerms($stored)->childAmount === null, 'A service rate drops the age amounts');
+check((new TransferRateCommand($id, $id, 0, $person(null, null)))->fingerprint() === (new TransferRateCommand($id, $id, 0, $person(null, null), true))->fingerprint(),
+    'Creating without amounts has a single intent');
+
+$excursion = fn (array $changes = []): ExcursionTerms => new ExcursionTerms(...array_values([...[
+    'excursion' => $id, 'shift' => null, 'agency' => null, 'unit' => 'person', 'currency' => 'USD', 'amount' => '80.00', 'child' => null, 'infant' => null,
+    'max'       => null, 'name' => null, 'capacity' => null, 'starts' => '2030-03-01', 'ends' => null, 'active' => true,
+], ...$changes]));
+foreach ([
+    ['unit' => 'service'], ['amount'               => '0.00'], ['max' => 4], ['name' => 'Buggy'], ['capacity' => 2], ['shift' => 'x'], ['ends' => '2030-03-01'],
+    ['unit' => 'group'], ['unit'                   => 'group', 'max' => 0], ['unit' => 'group', 'max' => 1000], ['unit' => 'group', 'max' => 4, 'child' => '1.00'],
+    ['unit' => 'unit', 'name' => 'Buggy'], ['unit' => 'unit', 'capacity' => 2], ['unit' => 'unit', 'name' => ' ', 'capacity' => 2],
+    ['unit' => 'unit', 'name' => 'Buggy', 'capacity' => 2, 'infant' => '0.00'],
+] as $invalid) {
+    fails(fn () => $excursion($invalid), InvalidArgumentException::class);
+}
+$fingerprint = fn (array $changes): string => (new ExcursionRateCommand($id, $id, 0, $excursion($changes)))->fingerprint();
+check($fingerprint(['child' => '0.00']) !== $fingerprint([]), 'Free and undeclared are different intents');
+foreach ([[-1, 2, 0], [0, 0, 0], [1000, 0, 0]] as [$adults, $children, $infants]) {
+    fails(fn () => new ExcursionRateSearch($id, $id, '2030-03-01', $adults, $children, $infants), InvalidArgumentException::class);
+}
+
+// Golden quotes.
+$rate = fn (array $changes = []): array => $excursion($changes)->fields();
+$line = fn (string $concept, int $quantity, ?string $amount, ?string $subtotal): array => [
+    'concept' => $concept, 'quantity' => $quantity, 'unit_amount' => $amount, 'subtotal' => $subtotal,
+];
+$quote = fn (array $lines, ?string $total): array => ['lines' => $lines, 'total' => $total, 'total_status' => $total === null ? 'rule_pending' : 'calculated'];
+$buggy = $rate(['unit' => 'unit', 'name' => 'Buggy', 'capacity' => 2, 'amount' => '75.50']);
+$group = $rate(['unit' => 'group', 'max' => 10, 'amount' => '500.00']);
+foreach ([
+    'Adults only'        => [$rate(), [2, 0, 0, null], $quote([$line('adult', 2, '80.00', '160.00')], '160.00')],
+    'Every age declared' => [$rate(['child' => '40.05', 'infant' => '0.00']), [2, 3, 1, null],
+        $quote([$line('adult', 2, '80.00', '160.00'), $line('child', 3, '40.05', '120.15'), $line('infant', 1, '0.00', '0.00')], '280.15')],
+    'Undeclared child'   => [$rate(['infant' => '0.00']), [2, 1, 1, null],
+        $quote([$line('adult', 2, '80.00', '160.00'), $line('child', 1, null, null), $line('infant', 1, '0.00', '0.00')], null)],
+    'Undeclared infant'  => [$rate(['child' => '10.00']), [1, 0, 1, null], $quote([$line('adult', 1, '80.00', '80.00'), $line('infant', 1, null, null)], null)],
+    'Free passengers'    => [$rate(['infant' => '0.00']), [0, 0, 2, null], $quote([$line('infant', 2, '0.00', '0.00')], '0.00')],
+    'Group'              => [$group, [6, 3, 1, null], $quote([$line('group', 1, '500.00', '500.00')], '500.00')],
+    'Exact unit'         => [$buggy, [2, 1, 1, null], $quote([$line('unit', 2, '75.50', '151.00')], '151.00')],
+    'Partial unit'       => [$buggy, [3, 1, 1, null], $quote([$line('unit', 3, '75.50', '226.50')], '226.50')],
+    'More units'         => [$buggy, [2, 0, 0, 4], $quote([$line('unit', 4, '75.50', '302.00')], '302.00')],
+    'Exact cents'        => [$rate(['amount' => '0.10']), [3, 0, 0, null], $quote([$line('adult', 3, '0.10', '0.30')], '0.30')],
+    'Largest amounts'    => [$rate(['amount' => '9999999999.99', 'child' => '9999999999.99', 'infant' => '9999999999.99']), [999, 999, 999, null],
+        $quote(array_map(fn (string $age): array => $line($age, 999, '9999999999.99', '9989999999990.01'), ['adult', 'child', 'infant']), '29969999999970.03')],
+] as $case => [$input, $quantities, $expected]) {
+    check(ExcursionRateQuote::calculate($input, ...$quantities) === $expected, 'Golden quote: '.$case);
+    check(ExcursionRateQuote::calculate(array_reverse($input, true), ...$quantities) === $expected, 'Quote does not depend on field order: '.$case);
+}
+foreach ([[$rate(), 0, 0, 0], [$rate(), -1, 2, 0], [$rate(), 1, 0, 0, 1], [$group, 11, 0, 0], [$group, 2, 0, 0, 1], [$buggy, 3, 0, 0, 1], [$buggy, 2, 0, 0, 0],
+    [$rate(), PHP_INT_MAX, 1, 0], [$rate(), intdiv(PHP_INT_MAX, 100), 0, 0], [$buggy, 1, 0, 0, PHP_INT_MAX]] as $invalid) {
+    fails(fn () => ExcursionRateQuote::calculate(...$invalid), InvalidArgumentException::class);
+}
+
+// Properties over a fixed pseudo-random sample.
+mt_srand(20261225);
+$cents = fn (string $amount): int => (int) str_replace('.', '', $amount);
+$amount = fn (int $minimum): string => sprintf('%d.%02d', mt_rand($minimum, 5000), mt_rand(0, 99));
+for ($i = 0; $i < 500; $i++) {
+    $ages = [mt_rand(1, 30), mt_rand(0, 30), mt_rand(0, 30)];
+    $sample = $rate(['amount' => $amount(1), 'child' => $amount(0), 'infant' => $amount(0)]);
+    $result = ExcursionRateQuote::calculate($sample, ...$ages);
+    check($cents($result['total']) === array_sum(array_map(fn (array $entry): int => $cents($entry['subtotal']), $result['lines'])), 'Total is the sum of its lines');
+    check(array_sum(array_column($result['lines'], 'quantity')) === array_sum($ages), 'Every passenger is in the breakdown');
+    foreach ([0, 1, 2] as $age) {
+        $more = $ages;
+        $more[$age]++;
+        check($cents(ExcursionRateQuote::calculate($sample, ...$more)['total']) >= $cents($result['total']), 'More passengers never make a person rate cheaper');
+    }
+    $capacity = mt_rand(1, 12);
+    $units = ExcursionRateQuote::calculate($rate(['unit' => 'unit', 'name' => 'Van', 'capacity' => $capacity]), ...$ages)['lines'][0]['quantity'];
+    check($units * $capacity >= array_sum($ages) && ($units - 1) * $capacity < array_sum($ages), 'Fewest units that carry everyone');
+}
+
+// Precedence does not depend on the order of the candidates.
+$candidate = fn (string $key, ?string $agency, string $currency, ?string $shift): array => ['id' => $key, 'agency_id' => $agency, 'currency' => $currency, 'shift_id' => $shift];
+$candidates = [$candidate('general-usd', null, 'USD', null), $candidate('shift-usd', null, 'USD', 's'), $candidate('general-eur', null, 'EUR', null),
+    $candidate('agency-usd', 'a', 'USD', null), $candidate('agency-shift-usd', 'a', 'USD', 's'), $candidate('agency-dop', 'a', 'DOP', null)];
+foreach ([[$candidates, ['agency-dop', 'agency-shift-usd']], [array_slice($candidates, 0, 3), ['general-eur', 'shift-usd']], [[$candidates[0]], ['general-usd']], [[], []]] as [$input, $expected]) {
+    for ($i = 0; $i < 20; $i++) {
+        shuffle($input);
+        $selected = array_column(RatePriority::forShift(RatePriority::forBuyer($input)), 'id');
+        sort($selected);
+        check($selected === $expected, 'Buyer first, then shift within the same buyer and currency');
+    }
+}
+check(count(RatePriority::forShift($candidates)) === 4, 'A shift rate only hides rates of its own buyer and currency');
 
 echo "Apollo transfer rates domain verified\n";

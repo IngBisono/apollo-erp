@@ -14,6 +14,25 @@ final readonly class PostgresExcursionDirectory implements ExcursionDirectory
 {
     public function __construct(private ExcursionStore $store) {}
 
+    public function excursion(string $operator, string $excursionId): ?array
+    {
+        $excursion = ExcursionText::isId($excursionId) ? $this->store->findExcursion($operator, $excursionId) : null;
+
+        return $excursion === null ? null : [
+            'id'     => $excursion['id'],
+            'name'   => $excursion['name'],
+            'active' => $excursion['active'],
+            'shifts' => array_map(static fn (array $shift): array => [
+                'id' => $shift['id'], 'name' => $shift['name'], 'active' => $shift['active'],
+            ], $excursion['shifts']),
+        ];
+    }
+
+    public function orderedIds(string $operator): array
+    {
+        return $this->store->orderedIds($operator);
+    }
+
     public function availability(string $operator, string $excursionId, string $date, int $adults, int $children, int $infants): ?array
     {
         if (! ExcursionText::isId($excursionId)) {
