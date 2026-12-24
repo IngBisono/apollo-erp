@@ -5,6 +5,7 @@ import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { es } from "../../i18n/es";
 import {
+  isPrivateReservationSearch,
   isReservationSearchText,
   RESERVATION_SEARCH_CRITERIA,
   RESERVATION_SEARCH_MAX_LENGTH,
@@ -115,7 +116,13 @@ export function ReservationSearchForm({
             className="input"
             value={criterion}
             onChange={(event) => {
-              setCriterion(event.target.value as ReservationSearchCriterion);
+              const next = event.target.value as ReservationSearchCriterion;
+              // A person's name must not follow into a criterion that is kept in the address.
+              if (isPrivateReservationSearch(criterion) && !isPrivateReservationSearch(next)) {
+                setText("");
+                setDestination("");
+              }
+              setCriterion(next);
               setSubmitted(false);
             }}
           >

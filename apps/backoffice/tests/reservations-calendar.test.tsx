@@ -21,6 +21,8 @@ import {
   formatLongCalendarDate,
 } from "../src/lib/calendar-date";
 import {
+  createDefaultReservationsUrlSearch,
+  isPrivateReservationSearch,
   isReservationSearchText,
   parseReservationsRouteSearch,
   RESERVATION_SEARCH_CRITERIA,
@@ -198,6 +200,7 @@ function open(
   return {
     backend,
     requests,
+    router,
     address: () => router.state.location.searchStr,
     listRequests: () =>
       requests
@@ -285,7 +288,7 @@ describe("reservation addresses", () => {
     });
   });
 
-  it("turns the former code and holder parameters into a search", () => {
+  it("turns the former code parameter into a search and never accepts or writes a person's name", () => {
     const parse = (raw: Record<string, unknown>) =>
       serializeReservationsRouteSearch(parseReservationsRouteSearch(raw));
     expect(parse({ code: "R-0001", date_from: "2026-12-01" })).toEqual({
@@ -294,7 +297,20 @@ describe("reservation addresses", () => {
       date_from: "2026-12-01",
     });
     expect(parse({ code: 1234 })).toEqual({ search_by: "code", search: "1234" });
-    expect(parse({ holder: "Ana María" })).toEqual({ search_by: "holder", search: "Ana María" });
+    expect(parse({ holder: "Ana María" })).toEqual({ view: "list" });
+    for (const search_by of ["holder", "sales_contact"] as const) {
+      expect(parse({ search_by, search: "Ana María", mode: "private" })).toEqual({
+        mode: "private",
+      });
+      expect(
+        serializeReservationsRouteSearch({
+          view: "list",
+          ...createDefaultReservationsUrlSearch(),
+          search_by,
+          search: "Ana María",
+        }),
+      ).toEqual({ view: "list" });
+    }
     expect(parse({ search_by: "other", search: "Ana" })).toEqual({ view: "list" });
     expect(parse({ search_by: "origin_destination", search: "PUJ" })).toEqual({ view: "list" });
   });
@@ -575,6 +591,11 @@ describe("view switch", () => {
 describe("reservation search", () => {
   const criterion = () => screen.findByLabelText<HTMLSelectElement>(searchCopy.criterion);
   const submit = () => userEvent.click(screen.getByRole("button", { name: searchCopy.submit }));
+  const searchPerson = async (value: "holder" | "sales_contact") => {
+    await userEvent.selectOptions(await criterion(), value);
+    await userEvent.type(screen.getByLabelText(searchCopy.text), "Elena Navarro");
+    await submit();
+  };
 
   it.each(RESERVATION_SEARCH_CRITERIA)(
     "searches by %s from the calendar in every date, only when submitted",
@@ -596,7 +617,11 @@ describe("reservation search", () => {
         ...(paired ? { search_destination: "PUJ" } : {}),
       };
       await waitFor(() => expect(listRequests()).toEqual([expected]));
-      expect(Object.fromEntries(new URLSearchParams(address()))).toEqual(expected);
+      await waitFor(() =>
+        expect(Object.fromEntries(new URLSearchParams(address()))).toEqual(
+          isPrivateReservationSearch(value) ? { view: "list" } : expected,
+        ),
+      );
       expect(await screen.findByText(searchCopy.emptyTitle)).toBeTruthy();
       expect(screen.getByText(new RegExp(searchCopy.allDates))).toBeTruthy();
       await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
@@ -621,11 +646,9 @@ describe("reservation search", () => {
   });
 
   it("combines the search with the filters and keeps it when they are cleared", async () => {
-    const { listRequests, address } = open(
-      "/app/reservaciones?search_by=holder&search=Elena%20Navarro",
-    );
-    expect((await criterion()).value).toBe("holder");
-    expect(screen.getByLabelText<HTMLInputElement>(searchCopy.text).value).toBe("Elena Navarro");
+    const { listRequests, address } = open("/app/reservaciones?view=list");
+    await searchPerson("holder");
+    await waitFor(() => expect(listRequests().at(-1)?.search).toBe("Elena Navarro"));
     await userEvent.selectOptions(screen.getByLabelText(es.reservations.filters.mode), "private");
     await waitFor(() =>
       expect(listRequests().at(-1)).toEqual({
@@ -640,10 +663,82 @@ describe("reservation search", () => {
     await waitFor(() => expect(listRequests().at(-1)?.date_from).toBe("2026-12-23"));
     expect(screen.getByText(new RegExp(searchCopy.limitedDates))).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: es.patterns.filters.clear }));
-    await waitFor(() => expect(address()).toBe("?search_by=holder&search=Elena+Navarro"));
+    await waitFor(() =>
+      expect(listRequests().at(-1)).toEqual({ search_by: "holder", search: "Elena Navarro" }),
+    );
+    expect(address()).toBe("?view=list");
     await userEvent.click(screen.getByRole("button", { name: searchCopy.clear }));
-    await waitFor(() => expect(address()).toBe("?view=list"));
     await waitFor(() => expect(listRequests().at(-1)).toEqual({ date_from: "2026-12-23" }));
+  });
+
+  it.each(["holder", "sales_contact"] as const)(
+    "keeps the text of a %s search on screen only, through a reservation and a change of criterion",
+    async (value) => {
+      const { router, listRequests, address } = open("/app/reservaciones");
+      const seen: string[] = [];
+      const record = () => seen.push(JSON.stringify(router.history.location));
+      record();
+      router.history.subscribe(record);
+      await searchPerson(value);
+      const personal = { search_by: value, search: "Elena Navarro" };
+      await waitFor(() => expect(listRequests()).toEqual([personal]));
+      await waitFor(() => expect(address()).toBe("?view=list"));
+      expect(screen.getByLabelText<HTMLInputElement>(searchCopy.text).value).toBe("Elena Navarro");
+
+      await act(() => router.navigate({ to: `/app/reservaciones/${RESERVATION_ID}` as never }));
+      await screen.findByRole("link", { name: es.reservations.actions.backToList });
+      act(() => router.history.back());
+      expect((await criterion()).value).toBe("code");
+      expect(screen.getByLabelText<HTMLInputElement>(searchCopy.text).value).toBe("");
+      await waitFor(() => expect(listRequests().at(-1)).toEqual({ date_from: "2026-12-23" }));
+
+      await searchPerson(value);
+      await waitFor(() => expect(listRequests().at(-1)).toEqual(personal));
+      const before = listRequests().length;
+      await userEvent.selectOptions(await criterion(), "code");
+      expect(screen.getByLabelText<HTMLInputElement>(searchCopy.text).value).toBe("");
+      await userEvent.type(screen.getByLabelText(searchCopy.text), "R-0001");
+      await submit();
+      await waitFor(() => expect(address()).toBe("?search_by=code&search=R-0001"));
+      await waitFor(() =>
+        expect(listRequests().slice(before)).toEqual([{ search_by: "code", search: "R-0001" }]),
+      );
+
+      await userEvent.click(screen.getByRole("link", { name: es.reservations.views.calendar }));
+      await monthTitle("diciembre de 2026");
+      expect(seen.length).toBeGreaterThan(4);
+      expect(seen.join()).not.toMatch(/Elena|Navarro/);
+      expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toMatch(
+        /Elena|Navarro/,
+      );
+    },
+  );
+
+  it("forgets the name when the calendar is shown again", async () => {
+    const { listRequests } = open("/app/reservaciones");
+    await searchPerson("holder");
+    await waitFor(() => expect(listRequests()).toHaveLength(1));
+    await userEvent.click(
+      await screen.findByRole("link", { name: es.reservations.views.calendar }),
+    );
+    await monthTitle("diciembre de 2026");
+    await userEvent.click(screen.getByRole("link", { name: es.reservations.views.list }));
+    await waitFor(() => expect(listRequests().at(-1)).toEqual({ date_from: "2026-12-23" }));
+  });
+
+  it.each([
+    ["?holder=Elena%20Navarro", "?view=list"],
+    ["?search_by=holder&search=Elena%20Navarro&mode=private", "?mode=private"],
+    ["?search_by=sales_contact&search=Elena%20Navarro", "?view=list"],
+  ])("does not run the old address %s and replaces it", async (old, clean) => {
+    const { router, listRequests, address } = open(`/app/reservaciones${old}`);
+    await criterion();
+    await waitFor(() => expect(address()).toBe(clean));
+    await waitFor(() => expect(router.history.location.href).toBe(`/app/reservaciones${clean}`));
+    expect(router.history.length).toBe(1);
+    await waitFor(() => expect(listRequests()).toHaveLength(1));
+    expect(listRequests()[0]).not.toHaveProperty("search");
+    expect(screen.getByLabelText<HTMLInputElement>(searchCopy.text).value).toBe("");
   });
 
   it("opens the former addresses in the list with their search", async () => {

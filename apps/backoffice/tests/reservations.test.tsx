@@ -1436,7 +1436,7 @@ describe("F16c pure timezone converter & privacy URL filters", () => {
     ).toBe("z-2");
   });
 
-  it("leaves omitted date_from empty (relative today) and strips sensitive fields from URL search", () => {
+  it("leaves omitted date_from empty (relative today) and strips sensitive fields (including holder) from URL search", () => {
     const parsedDefault = parseReservationsUrlSearch(
       "?email=secret@invalid&phone=8095550000&public_notes=x&internal_notes=y&members=a&holder=Ana&code=R-0001&rate_status=pending",
     );

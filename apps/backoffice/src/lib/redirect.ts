@@ -1,3 +1,5 @@
+import { isPrivateReservationSearch, RESERVATION_SEARCH_CRITERIA } from "./url-filters";
+
 const sentinelOrigin = "https://apollo.invalid";
 
 function hasControlOrBackslash(value: string): boolean {
@@ -10,9 +12,29 @@ function hasControlOrBackslash(value: string): boolean {
   return false;
 }
 
+/** Drops from a reservations address any search text that may name a person. */
+function withoutPrivateSearch(url: URL): string {
+  const params = url.searchParams;
+  const criteria = params.getAll("search_by").map((value) => value.replaceAll('"', ""));
+  const shareable =
+    criteria.length === 1 &&
+    RESERVATION_SEARCH_CRITERIA.some(
+      (criterion) => criterion === criteria[0] && !isPrivateReservationSearch(criterion),
+    );
+  const dropped = [
+    "holder",
+    ...(shareable ? [] : ["search_by", "search", "search_destination"]),
+  ].filter((key) => params.has(key));
+  if (!/^\/app\/reservaciones\/?$/i.test(url.pathname) || dropped.length === 0) return url.search;
+  for (const key of dropped) params.delete(key);
+  params.set("view", "list");
+  return `?${params}`;
+}
+
 /**
  * Validates that a redirect target stays strictly within internal `/app` routes.
- * Rejects external origins, protocol-relative URLs, backslashes, and encoded traversal.
+ * Rejects external origins, protocol-relative URLs, backslashes, and encoded traversal,
+ * and removes the names of people from reservation searches.
  */
 export function sanitizeInternalRedirect(
   raw: string | null | undefined,
@@ -37,7 +59,7 @@ export function sanitizeInternalRedirect(
     if (parsed.pathname !== "/app" && !parsed.pathname.startsWith("/app/")) {
       return fallback;
     }
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    return `${parsed.pathname}${withoutPrivateSearch(parsed)}${parsed.hash}`;
   } catch {
     return fallback;
   }
@@ -53,4 +75,16 @@ export function readSafeNextFromSearch(search: string): string | null {
   const raw = params.get("next");
   if (raw === null || raw.trim() === "") return null;
   return sanitizeInternalRedirect(raw);
+}
+
+/** Same entry address without the names an old bookmark may carry, directly or inside `next`. */
+export function cleanEntryAddress(pathname: string, search: string): string {
+  if (pathname === "/app" || pathname.startsWith("/app/")) {
+    return sanitizeInternalRedirect(`${pathname}${search}`, `${pathname}${search}`);
+  }
+  const next = pathname === "/access" ? readSafeNextFromSearch(search) : null;
+  const params = new URLSearchParams(search);
+  if (next === null || next === params.get("next")) return `${pathname}${search}`;
+  params.set("next", next);
+  return `${pathname}?${params}`;
 }

@@ -317,6 +317,8 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   await expect(page.getByText(/resultados de todas las fechas/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "Elena Navarro" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Roberto Díaz" })).toHaveCount(0);
+  expect(page.url()).not.toContain("holder");
+  expect(page.url()).not.toContain("Elena");
   await page.getByRole("button", { name: "Quitar búsqueda" }).click();
 
   // Switch to pending rate tray
@@ -726,4 +728,109 @@ test.describe("calendar and search", () => {
     expect(report.text).not.toContain("NOTA SECRETA R0003");
     expect(report.text).not.toContain("Datos para el equipo");
   });
+});
+
+test("keeps the names of people out of the address, the history, next and storage", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await installMockReservationsBackend(page);
+  // Every address the page writes, with its state, across documents.
+  const written: string[] = [];
+  await page.exposeFunction("recordAddress", (entry: string) => void written.push(entry));
+  await page.addInitScript(() => {
+    const record = (window as unknown as { recordAddress: (entry: string) => void }).recordAddress;
+    for (const method of ["pushState", "replaceState"] as const) {
+      const original = history[method].bind(history);
+      history[method] = (state, unused, url) => {
+        record(`${method} ${url ?? ""} ${JSON.stringify(state)}`);
+        original(state, unused, url);
+      };
+    }
+  });
+  const searches: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    const text = url.searchParams.get("search");
+    if (url.pathname === "/api/apollo/v1/reservations" && text) searches.push(text);
+  });
+  const expectNoName = async () => {
+    expect(decodeURIComponent(page.url())).not.toMatch(/Elena|Navarro/);
+    expect(
+      await page.evaluate(() =>
+        JSON.stringify([history.state, { ...localStorage }, { ...sessionStorage }]),
+      ),
+    ).not.toMatch(/Elena|Navarro/);
+  };
+  const chooseProfile = () => page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  const text = page.getByLabel("Texto a buscar");
+  const row = (code: string) => page.getByRole("row", { name: new RegExp(code) });
+
+  // An old address goes through the profile choice (`next`) and is never executed.
+  for (const old of [
+    "holder=Elena%20Navarro",
+    "search_by=holder&search=Elena%20Navarro",
+    "search_by=sales_contact&search=Elena%20Navarro",
+  ]) {
+    await page.goto(`/app/reservaciones?${old}`);
+    await expect(page).toHaveURL(/\/access\?next=%2Fapp%2Freservaciones%3Fview%3Dlist$/);
+    await expectNoName();
+    await page.goto(`/access?next=${encodeURIComponent(`/app/reservaciones?${old}`)}`);
+    await expect(page).toHaveURL(/\/access\?next=%2Fapp%2Freservaciones%3Fview%3Dlist$/);
+    await expectNoName();
+  }
+  await chooseProfile();
+  await expect(page).toHaveURL(/\/app\/reservaciones\?view=list$/);
+  await expect(row("R-0002")).toBeVisible();
+  await expect(text).toHaveValue("");
+  expect(searches).toEqual([]);
+
+  for (const criterion of ["holder", "sales_contact"]) {
+    await page.getByLabel("Buscar por").selectOption(criterion);
+    await text.fill("Elena Navarro");
+    await text.press("Enter");
+    await expect(page.getByText(/todas las fechas/).first()).toBeVisible();
+    await expect.poll(() => searches.length).toBeGreaterThan(0);
+    expect(searches.splice(0)).toEqual(["Elena Navarro"]);
+    await expectNoName();
+
+    // Another criterion starts empty, so the name cannot be sent to the address with it.
+    await page.getByLabel("Buscar por").selectOption("code");
+    await expect(text).toHaveValue("");
+    await text.fill("R-0001");
+    await text.press("Enter");
+    await expect(page).toHaveURL(/search_by=code&search=R-0001$/);
+    await expect(row("R-0001")).toBeVisible();
+    await expectNoName();
+    searches.length = 0;
+  }
+
+  // Opening a reservation and coming back forgets the name instead of bringing it back.
+  await page.getByLabel("Buscar por").selectOption("holder");
+  await text.fill("Elena Navarro");
+  await text.press("Enter");
+  await expect(page).toHaveURL(/\?view=list$/);
+  await row("R-0001").getByRole("link", { name: "Ver", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Volver al listado" })).toBeVisible();
+  await expectNoName();
+  await page.goBack();
+  await expect(page).toHaveURL(/\?view=list$/);
+  await expect(text).toHaveValue("");
+  await expect(row("R-0002")).toBeVisible();
+  await expectNoName();
+
+  // A reload loses the search too, and `next` never carries it.
+  await page.getByLabel("Buscar por").selectOption("holder");
+  await text.fill("Elena Navarro");
+  await text.press("Enter");
+  await expect(row("R-0002")).toHaveCount(0);
+  await page.reload();
+  await expect(page).toHaveURL(/\/access\?next=%2Fapp%2Freservaciones%3Fview%3Dlist$/);
+  await expectNoName();
+  await chooseProfile();
+  await expect(row("R-0002")).toBeVisible();
+  await expect(text).toHaveValue("");
+
+  expect(written.length).toBeGreaterThan(5);
+  expect(decodeURIComponent(written.join("\n"))).not.toMatch(/Elena|Navarro/);
 });

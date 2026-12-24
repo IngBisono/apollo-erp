@@ -10,11 +10,12 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { StatePanel } from "../components/StatePanel";
 import { es } from "../i18n/es";
 import {
   defaultCatalogUrlSearch,
+  isPrivateReservationSearch,
   parseCatalogUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
@@ -92,24 +93,50 @@ function ReservationsIndexRouteView({
   search: ReservationsRouteSearch;
 }) {
   const navigate = useNavigate();
+  // Searches by a person's name live only here: a reload or leaving the list forgets them.
+  const [privateSearch, setPrivateSearch] = useState<ReservationsUrlSearch | null>(null);
+  useEffect(() => {
+    if (search.view === "calendar") setPrivateSearch(null);
+  }, [search.view]);
   const navigateSearch = (next: ReservationsRouteSearch) =>
-    void navigate({
+    navigate({
       to: "/app/reservaciones",
       search: serializeReservationsRouteSearch(next) as never,
       replace: true,
     });
-  const onNavigateList = (next: ReservationsUrlSearch) => navigateSearch({ ...next, view: "list" });
+  const onNavigateList = (next: ReservationsUrlSearch) => {
+    const isPrivate = isPrivateReservationSearch(next.search_by);
+    if (isPrivate) setPrivateSearch(next);
+    void navigateSearch({ ...next, view: "list" }).then(() => {
+      // Forgotten only once the address has changed, so the list never asks for a state in between.
+      if (!isPrivate) {
+        setPrivateSearch((current) => (current === privateSearch ? null : current));
+      }
+    });
+  };
 
   return (
     <ReservationsRouteView
       authGateway={authGateway}
       buildView={() =>
         search.view === "list"
-          ? { kind: "list", search, onNavigateSearch: onNavigateList }
+          ? {
+              kind: "list",
+              search:
+                privateSearch && !search.search_by
+                  ? {
+                      ...search,
+                      search_by: privateSearch.search_by,
+                      search: privateSearch.search,
+                      search_destination: "",
+                    }
+                  : search,
+              onNavigateSearch: onNavigateList,
+            }
           : {
               kind: "calendar",
               search,
-              onNavigateSearch: (next) => navigateSearch({ ...next, view: "calendar" }),
+              onNavigateSearch: (next) => void navigateSearch({ ...next, view: "calendar" }),
               onNavigateList,
             }
       }

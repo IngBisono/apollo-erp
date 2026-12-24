@@ -251,6 +251,11 @@ export const RESERVATION_SEARCH_CRITERIA = [
   "sales_contact",
 ] as const satisfies readonly ReservationSearchCriterion[];
 
+/** Criteria whose text names a person: it never reaches the address, the history or `next`. */
+export function isPrivateReservationSearch(criterion: string): boolean {
+  return criterion === "holder" || criterion === "sales_contact";
+}
+
 export const RESERVATION_SEARCH_MAX_LENGTH = 160;
 
 /** Same rule as the API: two characters, not counting spaces or combining marks. */
@@ -265,13 +270,12 @@ function parseReservationSearch(
   get: (key: string) => string | null,
 ): Pick<ReservationsUrlSearch, "search_by" | "search" | "search_destination"> {
   const text = (key: string) => (get(key) ?? "").trim();
-  // Addresses saved before the search existed carried one parameter per criterion.
-  const legacy = (["code", "holder"] as const).find((key) => isReservationSearchText(text(key)));
-  const requested = text("search_by");
-  const search_by = requested
-    ? RESERVATION_SEARCH_CRITERIA.find((criterion) => criterion === requested)
-    : legacy;
-  const search = text(requested || !legacy ? "search" : legacy);
+  // Addresses saved before the search existed carried the code in its own parameter.
+  const requested = text("search_by") || (text("code") ? "code" : "");
+  const search_by = RESERVATION_SEARCH_CRITERIA.find(
+    (criterion) => criterion === requested && !isPrivateReservationSearch(criterion),
+  );
+  const search = text(text("search_by") ? "search" : "code");
   const search_destination = search_by === "origin_destination" ? text("search_destination") : "";
   return search_by &&
     isReservationSearchText(search) &&
@@ -370,7 +374,7 @@ export function serializeReservationsUrlSearch(
   if (search.type && search.type !== "all") out.type = search.type;
   if (search.status !== "all") out.status = search.status;
   if (search.date_to) out.date_to = search.date_to;
-  if (search.search_by) {
+  if (search.search_by && !isPrivateReservationSearch(search.search_by)) {
     out.search_by = search.search_by;
     out.search = search.search;
     if (search.search_destination) out.search_destination = search.search_destination;
