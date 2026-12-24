@@ -144,11 +144,21 @@ export async function verifyIntermediateShape(lab) {
   noStaging(lab);
   activate(lab, resumed.restore_id);
 
-  // A write that fails (ENOSPC, read error) leaves the same partial entry.
+  // A write that fails (ENOSPC, read error) leaves the same partial entry. The write
+  // command has only just been sent at `mid-write` and the failure kills the adapter, so
+  // it first waits for the entry. The phase file tells a timed out wait apart: both end
+  // in the same redacted code.
   reset(lab);
-  lab.ctlRejects(inst, lab.code() + `return restoreOperator(options, point => {
-    if (point === 'mid-write') throw new Error('injected write failure');
+  lab.ctlRejects(inst, lab.code() + `return restoreOperator(options, async point => {
+    if (point !== 'mid-write') return;
+    const { readdirSync, statSync } = await import('node:fs');
+    const created = () => readdirSync(${JSON.stringify(candidate)}, { recursive: true, withFileTypes: true })
+      .some(entry => entry.isFile() && (statSync(entry.parentPath + '/' + entry.name).mode & 0o7777) === 0o600);
+    for (let attempt = 0; attempt < 300 && !created(); attempt += 1) await new Promise(resolve => setTimeout(resolve, 100));
+    writeFileSync(${JSON.stringify(lab.phase)}, created() ? 'entry-created' : 'timed-out', { mode: 0o600 });
+    throw new Error('injected write failure');
   });`, 'backup_recovery_uncertain', 'A write that fails mid-copy');
+  assert.equal(readFileSync(lab.phase, 'utf8'), 'entry-created', 'The failure was injected after the partial entry existed');
   assert.equal(existsSync(candidate), true);
   assert.equal(partial().length > 0, true);
   const again = lab.ctlOk(inst, restoreCode(lab, lab.archive), slow(300_000));

@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { verifyFilamentAssetHttp, verifyFilamentAssets } from './core/filament-assets.mjs';
+import { assertNoOpenSpoutReader, assertOnlyAdmittedAdvisory } from './core/openspout-exception.mjs';
 import { waitForPostgres } from './core/postgres.mjs';
 import { assetPatch, assertCheckout, assertCoreComposition, composer, core, patch, php, root, run } from './core/runtime.mjs';
 
@@ -28,6 +29,7 @@ if (mode === 'integrity') {
       `Installed package diverges: ${entry.name}`);
   }
   verifyFilamentAssets();
+  assertNoOpenSpoutReader([resolve(root, 'modules'), resolve(root, 'apps/apollo'), resolve(core, 'plugins')]);
   console.log('Apollo core integrity verified');
 } else if (mode === 'assets') {
   await verifyFilamentAssetHttp(verifyFilamentAssets());
@@ -44,7 +46,18 @@ if (mode === 'integrity') {
   console.log(run(php, [resolve(root, 'tests/core/api-failures.php')]));
   console.log('Apollo core quality verified');
 } else if (mode === 'audit') {
-  console.log(composer(['audit', '--locked', '--no-interaction']));
+  let status = 0;
+  let stdout;
+  try {
+    stdout = composer(['audit', '--locked', '--format=json', '--no-interaction']);
+  } catch (error) {
+    // Composer exits non-zero when it reports advisories; a timeout or a missing binary has no status.
+    if (typeof error.status !== 'number') throw error;
+    ({ status, stdout } = error);
+    console.error(error.stderr);
+  }
+  const lock = JSON.parse(readFileSync(resolve(core, 'composer.lock'), 'utf8'));
+  console.log(assertOnlyAdmittedAdvisory({ status, stdout, lock }));
   console.log('Apollo core dependencies verified');
 } else if (mode === 'integration') {
   // Upstream uses migrate:fresh. Never accept external DB coordinates for this runner.
