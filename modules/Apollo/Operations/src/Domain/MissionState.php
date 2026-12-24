@@ -15,8 +15,8 @@ final class MissionState
     public const TRANSITION_TARGET_STATUSES = ['pending', 'in_progress', 'completed'];
 
     /**
-     * @param  array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
-     * @return array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}
+     * @param  array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
+     * @return array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}
      */
     public static function applyAssignment(array $mission, AssignmentInput $assignment, ?string $reason): array
     {
@@ -40,6 +40,8 @@ final class MissionState
                 'supplier_id'     => null,
                 'driver_name'     => null,
                 'vehicle_label'   => null,
+                'driver_id'       => null,
+                'vehicle_id'      => null,
                 'revision'        => $mission['revision'] + 1,
             ];
         }
@@ -55,13 +57,15 @@ final class MissionState
             'supplier_id'     => $assignment->supplierId,
             'driver_name'     => $assignment->driverName,
             'vehicle_label'   => $assignment->vehicleLabel,
+            'driver_id'       => $assignment->driverId,
+            'vehicle_id'      => $assignment->vehicleId,
             'revision'        => $mission['revision'] + 1,
         ];
     }
 
     /**
-     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
-     * @return array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence: ?array<string, mixed>, revision: int}
+     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
+     * @return array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence: ?array<string, mixed>, revision: int}
      */
     public static function applyTransition(array $mission, string $targetStatus, ?string $reason): array
     {
@@ -93,9 +97,9 @@ final class MissionState
     }
 
     /**
-     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
+     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
      * @param  array<string, mixed>  $noShowEvidence
-     * @return array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence: array<string, mixed>, revision: int}
+     * @return array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence: array<string, mixed>, revision: int}
      */
     public static function applyNoShow(array $mission, array $noShowEvidence): array
     {
@@ -117,8 +121,8 @@ final class MissionState
     }
 
     /**
-     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
-     * @return array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}
+     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, revision: int}  $mission
+     * @return array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, revision: int}
      */
     public static function applyRouteReview(array $mission): array
     {

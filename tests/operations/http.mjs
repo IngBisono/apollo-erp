@@ -917,5 +917,135 @@ export async function checkOperationsHttp(client, users, fixture) {
     'X-Apollo-Membership': opsBranchB,
   });
 
+  fixture('clear-limits');
+
+  // Own fleet: drivers and vehicles, history, mission options and validated assignment by id.
+  const driverBody = (overrides = {}, revision = 0) => cmd({
+    name: 'Rosa Chofer', phone: '809-555-0177', languages: ['es'], license_expires_on: '2033-12-31',
+    active: true, unavailability: [], ...overrides,
+  }, revision);
+  const vehicleBody = (overrides = {}, revision = 0) => cmd({
+    name: 'Ficha 21', plate: 'I-778899', vehicle_type: 'Van', passenger_capacity: 6, luggage_capacity: null,
+    active: true, unavailability: [], ...overrides,
+  }, revision);
+  for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
+    for (const [kind, body] of [['drivers', driverBody], ['vehicles', vehicleBody]]) {
+      await actors[role](`${base}/${kind}`, 'GET', undefined, 403);
+      await actors[role](`${base}/${kind}/${missing}`, 'GET', undefined, 403);
+      await actors[role](`${base}/${kind}/${missing}/history`, 'GET', undefined, 403);
+      await actors[role](`${base}/${kind}`, 'POST', body(), 403);
+      await actors[role](`${base}/${kind}/${missing}`, 'PATCH', body({}, 1), 403);
+    }
+    await actors[role](`${base}/missions/${missing}/resources`, 'GET', undefined, 403);
+  }
+  fixture('clear-limits');
+
+  const period = { starts_at: '2033-03-05T12:00:00Z', ends_at: '2033-03-05T20:00:00Z', reason: 'Descanso' };
+  for (const bad of [
+    driverBody({ license_number: 'SENTINEL-DOC-422' }), driverBody({ unavailability: [{ ...period, note: 'SENTINEL-DOC-422' }] }),
+    driverBody({ unavailability: [{ ...period, ends_at: period.starts_at }] }), driverBody({ license_expires_on: '2033-02-30' }),
+    driverBody({ active: 'true' }), driverBody({ languages: ['es', 'es'] }), driverBody({ phone: 'sin numero' }),
+    driverBody({ name: ' ' }), driverBody({}, 1), (({ phone, ...rest }) => rest)(driverBody()),
+  ]) {
+    assert.doesNotMatch(JSON.stringify(await ops(`${base}/drivers`, 'POST', bad, 422)), /SENTINEL/);
+  }
+  for (const bad of [{ passenger_capacity: 0 }, { passenger_capacity: '6' }, { luggage_capacity: -1 }, { vehicle_type: '' }, { plate: '' }]) {
+    await ops(`${base}/vehicles`, 'POST', vehicleBody(bad), 422);
+  }
+
+  const createDriver = driverBody();
+  const driver = (await ops(`${base}/drivers`, 'POST', createDriver)).data;
+  assert.equal(driver.id, createDriver.operation_id);
+  assert.deepEqual((await ops(`${base}/drivers`, 'POST', createDriver)).data, driver);
+  await ops(`${base}/drivers`, 'POST', { ...createDriver, name: 'Otra persona' }, 409);
+  const vehicle = (await ops(`${base}/vehicles`, 'POST', vehicleBody())).data;
+  const resting = (await ops(`${base}/drivers`, 'POST', driverBody({ name: 'Raúl Descanso', unavailability: [period] }))).data;
+  assert.deepEqual(resting.unavailability, [{ starts_at: '2033-03-05T08:00:00-04:00', ends_at: '2033-03-05T16:00:00-04:00', reason: 'Descanso' }]);
+  const small = (await ops(`${base}/vehicles`, 'POST', vehicleBody({ name: 'Sedán 3', plate: null, passenger_capacity: 2 }))).data;
+  const edited = (await ops(`${base}/drivers/${driver.id}`, 'PATCH', driverBody({ languages: ['en', 'es'] }, 1))).data;
+  assert.equal(edited.revision, 2);
+  await ops(`${base}/drivers/${driver.id}`, 'PATCH', driverBody({}, 1), 409);
+  await ops(`${base}/drivers/${missing}`, 'PATCH', driverBody({}, 1), 404);
+  await ops(`${base}/vehicles/${driver.id}`, 'GET', undefined, 404);
+  await ops(`${base}/drivers/${missing}/history`, 'GET', undefined, 404);
+  assert.equal((await ops(`${base}/vehicles/${vehicle.id}`, 'PATCH', vehicleBody({ luggage_capacity: 8 }, 1))).data.luggage_capacity, 8);
+  assert.deepEqual((await ops(`${base}/drivers/${driver.id}`)).data, edited);
+  const driverHistory = (await ops(`${base}/drivers/${driver.id}/history`)).data;
+  assert.deepEqual(driverHistory.map(change => change.after.revision), [2, 1]);
+  assert.ok(driverHistory.every(change => change.actor_name && !('fingerprint' in change) && !('actor_membership_id' in change)));
+  assert.equal((await ops(`${base}/vehicles/${vehicle.id}/history`)).data.length, 2);
+  assert.deepEqual((await ops(`${base}/drivers?q=raul&active=true`)).data.map(row => row.id), [resting.id]);
+  assert.deepEqual((await ops(`${base}/vehicles?q=7788&page=1`)).data.map(row => row.id), [vehicle.id]);
+  await ops(`${base}/drivers?active=1`, 'GET', undefined, 422);
+  await ops(`${base}/vehicles?type=Van`, 'GET', undefined, 422);
+  await ops(`${base}/drivers/${driver.id}`, 'DELETE', undefined, 405);
+
+  const fleetMission = async time => {
+    const booked = (await resActor(resBase, 'POST', cmd(resPayload({
+      header: { holder_name: `Flota ${time}` }, route: { scheduled_at: `2033-03-05T${time}:00-04:00`, rate: { choice: 'pending' } },
+    })))).data;
+    const service = (await ops(`${base}/services?date=2033-03-05`)).data.find(row => row.reservation_id === booked.id);
+    return { booked, service, path: `${base}/missions/${service.mission_id}` };
+  };
+  const byId = (driverId, vehicleId, revision = 1, reason) => cmd({
+    assignment: { kind: 'own', driver_id: driverId, vehicle_id: vehicleId }, ...(reason ? { reason } : {}),
+  }, revision);
+  const morning = await fleetMission('10:00');
+  const options = (await ops(`${morning.path}/resources`)).data;
+  assert.equal(options.passengers, 3);
+  assert.equal(options.overlap_minutes, 60);
+  assert.equal(options.scheduled_at, '2033-03-05T10:00:00-04:00');
+  assert.deepEqual(options.drivers.find(row => row.id === driver.id), {
+    id: driver.id, name: 'Rosa Chofer', languages: ['en', 'es'], eligibility: 'eligible', reasons: [], warnings: [],
+  });
+  assert.deepEqual(options.drivers.find(row => row.id === resting.id).reasons, ['resource_unavailable']);
+  assert.deepEqual(options.vehicles.find(row => row.id === small.id).reasons, ['capacity_exceeded']);
+  assert.doesNotMatch(JSON.stringify(options), /809-555-0177|"(?:phone|unavailability|license_expires_on)"/);
+  await ops(`${base}/missions/${missing}/resources`, 'GET', undefined, 404);
+  await ops(`${morning.path}/resources?date=2033-03-05`, 'GET', undefined, 422);
+  await opsBranchClient.request(`${base}/missions/${branchNsSvc.mission_id}/resources`, 'GET', undefined, 404, { 'X-Apollo-Membership': opsBranchB });
+
+  assert.equal((await ops(`${morning.path}/assignment`, 'POST', byId(resting.id, vehicle.id), 409)).error.code, 'resource_unavailable');
+  assert.equal((await ops(`${morning.path}/assignment`, 'POST', byId(driver.id, small.id, 1, 'Insisto'), 409)).error.code, 'capacity_exceeded');
+  await ops(`${morning.path}/assignment`, 'POST', byId(missing, vehicle.id), 422);
+  for (const mixed of [
+    { kind: 'own', driver_id: driver.id }, { kind: 'own', driver_id: driver.id, vehicle_id: vehicle.id, driver_name: 'Mezcla' },
+    { kind: 'supplier', supplier_id: transportSupplier.id, driver_id: driver.id },
+  ]) {
+    await ops(`${morning.path}/assignment`, 'POST', cmd({ assignment: mixed }, 1), 422);
+  }
+  const assignById = byId(driver.id, vehicle.id);
+  const fleetAssigned = (await ops(`${morning.path}/assignment`, 'POST', assignById)).data;
+  const frozen = { kind: 'own', driver_id: driver.id, vehicle_id: vehicle.id, driver_name: 'Rosa Chofer', vehicle_label: 'Ficha 21' };
+  assert.deepEqual(fleetAssigned.assignment, frozen);
+  assert.equal((await ops(`${morning.path}/assignment`, 'POST', assignById)).data.revision, 2);
+  await ops(`${morning.path}/assignment`, 'POST', byId(driver.id, vehicle.id), 409);
+
+  const nearby = await fleetMission('10:45');
+  const overlap = await ops(`${nearby.path}/assignment`, 'POST', byId(driver.id, vehicle.id), 409);
+  assert.deepEqual(overlap, { error: { code: 'resource_overlap', message: 'El chofer o el vehículo tiene otro servicio cercano. Indica un motivo para continuar.' } });
+  assert.equal((await ops(`${nearby.path}/resources`)).data.drivers.find(row => row.id === driver.id).eligibility, 'reason_required');
+  await ops(`${nearby.path}/assignment`, 'POST', byId(driver.id, vehicle.id, 1, 'Mismo vuelo'));
+  const [nearbyEvent] = (await ops(`${base}/services/${nearby.service.id}/events`)).data;
+  assert.equal(nearbyEvent.reason, 'Mismo vuelo');
+  assert.deepEqual(nearbyEvent.after.assignment, { ...frozen, supplier_name: null });
+
+  // Deactivating keeps the assignment; the pending mission is flagged until somebody reviews it.
+  await ops(`${base}/drivers/${driver.id}`, 'PATCH', driverBody({ active: false }, 2));
+  const flagged = (await ops(`${base}/services/${morning.service.id}`)).data;
+  assert.deepEqual(flagged.assignment, frozen);
+  assert.ok(flagged.attention.includes('resource_conflict'));
+  const third = await fleetMission('15:00');
+  assert.equal((await ops(`${third.path}/assignment`, 'POST', byId(driver.id, vehicle.id), 409)).error.code, 'resource_inactive');
+  await ops(`${base}/drivers/${driver.id}`, 'PATCH', driverBody({ license_expires_on: '2033-03-04' }, 3));
+  assert.equal((await ops(`${third.path}/assignment`, 'POST', byId(driver.id, vehicle.id), 409)).error.code, 'license_expired');
+  await ops(`${base}/missions/${excAssignedRow.mission_id}/resources`, 'GET', undefined, 422);
+
+  // Reservations never sees drivers, vehicles or their data.
+  const reservationText = JSON.stringify([
+    await resActor(`${resBase}/${morning.booked.id}`), await resActor(`${resBase}/${morning.booked.id}/voucher`), await resActor(`${resBase}/calendar/2033-03-05`),
+  ]);
+  assert.doesNotMatch(reservationText, /Rosa Chofer|Ficha 21|I-778899|driver_id|vehicle_id|resource_conflict/);
+
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }

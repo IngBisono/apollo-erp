@@ -29,7 +29,7 @@ switch (process.argv[2]) {
     console.log('Apollo operations quality verified');
     break;
   case 'integration': {
-    const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'operations'], { cwd: root });
+    const output = run(process.execPath, [resolve(root, 'scripts/verify-session-auth.mjs'), 'integration', 'operations'], { cwd: root, timeout: 600_000 });
     assert.match(output, /Apollo operations PostgreSQL sync, transactions, concurrency and audit verified/);
     assert.match(output, /Apollo operations HTTP, transitions, attention, branch scope and privacy verified/);
     console.log(output);

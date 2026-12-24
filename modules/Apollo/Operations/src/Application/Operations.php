@@ -15,6 +15,7 @@ use Apollo\Operations\Domain\OperationClock;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
+use Apollo\Operations\Domain\ResourceEligibility;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use DateTimeImmutable;
@@ -43,6 +44,7 @@ final readonly class Operations
         private SupplierDirectory $suppliers,
         private ExcursionDirectory $excursions,
         private OperationClock $clock,
+        private FleetAssignments $fleet,
     ) {}
 
     /** @return list<array{id: string, name: string}> */
@@ -65,6 +67,34 @@ final readonly class Operations
             $suppliers,
             static fn (array $supplier): bool => isset($allowedSet[$supplier['id']]),
         ));
+    }
+
+    /**
+     * Every driver and vehicle with its eligibility for a mission that still admits an own-fleet assignment.
+     *
+     * @return array<string, mixed>
+     */
+    public function resources(string $missionId): array
+    {
+        $actor = $this->access->authorizeAny(self::VIEW);
+        $bundle = (OperationText::isId($missionId) ? $this->store->findByMissionId($actor->operatorId, $actor->branchId, $missionId) : null)
+            ?? throw new OperationNotFound;
+        if ($bundle['service']['service_type'] === 'excursion') {
+            throw new InvalidArgumentException('Excursion services only admit supplier assignment.');
+        }
+        if ($bundle['mission']['closed'] || ! in_array($bundle['mission']['execution_status'], ['pending', 'in_progress'], true)) {
+            throw new OperationConflict('invalid_transition');
+        }
+        $route = $this->loadDetail($actor->operatorId, $actor->branchId, $bundle['service']);
+
+        return [
+            'mission_id'      => $missionId,
+            'revision'        => $bundle['mission']['revision'],
+            'scheduled_at'    => $route['scheduled_at'],
+            'passengers'      => $route['adults'] + $route['children'] + $route['infants'],
+            'overlap_minutes' => ResourceEligibility::OVERLAP_MINUTES,
+            ...$this->fleet->options($actor->operatorId, $missionId, $route),
+        ];
     }
 
     /**
@@ -169,6 +199,8 @@ final readonly class Operations
         }
         $supplierNames = $this->suppliers->supplierNames($actor->operatorId, array_keys($supplierIds));
 
+        $conflicts = $this->fleet->conflicts($actor->operatorId, $visible);
+
         return [
             'data'     => array_map(static fn (array $item): array => OperationServiceProjection::project(
                 $item['detail'],
@@ -177,6 +209,7 @@ final readonly class Operations
                 $item['stops'],
                 $supplierNames,
                 $asOf,
+                isset($conflicts[$item['mission']['id']]),
             ), $visible),
             'page'     => $page,
             'has_more' => $hasMore,
@@ -267,6 +300,14 @@ final readonly class Operations
                         throw new InvalidArgumentException('Selected supplier is unavailable or does not provide transport.');
                     }
                 }
+                if ($assignment->driverId !== null && $assignment->vehicleId !== null) {
+                    $resources = $this->fleet->lock($operator, $assignment->driverId, $assignment->vehicleId);
+                    $after = MissionState::applyAssignment($mission,
+                        $assignment->withNames($resources['driver']['name'], $resources['vehicle']['name']), $reason);
+                    $this->fleet->ensureAssignable($operator, $mission['id'], $resources, $this->loadDetail($operator, $branchId, $service), $reason);
+
+                    return ['assigned', $reason, $after];
+                }
                 $after = MissionState::applyAssignment($mission, $assignment, $reason);
 
                 return [$assignment->isClear() ? 'unassigned' : 'assigned', $reason, $after];
@@ -355,11 +396,16 @@ final readonly class Operations
             $operationId,
             $expectedRevision,
             $fingerprint,
-            static fn (string $operator, ?string $branchId, array $service, array $mission): array => [
-                'route_reviewed',
-                $reason,
-                MissionState::applyRouteReview($mission),
-            ],
+            function (string $operator, ?string $branchId, array $service, array $mission) use ($reason): array {
+                $after = MissionState::applyRouteReview($mission);
+                // Keeping the driver and vehicle for the new schedule is subject to the same rules as assigning them.
+                if ($mission['driver_id'] !== null) {
+                    $resources = $this->fleet->lock($operator, $mission['driver_id'], $mission['vehicle_id']);
+                    $this->fleet->ensureAssignable($operator, $mission['id'], $resources, $this->loadDetail($operator, $branchId, $service), $reason);
+                }
+
+                return ['route_reviewed', $reason, $after];
+            },
         );
     }
 
@@ -501,6 +547,7 @@ final readonly class Operations
 
         return OperationServiceProjection::project(
             self::atWithdrawal($route, $mission), $service, $mission, $stops, $supplierNames, $this->clock->now(),
+            $this->fleet->conflicts($operator, [['mission' => $mission, 'detail' => $route]]) !== [],
         );
     }
 
@@ -555,6 +602,8 @@ final readonly class Operations
             'supplier_id'      => $assignment['supplier_id'] ?? null,
             'driver_name'      => $assignment['driver_name'] ?? null,
             'vehicle_label'    => $assignment['vehicle_label'] ?? null,
+            'driver_id'        => $assignment['driver_id'] ?? null,
+            'vehicle_id'       => $assignment['vehicle_id'] ?? null,
             'no_show_evidence' => $noShowEvidence,
             'revision'         => (int) $snapshot['revision'],
         ];
