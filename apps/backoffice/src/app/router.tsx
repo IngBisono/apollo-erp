@@ -27,10 +27,12 @@ import {
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
   parseReservationType,
+  parseUnplannedUrlSearch,
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
   serializeFleetUrlSearch,
   serializeReservationsRouteSearch,
+  serializeUnplannedUrlSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
 import { BusinessLayout } from "./BusinessLayout";
@@ -364,6 +366,46 @@ export function createBusinessRouter(options: {
     component: () => <OperationsListRouteView authGateway={authGateway} />,
   });
 
+  const operationsUnplannedRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/operaciones/sin-regularizar",
+    validateSearch: parseUnplannedUrlSearch,
+    search: {
+      middlewares: [
+        ({ search, next }) =>
+          serializeUnplannedUrlSearch(parseUnplannedUrlSearch(next(search))) as never,
+      ],
+    },
+    component: function OperationsUnplannedRouteComp() {
+      const search = operationsUnplannedRoute.useSearch();
+      const navigate = useNavigate();
+      return (
+        <OperationsRouteView
+          authGateway={authGateway}
+          buildView={() => ({
+            kind: "unplanned",
+            search,
+            onNavigateSearch: (next) =>
+              void navigate({
+                to: "/app/operaciones/sin-regularizar",
+                search: serializeUnplannedUrlSearch(next) as never,
+                replace: true,
+              }),
+          })}
+        />
+      );
+    },
+  });
+
+  const operationsRegisterRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/operaciones/registrar",
+    validateSearch: () => ({}),
+    component: () => (
+      <OperationsRouteView authGateway={authGateway} buildView={() => ({ kind: "register" })} />
+    ),
+  });
+
   const operationsDriversRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/operaciones/choferes",
@@ -414,6 +456,8 @@ export function createBusinessRouter(options: {
       reservationsEditRoute,
       reservationsReactivateRoute,
       operationsRoute,
+      operationsUnplannedRoute,
+      operationsRegisterRoute,
       operationsDriversRoute,
       operationsVehiclesRoute,
       operationsDetailRoute,

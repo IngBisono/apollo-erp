@@ -1,11 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import { Bus, List, Users } from "lucide-react";
+import { AlertTriangle, Bus, List, Users } from "lucide-react";
 import { es } from "../../i18n/es";
-import { defaultFleetUrlSearch, serializeFleetUrlSearch } from "../../lib/url-filters";
+import {
+  defaultFleetUrlSearch,
+  defaultUnplannedUrlSearch,
+  serializeFleetUrlSearch,
+  serializeUnplannedUrlSearch,
+} from "../../lib/url-filters";
 
 const copy = es.operations.views;
 
-export function OperationsViewNav({ current }: { current: "board" | "drivers" | "vehicles" }) {
+export function OperationsViewNav({
+  current,
+}: {
+  current: "board" | "drivers" | "vehicles" | "unplanned";
+}) {
   return (
     <nav className="catalog-subnav" aria-label={copy.label}>
       <Link
@@ -36,6 +45,16 @@ export function OperationsViewNav({ current }: { current: "board" | "drivers" | 
       >
         <Bus aria-hidden="true" />
         <span>{copy.vehicles}</span>
+      </Link>
+      <Link
+        to="/app/operaciones/sin-regularizar"
+        search={serializeUnplannedUrlSearch(defaultUnplannedUrlSearch) as never}
+        activeOptions={{ exact: true }}
+        aria-current={current === "unplanned" ? "page" : undefined}
+        className="catalog-subnav-link"
+      >
+        <AlertTriangle aria-hidden="true" />
+        <span>{copy.unplanned}</span>
       </Link>
     </nav>
   );
