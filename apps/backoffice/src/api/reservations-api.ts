@@ -33,6 +33,12 @@ export type ReservationStatus = components["schemas"]["ReservationStatus"];
 export type ReservationSuspendInput = components["schemas"]["ReservationSuspendInput"];
 export type ReservationCancelInput = components["schemas"]["ReservationCancelInput"];
 
+export type ReservationSearchCriterion = components["schemas"]["ReservationSearchCriterion"];
+export type ReservationCalendarDay = components["schemas"]["ReservationCalendarDay"];
+export type ReservationCalendarSummary = components["schemas"]["ReservationCalendarSummary"];
+export type ReservationCalendarService = components["schemas"]["ReservationCalendarService"];
+export type ReservationCalendarPage = components["schemas"]["ReservationCalendarPage"];
+
 export type ReservationSource = Reservation["source"];
 export type ReservationRateStatus = "authorized" | "pending";
 
@@ -41,8 +47,9 @@ export type ListReservationsFilter = {
   status?: ReservationStatus;
   date_from?: string;
   date_to?: string;
-  code?: string;
-  holder?: string;
+  search_by?: ReservationSearchCriterion;
+  search?: string;
+  search_destination?: string;
   agency_id?: string;
   mode?: "private" | "shared";
   rate_status?: ReservationRateStatus;
@@ -71,8 +78,15 @@ export function createReservationsApi(
                 ...(filters.status ? { status: filters.status } : {}),
                 ...(filters.date_from ? { date_from: filters.date_from } : {}),
                 ...(filters.date_to ? { date_to: filters.date_to } : {}),
-                ...(filters.code?.trim() ? { code: filters.code.trim() } : {}),
-                ...(filters.holder?.trim() ? { holder: filters.holder.trim() } : {}),
+                ...(filters.search_by
+                  ? {
+                      search_by: filters.search_by,
+                      search: filters.search,
+                      ...(filters.search_destination
+                        ? { search_destination: filters.search_destination }
+                        : {}),
+                    }
+                  : {}),
                 ...(filters.agency_id ? { agency_id: filters.agency_id } : {}),
                 ...(filters.mode ? { mode: filters.mode } : {}),
                 ...(filters.rate_status ? { rate_status: filters.rate_status } : {}),
@@ -82,6 +96,51 @@ export function createReservationsApi(
             signal: bounded,
           }),
         es.reservations.errors.loadListFailed,
+        signal,
+      );
+    },
+
+    async getReservationCalendar(
+      actor: Membership,
+      dateFrom: string,
+      dateTo: string,
+      signal?: AbortSignal,
+    ): Promise<readonly ReservationCalendarDay[]> {
+      const result = await runPlatformCall<ReservationCalendarSummary>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/calendar", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: { date_from: dateFrom, date_to: dateTo },
+            },
+            signal: bounded,
+          }),
+        es.reservations.errors.loadCalendarFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    listReservationCalendarDay(
+      actor: Membership,
+      date: string,
+      { page, includeCancelled }: { page: number; includeCancelled: boolean },
+      signal?: AbortSignal,
+    ) {
+      return runPlatformCall<ReservationCalendarPage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/reservations/calendar/{date}", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { date },
+              query: {
+                ...(includeCancelled ? { include_cancelled: "true" as const } : {}),
+                ...(page > 1 ? { page } : {}),
+              },
+            },
+            signal: bounded,
+          }),
+        es.reservations.errors.loadCalendarDayFailed,
         signal,
       );
     },

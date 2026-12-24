@@ -181,7 +181,7 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     const resHeading = await screen.findByRole("heading", { name: "Reservaciones" });
     expect(document.activeElement).toBe(resHeading);
     expect(document.title).toBe("Reservaciones · Apollo Backoffice");
-    expect(screen.getByRole("button", { name: "Tarifa pendiente" })).toBeTruthy();
+    expect(screen.getByRole("grid")).toBeTruthy();
 
     // Sidebar can collapse and reopen via keyboard.
     const toggle = screen.getByRole("button", { name: "Ocultar navegación lateral" });

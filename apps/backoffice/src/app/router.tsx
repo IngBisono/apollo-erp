@@ -14,15 +14,15 @@ import { lazy, Suspense } from "react";
 import { StatePanel } from "../components/StatePanel";
 import { es } from "../i18n/es";
 import {
-  createDefaultReservationsUrlSearch,
   defaultCatalogUrlSearch,
   parseCatalogUrlSearch,
   parseOperationsUrlSearch,
-  parseReservationsUrlSearch,
+  parseReservationsRouteSearch,
   parseReservationType,
+  type ReservationsRouteSearch,
   type ReservationsUrlSearch,
   serializeOperationsUrlSearch,
-  serializeReservationsUrlSearch,
+  serializeReservationsRouteSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
 import { BusinessLayout } from "./BusinessLayout";
@@ -84,28 +84,35 @@ function ReservationsRouteView({
   );
 }
 
-function ReservationsListRouteView({
+function ReservationsIndexRouteView({
   authGateway,
   search,
 }: {
   authGateway: AuthGateway;
-  search: ReservationsUrlSearch;
+  search: ReservationsRouteSearch;
 }) {
   const navigate = useNavigate();
+  const navigateSearch = (next: ReservationsRouteSearch) =>
+    void navigate({
+      to: "/app/reservaciones",
+      search: serializeReservationsRouteSearch(next) as never,
+      replace: true,
+    });
+  const onNavigateList = (next: ReservationsUrlSearch) => navigateSearch({ ...next, view: "list" });
 
   return (
     <ReservationsRouteView
       authGateway={authGateway}
-      buildView={() => ({
-        kind: "list",
-        search,
-        onNavigateSearch: (next) =>
-          void navigate({
-            to: "/app/reservaciones",
-            search: serializeReservationsUrlSearch(next) as never,
-            replace: true,
-          }),
-      })}
+      buildView={() =>
+        search.view === "list"
+          ? { kind: "list", search, onNavigateSearch: onNavigateList }
+          : {
+              kind: "calendar",
+              search,
+              onNavigateSearch: (next) => navigateSearch({ ...next, view: "calendar" }),
+              onNavigateList,
+            }
+      }
     />
   );
 }
@@ -189,13 +196,16 @@ export function createBusinessRouter(options: {
   const reservationsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/reservaciones",
-    validateSearch: parseReservationsUrlSearch,
+    validateSearch: parseReservationsRouteSearch,
     search: {
-      middlewares: [stripSearchParams(createDefaultReservationsUrlSearch())],
+      middlewares: [
+        ({ search, next }) =>
+          serializeReservationsRouteSearch(parseReservationsRouteSearch(next(search))) as never,
+      ],
     },
-    component: function ReservationsListRouteComp() {
+    component: function ReservationsIndexRouteComp() {
       const search = reservationsRoute.useSearch();
-      return <ReservationsListRouteView authGateway={authGateway} search={search} />;
+      return <ReservationsIndexRouteView authGateway={authGateway} search={search} />;
     },
   });
 

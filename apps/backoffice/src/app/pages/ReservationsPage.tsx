@@ -1,21 +1,28 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { createCatalogApi } from "../../api/catalog-api";
 import { createExcursionsApi } from "../../api/excursions-api";
 import { createPartiesApi } from "../../api/parties-api";
 import { createRatesApi } from "../../api/rates-api";
 import { createReservationsApi } from "../../api/reservations-api";
 import { StatePanel } from "../../components/StatePanel";
+import { ReservationCalendarView } from "../../features/reservations/ReservationCalendarView";
 import { ReservationDetailView } from "../../features/reservations/ReservationDetailView";
 import { ReservationFormView } from "../../features/reservations/ReservationFormView";
 import { ReservationsListView } from "../../features/reservations/ReservationsListView";
 import { canReactivateReservations } from "../../features/reservations/reservation-lifecycle";
 import { es } from "../../i18n/es";
-import type { ReservationsUrlSearch } from "../../lib/url-filters";
+import type { ReservationsCalendarUrlSearch, ReservationsUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
 import { useRouteMetadata } from "../BusinessLayout";
 import { hasCapability } from "../navigation";
 
 export type ReservationsPageView =
+  | {
+      kind: "calendar";
+      search: ReservationsCalendarUrlSearch;
+      onNavigateSearch: (next: ReservationsCalendarUrlSearch) => void;
+      onNavigateList: (next: ReservationsUrlSearch) => void;
+    }
   | {
       kind: "list";
       search: ReservationsUrlSearch;
@@ -40,6 +47,13 @@ export function ReservationsPage({
         ? es.reservations.lifecycle.reactivateTitle
         : es.routes.reservations.title;
   const headingRef = useRouteMetadata(title);
+  // Calendar and list share one path, so changing between them does not count as a route change.
+  const shownKind = useRef(view.kind);
+  useEffect(() => {
+    if (shownKind.current === view.kind) return;
+    shownKind.current = view.kind;
+    headingRef.current?.focus();
+  }, [view.kind, headingRef]);
   const snapshot = useSyncExternalStore(
     authGateway.subscribe,
     authGateway.getSnapshot,
@@ -111,6 +125,18 @@ export function ReservationsPage({
 
   return (
     <div className="reservations-route-root">
+      {view.kind === "calendar" && (
+        <ReservationCalendarView
+          reservationsApi={reservationsApi}
+          membership={membership}
+          csrfToken={csrfToken}
+          search={view.search}
+          onSearchChange={view.onNavigateSearch}
+          onOpenList={view.onNavigateList}
+          headingRef={headingRef}
+        />
+      )}
+
       {view.kind === "list" && (
         <ReservationsListView
           reservationsApi={reservationsApi}

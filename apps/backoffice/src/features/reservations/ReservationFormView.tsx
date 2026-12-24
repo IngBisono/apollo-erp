@@ -954,7 +954,11 @@ function ReservationFormInner({
               {es.reservations.actions.backToDetail}
             </Link>
           ) : (
-            <Link to="/app/reservaciones" className="button-link">
+            <Link
+              to="/app/reservaciones"
+              search={{ view: "list" } as never}
+              className="button-link"
+            >
               <ArrowLeft aria-hidden="true" />
               {es.reservations.actions.backToList}
             </Link>
@@ -1537,7 +1541,11 @@ function ReservationFormInner({
                   {es.catalog.actions.cancelForm}
                 </Link>
               ) : (
-                <Link to="/app/reservaciones" className="button-link">
+                <Link
+                  to="/app/reservaciones"
+                  search={{ view: "list" } as never}
+                  className="button-link"
+                >
                   {es.catalog.actions.cancelForm}
                 </Link>
               )}
@@ -1746,7 +1754,11 @@ export function ReservationFormView({
               <Plus aria-hidden="true" />
               {es.reservations.actions.createAnother}
             </Button>
-            <Link to="/app/reservaciones" className="button-link">
+            <Link
+              to="/app/reservaciones"
+              search={{ view: "list" } as never}
+              className="button-link"
+            >
               {es.reservations.actions.backToList}
             </Link>
           </div>
@@ -1780,7 +1792,11 @@ export function ReservationFormView({
                 description={es.reservations.notFoundDescription}
               />
               <div className="actions">
-                <Link to="/app/reservaciones" className="button-link">
+                <Link
+                  to="/app/reservaciones"
+                  search={{ view: "list" } as never}
+                  className="button-link"
+                >
                   <ArrowLeft aria-hidden="true" />
                   {es.reservations.actions.backToList}
                 </Link>

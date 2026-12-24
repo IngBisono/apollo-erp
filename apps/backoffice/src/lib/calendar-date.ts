@@ -94,3 +94,67 @@ export function inclusiveLastDayToExclusiveEnd(lastDay: string): string | null {
   if (!trimmed) return null;
   return addCalendarDays(trimmed, 1);
 }
+
+const longDateFormatter = new Intl.DateTimeFormat("es", {
+  timeZone: "UTC",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+const monthFormatter = new Intl.DateTimeFormat("es", {
+  timeZone: "UTC",
+  month: "long",
+  year: "numeric",
+});
+
+const toUtc = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`);
+
+/** `miércoles, 23 de diciembre de 2026`, free of the browser time zone. */
+export function formatLongCalendarDate(isoDate: string): string {
+  return isValidCalendarDate(isoDate) ? longDateFormatter.format(toUtc(isoDate)) : isoDate;
+}
+
+/** `diciembre de 2026` for a `YYYY-MM` month. */
+export function formatCalendarMonth(month: string): string {
+  return isValidCalendarMonth(month) ? monthFormatter.format(toUtc(`${month}-01`)) : month;
+}
+
+/** Months the business calendar can show, matching the dates a reservation accepts. */
+export function isValidCalendarMonth(month: string): boolean {
+  return /^20[0-9]{2}-(?:0[1-9]|1[0-2])$/.test(month);
+}
+
+/** Moves a date by whole months, keeping the day or the last one of a shorter month. */
+export function addCalendarMonths(isoDate: string, deltaMonths: number): string {
+  if (!isValidCalendarDate(isoDate)) return isoDate;
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const first = new Date(Date.UTC(year, month - 1 + deltaMonths, 1)).toISOString().slice(0, 10);
+  const lastDay = Number(addCalendarDays(nextMonthStart(first), -1).slice(8));
+  return `${first.slice(0, 8)}${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+}
+
+function nextMonthStart(firstDay: string): string {
+  return `${addCalendarDays(firstDay, 31).slice(0, 8)}01`;
+}
+
+/** Days since the Monday of the same week. */
+export function calendarWeekday(isoDate: string): number {
+  return (toUtc(isoDate).getUTCDay() + 6) % 7;
+}
+
+/** Full Monday-first weeks covering a `YYYY-MM` month: four to six rows of dates. */
+export function calendarMonthWeeks(month: string): string[][] {
+  const first = `${month}-01`;
+  const end = nextMonthStart(first);
+  const weeks: string[][] = [];
+  for (
+    let monday = addCalendarDays(first, -calendarWeekday(first));
+    monday < end;
+    monday = addCalendarDays(monday, 7)
+  ) {
+    weeks.push(Array.from({ length: 7 }, (_, index) => addCalendarDays(monday, index)));
+  }
+  return weeks;
+}

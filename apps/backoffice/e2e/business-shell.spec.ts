@@ -147,6 +147,7 @@ async function installMockIdentityApi(
 
     if (
       (url.pathname === "/api/apollo/v1/reservations" ||
+        url.pathname === "/api/apollo/v1/reservations/calendar" ||
         url.pathname === "/api/apollo/v1/parties/agencies") &&
       request.method() === "GET"
     ) {
@@ -213,7 +214,7 @@ test("protects /app routes, returns to requested route after login, switches mem
   await page.getByLabel("Perfil disponible").selectOption(reservationsMembership.id);
   await expect(page).toHaveURL(/\/app\/reservaciones$/);
   await expect(page.getByRole("heading", { name: "Reservaciones" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tarifa pendiente" })).toBeVisible();
+  await expect(page.getByRole("grid")).toBeVisible();
   await expect(page).toHaveTitle("Reservaciones · Apollo Backoffice");
 
   // Sidebar lists Inicio, Catálogo (read-only capability reservations.view) and Reservaciones for this profile.
