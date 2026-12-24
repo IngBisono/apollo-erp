@@ -1729,7 +1729,9 @@ test("F33a no-show flow: dialog, validation, Now button, contacts, detail, filte
   await page.getByRole("button", { name: "Registrar no-show" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(
-    dialog.getByText(/Registrar un no-show no cancela la reservación ni genera un reembolso/),
+    dialog.getByText(
+      /Registrar un no-show no cancela la reservación ni genera un reembolso.*Mientras siga en No-show.*Despacho debe corregir el estado/,
+    ),
   ).toBeVisible();
   await captureF33aSnapshot(page, "dialogo-vacio", true);
 

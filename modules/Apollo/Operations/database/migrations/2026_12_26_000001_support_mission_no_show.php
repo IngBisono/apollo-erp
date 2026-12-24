@@ -10,23 +10,8 @@ return new class extends Migration
     public function up(): void
     {
         DB::unprepared(<<<'SQL'
-            DO $$
-            DECLARE
-                constraint_name text;
-            BEGIN
-                FOR constraint_name IN
-                    SELECT conname
-                    FROM pg_constraint
-                    WHERE conrelid = 'apollo_operations_missions'::regclass
-                      AND contype = 'c'
-                      AND pg_get_constraintdef(oid) LIKE '%execution_status%'
-                      AND pg_get_constraintdef(oid) NOT LIKE '%planning_status%'
-                LOOP
-                    EXECUTE format('ALTER TABLE apollo_operations_missions DROP CONSTRAINT %I', constraint_name);
-                END LOOP;
-            END
-            $$;
             ALTER TABLE apollo_operations_missions
+                DROP CONSTRAINT apollo_operations_missions_execution_status_check,
                 ADD COLUMN no_show_evidence jsonb,
                 ADD CONSTRAINT apollo_operations_missions_execution_status_check
                     CHECK (execution_status IN ('pending', 'in_progress', 'completed', 'no_show')),
