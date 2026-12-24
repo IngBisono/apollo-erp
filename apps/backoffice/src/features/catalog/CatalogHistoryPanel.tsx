@@ -2,6 +2,7 @@ import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { History, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { CatalogApi, CatalogPlaceChange, CatalogZoneChange } from "../../api/catalog-api";
+import type { ExcursionRateChange, ExcursionRatesApi } from "../../api/excursion-rates-api";
 import type {
   ExcursionChange,
   ExcursionPickupChange,
@@ -28,6 +29,10 @@ import {
   formatSupplierChangeSummary,
   formatZoneChangeSummary,
 } from "./catalog-format";
+import {
+  type ExcursionRateNameResolvers,
+  formatExcursionRateChangeSummary,
+} from "./excursion-rates-helpers";
 import {
   formatExcursionChangeSummary,
   formatExcursionPickupChangeSummary,
@@ -388,6 +393,34 @@ export function TransferRateHistoryPanel({
         ratesApi.getTransferRateHistory(membership, rateId, page, signal)
       }
       formatEntryChanges={(entry) => formatTransferRateChangeSummary(entry, resolvers)}
+      onClose={onClose}
+    />
+  );
+}
+
+export function ExcursionRateHistoryPanel({
+  ratesApi,
+  membership,
+  rateId,
+  rateLabel,
+  resolvers,
+  onClose,
+}: {
+  ratesApi: ExcursionRatesApi;
+  membership: Membership;
+  rateId: string;
+  rateLabel: string;
+  resolvers: ExcursionRateNameResolvers;
+  onClose: () => void;
+}) {
+  return (
+    <CatalogHistoryPanel<ExcursionRateChange>
+      recordName={rateLabel}
+      queryKeyPrefix={scopedQueryKey(membership, "rates", "excursion-rate-history", rateId)}
+      fetchPage={(page, signal) =>
+        ratesApi.getExcursionRateHistory(membership, rateId, page, signal)
+      }
+      formatEntryChanges={(entry) => formatExcursionRateChangeSummary(entry, resolvers)}
       onClose={onClose}
     />
   );
