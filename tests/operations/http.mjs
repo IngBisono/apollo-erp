@@ -440,5 +440,30 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.deepEqual(await onDay(28), []);
   assert.deepEqual((await onDay(28, '&closed=true')).map(row => row.closed_cause), ['reservation_cancelled', 'reservation_cancelled']);
 
+  // Restoring an earlier reservation version keeps retained route missions and creates a new mission for any previously removed route.
+  const restoreRoutes = [firstRoute, { ...secondRoute, scheduled_at: '2033-01-29T12:00:00-04:00' }]
+    .map(route => ({ ...route, scheduled_at: route.scheduled_at.replace('-25T', '-29T') }));
+  const restoreRes = (await resActor(resBase, 'POST', cmd({ ...resPayload(), routes: restoreRoutes }))).data;
+  const restorePath = resBase + '/' + restoreRes.id;
+  const [restoreFirstSvc, restoreSecondSvc] = await onDay(29);
+  const removedRev = (await resActor(restorePath, 'PATCH', cmd({
+    ...patchResPayload(restoreRes),
+    routes: [{ ...restoreRoutes[0], id: restoreFirstSvc.route_id, lead_name: 'Editado sin ruta 2', rate: { choice: 'keep' } }],
+  }, 1))).data;
+  assert.equal((await ops(`${base}/services/${restoreSecondSvc.id}`)).data.closed_cause, 'route_removed');
+  const updatedFirstSvc = (await ops(`${base}/services/${restoreFirstSvc.id}`)).data;
+  const assignedKeep = (await ops(`${base}/missions/${restoreFirstSvc.mission_id}/assignment`, 'POST', cmd({ assignment }, updatedFirstSvc.revision))).data;
+  await ops(`${base}/missions/${restoreFirstSvc.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, assignedKeep.revision));
+  assert.equal((await resActor(`${restorePath}/restore`, 'POST', cmd({ source_revision: 1 }, removedRev.revision), 409)).error.code, 'service_in_progress');
+  await ops(`${base}/missions/${restoreFirstSvc.mission_id}/transitions`, 'POST', cmd({ target_status: 'pending', reason: 'Reapertura operativa' }, assignedKeep.revision + 1));
+  const restoredOpsRes = (await resActor(`${restorePath}/restore`, 'POST', cmd({ source_revision: 1, reason: 'Restaurar segunda ruta' }, removedRev.revision))).data;
+  assert.equal(restoredOpsRes.routes[0].id, restoreFirstSvc.route_id);
+  assert.notEqual(restoredOpsRes.routes[1].id, restoreSecondSvc.route_id);
+  assert.equal((await ops(`${base}/services/${restoreSecondSvc.id}`)).data.closed_cause, 'route_removed');
+  const activeDay29 = await onDay(29);
+  assert.deepEqual(activeDay29.map(row => row.route_id), restoredOpsRes.routes.map(route => route.id));
+  assert.notEqual(activeDay29[1].mission_id, restoreSecondSvc.mission_id);
+  assert.equal(activeDay29[0].route_changed, true);
+
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }

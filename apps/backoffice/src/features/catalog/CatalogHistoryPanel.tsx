@@ -1,6 +1,6 @@
 import { type QueryKey, useQuery } from "@tanstack/react-query";
 import { History, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { CatalogApi, CatalogPlaceChange, CatalogZoneChange } from "../../api/catalog-api";
 import type {
   ExcursionChange,
@@ -55,6 +55,8 @@ export function CatalogHistoryPanel<TEntry extends CatalogHistoryEntryBase>({
   fetchPage,
   formatEntryChanges,
   resolveActorName,
+  renderRowActions,
+  actionsHeader,
   onEntriesLoaded,
   onClose,
 }: {
@@ -63,6 +65,8 @@ export function CatalogHistoryPanel<TEntry extends CatalogHistoryEntryBase>({
   fetchPage: (page: number, signal?: AbortSignal) => Promise<HistoryPage<TEntry>>;
   formatEntryChanges: (entry: TEntry) => readonly string[];
   resolveActorName?: (entry: TEntry) => string | null | undefined;
+  renderRowActions?: (entry: TEntry) => ReactNode;
+  actionsHeader?: string;
   onEntriesLoaded?: (entries: readonly TEntry[]) => void;
   onClose: () => void;
 }) {
@@ -115,8 +119,18 @@ export function CatalogHistoryPanel<TEntry extends CatalogHistoryEntryBase>({
           );
         },
       },
+      ...(renderRowActions
+        ? [
+            {
+              key: "actions",
+              header: actionsHeader ?? es.reservations.columns.actions,
+              align: "right" as const,
+              render: renderRowActions,
+            },
+          ]
+        : []),
     ],
-    [formatEntryChanges, resolveActorName],
+    [actionsHeader, formatEntryChanges, renderRowActions, resolveActorName],
   );
 
   const rows = historyQuery.data?.data ?? [];

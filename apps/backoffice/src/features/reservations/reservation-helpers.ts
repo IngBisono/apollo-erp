@@ -455,6 +455,13 @@ export function formatReservationChangeSummary(
 
   const lines: string[] = [];
 
+  if (entry.restored_from_revision != null) {
+    lines.push(es.reservations.restore.historyEntry(entry.restored_from_revision));
+    if (entry.reason) {
+      lines.push(es.catalog.history.fieldInitial(es.reservations.statusReason, entry.reason));
+    }
+  }
+
   if (before.status !== after.status) {
     lines.push(
       es.catalog.history.fieldChange(

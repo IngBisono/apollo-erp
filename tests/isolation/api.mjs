@@ -755,6 +755,9 @@ route('get', operationsPath + '/services/{id}/events', async local => {
 // The lifecycle uses its own reservation: the shared one already has a service in progress.
 const lifecycleAction = (installation, id, action, body) => admin(installation, 'post', `${reservationPath}/${id}/${action}`, body);
 const statusBody = (revision, reason) => ({ operation_id: randomUUID(), expected_revision: revision, ...(reason ? { reason } : {}) });
+const restoreBody = (revision, sourceRevision, reason) => ({
+  operation_id: randomUUID(), expected_revision: revision, source_revision: sourceRevision, ...(reason ? { reason } : {}),
+});
 const rescheduleBody = (installation, revision) => {
   const { reservations, lifecycle } = installation;
   const body = reservationBody({ ...reservations, routeId: lifecycle.routeId }, revision);
@@ -773,9 +776,17 @@ route('post', reservationPath + '/{id}/suspend', async local => {
 route('post', reservationPath + '/{id}/reactivate', async local => {
   assert.equal(expect(await lifecycleAction(local, local.lifecycle.id, 'reactivate', rescheduleBody(local, 2)), 200).status, 'active');
 }, foreignLifecycle('reactivate', local => rescheduleBody(local, 2)));
+route('post', reservationPath + '/{id}/restore', async local => {
+  const restored = expect(await lifecycleAction(local, local.lifecycle.id, 'restore', restoreBody(3, 1, 'Motivo sintético')), 200);
+  assert.equal(restored.revision, 4);
+  assert.equal(restored.status, 'active');
+}, async (local, other) => {
+  await foreignLifecycle('restore', () => restoreBody(4, 1, 'Motivo sintético'))(local, other);
+  await foreignActor('post', `${reservationPath}/${local.lifecycle.id}/restore`, () => restoreBody(4, 1, 'Motivo sintético'))(local, other);
+});
 route('post', reservationPath + '/{id}/cancel', async local => {
-  assert.equal(expect(await lifecycleAction(local, local.lifecycle.id, 'cancel', statusBody(3, 'Motivo sintético')), 200).status, 'cancelled');
-}, foreignLifecycle('cancel', () => statusBody(3, 'Motivo sintético')));
+  assert.equal(expect(await lifecycleAction(local, local.lifecycle.id, 'cancel', statusBody(4, 'Motivo sintético')), 200).status, 'cancelled');
+}, foreignLifecycle('cancel', () => statusBody(4, 'Motivo sintético')));
 
 await withInstallationPair(async (pair, signal) => {
   const routeKeys = [...cases.keys()].sort();
