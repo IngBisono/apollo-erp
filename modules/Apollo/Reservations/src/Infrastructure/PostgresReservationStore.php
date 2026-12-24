@@ -13,6 +13,7 @@ use Apollo\Reservations\Application\ReservationStore;
 use Apollo\Reservations\Domain\ExcursionPickup;
 use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
+use Apollo\Reservations\Domain\SearchCriterion;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Database\ConnectionInterface;
@@ -71,7 +72,7 @@ final readonly class PostgresReservationStore implements ReservationStore
         return $this->hydrateMany($operator, [$row])[0];
     }
 
-    public function list(string $operator, ?string $branchId, array $filters, int $page): array
+    public function list(string $operator, ?string $branchId, array $filters, int $page, ?array $search = null): array
     {
         $query = $this->database->table('apollo_reservations as res')
             ->leftJoin('apollo_reservation_routes as route', function ($join): void {
@@ -117,6 +118,10 @@ final readonly class PostgresReservationStore implements ReservationStore
             $query->whereRaw("COALESCE(route.rate_status, CASE WHEN exc.reservation_id IS NOT NULL THEN 'pending' END) = ?", [$filters['rate_status']]);
         }
 
+        if ($search !== null) {
+            $this->applySearch($query, $search);
+        }
+
         $rows = $query->orderByRaw("COALESCE(route.scheduled_at, (exc.service_date + exc.shift_time) AT TIME ZONE 'America/Santo_Domingo')")
             ->orderBy('res.id')
             ->offset(($page - 1) * Reservations::PAGE_SIZE)
@@ -130,6 +135,49 @@ final readonly class PostgresReservationStore implements ReservationStore
             'page'     => $page,
             'has_more' => $page < Reservations::MAX_PAGE && $rows->count() > Reservations::PAGE_SIZE,
         ];
+    }
+
+    public function representativeIds(string $operator, ?string $branchId): array
+    {
+        $query = $this->reservations($operator)->whereNotNull('representative_user_id');
+        if ($branchId !== null) {
+            $query->where('branch_id', $branchId);
+        }
+
+        return $query->distinct()->pluck('representative_user_id')->map(static fn ($id): int => (int) $id)->all();
+    }
+
+    /** @param array{criterion: SearchCriterion, text?: string, origin_ids?: list<string>, destination_ids?: list<string>, agency_ids?: list<string>, contact_ids?: list<string>, representative_ids?: list<int>} $search */
+    private function applySearch(Builder $query, array $search): void
+    {
+        // strpos compares literally, so % and _ in the text are not wildcards.
+        $contains = static fn (string $column): string => "strpos($column, apollo_reservations_normalize(?)) > 0";
+        // One array binding keeps broad name matches under PostgreSQL's parameter limit.
+        $array = static fn (array $ids): string => '{'.implode(',', $ids).'}';
+
+        match ($search['criterion']) {
+            SearchCriterion::Code            => $query->whereRaw($contains('lower(res.code)'), [$search['text'] ?? '']),
+            SearchCriterion::Holder          => $query->whereRaw($contains('res.normalized_holder_name'), [$search['text'] ?? '']),
+            SearchCriterion::AgencyReference => $query->whereRaw($contains('apollo_reservations_normalize(res.agency_reference)'), [$search['text'] ?? '']),
+            SearchCriterion::Agency          => $query->whereRaw('res.agency_id = ANY(?::uuid[])', [$array($search['agency_ids'] ?? [])]),
+            SearchCriterion::SalesContact    => $query->whereRaw('(res.contact_id = ANY(?::uuid[]) OR res.representative_user_id = ANY(?::bigint[]))', [
+                $array($search['contact_ids'] ?? []), $array($search['representative_ids'] ?? []),
+            ]),
+            // Both places must belong to the same current route.
+            SearchCriterion::Origin, SearchCriterion::Destination, SearchCriterion::OriginDestination => $query->whereExists(
+                function (Builder $routes) use ($search, $array): void {
+                    $routes->from('apollo_reservation_routes as leg')
+                        ->whereColumn('leg.operator_id', 'res.operator_id')
+                        ->whereColumn('leg.reservation_id', 'res.id')
+                        ->whereNotNull('leg.position');
+                    foreach (['origin', 'destination'] as $end) {
+                        if (isset($search[$end.'_ids'])) {
+                            $routes->whereRaw('leg.'.$end.'_id = ANY(?::uuid[])', [$array($search[$end.'_ids'])]);
+                        }
+                    }
+                },
+            ),
+        };
     }
 
     public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before, ?array $excursion = null): array

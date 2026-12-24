@@ -505,6 +505,8 @@ function buildMockApis(overrides?: {
     listReservations: vi
       .fn()
       .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false }),
+    getReservationCalendar: vi.fn().mockResolvedValue([]),
+    listReservationCalendarDay: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
     listRepresentatives: vi.fn().mockResolvedValue([representativeMember]),
     getReservation: vi.fn().mockResolvedValue(sampleReservation),
     getReservationVoucher: vi.fn().mockResolvedValue(sampleVoucher),
@@ -1445,7 +1447,9 @@ describe("F16c pure timezone converter & privacy URL filters", () => {
       type: "all",
       status: "all",
       date_to: "",
-      code: "R-0001",
+      search_by: "code",
+      search: "R-0001",
+      search_destination: "",
       agency_id: "all",
       mode: "all",
       rate_status: "pending",
@@ -1453,7 +1457,11 @@ describe("F16c pure timezone converter & privacy URL filters", () => {
     });
     expect("holder" in parsedDefault).toBe(false);
     const serialized = serializeReservationsUrlSearch(parsedDefault);
-    expect(serialized).toEqual({ code: "R-0001", rate_status: "pending" });
+    expect(serialized).toEqual({
+      search_by: "code",
+      search: "R-0001",
+      rate_status: "pending",
+    });
     expect("holder" in serialized).toBe(false);
     expect(JSON.stringify(serialized)).not.toContain("Ana");
     expect(JSON.stringify(serialized)).not.toContain("secret@invalid");
@@ -2194,7 +2202,7 @@ describe("Review points 1 to 10 on #203", () => {
     expect(reviseReservation.mock.calls[0][3].public_notes).toBe("Borrador que no debe perderse");
   });
 
-  it("Point 3: allows spaces in Titular filter, avoids per-keystroke queries, submits on Enter/Aplicar, and syncs on external clear", async () => {
+  it("Point 3: allows spaces in the search text, avoids per-keystroke queries, submits on Enter, and syncs on external clear", async () => {
     const listReservations = vi
       .fn<ReservationsApi["listReservations"]>()
       .mockResolvedValue({ data: [sampleReservation], page: 1, has_more: false });
@@ -2214,7 +2222,11 @@ describe("Review points 1 to 10 on #203", () => {
     await screen.findByText(sampleReservation.holder_name);
     const initialCalls = listReservations.mock.calls.length;
 
-    const holderInput = screen.getByLabelText<HTMLInputElement>(es.reservations.filters.holder);
+    await userEvent.selectOptions(
+      screen.getByLabelText(es.reservations.search.criterion),
+      "holder",
+    );
+    const holderInput = screen.getByLabelText<HTMLInputElement>(es.reservations.search.text);
     await userEvent.type(holderInput, "Ana María");
     expect(holderInput.value).toBe("Ana María");
     // No query launched per keystroke
@@ -2224,13 +2236,13 @@ describe("Review points 1 to 10 on #203", () => {
     await waitFor(() =>
       expect(listReservations).toHaveBeenLastCalledWith(
         adminMembership,
-        expect.objectContaining({ holder: "Ana María" }),
+        expect.objectContaining({ search_by: "holder", search: "Ana María" }),
         expect.any(AbortSignal),
       ),
     );
 
-    // Clear filters syncs URL back and resets local draft
-    await userEvent.click(screen.getByRole("button", { name: es.patterns.filters.clear }));
+    // Removing the search syncs URL back and resets local draft
+    await userEvent.click(screen.getByRole("button", { name: es.reservations.search.clear }));
     await waitFor(() => expect(holderInput.value).toBe(""));
   });
 
@@ -3757,7 +3769,7 @@ describe("Review points 1 to 10 on #203", () => {
         authGateway: createFakeAuthGateway(adminMembership),
         queryClient: relClient,
         onNavigateExternal: vi.fn(),
-        history: createMemoryHistory({ initialEntries: ["/app/reservaciones"] }),
+        history: createMemoryHistory({ initialEntries: ["/app/reservaciones?view=list"] }),
       });
       render(
         <QueryClientProvider client={relClient}>
@@ -3772,7 +3784,7 @@ describe("Review points 1 to 10 on #203", () => {
       await waitFor(() =>
         expect(requestedReservationUrls.some((q) => q.includes("date_from=2026-12-18"))).toBe(true),
       );
-      expect(relRouter.state.location.searchStr).toBe("");
+      expect(relRouter.state.location.searchStr).toBe("?view=list");
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(11_000);
@@ -3781,7 +3793,7 @@ describe("Review points 1 to 10 on #203", () => {
         expect(relDateFrom.value).toBe("2026-12-19");
         expect(requestedReservationUrls.some((q) => q.includes("date_from=2026-12-19"))).toBe(true);
       });
-      expect(relRouter.state.location.searchStr).toBe("");
+      expect(relRouter.state.location.searchStr).toBe("?view=list");
 
       // Changing another filter must NOT write date_from into the URL when relative
       const modeSelect = screen.getByLabelText<HTMLSelectElement>(es.reservations.filters.mode);

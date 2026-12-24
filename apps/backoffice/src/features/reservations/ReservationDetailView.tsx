@@ -268,7 +268,7 @@ export function ReservationDetailView({
           description={es.reservations.notFoundDescription}
         />
         <div className="actions">
-          <Link to="/app/reservaciones" className="button-link">
+          <Link to="/app/reservaciones" search={{ view: "list" } as never} className="button-link">
             <ArrowLeft aria-hidden="true" />
             {es.reservations.actions.backToList}
           </Link>
@@ -374,7 +374,7 @@ export function ReservationDetailView({
           </p>
         </div>
         <div className="actions">
-          <Link to="/app/reservaciones" className="button-link">
+          <Link to="/app/reservaciones" search={{ view: "list" } as never} className="button-link">
             <ArrowLeft aria-hidden="true" />
             {es.reservations.actions.backToList}
           </Link>

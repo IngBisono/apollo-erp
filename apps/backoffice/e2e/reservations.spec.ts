@@ -296,7 +296,7 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
   const backend = await installMockReservationsBackend(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/app/reservaciones");
+  await page.goto("/app/reservaciones?view=list");
   await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
   await expect(page.getByRole("heading", { name: "Reservaciones" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Elena Navarro" })).toBeVisible();
@@ -309,16 +309,17 @@ test("arrival reservations: list, Tarifa pendiente tray, create B2B with -04:00,
     contentType: "image/png",
   });
 
-  // Filter Titular with a space and submit with Enter
-  const holderFilter = page.getByLabel("Titular");
-  await holderFilter.fill("Elena Navarro");
-  await expect(holderFilter).toHaveValue("Elena Navarro");
-  await holderFilter.press("Enter");
+  // Search by holder with a space and submit with Enter
+  await page.getByLabel("Buscar por").selectOption("holder");
+  const searchText = page.getByLabel("Texto a buscar");
+  await searchText.fill("Elena Navarro");
+  await searchText.press("Enter");
+  await expect(page.getByText(/resultados de todas las fechas/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "Elena Navarro" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Roberto Díaz" })).toHaveCount(0);
-  expect(page.url()).not.toContain("holder=");
+  expect(page.url()).not.toContain("holder");
   expect(page.url()).not.toContain("Elena");
-  await page.getByRole("button", { name: "Limpiar filtros" }).click();
+  await page.getByRole("button", { name: "Quitar búsqueda" }).click();
 
   // Switch to pending rate tray
   await page.getByRole("button", { name: "Tarifa pendiente" }).click();
@@ -690,4 +691,225 @@ test("restores an earlier version via field-by-field comparison with axe and 360
     reason: "Recuperación aprobada tras corrección",
   });
   expect(failures).toEqual([]);
+});
+
+test.describe("calendar and search", () => {
+  // The browser is already in the next day: only the business time zone gives the right one.
+  test.use({ timezoneId: "Asia/Tokyo" });
+
+  test("goes from the calendar to a day, its quick detail and a suspension, and searches", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const backend = await installMockReservationsBackend(page);
+    await page.clock.install({ time: new Date("2026-12-23T20:00:00-04:00") });
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") failures.push(message.text());
+    });
+    const snapshot = async (name: string, modal = false) => {
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+        const axe = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(axe.violations).toEqual([]);
+        if (process.env.APOLLO_F24B_SHOTS) {
+          await page.screenshot({
+            path: join(process.env.APOLLO_F24B_SHOTS, `${name}-${width}.png`),
+            fullPage: !modal,
+          });
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+    };
+
+    await page.goto("/app/reservaciones");
+    await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+    await expect(page.getByRole("heading", { name: "diciembre de 2026" })).toBeVisible();
+    const today = page.getByRole("gridcell", { name: /23 de diciembre de 2026, hoy/ });
+    await expect(today).toHaveAccessibleName(/1 traslado activo, 1 excursión activa/);
+    await snapshot("mes");
+
+    await today.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("gridcell", { name: /24 de diciembre/ })).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/month=2026-12&day=2026-12-23/);
+    await expect(page.getByRole("heading", { name: /Servicios del .*23 de dic/ })).toBeFocused();
+    await expect(page.getByRole("row", { name: /R-0080/ })).toContainText(
+      "Sin servicio creado en Operaciones",
+    );
+    await snapshot("dia");
+
+    const opener = page.getByRole("button", { name: /R-0004, 09:30/ });
+    await opener.click();
+    const quick = page.getByRole("dialog", { name: "Reservación R-0004" });
+    await expect(quick.getByRole("article", { name: "R-0004" })).toBeVisible();
+    await snapshot("detalle-rapido", true);
+
+    await quick.getByRole("button", { name: "Suspender" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm.getByLabel("Motivo interno (opcional)")).toBeFocused();
+    await snapshot("detalle-rapido-suspender", true);
+    await confirm.getByRole("button", { name: "Suspender", exact: true }).click();
+    await expect(quick.getByText(/R-0004 quedó suspendida/)).toBeFocused();
+    await expect(quick.getByRole("link", { name: "Reactivar" })).toBeVisible();
+    await expect(quick.getByRole("article").getByText("Suspendida")).toBeVisible();
+    await snapshot("detalle-rapido-suspendida", true);
+    await page.keyboard.press("Escape");
+    await expect(quick).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(today).toHaveAccessibleName(/hoy, 1 excursión activa, 1 servicio suspendido$/);
+    await expect(page.getByRole("row", { name: /R-0004/ })).toContainText("Suspendida");
+    await snapshot("dia-suspendida");
+    expect(backend.statusCommands.map(({ action }) => action)).toEqual(["suspend"]);
+
+    await page.getByRole("button", { name: "Buscar", exact: true }).click();
+    await expect(page.getByLabel("Texto a buscar")).toBeFocused();
+    await snapshot("busqueda-error");
+    await page.getByLabel("Buscar por").selectOption("origin_destination");
+    await page.getByLabel("Origen a buscar").fill("sol bávaro");
+    await page.getByLabel("Destino a buscar").fill("punta cana");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/search_by=origin_destination/);
+    await expect(page.getByRole("row", { name: /R-0004/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /R-0001/ })).toHaveCount(0);
+    await snapshot("busqueda-resultados");
+    await page.getByLabel("Buscar por").selectOption("holder");
+    await page.getByLabel("Texto a buscar").fill("Nadie");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Ninguna reservación coincide con la búsqueda")).toBeVisible();
+    await snapshot("busqueda-vacia");
+    expect(failures).toEqual([]);
+  });
+
+  test("prints the whole voucher from the quick detail and nothing else", async ({ page }) => {
+    await installMockReservationsBackend(page);
+    await page.goto("/app/reservaciones?day=2026-12-22");
+    await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+    await page.getByRole("button", { name: /R-0003/ }).click();
+    await expect(page.getByRole("dialog").getByRole("article")).toContainText(
+      LAST_LONG_VOUCHER_MEMBER,
+    );
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByText("Datos para el equipo")).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Reservaciones" })).not.toBeVisible();
+    const report = inspectGeneratedPdf(await page.pdf({ format: "A4" }));
+    expect(report.pageCount).toBeGreaterThan(1);
+    expect(report.text).toContain(LAST_LONG_VOUCHER_MEMBER);
+    expect(report.text).toContain("Indicacion operativa 16:");
+    expect(report.text).not.toContain("NOTA SECRETA R0003");
+    expect(report.text).not.toContain("Datos para el equipo");
+  });
+});
+
+test("keeps the names of people out of the address, the history, next and storage", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await installMockReservationsBackend(page);
+  // Every address the page writes, with its state, across documents.
+  const written: string[] = [];
+  await page.exposeFunction("recordAddress", (entry: string) => void written.push(entry));
+  await page.addInitScript(() => {
+    const record = (window as unknown as { recordAddress: (entry: string) => void }).recordAddress;
+    for (const method of ["pushState", "replaceState"] as const) {
+      const original = history[method].bind(history);
+      history[method] = (state, unused, url) => {
+        record(`${method} ${url ?? ""} ${JSON.stringify(state)}`);
+        original(state, unused, url);
+      };
+    }
+  });
+  const searches: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    const text = url.searchParams.get("search");
+    if (url.pathname === "/api/apollo/v1/reservations" && text) searches.push(text);
+  });
+  const expectNoName = async () => {
+    expect(decodeURIComponent(page.url())).not.toMatch(/Elena|Navarro/);
+    expect(
+      await page.evaluate(() =>
+        JSON.stringify([history.state, { ...localStorage }, { ...sessionStorage }]),
+      ),
+    ).not.toMatch(/Elena|Navarro/);
+  };
+  const chooseProfile = () => page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  const text = page.getByLabel("Texto a buscar");
+  const row = (code: string) => page.getByRole("row", { name: new RegExp(code) });
+
+  // An old address goes through the profile choice (`next`) and is never executed.
+  for (const old of [
+    "holder=Elena%20Navarro",
+    "search_by=holder&search=Elena%20Navarro",
+    "search_by=sales_contact&search=Elena%20Navarro",
+  ]) {
+    await page.goto(`/app/reservaciones?${old}`);
+    await expect(page).toHaveURL(/\/access\?next=%2Fapp%2Freservaciones%3Fview%3Dlist$/);
+    await expectNoName();
+    await page.goto(`/access?next=${encodeURIComponent(`/app/reservaciones?${old}`)}`);
+    await expect(page).toHaveURL(/\/access\?next=%2Fapp%2Freservaciones%3Fview%3Dlist$/);
+    await expectNoName();
+  }
+  await chooseProfile();
+  await expect(page).toHaveURL(/\/app\/reservaciones\?view=list$/);
+  await expect(row("R-0002")).toBeVisible();
+  await expect(text).toHaveValue("");
+  expect(searches).toEqual([]);
+
+  for (const criterion of ["holder", "sales_contact"]) {
+    await page.getByLabel("Buscar por").selectOption(criterion);
+    await text.fill("Elena Navarro");
+    await text.press("Enter");
+    await expect(page.getByText(/todas las fechas/).first()).toBeVisible();
+    await expect.poll(() => searches.length).toBeGreaterThan(0);
+    expect(searches.splice(0)).toEqual(["Elena Navarro"]);
+    await expectNoName();
+
+    // Another criterion starts empty, so the name cannot be sent to the address with it.
+    await page.getByLabel("Buscar por").selectOption("code");
+    await expect(text).toHaveValue("");
+    await text.fill("R-0001");
+    await text.press("Enter");
+    await expect(page).toHaveURL(/search_by=code&search=R-0001$/);
+    await expect(row("R-0001")).toBeVisible();
+    await expectNoName();
+    searches.length = 0;
+  }
+
+  // Opening a reservation and coming back forgets the name instead of bringing it back.
+  await page.getByLabel("Buscar por").selectOption("holder");
+  await text.fill("Elena Navarro");
+  await text.press("Enter");
+  await expect(page).toHaveURL(/\?view=list$/);
+  await row("R-0001").getByRole("link", { name: "Ver", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Volver al listado" })).toBeVisible();
+  await expectNoName();
+  await page.goBack();
+  await expect(page).toHaveURL(/\?view=list$/);
+  await expect(text).toHaveValue("");
+  await expect(row("R-0002")).toBeVisible();
+  await expectNoName();
+
+  // A reload loses the search too, and `next` never carries it.
+  await page.getByLabel("Buscar por").selectOption("holder");
+  await text.fill("Elena Navarro");
+  await text.press("Enter");
+  await expect(row("R-0002")).toHaveCount(0);
+  await page.reload();
+  await expect(page).toHaveURL(/\/access\?next=%2Fapp%2Freservaciones%3Fview%3Dlist$/);
+  await expectNoName();
+  await chooseProfile();
+  await expect(row("R-0002")).toBeVisible();
+  await expect(text).toHaveValue("");
+
+  expect(written.length).toBeGreaterThan(5);
+  expect(decodeURIComponent(written.join("\n"))).not.toMatch(/Elena|Navarro/);
 });

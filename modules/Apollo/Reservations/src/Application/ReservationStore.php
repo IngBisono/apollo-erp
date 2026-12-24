@@ -7,6 +7,7 @@ namespace Apollo\Reservations\Application;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Reservations\Contracts\TransferRouteKind;
 use Apollo\Reservations\Domain\FrozenRate;
+use Apollo\Reservations\Domain\SearchCriterion;
 
 interface ReservationStore
 {
@@ -19,8 +20,17 @@ interface ReservationStore
     /** @return array<string, mixed>|null */
     public function find(string $operator, ?string $branchId, string $id): ?array;
 
-    /** @param array<string, mixed> $filters @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
-    public function list(string $operator, ?string $branchId, array $filters, int $page): array;
+    /**
+     * Names owned by other modules arrive in the search already resolved to IDs.
+     *
+     * @param  array<string, mixed>  $filters
+     * @param  array{criterion: SearchCriterion, text?: string, origin_ids?: list<string>, destination_ids?: list<string>, agency_ids?: list<string>, contact_ids?: list<string>, representative_ids?: list<int>}|null  $search
+     * @return array{data: list<array<string, mixed>>, page: int, has_more: bool}
+     */
+    public function list(string $operator, ?string $branchId, array $filters, int $page, ?array $search = null): array;
+
+    /** @return list<int> Users credited as representatives in the visible reservations. */
+    public function representativeIds(string $operator, ?string $branchId): array;
 
     /**
      * @param  list<array{kind: TransferRouteKind, rate: FrozenRate}>  $resolved

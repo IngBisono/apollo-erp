@@ -1,4 +1,5 @@
-import { isValidCalendarDate, todayInSantoDomingo } from "./calendar-date";
+import type { ReservationSearchCriterion } from "../api/reservations-api";
+import { isValidCalendarDate, isValidCalendarMonth, todayInSantoDomingo } from "./calendar-date";
 
 export type UrlListFilters = {
   q: string;
@@ -226,7 +227,10 @@ export type ReservationsUrlSearch = {
   date_from: string;
   all_dates: boolean;
   date_to: string;
-  code: string;
+  /** Empty when there is no search; otherwise its texts are always valid. */
+  search_by: ReservationSearchCriterion | "";
+  search: string;
+  search_destination: string;
   agency_id: string;
   mode: "all" | "private" | "shared";
   rate_status: "all" | "authorized" | "pending";
@@ -236,6 +240,50 @@ export type ReservationsUrlSearch = {
 const RATE_STATUSES = ["authorized", "pending"] as const;
 const RESERVATION_STATUSES = ["active", "suspended", "cancelled"] as const;
 
+export const RESERVATION_SEARCH_CRITERIA = [
+  "code",
+  "holder",
+  "origin",
+  "destination",
+  "origin_destination",
+  "agency",
+  "agency_reference",
+  "sales_contact",
+] as const satisfies readonly ReservationSearchCriterion[];
+
+/** Criteria whose text names a person: it never reaches the address, the history or `next`. */
+export function isPrivateReservationSearch(criterion: string): boolean {
+  return criterion === "holder" || criterion === "sales_contact";
+}
+
+export const RESERVATION_SEARCH_MAX_LENGTH = 160;
+
+/** Same rule as the API: two characters, not counting spaces or combining marks. */
+export function isReservationSearchText(text: string): boolean {
+  return (
+    text.length <= RESERVATION_SEARCH_MAX_LENGTH &&
+    [...text.replace(/[\s\p{Z}\p{M}]+/gu, "")].length >= 2
+  );
+}
+
+function parseReservationSearch(
+  get: (key: string) => string | null,
+): Pick<ReservationsUrlSearch, "search_by" | "search" | "search_destination"> {
+  const text = (key: string) => (get(key) ?? "").trim();
+  // Addresses saved before the search existed carried the code in its own parameter.
+  const requested = text("search_by") || (text("code") ? "code" : "");
+  const search_by = RESERVATION_SEARCH_CRITERIA.find(
+    (criterion) => criterion === requested && !isPrivateReservationSearch(criterion),
+  );
+  const search = text(text("search_by") ? "search" : "code");
+  const search_destination = search_by === "origin_destination" ? text("search_destination") : "";
+  return search_by &&
+    isReservationSearchText(search) &&
+    (search_by !== "origin_destination" || isReservationSearchText(search_destination))
+    ? { search_by, search, search_destination }
+    : { search_by: "", search: "", search_destination: "" };
+}
+
 export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
   return {
     date_from: "",
@@ -243,7 +291,9 @@ export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
     type: "all",
     status: "all",
     date_to: "",
-    code: "",
+    search_by: "",
+    search: "",
+    search_destination: "",
     agency_id: "all",
     mode: "all",
     rate_status: "all",
@@ -275,8 +325,6 @@ export function parseReservationsUrlSearch(
   const rawDateTo = (get("date_to") ?? "").trim();
   const date_to = isValidCalendarDate(rawDateTo) ? rawDateTo : "";
 
-  const code = (get("code") ?? "").trim().slice(0, 32);
-
   const rawAgencyId = (get("agency_id") ?? "").trim();
   const agency_id = UUID_RE.test(rawAgencyId) ? rawAgencyId : "all";
 
@@ -304,7 +352,7 @@ export function parseReservationsUrlSearch(
     type: parseReservationType(get("type")) ?? "all",
     status,
     date_to,
-    code,
+    ...parseReservationSearch(get),
     agency_id,
     mode,
     rate_status,
@@ -326,13 +374,76 @@ export function serializeReservationsUrlSearch(
   if (search.type && search.type !== "all") out.type = search.type;
   if (search.status !== "all") out.status = search.status;
   if (search.date_to) out.date_to = search.date_to;
-  if (search.code.trim()) out.code = search.code.trim().slice(0, 32);
+  if (search.search_by && !isPrivateReservationSearch(search.search_by)) {
+    out.search_by = search.search_by;
+    out.search = search.search;
+    if (search.search_destination) out.search_destination = search.search_destination;
+  }
   if (search.agency_id !== "all") out.agency_id = search.agency_id;
   if (search.mode !== "all") out.mode = search.mode;
   if (search.rate_status !== "all") out.rate_status = search.rate_status;
   if (search.page > 1) out.page = search.page;
 
   return out;
+}
+
+export type ReservationsCalendarUrlSearch = {
+  /** `YYYY-MM`; empty follows the current month in Santo Domingo. */
+  month: string;
+  /** Open day, always inside `month`; empty when none is open. */
+  day: string;
+  day_page: number;
+  include_cancelled: boolean;
+};
+
+export type ReservationsRouteSearch =
+  | ({ view: "calendar" } & ReservationsCalendarUrlSearch)
+  | ({ view: "list" } & ReservationsUrlSearch);
+
+const RESERVATIONS_LIST_PARAMETERS = [
+  ...Object.keys(createDefaultReservationsUrlSearch()),
+  "code",
+  "holder",
+];
+
+/** The calendar is the initial view; any list parameter keeps opening the list. */
+export function parseReservationsRouteSearch(
+  raw: Record<string, unknown>,
+): ReservationsRouteSearch {
+  if (raw.view === "list" || RESERVATIONS_LIST_PARAMETERS.some((key) => raw[key] !== undefined)) {
+    return { view: "list", ...parseReservationsUrlSearch(raw) };
+  }
+  const day =
+    typeof raw.day === "string" &&
+    isValidCalendarDate(raw.day) &&
+    isValidCalendarMonth(raw.day.slice(0, 7))
+      ? raw.day
+      : "";
+  const month = typeof raw.month === "string" && isValidCalendarMonth(raw.month) ? raw.month : "";
+  const page = Number(raw.day_page ?? 1);
+  return {
+    view: "calendar",
+    month: day ? day.slice(0, 7) : month,
+    day,
+    day_page: day && Number.isSafeInteger(page) && page >= 1 && page <= 1000 ? page : 1,
+    include_cancelled: String(raw.include_cancelled) === "true",
+  };
+}
+
+/** Shortest address of a view: the list only names itself when no filter already implies it. */
+export function serializeReservationsRouteSearch(
+  search: ReservationsRouteSearch,
+): Record<string, string | number | boolean> {
+  if (search.view === "list") {
+    const filters = serializeReservationsUrlSearch(search);
+    return Object.keys(filters).length ? filters : { view: "list" };
+  }
+  return {
+    ...(search.month ? { month: search.month } : {}),
+    ...(search.day ? { day: search.day } : {}),
+    ...(search.day_page > 1 ? { day_page: search.day_page } : {}),
+    ...(search.include_cancelled ? { include_cancelled: true } : {}),
+  };
 }
 
 export type OperationsUrlSearch = {

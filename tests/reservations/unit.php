@@ -14,14 +14,17 @@ use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
+use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\FrozenRate;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
 use Apollo\Reservations\Domain\ReservationSchedule;
+use Apollo\Reservations\Domain\ReservationSearch;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Domain\SearchCriterion;
 use Apollo\Reservations\Domain\TransferTotalCalculator;
 use Apollo\Reservations\Domain\VoucherProjection;
 
@@ -330,5 +333,19 @@ check($restoreCmd->fingerprint() !== $plainEditCmd->fingerprint()
     && ! $plainEditCmd->matchesFingerprint($restoreCmd->fingerprint(), null), 'Restore fingerprint never collides with edit');
 fails(fn () => new ReservationCommand($id, $id, 0, $header, [$routeA], restore: $restorePlain), InvalidArgumentException::class);
 fails(fn () => new ReservationCommand($id, $otherId, 2, $header, [$routeA], reactivate: true, restore: $restorePlain), InvalidArgumentException::class);
+
+check(count((new CalendarRange('2031-01-01', '2031-02-11'))->dates) === 42 && (new CalendarRange('2028-02-28', '2028-03-01'))->dates === ['2028-02-28', '2028-02-29', '2028-03-01']
+    && (new CalendarRange('2031-01-01', '2031-01-01'))->dates === ['2031-01-01'], 'Calendar ranges are inclusive and hold up to six weeks');
+foreach ([['2031-01-01', '2031-02-12'], ['2031-01-02', '2031-01-01'], ['2031-02-30', '2031-03-01'], ['0001-01-01', '9999-12-31']] as [$from, $to]) {
+    fails(fn () => new CalendarRange($from, $to), InvalidArgumentException::class);
+}
+check(ReservationText::normalize("  JOSÉ\u{00a0} \t Ñandú ") === 'jose nandu', 'Search text ignores case, accents and repeated spaces');
+check((new ReservationSearch(SearchCriterion::OriginDestination, 'ab', '%_'))->destinationText === '%_', 'Search accepts literal wildcards');
+foreach ([
+    [SearchCriterion::Holder, 'a'], [SearchCriterion::Holder, " a \u{0301} "], [SearchCriterion::Holder, ''], [SearchCriterion::Holder, "ab\n"],
+    [SearchCriterion::Holder, str_repeat('a', 161)], [SearchCriterion::Holder, 'ab', 'cd'], [SearchCriterion::OriginDestination, 'ab'], [SearchCriterion::OriginDestination, 'ab', 'c'],
+] as $invalidSearch) {
+    fails(fn () => new ReservationSearch(...$invalidSearch), InvalidArgumentException::class);
+}
 
 echo "Apollo reservations domain verified\n";

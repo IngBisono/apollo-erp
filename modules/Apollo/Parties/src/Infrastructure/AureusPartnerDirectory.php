@@ -69,6 +69,15 @@ final readonly class AureusPartnerDirectory implements PartnerDirectory
         return $query->toBase();
     }
 
+    /** Individuals of every company with their parent, so the caller can pair each one with its own agency. */
+    public function searchContacts(string $text): QueryBuilder
+    {
+        $query = $this->query()->withoutGlobalScope(SoftDeletingScope::class)->where('account_type', AccountType::INDIVIDUAL->value);
+        $query->select(['id', 'parent_id'])->whereRaw('strpos(apollo_parties_normalize(name), apollo_parties_normalize(?)) > 0', [$text]);
+
+        return $query->toBase();
+    }
+
     public function listingNames(PartyKind $kind, ?int $parentId): QueryBuilder
     {
         return $this->eligibleIds($kind, $parentId)->selectRaw('apollo_parties_normalize(name) AS normalized_name');

@@ -11,7 +11,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   fixture('clear-limits');
   const guest = client();
   const missing = randomUUID();
-  for (const route of [base, base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+  for (const route of [base, base + '/calendar', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
     await guest.request(route, 'GET', undefined, 401);
   }
   await guest.request(base, 'POST', {}, 419);
@@ -84,7 +84,7 @@ export async function checkReservationsHttp(client, users, fixture) {
 
   // Permission denials (operations, sales, finance, support-enrolled receive 403).
   for (const role of ['operations', 'sales', 'finance', 'support-enrolled']) {
-    for (const path of [base, base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+    for (const path of [base, base + '?search_by=holder&search=ana', base + '/calendar?date_from=2030-01-01&date_to=2030-01-31', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
       assert.deepEqual(await actors[role](path, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
     }
     await actors[role](base, 'POST', cmd(basePayload()), 403);
@@ -517,6 +517,8 @@ export async function checkReservationsHttp(client, users, fixture) {
   await expectConflict(`${base}/${b2bRes.id}/restore`, 'POST', cmd({ source_revision: 1 }, keptInactive.revision), 'rate_changed');
   assert.equal((await resActor(`${base}/${b2bRes.id}`)).data.revision, keptInactive.revision);
 
+  await checkCalendarAndSearch(admin, resActor, branchActor,
+    path => branchBClient.request(path, 'GET', undefined, 200, { 'X-Apollo-Membership': branchBMembership }), reorderedTransfer);
   await checkExcursionReservations(admin, resActor, branchActor, lodging);
 
   console.log('Apollo reservations HTTP, pricing, branch scope and voucher verified');
@@ -715,4 +717,74 @@ async function checkExcursionReservations(admin, resActor, branchActor, lodging)
   assert.equal(restoredExcursion.excursion.pickup.time_overridden, true);
   assert.equal((await resActor(`${path}/history`)).data[0].restored_from_revision, 1);
   assert.doesNotMatch(JSON.stringify((await resActor(`${path}/voucher`)).data), /EXCURSION-RESTORE-REASON/);
+}
+
+async function checkCalendarAndSearch(admin, resActor, branchActor, branchB, transfer) {
+  const calendar = base + '/calendar';
+  // Accepted routes exist on 2030-01-21 and 2030-01-22 from the multi-date transfer above.
+  const range = calendar + '?date_from=2030-01-01&date_to=2030-02-11';
+  const days = (await resActor(range)).data;
+  assert.equal(days.length, 42);
+  const count = date => days.find(day => day.date === date);
+  assert.ok(count('2030-01-21').transfers >= 1 && count('2030-01-22').transfers >= 2);
+  assert.deepEqual(count('2030-01-02'), { date: '2030-01-02', transfers: 0, excursions: 0, suspended: 0 });
+  for (const route of transfer.routes) {
+    const entries = (await resActor(`${calendar}/${route.business_date}`)).data;
+    const entry = entries.find(item => item.route_id === route.id);
+    assert.equal(entry.code, transfer.code);
+    assert.equal(entry.time, route.scheduled_at.slice(11, 16));
+    assert.equal(entry.lead_name, route.lead_name);
+    assert.deepEqual(entry.operational, { mission: 'open', planning_status: 'unassigned', execution_status: 'pending' });
+    assert.deepEqual(entries.map(item => item.time), entries.map(item => item.time).toSorted());
+    assert.doesNotMatch(JSON.stringify(entries), /driver|vehicle|supplier|status_reason|internal_notes|amount/);
+  }
+  for (const query of ['', '?date_from=2030-01-01', '?date_from=2030-01-01&date_to=2030-02-12', '?date_from=2030-01-02&date_to=2030-01-01',
+    '?date_from=2030-02-30&date_to=2030-03-01', '?date_from=2030-01-01&date_to=2030-01-02&page=1', '?date_from[]=2030-01-01&date_to=2030-01-02']) {
+    assert.equal((await resActor(calendar + query, 'GET', undefined, 422)).error.code, 'validation_failed');
+  }
+  for (const path of ['/2030-02-30', '/2030-01-22?page=0', '/2030-01-22?include_cancelled=1', '/2030-01-22?branch_id=branch-b']) {
+    await resActor(calendar + path, 'GET', undefined, 422);
+  }
+
+  // Branch scope and lifecycle visibility.
+  const [branchRow] = (await branchActor(base)).data;
+  const branchDate = branchRow.routes[0].business_date;
+  assert.deepEqual((await branchActor(`${calendar}/${branchDate}`)).data.map(item => item.reservation_id), [branchRow.id]);
+  assert.deepEqual((await branchB(`${calendar}/${branchDate}`)).data, []);
+  const only = async actor => (await actor(`${calendar}?date_from=${branchDate}&date_to=${branchDate}`)).data;
+  assert.deepEqual(await only(branchB), [{ date: branchDate, transfers: 0, excursions: 0, suspended: 0 }]);
+  assert.deepEqual(await only(branchActor), [{ date: branchDate, transfers: 1, excursions: 0, suspended: 0 }]);
+  await admin(`${base}/${branchRow.id}/suspend`, 'POST', cmd({ reason: 'PRIVATE STATUS SENTINEL' }, branchRow.revision));
+  assert.deepEqual(await only(branchActor), [{ date: branchDate, transfers: 0, excursions: 0, suspended: 1 }]);
+  const [suspended] = (await branchActor(`${calendar}/${branchDate}`)).data;
+  assert.equal(suspended.status, 'suspended');
+  assert.equal(suspended.operational.mission, 'withdrawn');
+  await admin(`${base}/${branchRow.id}/cancel`, 'POST', cmd({ reason: 'PRIVATE STATUS SENTINEL' }, branchRow.revision + 1));
+  assert.deepEqual(await only(branchActor), [{ date: branchDate, transfers: 0, excursions: 0, suspended: 0 }]);
+  assert.deepEqual((await branchActor(`${calendar}/${branchDate}?include_cancelled=false`)).data, []);
+  const cancelled = await branchActor(`${calendar}/${branchDate}?include_cancelled=true`);
+  assert.equal(cancelled.data[0].status, 'cancelled');
+  assert.doesNotMatch(JSON.stringify([suspended, cancelled]), /SENTINEL/);
+
+  // Search criteria over HTTP.
+  const search = async (criterion, text, extra = {}, actor = resActor) =>
+    (await actor(`${base}?${new URLSearchParams({ search_by: criterion, search: text, ...extra })}`)).data;
+  const all = await search('agency_reference', 'ag-2030');
+  assert.equal(all.length, 1);
+  const [agencyRow] = all;
+  for (const [criterion, text, extra] of [
+    ['code', agencyRow.code.toLowerCase()], ['holder', 'jose PENA'], ['origin', 'punta cana'], ['destination', 'BRISAS'],
+    ['origin_destination', 'punta cana', { search_destination: 'brisas' }], ['agency', 'requerída'], ['sales_contact', 'contacto req'],
+  ]) {
+    const rows = await search(criterion, text, { ...extra, agency_id: agencyRow.agency_id });
+    assert.ok(rows.some(row => row.id === agencyRow.id), `Search by ${criterion}`);
+  }
+  assert.ok((await search('sales_contact', 'synthetic session')).every(row => row.source === 'representative'));
+  assert.deepEqual(await search('holder', '%%'), []);
+  assert.deepEqual(await search('agency_reference', 'ag-2030', {}, branchB), []);
+  for (const query of ['search=ana', 'search=', 'search_by=', 'search_by=holder', 'search_by=phone&search=ana', 'search_by=holder&search=a', 'search_by=holder&search=%20a%20',
+    'search_by=holder&search=', 'search_by=origin_destination&search=ana', 'search_by=holder&search=ana&search_destination=ana', 'search_destination=ana',
+    `search_by=holder&search=${'a'.repeat(161)}`, 'search_by[]=holder&search=ana', 'search_by=holder&search[]=ana']) {
+    assert.equal((await resActor(`${base}?${query}`, 'GET', undefined, 422)).error.code, 'validation_failed', query);
+  }
 }

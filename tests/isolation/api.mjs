@@ -571,6 +571,13 @@ route('get', reservationPath + '/representatives', async local => {
   assert.ok(rows.some(row => row.id === local.users.admin.id));
   assert.ok(rows.every(row => Object.keys(row).sort().join(',') === 'id,name'));
 }, foreignActor('get', reservationPath + '/representatives'));
+route('get', reservationPath + '/calendar', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', reservationPath + '/calendar?date_from=2031-01-01&date_to=2031-01-01'), 200),
+    [{ date: '2031-01-01', transfers: 1, excursions: 0, suspended: 0 }]);
+}, foreignActor('get', reservationPath + '/calendar?date_from=2031-01-01&date_to=2031-01-01'));
+route('get', reservationPath + '/calendar/{date}', async local => {
+  assert.deepEqual(expect(await admin(local, 'get', reservationPath + '/calendar/2031-01-01'), 200).map(row => row.reservation_id), [local.reservations.id]);
+}, foreignActor('get', reservationPath + '/calendar/2031-01-01'));
 route('get', reservationPath + '/{id}', async local => {
   assert.equal(expect(await admin(local, 'get', reservationEntry(local)), 200).id, local.reservations.id);
 }, (local, other) => equivalent(id => admin(local, 'get', reservationPath + '/' + id),

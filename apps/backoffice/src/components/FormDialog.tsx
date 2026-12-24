@@ -8,6 +8,8 @@ type Props = {
   description?: string;
   pending?: boolean;
   wide?: boolean;
+  /** Dialogs that only show information are not alerts. */
+  role?: "alertdialog" | "dialog";
   /** Without a trigger or cancel primitive Radix leaves focus where it was: place it here. */
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
@@ -25,6 +27,7 @@ export function FormDialog({
   description,
   pending = false,
   wide = false,
+  role = "alertdialog",
   onOpenAutoFocus,
   onCloseAutoFocus,
   children,
@@ -34,6 +37,7 @@ export function FormDialog({
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="dialog-overlay" />
         <AlertDialog.Content
+          role={role}
           className={wide ? "dialog-content dialog-content-wide" : "dialog-content"}
           onOpenAutoFocus={onOpenAutoFocus}
           onCloseAutoFocus={onCloseAutoFocus}

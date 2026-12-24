@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-UbkE/dZVpK3ClRBhg/FQH/eNBIU3cYgGB6BXKtsbF0w='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-HSJ97t10z9bDQ1vQDmeAjFdOAh7P+Iirh/Qj9NKPXQ0='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1167,6 +1167,144 @@ textarea.input {
 .dialog-content-wide {
   width: min(calc(100vw - 24px), 760px);
 }
+.reservation-search-fields {
+  align-items: flex-start;
+}
+.reservation-search-fields .help {
+  margin: 5px 0 0;
+}
+.reservation-search-fields .filter-actions {
+  margin: 28px 0 0;
+}
+.calendar-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.calendar-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.calendar-toolbar h2 {
+  margin: 0;
+}
+.calendar-toolbar h2::first-letter {
+  text-transform: uppercase;
+}
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.calendar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.calendar-legend svg,
+.calendar-count svg {
+  width: 14px;
+  height: 14px;
+}
+.calendar-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.calendar-grid th {
+  padding: 6px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.calendar-grid td {
+  height: 92px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+  cursor: pointer;
+}
+.calendar-grid td:hover {
+  background: var(--subtle);
+}
+.calendar-grid td[data-outside] {
+  background: var(--canvas);
+  color: var(--muted);
+}
+.calendar-grid td[aria-selected="true"] {
+  background: var(--subtle);
+  box-shadow: inset 0 0 0 2px var(--action);
+}
+.calendar-grid td:focus-visible {
+  outline-offset: -3px;
+}
+.calendar-day-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin-bottom: 2px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-grid td[aria-current="date"] .calendar-day-number {
+  border-radius: 12px;
+  background: var(--action);
+  color: var(--on-action);
+}
+.calendar-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-count[data-kind="suspended"] {
+  color: var(--muted);
+}
+.calendar-status {
+  min-height: 18px;
+  margin: 0;
+}
+.calendar-day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.quick-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.quick-detail h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.quick-detail .context-details {
+  overflow-wrap: anywhere;
+}
+/* A dialog opened from another one covers it completely. */
+.dialog-content ~ .dialog-overlay {
+  z-index: 60;
+}
+.dialog-content ~ .dialog-content {
+  z-index: 70;
+}
 .operations-refresh-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1354,6 +1492,24 @@ textarea.input {
   }
   .badge {
     white-space: normal;
+  }
+  .reservation-search-fields .filter-actions {
+    margin-top: 0;
+  }
+  .calendar-panel {
+    padding: 12px 8px;
+  }
+  .calendar-grid td {
+    height: 78px;
+    padding: 3px;
+  }
+  .calendar-count {
+    gap: 2px;
+  }
+}
+@media (max-width: 1100px) {
+  .calendar-count-label {
+    display: none;
   }
 }
 .link-button {
@@ -1637,6 +1793,17 @@ textarea.input {
   }
 }
 @media print {
+  /* A voucher printed from a dialog must flow across pages instead of being clipped by it. */
+  .dialog-content:has(.print-voucher-only) {
+    position: absolute;
+    inset: 0 auto auto 0;
+    transform: none;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    padding: 0;
+  }
   body * {
     visibility: hidden;
   }
@@ -1803,6 +1970,8 @@ pre {
 <li><a href="#listReservations"><span class="api-method">GET</span> /api/apollo/v1/reservations</a></li>
 <li><a href="#createReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations</a></li>
 <li><a href="#listReservationRepresentatives"><span class="api-method">GET</span> /api/apollo/v1/reservations/representatives</a></li>
+<li><a href="#getReservationCalendar"><span class="api-method">GET</span> /api/apollo/v1/reservations/calendar</a></li>
+<li><a href="#listReservationCalendarDay"><span class="api-method">GET</span> /api/apollo/v1/reservations/calendar/{date}</a></li>
 <li><a href="#getReservation"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}</a></li>
 <li><a href="#reviseReservation"><span class="api-method">PATCH</span> /api/apollo/v1/reservations/{id}</a></li>
 <li><a href="#suspendReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/suspend</a></li>
@@ -2894,14 +3063,14 @@ pre {
 <section class="api-operation" aria-labelledby="listReservations">
 <h2 id="listReservations" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations</h2>
 <p><code>listReservations</code> · Sesión autenticada</p>
-<p lang="en">Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID.</p>
+<p lang="en">Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID. A search needs search_by and search, compares ignoring case and accents, and treats % and _ literally. Origin and destination match any current transfer route; agency, contact and representative names match even when no longer available.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
     &quot;ApolloSession&quot;: []
   }
 ]</code></pre></details>
-<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#schemas-ReservationSearchCriterion">ReservationSearchCriterion</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
   {
     &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
@@ -2999,6 +3168,37 @@ pre {
     &quot;required&quot;: false,
     &quot;schema&quot;: {
       &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;search_by&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;description&quot;: &quot;Search criterion. Clients must tolerate new values.&quot;,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationSearchCriterion&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;search&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;description&quot;: &quot;Text for search_by; at least two characters other than spaces.&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 2,
+      &quot;maxLength&quot;: 160
+    }
+  },
+  {
+    &quot;name&quot;: &quot;search_destination&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;description&quot;: &quot;Destination text, required only with search_by=origin_destination; search is then the origin.&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 2,
+      &quot;maxLength&quot;: 160
     }
   }
 ]</code></pre></details>
@@ -3111,6 +3311,118 @@ pre {
     &quot;application/json&quot;: {
       &quot;schema&quot;: {
         &quot;$ref&quot;: &quot;#/components/schemas/ReservationRepresentativeList&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getReservationCalendar">
+<h2 id="getReservationCalendar" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/calendar</h2>
+<p><code>getReservationCalendar</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view and respects the membership branch. Counts services by America/Santo_Domingo business date for at most 42 days and returns every day of the range. Each current transfer route counts on its own date. Suspended services are counted apart on the date they had when suspended; cancelled services are never counted.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;date_from&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;date_to&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationCalendarSummary">ReservationCalendarSummary</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Count reservation services by day&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationCalendarSummary&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listReservationCalendarDay">
+<h2 id="listReservationCalendarDay" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/reservations/calendar/{date}</h2>
+<p><code>listReservationCalendarDay</code> · Sesión autenticada</p>
+<p lang="en">Requires reservations.view and respects the membership branch. Returns one entry per service sorted by time. Suspended and, on request, cancelled services appear with the schedule they had when they stopped being active, even if edited later. Rate status is the current one. Never exposes driver, vehicle, supplier or internal reasons.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;date&quot;,
+    &quot;in&quot;: &quot;path&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;name&quot;: &quot;include_cancelled&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;true&quot;,
+        &quot;false&quot;
+      ],
+      &quot;default&quot;: &quot;false&quot;
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ReservationCalendarPage">ReservationCalendarPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List reservation services of a day&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationCalendarPage&quot;
       }
     }
   }
@@ -13619,6 +13931,374 @@ pre {
           ]
         }
       }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationSearchCriterion" tabindex="-1"><details><summary>ReservationSearchCriterion</summary>
+<pre tabindex="0" aria-label="ReservationSearchCriterion: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;code&quot;,
+    &quot;holder&quot;,
+    &quot;origin&quot;,
+    &quot;destination&quot;,
+    &quot;origin_destination&quot;,
+    &quot;agency&quot;,
+    &quot;agency_reference&quot;,
+    &quot;sales_contact&quot;
+  ],
+  &quot;description&quot;: &quot;sales_contact covers the agency contact and the internal representative credited with the sale.&quot;
+}</code></pre></details></div>
+<div id="schemas-ReservationCalendarDay" tabindex="-1"><details><summary>ReservationCalendarDay</summary>
+<pre tabindex="0" aria-label="ReservationCalendarDay: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;date&quot;,
+    &quot;transfers&quot;,
+    &quot;excursions&quot;,
+    &quot;suspended&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;date&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;transfers&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;excursions&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;suspended&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0,
+      &quot;description&quot;: &quot;Suspended services, not included in the other counts.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationCalendarSummary" tabindex="-1"><details><summary>ReservationCalendarSummary</summary><p>Referencias: <a href="#schemas-ReservationCalendarDay">ReservationCalendarDay</a></p>
+<pre tabindex="0" aria-label="ReservationCalendarSummary: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 42,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationCalendarDay&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationServiceOperationalState" tabindex="-1"><details><summary>ReservationServiceOperationalState</summary>
+<pre tabindex="0" aria-label="ReservationServiceOperationalState: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Operational state owned by Operations. none means that the service has no mission; withdrawn keeps the last state of a mission removed from dispatch.&quot;,
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;mission&quot;,
+        &quot;planning_status&quot;,
+        &quot;execution_status&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;mission&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;const&quot;: &quot;none&quot;
+        },
+        &quot;planning_status&quot;: {
+          &quot;type&quot;: &quot;null&quot;
+        },
+        &quot;execution_status&quot;: {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;mission&quot;,
+        &quot;planning_status&quot;,
+        &quot;execution_status&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;mission&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;open&quot;,
+            &quot;withdrawn&quot;
+          ]
+        },
+        &quot;planning_status&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;unassigned&quot;,
+            &quot;assigned&quot;
+          ]
+        },
+        &quot;execution_status&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;pending&quot;,
+            &quot;in_progress&quot;,
+            &quot;completed&quot;
+          ]
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationCalendarTransfer" tabindex="-1"><details><summary>ReservationCalendarTransfer</summary><p>Referencias: <a href="#schemas-ReservationServiceOperationalState">ReservationServiceOperationalState</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationCalendarTransfer: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;reservation_id&quot;,
+    &quot;code&quot;,
+    &quot;type&quot;,
+    &quot;status&quot;,
+    &quot;holder_name&quot;,
+    &quot;time&quot;,
+    &quot;rate_status&quot;,
+    &quot;route_id&quot;,
+    &quot;lead_name&quot;,
+    &quot;kind&quot;,
+    &quot;mode&quot;,
+    &quot;origin_name&quot;,
+    &quot;destination_name&quot;,
+    &quot;operational&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;reservation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;code&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+    },
+    &quot;type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;const&quot;: &quot;transfer&quot;
+    },
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
+    &quot;holder_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;,
+      &quot;description&quot;: &quot;Route time in America/Santo_Domingo.&quot;
+    },
+    &quot;rate_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;authorized&quot;,
+        &quot;pending&quot;
+      ]
+    },
+    &quot;route_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;lead_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 160
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Lead of this route when it differs from the holder.&quot;
+    },
+    &quot;kind&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;arrival&quot;,
+        &quot;departure&quot;,
+        &quot;interport&quot;,
+        &quot;local&quot;
+      ]
+    },
+    &quot;mode&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;private&quot;,
+        &quot;shared&quot;
+      ]
+    },
+    &quot;origin_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;destination_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;operational&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationServiceOperationalState&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationCalendarExcursion" tabindex="-1"><details><summary>ReservationCalendarExcursion</summary><p>Referencias: <a href="#schemas-ReservationServiceOperationalState">ReservationServiceOperationalState</a> · <a href="#schemas-ReservationStatus">ReservationStatus</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ReservationCalendarExcursion: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;reservation_id&quot;,
+    &quot;code&quot;,
+    &quot;type&quot;,
+    &quot;status&quot;,
+    &quot;holder_name&quot;,
+    &quot;time&quot;,
+    &quot;rate_status&quot;,
+    &quot;excursion_name&quot;,
+    &quot;shift_name&quot;,
+    &quot;pickup&quot;,
+    &quot;operational&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;reservation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;code&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^R-[0-9]{6,}$&quot;
+    },
+    &quot;type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;const&quot;: &quot;excursion&quot;
+    },
+    &quot;status&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationStatus&quot;
+    },
+    &quot;holder_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;time&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;,
+      &quot;description&quot;: &quot;Shift time in America/Santo_Domingo.&quot;
+    },
+    &quot;rate_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;const&quot;: &quot;pending&quot;
+    },
+    &quot;excursion_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;shift_name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    },
+    &quot;pickup&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;time&quot;,
+        &quot;location&quot;,
+        &quot;pending&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;time&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;pattern&quot;: &quot;^(?:[01][0-9]|2[0-3]):[0-5][0-9]$&quot;
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;location&quot;: {
+          &quot;anyOf&quot;: [
+            {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;maxLength&quot;: 200
+            },
+            {
+              &quot;type&quot;: &quot;null&quot;
+            }
+          ]
+        },
+        &quot;pending&quot;: {
+          &quot;type&quot;: &quot;boolean&quot;
+        }
+      }
+    },
+    &quot;operational&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationServiceOperationalState&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ReservationCalendarService" tabindex="-1"><details><summary>ReservationCalendarService</summary><p>Referencias: <a href="#schemas-ReservationCalendarExcursion">ReservationCalendarExcursion</a> · <a href="#schemas-ReservationCalendarTransfer">ReservationCalendarTransfer</a></p>
+<pre tabindex="0" aria-label="ReservationCalendarService: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationCalendarTransfer&quot;
+    },
+    {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationCalendarExcursion&quot;
+    }
+  ]
+}</code></pre></details></div>
+<div id="schemas-ReservationCalendarPage" tabindex="-1"><details><summary>ReservationCalendarPage</summary><p>Referencias: <a href="#schemas-ReservationCalendarService">ReservationCalendarService</a></p>
+<pre tabindex="0" aria-label="ReservationCalendarPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ReservationCalendarService&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
     }
   }
 }</code></pre></details></div>

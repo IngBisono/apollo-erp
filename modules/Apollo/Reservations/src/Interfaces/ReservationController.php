@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Apollo\Reservations\Interfaces;
 
 use Apollo\Identity\Contracts\AccessDenied;
+use Apollo\Reservations\Application\ReservationCalendar;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
@@ -12,12 +13,15 @@ use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Domain\CalendarRange;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationSearch;
 use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
+use Apollo\Reservations\Domain\SearchCriterion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -39,22 +43,27 @@ final readonly class ReservationController
 
     private const NONBLANK = 'regex:/[^\s\p{Z}\p{M}]/u';
 
-    public function __construct(private Reservations $reservations) {}
+    private const SEARCH_TEXT = ['string', 'max:'.ReservationSearch::MAX_LENGTH, self::SINGLE_LINE, self::NONBLANK];
+
+    public function __construct(private Reservations $reservations, private ReservationCalendar $calendar) {}
 
     public function index(Request $request): JsonResponse
     {
         return $this->respond(function () use ($request): array {
             $params = $this->query($request, [
-                'date_from'   => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
-                'date_to'     => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
-                'code'        => ['sometimes', 'required', 'string', 'max:32', self::SINGLE_LINE, self::NONBLANK],
-                'holder'      => ['sometimes', 'required', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
-                'agency_id'   => $this->idRules(),
-                'type'        => ['sometimes', 'required', Rule::in(['transfer', 'excursion'])],
-                'status'      => ['sometimes', 'required', Rule::enum(ReservationStatus::class)],
-                'mode'        => ['sometimes', 'required', Rule::in(ReservationRouteInput::MODES)],
-                'rate_status' => ['sometimes', 'required', Rule::in(['authorized', 'pending'])],
-                'page'        => $this->pageRules(),
+                'date_from'          => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+                'date_to'            => ['sometimes', 'required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
+                'code'               => ['sometimes', 'required', 'string', 'max:32', self::SINGLE_LINE, self::NONBLANK],
+                'holder'             => ['sometimes', 'required', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
+                'agency_id'          => $this->idRules(),
+                'type'               => ['sometimes', 'required', Rule::in(['transfer', 'excursion'])],
+                'status'             => ['sometimes', 'required', Rule::enum(ReservationStatus::class)],
+                'mode'               => ['sometimes', 'required', Rule::in(ReservationRouteInput::MODES)],
+                'rate_status'        => ['sometimes', 'required', Rule::in(['authorized', 'pending'])],
+                'search_by'          => ['filled', 'required_with:search,search_destination', Rule::enum(SearchCriterion::class)],
+                'search'             => ['filled', 'required_with:search_by,search_destination', ...self::SEARCH_TEXT],
+                'search_destination' => ['sometimes', 'required', ...self::SEARCH_TEXT],
+                'page'               => $this->pageRules(),
             ]);
             foreach (['date_from', 'date_to'] as $key) {
                 if (isset($params[$key]) && ! ReservationText::isDate($params[$key])) {
@@ -65,7 +74,36 @@ final readonly class ReservationController
                 throw new InvalidArgumentException('Invalid date range.');
             }
 
-            return $this->reservations->list($params, (int) ($params['page'] ?? 1));
+            return $this->reservations->list($params, (int) ($params['page'] ?? 1), isset($params['search_by'])
+                ? new ReservationSearch(SearchCriterion::from($params['search_by']), $params['search'], $params['search_destination'] ?? null)
+                : null);
+        });
+    }
+
+    public function calendar(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): array {
+            $params = $this->query($request, [
+                'date_from' => ['required', 'string', 'date_format:Y-m-d'],
+                'date_to'   => ['required', 'string', 'date_format:Y-m-d'],
+            ]);
+
+            return $this->calendar->summary(new CalendarRange($params['date_from'], $params['date_to']));
+        });
+    }
+
+    public function calendarDay(Request $request, string $date): JsonResponse
+    {
+        return $this->respond(function () use ($request, $date): array {
+            $params = $this->query($request, [
+                'include_cancelled' => ['sometimes', 'required', 'in:true,false'],
+                'page'              => $this->pageRules(),
+            ]);
+            if (! ReservationText::isDate($date)) {
+                throw new InvalidArgumentException('Invalid business date.');
+            }
+
+            return $this->calendar->day($date, ($params['include_cancelled'] ?? 'false') === 'true', (int) ($params['page'] ?? 1));
         });
     }
 

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarClock, Eye, Filter, Pencil, Plus } from "lucide-react";
-import { type RefObject, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { type RefObject, useCallback, useId, useMemo } from "react";
 import type { Membership } from "../../api/identity-response";
 import { loadAgenciesDirectory, type PartiesApi } from "../../api/parties-api";
 import type { Reservation, ReservationsApi } from "../../api/reservations-api";
@@ -17,18 +17,21 @@ import {
   createDefaultReservationsUrlSearch,
   type ReservationsUrlSearch,
 } from "../../lib/url-filters";
-import { isValidCalendarDate, todayInSantoDomingo } from "../catalog/catalog-format";
+import { isValidCalendarDate } from "../catalog/catalog-format";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationSearchForm } from "./ReservationSearchForm";
 import { ReservationStatusActions } from "./ReservationStatusActions";
 import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import { useReservationStatusDialog } from "./ReservationStatusDialog";
+import { ReservationsViewNav } from "./ReservationsViewNav";
 import {
   formatReservationChannelAgency,
   formatReservationRouteTotal,
   formatReservationTotal,
   routeTravelerLabels,
 } from "./reservation-helpers";
-import { formatSantoDomingoDateTime, msUntilNextSantoDomingoMidnight } from "./santo-domingo-time";
+import { formatSantoDomingoDateTime } from "./santo-domingo-time";
+import { useBusinessToday } from "./useBusinessToday";
 
 export function ReservationsListView({
   reservationsApi,
@@ -56,43 +59,14 @@ export function ReservationsListView({
   });
   const dateFromId = useId();
   const dateToId = useId();
-  const codeFilterId = useId();
-  const holderFilterId = useId();
-  const [draftCode, setDraftCode] = useState(search.code);
-  const [draftHolder, setDraftHolder] = useState("");
-  const [appliedHolder, setAppliedHolder] = useState("");
-  const [currentToday, setCurrentToday] = useState(() => todayInSantoDomingo());
-
-  useEffect(() => {
-    setDraftCode(search.code);
-  }, [search.code]);
-
-  useEffect(() => {
-    const syncToday = () => {
-      const nextToday = todayInSantoDomingo();
-      setCurrentToday((prev) => (prev === nextToday ? prev : nextToday));
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState !== "hidden") {
-        syncToday();
-      }
-    };
-    const delayMs = msUntilNextSantoDomingoMidnight(currentToday);
-    const timer = window.setTimeout(syncToday, delayMs);
-    window.addEventListener("focus", syncToday);
-    document.addEventListener("visibilitychange", handleVisibility);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("focus", syncToday);
-      document.removeEventListener("visibilitychange", handleVisibility);
-    };
-  }, [currentToday]);
-
-  const effectiveDateFrom = search.all_dates ? "" : search.date_from || currentToday;
+  const [currentToday, refreshToday] = useBusinessToday();
+  const searching = search.search_by !== "";
+  // A search covers every date unless the user narrows it afterwards.
+  const allDates = !search.date_from && (search.all_dates || searching);
+  const effectiveDateFrom = allDates ? "" : search.date_from || currentToday;
 
   const commitSearch = useCallback(
     (patch: Partial<ReservationsUrlSearch>) => {
-      setAppliedHolder(draftHolder.trim().slice(0, 160));
       const nextAllDates = patch.all_dates ?? search.all_dates;
       const nextDateFrom =
         patch.date_from !== undefined ? patch.date_from : nextAllDates ? "" : search.date_from;
@@ -101,11 +75,10 @@ export function ReservationsListView({
         ...patch,
         all_dates: nextAllDates,
         date_from: nextDateFrom,
-        code: draftCode.trim().slice(0, 32),
         page: patch.page ?? 1,
       });
     },
-    [draftCode, draftHolder, onSearchChange, search],
+    [onSearchChange, search],
   );
 
   const agenciesDirectoryQuery = useQuery({
@@ -119,10 +92,10 @@ export function ReservationsListView({
       "reservations",
       "list",
       effectiveDateFrom,
-      search.all_dates,
       search.date_to,
-      search.code,
-      appliedHolder,
+      search.search_by,
+      search.search,
+      search.search_destination,
       search.agency_id,
       search.mode,
       search.type,
@@ -138,8 +111,9 @@ export function ReservationsListView({
           status: search.status === "all" ? undefined : search.status,
           date_from: effectiveDateFrom || undefined,
           date_to: search.date_to || undefined,
-          code: search.code || undefined,
-          holder: appliedHolder || undefined,
+          search_by: search.search_by || undefined,
+          search: search.search || undefined,
+          search_destination: search.search_destination || undefined,
           agency_id: search.agency_id !== "all" ? search.agency_id : undefined,
           mode: search.mode !== "all" ? search.mode : undefined,
           rate_status: search.rate_status !== "all" ? search.rate_status : undefined,
@@ -151,8 +125,7 @@ export function ReservationsListView({
 
   const isPendingTrayActive = search.rate_status === "pending";
   // Suspended reservations usually keep a past date, so the tray ignores the date range.
-  const isRescheduleTrayActive =
-    search.status === "suspended" && search.all_dates && !search.date_to;
+  const isRescheduleTrayActive = search.status === "suspended" && allDates && !search.date_to;
   const agencies = agenciesDirectoryQuery.data?.agencies ?? [];
 
   const extraSelects = useMemo<readonly FilterSelectConfig[]>(
@@ -217,11 +190,7 @@ export function ReservationsListView({
     [agencies, commitSearch, search.agency_id, search.mode, search.type, search.rate_status],
   );
 
-  const extraActiveCount =
-    (effectiveDateFrom ? 1 : 0) +
-    (search.date_to ? 1 : 0) +
-    (search.code.trim() ? 1 : 0) +
-    (appliedHolder ? 1 : 0);
+  const extraActiveCount = (effectiveDateFrom ? 1 : 0) + (search.date_to ? 1 : 0);
 
   const rows = reservationsQuery.data?.data ?? [];
 
@@ -409,7 +378,35 @@ export function ReservationsListView({
         </div>
       </div>
 
+      <ReservationsViewNav current="list" />
+
+      <ReservationSearchForm
+        value={search}
+        onSearch={(next) =>
+          onSearchChange({
+            ...search,
+            ...next,
+            all_dates: false,
+            date_from: "",
+            date_to: "",
+            page: 1,
+          })
+        }
+      />
+
       {statusDialog.notice}
+
+      {search.search_by && (
+        <p className="status lab-notice" role="status">
+          {es.reservations.search.active(
+            es.reservations.search.criteria[search.search_by],
+            [search.search, search.search_destination].filter(Boolean),
+          )}{" "}
+          {effectiveDateFrom || search.date_to
+            ? es.reservations.search.limitedDates
+            : es.reservations.search.allDates}
+        </p>
+      )}
 
       {isRescheduleTrayActive && (
         <p className="status lab-notice" role="status">
@@ -437,30 +434,6 @@ export function ReservationsListView({
         extraActiveCount={extraActiveCount}
         extraFields={
           <>
-            <div className="filter-field">
-              <label htmlFor={codeFilterId}>{es.reservations.filters.code}</label>
-              <Input
-                id={codeFilterId}
-                type="search"
-                value={draftCode}
-                maxLength={32}
-                placeholder={es.reservations.filters.codePlaceholder}
-                onChange={(event) => setDraftCode(event.target.value)}
-              />
-            </div>
-
-            <div className="filter-field">
-              <label htmlFor={holderFilterId}>{es.reservations.filters.holder}</label>
-              <Input
-                id={holderFilterId}
-                type="search"
-                value={draftHolder}
-                maxLength={160}
-                placeholder={es.reservations.filters.holderPlaceholder}
-                onChange={(event) => setDraftHolder(event.target.value)}
-              />
-            </div>
-
             <div className="filter-field filter-date">
               <label htmlFor={dateFromId}>{es.reservations.filters.dateFrom}</label>
               <div className="filter-date-row">
@@ -492,9 +465,9 @@ export function ReservationsListView({
                 ) : (
                   <Button
                     onClick={() => {
-                      setCurrentToday(todayInSantoDomingo());
+                      const today = refreshToday();
                       commitSearch({
-                        date_from: "",
+                        date_from: searching ? today : "",
                         all_dates: false,
                       });
                     }}
@@ -527,11 +500,14 @@ export function ReservationsListView({
           })
         }
         onClearAll={() => {
-          setCurrentToday(todayInSantoDomingo());
-          setDraftCode("");
-          setDraftHolder("");
-          setAppliedHolder("");
-          onSearchChange(createDefaultReservationsUrlSearch());
+          refreshToday();
+          const { search_by, search: text, search_destination } = search;
+          onSearchChange({
+            ...createDefaultReservationsUrlSearch(),
+            search_by,
+            search: text,
+            search_destination,
+          });
         }}
         disabled={reservationsQuery.isPending}
       />
@@ -544,8 +520,10 @@ export function ReservationsListView({
         getRowKey={(item) => item.id}
         status={listStatus}
         loadingTitle={es.reservations.loadingTitle}
-        emptyTitle={es.reservations.emptyTitle}
-        emptyDescription={es.reservations.emptyDescription}
+        emptyTitle={searching ? es.reservations.search.emptyTitle : es.reservations.emptyTitle}
+        emptyDescription={
+          searching ? es.reservations.search.emptyDescription : es.reservations.emptyDescription
+        }
         errorTitle={es.reservations.errors.loadListFailed}
         onRetry={() => void reservationsQuery.refetch()}
         pagination={
