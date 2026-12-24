@@ -8,8 +8,9 @@ interface OperationalRouteDirectory
 {
     /**
      * Batch-loads transfer route details (excluding pricing, rates, totals, commercial terms and email)
-     * for a single America/Santo_Domingo business date, keyed by route ID.
+     * for America/Santo_Domingo business dates, keyed by route ID, with a fixed number of queries.
      *
+     * @param  list<string>  $businessDates
      * @return array<string, array{
      *     reservation_id: string,
      *     route_id: string,
@@ -36,7 +37,7 @@ interface OperationalRouteDirectory
      *     flight: ?string
      * }>
      */
-    public function byBusinessDate(string $operator, ?string $branchId, string $businessDate, ?string $mode = null): array;
+    public function byBusinessDates(string $operator, ?string $branchId, array $businessDates): array;
 
     /**
      * Batch-loads transfer route details (excluding pricing, rates, totals, commercial terms and email)

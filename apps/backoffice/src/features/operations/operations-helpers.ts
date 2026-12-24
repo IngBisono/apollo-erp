@@ -9,6 +9,7 @@ import {
   type OperationEventAssignment,
   type OperationExcursionPickup,
   type OperationExecutionStatus,
+  type OperationIndicator,
   type OperationMissionEvent,
   type OperationNoShowChannel,
   type OperationNoShowContactAttemptInput,
@@ -82,6 +83,13 @@ export function formatOperationServiceCode(service: Pick<OperationService, "code
 
 export function formatOperationAttentionLabel(flag: OperationAttentionFlag): string {
   return es.operations.attention[flag];
+}
+
+/** An indicator that is also a notice of the row reads the same in both places. */
+export function formatOperationIndicatorLabel(indicator: OperationIndicator): string {
+  return indicator === "no_show" || indicator === "unplanned"
+    ? es.operations.indicators.labels[indicator]
+    : formatOperationAttentionLabel(indicator);
 }
 
 export function formatOperationExcursionPickupSummary(pickup: OperationExcursionPickup): string {

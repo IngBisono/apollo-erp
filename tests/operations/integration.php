@@ -21,6 +21,8 @@ use Apollo\Operations\Domain\DriverInput;
 use Apollo\Operations\Domain\FleetKind;
 use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationClock;
+use Apollo\Operations\Domain\ServiceIndicators;
+use Apollo\Operations\Domain\ServicePriority;
 use Apollo\Operations\Domain\UnplannedOrigin;
 use Apollo\Operations\Domain\UnplannedServiceInput;
 use Apollo\Operations\Domain\VehicleInput;
@@ -80,6 +82,10 @@ const OPS_AIRPORT_B = '12c2c1c8-f340-401d-811b-9173a47c5e33';
 const OPS_LODGING = '2211b15b-2200-4a85-99e4-48df3c964f51';
 const OPS_ZONE = '33b34034-f6ed-43c3-b4be-c919558a9bf7';
 const OPS_RATE = '44b34034-f6ed-43c3-b4be-c919558a9bf7';
+
+// Queries of the daily list (a page without suppliers or lodgings to name needs fewer) and of the unplanned tray. They may only change on purpose, never with the services.
+const TOWER_LIST = 23;
+const TOWER_TRAY = 12;
 
 $actorUserId = (int) User::withoutEvents(fn () => User::query()->forceCreate([
     'name'     => 'Ops Integration Actor', 'email' => Str::uuid().'@example.invalid',
@@ -2103,4 +2109,182 @@ try {
 } catch (QueryException $error) {
     check(str_contains($error->getMessage(), 'Cannot roll back unplanned operations services'), 'Unplanned services rollback explains its refusal');
 }
+// 17. Control tower. A day of 500 services and the small one that touches the same rules must cost the same queries.
+$capabilitiesRef->capabilities = null;
+$towerDay = '2032-03-10';
+$smallDay = '2032-03-20';
+$towerFleet = [];
+foreach (range(1, 40) as $n) {
+    $towerFleet[] = [$saveDriver(['name' => sprintf('Chofer Torre %02d', $n)])['id'], $saveVehicle(['name' => sprintf('Van Torre %02d', $n), 'plate' => null, 'passengerCapacity' => 6])['id']];
+}
+$towerTransfers = static function (string $day, int $reservationsCount, int $routes) use ($reservations): void {
+    foreach (range(0, $reservationsCount - 1) as $r) {
+        $id = (string) Str::uuid();
+        $reservations->apply(new ReservationCommand($id, $id, 0,
+            new ReservationHeaderInput('Titular Torre '.$r, null, null, 2, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
+            array_map(static function (int $n) use ($day, $reservationsCount, $r): ReservationRouteInput {
+                $minutes = intdiv(($n * $reservationsCount + $r) * 1430, 20 * $reservationsCount);
+
+                return new ReservationRouteInput(OPS_AIRPORT, OPS_LODGING, ReservationText::parseInstant(sprintf('%sT%02d:%02d:00-04:00', $day, intdiv($minutes, 60), $minutes % 60)),
+                    $n % 4 === 0 ? 'shared' : 'private', null, RateChoice::pending());
+            }, range(0, $routes - 1))));
+    }
+};
+$towerExcursions = static function (string $day, int $count) use ($reservations, $excResCmd, $excSupplierA): void {
+    foreach (range(0, $count - 1) as $n) {
+        $reservations->apply($excResCmd((string) Str::uuid(), 0, $day, supplier: $n % 3 === 0 ? null : $excSupplierA, pickupTime: sprintf('%02d:%02d', 6 + $n % 14, $n % 60)));
+    }
+};
+$towerUnplanned = static function (string $day, int $count) use ($declare): void {
+    foreach (range(0, $count - 1) as $n) {
+        $declare(['scheduledAt' => sprintf('%sT%02d:%02d:00-04:00', $day, 5 + $n % 18, $n % 60), 'origin' => $n % 2 === 0 ? UnplannedOrigin::GoShow : UnplannedOrigin::AgencyUrgent]);
+    }
+};
+// Assignments and executions are written at once: 500 real commands would only repeat what sections 3 to 16 prove.
+$towerDispatch = static function (string $day) use ($operations, $towerFleet): void {
+    $missions = [];
+    for ($page = 1; ; $page++) {
+        $result = $operations->listServices($day, ['type' => 'transfer'], $page);
+        foreach ($result['data'] as $row) {
+            if ($row['origin'] === 'reservation') {
+                $missions[] = $row['mission_id'];
+            }
+        }
+        if (! $result['has_more']) {
+            break;
+        }
+    }
+    foreach ($missions as $n => $mission) {
+        if ($n % 5 === 0) {
+            continue;
+        }
+        // One in ten shares driver and vehicle with the service just before it.
+        $resource = ($n % 10 === 2 ? $n - 1 : $n) % count($towerFleet);
+        [$driver, $vehicle] = $towerFleet[$resource];
+        DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $mission)->update([
+            'planning_status'  => 'assigned', 'assignment_kind' => 'own', 'driver_id' => $driver, 'vehicle_id' => $vehicle,
+            'driver_name'      => sprintf('Chofer Torre %02d', $resource + 1), 'vehicle_label' => sprintf('Van Torre %02d', $resource + 1),
+            'execution_status' => $n % 11 === 7 ? 'completed' : 'pending', 'route_changed' => $n % 11 !== 7 && $n % 7 === 1,
+        ]);
+    }
+};
+$measure = static function (callable $work): array {
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $started = hrtime(true);
+    $work();
+    $elapsed = (int) ((hrtime(true) - $started) / 1e6);
+    $queries = count(DB::getQueryLog());
+    DB::disableQueryLog();
+
+    return ['queries' => $queries, 'ms' => $elapsed];
+};
+$towerSeed = hrtime(true);
+foreach ([[$towerDay, 15, 20, 150, 50], [$smallDay, 1, 8, 2, 2]] as [$day, $bookings, $routes, $tours, $extras]) {
+    $clockRef->now = new DateTimeImmutable($day.'T12:00:00-04:00');
+    $towerTransfers($day, $bookings, $routes);
+    $towerExcursions($day, $tours);
+    $towerUnplanned($day, $extras);
+    $towerDispatch($day);
+}
+$linkedOnTheirOwnDate = static function (int $from, int $to) use ($clockRef, $declare, $regularize, $towerTransfers, $towerFleet): void {
+    foreach (range($from, $to) as $n) {
+        $day = sprintf('2032-04-%02d', $n * 2);
+        $clockRef->now = new DateTimeImmutable($day.'T12:00:00-04:00');
+        $towerTransfers($day, 1, 1);
+        $route = (string) DB::table('apollo_reservation_routes')->where('operator_id', OPS_OPERATOR)->where('business_date', $day)->value('id');
+        $service = $regularize($declare(['scheduledAt' => $day.'T13:00:00-04:00']), 'regularized', $route);
+        DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $service['mission_id'])->update([
+            'planning_status' => 'assigned', 'assignment_kind' => 'own', 'driver_id' => $towerFleet[0][0], 'vehicle_id' => $towerFleet[0][1],
+            'driver_name'     => 'Chofer Torre 01', 'vehicle_label' => 'Van Torre 01', 'route_changed' => true,
+        ]);
+    }
+};
+$linkedOnTheirOwnDate(1, 1);
+$trayFew = $measure(fn () => $unplanned->list('regularized', 1));
+$linkedOnTheirOwnDate(2, 13);
+$trayMany = $measure(fn () => $unplanned->list('regularized', 1));
+$towerSeeded = (int) ((hrtime(true) - $towerSeed) / 1e6);
+$clockRef->now = new DateTimeImmutable($smallDay.'T12:00:00-04:00');
+$smallList = $measure(fn () => $operations->listServices($smallDay, [], 1));
+$clockRef->now = new DateTimeImmutable($towerDay.'T12:00:00-04:00');
+$operations->listServices($towerDay, [], 1);
+$towerList = $measure(fn () => $operations->listServices($towerDay, [], 1));
+$towerPages = array_map(static fn (int $page): array => $measure(fn () => $operations->listServices($towerDay, [], $page)), range(1, 10));
+echo sprintf("Control tower measures: seed %d ms; day of 500 %d queries %d ms on page 1, %d queries and %d ms at most on its 10 pages; small day %d queries; tray %d -> %d queries\n",
+    $towerSeeded, $towerList['queries'], $towerList['ms'], max(array_column($towerPages, 'queries')), max(array_column($towerPages, 'ms')), $smallList['queries'], $trayFew['queries'], $trayMany['queries']);
+check(max(array_column($towerPages, 'queries')) === TOWER_LIST && $smallList['queries'] === TOWER_LIST, 'A day of 500 services costs the same queries as one of 12');
+check($trayFew['queries'] === TOWER_TRAY && $trayMany['queries'] === TOWER_TRAY, 'The tray costs the same queries whatever its dates');
+
+// 17a. Every figure is the number of rows it shows; the priority order neither repeats nor loses rows between pages.
+$towerRows = static function (array $filters, ?string $day = null) use ($operations, $towerDay): array {
+    $rows = [];
+    for ($page = 1; ; $page++) {
+        $result = $operations->listServices($day ?? $towerDay, $filters, $page);
+        $rows = [...$rows, ...$result['data']];
+        if (! $result['has_more']) {
+            return ['rows' => $rows, 'pages' => $page, ...$result];
+        }
+    }
+};
+$whole = $towerRows([]);
+check(count($whole['rows']) === 500 && $whole['pages'] === 10 && array_keys($whole['indicators']) === ServiceIndicators::ALL
+    && min($whole['indicators']['next_60'], $whole['indicators']['next_120'], $whole['indicators']['overdue'], $whole['indicators']['unassigned'],
+        $whole['indicators']['route_changed'], $whole['indicators']['resource_conflict']) > 0
+    && $whole['indicators']['unplanned'] === 50 && $whole['indicators']['unregularized'] === 50, 'The synthetic day fills the indicators');
+foreach ([[], ['type' => 'transfer', 'mode' => 'private'], ['planning_status' => 'assigned'], ['driver_id' => $towerFleet[3][0]], ['supplier_id' => $excSupplierA]] as $filters) {
+    $scope = $filters === [] ? $whole : $towerRows($filters);
+    foreach (ServiceIndicators::ALL as $indicator) {
+        $shown = $towerRows([...$filters, 'indicator' => $indicator]);
+        check(count($shown['rows']) === $scope['indicators'][$indicator] && $shown['indicators'] === $scope['indicators'], 'Figure and rows match: '.$indicator);
+        check(array_filter($shown['rows'], static fn (array $row): bool => ! in_array($indicator, ServiceIndicators::of($row['origin'], $row['execution_status'], $row['attention']), true)) === [],
+            'Each row shows why it counts: '.$indicator);
+    }
+}
+$ids = static fn (array $rows): array => array_column($rows, 'id');
+$prioritized = $towerRows(['sort' => 'priority'])['rows'];
+$expected = $whole['rows'];
+$key = static fn (array $row): array => [ServicePriority::tier($row['execution_status'], $row['attention']), new DateTimeImmutable($row['scheduled_at']), $row['id']];
+usort($expected, static fn (array $a, array $b): int => $key($a) <=> $key($b));
+check(count(array_unique($ids($prioritized))) === 500 && $ids($prioritized) === $ids($expected), 'Priority pages follow the documented order without repeating or losing rows');
+check(array_values(array_unique(array_map(static fn (array $row): int => $key($row)[0], $prioritized))) === range(1, 8), 'The synthetic day covers the eight tiers');
+check($ids($towerRows(['sort' => 'time'])['rows']) === $ids($whole['rows']), 'Time is the default order');
+
+// 17b. Who performs it: by id, over the whole day, and an unknown id looks like one of another operator.
+$byKind = static fn (array $assignees): array => array_count_values(array_column($assignees, 'kind'));
+check($byKind($whole['assignees']) === ['driver' => 28, 'supplier' => 1, 'vehicle' => 28]
+    && in_array(['kind' => 'driver', 'id' => $towerFleet[3][0], 'name' => 'Chofer Torre 04'], $whole['assignees'], true)
+    && $towerRows(['driver_id' => $towerFleet[3][0], 'indicator' => 'overdue'])['assignees'] === $whole['assignees'], 'The choices never shrink with the filters');
+$ofDriver = $towerRows(['driver_id' => $towerFleet[3][0]])['rows'];
+check($ofDriver !== [] && array_unique(array_column(array_column($ofDriver, 'assignment'), 'driver_id')) === [$towerFleet[3][0]]
+    && $ids($towerRows(['vehicle_id' => $towerFleet[3][1]])['rows']) === $ids($ofDriver), 'Driver and vehicle filters show their own services');
+foreach ([$foreignDriver, (string) Str::uuid()] as $unknown) {
+    $none = $operations->listServices($towerDay, ['driver_id' => $unknown], 1);
+    check($none['data'] === [] && array_sum($none['indicators']) === 0 && $none['has_more'] === false && $none['assignees'] === $whole['assignees'], 'An unknown driver shows nothing and reveals nothing');
+}
+fails(fn () => $operations->listServices($towerDay, ['driver_id' => $towerFleet[3][0], 'vehicle_id' => $towerFleet[3][1]], 1), InvalidArgumentException::class);
+
+// 17c. Withdrawn services raise no indicators; no-show counts; branches see only their own figures and assignees.
+fails(fn () => $operations->listServices($towerDay, ['closed' => true, 'indicator' => 'overdue'], 1), InvalidArgumentException::class);
+fails(fn () => $operations->listServices($towerDay, ['closed' => true, 'sort' => 'priority'], 1), InvalidArgumentException::class);
+check($operations->listServices($towerDay, ['closed' => true], 1)['indicators'] === null, 'Withdrawn services have no indicators');
+$branchDay = '2032-03-22';
+$clockRef->now = new DateTimeImmutable($branchDay.'T12:00:00-04:00');
+foreach (['branch-a' => 2, 'branch-b' => 3] as $branch => $routes) {
+    $capabilitiesRef->branch = $branch;
+    $towerTransfers($branchDay, 1, $routes);
+}
+$capabilitiesRef->branch = 'branch-a';
+$towerUnplanned($branchDay, 1);
+$ofBranch = $operations->listServices($branchDay, [], 1);
+$assignFleet($ofBranch['data'][0], $towerFleet[0][0], $towerFleet[0][1]);
+$ofBranch = $operations->listServices($branchDay, [], 1);
+$capabilitiesRef->branch = 'branch-b';
+$ofOther = $operations->listServices($branchDay, [], 1);
+$capabilitiesRef->branch = null;
+$ofAll = $operations->listServices($branchDay, [], 1);
+check([count($ofBranch['data']), $ofBranch['indicators']['unplanned'], $ofBranch['indicators']['unassigned'], count($ofBranch['assignees'])] === [3, 1, 2, 2]
+    && [count($ofOther['data']), $ofOther['indicators']['unplanned'], $ofOther['indicators']['unassigned'], $ofOther['assignees']] === [3, 0, 3, []]
+    && [count($ofAll['data']), $ofAll['indicators']['unassigned']] === [6, 5], 'Figures and assignees respect the branch');
+check($operations->listServices('2032-01-31', ['indicator' => 'no_show'], 1)['data'] !== [], 'No-show is an indicator');
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

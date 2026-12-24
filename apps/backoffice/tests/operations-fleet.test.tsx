@@ -1300,7 +1300,9 @@ describe("F29b validated own-fleet assignment, route review, resource_conflict &
     const user = userEvent.setup();
     renderFleetApp(dispatchMembership, "/app/operaciones?date=2026-12-20");
     expect(await screen.findByText("Flota propia · Chofer Legado · Van Antigua")).toBeTruthy();
-    expect(screen.getByText(es.operations.attention.resource_conflict)).toBeTruthy();
+    expect(
+      within(screen.getByRole("table")).getByText(es.operations.attention.resource_conflict),
+    ).toBeTruthy();
     expect(screen.getByText(es.operations.attention.resource_conflict_help)).toBeTruthy();
 
     // Detail shows resource_conflict explanation and overlap_accepted in history

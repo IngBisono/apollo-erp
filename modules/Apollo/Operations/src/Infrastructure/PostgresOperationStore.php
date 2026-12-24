@@ -59,13 +59,13 @@ final readonly class PostgresOperationStore implements OperationStore
         ];
     }
 
-    public function byRouteIds(string $operator, ?string $branchId, array $routeIds, array $filters): array
+    public function byRouteIds(string $operator, ?string $branchId, array $routeIds): array
     {
         if ($routeIds === []) {
             return [];
         }
 
-        $bundles = $this->bundles($operator, $this->services($operator, $branchId, $filters)
+        $bundles = $this->bundles($operator, $this->services($operator, $branchId)
             ->where('svc.service_type', 'transfer')
             ->whereIn('svc.id', $this->database->table('apollo_operations_services')
                 ->where('operator_id', $operator)->whereIn('route_id', $routeIds)->select('id')
@@ -85,13 +85,13 @@ final readonly class PostgresOperationStore implements OperationStore
         return $result;
     }
 
-    public function byExcursionReservationIds(string $operator, ?string $branchId, array $reservationIds, array $filters): array
+    public function byExcursionReservationIds(string $operator, ?string $branchId, array $reservationIds): array
     {
         if ($reservationIds === []) {
             return [];
         }
 
-        $bundles = $this->bundles($operator, $this->services($operator, $branchId, $filters)
+        $bundles = $this->bundles($operator, $this->services($operator, $branchId)
             ->where('svc.service_type', 'excursion')
             ->whereIn('svc.reservation_id', $reservationIds)
             ->where('m.closed', false));
@@ -104,9 +104,9 @@ final readonly class PostgresOperationStore implements OperationStore
         return $result;
     }
 
-    public function withdrawnOn(string $operator, ?string $branchId, string $businessDate, array $filters): array
+    public function withdrawnOn(string $operator, ?string $branchId, string $businessDate): array
     {
-        return $this->bundles($operator, $this->services($operator, $branchId, $filters)
+        return $this->bundles($operator, $this->services($operator, $branchId)
             ->where('m.closed', true)
             ->where(static function (Builder $query) use ($businessDate): void {
                 // Withdrawals recorded before schedules were frozen have no date of their own.
@@ -116,9 +116,9 @@ final readonly class PostgresOperationStore implements OperationStore
             }));
     }
 
-    public function unlinkedOn(string $operator, ?string $branchId, array $businessDates, array $filters): array
+    public function unlinkedOn(string $operator, ?string $branchId, array $businessDates): array
     {
-        return $businessDates === [] ? [] : $this->bundles($operator, $this->services($operator, $branchId, $filters)
+        return $businessDates === [] ? [] : $this->bundles($operator, $this->services($operator, $branchId)
             ->whereIn('declared.business_date', $businessDates)
             ->whereNull('regularization.linked_service_id')
             ->where('m.closed', false));
@@ -249,8 +249,7 @@ final readonly class PostgresOperationStore implements OperationStore
         return $this->hydrateRow($row, $stops);
     }
 
-    /** @param array{planning_status?: string, execution_status?: string, type?: string} $filters */
-    private function services(string $operator, ?string $branchId, array $filters = []): Builder
+    private function services(string $operator, ?string $branchId): Builder
     {
         $query = $this->database->table('apollo_operations_services as svc')
             ->join('apollo_operations_mission_services as ms', function ($join): void {
@@ -301,14 +300,6 @@ final readonly class PostgresOperationStore implements OperationStore
 
         if ($branchId !== null) {
             $query->whereRaw(self::BRANCH.' = ?', [$branchId]);
-        }
-        if (isset($filters['type'])) {
-            $query->where('svc.service_type', $filters['type']);
-        }
-        foreach (['planning_status', 'execution_status'] as $status) {
-            if (isset($filters[$status])) {
-                $query->where('m.'.$status, $filters[$status]);
-            }
         }
 
         return $query;

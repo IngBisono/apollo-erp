@@ -237,7 +237,7 @@ export interface paths {
         };
         /**
          * List daily operational transfer and excursion services
-         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Unplanned services appear on their declared date until regularized and on the date of their reservation afterwards. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Transfer mode filters apply to transfer services only. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, together with rejected unplanned services and with route missions that an unplanned service performs. closed=true returns only those scheduled for the date when they were withdrawn.
+         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Unplanned services appear on their declared date until regularized and on the date of their reservation afterwards. Daily view for one America/Santo_Domingo business_date, up to 50 per page with derived server-side attention flags and no pricing fields. Transfer mode filters apply to transfer services only. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, together with rejected unplanned services and with route missions that an unplanned service performs. closed=true returns only those scheduled for the date when they were withdrawn. sort=time (default) orders by scheduled_at and service id. sort=priority puts first: 1) overdue; 2) starting within 60 minutes with a problem; 3) starting between 60 and 120 minutes with a problem; 4) starting within 60 minutes; 5) starting between 60 and 120 minutes; 6) later or in progress with a problem; 7) other pending or in progress; 8) completed or no-show; then by scheduled_at and service id. A problem is unassigned, route_changed or resource_conflict. Pages of the priority order are consistent for the same as_of. At most one of driver_id, vehicle_id and supplier_id is accepted; an unknown id returns no services, and so does one of another operator. With closed=true, indicator and sort=priority are rejected with 422.
          */
         readonly get: operations["listOperationServices"];
         readonly put?: never;
@@ -2788,6 +2788,34 @@ export interface components {
         };
         readonly OperationServiceResponse: {
             readonly data: components["schemas"]["OperationService"];
+        };
+        /** @description Services of the day in each indicator, with every filter applied except indicator itself. A service may count in several. next_60 and next_120 exclude each other: up to 60 minutes, and from 60 to 120. */
+        readonly OperationDayIndicators: {
+            readonly unassigned: number;
+            readonly route_changed: number;
+            readonly resource_conflict: number;
+            readonly unregularized: number;
+            readonly next_60: number;
+            readonly next_120: number;
+            readonly overdue: number;
+            readonly no_show: number;
+            readonly unplanned: number;
+        };
+        readonly OperationAssignee: {
+            /** @enum {string} */
+            readonly kind: "driver" | "supplier" | "vehicle";
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string | null;
+        };
+        readonly OperationDayPage: {
+            readonly data: readonly components["schemas"]["OperationService"][];
+            readonly page: number;
+            readonly has_more: boolean;
+            readonly as_of: components["schemas"]["OperationBusinessInstant"];
+            /** @description Null with closed=true: withdrawn services raise no indicators. */
+            readonly indicators: components["schemas"]["OperationDayIndicators"] | null;
+            /** @description Drivers, vehicles and suppliers assigned by id to any service of the day in scope, whatever the filters. Assignments written by hand have no id and are not listed. */
+            readonly assignees: readonly components["schemas"]["OperationAssignee"][];
         };
         readonly OperationServicePage: {
             readonly data: readonly components["schemas"]["OperationService"][];
@@ -5434,6 +5462,11 @@ export interface operations {
                 readonly type?: "transfer" | "excursion";
                 readonly mode?: "private" | "shared";
                 readonly closed?: "true" | "false";
+                readonly driver_id?: components["schemas"]["Uuid"];
+                readonly vehicle_id?: components["schemas"]["Uuid"];
+                readonly supplier_id?: components["schemas"]["Uuid"];
+                readonly indicator?: "unassigned" | "route_changed" | "resource_conflict" | "unregularized" | "next_60" | "next_120" | "overdue" | "no_show" | "unplanned";
+                readonly sort?: "time" | "priority";
                 /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
                 readonly page?: components["parameters"]["Page"];
             };
@@ -5452,7 +5485,7 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content: {
-                    readonly "application/json": components["schemas"]["OperationServicePage"];
+                    readonly "application/json": components["schemas"]["OperationDayPage"];
                 };
             };
             readonly default: components["responses"]["Failure"];

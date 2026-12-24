@@ -1,4 +1,5 @@
 import type { ExcursionChargeUnit, ExcursionRateCurrency } from "../api/excursion-rates-api";
+import type { OperationAssignee, OperationIndicator } from "../api/operations-api";
 import type { ReservationSearchCriterion } from "../api/reservations-api";
 import { isValidCalendarDate, isValidCalendarMonth, todayInSantoDomingo } from "./calendar-date";
 
@@ -484,6 +485,11 @@ export type OperationsUrlSearch = {
   planning_status: "all" | "unassigned" | "assigned";
   execution_status: "all" | "pending" | "in_progress" | "completed" | "no_show";
   mode: "all" | "private" | "shared";
+  /** One indicator of the day; it never applies to the withdrawn services. */
+  indicator: "all" | OperationIndicator;
+  sort: "time" | "priority";
+  /** Who performs the service, as `driver-<uuid>`. The identifier is opaque; a name never enters the URL. */
+  assignee: string;
   /** Shows the services withdrawn from the date instead of the active ones. */
   closed: boolean;
   page: number;
@@ -492,6 +498,28 @@ export type OperationsUrlSearch = {
 const OPERATION_TYPES = ["transfer", "excursion"] as const;
 const OPERATION_PLANNING_STATUSES = ["unassigned", "assigned"] as const;
 const OPERATION_EXECUTION_STATUSES = ["pending", "in_progress", "completed", "no_show"] as const;
+/** Indicators in the order in which the screen shows them. */
+export const OPERATION_INDICATORS = [
+  "next_60",
+  "next_120",
+  "unassigned",
+  "route_changed",
+  "resource_conflict",
+  "overdue",
+  "no_show",
+  "unplanned",
+  "unregularized",
+] as const satisfies readonly OperationIndicator[];
+
+/** Reads the assignee of the URL; anything that is not a kind and an identifier counts as no filter. */
+export function parseOperationAssignee(
+  value: string,
+): Pick<OperationAssignee, "kind" | "id"> | undefined {
+  const [, kind, id] = /^(driver|vehicle|supplier)-(.+)$/.exec(value) ?? [];
+  return kind && id && UUID_RE.test(id)
+    ? { kind: kind as OperationAssignee["kind"], id }
+    : undefined;
+}
 
 export function createDefaultOperationsUrlSearch(): OperationsUrlSearch {
   return {
@@ -500,6 +528,9 @@ export function createDefaultOperationsUrlSearch(): OperationsUrlSearch {
     planning_status: "all",
     execution_status: "all",
     mode: "all",
+    indicator: "all",
+    sort: "time",
+    assignee: "all",
     closed: false,
     page: 1,
   };
@@ -549,6 +580,17 @@ export function parseOperationsUrlSearch(
         ? (rawMode as OperationsUrlSearch["mode"])
         : "all";
 
+  // Withdrawn services have neither indicators nor priority.
+  const closed = get("closed") === "true";
+  const rawIndicator = (get("indicator") ?? "").trim();
+  const indicator =
+    !closed && (OPERATION_INDICATORS as readonly string[]).includes(rawIndicator)
+      ? (rawIndicator as OperationIndicator)
+      : "all";
+  const sort = !closed && get("sort") === "priority" ? "priority" : "time";
+  const rawAssignee = (get("assignee") ?? "").trim();
+  const assignee = parseOperationAssignee(rawAssignee) ? rawAssignee : "all";
+
   const rawPage = Number(get("page") ?? "1");
   const page = Number.isSafeInteger(rawPage) && rawPage >= 1 && rawPage <= 1000 ? rawPage : 1;
 
@@ -558,7 +600,10 @@ export function parseOperationsUrlSearch(
     planning_status,
     execution_status,
     mode,
-    closed: get("closed") === "true",
+    indicator,
+    sort,
+    assignee,
+    closed,
     page,
   };
 }
@@ -583,6 +628,15 @@ export function serializeOperationsUrlSearch(
   }
   if (search.type !== "excursion" && search.mode !== "all") {
     out.mode = search.mode;
+  }
+  if (!search.closed && search.indicator !== "all") {
+    out.indicator = search.indicator;
+  }
+  if (!search.closed && search.sort !== "time") {
+    out.sort = search.sort;
+  }
+  if (search.assignee !== "all") {
+    out.assignee = search.assignee;
   }
   if (search.closed) {
     out.closed = true;

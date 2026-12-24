@@ -1360,6 +1360,83 @@ textarea.input {
   border-radius: 6px;
   background: var(--surface);
 }
+.operation-indicators {
+  display: grid;
+  gap: 12px;
+}
+.operation-indicators h2,
+.operation-indicators p {
+  margin: 0;
+}
+.operation-indicators-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.operation-indicator-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.operation-indicator {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+}
+.operation-indicator-label {
+  font-size: 13px;
+  line-height: 1.25;
+}
+.operation-indicator-label svg {
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+.operation-indicator-figure {
+  font-size: 20px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.operation-indicator-empty {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.operation-indicator-empty .operation-indicator-figure {
+  font-weight: 400;
+}
+.operation-indicator[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--subtle);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.operation-indicator[aria-pressed="true"] .operation-indicator-label {
+  font-weight: 600;
+}
+.operation-assignee-notes {
+  flex: 1 1 100%;
+  order: 1;
+}
+.operation-assignee-notes p {
+  margin: 0;
+}
+.operation-assignee-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 .operation-attention-list {
   display: flex;
   flex-wrap: wrap;
