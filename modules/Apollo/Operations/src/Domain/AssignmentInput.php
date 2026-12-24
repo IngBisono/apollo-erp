@@ -15,6 +15,8 @@ final readonly class AssignmentInput
         public ?string $supplierId,
         public ?string $driverName,
         public ?string $vehicleLabel,
+        public ?string $driverId = null,
+        public ?string $vehicleId = null,
     ) {}
 
     public static function clear(): self
@@ -22,9 +24,7 @@ final readonly class AssignmentInput
         return new self(null, null, null, null);
     }
 
-    /**
-     * Extension point (#29): free-text driverName/vehicleLabel will later accept/link catalog IDs.
-     */
+    /** Free text, kept while the current screen still sends it. No fleet rule can be checked on it. */
     public static function own(string $driverName, string $vehicleLabel): self
     {
         $driver = OperationText::normalizeVisibleLine($driverName, 80);
@@ -34,6 +34,22 @@ final readonly class AssignmentInput
         }
 
         return new self('own', null, $driver, $vehicle);
+    }
+
+    /** The names stay unknown until the server reads both resources: see withNames(). */
+    public static function ownFleet(string $driverId, string $vehicleId): self
+    {
+        if (! OperationText::isId($driverId) || ! OperationText::isId($vehicleId)) {
+            throw new InvalidArgumentException('Invalid driver or vehicle identifier.');
+        }
+
+        return new self('own', null, null, null, $driverId, $vehicleId);
+    }
+
+    /** Freezes the current names, which later edits of the driver or vehicle do not change. */
+    public function withNames(string $driverName, string $vehicleLabel): self
+    {
+        return new self($this->kind, $this->supplierId, $driverName, $vehicleLabel, $this->driverId, $this->vehicleId);
     }
 
     public static function supplier(string $supplierId, ?string $driverName, ?string $vehicleLabel): self
@@ -52,11 +68,19 @@ final readonly class AssignmentInput
         return $this->kind === null;
     }
 
-    /** @return array<string, mixed>|null */
+    /**
+     * Requested values, used as the operation intent. Fleet names are left out: renaming a driver between two
+     * attempts of the same operation must not look like a different request.
+     *
+     * @return array<string, mixed>|null
+     */
     public function toArray(): ?array
     {
         if ($this->kind === null) {
             return null;
+        }
+        if ($this->driverId !== null) {
+            return ['kind' => 'own', 'driver_id' => $this->driverId, 'vehicle_id' => $this->vehicleId];
         }
         if ($this->kind === 'own') {
             return [

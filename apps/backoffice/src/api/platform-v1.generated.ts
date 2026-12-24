@@ -323,6 +323,198 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/operations/drivers": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List own drivers
+         * @description Requires operations.view. Operator-wide list ordered by name, up to 50 items per page.
+         */
+        readonly get: operations["listOperationDrivers"];
+        readonly put?: never;
+        /**
+         * Create an own driver
+         * @description Requires operations.dispatch. The operation id becomes the record id and expected_revision is 0. An identical retry returns the original result.
+         */
+        readonly post: operations["createOperationDriver"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/drivers/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an own driver
+         * @description Requires operations.view. Operator-wide record; another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getOperationDriver"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Edit, deactivate or reactivate an own driver
+         * @description Requires operations.dispatch. Replaces the complete record, including its unavailability periods. Past and current assignments keep their driver, vehicle and frozen names.
+         */
+        readonly patch: operations["reviseOperationDriver"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/drivers/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List the changes of an own driver
+         * @description Requires operations.view. Append-only changes, newest first, up to 25 items per page.
+         */
+        readonly get: operations["getOperationDriverHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/vehicles": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List own vehicles
+         * @description Requires operations.view. Operator-wide list ordered by name, up to 50 items per page.
+         */
+        readonly get: operations["listOperationVehicles"];
+        readonly put?: never;
+        /**
+         * Create an own vehicle
+         * @description Requires operations.dispatch. The operation id becomes the record id and expected_revision is 0. An identical retry returns the original result.
+         */
+        readonly post: operations["createOperationVehicle"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/vehicles/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read an own vehicle
+         * @description Requires operations.view. Operator-wide record; another operator's id returns the same 404 as a missing one.
+         */
+        readonly get: operations["getOperationVehicle"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * Edit, deactivate or reactivate an own vehicle
+         * @description Requires operations.dispatch. Replaces the complete record, including its unavailability periods. Past and current assignments keep their driver, vehicle and frozen names.
+         */
+        readonly patch: operations["reviseOperationVehicle"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/vehicles/{id}/history": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List the changes of an own vehicle
+         * @description Requires operations.view. Append-only changes, newest first, up to 25 items per page.
+         */
+        readonly get: operations["getOperationVehicleHistory"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/missions/{id}/resources": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List drivers and vehicles with their eligibility for a mission
+         * @description Requires operations.view. Returns every own driver and vehicle of the operator; the ones that cannot be assigned are marked with their reasons instead of being hidden. The assignment is validated again when it is saved. Excursion missions return 422, and withdrawn, completed or no-show missions 409 invalid_transition.
+         */
+        readonly get: operations["listOperationMissionResources"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/operations/missions/{id}/assignment": {
         readonly parameters: {
             readonly query?: never;
@@ -340,7 +532,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Assign, reassign or unassign a mission
-         * @description Requires operations.dispatch. Transfer missions accept own fleet (driver_name and vehicle_label required), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition.
+         * @description Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or, provisionally, as free text without validation (driver_name and vehicle_label), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless accept_overlap is true and a reason is given.
          */
         readonly post: operations["assignOperationMission"];
         readonly delete?: never;
@@ -392,7 +584,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Acknowledge reservation route change without reassigning
-         * @description Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state.
+         * @description Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state. A driver and vehicle assigned by id are validated again with the same rules and conflict codes as an assignment.
          */
         readonly post: operations["reviewOperationMissionRoute"];
         readonly delete?: never;
@@ -2136,11 +2328,14 @@ export interface components {
             readonly stop_type: "pickup" | "dropoff";
             readonly place_name: string | null;
         };
+        /** @description The ids are present only when the assignment was made by id; the names are the ones at that moment. */
         readonly OperationAssignmentOwn: {
             /** @constant */
             readonly kind: "own";
             readonly driver_name: string;
             readonly vehicle_label: string;
+            readonly driver_id?: components["schemas"]["Uuid"];
+            readonly vehicle_id?: components["schemas"]["Uuid"];
         };
         readonly OperationAssignmentSupplier: {
             /** @constant */
@@ -2156,6 +2351,12 @@ export interface components {
             readonly driver_name: string;
             readonly vehicle_label: string;
         };
+        readonly OperationAssignmentFleetInput: {
+            /** @constant */
+            readonly kind: "own";
+            readonly driver_id: components["schemas"]["Uuid"];
+            readonly vehicle_id: components["schemas"]["Uuid"];
+        };
         readonly OperationAssignmentSupplierInput: {
             /** @constant */
             readonly kind: "supplier";
@@ -2166,8 +2367,10 @@ export interface components {
         readonly OperationAssignInput: {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
-            readonly assignment: components["schemas"]["OperationAssignmentOwnInput"] | components["schemas"]["OperationAssignmentSupplierInput"] | null;
+            readonly assignment: components["schemas"]["OperationAssignmentFleetInput"] | components["schemas"]["OperationAssignmentOwnInput"] | components["schemas"]["OperationAssignmentSupplierInput"] | null;
             readonly reason?: string | null;
+            /** @description False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap. Allowed only when assigning by driver_id and vehicle_id. */
+            readonly accept_overlap?: boolean;
         };
         readonly OperationTransitionInput: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -2180,6 +2383,8 @@ export interface components {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly expected_revision: number;
             readonly reason?: string | null;
+            /** @description False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap. */
+            readonly accept_overlap?: boolean;
         };
         readonly OperationTransferService: {
             /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
@@ -2217,7 +2422,7 @@ export interface components {
             readonly assignment: components["schemas"]["OperationAssignmentOwn"] | components["schemas"]["OperationAssignmentSupplier"] | null;
             readonly no_show: components["schemas"]["OperationNoShow"] | null;
             readonly stops: readonly components["schemas"]["OperationStop"][];
-            readonly attention: readonly ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
+            readonly attention: readonly ("unassigned" | "route_changed" | "resource_conflict" | "next_60" | "next_120" | "overdue")[];
             readonly as_of: components["schemas"]["OperationBusinessInstant"];
             readonly kind: components["schemas"]["TransferRouteKind"];
             readonly lead_name: string;
@@ -2268,7 +2473,7 @@ export interface components {
             readonly closed: boolean;
             readonly assignment: components["schemas"]["OperationAssignmentSupplier"] | null;
             readonly no_show: components["schemas"]["OperationNoShow"] | null;
-            readonly attention: readonly ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
+            readonly attention: readonly ("unassigned" | "route_changed" | "resource_conflict" | "next_60" | "next_120" | "overdue")[];
             readonly as_of: components["schemas"]["OperationBusinessInstant"];
         };
         readonly OperationService: components["schemas"]["OperationTransferService"] | components["schemas"]["OperationExcursionService"];
@@ -2296,6 +2501,14 @@ export interface components {
          *       "supplier_name": null
          *     }
          * @example {
+         *       "kind": "own",
+         *       "driver_name": "Juan Pérez",
+         *       "vehicle_label": "Hyundai H1",
+         *       "supplier_name": null,
+         *       "driver_id": "00000000-0000-4000-8000-000000000011",
+         *       "vehicle_id": "00000000-0000-4000-8000-000000000012"
+         *     }
+         * @example {
          *       "kind": "supplier",
          *       "supplier_id": "00000000-0000-4000-8000-000000000099",
          *       "supplier_name": null,
@@ -2309,6 +2522,8 @@ export interface components {
             readonly driver_name: string;
             readonly vehicle_label: string;
             readonly supplier_name: null;
+            readonly driver_id?: components["schemas"]["Uuid"];
+            readonly vehicle_id?: components["schemas"]["Uuid"];
         } | components["schemas"]["OperationAssignmentSupplier"] | null;
         readonly OperationEventMissionState: {
             /** @enum {string} */
@@ -2319,6 +2534,11 @@ export interface components {
             readonly assignment: components["schemas"]["OperationEventAssignment"];
             readonly revision: number;
             readonly closed: boolean;
+            /**
+             * @description Present only in the event that accepted an overlap.
+             * @constant
+             */
+            readonly overlap_accepted?: true;
         };
         readonly OperationMissionEvent: {
             readonly operation_id: components["schemas"]["Uuid"];
@@ -2346,10 +2566,168 @@ export interface components {
         readonly OperationSupplierList: {
             readonly data: readonly components["schemas"]["OperationSupplier"][];
         };
+        /**
+         * @description resource_overlap needs accept_overlap and a reason; every other code blocks the assignment.
+         * @enum {string}
+         */
+        readonly OperationResourceReason: "resource_inactive" | "resource_unavailable" | "license_expired" | "capacity_exceeded" | "resource_overlap";
+        /** @description Half-open period: the resource is available again exactly at ends_at. */
+        readonly OperationUnavailability: {
+            readonly starts_at: components["schemas"]["OperationBusinessInstant"];
+            readonly ends_at: components["schemas"]["OperationBusinessInstant"];
+            readonly reason: string;
+        };
+        readonly OperationUnavailabilityInput: {
+            readonly starts_at: components["schemas"]["ReservationInstantInput"];
+            readonly ends_at: components["schemas"]["ReservationInstantInput"];
+            readonly reason: string;
+        };
+        readonly OperationDriver: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly phone: string | null;
+            readonly languages: readonly string[];
+            readonly license_expires_on: string | null;
+            readonly active: boolean;
+            readonly unavailability: readonly components["schemas"]["OperationUnavailability"][];
+            readonly revision: number;
+        };
+        readonly OperationDriverCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly name: string;
+            readonly phone: string | null;
+            readonly languages: readonly string[];
+            readonly license_expires_on: string | null;
+            readonly active: boolean;
+            readonly unavailability: readonly components["schemas"]["OperationUnavailabilityInput"][];
+        };
+        readonly OperationDriverRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly name: string;
+            readonly phone: string | null;
+            readonly languages: readonly string[];
+            readonly license_expires_on: string | null;
+            readonly active: boolean;
+            readonly unavailability: readonly components["schemas"]["OperationUnavailabilityInput"][];
+        };
+        readonly OperationDriverResponse: {
+            readonly data: components["schemas"]["OperationDriver"];
+        };
+        readonly OperationDriverPage: {
+            readonly data: readonly components["schemas"]["OperationDriver"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly OperationDriverChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["OperationDriver"] | null;
+            readonly after: components["schemas"]["OperationDriver"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly OperationDriverHistoryPage: {
+            readonly data: readonly components["schemas"]["OperationDriverChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly OperationVehicle: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly plate: string | null;
+            readonly vehicle_type: string;
+            readonly passenger_capacity: number;
+            readonly luggage_capacity: number | null;
+            readonly active: boolean;
+            readonly unavailability: readonly components["schemas"]["OperationUnavailability"][];
+            readonly revision: number;
+        };
+        readonly OperationVehicleCreate: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            readonly name: string;
+            readonly plate: string | null;
+            readonly vehicle_type: string;
+            readonly passenger_capacity: number;
+            readonly luggage_capacity: number | null;
+            readonly active: boolean;
+            readonly unavailability: readonly components["schemas"]["OperationUnavailabilityInput"][];
+        };
+        readonly OperationVehicleRevision: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly name: string;
+            readonly plate: string | null;
+            readonly vehicle_type: string;
+            readonly passenger_capacity: number;
+            readonly luggage_capacity: number | null;
+            readonly active: boolean;
+            readonly unavailability: readonly components["schemas"]["OperationUnavailabilityInput"][];
+        };
+        readonly OperationVehicleResponse: {
+            readonly data: components["schemas"]["OperationVehicle"];
+        };
+        readonly OperationVehiclePage: {
+            readonly data: readonly components["schemas"]["OperationVehicle"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly OperationVehicleChange: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly entity_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly before: components["schemas"]["OperationVehicle"] | null;
+            readonly after: components["schemas"]["OperationVehicle"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly OperationVehicleHistoryPage: {
+            readonly data: readonly components["schemas"]["OperationVehicleChange"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
+        readonly OperationDriverOption: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly languages: readonly string[];
+            /** @enum {string} */
+            readonly eligibility: "eligible" | "reason_required" | "blocked";
+            readonly reasons: readonly components["schemas"]["OperationResourceReason"][];
+            readonly warnings: readonly "license_missing"[];
+        };
+        readonly OperationVehicleOption: {
+            readonly id: components["schemas"]["Uuid"];
+            readonly name: string;
+            readonly plate: string | null;
+            readonly vehicle_type: string;
+            readonly passenger_capacity: number;
+            readonly luggage_capacity: number | null;
+            /** @enum {string} */
+            readonly eligibility: "eligible" | "reason_required" | "blocked";
+            readonly reasons: readonly components["schemas"]["OperationResourceReason"][];
+            readonly warnings: readonly "license_missing"[];
+        };
+        readonly OperationMissionResources: {
+            readonly mission_id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            readonly scheduled_at: components["schemas"]["OperationBusinessInstant"];
+            readonly passengers: number;
+            readonly overlap_minutes: number;
+            readonly drivers: readonly components["schemas"]["OperationDriverOption"][];
+            readonly vehicles: readonly components["schemas"]["OperationVehicleOption"][];
+        };
+        readonly OperationMissionResourcesResponse: {
+            readonly data: components["schemas"]["OperationMissionResources"];
+        };
         readonly OperationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "invalid_transition";
+                readonly code: "conflict" | "invalid_transition" | "resource_inactive" | "resource_unavailable" | "license_expired" | "capacity_exceeded" | "resource_overlap";
                 readonly message: string;
             };
         };
@@ -4846,6 +5224,378 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["OperationSupplierList"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listOperationDrivers: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Matches the name. */
+                readonly q?: string;
+                readonly active?: "true" | "false";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Own drivers */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationDriverPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createOperationDriver: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationDriverCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Created driver */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationDriverResponse"];
+                };
+            };
+            /** @description Revision or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationDriver: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Driver */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationDriverResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseOperationDriver: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationDriverRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Updated driver */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationDriverResponse"];
+                };
+            };
+            /** @description Revision or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationDriverHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Driver changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationDriverHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listOperationVehicles: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Matches the name or plate. */
+                readonly q?: string;
+                readonly active?: "true" | "false";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Own vehicles */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationVehiclePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createOperationVehicle: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationVehicleCreate"];
+            };
+        };
+        readonly responses: {
+            /** @description Created vehicle */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationVehicleResponse"];
+                };
+            };
+            /** @description Revision or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationVehicle: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Vehicle */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationVehicleResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reviseOperationVehicle: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationVehicleRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Updated vehicle */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationVehicleResponse"];
+                };
+            };
+            /** @description Revision or operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationVehicleHistory: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Vehicle changes */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationVehicleHistoryPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listOperationMissionResources: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Drivers and vehicles with eligibility */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationMissionResourcesResponse"];
+                };
+            };
+            /** @description The mission no longer admits an assignment */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
                 };
             };
             readonly default: components["responses"]["Failure"];

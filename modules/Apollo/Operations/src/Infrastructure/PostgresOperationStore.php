@@ -133,6 +133,8 @@ final readonly class PostgresOperationStore implements OperationStore
                     'supplier_id'      => $afterMission['supplier_id'],
                     'driver_name'      => $afterMission['driver_name'],
                     'vehicle_label'    => $afterMission['vehicle_label'],
+                    'driver_id'        => $afterMission['driver_id'] ?? null,
+                    'vehicle_id'       => $afterMission['vehicle_id'] ?? null,
                     'no_show_evidence' => ($afterMission['no_show_evidence'] ?? null) === null
                         ? null
                         : json_encode($afterMission['no_show_evidence'], JSON_THROW_ON_ERROR),
@@ -225,6 +227,8 @@ final readonly class PostgresOperationStore implements OperationStore
                 'm.supplier_id',
                 'm.driver_name',
                 'm.vehicle_label',
+                'm.driver_id',
+                'm.vehicle_id',
                 'm.no_show_evidence',
                 'm.revision',
             ]);
@@ -311,6 +315,8 @@ final readonly class PostgresOperationStore implements OperationStore
                 'supplier_id'         => $row->supplier_id === null ? null : (string) $row->supplier_id,
                 'driver_name'         => $row->driver_name === null ? null : (string) $row->driver_name,
                 'vehicle_label'       => $row->vehicle_label === null ? null : (string) $row->vehicle_label,
+                'driver_id'           => $row->driver_id === null ? null : (string) $row->driver_id,
+                'vehicle_id'          => $row->vehicle_id === null ? null : (string) $row->vehicle_id,
                 'no_show_evidence'    => $row->no_show_evidence === null ? null : json_decode((string) $row->no_show_evidence, true, flags: JSON_THROW_ON_ERROR),
                 'revision'            => (int) $row->revision,
             ],

@@ -41,9 +41,10 @@ final class RedMetrics
         // The rolling metrics file has a fixed size budget across all labels.
         $catalog = '(?:catalog/(?:zones|places)|parties/(?:agencies/[^/]+/contacts|agencies|suppliers)|rates/(?:transfers|excursions)|reservations)';
         $catalogPath = match ($method) {
-            'GET'   => $catalog.'(?:/[^/]+(?:/(?:history|voucher))?)?|reservations/(?:calendar/[^/]+|[^/]+/operational-status)|operations/services(?:/[^/]+(?:/events)?)?',
-            'POST'  => $catalog.'|reservations/[^/]+/(?:suspend|reactivate|cancel|restore)|operations/missions/[^/]+/(?:assignment|transitions|route-review|no-show)',
-            'PATCH' => $catalog.'/[^/]+',
+        $catalogPath = match ($method) {
+            'GET'   => $catalog.'(?:/[^/]+(?:/(?:history|voucher))?)?|reservations/(?:calendar/[^/]+|[^/]+/operational-status)|operations/services(?:/[^/]+(?:/events)?)?|operations/(?:drivers|vehicles)(?:/[^/]+(?:/history)?)?|operations/missions/[^/]+/resources',
+            'POST'  => $catalog.'|reservations/[^/]+/(?:suspend|reactivate|cancel|restore)|operations/missions/[^/]+/(?:assignment|transitions|route-review|no-show)|operations/(?:drivers|vehicles)',
+            'PATCH' => $catalog.'/[^/]+|operations/(?:drivers|vehicles)/[^/]+',
             default => null,
         };
         $trimmed = rtrim($relative, '/');

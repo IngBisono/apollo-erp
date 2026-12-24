@@ -10,11 +10,17 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Identity\IdentityServiceProvider;
+use Apollo\Operations\Application\Fleet;
+use Apollo\Operations\Application\FleetCommand;
 use Apollo\Operations\Application\OperationConflict;
+use Apollo\Operations\Application\OperationNotFound;
 use Apollo\Operations\Application\Operations;
 use Apollo\Operations\Domain\AssignmentInput;
+use Apollo\Operations\Domain\DriverInput;
+use Apollo\Operations\Domain\FleetKind;
 use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationClock;
+use Apollo\Operations\Domain\VehicleInput;
 use Apollo\Parties\Application\Parties;
 use Apollo\Parties\Application\PartyCommand;
 use Apollo\Parties\Contracts\SupplierDirectory;
@@ -104,6 +110,7 @@ $app->instance(OperationClock::class, new class($clockRef) implements OperationC
 
 $reservations = $app->make(Reservations::class);
 $operations = $app->make(Operations::class);
+$fleet = $app->make(Fleet::class);
 
 if (($argv[1] ?? '') === 'assign-contender') {
     $input = json_decode(file_get_contents('php://stdin'), true, flags: JSON_THROW_ON_ERROR);
@@ -114,12 +121,14 @@ if (($argv[1] ?? '') === 'assign-contender') {
             $input['mission_id'],
             $input['operation_id'],
             (int) $input['expected_revision'],
-            isset($input['supplier_id'])
-                ? AssignmentInput::supplier($input['supplier_id'], null, null)
-                : AssignmentInput::own('Contender Driver', 'Contender Van'),
+            match (true) {
+                isset($input['supplier_id']) => AssignmentInput::supplier($input['supplier_id'], null, null),
+                isset($input['driver_id'])   => AssignmentInput::ownFleet($input['driver_id'], $input['vehicle_id']),
+                default                      => AssignmentInput::own('Contender Driver', 'Contender Van'),
+            },
             null,
         );
-        check(false, 'Competing assignment with stale revision must fail');
+        check(false, 'Competing assignment must fail');
     } catch (OperationConflict $conflict) {
         echo json_encode(['error' => $conflict->errorCode], JSON_THROW_ON_ERROR);
     }
@@ -377,6 +386,12 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
             ->update(['execution_status' => 'pending', 'no_show_evidence' => null]);
         DB::table('apollo_operations_missions')->where('closed', true)
             ->update(['closed' => false, 'closed_cause' => null, 'closed_scheduled_at' => null]);
+        DB::table('apollo_operations_missions')->whereNotNull('driver_id')->update(['driver_id' => null, 'vehicle_id' => null]);
+        foreach (['fleet_changes' => 'append_only', 'drivers' => 'retain', 'vehicles' => 'retain'] as $table => $trigger) {
+            DB::statement("ALTER TABLE apollo_operations_$table DISABLE TRIGGER apollo_operations_{$table}_$trigger");
+            DB::table('apollo_operations_'.$table)->delete();
+            DB::statement("ALTER TABLE apollo_operations_$table ENABLE TRIGGER apollo_operations_{$table}_$trigger");
+        }
         DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_retain');
         DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_withdrawn_final');
         check($incompatibleHistory() === [[], [], [], []], 'Rollback checks start without incompatible history');
@@ -405,7 +420,11 @@ $withdrawalMigration = require $root.'/modules/Apollo/Operations/database/migrat
 $excursionServicesMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_25_000001_support_excursion_services.php';
 $noShowMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_26_000001_support_mission_no_show.php';
 $detailsChangedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_27_000001_allow_excursion_details_in_changed_fields.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $unassignedSvcId, $operations, $reapply): void {
+$fleetMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_28_000001_create_operations_fleet.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $unassignedSvcId, $operations, $reapply): void {
+    $fleetMigration->down();
+    check(! DB::getSchemaBuilder()->hasTable('apollo_operations_drivers') && ! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'driver_id'),
+        'Fleet rollback removes its tables and mission columns');
     $detailsChangedMigration->down();
     $noShowMigration->down();
     check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'no_show_evidence'), 'No-show rollback removes no_show_evidence');
@@ -419,12 +438,13 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $excursionServicesMigration->up();
     $reapply($noShowMigration, 'No-show');
     $reapply($detailsChangedMigration, 'Excursion details');
+    $reapply($fleetMigration, 'Fleet');
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $fleetMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -443,6 +463,7 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $fleetMigration->down();
             $detailsChangedMigration->down();
             $noShowMigration->down();
             $excursionServicesMigration->down();
@@ -1410,4 +1431,261 @@ try {
     check(str_contains($error->getMessage(), 'Cannot roll back no-show operations support'), 'No-show rollback explains its refusal');
 }
 
+// 15. Own fleet: history, eligibility, validated assignment, races and compatibility.
+$capabilitiesRef->capabilities = null;
+$clockRef->now = new DateTimeImmutable('2032-01-19T08:00:00-04:00');
+$saveDriver = static function (array $overrides = [], ?string $id = null, int $revision = 0, ?string $operation = null) use ($fleet): array {
+    $operation ??= (string) Str::uuid();
+
+    return $fleet->apply(new FleetCommand($id ?? $operation, $operation, $revision, new DriverInput(...[
+        'name'             => 'Ana Chofer', 'phone' => '809-555-0101', 'languages' => ['es', 'en'],
+        'licenseExpiresOn' => '2032-12-31', 'active' => true, 'unavailability' => [], ...$overrides,
+    ])));
+};
+$saveVehicle = static function (array $overrides = [], ?string $id = null, int $revision = 0, ?string $operation = null) use ($fleet): array {
+    $operation ??= (string) Str::uuid();
+
+    return $fleet->apply(new FleetCommand($id ?? $operation, $operation, $revision, new VehicleInput(...[
+        'name'             => 'Ficha 07', 'plate' => 'A-123456', 'vehicleType' => 'Van', 'passengerCapacity' => 6,
+        'luggageCapacity'  => null, 'active' => true, 'unavailability' => [], ...$overrides,
+    ])));
+};
+$conflicts = static function (callable $work, string $code, string $message): void {
+    try {
+        $work();
+    } catch (OperationConflict $conflict) {
+        check($conflict->errorCode === $code, $message.' (received '.$conflict->errorCode.')');
+
+        return;
+    }
+    check(false, $message);
+};
+$bookMission = static function (string $instant, int $adults = 2) use ($reservations, $operations): array {
+    $id = (string) Str::uuid();
+    $reservations->apply(opsReservationCommand($id, $id, 0, $instant, $adults));
+
+    return ['reservation' => $id, ...$operations->findService((string) DB::table('apollo_operations_services')
+        ->where('operator_id', OPS_OPERATOR)->where('reservation_id', $id)->value('id'))];
+};
+$assignFleet = static fn (array $service, string $driver, string $vehicle, ?string $reason = null, ?string $operation = null, bool $accept = false): array => $operations->assign(
+    $service['mission_id'], $operation ?? (string) Str::uuid(), $service['revision'], AssignmentInput::ownFleet($driver, $vehicle), $reason, $accept);
+$optionOf = static fn (array $service, string $kind, string $id): array => array_column($operations->resources($service['mission_id'])[$kind], null, 'id')[$id];
+
+// 15a. Append-only history, idempotent retry, stale revision, search and database guards.
+$driverOperation = (string) Str::uuid();
+$driverA = $saveDriver(operation: $driverOperation);
+check($driverA['id'] === $driverOperation && $driverA['revision'] === 1 && $driverA['languages'] === ['en', 'es'], 'Driver is created from its operation id');
+check($saveDriver(operation: $driverOperation) == $driverA, 'Identical driver retry returns the original result');
+$conflicts(fn () => $saveDriver(['name' => 'Otro'], operation: $driverOperation), 'conflict', 'Altered driver retry conflicts');
+$conflicts(fn () => $saveVehicle(operation: $driverOperation), 'conflict', 'An operation id cannot be reused by a vehicle');
+$driverA = $saveDriver(['phone' => null], $driverA['id'], 1);
+$conflicts(fn () => $saveDriver([], $driverA['id'], 1), 'conflict', 'Stale driver revision conflicts');
+fails(fn () => $saveDriver([], (string) Str::uuid(), 1), OperationNotFound::class);
+$vehicleA = $saveVehicle();
+fails(fn () => $fleet->find(FleetKind::Vehicle, $driverA['id']), OperationNotFound::class);
+$driverHistory = $fleet->history(FleetKind::Driver, $driverA['id'], 1)['data'];
+check(array_column(array_column($driverHistory, 'after'), 'revision') === [2, 1] && $driverHistory[1]['before'] === null
+    && $driverHistory[0]['before']['phone'] === '809-555-0101' && $driverHistory[0]['after']['phone'] === null
+    && $driverHistory[0]['actor_name'] === 'Ops Integration Actor', 'Driver history keeps both versions and the visible author');
+$inactiveDriver = $saveDriver(['name' => 'Ángel Inactivo', 'active' => false]);
+check(array_column($fleet->list(FleetKind::Driver, ['q' => 'angel'], 1)['data'], 'id') === [$inactiveDriver['id']], 'Search ignores accents and case');
+check(array_column($fleet->list(FleetKind::Driver, ['active' => true], 1)['data'], 'id') === [$driverA['id']], 'Active filter excludes inactive drivers');
+check(array_column($fleet->list(FleetKind::Vehicle, ['q' => 'a-1234'], 1)['data'], 'id') === [$vehicleA['id']], 'Vehicles are searchable by plate');
+foreach (['DELETE FROM apollo_operations_drivers', 'DELETE FROM apollo_operations_vehicles', 'DELETE FROM apollo_operations_fleet_changes',
+    "UPDATE apollo_operations_fleet_changes SET fingerprint = repeat('a', 64)"] as $statement) {
+    fails(fn () => DB::transaction(fn () => DB::statement($statement)), QueryException::class);
+}
+
+$capabilitiesRef->capabilities = ['operations.view'];
+fails(fn () => $saveDriver(), AccessDenied::class);
+check($fleet->find(FleetKind::Driver, $driverA['id']) == $driverA, 'operations.view reads drivers');
+$capabilitiesRef->capabilities = ['operations.transition', 'reservations.view', 'reservations.manage'];
+fails(fn () => $fleet->list(FleetKind::Driver, [], 1), AccessDenied::class);
+fails(fn () => $fleet->history(FleetKind::Vehicle, $vehicleA['id'], 1), AccessDenied::class);
+$capabilitiesRef->capabilities = null;
+
+// 15b. Every block, and the exception that only a reason allows.
+$first = $bookMission('2032-01-20T10:00:00-04:00');
+$conflicts(fn () => $assignFleet($first, $inactiveDriver['id'], $vehicleA['id']), 'resource_inactive', 'Inactive driver blocks');
+fails(fn () => $assignFleet($first, (string) Str::uuid(), $vehicleA['id']), InvalidArgumentException::class);
+fails(fn () => $assignFleet($first, $driverA['id'], $driverA['id']), InvalidArgumentException::class);
+$foreignDriver = (string) Str::uuid();
+DB::table('apollo_operations_drivers')->insert(['operator_id' => 'operator-other', 'id' => $foreignDriver, 'name' => 'Ajeno', 'languages' => '[]',
+    'active'                                                  => true, 'unavailability' => '[]', 'revision' => 1]);
+fails(fn () => $assignFleet($first, $foreignDriver, $vehicleA['id']), InvalidArgumentException::class);
+check(! in_array($foreignDriver, array_column($operations->resources($first['mission_id'])['drivers'], 'id'), true), 'Options never include another operator');
+$expiredDriver = $saveDriver(['name' => 'Licencia vencida', 'licenseExpiresOn' => '2032-01-19']);
+$lastDayDriver = $saveDriver(['name' => 'Último día', 'licenseExpiresOn' => '2032-01-20']);
+$undatedDriver = $saveDriver(['name' => 'Sin fecha', 'licenseExpiresOn' => null]);
+$restingDriver = $saveDriver(['name' => 'De descanso', 'unavailability' => [
+    ['starts_at' => '2032-01-20T10:00:00-04:00', 'ends_at' => '2032-01-20T18:00:00-04:00', 'reason' => 'Descanso'],
+]]);
+$workshopVehicle = $saveVehicle(['name' => 'En taller', 'unavailability' => [
+    ['starts_at' => '2032-01-19T10:00:00-04:00', 'ends_at' => '2032-01-20T10:00:01-04:00', 'reason' => 'Mantenimiento'],
+]]);
+$smallVehicle = $saveVehicle(['name' => 'Sedán', 'passengerCapacity' => 1]);
+$conflicts(fn () => $assignFleet($first, $expiredDriver['id'], $vehicleA['id'], 'Con motivo'), 'license_expired', 'A reason never lifts an expired license');
+$conflicts(fn () => $assignFleet($first, $restingDriver['id'], $vehicleA['id'], 'Con motivo'), 'resource_unavailable', 'Driver unavailability blocks');
+$conflicts(fn () => $assignFleet($first, $driverA['id'], $workshopVehicle['id'], 'Con motivo'), 'resource_unavailable', 'Vehicle maintenance blocks');
+$conflicts(fn () => $assignFleet($first, $driverA['id'], $smallVehicle['id'], 'Con motivo'), 'capacity_exceeded', 'Capacity blocks');
+check($optionOf($first, 'drivers', $lastDayDriver['id'])['eligibility'] === 'eligible'
+    && $optionOf($first, 'drivers', $undatedDriver['id'])['warnings'] === ['license_missing']
+    && $optionOf($first, 'drivers', $expiredDriver['id'])['reasons'] === ['license_expired']
+    && $optionOf($first, 'vehicles', $smallVehicle['id'])['reasons'] === ['capacity_exceeded']
+    && ! array_key_exists('phone', $optionOf($first, 'drivers', $driverA['id'])),
+    'Options mark ineligible resources with their reasons and omit the phone');
+
+$assignOperation = (string) Str::uuid();
+$assignedFirst = $assignFleet($first, $driverA['id'], $vehicleA['id'], operation: $assignOperation);
+$fleetAssignment = ['kind' => 'own', 'driver_id' => $driverA['id'], 'vehicle_id' => $vehicleA['id'], 'driver_name' => 'Ana Chofer', 'vehicle_label' => 'Ficha 07'];
+check($assignedFirst['assignment'] === $fleetAssignment && $assignedFirst['attention'] === [], 'Assignment by id freezes both names');
+check($assignFleet($first, $driverA['id'], $vehicleA['id'], operation: $assignOperation) == $assignedFirst, 'Assignment retry is idempotent');
+$conflicts(fn () => $assignFleet($first, $lastDayDriver['id'], $vehicleA['id'], operation: $assignOperation), 'conflict', 'Altered assignment retry conflicts');
+$conflicts(fn () => $assignFleet($first, $driverA['id'], $vehicleA['id']), 'conflict', 'Stale mission revision conflicts');
+check($optionOf($first, 'drivers', $driverA['id'])['eligibility'] === 'eligible', 'A mission does not overlap itself');
+
+$near = $bookMission('2032-01-20T10:59:00-04:00');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $smallVehicle['id']), 'capacity_exceeded', 'A block prevails over an overlap');
+$vehicleB = $saveVehicle(['name' => 'Ficha 08', 'plate' => null]);
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id']), 'resource_overlap', 'Same driver 59 minutes away needs a reason');
+$conflicts(fn () => $assignFleet($near, $lastDayDriver['id'], $vehicleA['id']), 'resource_overlap', 'Same vehicle 59 minutes away needs a reason');
+$bigVehicle = $saveVehicle(['name' => 'Ficha 09', 'plate' => null]);
+$exact = $bookMission('2032-01-20T11:00:00-04:00');
+check($optionOf($exact, 'drivers', $driverA['id'])['eligibility'] === 'eligible', 'Exactly 60 minutes away needs no reason');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id'], 'Cambio de chofer'), 'resource_overlap', 'A reason alone never accepts an overlap');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id'], accept: true), 'resource_overlap', 'Accepting an overlap still needs a reason');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $smallVehicle['id'], 'Con motivo', accept: true), 'capacity_exceeded', 'Accepting an overlap lifts no other block');
+$conflicts(fn () => $assignFleet($near, $inactiveDriver['id'], $vehicleB['id'], 'Con motivo', accept: true), 'resource_inactive', 'Accepting an overlap never enables an inactive driver');
+$conflicts(fn () => $assignFleet($near, $expiredDriver['id'], $vehicleB['id'], 'Con motivo', accept: true), 'license_expired', 'Accepting an overlap never lifts an expired license');
+$conflicts(fn () => $assignFleet($near, $restingDriver['id'], $vehicleB['id'], 'Con motivo', accept: true), 'resource_unavailable', 'Accepting an overlap never lifts unavailability');
+check($operations->findService($near['id'])['revision'] === 1 && count($operations->events($near['id'], 1)['data']) === 1, 'Rejected overlaps write nothing');
+foreach ([AssignmentInput::own('Ana', 'Van'), AssignmentInput::supplier($transportSupplierId, null, null), AssignmentInput::clear()] as $withoutIds) {
+    fails(fn () => $operations->assign($near['mission_id'], (string) Str::uuid(), 1, $withoutIds, 'Con motivo', true), InvalidArgumentException::class);
+}
+$overlapOperation = (string) Str::uuid();
+$nearAssigned = $assignFleet($near, $driverA['id'], $vehicleB['id'], 'Mismo hotel de origen', $overlapOperation, true);
+$overlapEvent = $operations->events($near['id'], 1)['data'][0];
+check($nearAssigned['attention'] === [] && ! array_key_exists('overlap_accepted', $nearAssigned)
+    && $overlapEvent['reason'] === 'Mismo hotel de origen' && $overlapEvent['after']['overlap_accepted'] === true
+    && ! array_key_exists('overlap_accepted', $overlapEvent['before'])
+    && ! str_contains(json_encode($overlapEvent, JSON_THROW_ON_ERROR), $first['mission_id']),
+    'The accepted overlap stays in its event without data of the other service');
+check($assignFleet($near, $driverA['id'], $vehicleB['id'], 'Mismo hotel de origen', $overlapOperation, true) == $nearAssigned, 'Accepted overlap retry is idempotent');
+$conflicts(fn () => $assignFleet($near, $driverA['id'], $vehicleB['id'], 'Mismo hotel de origen', $overlapOperation), 'conflict', 'The acceptance is part of the operation');
+check(DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)->where('operation_id', $assignOperation)->value('fingerprint')
+    === hash('sha256', json_encode(['action' => 'assign', 'mission_id' => $first['mission_id'], 'expected_revision' => 1,
+        'assignment'                         => ['kind' => 'own', 'driver_id' => $driverA['id'], 'vehicle_id' => $vehicleA['id']], 'reason' => null], JSON_THROW_ON_ERROR)),
+    'Requests without acceptance keep their previous fingerprint');
+$exactAssigned = $assignFleet($exact, $lastDayDriver['id'], $bigVehicle['id'], accept: true);
+check(! array_key_exists('overlap_accepted', $operations->events($exact['id'], 1)['data'][0]['after']), 'An unnecessary acceptance is ignored and not recorded');
+$conflicts(fn () => $assignFleet($exactAssigned, $driverA['id'], $bigVehicle['id'], 'Cambio de chofer'), 'resource_overlap',
+    'Reassigning for another reason never accepts a new overlap');
+
+// Overlaps cross the Santo Domingo midnight and ignore withdrawn missions.
+$beforeMidnight = $bookMission('2032-01-21T23:40:00-04:00');
+$afterMidnight = $bookMission('2032-01-22T00:10:00-04:00');
+$assignFleet($beforeMidnight, $driverA['id'], $vehicleA['id']);
+$conflicts(fn () => $assignFleet($afterMidnight, $driverA['id'], $vehicleB['id']), 'resource_overlap', 'Overlap crosses midnight');
+$setStatus($beforeMidnight['reservation'], 1, ReservationStatus::Cancelled);
+$withdrawnFleet = $operations->findService($beforeMidnight['id']);
+check($withdrawnFleet['closed'] === true && $withdrawnFleet['assignment'] === $fleetAssignment && $withdrawnFleet['attention'] === [],
+    'Withdrawn mission keeps its assignment without attention');
+$assignFleet($afterMidnight, $driverA['id'], $vehicleB['id']);
+$conflicts(fn () => $operations->resources($beforeMidnight['mission_id']), 'invalid_transition', 'A withdrawn mission has no assignment options');
+
+// 15c. Later changes never unassign: they raise attention until the mission passes a review.
+$moved = $bookMission('2032-01-30T10:00:00-04:00');
+$van = $saveVehicle(['name' => 'Ficha 04', 'passengerCapacity' => 4]);
+$movedAssignment = $assignFleet($moved, $driverA['id'], $van['id'])['assignment'];
+$reservations->apply(opsReservationCommand($moved['reservation'], (string) Str::uuid(), 1, '2032-01-30T10:00:00-04:00', 5));
+$overCapacity = $operations->findService($moved['id']);
+check($overCapacity['assignment'] === $movedAssignment && $overCapacity['attention'] === ['route_changed', 'resource_conflict'],
+    'More passengers than seats raises resource_conflict without unassigning');
+check(array_column($operations->listServices('2032-01-30', [], 1)['data'], 'attention') === [['route_changed', 'resource_conflict']], 'The list derives the same attention');
+$conflicts(fn () => $operations->reviewRoute($moved['mission_id'], (string) Str::uuid(), $overCapacity['revision'], 'Reviso', true), 'capacity_exceeded',
+    'A review cannot keep a vehicle without enough seats');
+$bus = $saveVehicle(['name' => 'Autobús', 'passengerCapacity' => 30]);
+$reassigned = $assignFleet($overCapacity, $driverA['id'], $bus['id']);
+check(! in_array('resource_conflict', $reassigned['attention'], true), 'Reassigning clears resource_conflict');
+
+$other = $bookMission('2032-01-24T10:00:00-04:00');
+$assignFleet($other, $driverA['id'], $vehicleB['id']);
+$shifting = $bookMission('2032-01-24T14:00:00-04:00');
+$assignFleet($shifting, $driverA['id'], $vehicleA['id']);
+$reservations->apply(opsReservationCommand($shifting['reservation'], (string) Str::uuid(), 1, '2032-01-24T10:30:00-04:00'));
+$shifted = $operations->findService($shifting['id']);
+check($shifted['attention'] === ['route_changed', 'resource_conflict'], 'A schedule change into an overlap raises resource_conflict');
+$conflicts(fn () => $operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], null), 'resource_overlap', 'Reviewing an overlap needs its acceptance');
+$conflicts(fn () => $operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], 'Hora confirmada'), 'resource_overlap', 'A review reason alone never accepts an overlap');
+$conflicts(fn () => $operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $shifted['revision'], null, true), 'resource_overlap', 'Accepting an overlap in a review needs a reason');
+check($operations->findService($shifting['id'])['revision'] === $shifted['revision'], 'Rejected reviews write nothing');
+$reviewOperation = (string) Str::uuid();
+$reviewShifted = static fn (bool $accept): array => $operations->reviewRoute($shifting['mission_id'], $reviewOperation, $shifted['revision'], 'Traslado compartido', $accept);
+$reviewedOverlap = $reviewShifted(true);
+check($reviewedOverlap['attention'] === [] && $operations->events($shifting['id'], 1)['data'][0]['after']['overlap_accepted'] === true, 'An accepted review clears resource_conflict and is recorded');
+check($reviewShifted(true) == $reviewedOverlap, 'Accepted review retry is idempotent');
+$conflicts(fn () => $reviewShifted(false), 'conflict', 'The acceptance is part of the review operation');
+$reservations->apply(opsReservationCommand($shifting['reservation'], (string) Str::uuid(), 2, '2032-01-24T16:00:00-04:00'));
+$operations->reviewRoute($shifting['mission_id'], (string) Str::uuid(), $reviewedOverlap['revision'] + 1, null, true);
+check(! array_key_exists('overlap_accepted', $operations->events($shifting['id'], 1)['data'][0]['after']), 'A review without overlap ignores the acceptance');
+
+// 15d. Deactivating keeps past assignments; renaming does not rewrite frozen names.
+$driverA = $saveDriver(['name' => 'Ana Renombrada', 'phone' => null, 'active' => false], $driverA['id'], $driverA['revision']);
+$afterDeactivation = $operations->findService($first['id']);
+check($afterDeactivation['assignment'] === $fleetAssignment && $afterDeactivation['attention'] === ['resource_conflict'] && $afterDeactivation['revision'] === $assignedFirst['revision'],
+    'Deactivation keeps the assignment and flags the pending mission');
+$started = $operations->transition($first['mission_id'], (string) Str::uuid(), $assignedFirst['revision'], 'in_progress', null);
+check($started['assignment'] === $fleetAssignment && $started['attention'] === [], 'Execution keeps the frozen assignment');
+$driverA = $saveDriver(['phone' => null], $driverA['id'], $driverA['revision']);
+
+// 15e. Free text, suppliers and excursions behave as before, and no-show keeps the ids.
+$legacyText = $bookMission('2032-01-31T10:00:00-04:00');
+$legacyAssigned = $operations->assign($legacyText['mission_id'], (string) Str::uuid(), 1, AssignmentInput::own('Ana Chofer', 'Ficha 07'), null);
+check($legacyAssigned['assignment'] === ['kind' => 'own', 'driver_name' => 'Ana Chofer', 'vehicle_label' => 'Ficha 07'] && $legacyAssigned['attention'] === [],
+    'Free-text assignment is still accepted and read without ids');
+$noShowById = $assignFleet($legacyAssigned, $driverA['id'], $vehicleA['id']);
+$switched = $operations->assign($legacyText['mission_id'], (string) Str::uuid(), $noShowById['revision'], AssignmentInput::supplier($transportSupplierId, null, null), null);
+check($switched['assignment']['kind'] === 'supplier' && DB::table('apollo_operations_missions')->where('id', $legacyText['mission_id'])->value('driver_id') === null,
+    'Switching to a supplier releases the own fleet');
+$noShowById = $assignFleet($switched, $driverA['id'], $vehicleA['id']);
+$clockRef->now = new DateTimeImmutable('2032-01-31T12:00:00-04:00');
+$noShowFleet = $operations->recordNoShow($legacyText['mission_id'], (string) Str::uuid(), $noShowById['revision'], NoShowInput::create(
+    '2032-01-31T10:00:00-04:00', '2032-01-31T10:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2032-01-31T10:05:00-04:00', 'result' => 'no_answer']], 'No llegó',
+));
+check($noShowFleet['execution_status'] === 'no_show' && $noShowFleet['assignment'] === $fleetAssignment && $noShowFleet['attention'] === [], 'No-show keeps the assignment by id');
+$fleetExcursionId = (string) Str::uuid();
+$reservations->apply($excResCmd($fleetExcursionId, 0, '2032-01-31', supplier: $excSupplierA));
+$fleetExcursion = $operations->listServices('2032-01-31', ['type' => 'excursion'], 1)['data'][0];
+fails(fn () => $assignFleet($fleetExcursion, $driverA['id'], $vehicleA['id'], 'Con motivo'), InvalidArgumentException::class);
+fails(fn () => $operations->resources($fleetExcursion['mission_id']), InvalidArgumentException::class);
+
+// 15f. Real races: whoever holds the driver or the vehicle first decides what the other one sees.
+$fleetContender = static function (array $service, string $driver, string $vehicle, callable $winner): array {
+    $connection = 'apollo-ops-fleet-'.Str::uuid();
+    $process = new Process([PHP_BINARY, __FILE__, 'assign-contender'], input: json_encode([
+        'mission_id' => $service['mission_id'], 'operation_id' => (string) Str::uuid(), 'expected_revision' => $service['revision'],
+        'connection' => $connection, 'driver_id' => $driver, 'vehicle_id' => $vehicle,
+    ], JSON_THROW_ON_ERROR), timeout: 55);
+
+    return json_decode(postgresContender($process, $connection, $winner, 'transactionid'), true, flags: JSON_THROW_ON_ERROR);
+};
+$raceOne = $bookMission('2032-01-26T10:00:00-04:00');
+$raceTwo = $bookMission('2032-01-26T10:30:00-04:00');
+check($fleetContender($raceTwo, $driverA['id'], $vehicleB['id'], fn () => $assignFleet($raceOne, $driverA['id'], $vehicleA['id'])) === ['error' => 'resource_overlap']
+    && $operations->findService($raceTwo['id'])['assignment'] === null, 'Two simultaneous assignments of a driver cannot bypass the overlap');
+check($fleetContender($raceTwo, $undatedDriver['id'], $bus['id'], fn () => $operations->assign($raceOne['mission_id'], (string) Str::uuid(), 2,
+    AssignmentInput::ownFleet($driverA['id'], $bus['id']), null)) === ['error' => 'resource_overlap'], 'Two simultaneous assignments of a vehicle cannot bypass the overlap');
+check($fleetContender($raceTwo, $undatedDriver['id'], $vehicleB['id'], fn () => $saveDriver(['name' => 'Sin fecha', 'licenseExpiresOn' => null, 'active' => false],
+    $undatedDriver['id'], 1)) === ['error' => 'resource_inactive'], 'A simultaneous deactivation is seen by the assignment');
+
+// 15g. SQL invariants and protected rollback.
+foreach ([['driver_id' => null], ['assignment_kind' => 'supplier', 'supplier_id' => $transportSupplierId], ['driver_id' => $foreignDriver]] as $invalid) {
+    fails(fn () => DB::transaction(fn () => DB::table('apollo_operations_missions')->where('id', $raceOne['mission_id'])->update($invalid)), QueryException::class);
+}
+try {
+    $fleetMigration->down();
+    check(false, 'Fleet rollback must refuse once there is data');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back operations fleet'), 'Fleet rollback explains its refusal');
+}
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

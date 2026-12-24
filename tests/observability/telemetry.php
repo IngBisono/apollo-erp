@@ -76,6 +76,16 @@ telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/no-s
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/no-show', 'GET') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/assignment', 'DELETE') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/operations/suppliers', 'POST') === 'other');
+foreach (['drivers', 'vehicles'] as $fleet) {
+    telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet, 'GET') === 'catalog');
+    telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet, 'POST') === 'catalog');
+    telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet.'/private', 'GET') === 'catalog');
+    telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet.'/private', 'PATCH') === 'catalog');
+    telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet.'/private/history', 'GET') === 'catalog');
+    telemetryCheck(RedMetrics::route('api/apollo/v1/operations/'.$fleet.'/private', 'DELETE') === 'other');
+}
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/resources', 'GET') === 'catalog');
+telemetryCheck(RedMetrics::route('api/apollo/v1/operations/missions/private/resources', 'POST') === 'other');
 telemetryCheck(RedMetrics::route('api/apollo/v1/identity/memberships/private', 'PATCH') === 'membership_revise');
 telemetryCheck(RedMetrics::route('api/apollo/v1/private@example.invalid') === 'other');
 $rejected = false;

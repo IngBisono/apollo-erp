@@ -840,6 +840,48 @@ route('get', operationsPath + '/services/{id}/events', async local => {
 }, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}/events`),
   other.operations.serviceId, absent.membership, 404, 'not_found'));
 
+const fleetBody = {
+  drivers: revision => ({ operation_id: randomUUID(), expected_revision: revision, name: 'Chofer aislado', phone: null,
+    languages: [], license_expires_on: null, active: true, unavailability: [] }),
+  vehicles: revision => ({ operation_id: randomUUID(), expected_revision: revision, name: 'Unidad aislada', plate: null,
+    vehicle_type: 'Van', passenger_capacity: 8, luggage_capacity: null, active: true, unavailability: [] }),
+};
+for (const [kind, body] of Object.entries(fleetBody)) {
+  const path = `${operationsPath}/${kind}`;
+  route('post', path, async local => {
+    local.fleet = { ...local.fleet, [kind]: expect(await admin(local, 'post', path, body(0)), 200).id };
+  }, foreignActor('post', path, () => body(0)));
+  route('get', path, async local => {
+    assert.deepEqual(expect(await admin(local, 'get', path), 200).map(row => row.id), [local.fleet[kind]]);
+  }, foreignActor('get', path));
+  route('get', `${path}/{id}`, async local => {
+    assert.equal(expect(await admin(local, 'get', `${path}/${local.fleet[kind]}`), 200).id, local.fleet[kind]);
+  }, (local, other) => equivalent(id => admin(local, 'get', `${path}/${id}`), other.fleet[kind], absent.membership, 404, 'not_found'));
+  route('patch', `${path}/{id}`, async local => {
+    assert.equal(expect(await admin(local, 'patch', `${path}/${local.fleet[kind]}`, body(1)), 200).revision, 2);
+  }, (local, other) => equivalent(id => admin(local, 'patch', `${path}/${id}`, body(1)), other.fleet[kind], absent.membership, 404, 'not_found'));
+  route('get', `${path}/{id}/history`, async local => {
+    const history = expect(await admin(local, 'get', `${path}/${local.fleet[kind]}/history`), 200);
+    assert.equal(history.length, 2);
+    assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+  }, (local, other) => equivalent(id => admin(local, 'get', `${path}/${id}/history`), other.fleet[kind], absent.membership, 404, 'not_found'));
+}
+route('get', operationsPath + '/missions/{id}/resources', async local => {
+  const options = expect(await admin(local, 'get', `${operationsPath}/missions/${local.operations.missionId}/resources`), 200);
+  assert.deepEqual(options.drivers.map(row => row.id), [local.fleet.drivers]);
+  assert.deepEqual(options.vehicles.map(row => row.id), [local.fleet.vehicles]);
+}, async (local, other) => {
+  await equivalent(id => admin(local, 'get', `${operationsPath}/missions/${id}/resources`),
+    other.operations.missionId, absent.membership, 404, 'not_found');
+  // A foreign driver or vehicle is indistinguishable from one that does not exist.
+  for (const field of ['driver_id', 'vehicle_id']) {
+    await equivalent(id => admin(local, 'post', `${operationsPath}/missions/${local.operations.missionId}/assignment`, {
+      operation_id: randomUUID(), expected_revision: local.operations.revision, reason: 'Aislamiento',
+      assignment: { kind: 'own', driver_id: local.fleet.drivers, vehicle_id: local.fleet.vehicles, [field]: id },
+    }), other.fleet[field === 'driver_id' ? 'drivers' : 'vehicles'], absent.membership, 422, 'validation_failed');
+  }
+});
+
 // The lifecycle uses its own reservation: the shared one already has a service in progress.
 const lifecycleAction = (installation, id, action, body) => admin(installation, 'post', `${reservationPath}/${id}/${action}`, body);
 const statusBody = (revision, reason) => ({ operation_id: randomUUID(), expected_revision: revision, ...(reason ? { reason } : {}) });
