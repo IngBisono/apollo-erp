@@ -32,9 +32,22 @@ final readonly class PostgresExcursionDirectory implements ExcursionDirectory
 
     public function hasSupplier(string $operator, string $excursionId, string $supplierId): bool
     {
+        if (! ExcursionText::isId($excursionId) || ! ExcursionText::isId($supplierId)) {
+            return false;
+        }
         $excursion = $this->store->findExcursion($operator, $excursionId);
 
         return in_array($supplierId, $excursion['supplier_ids'] ?? [], true);
+    }
+
+    public function supplierIds(string $operator, string $excursionId): ?array
+    {
+        if (! ExcursionText::isId($excursionId)) {
+            return null;
+        }
+        $excursion = $this->store->findExcursion($operator, $excursionId);
+
+        return $excursion === null ? null : $excursion['supplier_ids'];
     }
 
     public function pickup(string $operator, string $excursionId, string $lodgingId, ?string $shiftId, ?string $supplierId = null): ?array

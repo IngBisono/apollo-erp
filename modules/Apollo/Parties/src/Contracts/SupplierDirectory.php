@@ -12,6 +12,9 @@ interface SupplierDirectory
     /** @return list<array{id: string, name: string}> */
     public function transportSuppliers(string $operator): array;
 
+    /** @return list<array{id: string, name: string}> */
+    public function suppliersForService(string $operator, string $service): array;
+
     /**
      * @param  list<string>  $ids
      * @return array<string, ?string>

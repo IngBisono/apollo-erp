@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Apollo\Catalog\CatalogServiceProvider;
+use Apollo\Excursions\Application\ExcursionCommand;
+use Apollo\Excursions\Application\Excursions;
+use Apollo\Excursions\Domain\ExcursionInput;
 use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
@@ -24,6 +27,7 @@ use Apollo\Rates\Domain\TransferTerms;
 use Apollo\Rates\RatesServiceProvider;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationConflict;
+use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Contracts\OperationalStatusDirectory;
@@ -32,6 +36,7 @@ use Apollo\Reservations\Contracts\RouteSyncConflict;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
+use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
@@ -108,7 +113,9 @@ if (($argv[1] ?? '') === 'assign-contender') {
             $input['mission_id'],
             $input['operation_id'],
             (int) $input['expected_revision'],
-            AssignmentInput::own('Contender Driver', 'Contender Van'),
+            isset($input['supplier_id'])
+                ? AssignmentInput::supplier($input['supplier_id'], null, null)
+                : AssignmentInput::own('Contender Driver', 'Contender Van'),
             null,
         );
         check(false, 'Competing assignment with stale revision must fail');
@@ -295,10 +302,14 @@ check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['ch
 $incompatibleEvents = static fn () => DB::table('apollo_operations_mission_events')
     ->where(static fn ($query) => $query
         ->whereIn('event_type', ['route_removed', 'reservation_suspended', 'reservation_cancelled', 'reservation_reactivated'])
-        ->orWhereJsonContains('changed_fields', 'lead_name'));
+        ->orWhereRaw("jsonb_exists_any(changed_fields, array['lead_name','excursion','service_date','shift','lodging','pickup','supplier'])")
+        ->orWhereIn('mission_id', static function ($sub): void {
+            $sub->select('id')->from('apollo_operations_missions')->where('service_type', 'excursion');
+        }));
 $incompatibleHistory = static fn (): array => [
     DB::table('apollo_operations_missions')->where('closed', true)->orderBy('id')->pluck('id')->all(),
     $incompatibleEvents()->orderBy('operation_id')->pluck('operation_id')->all(),
+    DB::table('apollo_operations_services')->where('service_type', 'excursion')->orderBy('id')->pluck('id')->all(),
 ];
 $withCompatibleHistory = static function (callable $test) use ($incompatibleEvents, $incompatibleHistory): void {
     DB::beginTransaction();
@@ -306,11 +317,22 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
         DB::statement('ALTER TABLE apollo_operations_mission_events DISABLE TRIGGER apollo_operations_mission_events_append_only');
         $incompatibleEvents()->delete();
         DB::statement('ALTER TABLE apollo_operations_mission_events ENABLE TRIGGER apollo_operations_mission_events_append_only');
+        DB::statement('ALTER TABLE apollo_operations_mission_services DISABLE TRIGGER apollo_operations_mission_services_immutable');
+        DB::table('apollo_operations_mission_services')->whereIn('service_id', static function ($query): void {
+            $query->select('id')->from('apollo_operations_services')->where('service_type', 'excursion');
+        })->delete();
+        DB::statement('ALTER TABLE apollo_operations_mission_services ENABLE TRIGGER apollo_operations_mission_services_immutable');
+        DB::statement('ALTER TABLE apollo_operations_services DISABLE TRIGGER apollo_operations_services_immutable');
+        DB::table('apollo_operations_services')->where('service_type', 'excursion')->delete();
+        DB::statement('ALTER TABLE apollo_operations_services ENABLE TRIGGER apollo_operations_services_immutable');
         DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_withdrawn_final');
+        DB::statement('ALTER TABLE apollo_operations_missions DISABLE TRIGGER apollo_operations_missions_retain');
+        DB::table('apollo_operations_missions')->where('service_type', 'excursion')->delete();
         DB::table('apollo_operations_missions')->where('closed', true)
             ->update(['closed' => false, 'closed_cause' => null, 'closed_scheduled_at' => null]);
+        DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_retain');
         DB::statement('ALTER TABLE apollo_operations_missions ENABLE TRIGGER apollo_operations_missions_withdrawn_final');
-        check($incompatibleHistory() === [[], []], 'Rollback checks start without incompatible history');
+        check($incompatibleHistory() === [[], [], []], 'Rollback checks start without incompatible history');
         $test();
     } finally {
         DB::rollBack();
@@ -320,18 +342,22 @@ $withCompatibleHistory = static function (callable $test) use ($incompatibleEven
 $sharedHistory = $incompatibleHistory();
 $syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_23_000001_sync_all_transfer_routes.php';
 $withdrawalMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_24_000002_withdraw_reservation_missions.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $unassignedSvcId, $operations): void {
+$excursionServicesMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_25_000001_support_excursion_services.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $unassignedSvcId, $operations): void {
+    $excursionServicesMigration->down();
+    check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_services', 'service_type'), 'Excursion operations rollback removes service_type');
     $withdrawalMigration->down();
     $syncMigration->down();
     check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'), 'Rollback restores the previous mission schema');
     $syncMigration->up();
     $withdrawalMigration->up();
+    $excursionServicesMigration->up();
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -350,6 +376,7 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $excursionServicesMigration->down();
             $withdrawalMigration->down();
             $syncMigration->down();
             check(false, 'Rollback must reject incompatible operations history: '.$history);
@@ -358,7 +385,8 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
         }
     });
 }
-check($incompatibleHistory() === $sharedHistory && DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed'),
+check($incompatibleHistory() === $sharedHistory && DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'closed')
+    && DB::getSchemaBuilder()->hasColumn('apollo_operations_services', 'service_type'),
     'Migration rollback checks leave shared history and schema untouched');
 
 // 6b. Legacy route created without an operations service is backfilled on first reservation edit.
@@ -751,6 +779,258 @@ try {
     check(false, 'Rollback must reject withdrawal history');
 } catch (QueryException $error) {
     check(str_contains($error->getMessage(), 'Cannot roll back reservation withdrawals'), 'Withdrawal rollback explains its refusal');
+}
+
+// 13. Excursion operational services: supplier-only, initial proposal vs operational truth, lifecycle, restore, backfill, concurrency & batching.
+$excSupplierA = $excursionSupplierId;
+$excSupplierB = (string) Str::uuid();
+$parties->apply(new PartyCommand(PartyKind::Supplier, null, $excSupplierB, $excSupplierB, 0, true, null, ['excursion'], null,
+    new PartnerDetails('Excursiones B', null, null, null), null));
+$excSupplierOther = (string) Str::uuid();
+$parties->apply(new PartyCommand(PartyKind::Supplier, null, $excSupplierOther, $excSupplierOther, 0, true, null, ['excursion'], null,
+    new PartnerDetails('Excursiones Otra', null, null, null), null));
+check(array_column($supplierDirectory->suppliersForService(OPS_OPERATOR, 'excursion'), 'id') === [$excSupplierB, $excSupplierOther, $excSupplierA],
+    'SupplierDirectory lists active excursion suppliers sorted by name');
+
+$excursions = $app->make(Excursions::class);
+$excursionAId = (string) Str::uuid();
+$excursionAShiftId = (string) Str::uuid();
+$excursionA = $excursions->applyExcursion(new ExcursionCommand(
+    $excursionAId, $excursionAId, 0,
+    new ExcursionInput(
+        'Ops Excursión A', null, true, 240, true, true, true, 1, 20, [1, 2, 3, 4, 5, 6, 7], [], [],
+        [
+            ['id' => $excursionAShiftId, 'name' => 'Mañana', 'departure_time' => '09:00', 'active' => true],
+            ['id' => null, 'name' => 'Tarde', 'departure_time' => '14:00', 'active' => true],
+        ],
+        [$excSupplierA, $excSupplierB],
+    ),
+));
+$excursionAShift2Id = $excursionA['shifts'][1]['id'];
+$excursionBId = (string) Str::uuid();
+$excursionBShiftId = (string) Str::uuid();
+$excursions->applyExcursion(new ExcursionCommand(
+    $excursionBId, $excursionBId, 0,
+    new ExcursionInput(
+        'Ops Excursión B', null, true, 180, true, true, true, 1, 20, [1, 2, 3, 4, 5, 6, 7], [], [],
+        [['id' => $excursionBShiftId, 'name' => 'Único', 'departure_time' => '10:00', 'active' => true]],
+        [$excSupplierOther],
+    ),
+));
+
+check(array_column($operations->suppliers('excursion', $excursionAId), 'id') === [$excSupplierB, $excSupplierA]
+    && array_column($operations->suppliers('excursion', $excursionBId), 'id') === [$excSupplierOther],
+    'Operations suppliers filters active excursion suppliers by excursion');
+
+$excResCmd = static fn (
+    string $id,
+    int $revision,
+    string $date,
+    string $excId = '',
+    string $shift = '',
+    ?string $supplier = null,
+    ?string $pickupTime = '08:15',
+    ?string $pickupLoc = 'Lobby Principal',
+    string $notes = 'Nota excursión',
+    int $adults = 2,
+    bool $reactivate = false,
+): ReservationCommand => new ReservationCommand(
+    $id,
+    $revision === 0 ? $id : (string) Str::uuid(),
+    $revision,
+    new ReservationHeaderInput('Titular Excursión', null, '809-555-0177', $adults, 0, 0, [], 'es', $notes, 'Internal '.$notes, 'office', null, null, null, false, null),
+    [],
+    new ExcursionReservationInput($excId ?: $excursionAId, $date, $shift ?: $excursionAShiftId, OPS_LODGING, $supplier, true, $pickupTime, $pickupLoc, 'Detalle privado'),
+    reactivate: $reactivate,
+);
+
+// Atomic rollback when RouteSync fails on excursion reservation.
+$app->instance(RouteSync::class, $failingSync);
+$rollbackExcResId = (string) Str::uuid();
+try {
+    $app->make(Reservations::class)->apply($excResCmd($rollbackExcResId, 0, '2032-02-01', supplier: $excSupplierA));
+    check(false, 'Excursion RouteSync failure must roll back reservation');
+} catch (RuntimeException) {
+    check(DB::table('apollo_reservations')->where('id', $rollbackExcResId)->doesntExist()
+        && DB::table('apollo_reservation_excursions')->where('reservation_id', $rollbackExcResId)->doesntExist()
+        && DB::table('apollo_operations_services')->where('reservation_id', $rollbackExcResId)->doesntExist(),
+        'Operations failure rolls back excursion reservation atomically');
+}
+$app->instance(RouteSync::class, $originalSync);
+
+// Create excursion without supplier -> mission born unassigned; later Reservations sets supplier -> mission takes it.
+$noSupExcId = (string) Str::uuid();
+$reservations->apply($excResCmd($noSupExcId, 0, '2032-02-02', supplier: null));
+$noSupSvc = $operations->listServices('2032-02-02', ['type' => 'excursion'], 1)['data'][0];
+check($noSupSvc['type'] === 'excursion' && $noSupSvc['planning_status'] === 'unassigned' && $noSupSvc['assignment'] === null
+    && $noSupSvc['excursion_name'] === 'Ops Excursión A' && $noSupSvc['shift_name'] === 'Mañana'
+    && $noSupSvc['pickup']['lodging_name'] === 'Ops Hotel' && $noSupSvc['pickup']['time'] === '08:15',
+    'Excursion without supplier is born unassigned with full projection');
+$reservations->apply($excResCmd($noSupExcId, 1, '2032-02-02', supplier: $excSupplierA));
+$tookSupSvc = $operations->findService($noSupSvc['id']);
+check($tookSupSvc['planning_status'] === 'assigned' && $tookSupSvc['route_changed'] === false
+    && $tookSupSvc['assignment']['supplier_id'] === $excSupplierA && $tookSupSvc['revision'] === 2,
+    'Unassigned excursion mission takes newly selected supplier from Reservations');
+check($operations->events($noSupSvc['id'], 1)['data'][0]['changed_fields'] === ['supplier'],
+    'Taking new supplier records supplier in changed_fields');
+
+// Own fleet, transport-only supplier, inactive supplier, or supplier for another excursion are all rejected.
+fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::own('Chofer', 'Bus'), null), InvalidArgumentException::class);
+fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::supplier($transportSupplierId, null, null), null), InvalidArgumentException::class);
+fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::supplier($excSupplierOther, null, null), null), InvalidArgumentException::class);
+DB::table('apollo_parties_profiles')->where('operator_id', OPS_OPERATOR)->where('id', $excSupplierB)->update(['active' => false]);
+fails(fn () => $operations->assign($tookSupSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::supplier($excSupplierB, null, null), null), InvalidArgumentException::class);
+DB::table('apollo_parties_profiles')->where('operator_id', OPS_OPERATOR)->where('id', $excSupplierB)->update(['active' => true]);
+
+// DB constraint rejects own assignment on excursion mission.
+try {
+    DB::table('apollo_operations_missions')->where('operator_id', OPS_OPERATOR)->where('id', $tookSupSvc['mission_id'])
+        ->update(['assignment_kind' => 'own', 'supplier_id' => null, 'driver_name' => 'Fake', 'vehicle_label' => 'Van']);
+    check(false, 'PostgreSQL must forbid own assignment on excursion mission');
+} catch (QueryException $error) {
+    check($error->getCode() === '23514', 'Excursion supplier-only SQL constraint holds');
+}
+
+// Create excursion WITH supplier -> born assigned; Operations reassigns to B; Reservations changes supplier/excursion -> route_changed without overwriting B!
+$excId = (string) Str::uuid();
+$reservations->apply($excResCmd($excId, 0, '2032-02-03', supplier: $excSupplierA));
+$excSvc = $operations->listServices('2032-02-03', ['type' => 'excursion'], 1)['data'][0];
+check($excSvc['planning_status'] === 'assigned' && $excSvc['assignment']['supplier_id'] === $excSupplierA
+    && $excSvc['assignment']['supplier_name'] === 'Excursiones Solo', 'Excursion with supplier is born assigned');
+$opsReassigned = $operations->assign($excSvc['mission_id'], (string) Str::uuid(), 1, AssignmentInput::supplier($excSupplierB, null, null), null);
+check($opsReassigned['assignment']['supplier_id'] === $excSupplierB && $reservations->find($excId)['excursion']['supplier_id'] === $excSupplierA,
+    'Operations reassigns mission supplier without modifying the reservation');
+
+// Unassign in Operations, then Reservations edits pickup WITHOUT changing supplier -> stays unassigned!
+$unassignedExc = $operations->assign($excSvc['mission_id'], (string) Str::uuid(), 2, AssignmentInput::clear(), null);
+check($unassignedExc['planning_status'] === 'unassigned', 'Operations can unassign pending excursion');
+$reservations->apply($excResCmd($excId, 1, '2032-02-03', supplier: $excSupplierA, pickupTime: '08:20'));
+check($operations->findService($excSvc['id'])['planning_status'] === 'unassigned',
+    'Reservations edit without supplier change keeps Operations-unassigned mission unassigned');
+
+// Operations assigns B again; Reservations changes reservation to Excursion B + SupplierOther -> mission keeps B with route_changed=true!
+$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 4, AssignmentInput::supplier($excSupplierB, null, null), null);
+$reservations->apply($excResCmd($excId, 2, '2032-02-03', $excursionBId, $excursionBShiftId, $excSupplierOther, '09:15'));
+$afterExcChange = $operations->findService($excSvc['id']);
+check($afterExcChange['route_changed'] === true && $afterExcChange['assignment']['supplier_id'] === $excSupplierB
+    && $afterExcChange['excursion_id'] === $excursionBId && $afterExcChange['shift_name'] === 'Único',
+    'Changing excursion and supplier on assigned reservation flags route_changed without overwriting mission supplier');
+check($operations->events($excSvc['id'], 1)['data'][0]['changed_fields'] === ['excursion', 'shift', 'pickup', 'supplier'],
+    'Excursion change event records changed fields including excursion and supplier');
+// Old excursion supplier B is no longer valid for Excursion B!
+fails(fn () => $operations->assign($excSvc['mission_id'], (string) Str::uuid(), 6, AssignmentInput::supplier($excSupplierA, null, null), null), InvalidArgumentException::class);
+$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 6, AssignmentInput::supplier($excSupplierOther, null, null), null);
+$operations->transition($excSvc['mission_id'], (string) Str::uuid(), 7, 'in_progress', null);
+try {
+    $reservations->apply($excResCmd($excId, 3, '2032-02-03', $excursionBId, $excursionBShiftId, $excSupplierOther, '09:30'));
+    check(false, 'In-progress excursion must reject pickup edit');
+} catch (ReservationConflict $conflict) {
+    check($conflict->errorCode === 'service_in_progress', 'In-progress excursion rejects operational edit');
+}
+check($reservations->apply($excResCmd($excId, 3, '2032-02-03', $excursionBId, $excursionBShiftId, $excSupplierOther, '09:15', notes: 'Nota en vivo'))['public_notes'] === 'Nota en vivo',
+    'Notes-only edit succeeds while excursion is in_progress');
+$operations->transition($excSvc['mission_id'], (string) Str::uuid(), 8, 'pending', 'Reprogramado');
+
+// Suspend, reactivate (resets to revalidated reservation supplier, NOT previous ops assignment!), restore, and cancel.
+// Revert reservation back to Exc A + $excSupplierA first so Ops can override with $excSupplierB before suspending.
+$reservations->apply($excResCmd($excId, 4, '2032-02-03', $excursionAId, $excursionAShiftId, $excSupplierA, '08:15', notes: 'Nota en vivo'));
+$operations->assign($excSvc['mission_id'], (string) Str::uuid(), 10, AssignmentInput::supplier($excSupplierB, null, null), null);
+$setStatus($excId, 5, ReservationStatus::Suspended);
+check($operations->listServices('2032-02-03', ['type' => 'excursion', 'closed' => true], 1)['data'][0]['closed_cause'] === 'reservation_suspended',
+    'Suspended excursion appears in closed operational list');
+$reservations->apply($excResCmd($excId, 6, '2032-02-05', $excursionAId, $excursionAShift2Id, $excSupplierA, null, null, 'Nota suspendida'));
+check($operations->listServices('2032-02-05', ['type' => 'excursion'], 1)['data'] === [], 'Editing suspended excursion does not touch Operations');
+$reservations->apply($excResCmd($excId, 7, '2032-02-06', $excursionAId, $excursionAShift2Id, $excSupplierA, null, null, 'Reactivada', reactivate: true));
+$reactivatedExc = $operations->listServices('2032-02-06', ['type' => 'excursion'], 1)['data'][0];
+check($reactivatedExc['planning_status'] === 'assigned' && $reactivatedExc['assignment']['supplier_id'] === $excSupplierA,
+    'Reactivated excursion starts assigned to revalidated reservation supplier, not pre-suspension override');
+check($operations->events($excSvc['id'], 1)['data'][0]['after']['assignment']['supplier_id'] === $excSupplierA,
+    'Reactivation event records resulting supplier');
+
+// Restore earlier excursion version -> updates Operations (or sets route_changed).
+$restoredExc = $reservations->restore(new ReservationRestoreCommand($excId, (string) Str::uuid(), 8, 1, 'Restaurar excursión'));
+$afterRestoreExc = $operations->findService($excSvc['id']);
+check($afterRestoreExc['route_changed'] === true && $afterRestoreExc['business_date'] === '2032-02-03' && $restoredExc['revision'] === 9,
+    'Restoring excursion updates operational service and flags route_changed');
+$operations->reviewRoute($excSvc['mission_id'], (string) Str::uuid(), $afterRestoreExc['revision'], 'Confirmado');
+$setStatus($excId, 9, ReservationStatus::Cancelled);
+check($operations->findService($excSvc['id'])['closed_cause'] === 'reservation_cancelled', 'Cancelling excursion closes mission permanently');
+
+// Legacy excursion without operational service is backfilled on first reservation edit.
+$legacyExcResId = (string) Str::uuid();
+$legacyExcSeq = (int) DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->value('last_number') + 1;
+DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->update(['last_number' => $legacyExcSeq]);
+DB::table('apollo_reservations')->insert([
+    'operator_id'            => OPS_OPERATOR, 'id' => $legacyExcResId, 'branch_id' => null,
+    'code'                   => 'R-'.str_pad((string) $legacyExcSeq, 6, '0', STR_PAD_LEFT), 'type' => 'excursion',
+    'holder_name'            => 'Legacy Excursion', 'email' => null, 'phone' => '8095550111',
+    'adults'                 => 2, 'children' => 0, 'infants' => 0, 'language' => null,
+    'public_notes'           => null, 'internal_notes' => null, 'source' => 'office',
+    'agency_id'              => null, 'contact_id' => null, 'agency_reference' => null,
+    'representative_user_id' => null, 'revision' => 1,
+]);
+DB::table('apollo_reservation_excursions')->insert([
+    'operator_id'             => OPS_OPERATOR, 'reservation_id' => $legacyExcResId,
+    'excursion_id'            => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => '2032-02-07',
+    'shift_id'                => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
+    'lodging_id'              => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
+    'pickup_time'             => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
+    'pickup_configuration_id' => null, 'pickup_configuration_revision' => null,
+    'pickup_configured_time'  => null, 'pickup_configured_location' => null,
+    'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
+]);
+$reservations->apply($excResCmd($legacyExcResId, 1, '2032-02-07', supplier: $excSupplierA, pickupTime: '08:30'));
+$backfilledExc = $operations->listServices('2032-02-07', ['type' => 'excursion'], 1)['data'][0];
+check($backfilledExc['reservation_id'] === $legacyExcResId && $backfilledExc['assignment']['supplier_id'] === $excSupplierA,
+    'Pre-existing excursion reservation backfills operational service on first edit');
+
+// Concurrent Operations assignment vs Reservations excursion edit.
+$raceExcId = (string) Str::uuid();
+$reservations->apply($excResCmd($raceExcId, 0, '2032-02-08', supplier: null));
+$raceSvc = $operations->listServices('2032-02-08', ['type' => 'excursion'], 1)['data'][0];
+$excConn = 'apollo-ops-exc-'.Str::uuid();
+$excLoserOp = (string) Str::uuid();
+$excProc = new Process([PHP_BINARY, __FILE__, 'assign-contender'], input: json_encode([
+    'mission_id'  => $raceSvc['mission_id'], 'operation_id' => $excLoserOp, 'expected_revision' => 1,
+    'supplier_id' => $excSupplierA, 'connection' => $excConn,
+], JSON_THROW_ON_ERROR), timeout: 55);
+$contenderExcJson = postgresContender($excProc, $excConn, function () use ($reservations, $excResCmd, $raceExcId, $excSupplierB): void {
+    $reservations->apply($excResCmd($raceExcId, 1, '2032-02-08', supplier: $excSupplierB));
+}, 'transactionid');
+check(json_decode($contenderExcJson, true, flags: JSON_THROW_ON_ERROR) === ['error' => 'conflict']
+    && $operations->findService($raceSvc['id'])['assignment']['supplier_id'] === $excSupplierB,
+    'Concurrent reservation edit fences stale Operations assignment');
+
+// Combined list with type filter, mode exclusion, batch query count, and OperationalStatusDirectory.
+$mixedTransferId = (string) Str::uuid();
+$reservations->apply(new ReservationCommand(
+    $mixedTransferId, $mixedTransferId, 0,
+    new ReservationHeaderInput('Titular Mixto', null, null, 2, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
+    [new ReservationRouteInput(OPS_AIRPORT, OPS_LODGING, ReservationText::parseInstant('2032-02-08T09:00:00-04:00'), 'private', null, RateChoice::pending())],
+));
+DB::flushQueryLog();
+DB::enableQueryLog();
+$mixed = $operations->listServices('2032-02-08', [], 1)['data'];
+$listQueries = DB::getQueryLog();
+DB::disableQueryLog();
+$catalogQueries = array_filter($listQueries, static fn (array $q): bool => str_contains((string) $q['query'], 'apollo_catalog_places'));
+check(count($catalogQueries) <= 2 && array_column($mixed, 'type') === ['excursion', 'transfer'],
+    'Mixed daily list sorts excursions and transfers together without per-row catalog queries');
+check(array_column($operations->listServices('2032-02-08', ['type' => 'excursion'], 1)['data'], 'type') === ['excursion']
+    && array_column($operations->listServices('2032-02-08', ['type' => 'transfer'], 1)['data'], 'type') === ['transfer']
+    && array_column($operations->listServices('2032-02-08', ['mode' => 'private'], 1)['data'], 'type') === ['transfer'],
+    'Type and mode filters separate transfers and excursions');
+check($statuses->byExcursionReservationIds(OPS_OPERATOR, [$raceExcId, $excId]) == [
+    $raceExcId => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+    $excId     => ['mission' => 'withdrawn', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+], 'OperationalStatusDirectory batch-loads excursion operational states');
+
+// New excursion migration rollback refuses when excursion operational data exists.
+try {
+    $excursionServicesMigration->down();
+    check(false, 'Excursion migration rollback must refuse once excursion services exist');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back excursion operations support'), 'Excursion rollback explains its refusal');
 }
 
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

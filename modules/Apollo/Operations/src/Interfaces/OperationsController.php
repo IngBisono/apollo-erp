@@ -40,6 +40,7 @@ final readonly class OperationsController
                 'date'             => ['required', 'string', 'date_format:Y-m-d', 'regex:/^(?!0000)/'],
                 'planning_status'  => ['sometimes', 'required', Rule::in(MissionState::PLANNING_STATUSES)],
                 'execution_status' => ['sometimes', 'required', Rule::in(MissionState::EXECUTION_STATUSES)],
+                'type'             => ['sometimes', 'required', Rule::in(['transfer', 'excursion'])],
                 'mode'             => ['sometimes', 'required', Rule::in(['private', 'shared'])],
                 'closed'           => ['sometimes', 'required', Rule::in(['true', 'false'])],
                 'page'             => $this->pageRules(),
@@ -48,7 +49,7 @@ final readonly class OperationsController
                 throw new InvalidArgumentException('Invalid business date filter.');
             }
             $filters = ['closed' => ($params['closed'] ?? 'false') === 'true'];
-            foreach (['planning_status', 'execution_status', 'mode'] as $key) {
+            foreach (['planning_status', 'execution_status', 'type', 'mode'] as $key) {
                 if (isset($params[$key])) {
                     $filters[$key] = $params[$key];
                 }
@@ -79,9 +80,15 @@ final readonly class OperationsController
     public function suppliers(Request $request): JsonResponse
     {
         return $this->respond(function () use ($request): array {
-            $this->query($request, []);
+            $params = $this->query($request, [
+                'service'      => ['sometimes', 'required', Rule::in(['transport', 'excursion'])],
+                'excursion_id' => $this->idRules(),
+            ]);
 
-            return ['data' => $this->operations->suppliers()];
+            return ['data' => $this->operations->suppliers(
+                $params['service'] ?? 'transport',
+                $params['excursion_id'] ?? null,
+            )];
         });
     }
 

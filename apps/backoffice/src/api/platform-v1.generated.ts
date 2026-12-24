@@ -236,8 +236,8 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * List daily operational transfer services
-         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, which returns only those scheduled for the date when they were withdrawn.
+         * List daily operational transfer and excursion services
+         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Transfer mode filters apply to transfer services only. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, which returns only those scheduled for the date when they were withdrawn.
          */
         readonly get: operations["listOperationServices"];
         readonly put?: never;
@@ -262,7 +262,7 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * Read an operational transfer service
+         * Read an operational transfer or excursion service
          * @description Requires operations.view. Branch-scoped memberships receive 404 for services outside their branch. Never includes price, rate, total, commercial condition or customer email.
          */
         readonly get: operations["getOperationService"];
@@ -311,8 +311,8 @@ export interface paths {
             readonly cookie?: never;
         };
         /**
-         * List active transport suppliers
-         * @description Requires operations.dispatch. Returns active operator suppliers offering transport with id and visible name only.
+         * List active suppliers for operational assignment
+         * @description Requires operations.dispatch. Returns active operator suppliers offering the requested service (transport by default, or excursion optionally filtered to suppliers authorized for excursion_id) with id and visible name only.
          */
         readonly get: operations["listOperationSuppliers"];
         readonly put?: never;
@@ -340,7 +340,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Assign, reassign or unassign a mission
-         * @description Requires operations.dispatch. Accepts own fleet (driver_name and vehicle_label required), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition.
+         * @description Requires operations.dispatch. Transfer missions accept own fleet (driver_name and vehicle_label required), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition.
          */
         readonly post: operations["assignOperationMission"];
         readonly delete?: never;
@@ -1982,13 +1982,15 @@ export interface components {
             readonly expected_revision: number;
             readonly reason?: string | null;
         };
-        readonly OperationService: {
+        readonly OperationTransferService: {
             /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
             readonly closed_cause: ("route_removed" | "reservation_suspended" | "reservation_cancelled") | null;
             readonly id: components["schemas"]["Uuid"];
             readonly mission_id: components["schemas"]["Uuid"];
             readonly revision: number;
             readonly reservation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly type: "transfer";
             readonly route_id: components["schemas"]["Uuid"];
             readonly branch_id: components["schemas"]["ScopeId"] | null;
             readonly code: string;
@@ -2021,6 +2023,54 @@ export interface components {
             readonly lead_name: string;
             readonly closed: boolean;
         };
+        readonly OperationExcursionPickup: {
+            readonly lodging_id: components["schemas"]["Uuid"] | null;
+            readonly lodging_name: string | null;
+            readonly time: string | null;
+            readonly location: string | null;
+            readonly instructions: string | null;
+            readonly pending: boolean;
+        };
+        readonly OperationExcursionService: {
+            /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
+            readonly closed_cause: ("route_removed" | "reservation_suspended" | "reservation_cancelled") | null;
+            readonly id: components["schemas"]["Uuid"];
+            readonly mission_id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            readonly reservation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly type: "excursion";
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly code: string;
+            readonly holder_name: string;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly language: string | null;
+            readonly phone: string | null;
+            readonly excursion_id: components["schemas"]["Uuid"];
+            readonly excursion_name: string;
+            readonly shift_id: components["schemas"]["Uuid"];
+            readonly shift_name: string;
+            readonly shift_time: string;
+            readonly pickup: components["schemas"]["OperationExcursionPickup"];
+            readonly details: string | null;
+            readonly scheduled_at: components["schemas"]["OperationBusinessInstant"];
+            /** Format: date */
+            readonly business_date: string;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly planning_status: "unassigned" | "assigned";
+            /** @enum {string} */
+            readonly execution_status: "pending" | "in_progress" | "completed";
+            readonly route_changed: boolean;
+            readonly closed: boolean;
+            readonly assignment: components["schemas"]["OperationAssignmentSupplier"] | null;
+            readonly attention: readonly ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
+            readonly as_of: components["schemas"]["OperationBusinessInstant"];
+        };
+        readonly OperationService: components["schemas"]["OperationTransferService"] | components["schemas"]["OperationExcursionService"];
         readonly OperationServiceResponse: {
             readonly data: components["schemas"]["OperationService"];
         };
@@ -2077,7 +2127,7 @@ export interface components {
             readonly actor_user_id: number;
             readonly actor_name: string | null;
             readonly reason: string | null;
-            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight" | "lead_name")[];
+            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight" | "lead_name" | "excursion" | "service_date" | "shift" | "lodging" | "pickup" | "supplier")[];
             readonly before: components["schemas"]["OperationEventMissionState"] | null;
             readonly after: components["schemas"]["OperationEventMissionState"];
             readonly occurred_at: components["schemas"]["UtcInstant"];
@@ -4177,6 +4227,7 @@ export interface operations {
                 readonly date: string;
                 readonly planning_status?: "unassigned" | "assigned";
                 readonly execution_status?: "pending" | "in_progress" | "completed";
+                readonly type?: "transfer" | "excursion";
                 readonly mode?: "private" | "shared";
                 readonly closed?: "true" | "false";
                 /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
@@ -4191,7 +4242,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Daily transfer operation services */
+            /** @description Daily operational services */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4218,7 +4269,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Operational transfer service */
+            /** @description Operational service */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4262,7 +4313,10 @@ export interface operations {
     };
     readonly listOperationSuppliers: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                readonly service?: "transport" | "excursion";
+                readonly excursion_id?: components["schemas"]["Uuid"];
+            };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
                 readonly "X-Apollo-Membership": components["parameters"]["Membership"];
@@ -4272,7 +4326,7 @@ export interface operations {
         };
         readonly requestBody?: never;
         readonly responses: {
-            /** @description Available transport suppliers */
+            /** @description Available operational suppliers */
             readonly 200: {
                 headers: {
                     readonly [name: string]: unknown;

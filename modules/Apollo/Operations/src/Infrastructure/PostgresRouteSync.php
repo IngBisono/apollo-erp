@@ -34,15 +34,16 @@ final readonly class PostgresRouteSync implements RouteSync
 
     private function synchronize(RouteSyncRequest $request): bool
     {
-        $serviceId = $this->database->table('apollo_operations_services')
-            ->where('operator_id', $request->operatorId)
-            ->where('route_id', $request->routeId)
-            ->value('id');
+        $services = $this->database->table('apollo_operations_services')
+            ->where('operator_id', $request->operatorId);
+        $serviceId = $request->serviceType === 'excursion'
+            ? $services->where('service_type', 'excursion')->where('reservation_id', $request->reservationId)->value('id')
+            : $services->where('route_id', $request->routeId)->value('id');
         if ($serviceId === null) {
             if ($request->withdrawal !== null) {
                 return false;
             }
-            // Backfill legacy routes created before Operations was installed.
+            // Backfill legacy routes and excursions created before this Operations support existed.
             $this->createServiceAndMission($request);
 
             return true;
@@ -98,18 +99,26 @@ final readonly class PostgresRouteSync implements RouteSync
             'revision'         => (int) $mission->revision,
         ];
         // Unassigned missions must keep route_changed = false, yet advance revision to fence stale views.
+        // An unassigned excursion mission takes a newly chosen supplier; an assigned one flags review without overwriting.
         $changes = match (true) {
             $request->withdrawal !== null => ['closed' => true, 'route_changed' => false],
             $request->isReactivation      => [
                 'closed'           => false,
-                'planning_status'  => 'unassigned',
+                ...$this->initialAssignmentState($request),
                 'execution_status' => 'pending',
                 'route_changed'    => false,
-                'assignment_kind'  => null,
-                'supplier_id'      => null,
-                'driver_name'      => null,
-                'vehicle_label'    => null,
             ],
+            $mission->planning_status === 'unassigned'
+                && $request->serviceType === 'excursion'
+                && $request->supplierId !== null
+                && in_array('supplier', $request->changedFields, true) => [
+                    'planning_status' => 'assigned',
+                    'route_changed'   => false,
+                    'assignment_kind' => 'supplier',
+                    'supplier_id'     => $request->supplierId,
+                    'driver_name'     => null,
+                    'vehicle_label'   => null,
+                ],
             default => ['route_changed' => $mission->planning_status === 'assigned'],
         };
         $changes['revision'] = $beforeState['revision'] + 1;
@@ -150,19 +159,16 @@ final readonly class PostgresRouteSync implements RouteSync
         $missionId = (string) Str::uuid();
         $initialMission = [
             'id'               => $missionId,
-            'planning_status'  => 'unassigned',
+            ...$this->initialAssignmentState($request),
             'execution_status' => 'pending',
             'route_changed'    => false,
-            'assignment_kind'  => null,
-            'supplier_id'      => null,
-            'driver_name'      => null,
-            'vehicle_label'    => null,
             'revision'         => 1,
         ];
 
         $this->database->table('apollo_operations_services')->insert([
             'operator_id'    => $request->operatorId,
             'id'             => $serviceId,
+            'service_type'   => $request->serviceType,
             'route_id'       => $request->routeId,
             'reservation_id' => $request->reservationId,
             'branch_id'      => $request->branchId,
@@ -170,14 +176,15 @@ final readonly class PostgresRouteSync implements RouteSync
         $this->database->table('apollo_operations_missions')->insert([
             'operator_id'      => $request->operatorId,
             'id'               => $missionId,
+            'service_type'     => $request->serviceType,
             'branch_id'        => $request->branchId,
             'planning_status'  => $initialMission['planning_status'],
             'execution_status' => $initialMission['execution_status'],
             'route_changed'    => $initialMission['route_changed'],
-            'assignment_kind'  => null,
-            'supplier_id'      => null,
-            'driver_name'      => null,
-            'vehicle_label'    => null,
+            'assignment_kind'  => $initialMission['assignment_kind'],
+            'supplier_id'      => $initialMission['supplier_id'],
+            'driver_name'      => $initialMission['driver_name'],
+            'vehicle_label'    => $initialMission['vehicle_label'],
             'revision'         => 1,
         ]);
         $this->database->table('apollo_operations_mission_services')->insert([
@@ -186,24 +193,26 @@ final readonly class PostgresRouteSync implements RouteSync
             'service_id'  => $serviceId,
             'position'    => 1,
         ]);
-        $this->database->table('apollo_operations_mission_stops')->insert([
-            [
-                'operator_id' => $request->operatorId,
-                'id'          => (string) Str::uuid(),
-                'mission_id'  => $missionId,
-                'service_id'  => $serviceId,
-                'position'    => 1,
-                'stop_type'   => 'pickup',
-            ],
-            [
-                'operator_id' => $request->operatorId,
-                'id'          => (string) Str::uuid(),
-                'mission_id'  => $missionId,
-                'service_id'  => $serviceId,
-                'position'    => 2,
-                'stop_type'   => 'dropoff',
-            ],
-        ]);
+        if ($request->serviceType === 'transfer') {
+            $this->database->table('apollo_operations_mission_stops')->insert([
+                [
+                    'operator_id' => $request->operatorId,
+                    'id'          => (string) Str::uuid(),
+                    'mission_id'  => $missionId,
+                    'service_id'  => $serviceId,
+                    'position'    => 1,
+                    'stop_type'   => 'pickup',
+                ],
+                [
+                    'operator_id' => $request->operatorId,
+                    'id'          => (string) Str::uuid(),
+                    'mission_id'  => $missionId,
+                    'service_id'  => $serviceId,
+                    'position'    => 2,
+                    'stop_type'   => 'dropoff',
+                ],
+            ]);
+        }
         $this->database->table('apollo_operations_mission_events')->insert([
             'operator_id'         => $request->operatorId,
             'operation_id'        => $request->operationId,
@@ -220,8 +229,42 @@ final readonly class PostgresRouteSync implements RouteSync
         ]);
     }
 
+    /** @return array{planning_status: string, assignment_kind: ?string, supplier_id: ?string, driver_name: null, vehicle_label: null} */
+    private function initialAssignmentState(RouteSyncRequest $request): array
+    {
+        if ($request->serviceType === 'excursion' && $request->supplierId !== null) {
+            return [
+                'planning_status' => 'assigned',
+                'assignment_kind' => 'supplier',
+                'supplier_id'     => $request->supplierId,
+                'driver_name'     => null,
+                'vehicle_label'   => null,
+            ];
+        }
+
+        return [
+            'planning_status' => 'unassigned',
+            'assignment_kind' => null,
+            'supplier_id'     => null,
+            'driver_name'     => null,
+            'vehicle_label'   => null,
+        ];
+    }
+
     private function fingerprint(RouteSyncRequest $request, string $missionId, string $eventType): string
     {
+        if ($request->serviceType === 'excursion') {
+            return hash('sha256', json_encode([
+                'sync'           => $eventType === 'mission_created' ? 'create' : $eventType,
+                'service_type'   => 'excursion',
+                'operation_id'   => $request->operationId,
+                'reservation_id' => $request->reservationId,
+                'supplier_id'    => $request->supplierId,
+                'mission_id'     => $missionId,
+                'changed_fields' => $eventType === 'mission_created' ? [] : $request->changedFields,
+            ], JSON_THROW_ON_ERROR));
+        }
+
         // Arrival syncs existed before the route kind was part of the contract.
         $kind = $request->kind === TransferRouteKind::Arrival ? [] : ['kind' => $request->kind->value];
 

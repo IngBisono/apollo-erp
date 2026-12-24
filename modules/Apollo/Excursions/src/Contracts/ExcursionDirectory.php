@@ -23,6 +23,13 @@ interface ExcursionDirectory
     public function hasSupplier(string $operator, string $excursionId, string $supplierId): bool;
 
     /**
+     * Returns configured supplier IDs for an excursion, or null when the excursion does not exist.
+     *
+     * @return list<string>|null
+     */
+    public function supplierIds(string $operator, string $excursionId): ?array;
+
+    /**
      * Resolves the highest-priority active pickup point for excursion + lodging (+ optional shift/supplier).
      * Returns null when the excursion does not exist or no active pickup matches.
      *

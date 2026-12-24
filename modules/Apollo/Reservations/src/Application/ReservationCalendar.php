@@ -41,19 +41,23 @@ final readonly class ReservationCalendar
         $result = $this->store->day($actor->operatorId, $actor->branchId, $date, $includeCancelled, $page);
 
         $transfers = array_filter($result['data'], static fn (array $service): bool => $service['type'] === 'transfer');
+        $excursions = array_filter($result['data'], static fn (array $service): bool => $service['type'] === 'excursion');
         $placeNames = $this->catalog->placeNames($actor->operatorId, array_values(array_unique([
             ...array_column($transfers, 'origin_id'), ...array_column($transfers, 'destination_id'),
         ])));
-        $statuses = $this->operations->byRouteIds($actor->operatorId, array_column($transfers, 'route_id'));
+        $routeStatuses = $this->operations->byRouteIds($actor->operatorId, array_column($transfers, 'route_id'));
+        $excursionStatuses = $this->operations->byExcursionReservationIds($actor->operatorId, array_column($excursions, 'reservation_id'));
 
-        $result['data'] = array_map(static function (array $service) use ($placeNames, $statuses): array {
+        $result['data'] = array_map(static function (array $service) use ($placeNames, $routeStatuses, $excursionStatuses): array {
             if ($service['type'] === 'transfer') {
                 $service['origin_name'] = $placeNames[$service['origin_id']] ?? null;
                 $service['destination_name'] = $placeNames[$service['destination_id']] ?? null;
                 unset($service['origin_id'], $service['destination_id']);
+
+                return [...$service, 'operational' => $routeStatuses[$service['route_id']] ?? self::NO_MISSION];
             }
 
-            return [...$service, 'operational' => $statuses[$service['route_id'] ?? ''] ?? self::NO_MISSION];
+            return [...$service, 'operational' => $excursionStatuses[$service['reservation_id']] ?? self::NO_MISSION];
         }, $result['data']);
 
         return $result;

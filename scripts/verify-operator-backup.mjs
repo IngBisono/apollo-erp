@@ -104,10 +104,15 @@ try {
     "UPDATE apollo_reservations SET status='suspended',status_reason='Synthetic suspension reason',revision=2 WHERE operator_id='operator-i21' AND id='10000000-0000-4000-a000-000000000006';" +
     "INSERT INTO apollo_operations_services (operator_id,id,route_id,reservation_id,branch_id) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000014','10000000-0000-4000-a000-000000000007','10000000-0000-4000-a000-000000000006',null);" +
+    "INSERT INTO apollo_operations_services (operator_id,id,service_type,route_id,reservation_id,branch_id) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000016','excursion',null,'10000000-0000-4000-a000-000000000013',null);" +
     "INSERT INTO apollo_operations_missions (operator_id,id,planning_status,execution_status,route_changed,assignment_kind,driver_name,vehicle_label,closed,closed_cause,closed_scheduled_at,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000015','assigned','pending',false,'own','Synthetic driver','Synthetic van',true,'reservation_suspended','2031-01-01T14:00:00+00:00',2);" +
+    "INSERT INTO apollo_operations_missions (operator_id,id,service_type,planning_status,execution_status,route_changed,assignment_kind,supplier_id,driver_name,vehicle_label,closed,closed_cause,closed_scheduled_at,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000017','excursion','unassigned','pending',false,null,null,null,null,true,'reservation_cancelled','2031-01-01T12:15:00+00:00',2);" +
     "INSERT INTO apollo_operations_mission_services (operator_id,mission_id,service_id,position) VALUES " +
-    "('operator-i21','10000000-0000-4000-a000-000000000015','10000000-0000-4000-a000-000000000014',1);");
+    "('operator-i21','10000000-0000-4000-a000-000000000015','10000000-0000-4000-a000-000000000014',1)," +
+    "('operator-i21','10000000-0000-4000-a000-000000000017','10000000-0000-4000-a000-000000000016',1);");
   stage = 'seed-valid-access';
   const oldAccess = await seedAccess(source, seed, secret => canonical(source, 'code', secret));
   const originalEnvironment = readFileSync(join(target.runtime, 'environment/.env.apollo'), 'utf8');
@@ -301,6 +306,7 @@ try {
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','operator_id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','branch_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','service_type','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_missions','DELETE,TRUNCATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_events','SELECT') " +
     "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_events','INSERT') " +

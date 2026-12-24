@@ -658,7 +658,11 @@ $excursionReactivated = $reservations->apply($excursionReactivation(3, '2031-01-
 check($excursionReactivated['status'] === 'active' && $excursionReactivated['excursion']['service_date'] === '2031-01-08'
     && $excursionReactivated['excursion']['supplier_id'] === $supplierId, 'Excursion reactivates on a new date with its revalidated supplier');
 check($changeStatus($bookingId, 4, ReservationStatus::Cancelled, 'Clima')['status'] === 'cancelled'
-    && DB::table('apollo_operations_services')->where('reservation_id', $bookingId)->doesntExist(), 'Cancelling an excursion creates no operational service');
+    && DB::table('apollo_operations_missions as m')
+        ->join('apollo_operations_mission_services as ms', static fn ($j) => $j->on('ms.operator_id', '=', 'm.operator_id')->on('ms.mission_id', '=', 'm.id'))
+        ->join('apollo_operations_services as s', static fn ($j) => $j->on('s.operator_id', '=', 'ms.operator_id')->on('s.id', '=', 'ms.service_id'))
+        ->where('s.operator_id', RES_OPERATOR)->where('s.reservation_id', $bookingId)->value('m.closed_cause') === 'reservation_cancelled',
+    'Cancelling an excursion closes its operational mission');
 
 // Restore an earlier version as a new revision.
 $restoreMigration = require $root.'/modules/Apollo/Reservations/database/migrations/2026_12_24_000002_add_reservation_restore_history.php';
@@ -996,13 +1000,24 @@ check($counts('2031-03-05') === [0, 1, 0] && $dayOf('2031-03-05') === [[
     'reservation_id' => $excursionBooking, 'code' => $reservations->find($excursionBooking)['code'], 'type' => 'excursion', 'status' => 'active',
     'holder_name'    => 'Excursion Holder', 'time' => '08:00', 'rate_status' => 'pending', 'excursion_name' => 'Synthetic reservation excursion',
     'shift_name'     => 'Morning', 'pickup' => ['time' => '07:20', 'location' => null, 'pending' => true],
-    'operational'    => ['mission' => 'none', 'planning_status' => null, 'execution_status' => null],
-]], 'An excursion entry shows its shift and pickup without supplier or invented operational state');
+    'operational'    => ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+]], 'An excursion entry shows its shift, pickup and operational state without exposing supplier');
+DB::beginTransaction();
+DB::statement('SET LOCAL session_replication_role = replica');
+DB::table('apollo_operations_services')->where('operator_id', RES_OPERATOR)->where('reservation_id', $excursionBooking)->delete();
+check($dayOf('2031-03-05')[0]['operational'] === ['mission' => 'none', 'planning_status' => null, 'execution_status' => null],
+    'An excursion without a mission is not given an operational state');
+DB::rollBack();
 $changeStatus($excursionBooking, 1, ReservationStatus::Suspended);
 $excursionOn(2, '2031-03-12');
-check($counts('2031-03-05') === [0, 0, 1] && $counts('2031-03-12') === [0, 0, 0] && $dayOf('2031-03-05')[0]['pickup']['time'] === '07:20', 'A suspended excursion keeps its date');
+check($counts('2031-03-05') === [0, 0, 1] && $counts('2031-03-12') === [0, 0, 0]
+    && $dayOf('2031-03-05')[0]['pickup']['time'] === '07:20'
+    && $dayOf('2031-03-05')[0]['operational'] === ['mission' => 'withdrawn', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+    'A suspended excursion keeps its date and withdrawn operational state');
 $excursionOn(3, '2031-03-19', true);
-check($counts('2031-03-05') === [0, 0, 0] && $counts('2031-03-19') === [0, 1, 0], 'A reactivated excursion moves');
+check($counts('2031-03-05') === [0, 0, 0] && $counts('2031-03-19') === [0, 1, 0]
+    && $dayOf('2031-03-19')[0]['operational'] === ['mission' => 'open', 'planning_status' => 'assigned', 'execution_status' => 'pending'],
+    'A reactivated excursion moves with an open operational state');
 
 // Pagination and scope.
 for ($i = 0; $i < 26; $i++) {
