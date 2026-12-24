@@ -133,8 +133,10 @@ try {
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_catalog_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (active, revision, reference_policy, services) ON TABLE public.apollo_parties_profiles TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_parties_changes TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT, UPDATE (origin_id, zone_id, mode, vehicle, max_passengers, charge_unit, currency, amount, starts_on, ends_on, agency_id, active, applies_both_directions, revision) ON TABLE public.apollo_rates_transfers TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (origin_id, zone_id, mode, vehicle, max_passengers, charge_unit, currency, amount, starts_on, ends_on, agency_id, active, applies_both_directions, child_amount, infant_amount, revision) ON TABLE public.apollo_rates_transfers TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_rates_transfer_changes TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (excursion_id, shift_id, agency_id, charge_unit, currency, amount, child_amount, infant_amount, max_passengers, unit_name, unit_capacity, starts_on, ends_on, active, revision) ON TABLE public.apollo_rates_excursions TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_rates_excursion_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (holder_name, email, phone, adults, children, infants, language, public_notes, internal_notes, source, agency_id, contact_id, agency_reference, representative_user_id, status, status_reason, revision) ON TABLE public.apollo_reservations TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.apollo_reservation_members TO '.$role);
         $connection->statement('GRANT SELECT, INSERT, UPDATE (position, origin_id, destination_id, kind, mode, scheduled_at, business_date, flight, lead_name, adults, children, infants, zone_id, rate_status, rate_id, rate_revision, rate_amount, rate_charge_unit, rate_currency, rate_vehicle, rate_max_passengers, total_amount, total_status) ON TABLE public.apollo_reservation_routes TO '.$role);

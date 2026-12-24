@@ -1,3 +1,4 @@
+import type { ExcursionChargeUnit, ExcursionRateCurrency } from "../api/excursion-rates-api";
 import type { ReservationSearchCriterion } from "../api/reservations-api";
 import { isValidCalendarDate, isValidCalendarMonth, todayInSantoDomingo } from "./calendar-date";
 
@@ -13,6 +14,7 @@ export type CatalogTab =
   | "agencias"
   | "proveedores"
   | "tarifas"
+  | "tarifas-excursion"
   | "excursiones";
 
 export type CatalogUrlSearch = {
@@ -28,6 +30,10 @@ export type CatalogUrlSearch = {
   agency_id: string;
   valid_on: string;
   excursion_id?: string;
+  /** Only meaningful together with `excursion_id`. */
+  shift_id?: string;
+  charge_unit?: ExcursionChargeUnit;
+  currency?: ExcursionRateCurrency;
   page: number;
 };
 
@@ -51,6 +57,16 @@ const CATALOG_PLACE_TYPES = ["airport", "seaport", "lodging", "point_of_interest
 const PARTY_POLICIES = ["required", "optional", "unused"] as const;
 const PARTY_SERVICES = ["transport", "excursion"] as const;
 const RATE_MODES = ["private", "shared"] as const;
+export const EXCURSION_CHARGE_UNITS = [
+  "person",
+  "group",
+  "unit",
+] as const satisfies readonly ExcursionChargeUnit[];
+export const RATE_CURRENCIES = [
+  "USD",
+  "DOP",
+  "EUR",
+] as const satisfies readonly ExcursionRateCurrency[];
 
 export const defaultUrlListFilters: UrlListFilters = {
   q: "",
@@ -116,6 +132,7 @@ export function parseCatalogUrlSearch(
     rawTab === "agencias" ||
     rawTab === "proveedores" ||
     rawTab === "tarifas" ||
+    rawTab === "tarifas-excursion" ||
     rawTab === "excursiones"
       ? rawTab
       : "zonas";
@@ -145,6 +162,10 @@ export function parseCatalogUrlSearch(
   const valid_on = isValidCalendarDate(rawValidOn) ? rawValidOn : "";
   const rawExcursionId = (get("excursion_id") ?? "").trim().toLowerCase();
   const excursion_id = UUID_RE.test(rawExcursionId) ? rawExcursionId : "";
+  const rawShiftId = (get("shift_id") ?? "").trim();
+  const shift_id = excursion_id && UUID_RE.test(rawShiftId) ? rawShiftId : "";
+  const charge_unit = EXCURSION_CHARGE_UNITS.find((unit) => unit === get("charge_unit"));
+  const currency = RATE_CURRENCIES.find((item) => item === get("currency"));
 
   return {
     tab,
@@ -159,6 +180,9 @@ export function parseCatalogUrlSearch(
     agency_id,
     valid_on,
     ...(excursion_id ? { excursion_id } : {}),
+    ...(shift_id ? { shift_id } : {}),
+    ...(charge_unit ? { charge_unit } : {}),
+    ...(currency ? { currency } : {}),
     page: base.page,
   };
 }
@@ -170,7 +194,7 @@ export function serializeCatalogUrlSearch(
   if (search.tab !== "zonas") {
     out.tab = search.tab;
   }
-  if (search.q.trim() && search.tab !== "tarifas") {
+  if (search.q.trim() && search.tab !== "tarifas" && search.tab !== "tarifas-excursion") {
     out.q = search.q.trim().slice(0, 100);
   }
   if (search.status !== "all") {
@@ -191,8 +215,16 @@ export function serializeCatalogUrlSearch(
   if (search.tab === "tarifas") {
     if (search.origin_id !== "all") out.origin_id = search.origin_id;
     if (search.mode !== "all") out.mode = search.mode;
+  }
+  if (search.tab === "tarifas" || search.tab === "tarifas-excursion") {
     if (search.agency_id !== "all") out.agency_id = search.agency_id;
     if (search.valid_on) out.valid_on = search.valid_on;
+  }
+  if (search.tab === "tarifas-excursion") {
+    if (search.excursion_id) out.excursion_id = search.excursion_id;
+    if (search.excursion_id && search.shift_id) out.shift_id = search.shift_id;
+    if (search.charge_unit) out.charge_unit = search.charge_unit;
+    if (search.currency) out.currency = search.currency;
   }
   if (search.tab === "excursiones" && search.excursion_id && UUID_RE.test(search.excursion_id)) {
     out.excursion_id = search.excursion_id;

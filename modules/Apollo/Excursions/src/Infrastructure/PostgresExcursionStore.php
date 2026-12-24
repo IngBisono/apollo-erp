@@ -89,6 +89,11 @@ final readonly class PostgresExcursionStore implements ExcursionStore
         return $this->hydrateExcursions($operator, [$row])[0];
     }
 
+    public function orderedIds(string $operator): array
+    {
+        return $this->excursions($operator)->orderBy('normalized_name')->orderBy('id')->pluck('id')->all();
+    }
+
     public function lockExcursion(string $operator, string $excursionId): void
     {
         $this->database->select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['apollo.excursions.entity.'.$operator.'.'.$excursionId]);

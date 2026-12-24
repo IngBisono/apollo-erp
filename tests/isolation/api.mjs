@@ -694,6 +694,54 @@ route('get', excursionPath + '/{id}/pickups/{pickup}/history', async local => {
   assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
 }, (local, other) => equivalent(id => admin(local, 'get', pickupCollection(local) + '/' + id + '/history'),
   other.excursions.pickupId, absent.membership, 404, 'not_found'));
+
+const excursionRatePath = '/rates/excursions';
+const excursionRateBody = (fixture, revision = 0) => ({
+  operation_id: randomUUID(), expected_revision: revision, excursion_id: fixture.id, shift_id: fixture.shiftId, agency_id: null,
+  charge_unit: 'person', currency: 'USD', amount: revision === 0 ? '80.00' : '90.00', child_amount: '40.00', infant_amount: '0.00',
+  max_passengers: null, unit_name: null, unit_capacity: null, starts_on: '2031-01-01', ends_on: null, active: true,
+});
+const excursionRateEntry = installation => excursionRatePath + '/' + installation.excursions.rateId;
+const excursionRateOptions = fixture => excursionRatePath + '/options?' + new URLSearchParams({
+  excursion_id: fixture.id, shift_id: fixture.shiftId, date: '2031-01-01', adults: '2', children: '1', infants: '0',
+});
+route('post', excursionRatePath, async local => {
+  const input = excursionRateBody(local.excursions);
+  const created = expect(await admin(local, 'post', excursionRatePath, input), 200);
+  assert.equal(created.id, input.operation_id);
+  local.excursions.rateId = created.id;
+}, async (local, other) => {
+  await foreignActor('post', excursionRatePath, () => excursionRateBody(local.excursions))(local, other);
+  await equivalent(id => admin(local, 'post', excursionRatePath, excursionRateBody({ id, shiftId: null })),
+    other.excursions.id, absent.membership, 422, 'validation_failed');
+  await equivalent(id => admin(local, 'post', excursionRatePath, excursionRateBody({ ...local.excursions, shiftId: id })),
+    other.excursions.shiftId, absent.membership, 422, 'validation_failed');
+});
+route('get', excursionRatePath, async local => {
+  assert.deepEqual(expect(await admin(local, 'get', excursionRatePath), 200).map(row => row.id), [local.excursions.rateId]);
+}, foreignActor('get', excursionRatePath));
+route('get', excursionRatePath + '/options', async local => {
+  const options = expect(await admin(local, 'get', excursionRateOptions(local.excursions)), 200);
+  assert.deepEqual(options.map(row => [row.id, row.quote.total]), [[local.excursions.rateId, '200.00']]);
+}, async (local, other) => {
+  await foreignActor('get', excursionRateOptions(local.excursions))(local, other);
+  assert.deepEqual(expect(await admin(local, 'get', excursionRateOptions(other.excursions)), 200), []);
+});
+route('get', excursionRatePath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'get', excursionRateEntry(local)), 200).amount, '80.00');
+}, (local, other) => equivalent(id => admin(local, 'get', excursionRatePath + '/' + id),
+  other.excursions.rateId, absent.membership, 404, 'not_found'));
+route('patch', excursionRatePath + '/{id}', async local => {
+  assert.equal(expect(await admin(local, 'patch', excursionRateEntry(local), excursionRateBody(local.excursions, 1)), 200).revision, 2);
+}, (local, other) => equivalent(id => admin(local, 'patch', excursionRatePath + '/' + id, excursionRateBody(local.excursions, 1)),
+  other.excursions.rateId, absent.membership, 404, 'not_found'));
+route('get', excursionRatePath + '/{id}/history', async local => {
+  const history = expect(await admin(local, 'get', excursionRateEntry(local) + '/history'), 200);
+  assert.equal(history.length, 2);
+  assert.ok(history.every(change => !('actor_membership_id' in change) && !('fingerprint' in change)));
+}, (local, other) => equivalent(id => admin(local, 'get', excursionRatePath + '/' + id + '/history'),
+  other.excursions.rateId, absent.membership, 404, 'not_found'));
+
 const operationsPath = '/operations';
 route('get', operationsPath + '/services', async local => {
   const rows = expect(await admin(local, 'get', operationsPath + '/services?date=2031-01-01'), 200);

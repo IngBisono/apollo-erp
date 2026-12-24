@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Generated from platform-v1.openapi.json. Do not edit. -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-c9V0Eyl0QHvkV5GzJQDSRBTwP2U+0LPpHBjbAN8KaPE='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-98hFHopZZsi3TFRAn039PiSSqTOmE4oVMuN+vYgPGYw='; base-uri 'none'; form-action 'none'">
 <title>Apollo · Contrato API de plataforma</title><style>:root {
   color-scheme: light;
   --font-sans: "Segoe UI", system-ui, sans-serif;
@@ -1009,6 +1009,27 @@ textarea.input {
 }
 .place-aliases-summary {
   margin: 0;
+}
+.rate-amount-cell {
+  justify-items: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rate-amount-cell .help {
+  margin: 0;
+}
+.excursion-checker-options {
+  display: grid;
+  gap: 16px;
+}
+.excursion-checker-options h3,
+.excursion-checker-options h4,
+.rate-quote-total {
+  margin: 0;
+}
+.rate-quote-total {
+  font-weight: 650;
+  text-align: right;
 }
 .party-services-fieldset {
   border: 1px solid var(--line);
@@ -2049,6 +2070,12 @@ pre {
 <li><a href="#restoreReservation"><span class="api-method">POST</span> /api/apollo/v1/reservations/{id}/restore</a></li>
 <li><a href="#getReservationVoucher"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/voucher</a></li>
 <li><a href="#getReservationHistory"><span class="api-method">GET</span> /api/apollo/v1/reservations/{id}/history</a></li>
+<li><a href="#listExcursionRates"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions</a></li>
+<li><a href="#createExcursionRate"><span class="api-method">POST</span> /api/apollo/v1/rates/excursions</a></li>
+<li><a href="#getExcursionRateOptions"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/options</a></li>
+<li><a href="#getExcursionRate"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/{id}</a></li>
+<li><a href="#reviseExcursionRate"><span class="api-method">PATCH</span> /api/apollo/v1/rates/excursions/{id}</a></li>
+<li><a href="#getExcursionRateHistory"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/{id}/history</a></li>
 <li><a href="#listTransferRates"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers</a></li>
 <li><a href="#createTransferRate"><span class="api-method">POST</span> /api/apollo/v1/rates/transfers</a></li>
 <li><a href="#getTransferRateOptions"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers/options</a></li>
@@ -4061,6 +4088,391 @@ pre {
   &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
 }</code></pre></details>
 </section>
+<section class="api-operation" aria-labelledby="listExcursionRates">
+<h2 id="listExcursionRates" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions</h2>
+<p><code>listExcursionRates</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Sorted by canonical excursion name, then shift, charge unit, normalized unit name, currency, start date and ID. Up to 25 per page. valid_on filters the date interval; active filters the stored state.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a> · <a href="#parameters-PartyActive">PartyActive</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  },
+  {
+    &quot;name&quot;: &quot;excursion_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;shift_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;agency_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;charge_unit&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;person&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ]
+    }
+  },
+  {
+    &quot;name&quot;: &quot;currency&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;,
+        &quot;EUR&quot;
+      ]
+    }
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/PartyActive&quot;
+  },
+  {
+    &quot;name&quot;: &quot;valid_on&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionRatePage">ExcursionRatePage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List excursion rates&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRatePage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createExcursionRate">
+<h2 id="createExcursionRate" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/rates/excursions</h2>
+<p><code>createExcursionRate</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share excursion, shift, agency, currency, charge unit, normalized unit name and any date.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ExcursionRateCreate">ExcursionRateCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionRateResponse">ExcursionRateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Create excursion rate&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ExcursionRateConflict">ExcursionRateConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict, or an overlapping active rate with existing_id&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursionRateOptions">
+<h2 id="getExcursionRateOptions" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/options</h2>
+<p><code>getExcursionRateOptions</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns active rates of an active excursion and shift, valid on the service date and compatible with the passengers. Compatible agency rates take precedence over general rates (provisional rule pending owner confirmation). Within the same buyer and currency, a rate for the shift takes precedence over one for every shift. An empty list means there is no authorized rate. It does not evaluate availability or select a rate.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;excursion_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;shift_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;agency_id&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;date&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;adults&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,2})$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;children&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,2})$&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;infants&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: true,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,2})$&quot;
+    }
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionRateOptions">ExcursionRateOptions</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Find authorized excursion rate options&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateOptions&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursionRate">
+<h2 id="getExcursionRate" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/{id}</h2>
+<p><code>getExcursionRate</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. </p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionRateResponse">ExcursionRateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Read excursion rate&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseExcursionRate">
+<h2 id="reviseExcursionRate" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/rates/excursions/{id}</h2>
+<p><code>reviseExcursionRate</code> · Sesión autenticada</p>
+<p lang="en">Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. Every field is explicit: null clears an optional value. Two active rates overlap when they share excursion, shift, agency, currency, charge unit, normalized unit name and any date.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-ExcursionRateRevision">ExcursionRateRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionRateResponse">ExcursionRateResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revise excursion rate&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-ExcursionRateConflict">ExcursionRateConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict, or an overlapping active rate with existing_id&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getExcursionRateHistory">
+<h2 id="getExcursionRateHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/excursions/{id}/history</h2>
+<p><code>getExcursionRateHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires a current operator membership with reservations.view, sales.view, finance.view or configuration.manage. Operations alone cannot read rates. Returns recorded before and after snapshots and the visible actor name.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-ExcursionRateHistoryPage">ExcursionRateHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;List excursion rate changes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="listTransferRates">
 <h2 id="listTransferRates" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/rates/transfers</h2>
 <p><code>listTransferRates</code> · Sesión autenticada</p>
@@ -4149,7 +4561,7 @@ pre {
 <section class="api-operation" aria-labelledby="createTransferRate">
 <h2 id="createTransferRate" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/rates/transfers</h2>
 <p><code>createTransferRate</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive.</p>
+<p lang="en">Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. child_amount and infant_amount only apply to person rates and are sent together; omitting both leaves them undeclared.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -4344,7 +4756,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviseTransferRate">
 <h2 id="reviseTransferRate" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/rates/transfers/{id}</h2>
 <p><code>reviseTransferRate</code> · Sesión autenticada</p>
-<p lang="en">Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive.</p>
+<p lang="en">Requires configuration.manage. Replay with the same actor and operation intent returns the original snapshot. The end date is exclusive. child_amount and infant_amount only apply to person rates and are sent together; omitting both keeps the stored amounts and null clears them.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -15027,6 +15439,933 @@ pre {
     }
   }
 }</code></pre></details></div>
+<div id="schemas-ExcursionRate" tabindex="-1"><details><summary>ExcursionRate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionRate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;excursion_id&quot;,
+    &quot;shift_id&quot;,
+    &quot;agency_id&quot;,
+    &quot;charge_unit&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
+    &quot;max_passengers&quot;,
+    &quot;unit_name&quot;,
+    &quot;unit_capacity&quot;,
+    &quot;starts_on&quot;,
+    &quot;ends_on&quot;,
+    &quot;active&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;excursion_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null applies to every shift.&quot;
+    },
+    &quot;agency_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null is a general rate.&quot;
+    },
+    &quot;charge_unit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;person&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ],
+      &quot;description&quot;: &quot;person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;,
+        &quot;EUR&quot;
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\\.[0-9]{2})$&quot;,
+      &quot;examples&quot;: [
+        &quot;0.10&quot;,
+        &quot;9999999999.99&quot;
+      ],
+      &quot;description&quot;: &quot;Amount per adult, per group or per unit, depending on charge_unit.&quot;
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for group rates and null otherwise.&quot;
+    },
+    &quot;unit_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for unit rates and null otherwise, for example a vehicle or a buggy.&quot;
+    },
+    &quot;unit_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Passengers carried by each unit. Required for unit rates and null otherwise.&quot;
+    },
+    &quot;starts_on&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;ends_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Exclusive end date. Must follow starts_on. Null means open-ended.&quot;
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateCreate" tabindex="-1"><details><summary>ExcursionRateCreate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionRateCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;excursion_id&quot;,
+    &quot;shift_id&quot;,
+    &quot;agency_id&quot;,
+    &quot;charge_unit&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
+    &quot;max_passengers&quot;,
+    &quot;unit_name&quot;,
+    &quot;unit_capacity&quot;,
+    &quot;starts_on&quot;,
+    &quot;ends_on&quot;,
+    &quot;active&quot;,
+    &quot;expected_revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;excursion_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null applies to every shift.&quot;
+    },
+    &quot;agency_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null is a general rate.&quot;
+    },
+    &quot;charge_unit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;person&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ],
+      &quot;description&quot;: &quot;person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;,
+        &quot;EUR&quot;
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\\.[0-9]{2})$&quot;,
+      &quot;examples&quot;: [
+        &quot;0.10&quot;,
+        &quot;9999999999.99&quot;
+      ],
+      &quot;description&quot;: &quot;Amount per adult, per group or per unit, depending on charge_unit.&quot;
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for group rates and null otherwise.&quot;
+    },
+    &quot;unit_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for unit rates and null otherwise, for example a vehicle or a buggy.&quot;
+    },
+    &quot;unit_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Passengers carried by each unit. Required for unit rates and null otherwise.&quot;
+    },
+    &quot;starts_on&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;ends_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Exclusive end date. Must follow starts_on. Null means open-ended.&quot;
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;const&quot;: 0
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateRevision" tabindex="-1"><details><summary>ExcursionRateRevision</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionRateRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;excursion_id&quot;,
+    &quot;shift_id&quot;,
+    &quot;agency_id&quot;,
+    &quot;charge_unit&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
+    &quot;max_passengers&quot;,
+    &quot;unit_name&quot;,
+    &quot;unit_capacity&quot;,
+    &quot;starts_on&quot;,
+    &quot;ends_on&quot;,
+    &quot;active&quot;,
+    &quot;expected_revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;excursion_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null applies to every shift.&quot;
+    },
+    &quot;agency_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null is a general rate.&quot;
+    },
+    &quot;charge_unit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;person&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ],
+      &quot;description&quot;: &quot;person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;,
+        &quot;EUR&quot;
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\\.[0-9]{2})$&quot;,
+      &quot;examples&quot;: [
+        &quot;0.10&quot;,
+        &quot;9999999999.99&quot;
+      ],
+      &quot;description&quot;: &quot;Amount per adult, per group or per unit, depending on charge_unit.&quot;
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for group rates and null otherwise.&quot;
+    },
+    &quot;unit_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for unit rates and null otherwise, for example a vehicle or a buggy.&quot;
+    },
+    &quot;unit_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Passengers carried by each unit. Required for unit rates and null otherwise.&quot;
+    },
+    &quot;starts_on&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;format&quot;: &quot;date&quot;,
+      &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+    },
+    &quot;ends_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Exclusive end date. Must follow starts_on. Null means open-ended.&quot;
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateResponse" tabindex="-1"><details><summary>ExcursionRateResponse</summary><p>Referencias: <a href="#schemas-ExcursionRate">ExcursionRate</a></p>
+<pre tabindex="0" aria-label="ExcursionRateResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRate&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRatePage" tabindex="-1"><details><summary>ExcursionRatePage</summary><p>Referencias: <a href="#schemas-ExcursionRate">ExcursionRate</a></p>
+<pre tabindex="0" aria-label="ExcursionRatePage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRate&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateChange" tabindex="-1"><details><summary>ExcursionRateChange</summary><p>Referencias: <a href="#schemas-ExcursionRate">ExcursionRate</a> · <a href="#schemas-Instant">Instant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionRateChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRate&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRate&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Instant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateHistoryPage" tabindex="-1"><details><summary>ExcursionRateHistoryPage</summary><p>Referencias: <a href="#schemas-ExcursionRateChange">ExcursionRateChange</a></p>
+<pre tabindex="0" aria-label="ExcursionRateHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateQuoteLine" tabindex="-1"><details><summary>ExcursionRateQuoteLine</summary>
+<pre tabindex="0" aria-label="ExcursionRateQuoteLine: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;concept&quot;,
+    &quot;quantity&quot;,
+    &quot;unit_amount&quot;,
+    &quot;subtotal&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;concept&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;adult&quot;,
+        &quot;child&quot;,
+        &quot;infant&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ]
+    },
+    &quot;quantity&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;unit_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null when the rate does not declare the amount.&quot;
+    },
+    &quot;subtotal&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]*)\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateQuote" tabindex="-1"><details><summary>ExcursionRateQuote</summary><p>Referencias: <a href="#schemas-ExcursionRateQuoteLine">ExcursionRateQuoteLine</a></p>
+<pre tabindex="0" aria-label="ExcursionRateQuote: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;lines&quot;,
+    &quot;total&quot;,
+    &quot;total_status&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;lines&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;minItems&quot;: 1,
+      &quot;maxItems&quot;: 3,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateQuoteLine&quot;
+      }
+    },
+    &quot;total&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]*)\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Sum of the line subtotals, or null while total_status is rule_pending.&quot;
+    },
+    &quot;total_status&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;calculated&quot;,
+        &quot;rule_pending&quot;
+      ]
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateOption" tabindex="-1"><details><summary>ExcursionRateOption</summary><p>Referencias: <a href="#schemas-ExcursionRateQuote">ExcursionRateQuote</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionRateOption: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;revision&quot;,
+    &quot;shift_id&quot;,
+    &quot;charge_unit&quot;,
+    &quot;currency&quot;,
+    &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
+    &quot;max_passengers&quot;,
+    &quot;unit_name&quot;,
+    &quot;unit_capacity&quot;,
+    &quot;quote&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;shift_id&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Null applies to every shift.&quot;
+    },
+    &quot;charge_unit&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;person&quot;,
+        &quot;group&quot;,
+        &quot;unit&quot;
+      ],
+      &quot;description&quot;: &quot;person charges each passenger by age. group charges once for up to max_passengers. unit charges each unit of unit_capacity.&quot;
+    },
+    &quot;currency&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;USD&quot;,
+        &quot;DOP&quot;,
+        &quot;EUR&quot;
+      ]
+    },
+    &quot;amount&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;pattern&quot;: &quot;^(?:0\\.(?:0[1-9]|[1-9][0-9])|[1-9][0-9]{0,9}\\.[0-9]{2})$&quot;,
+      &quot;examples&quot;: [
+        &quot;0.10&quot;,
+        &quot;9999999999.99&quot;
+      ],
+      &quot;description&quot;: &quot;Amount per adult, per group or per unit, depending on charge_unit.&quot;
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
+    },
+    &quot;max_passengers&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for group rates and null otherwise.&quot;
+    },
+    &quot;unit_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 80,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Required for unit rates and null otherwise, for example a vehicle or a buggy.&quot;
+    },
+    &quot;unit_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 1,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Passengers carried by each unit. Required for unit rates and null otherwise.&quot;
+    },
+    &quot;quote&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateQuote&quot;,
+      &quot;description&quot;: &quot;Breakdown for the requested passengers. Unit rates use the fewest units that carry everyone.&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateOptions" tabindex="-1"><details><summary>ExcursionRateOptions</summary><p>Referencias: <a href="#schemas-ExcursionRateOption">ExcursionRateOption</a></p>
+<pre tabindex="0" aria-label="ExcursionRateOptions: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/ExcursionRateOption&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-ExcursionRateConflict" tabindex="-1"><details><summary>ExcursionRateConflict</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="ExcursionRateConflict: JSON" lang="en"><code>{
+  &quot;oneOf&quot;: [
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;error&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;error&quot;: {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;code&quot;,
+            &quot;message&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;code&quot;: {
+              &quot;const&quot;: &quot;conflict&quot;
+            },
+            &quot;message&quot;: {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 256
+            }
+          }
+        }
+      }
+    },
+    {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;additionalProperties&quot;: false,
+      &quot;required&quot;: [
+        &quot;error&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;error&quot;: {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;additionalProperties&quot;: false,
+          &quot;required&quot;: [
+            &quot;code&quot;,
+            &quot;message&quot;,
+            &quot;existing_id&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;code&quot;: {
+              &quot;const&quot;: &quot;rate_overlap&quot;
+            },
+            &quot;message&quot;: {
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;minLength&quot;: 1,
+              &quot;maxLength&quot;: 256
+            },
+            &quot;existing_id&quot;: {
+              &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+            }
+          }
+        }
+      }
+    }
+  ]
+}</code></pre></details></div>
 <div id="schemas-TransferRate" tabindex="-1"><details><summary>TransferRate</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="TransferRate: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -15041,6 +16380,8 @@ pre {
     &quot;charge_unit&quot;,
     &quot;currency&quot;,
     &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
     &quot;starts_on&quot;,
     &quot;ends_on&quot;,
     &quot;agency_id&quot;,
@@ -15099,6 +16440,30 @@ pre {
         &quot;0.10&quot;,
         &quot;9999999999.99&quot;
       ]
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
     },
     &quot;starts_on&quot;: {
       &quot;type&quot;: &quot;string&quot;,
@@ -15212,6 +16577,30 @@ pre {
         &quot;9999999999.99&quot;
       ]
     },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
+    },
     &quot;starts_on&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;format&quot;: &quot;date&quot;,
@@ -15250,6 +16639,14 @@ pre {
       &quot;type&quot;: &quot;integer&quot;,
       &quot;const&quot;: 0
     }
+  },
+  &quot;dependentRequired&quot;: {
+    &quot;child_amount&quot;: [
+      &quot;infant_amount&quot;
+    ],
+    &quot;infant_amount&quot;: [
+      &quot;child_amount&quot;
+    ]
   }
 }</code></pre></details></div>
 <div id="schemas-TransferRateRevision" tabindex="-1"><details><summary>TransferRateRevision</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
@@ -15323,6 +16720,30 @@ pre {
         &quot;9999999999.99&quot;
       ]
     },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
+    },
     &quot;starts_on&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;format&quot;: &quot;date&quot;,
@@ -15362,6 +16783,14 @@ pre {
       &quot;minimum&quot;: 1,
       &quot;maximum&quot;: 2147483646
     }
+  },
+  &quot;dependentRequired&quot;: {
+    &quot;child_amount&quot;: [
+      &quot;infant_amount&quot;
+    ],
+    &quot;infant_amount&quot;: [
+      &quot;child_amount&quot;
+    ]
   }
 }</code></pre></details></div>
 <div id="schemas-TransferRateResponse" tabindex="-1"><details><summary>TransferRateResponse</summary><p>Referencias: <a href="#schemas-TransferRate">TransferRate</a></p>
@@ -15491,6 +16920,8 @@ pre {
     &quot;id&quot;,
     &quot;revision&quot;,
     &quot;amount&quot;,
+    &quot;child_amount&quot;,
+    &quot;infant_amount&quot;,
     &quot;charge_unit&quot;,
     &quot;currency&quot;,
     &quot;vehicle&quot;,
@@ -15512,6 +16943,30 @@ pre {
         &quot;0.10&quot;,
         &quot;9999999999.99&quot;
       ]
+    },
+    &quot;child_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per child in person rates. 0.00 is free; null is undeclared, so a total with children stays rule_pending.&quot;
+    },
+    &quot;infant_amount&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^(?:0|[1-9][0-9]{0,9})\\.[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ],
+      &quot;description&quot;: &quot;Amount per infant in person rates. 0.00 is free; null is undeclared, so a total with infants stays rule_pending.&quot;
     },
     &quot;charge_unit&quot;: {
       &quot;type&quot;: &quot;string&quot;,

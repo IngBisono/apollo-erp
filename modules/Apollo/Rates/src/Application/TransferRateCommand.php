@@ -7,27 +7,41 @@ namespace Apollo\Rates\Application;
 use Apollo\Rates\Domain\TransferTerms;
 use InvalidArgumentException;
 
-final readonly class TransferRateCommand
+final readonly class TransferRateCommand extends RateCommand
 {
+    /** @param bool $declaresAgeAmounts False when the client did not send the child and infant amounts. */
     public function __construct(
-        public string $id,
-        public string $operationId,
-        public int $expectedRevision,
+        string $id,
+        string $operationId,
+        int $expectedRevision,
         public TransferTerms $terms,
+        public bool $declaresAgeAmounts = false,
     ) {
-        if (! TransferTerms::isId($id) || ! TransferTerms::isId($operationId) || $expectedRevision < 0
-            || $expectedRevision >= 2147483647 || ($expectedRevision === 0 && $id !== $operationId)) {
-            throw new InvalidArgumentException('Invalid transfer rate command.');
+        parent::__construct($id, $operationId, $expectedRevision);
+        if (! $declaresAgeAmounts && ($terms->childAmount !== null || $terms->infantAmount !== null)) {
+            throw new InvalidArgumentException('Undeclared age amounts.');
         }
     }
 
-    public function fingerprint(): string
+    /** A client unaware of age amounts keeps the stored ones instead of erasing them. */
+    public function resolvedTerms(?array $before): TransferTerms
+    {
+        return $this->declaresAgeAmounts || $before === null || $this->terms->chargeUnit !== 'person' ? $this->terms
+            : $this->terms->withAgeAmounts($before['child_amount'], $before['infant_amount']);
+    }
+
+    /** Fields added after the first release only take part when used, so earlier operations keep their fingerprint. */
+    protected function intent(): array
     {
         $fields = $this->terms->fields();
         if (! $this->terms->appliesBothDirections) {
             unset($fields['applies_both_directions']);
         }
+        $undeclared = $this->terms->childAmount === null && $this->terms->infantAmount === null;
+        if (! $this->declaresAgeAmounts || ($this->expectedRevision === 0 && $undeclared)) {
+            unset($fields['child_amount'], $fields['infant_amount']);
+        }
 
-        return hash('sha256', json_encode([$this->id, $this->expectedRevision, $fields], JSON_THROW_ON_ERROR));
+        return $fields;
     }
 }

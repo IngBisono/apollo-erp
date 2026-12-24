@@ -193,6 +193,7 @@ export function CatalogEditorSection<
   onReloadRecord,
   onOpenExisting,
   extraFeedback,
+  focusHeadingOnMount = false,
   children,
 }: {
   heading: string;
@@ -205,6 +206,8 @@ export function CatalogEditorSection<
   onReloadRecord: (fresh: TRecord) => void;
   onOpenExisting?: (existingId: string) => Promise<void>;
   extraFeedback?: ReactNode;
+  /** Takes the user to the editor, which opens above the list that launched it. */
+  focusHeadingOnMount?: boolean;
   children: (state: { disabling: boolean }) => ReactNode;
 }) {
   const [reloadError, setReloadError] = useState("");
@@ -219,6 +222,11 @@ export function CatalogEditorSection<
   fetchLatestRef.current = fetchLatest;
 
   const editingRecordId = editingRecord?.id;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (focusHeadingOnMount) headingRef.current?.focus();
+  }, [focusHeadingOnMount]);
 
   useEffect(() => {
     if (!conflict || mode !== "edit" || !editingRecordId) {
@@ -282,7 +290,9 @@ export function CatalogEditorSection<
   return (
     <section className="editor catalog-editor" aria-label={heading}>
       <div className="catalog-editor-header">
-        <h2>{heading}</h2>
+        <h2 ref={headingRef} tabIndex={focusHeadingOnMount ? -1 : undefined}>
+          {heading}
+        </h2>
       </div>
 
       {reloadError && (

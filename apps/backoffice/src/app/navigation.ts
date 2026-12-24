@@ -56,6 +56,13 @@ export function hasCapability(membership: Membership, capability: string): boole
   return membership.capabilities.includes(capability);
 }
 
+const RATE_CAPABILITIES = [
+  "reservations.view",
+  "sales.view",
+  "finance.view",
+  "configuration.manage",
+] as const;
+
 const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
   zonas: CATALOG_ALL_CAPABILITIES,
   lugares: CATALOG_ALL_CAPABILITIES,
@@ -68,7 +75,8 @@ const catalogTabCapabilities: Record<CatalogTab, readonly string[]> = {
     "finance.view",
     "configuration.manage",
   ],
-  tarifas: ["reservations.view", "sales.view", "finance.view", "configuration.manage"],
+  tarifas: RATE_CAPABILITIES,
+  "tarifas-excursion": RATE_CAPABILITIES,
   excursiones: [
     "reservations.view",
     "operations.view",
