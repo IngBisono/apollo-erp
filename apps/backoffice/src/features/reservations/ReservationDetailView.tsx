@@ -18,7 +18,10 @@ import { es } from "../../i18n/es";
 import { ApiRequestError } from "../../lib/server-errors";
 import { CatalogHistoryPanel } from "../catalog/CatalogHistoryPanel";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationDetailStatusNotice } from "./ReservationLifecycleNotices";
+import { ReservationStatusActions } from "./ReservationStatusActions";
 import { ReservationStatusBadge } from "./ReservationStatusBadge";
+import { useReservationStatusDialog } from "./ReservationStatusDialog";
 import { ReservationVoucherPreview } from "./ReservationVoucherPreview";
 import {
   excursionSnapshotFields,
@@ -42,6 +45,7 @@ export function ReservationDetailView({
   catalogApi,
   partiesApi,
   membership,
+  csrfToken,
   reservationId,
   headingRef,
 }: {
@@ -49,10 +53,17 @@ export function ReservationDetailView({
   catalogApi: CatalogApi;
   partiesApi: PartiesApi;
   membership: Membership;
+  csrfToken: string;
   reservationId: string;
   headingRef?: RefObject<HTMLHeadingElement | null>;
 }) {
   const canWrite = hasCapability(membership, "reservations.write");
+  const statusDialog = useReservationStatusDialog({
+    reservationsApi,
+    membership,
+    csrfToken,
+    headingRef,
+  });
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyEntries, setHistoryEntries] = useState<readonly ReservationChange[]>([]);
 
@@ -342,7 +353,7 @@ export function ReservationDetailView({
 
   return (
     <div className="business-page">
-      <div className="page-heading">
+      <div className="page-heading reservation-detail-heading">
         <div>
           <p className="eyebrow">{es.reservations.eyebrow}</p>
           <h1 ref={headingRef} tabIndex={-1}>
@@ -368,6 +379,11 @@ export function ReservationDetailView({
               {es.reservations.actions.edit}
             </Link>
           )}
+          <ReservationStatusActions
+            reservation={reservation}
+            membership={membership}
+            onRequest={statusDialog.requestAction}
+          />
           <Button onClick={() => setHistoryOpen((open) => !open)} aria-expanded={historyOpen}>
             <History aria-hidden="true" />
             {es.catalog.actions.history}
@@ -380,6 +396,9 @@ export function ReservationDetailView({
           )}
         </div>
       </div>
+
+      {statusDialog.notice}
+      <ReservationDetailStatusNotice status={reservation.status} />
 
       {detailQuery.isError && (
         <div className="conflict-banner" role="alert">
@@ -590,6 +609,8 @@ export function ReservationDetailView({
 
         {voucherQuery.data && <ReservationVoucherPreview voucher={voucherQuery.data} />}
       </section>
+
+      {statusDialog.dialog}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { StatePanel } from "../../components/StatePanel";
 import { ReservationDetailView } from "../../features/reservations/ReservationDetailView";
 import { ReservationFormView } from "../../features/reservations/ReservationFormView";
 import { ReservationsListView } from "../../features/reservations/ReservationsListView";
+import { canReactivateReservations } from "../../features/reservations/reservation-lifecycle";
 import { es } from "../../i18n/es";
 import type { ReservationsUrlSearch } from "../../lib/url-filters";
 import type { AuthGateway } from "../auth-gateway";
@@ -22,7 +23,8 @@ export type ReservationsPageView =
     }
   | { kind: "create"; initialType?: "transfer" | "excursion" }
   | { kind: "detail"; reservationId: string }
-  | { kind: "edit"; reservationId: string };
+  | { kind: "edit"; reservationId: string }
+  | { kind: "reactivate"; reservationId: string };
 
 export function ReservationsPage({
   authGateway,
@@ -32,7 +34,11 @@ export function ReservationsPage({
   view: ReservationsPageView;
 }) {
   const title =
-    view.kind === "create" ? es.reservations.form.createHeading : es.routes.reservations.title;
+    view.kind === "create"
+      ? es.reservations.form.createHeading
+      : view.kind === "reactivate"
+        ? es.reservations.lifecycle.reactivateTitle
+        : es.routes.reservations.title;
   const headingRef = useRouteMetadata(title);
   const snapshot = useSyncExternalStore(
     authGateway.subscribe,
@@ -70,9 +76,11 @@ export function ReservationsPage({
     );
   }
 
+  const reactivateDenied = view.kind === "reactivate" && !canReactivateReservations(membership);
   if (
-    (view.kind === "create" || view.kind === "edit") &&
-    !hasCapability(membership, "reservations.write")
+    reactivateDenied ||
+    ((view.kind === "create" || view.kind === "edit") &&
+      !hasCapability(membership, "reservations.write"))
   ) {
     return (
       <div className="business-page">
@@ -86,8 +94,16 @@ export function ReservationsPage({
         </div>
         <StatePanel
           kind="error"
-          title={es.reservations.writeDeniedTitle}
-          description={es.reservations.writeDeniedDescription}
+          title={
+            reactivateDenied
+              ? es.reservations.lifecycle.reactivateDeniedTitle
+              : es.reservations.writeDeniedTitle
+          }
+          description={
+            reactivateDenied
+              ? es.reservations.lifecycle.reactivateDeniedDescription
+              : es.reservations.writeDeniedDescription
+          }
         />
       </div>
     );
@@ -100,6 +116,7 @@ export function ReservationsPage({
           reservationsApi={reservationsApi}
           partiesApi={partiesApi}
           membership={membership}
+          csrfToken={csrfToken}
           search={view.search}
           onSearchChange={view.onNavigateSearch}
           headingRef={headingRef}
@@ -127,14 +144,17 @@ export function ReservationsPage({
           catalogApi={catalogApi}
           partiesApi={partiesApi}
           membership={membership}
+          csrfToken={csrfToken}
           reservationId={view.reservationId}
           headingRef={headingRef}
         />
       )}
 
-      {view.kind === "edit" && (
+      {(view.kind === "edit" || view.kind === "reactivate") && (
         <ReservationFormView
+          key={view.kind}
           mode="edit"
+          reactivate={view.kind === "reactivate"}
           reservationId={view.reservationId}
           reservationsApi={reservationsApi}
           catalogApi={catalogApi}

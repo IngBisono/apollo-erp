@@ -505,3 +505,110 @@ test("creates inbound and outbound routes and replaces a saved route at 360px", 
   ]);
   await verifyResponsive();
 });
+
+test("suspends, reactivates with a new date and cancels with accessible dialogs at desktop and 360 px", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const backend = await installMockReservationsBackend(page);
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  const snapshot = async (name: string) => {
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(axe.violations).toEqual([]);
+      if (process.env.APOLLO_F25B_SHOTS) {
+        await page.screenshot({
+          path: join(process.env.APOLLO_F25B_SHOTS, `${name}-${width}.png`),
+          fullPage: !name.startsWith("dialogo"),
+        });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+  const dialog = page.getByRole("alertdialog");
+  const voucher = page.locator(".voucher-card");
+
+  await page.goto("/app/reservaciones?all_dates=1");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await page
+    .getByRole("row", { name: /R-0001/ })
+    .getByRole("link", { name: "Ver", exact: true })
+    .click();
+
+  // Keyboard only: open, leave with Escape, reopen and confirm.
+  const suspend = page.getByRole("button", { name: "Suspender", exact: true });
+  await suspend.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByLabel("Motivo interno (opcional)")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(suspend).toBeFocused();
+  await page.keyboard.press("Enter");
+  await dialog.getByLabel("Motivo interno (opcional)").fill("Vuelo aplazado por la aerolínea");
+  await snapshot("dialogo-suspender");
+  await dialog.getByRole("button", { name: "Suspender", exact: true }).click();
+  await expect(page.getByText(/R-0001 quedó suspendida/)).toBeFocused();
+  await expect(voucher.getByText("Suspendida", { exact: true })).toBeVisible();
+  await expect(voucher).not.toContainText("Vuelo aplazado");
+  await snapshot("detalle-suspendida");
+
+  await page.getByRole("link", { name: "Reactivar", exact: true }).click();
+  await expect(page).toHaveURL(/\/reactivar$/);
+  await expect(page.getByText("Cambia la programación para reactivar")).toBeVisible();
+  const submit = page.getByRole("button", { name: "Guardar y reactivar" });
+  await expect(page.getByText(/Esta es la tarifa guardada/)).toBeVisible();
+  await submit.click();
+  const date = page.getByLabel("Fecha de llegada", { exact: true });
+  await expect(date).toBeFocused();
+  await expect(date).toHaveAccessibleDescription(/es la misma que tenía al suspenderse/);
+  await snapshot("reactivar-error");
+  await date.fill("2027-03-10");
+  await page.getByRole("radio", { name: /Van Ejecutiva/ }).check();
+  await submit.click();
+  await expect(page.getByRole("heading", { name: "Reservación R-0001" })).toBeVisible();
+  await expect(voucher.getByText("Suspendida", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/10 mar.* 2027/).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Cancelar reserva" }).click();
+  await expect(dialog.getByText(/Esta acción es definitiva/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancelar", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancelar reserva" }).click();
+  await expect(dialog.getByLabel("Motivo interno *")).toBeFocused();
+  await snapshot("dialogo-cancelar");
+  await dialog.getByLabel("Motivo interno *").fill("El pasajero desistió");
+  await dialog.getByRole("button", { name: "Cancelar reserva" }).click();
+  await expect(page.getByText(/R-0001 quedó cancelada/)).toBeFocused();
+  await expect(voucher.getByText("Cancelada", { exact: true })).toBeVisible();
+  await expect(voucher).not.toContainText("desistió");
+  await expect(page.getByRole("button", { name: "Cancelar reserva" })).toHaveCount(0);
+  await snapshot("detalle-cancelada");
+  expect(backend.statusCommands.map(({ action }) => action)).toEqual([
+    "suspend",
+    "reactivate",
+    "reactivate",
+    "cancel",
+  ]);
+  expect(backend.statusCommands[0].body.reason).toBe("Vuelo aplazado por la aerolínea");
+  expect(backend.statusCommands[3].body.reason).toBe("El pasajero desistió");
+
+  await page.getByRole("link", { name: "Volver al listado" }).click();
+  await page.getByRole("button", { name: "Todas las fechas" }).click();
+  await page.getByRole("button", { name: "Suspender R-0002" }).click();
+  await dialog.getByRole("button", { name: "Suspender", exact: true }).click();
+  await expect(page.getByRole("row", { name: /R-0002.*Suspendida/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /R-0001.*Cancelada/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /R-0003.*Vigente/ })).toBeVisible();
+  await snapshot("listado-vigencias");
+
+  await page.getByRole("button", { name: "Pendientes de reprogramación" }).click();
+  await expect(page).toHaveURL(/status=suspended/);
+  await expect(page.getByRole("row", { name: /R-000/ })).toHaveCount(1);
+  expect(failures).toEqual([]);
+});

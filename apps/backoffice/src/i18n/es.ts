@@ -1281,6 +1281,89 @@ export const es = {
     statusLabel: "Vigencia",
     statusReason: "Motivo (interno)",
     statusNames: { active: "Vigente", suspended: "Suspendida", cancelled: "Cancelada" },
+    lifecycle: {
+      allStatuses: "Todas las vigencias",
+      rescheduleTrayAction: "Pendientes de reprogramación",
+      rescheduleTrayNotice:
+        "Mostrando las reservaciones suspendidas de todas las fechas, pendientes de reprogramación.",
+      suspend: "Suspender",
+      reactivate: "Reactivar",
+      cancel: "Cancelar reserva",
+      back: "Volver",
+      working: "Procesando…",
+      suspendTitle: (code: string) => `Suspender la reservación ${code}`,
+      suspendDescription:
+        "Se suspende la reserva completa, no una ruta suelta: todos sus servicios salen de la operación hasta que la reactives con una nueva programación. No se borra ningún dato.",
+      cancelTitle: (code: string) => `Cancelar la reservación ${code}`,
+      cancelDescription:
+        "Esta acción es definitiva: la reserva no se podrá editar ni reactivar y sus servicios salen de la operación. Si el servicio solo se aplaza, suspéndela.",
+      reasonOptional: "Motivo interno (opcional)",
+      reasonRequired: "Motivo interno *",
+      reasonHint: "Solo para el equipo: no sale en el voucher. Máximo 500 caracteres.",
+      reasonMissing: "Escribe el motivo de la cancelación.",
+      reasonTooLong: "El motivo no puede superar los 500 caracteres.",
+      suspendedNotice: (code: string) =>
+        `La reservación ${code} quedó suspendida y sus servicios salieron de la operación.`,
+      cancelledNotice: (code: string) => `La reservación ${code} quedó cancelada.`,
+      conflictTitle: "La reservación cambió mientras tenías esta acción abierta",
+      conflictDescription:
+        "Revisa qué cambió antes de decidir. El motivo que escribiste se conserva.",
+      conflictInitialColumn: "Lo que veías al abrir",
+      conflictAdopt: "Continuar con la versión actual",
+      notApplicable: (status: string) =>
+        `La reservación ahora está ${status.toLowerCase()} y esta acción ya no corresponde.`,
+      suspendedDetailTitle: "Suspendida · pendiente de reprogramación",
+      suspendedDetailDescription:
+        "La reserva completa está fuera de la operación. Para devolverla, reactívala con una nueva fecha, hora, ruta, excursión o turno.",
+      cancelledDetailTitle: "Cancelada definitivamente",
+      cancelledDetailDescription:
+        "No se puede editar ni reactivar. Si el pasajero vuelve a pedir el servicio, crea una reservación nueva.",
+      editSuspendedTitle: "Esta reservación está suspendida",
+      editSuspendedDescription:
+        "Guardar los cambios aquí no la reactiva: seguirá suspendida y fuera de la operación.",
+      reactivateTitle: "Reactivar reservación",
+      reactivateHeading: (code: string) => `Reactivar reservación ${code}`,
+      reactivateNoticeTitle: "Cambia la programación para reactivar",
+      reactivateNotice: {
+        transfer:
+          "Hay que cambiar la fecha, la hora o los lugares de al menos una ruta respecto a los que tenía al suspenderse, y ninguna fecha puede haber pasado. Al guardar se vuelven a comprobar los lugares y las tarifas.",
+        excursion:
+          "Hay que cambiar la fecha, la excursión o el turno respecto a los que tenía al suspenderse, y la fecha no puede haber pasado. Al guardar se vuelven a comprobar la disponibilidad y las restricciones.",
+      },
+      reactivateSubmit: "Guardar y reactivar",
+      reactivateKeepRate:
+        "Esta es la tarifa guardada. Al reactivar se comprueba que siga vigente; si cambió, tendrás que elegir otra.",
+      reactivateKeepPending:
+        "Esta ruta tenía la tarifa pendiente. Al reactivar se comprueba si ya existe una tarifa autorizada; si la hay, tendrás que elegirla.",
+      reactivateDeniedTitle: "No tienes permiso para reactivar reservaciones",
+      reactivateDeniedDescription:
+        "Para reactivar hacen falta los permisos de suspender y de modificar reservaciones.",
+      cannotEditTitle: "Esta reservación está cancelada y no se puede modificar",
+      cannotReactivateTitle: "Esta reservación no se puede reactivar",
+      cannotReactivateActive:
+        "Ya está vigente: solo se reactivan las suspendidas. Si necesitas cambiar algo, edítala.",
+      cannotReactivateCancelled:
+        "La cancelación es definitiva. Si el pasajero vuelve a pedir el servicio, crea una reservación nueva.",
+      conflicts: {
+        reschedule_required: {
+          transfer:
+            "La programación es la misma que tenía al suspenderse. Cambia la fecha, la hora o los lugares de al menos una ruta.",
+          excursion:
+            "La programación es la misma que tenía al suspenderse. Cambia la fecha, la excursión o el turno.",
+        },
+        service_date_past: "Esta fecha ya pasó. Indica una fecha a partir de hoy.",
+        service_dates_past:
+          "Alguna de las fechas ya pasó. Todas las fechas deben ser a partir de hoy.",
+        reservation_cancelled:
+          "Esta reservación ya está cancelada de forma definitiva y no admite cambios.",
+        invalid_status_change:
+          "La vigencia de la reservación cambió y esta acción ya no corresponde. Vuelve al detalle para ver su estado actual.",
+        suspend_in_progress:
+          "Un servicio de esta reservación ya empezó o terminó, así que no se puede suspender. Consulta con Operaciones.",
+        cancel_in_progress:
+          "Un servicio de esta reservación ya empezó o terminó, así que no se puede cancelar. Consulta con Operaciones.",
+      },
+    },
     chooseType: "Selecciona el tipo de reserva para continuar.",
     changeType: "Cambiar tipo de reserva",
     changeTypeDescription:
@@ -1606,10 +1689,38 @@ export const es = {
       loadVoucherFailed: "No se pudo cargar el voucher de la reservación.",
       loadRepresentativesFailed: "No se pudieron cargar los representantes internos.",
       saveFailed: "No se pudo guardar la reservación.",
+      suspendFailed: "No se pudo suspender la reservación.",
+      cancelFailed: "No se pudo cancelar la reservación.",
     },
   },
   operations: {
     retired: "Retirado",
+    withdrawn: {
+      show: "Ver retirados",
+      showActive: "Ver servicios activos",
+      notice:
+        "Mostrando solo los servicios retirados de esta fecha, con la asignación que tenían. No forman parte de la operación activa.",
+      tableTitle: (dateText: string) => `Servicios retirados · ${dateText}`,
+      caption: "Servicios retirados de la operación ordenados por hora de Santo Domingo",
+      emptyTitle: "Sin servicios retirados en esta fecha",
+      emptyDescription: "Ningún traslado de esta fecha se retiró con los filtros seleccionados.",
+      causeLabel: "Causa",
+      assignmentLabel: "Asignación que tenía",
+      causes: {
+        route_removed: "Ruta retirada",
+        reservation_suspended: "Reserva suspendida",
+        reservation_cancelled: "Reserva cancelada",
+      },
+      detailTitle: (cause: string) => `Servicio retirado · ${cause}`,
+      detailDescription: {
+        route_removed:
+          "Se quitó esta ruta de la reservación. El servicio se conserva solo para consulta y no admite acciones.",
+        reservation_suspended:
+          "Se suspendió la reservación completa. Si se reactiva, el servicio volverá sin asignar. Mientras tanto no admite acciones.",
+        reservation_cancelled:
+          "Se canceló la reservación de forma definitiva. El servicio se conserva solo para consulta y no admite acciones.",
+      },
+    },
     eyebrow: "EJECUCIÓN / OPERACIONES",
     title: "Operación de traslados",
     subtitle: "Tablero operativo por fecha en hora de Santo Domingo (UTC-04:00).",

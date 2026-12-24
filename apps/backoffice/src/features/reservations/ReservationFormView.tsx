@@ -37,6 +37,7 @@ import { ApiRequestError, isReservationRateConflictError } from "../../lib/serve
 import { AgencyPicker, type AgencyPickerRef } from "../catalog/AgencyPicker";
 import { ExcursionReservationFields } from "./ExcursionReservationFields";
 import { useExcursionReservation } from "./excursion-reservation";
+import { ReservationFormBlocked, ReservationFormStatusNotice } from "./ReservationLifecycleNotices";
 import {
   attachOperationIdToCreateBody,
   attachOperationIdToRevisionBody,
@@ -56,6 +57,12 @@ import {
   validateReservationFormDraft,
 } from "./reservation-helpers";
 import {
+  canReactivateReservations,
+  lifecycleFormError,
+  routesWithRejectedRate,
+  statusComparison,
+} from "./reservation-lifecycle";
+import {
   composeSantoDomingoInstant,
   extractSantoDomingoDateTime,
   todayInSantoDomingo,
@@ -66,6 +73,8 @@ import { useExcursionConflict } from "./useExcursionConflict";
 type PreparedReservationCommand =
   | { mode: "create"; body: ReservationCreateBody }
   | { mode: "edit"; reservationId: string; body: ReservationRevisionBody };
+
+type EditIntent = { reactivate?: boolean };
 
 const maxRoutes = 20;
 const routeFields = [
@@ -140,6 +149,7 @@ function newRoute(): TransferRouteDraft {
 
 function ReservationFormInner({
   mode,
+  reactivate = false,
   initialType,
   existingReservation,
   onReloadExisting,
@@ -152,7 +162,7 @@ function ReservationFormInner({
   membership,
   csrfToken,
   headingRef,
-}: {
+}: EditIntent & {
   mode: "create" | "edit";
   initialType?: Reservation["type"];
   existingReservation: Reservation | null;
@@ -254,7 +264,10 @@ function ReservationFormInner({
   const writeMutation = useMutation({
     mutationFn: async (vars: { prepared: PreparedReservationCommand; operationId: string }) => {
       if (vars.prepared.mode === "edit") {
-        return reservationsApi.reviseReservation(
+        const send = reactivate
+          ? reservationsApi.reactivateReservation
+          : reservationsApi.reviseReservation;
+        return send(
           membership,
           csrfToken,
           vars.prepared.reservationId,
@@ -409,6 +422,12 @@ function ReservationFormInner({
       try {
         return await writeMutation.mutateAsync({ prepared, operationId });
       } catch (error) {
+        const lifecycleError =
+          prepared.mode === "edit" ? lifecycleFormError(error, prepared.body) : null;
+        if (lifecycleError) {
+          focusRequested.current = true;
+          throw lifecycleError;
+        }
         if (prepared.body.type === "excursion") {
           if (
             error instanceof ApiRequestError &&
@@ -437,18 +456,15 @@ function ReservationFormInner({
               else if (!candidates.length && body.routes.length === 1) candidates = [0];
             }
           } else {
-            const expected = {
-              rate_available: "pending",
-              rate_changed: "authorized",
-              rate_selection_required: "keep",
-            } as const;
-            const rejectedChoice = expected[error.code];
-            candidates = prepared.body.routes.flatMap((route, index) =>
-              route.rate.choice === rejectedChoice ? [index] : [],
+            candidates = routesWithRejectedRate(
+              error.code,
+              prepared.body.routes,
+              baseRoutes,
+              reactivate,
             );
             if (candidates.length === 0 && prepared.body.routes.length === 1) candidates = [0];
             // The response does not name the route, so ask which choices no longer hold.
-            if (candidates.length > 1 && rejectedChoice !== "keep") {
+            if (candidates.length > 1 && error.code !== "rate_selection_required") {
               const outdated = await Promise.all(
                 candidates.map((index) =>
                   pricingByKey.current.get(routeArray.fields[index]?.id ?? "")?.isOutdated(),
@@ -490,6 +506,7 @@ function ReservationFormInner({
     },
     pending,
     conflict,
+    rootErrors,
   } = controller;
 
   const draftValues = watch();
@@ -501,6 +518,7 @@ function ReservationFormInner({
     membership,
     values: draftValues,
     existing: existingExcursion,
+    asNew: reactivate,
     enabled: type === "excursion",
   });
 
@@ -526,12 +544,14 @@ function ReservationFormInner({
   }
 
   useLayoutEffect(() => {
-    if (pending || !focusRequested.current || !Object.keys(errors).length) return;
+    if (pending || !focusRequested.current) return;
+    const target = Object.keys(errors).length
+      ? '[aria-invalid="true"]:not(:disabled)'
+      : rootErrors.length && ".form-error-summary";
+    if (!target) return;
     focusRequested.current = false;
-    formContainer.current
-      ?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
-      ?.focus();
-  }, [errors, pending]);
+    formContainer.current?.querySelector<HTMLElement>(target)?.focus();
+  }, [errors, pending, rootErrors]);
 
   // The confirmed price and the availability errors only hold for the service they were given for.
   const checkedService = useRef(excursionModel.rateSignature);
@@ -780,24 +800,27 @@ function ReservationFormInner({
     membership,
   });
   const conflictComparison =
-    conflict && serverSnapshot
-      ? buildReservationConflictComparison(
-          draftValues,
-          serverSnapshot,
-          serverSnapshot.type === "excursion"
-            ? {
-                ...conflictComparisonResolvers,
-                resolvePlaceName: excursionConflict.resolvePlaceName,
-                resolveSupplierName: excursionConflict.resolveSupplierName,
-              }
-            : conflictComparisonResolvers,
-          {
-            excursionFields: excursionConflict.draftFields,
-            draftRateLabels: routeArray.fields.map(
-              (field) => pricingByKey.current.get(field.id)?.label ?? "",
-            ),
-          },
-        )
+    conflict && serverSnapshot && existingReservation
+      ? [
+          ...statusComparison(serverSnapshot, existingReservation),
+          ...buildReservationConflictComparison(
+            draftValues,
+            serverSnapshot,
+            serverSnapshot.type === "excursion"
+              ? {
+                  ...conflictComparisonResolvers,
+                  resolvePlaceName: excursionConflict.resolvePlaceName,
+                  resolveSupplierName: excursionConflict.resolveSupplierName,
+                }
+              : conflictComparisonResolvers,
+            {
+              excursionFields: excursionConflict.draftFields,
+              draftRateLabels: routeArray.fields.map(
+                (field) => pricingByKey.current.get(field.id)?.label ?? "",
+              ),
+            },
+          ),
+        ]
       : undefined;
 
   async function handleReloadLatest() {
@@ -906,7 +929,9 @@ function ReservationFormInner({
 
   const heading =
     mode === "edit" && existingReservation
-      ? es.reservations.form.editHeading(existingReservation.code)
+      ? (reactivate
+          ? es.reservations.lifecycle.reactivateHeading
+          : es.reservations.form.editHeading)(existingReservation.code)
       : es.reservations.form.createHeading;
 
   return (
@@ -936,6 +961,12 @@ function ReservationFormInner({
           )}
         </div>
       </div>
+
+      <ReservationFormStatusNotice
+        reservation={existingReservation}
+        reactivate={reactivate}
+        canReactivate={canReactivateReservations(membership)}
+      />
 
       {reloadError && (
         <p className="error" role="alert">
@@ -1051,6 +1082,7 @@ function ReservationFormInner({
                     catalogApi={catalogApi}
                     ratesApi={ratesApi}
                     membership={membership}
+                    reactivate={reactivate}
                     existing={route.routeId ? baseRoutes.get(route.routeId) : undefined}
                     originalAgencyId={existingReservation?.agency_id}
                     origins={originsDirectoryQuery.data?.places ?? []}
@@ -1494,7 +1526,7 @@ function ReservationFormInner({
                 pending={pending}
                 pendingLabel={es.patterns.form.submitting}
               >
-                {es.catalog.actions.save}
+                {reactivate ? es.reservations.lifecycle.reactivateSubmit : es.catalog.actions.save}
               </Button>
               {mode === "edit" && existingReservation ? (
                 <Link
@@ -1553,6 +1585,7 @@ function ReservationFormInner({
 }
 
 function ReservationEditHost({
+  reactivate = false,
   initialRecord,
   onSuccessSaved,
   reservationsApi,
@@ -1563,7 +1596,7 @@ function ReservationEditHost({
   membership,
   csrfToken,
   headingRef,
-}: {
+}: EditIntent & {
   initialRecord: Reservation;
   onSuccessSaved: (saved: Reservation) => void;
   reservationsApi: ReservationsApi;
@@ -1580,10 +1613,21 @@ function ReservationEditHost({
   const [baseRecord, setBaseRecord] = useState(initialRecord);
   const [reloadSeq, setReloadSeq] = useState(0);
 
+  if (reactivate ? baseRecord.status !== "suspended" : baseRecord.status === "cancelled") {
+    return (
+      <ReservationFormBlocked
+        reservation={baseRecord}
+        reactivate={reactivate}
+        headingRef={headingRef}
+      />
+    );
+  }
+
   return (
     <ReservationFormInner
       key={`edit:${baseRecord.id}:${reloadSeq}`}
       mode="edit"
+      reactivate={reactivate}
       existingReservation={baseRecord}
       onReloadExisting={(fresh) => {
         setBaseRecord(fresh);
@@ -1604,6 +1648,7 @@ function ReservationEditHost({
 
 export function ReservationFormView({
   mode,
+  reactivate = false,
   initialType,
   reservationId,
   reservationsApi,
@@ -1614,7 +1659,7 @@ export function ReservationFormView({
   membership,
   csrfToken,
   headingRef,
-}: {
+}: EditIntent & {
   mode: "create" | "edit";
   initialType?: Reservation["type"];
   reservationId?: string;
@@ -1642,6 +1687,9 @@ export function ReservationFormView({
   const handleSuccessSaved = useCallback(
     (saved: Reservation) => {
       void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "reservations") });
+      if (reactivate) {
+        void queryClient.invalidateQueries({ queryKey: scopedQueryKey(membership, "operations") });
+      }
       queryClient.setQueryData(
         scopedQueryKey(membership, "reservations", "detail", saved.id),
         saved,
@@ -1655,7 +1703,7 @@ export function ReservationFormView({
         });
       }
     },
-    [membership, mode, navigate, queryClient],
+    [membership, mode, navigate, queryClient, reactivate],
   );
 
   if (mode === "create" && createdReservation) {
@@ -1757,6 +1805,7 @@ export function ReservationFormView({
     return (
       <ReservationEditHost
         key={initialRecord.id}
+        reactivate={reactivate}
         initialRecord={initialRecord}
         onSuccessSaved={handleSuccessSaved}
         reservationsApi={reservationsApi}

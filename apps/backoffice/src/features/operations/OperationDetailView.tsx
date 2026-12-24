@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArchiveX, ArrowLeft, ExternalLink, RefreshCw } from "lucide-react";
 import { type RefObject, useCallback, useMemo, useState } from "react";
 import type { Membership } from "../../api/identity-response";
 import type { OperationService, OperationsApi } from "../../api/operations-api";
@@ -22,6 +22,7 @@ import {
   formatOperationLanguage,
   formatOperationModeSummary,
   formatOperationPlanningStatus,
+  formatOperationWithdrawal,
 } from "./operations-helpers";
 import { OperationStartFeedbackBanner, useOperationStartCommand } from "./operations-start";
 
@@ -185,7 +186,19 @@ export function OperationDetailView({
         </div>
       )}
 
-      {service.route_changed && (
+      {service.closed && (
+        <div className="status lab-notice">
+          <p className="state-title notice-title">
+            <ArchiveX aria-hidden="true" />
+            {es.operations.withdrawn.detailTitle(formatOperationWithdrawal(service.closed_cause))}
+          </p>
+          {service.closed_cause && (
+            <p>{es.operations.withdrawn.detailDescription[service.closed_cause]}</p>
+          )}
+        </div>
+      )}
+
+      {service.route_changed && !service.closed && (
         <div className="conflict-banner" role="alert">
           <div className="conflict-banner-body">
             <AlertTriangle aria-hidden="true" />
@@ -194,7 +207,7 @@ export function OperationDetailView({
               <p>{es.operations.routeChangedBannerDescription}</p>
             </div>
           </div>
-          {canDispatch && !service.closed && (
+          {canDispatch && (
             <div className="actions">
               <Button
                 variant="primary"
@@ -256,7 +269,11 @@ export function OperationDetailView({
                 ? es.operations.retired
                 : formatOperationExecutionStatus(service.execution_status)}
             </dd>
-            <dt>{es.operations.columns.assignment}</dt>
+            <dt>
+              {service.closed
+                ? es.operations.withdrawn.assignmentLabel
+                : es.operations.columns.assignment}
+            </dt>
             <dd>{formatOperationAssignmentSummary(service.assignment)}</dd>
           </dl>
 
