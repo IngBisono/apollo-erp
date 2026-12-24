@@ -2196,7 +2196,7 @@ export interface components {
             readonly actor_user_id: number;
             readonly actor_name: string | null;
             readonly reason: string | null;
-            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight" | "lead_name" | "excursion" | "service_date" | "shift" | "lodging" | "pickup" | "supplier")[];
+            readonly changed_fields: readonly ("origin" | "destination" | "scheduled_at" | "mode" | "passengers" | "flight" | "lead_name" | "excursion" | "service_date" | "shift" | "lodging" | "pickup" | "supplier" | "details")[];
             readonly before: components["schemas"]["OperationEventMissionState"] | null;
             readonly after: components["schemas"]["OperationEventMissionState"];
             readonly evidence: components["schemas"]["OperationNoShowEventEvidence"] | null;

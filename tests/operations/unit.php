@@ -328,12 +328,13 @@ check($projectedExcursionNoShow['execution_status'] === 'no_show'
     && $projectedExcursionNoShow['attention'] === [],
     'Excursion no-show projection exposes structured evidence and clears attention');
 
-// RouteSyncRequest::forExcursion invariants.
+// RouteSyncRequest::forExcursion invariants (including details field).
 $excSync = RouteSyncRequest::forExcursion(
-    'operator-a', $id, 1, $missionId, null, $id, false, ['excursion', 'supplier'], '2030-01-15T00:00:00Z', $supplierId,
+    'operator-a', $id, 1, $missionId, null, $id, false, ['excursion', 'service_date', 'shift', 'lodging', 'pickup', 'passengers', 'supplier', 'details'], '2030-01-15T00:00:00Z', $supplierId,
 );
-check($excSync->serviceType === 'excursion' && $excSync->routeId === null && $excSync->kind === null && $excSync->supplierId === $supplierId,
-    'Excursion sync request preserves type and supplier');
+check($excSync->serviceType === 'excursion' && $excSync->routeId === null && $excSync->kind === null && $excSync->supplierId === $supplierId
+    && in_array('details', $excSync->changedFields, true),
+    'Excursion sync request preserves type, supplier and all 8 changeable fields including details');
 fails(fn () => RouteSyncRequest::forExcursion('operator-a', $id, 1, $missionId, null, $id, false, ['flight'], '2030-01-15T00:00:00Z'), InvalidArgumentException::class);
 fails(fn () => RouteSyncRequest::forExcursion('operator-a', $id, 1, $missionId, null, $id, false, [], '2030-01-15T00:00:00Z', null, RouteWithdrawalCause::RouteRemoved, false, '2030-01-15T08:00:00-04:00'), InvalidArgumentException::class);
 fails(fn () => new RouteSyncRequest('operator-a', $id, 1, $missionId, null, $id, $id, true, [], '2030-01-15T00:00:00Z', TransferRouteKind::Arrival, supplierId: $supplierId), InvalidArgumentException::class);

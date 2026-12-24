@@ -655,14 +655,46 @@ export async function checkOperationsHttp(client, users, fixture) {
   }, afterProductChange.revision))).data;
   assert.equal(reviewedExc.route_changed, false);
 
+  // Editing only excursion details marks route_changed with changed_fields=['details'] without leaking content in mission events.
+  excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
+    },
+  }), excAssignedRes.revision))).data;
+  const afterDetailsChange = (await ops(`${base}/services/${excAssignedRow.id}`)).data;
+  assert.equal(afterDetailsChange.route_changed, true);
+  assert.equal(afterDetailsChange.details, 'SENTINEL-DETALLE-PII-EXCURSION');
+  const detailsEvents = (await ops(`${base}/services/${excAssignedRow.id}/events`)).data;
+  assert.equal(detailsEvents[0].event_type, 'route_changed');
+  assert.deepEqual(detailsEvents[0].changed_fields, ['details']);
+  assert.doesNotMatch(JSON.stringify(detailsEvents), /SENTINEL-DETALLE-PII-EXCURSION/);
+
+  // Re-submitting identical details creates no extra route_changed event.
+  excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
+    },
+  }), excAssignedRes.revision))).data;
+  assert.equal((await ops(`${base}/services/${excAssignedRow.id}/events`)).data.length, detailsEvents.length);
+
+  const reviewedDetailsExc = (await ops(`${base}/missions/${excAssignedRow.mission_id}/route-review`, 'POST', cmd({
+    reason: 'Revisado cambio de detalles',
+  }, (await ops(`${base}/services/${excAssignedRow.id}`)).data.revision))).data;
+  assert.equal(reviewedDetailsExc.route_changed, false);
+
   // Transition to in_progress blocks operational edits from Reservations (409 service_in_progress), allows notes & Ops reassignment.
   const excInProgress = (await ops(`${base}/missions/${excAssignedRow.mission_id}/transitions`, 'POST', cmd({
     target_status: 'in_progress',
-  }, reviewedExc.revision))).data;
+  }, reviewedDetailsExc.revision))).data;
   assert.equal((await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
     excursion: {
       excursion_id: excTwo.id, shift_id: excTwo.shifts[0].id, lodging_id: null,
       supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
     },
   }), excAssignedRes.revision), 409)).error.code, 'service_in_progress');
   excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
@@ -670,6 +702,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     excursion: {
       excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
       supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+      details: 'SENTINEL-DETALLE-PII-EXCURSION',
     },
   }), excAssignedRes.revision))).data;
   const excReassignedLive = (await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({

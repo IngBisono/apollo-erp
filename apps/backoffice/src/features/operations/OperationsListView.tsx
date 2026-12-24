@@ -365,7 +365,9 @@ export function OperationsListView({
             : es.operations.withdrawn.assignmentLabel
           : search.type === "excursion"
             ? es.operations.assignment.supplierLabel
-            : es.operations.columns.assignment,
+            : search.type === "all"
+              ? es.operations.columns.assignmentOrSupplier
+              : es.operations.columns.assignment,
         render: (row) =>
           row.assignment
             ? formatOperationAssignmentSummary(row.assignment)

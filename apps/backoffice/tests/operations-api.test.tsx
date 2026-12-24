@@ -297,6 +297,7 @@ describe("operations-api discriminated union client", () => {
                   "pickup",
                   "passengers",
                   "supplier",
+                  "details",
                   "unknown_future_field",
                 ],
                 before: null,
@@ -328,6 +329,7 @@ describe("operations-api discriminated union client", () => {
       "pickup",
       "passengers",
       "supplier",
+      "details",
     ]);
   });
 

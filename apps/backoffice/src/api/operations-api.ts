@@ -63,6 +63,7 @@ const KNOWN_CHANGED_FIELDS = [
   "lodging",
   "pickup",
   "supplier",
+  "details",
 ] as const satisfies readonly components["schemas"]["OperationMissionEvent"]["changed_fields"][number][];
 export type OperationChangedField = (typeof KNOWN_CHANGED_FIELDS)[number];
 const KNOWN_CHANGED_FIELD_SET: ReadonlySet<string> = new Set(KNOWN_CHANGED_FIELDS);

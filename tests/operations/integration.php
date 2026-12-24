@@ -346,7 +346,7 @@ check($flightEvents[0]['event_type'] === 'route_changed' && $flightEvents[0]['ch
 $incompatibleEvents = static fn () => DB::table('apollo_operations_mission_events')
     ->where(static fn ($query) => $query
         ->whereIn('event_type', ['route_removed', 'reservation_suspended', 'reservation_cancelled', 'reservation_reactivated', 'no_show_recorded'])
-        ->orWhereRaw("jsonb_exists_any(changed_fields, array['lead_name','excursion','service_date','shift','lodging','pickup','supplier'])")
+        ->orWhereRaw("jsonb_exists_any(changed_fields, array['lead_name','excursion','service_date','shift','lodging','pickup','supplier','details'])")
         ->orWhereIn('mission_id', static function ($sub): void {
             $sub->select('id')->from('apollo_operations_missions')->where('service_type', 'excursion')->orWhere('execution_status', 'no_show');
         }));
@@ -391,7 +391,9 @@ $syncMigration = require $root.'/modules/Apollo/Operations/database/migrations/2
 $withdrawalMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_24_000002_withdraw_reservation_missions.php';
 $excursionServicesMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_25_000001_support_excursion_services.php';
 $noShowMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_26_000001_support_mission_no_show.php';
-$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $unassignedSvcId, $operations): void {
+$detailsChangedMigration = require $root.'/modules/Apollo/Operations/database/migrations/2026_12_27_000001_allow_excursion_details_in_changed_fields.php';
+$withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $unassignedSvcId, $operations): void {
+    $detailsChangedMigration->down();
     $noShowMigration->down();
     check(! DB::getSchemaBuilder()->hasColumn('apollo_operations_missions', 'no_show_evidence'), 'No-show rollback removes no_show_evidence');
     $excursionServicesMigration->down();
@@ -403,12 +405,13 @@ $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $e
     $withdrawalMigration->up();
     $excursionServicesMigration->up();
     $noShowMigration->up();
+    $detailsChangedMigration->up();
     check($operations->events($unassignedSvcId, 1)['data'][0]['changed_fields'] === ['flight'], 'Rollback and reapply preserve flight history');
 });
 
 $rollbackMissionId = $afterFlightEdit['mission_id'];
 foreach (['closed', 'route_removed', 'lead_name'] as $history) {
-    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $rollbackMissionId, $actorUserId, $history): void {
+    $withCompatibleHistory(function () use ($syncMigration, $withdrawalMigration, $excursionServicesMigration, $noShowMigration, $detailsChangedMigration, $rollbackMissionId, $actorUserId, $history): void {
         if ($history === 'closed') {
             DB::table('apollo_operations_missions')->where('id', $rollbackMissionId)
                 ->update(['closed' => true, 'closed_cause' => 'route_removed', 'route_changed' => false]);
@@ -427,6 +430,7 @@ foreach (['closed', 'route_removed', 'lead_name'] as $history) {
             ]);
         }
         try {
+            $detailsChangedMigration->down();
             $noShowMigration->down();
             $excursionServicesMigration->down();
             $withdrawalMigration->down();
@@ -1084,6 +1088,52 @@ try {
     check(false, 'Excursion migration rollback must refuse once excursion services exist');
 } catch (QueryException $error) {
     check(str_contains($error->getMessage(), 'Cannot roll back excursion operations support'), 'Excursion rollback explains its refusal');
+}
+
+// Editing only excursion details marks route_changed with ['details'] (never storing details text in mission events); unchanged edit creates no event; all 8 fields fit CHECK (1..8).
+$detailsResId = (string) Str::uuid();
+$detailsCmd = static fn (int $revision, string $details, string $date = '2032-02-09', ?string $supplier = null): ReservationCommand => new ReservationCommand(
+    $detailsResId,
+    $revision === 0 ? $detailsResId : (string) Str::uuid(),
+    $revision,
+    new ReservationHeaderInput('Titular Detalles', null, '809-555-0188', 2, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
+    [],
+    new ExcursionReservationInput($excursionAId, $date, $excursionAShiftId, OPS_LODGING, $supplier ?? $excSupplierA, true, '08:15', 'Lobby Principal', $details),
+);
+$reservations->apply($detailsCmd(0, 'DETALLE-PRIVADO-INICIAL'));
+$detailsSvc = $operations->listServices('2032-02-09', ['type' => 'excursion'], 1)['data'][0];
+$reservations->apply($detailsCmd(1, 'DETALLE-PRIVADO-EDITADO-PII'));
+$afterDetailsOnly = $operations->findService($detailsSvc['id']);
+$detailsEvents = $operations->events($detailsSvc['id'], 1)['data'];
+check($afterDetailsOnly['route_changed'] === true && $afterDetailsOnly['details'] === 'DETALLE-PRIVADO-EDITADO-PII'
+    && $detailsEvents[0]['event_type'] === 'route_changed'
+    && $detailsEvents[0]['changed_fields'] === ['details']
+    && ! str_contains(json_encode($detailsEvents, JSON_THROW_ON_ERROR), 'DETALLE-PRIVADO-EDITADO-PII'),
+    'Editing only excursion details flags route_changed with details field name only');
+$operations->reviewRoute($detailsSvc['mission_id'], (string) Str::uuid(), $afterDetailsOnly['revision'], 'Detalles revisados');
+$eventsBeforeNoop = count($operations->events($detailsSvc['id'], 1)['data']);
+$reservations->apply($detailsCmd(2, 'DETALLE-PRIVADO-EDITADO-PII'));
+$afterNoopDetails = $operations->findService($detailsSvc['id']);
+check($afterNoopDetails['route_changed'] === false
+    && count($operations->events($detailsSvc['id'], 1)['data']) === $eventsBeforeNoop,
+    'Editing excursion without changing details or other fields produces no route_changed event');
+
+// All 8 excursion fields changed simultaneously pass CHECK 1..8.
+$reservations->apply(new ReservationCommand(
+    $detailsResId, (string) Str::uuid(), 3,
+    new ReservationHeaderInput('Titular Detalles', null, '809-555-0188', 3, 0, 0, [], 'es', null, null, 'office', null, null, null, false, null),
+    [],
+    new ExcursionReservationInput($excursionBId, '2032-02-11', $excursionBShiftId, null, $excSupplierOther, true, '09:30', 'Muelle Norte', 'DETALLE-8-CAMPOS'),
+));
+$all8Events = $operations->events($detailsSvc['id'], 1)['data'];
+check(count($all8Events[0]['changed_fields']) === 8
+    && in_array('details', $all8Events[0]['changed_fields'], true),
+    'Editing all 8 excursion fields records all 8 names cleanly');
+try {
+    $detailsChangedMigration->down();
+    check(false, 'Details migration rollback must refuse once details history exists');
+} catch (QueryException $error) {
+    check(str_contains($error->getMessage(), 'Cannot roll back excursion details change tracking'), 'Details rollback explains its refusal');
 }
 
 // 14. No-show: transfer & excursion, permissions, idempotency, Reservations 409 lock, correction keeping immutable history, race vs cancel, SQL guards.

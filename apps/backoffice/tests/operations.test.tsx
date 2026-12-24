@@ -713,6 +713,9 @@ describe("Operations daily board and detail UI (#17)", () => {
     );
 
     expect(await screen.findByText("R-FIRST")).toBeTruthy();
+    expect(
+      screen.getByRole("columnheader", { name: es.operations.columns.assignmentOrSupplier }),
+    ).toBeTruthy();
     const rows = screen.getAllByRole("row");
     // Row 1: R-FIRST -> route_changed takes priority over Assign; Sin asignar appears ONCE, Asignación shows —, Estado shows ONLY Pendiente
     expect(rows[1]?.textContent).toContain("R-FIRST");
@@ -2642,6 +2645,7 @@ describe("F27b excursion operations UI", () => {
         es.operations.routeChangedPartialSummary("Cambió la recogida"),
       ),
     ).toBeTruthy();
+    expect(formatOperationChangedFields(["details"], "excursion")).toBe("Cambió los detalles");
     expect(within(partialDialog).getByText(es.operations.routeChangedPartialNotice)).toBeTruthy();
     partialView.unmount();
   });
