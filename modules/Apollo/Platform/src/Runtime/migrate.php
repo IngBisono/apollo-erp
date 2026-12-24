@@ -146,7 +146,7 @@ try {
         $connection->statement('GRANT SELECT, INSERT, UPDATE (place_id, shift_id, supplier_id, pickup_time, location, instructions, active, revision) ON TABLE public.apollo_excursion_pickups TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_excursion_changes TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_services, public.apollo_operations_mission_services, public.apollo_operations_mission_stops TO '.$role);
-        $connection->statement('GRANT SELECT, INSERT, UPDATE (planning_status, execution_status, route_changed, closed, closed_cause, closed_scheduled_at, assignment_kind, supplier_id, driver_name, vehicle_label, revision) ON TABLE public.apollo_operations_missions TO '.$role);
+        $connection->statement('GRANT SELECT, INSERT, UPDATE (planning_status, execution_status, route_changed, closed, closed_cause, closed_scheduled_at, assignment_kind, supplier_id, driver_name, vehicle_label, no_show_evidence, revision) ON TABLE public.apollo_operations_missions TO '.$role);
         $connection->statement('GRANT SELECT, INSERT ON TABLE public.apollo_operations_mission_events TO '.$role);
         foreach (['users_id_seq', 'jobs_id_seq', 'failed_jobs_id_seq', 'partners_partners_id_seq', 'chatter_followers_id_seq'] as $sequence) {
             $connection->statement('GRANT USAGE, SELECT ON SEQUENCE public.'.$sequence.' TO '.$role);

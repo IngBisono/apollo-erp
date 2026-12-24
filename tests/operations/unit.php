@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\AttentionEvaluator;
 use Apollo\Operations\Domain\MissionState;
+use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
@@ -46,6 +47,8 @@ check(AttentionEvaluator::derive(['planning_status' => 'unassigned', 'execution_
     === ['unassigned', 'overdue'], 'Unassigned and overdue combine');
 check(AttentionEvaluator::derive(['planning_status' => 'assigned', 'execution_status' => 'in_progress', 'route_changed' => false], $scheduled, $scheduled->modify('+1 hour'))
     === [], 'In-progress services do not emit overdue');
+check(AttentionEvaluator::derive(['planning_status' => 'assigned', 'execution_status' => 'no_show', 'route_changed' => false], $scheduled, $scheduled->modify('+1 hour'))
+    === [], 'No-show services do not emit overdue or timing flags');
 
 // Assignment input checks.
 $own = AssignmentInput::own('  Juan   Pérez  ', 'Hyundai   H1');
@@ -98,6 +101,79 @@ fails(fn () => MissionState::applyTransition($completed, 'in_progress', null), I
 $reopened = MissionState::applyTransition($completed, 'in_progress', 'Corrección de cierre');
 check($reopened['execution_status'] === 'in_progress', 'Correction completed->in_progress requires reason');
 
+// No-show state machine transitions and guards.
+$noShowEvidenceSample = [
+    'arrived_at'       => '2030-01-15T00:25:00-04:00',
+    'wait_ended_at'    => '2030-01-15T00:45:00-04:00',
+    'wait_minutes'     => 20,
+    'contact_attempts' => [
+        ['channel' => 'phone', 'attempted_at' => '2030-01-15T00:30:00-04:00', 'result' => 'no_answer'],
+    ],
+    'reason'      => 'Pasajero no se presentó',
+    'recorded_at' => '2030-01-15T00:46:00-04:00',
+];
+fails(fn () => MissionState::applyNoShow($unassigned, $noShowEvidenceSample), OperationStateConflict::class);
+fails(fn () => MissionState::applyNoShow($routeDirty, $noShowEvidenceSample), OperationStateConflict::class);
+fails(fn () => MissionState::applyNoShow($completed, $noShowEvidenceSample), OperationStateConflict::class);
+fails(fn () => MissionState::applyTransition($assigned, 'no_show', 'Direct transition rejected'), InvalidArgumentException::class);
+
+$noShowFromPending = MissionState::applyNoShow($assigned, $noShowEvidenceSample);
+check($noShowFromPending['execution_status'] === 'no_show'
+    && $noShowFromPending['no_show_evidence'] === $noShowEvidenceSample
+    && $noShowFromPending['revision'] === $assigned['revision'] + 1,
+    'Assigned pending mission without route_changed transitions to no_show');
+fails(fn () => MissionState::applyNoShow($noShowFromPending, $noShowEvidenceSample), OperationStateConflict::class);
+fails(fn () => MissionState::applyAssignment($noShowFromPending, $supplier, 'Reassign blocked'), OperationStateConflict::class);
+fails(fn () => MissionState::applyTransition($noShowFromPending, 'completed', 'Cannot complete no-show'), OperationStateConflict::class);
+fails(fn () => MissionState::applyTransition($noShowFromPending, 'pending', null), InvalidArgumentException::class);
+fails(fn () => MissionState::applyTransition($noShowFromPending, 'in_progress', null), InvalidArgumentException::class);
+
+$correctedFromNoShowPending = MissionState::applyTransition($noShowFromPending, 'pending', 'Cliente reubicado por despacho');
+check($correctedFromNoShowPending['execution_status'] === 'pending' && $correctedFromNoShowPending['no_show_evidence'] === null,
+    'Correction no_show->pending clears active evidence');
+$noShowFromInProgress = MissionState::applyNoShow($inProgress, $noShowEvidenceSample);
+check($noShowFromInProgress['execution_status'] === 'no_show', 'In-progress mission transitions to no_show');
+$correctedFromNoShowInProgress = MissionState::applyTransition($noShowFromInProgress, 'in_progress', 'Chofer ubicó al pasajero');
+check($correctedFromNoShowInProgress['execution_status'] === 'in_progress' && $correctedFromNoShowInProgress['no_show_evidence'] === null,
+    'Correction no_show->in_progress clears active evidence');
+
+// NoShowInput validation: temporal coherence, non-future, service window, bounds and enums.
+$svcScheduled = new DateTimeImmutable('2030-01-15T14:00:00-04:00');
+$svcNow = new DateTimeImmutable('2030-01-15T15:00:00-04:00');
+$validNoShow = NoShowInput::create(
+    '2030-01-15T14:00:00-04:00',
+    '2030-01-15T14:25:00-04:00',
+    [
+        ['channel' => 'phone', 'attempted_at' => '2030-01-15T14:05:00-04:00', 'result' => 'no_answer'],
+        ['channel' => 'whatsapp', 'attempted_at' => '2030-01-15T14:15:00-04:00', 'result' => 'left_message'],
+    ],
+    '  Sin respuesta en aeropuerto  ',
+);
+$validNoShow->validateAgainstService($svcScheduled, $svcNow);
+check($validNoShow->waitMinutes === 25 && $validNoShow->reason === 'Sin respuesta en aeropuerto', 'Valid NoShowInput computes wait minutes and trims reason');
+$zeroWaitNoShow = NoShowInput::create(
+    '2030-01-15T14:00:00-04:00',
+    '2030-01-15T14:00:00-04:00',
+    [['channel' => 'in_person', 'attempted_at' => '2030-01-15T14:00:00-04:00', 'result' => 'unreachable']],
+    'No había mínimo de espera',
+);
+$zeroWaitNoShow->validateAgainstService($svcScheduled, $svcNow);
+check($zeroWaitNoShow->waitMinutes === 0, 'Zero-minute wait is allowed when no minimum wait policy exists');
+
+fails(fn () => NoShowInput::create('2030-01-15T14:10:00-04:00', '2030-01-15T14:05:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:05:00-04:00', 'result' => 'no_answer']], 'Motivo'), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [], 'Motivo'), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', array_fill(0, 11, ['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']), 'Motivo'), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'sms', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']], 'Motivo'), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'passenger_cancelled']], 'Motivo'), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T13:59:00-04:00', 'result' => 'no_answer']], 'Motivo'), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:21:00-04:00', 'result' => 'no_answer']], 'Motivo'), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']], '   '), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T14:00:00-04:00', '2030-01-15T14:20:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T14:10:00-04:00', 'result' => 'no_answer']], str_repeat('a', 501)), InvalidArgumentException::class);
+
+fails(fn () => NoShowInput::create('2030-01-15T15:01:00-04:00', '2030-01-15T15:02:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T15:01:30-04:00', 'result' => 'no_answer']], 'Futuro')->validateAgainstService($svcScheduled, $svcNow), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-15T07:59:59-04:00', '2030-01-15T08:10:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-15T08:05:00-04:00', 'result' => 'no_answer']], 'Muy temprano')->validateAgainstService($svcScheduled, $svcNow), InvalidArgumentException::class);
+fails(fn () => NoShowInput::create('2030-01-16T14:00:01-04:00', '2030-01-16T14:05:00-04:00', [['channel' => 'phone', 'attempted_at' => '2030-01-16T14:02:00-04:00', 'result' => 'no_answer']], 'Fuera de ventana')->validateAgainstService($svcScheduled, new DateTimeImmutable('2030-01-16T15:00:00-04:00')), InvalidArgumentException::class);
+
 // Projection allowlist & pricing exclusion.
 $projected = OperationServiceProjection::project(
     [
@@ -141,7 +217,7 @@ check($projected['type'] === 'transfer' && array_keys($projected) === [
     'id', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
     'adults', 'children', 'infants', 'language', 'phone', 'scheduled_at', 'business_date',
     'public_notes', 'internal_notes', 'planning_status', 'execution_status', 'route_changed',
-    'closed', 'closed_cause', 'assignment', 'attention', 'as_of', 'type', 'route_id', 'lead_name',
+    'closed', 'closed_cause', 'assignment', 'no_show', 'attention', 'as_of', 'type', 'route_id', 'lead_name',
     'kind', 'flight', 'mode', 'origin_name', 'destination_name', 'stops',
 ], 'Transfer projection key set is exact');
 
@@ -205,9 +281,50 @@ check($projectedExcursion['type'] === 'excursion' && $projectedExcursion['attent
         'id', 'mission_id', 'revision', 'reservation_id', 'branch_id', 'code', 'holder_name',
         'adults', 'children', 'infants', 'language', 'phone', 'scheduled_at', 'business_date',
         'public_notes', 'internal_notes', 'planning_status', 'execution_status', 'route_changed',
-        'closed', 'closed_cause', 'assignment', 'attention', 'as_of', 'type', 'excursion_id',
+        'closed', 'closed_cause', 'assignment', 'no_show', 'attention', 'as_of', 'type', 'excursion_id',
         'excursion_name', 'shift_id', 'shift_name', 'shift_time', 'pickup', 'details',
     ], 'Excursion projection key set and pickup are exact');
+
+$excursionNoShow = MissionState::applyNoShow($excursionAssigned, $noShowEvidenceSample);
+$projectedExcursionNoShow = OperationServiceProjection::project(
+    [
+        'reservation_id'      => $id,
+        'branch_id'           => 'branch-a',
+        'code'                => 'R-000010',
+        'holder_name'         => 'Carlos Mora',
+        'adults'              => 2,
+        'children'            => 0,
+        'infants'             => 1,
+        'language'            => 'es',
+        'phone'               => '809-555-0199',
+        'excursion_id'        => $id,
+        'excursion_name'      => 'Isla Saona',
+        'shift_id'            => $missionId,
+        'shift_name'          => 'Mañana',
+        'shift_time'          => '08:00',
+        'lodging_id'          => $supplierId,
+        'lodging_name'        => 'Hotel Sol',
+        'pickup_time'         => '07:15',
+        'pickup_location'     => 'Lobby',
+        'pickup_instructions' => 'Estar 10 min antes',
+        'pickup_pending'      => false,
+        'details'             => null,
+        'scheduled_at'        => '2030-01-15T07:15:00-04:00',
+        'sort_instant'        => '2030-01-15T11:15:00.000000Z',
+        'business_date'       => '2030-01-15',
+        'public_notes'        => null,
+        'internal_notes'      => null,
+    ],
+    ['id' => $id, 'service_type' => 'excursion', 'route_id' => null, 'reservation_id' => $id, 'branch_id' => 'branch-a'],
+    ['id' => $missionId, ...$excursionNoShow],
+    [],
+    [$supplierId => 'Operadora Saona'],
+    new DateTimeImmutable('2030-01-15T08:00:00-04:00'),
+);
+check($projectedExcursionNoShow['execution_status'] === 'no_show'
+    && $projectedExcursionNoShow['no_show'] === $noShowEvidenceSample
+    && $projectedExcursionNoShow['attention'] === [],
+    'Excursion no-show projection exposes structured evidence and clears attention');
 
 // RouteSyncRequest::forExcursion invariants.
 $excSync = RouteSyncRequest::forExcursion(

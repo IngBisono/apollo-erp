@@ -45,6 +45,9 @@ final class OperationsServiceProvider extends ServiceProvider
             Route::post('/missions/{id}/route-review', [OperationsController::class, 'routeReview'])
                 ->where('id', OperationText::UUID)
                 ->middleware('throttle:apollo-business-write');
+            Route::post('/missions/{id}/no-show', [OperationsController::class, 'noShow'])
+                ->where('id', OperationText::UUID)
+                ->middleware('throttle:apollo-business-write');
         });
     }
 }
