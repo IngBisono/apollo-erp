@@ -14,7 +14,11 @@ interface OperationStore
      */
     public function atomic(string $operator, string $operationId, callable $work): array;
 
-    /** @return array<string, mixed>|null */
+    /**
+     * Event recorded with this operation identifier, either of a mission or of a regularization.
+     *
+     * @return array<string, mixed>|null
+     */
     public function previous(string $operator, string $operationId): ?array;
 
     /**
@@ -39,6 +43,22 @@ interface OperationStore
      */
     public function withdrawnOn(string $operator, ?string $branchId, string $businessDate, array $filters): array;
 
+    /**
+     * Open unplanned services without a reservation, declared for these business dates.
+     *
+     * @param  list<string>  $businessDates
+     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
+     * @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
+     */
+    public function unlinkedOn(string $operator, ?string $branchId, array $businessDates, array $filters): array;
+
+    /**
+     * Unplanned services of any date, unresolved ones first and then the oldest ones first.
+     *
+     * @return array{data: list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>, page: int, has_more: bool}
+     */
+    public function unplanned(string $operator, ?string $branchId, ?string $status, int $page): array;
+
     /** @return array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}|null */
     public function findByServiceId(string $operator, ?string $branchId, string $serviceId): ?array;
 
@@ -49,6 +69,7 @@ interface OperationStore
      * @param  array<string, mixed>  $beforeMission
      * @param  array<string, mixed>  $afterMission
      * @param  array<string, mixed>|null  $evidence
+     * @param  list<string>  $changedFields
      * @return array<string, mixed>
      */
     public function saveMissionChange(
@@ -61,6 +82,7 @@ interface OperationStore
         array $afterMission,
         ?array $evidence = null,
         ?string $occurredAt = null,
+        array $changedFields = [],
     ): array;
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */

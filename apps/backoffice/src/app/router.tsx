@@ -18,14 +18,18 @@ import { es } from "../i18n/es";
 import {
   createDefaultOperationsUrlSearch,
   defaultCatalogUrlSearch,
+  defaultFleetUrlSearch,
+  type FleetUrlSearch,
   isPrivateReservationSearch,
   type OperationsUrlSearch,
   parseCatalogUrlSearch,
+  parseFleetUrlSearch,
   parseOperationsUrlSearch,
   parseReservationsRouteSearch,
   parseReservationType,
   type ReservationsRouteSearch,
   type ReservationsUrlSearch,
+  serializeFleetUrlSearch,
   serializeReservationsRouteSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
@@ -194,6 +198,47 @@ const normalizeOperationsSearchMiddleware: SearchMiddleware<OperationsUrlSearch>
   })({ search: normalized, next: () => normalized });
 };
 
+function OperationsFleetRouteView({
+  authGateway,
+  kind,
+}: {
+  authGateway: AuthGateway;
+  kind: "drivers" | "vehicles";
+}) {
+  const rawSearch = useSearch({ strict: false }) as Record<string, unknown>;
+  const navigate = useNavigate();
+  const search = parseFleetUrlSearch(rawSearch);
+  const targetTo = kind === "drivers" ? "/app/operaciones/choferes" : "/app/operaciones/vehiculos";
+  const hasUnknownQueryParam = Object.keys(rawSearch).some(
+    (key) => key !== "status" && key !== "page",
+  );
+
+  useEffect(() => {
+    if (!hasUnknownQueryParam) return;
+    void navigate({
+      to: targetTo,
+      search: serializeFleetUrlSearch(search) as never,
+      replace: true,
+    });
+  }, [hasUnknownQueryParam, navigate, search, targetTo]);
+
+  return (
+    <OperationsRouteView
+      authGateway={authGateway}
+      buildView={() => ({
+        kind,
+        search,
+        onNavigateSearch: (next) =>
+          void navigate({
+            to: targetTo,
+            search: serializeFleetUrlSearch(next) as never,
+            replace: true,
+          }),
+      })}
+    />
+  );
+}
+
 export function createBusinessRouter(options: {
   authGateway: AuthGateway;
   queryClient: QueryClient;
@@ -319,6 +364,26 @@ export function createBusinessRouter(options: {
     component: () => <OperationsListRouteView authGateway={authGateway} />,
   });
 
+  const operationsDriversRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/operaciones/choferes",
+    validateSearch: parseFleetUrlSearch,
+    search: {
+      middlewares: [stripSearchParams<FleetUrlSearch>(defaultFleetUrlSearch)],
+    },
+    component: () => <OperationsFleetRouteView authGateway={authGateway} kind="drivers" />,
+  });
+
+  const operationsVehiclesRoute = createRoute({
+    getParentRoute: () => appLayoutRoute,
+    path: "/operaciones/vehiculos",
+    validateSearch: parseFleetUrlSearch,
+    search: {
+      middlewares: [stripSearchParams<FleetUrlSearch>(defaultFleetUrlSearch)],
+    },
+    component: () => <OperationsFleetRouteView authGateway={authGateway} kind="vehicles" />,
+  });
+
   const operationsDetailRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/operaciones/$serviceId",
@@ -349,6 +414,8 @@ export function createBusinessRouter(options: {
       reservationsEditRoute,
       reservationsReactivateRoute,
       operationsRoute,
+      operationsDriversRoute,
+      operationsVehiclesRoute,
       operationsDetailRoute,
       catchAllRoute,
     ]),

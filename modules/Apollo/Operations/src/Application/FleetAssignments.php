@@ -7,6 +7,7 @@ namespace Apollo\Operations\Application;
 use Apollo\Operations\Domain\FleetKind;
 use Apollo\Operations\Domain\OperationText;
 use Apollo\Operations\Domain\ResourceEligibility;
+use Apollo\Operations\Domain\UnplannedServiceProjection;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -173,15 +174,22 @@ final readonly class FleetAssignments
             $routes += $this->routes->byBusinessDate($operator, null, $date);
         }
 
-        $nearby = [];
+        $services = [];
         foreach ($this->missions->byRouteIds($operator, null, array_keys($routes), []) as $routeId => $bundle) {
-            $mission = $bundle['mission'];
+            $services[] = [...$bundle, 'detail' => $routes[$routeId]];
+        }
+        foreach ($this->missions->unlinkedOn($operator, null, array_keys($dates), []) as $bundle) {
+            $services[] = [...$bundle, 'detail' => UnplannedServiceProjection::detail($bundle['service']['unplanned'])];
+        }
+
+        $nearby = [];
+        foreach ($services as ['service' => $service, 'mission' => $mission, 'detail' => $detail]) {
             if ($mission['driver_id'] !== null && in_array($mission['execution_status'], ['pending', 'in_progress'], true)) {
                 $nearby[] = [
                     'mission_id' => $mission['id'],
                     'drivers'    => $mission['driver_id'],
                     'vehicles'   => $mission['vehicle_id'],
-                    'at'         => new DateTimeImmutable((string) $routes[$routeId]['sort_instant']),
+                    'at'         => UnplannedServiceProjection::operationalInstant($service, $mission['execution_status'], $detail),
                 ];
             }
         }

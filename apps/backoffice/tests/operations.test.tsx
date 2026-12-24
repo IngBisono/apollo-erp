@@ -18,6 +18,8 @@ import type {
   OperationService,
   OperationSupplier,
   OperationsApi,
+  OperationTransferService,
+  OperationUnregularizedService,
 } from "../src/api/operations-api";
 import type { AuthGateway } from "../src/app/auth-gateway";
 import { visibleBusinessSections } from "../src/app/navigation";
@@ -143,12 +145,37 @@ const activeSuppliers: readonly OperationSupplier[] = [
   { id: SUPPLIER_ACTIVE_ID, name: "Transporte Este" },
 ];
 
-const baseService: OperationService = {
+const rejectedUnplanned: OperationUnregularizedService["unplanned"] = {
+  declared: {
+    lead_name: "Pasajero sin reserva",
+    adults: 2,
+    children: 0,
+    infants: 0,
+    origin_name: "Aeropuerto",
+    destination_name: "Hotel",
+    scheduled_at: "2033-01-15T14:00:00-04:00",
+    mode: "private",
+    flight: null,
+    phone: null,
+    language: null,
+    internal_note: null,
+  },
+  declared_applies: false,
+  differences: [],
+  claimed_agency: null,
+  authorization: { authorized_by: "Despacho", reason: "Vuelo esperando" },
+  evidence: { available: false, kinds: [], note: null },
+  regularization: { status: "rejected", resolution: "Sin respaldo", revision: 2 },
+};
+
+const baseService: OperationTransferService = {
   id: SERVICE_1_ID,
+  origin: "reservation",
   mission_id: MISSION_1_ID,
   revision: 1,
   reservation_id: RES_1_ID,
   type: "transfer",
+  unplanned: null,
   route_id: ROUTE_1_ID,
   branch_id: "puj-01",
   code: "R-0101",
@@ -319,6 +346,10 @@ function renderWithOpsRouter(
   };
 }
 
+const DRIVER_LUIS_ID = "55555555-5555-4555-8555-555555555555";
+const DRIVER_PEDRO_ID = "77777777-7777-4777-8777-777777777777";
+const VEHICLE_VAN04_ID = "66666666-6666-4666-8666-666666666666";
+
 function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
   return {
     listServices: vi.fn().mockResolvedValue({
@@ -377,6 +408,54 @@ function buildMockOpsApi(overrides?: Partial<OperationsApi>): OperationsApi {
       },
       attention: [],
     }),
+    getMissionResources: vi.fn().mockResolvedValue({
+      mission_id: MISSION_1_ID,
+      revision: 1,
+      scheduled_at: baseService.scheduled_at,
+      passengers: 3,
+      overlap_minutes: 60,
+      drivers: [
+        {
+          id: DRIVER_LUIS_ID,
+          name: "Luis Soto",
+          languages: ["es"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+        {
+          id: DRIVER_PEDRO_ID,
+          name: "Pedro Martínez",
+          languages: ["es", "en"],
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+      vehicles: [
+        {
+          id: VEHICLE_VAN04_ID,
+          name: "Van 04",
+          plate: "I123456",
+          vehicle_type: "Minibús",
+          passenger_capacity: 12,
+          luggage_capacity: 10,
+          eligibility: "eligible",
+          reasons: [],
+          warnings: [],
+        },
+      ],
+    }),
+    listDrivers: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+    getDriver: vi.fn(),
+    createDriver: vi.fn(),
+    reviseDriver: vi.fn(),
+    getDriverHistory: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+    listVehicles: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+    getVehicle: vi.fn(),
+    createVehicle: vi.fn(),
+    reviseVehicle: vi.fn(),
+    getVehicleHistory: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
     ...overrides,
   };
 }
@@ -1128,14 +1207,11 @@ describe("Operations daily board and detail UI (#17)", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: es.operations.actions.changeAssignment }),
     );
-    const driverInput = await screen.findByLabelText<HTMLInputElement>(
-      new RegExp(es.operations.assignment.driverLabel),
-    );
-    await userEvent.clear(driverInput);
-    await userEvent.type(driverInput, "Pedro Martínez");
+    await userEvent.click(await screen.findByRole("radio", { name: /Pedro Martínez/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /Van 04/ }));
     await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
 
-    // Conflict banner shows only changed server rows titled "Lo que veías al abrir" while keeping "Pedro Martínez" in draft
+    // Conflict banner shows only changed server rows titled "Lo que veías al abrir" while keeping "Pedro Martínez" selected
     expect(await screen.findByText(es.operations.dialogs.conflictTitle)).toBeTruthy();
     const conflictDialog = screen.getByRole("alertdialog");
     expect(await within(conflictDialog).findByText("Transporte Este")).toBeTruthy();
@@ -1185,9 +1261,8 @@ describe("Operations daily board and detail UI (#17)", () => {
     expect(within(conflictDialog).getByText("4 pax (4 ad)")).toBeTruthy();
     expect(within(conflictDialog).getByText("JB 205")).toBeTruthy();
     expect(
-      screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
-        .value,
-    ).toBe("Pedro Martínez");
+      (screen.getByRole("radio", { name: /Pedro Martínez/ }) as HTMLInputElement).checked,
+    ).toBe(true);
 
     await userEvent.click(
       screen.getByRole("button", { name: es.operations.dialogs.applyLatestRevision }),
@@ -1196,7 +1271,7 @@ describe("Operations daily board and detail UI (#17)", () => {
     await waitFor(() => expect(assignConflictMock).toHaveBeenCalledTimes(2));
     expect(assignConflictMock.mock.calls[1]?.[3]).toMatchObject({
       expected_revision: 2,
-      assignment: { kind: "own", driver_name: "Pedro Martínez", vehicle_label: "Van 04" },
+      assignment: { kind: "own", driver_id: DRIVER_PEDRO_ID, vehicle_id: VEHICLE_VAN04_ID },
     });
     conflictView.unmount();
 
@@ -1374,13 +1449,13 @@ describe("Operations daily board and detail UI (#17)", () => {
       await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
       expect(await screen.findByText("Actualizado a las 14:06")).toBeTruthy();
 
-      // Point 1: open Assign dialog, type draft, fail background freshQuery refetch -> dialog keeps draft and stays mounted!
+      // Point 1: open Assign dialog, select a driver, fail background freshQuery refetch -> dialog keeps selection and stays mounted!
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("button", { name: es.operations.actions.assign }));
-      const driverInput = await screen.findByLabelText<HTMLInputElement>(
-        new RegExp(es.operations.assignment.driverLabel),
-      );
-      await user.type(driverInput, "Chofer Sin Perder");
+      const driverRadio = await screen.findByRole<HTMLInputElement>("radio", {
+        name: /Luis Soto/,
+      });
+      await user.click(driverRadio);
 
       await act(async () => {
         await queryClient.refetchQueries({
@@ -1388,10 +1463,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         });
       });
       expect(screen.queryByText(es.operations.dialogs.freshError)).toBeNull();
-      expect(
-        screen.getByLabelText<HTMLInputElement>(new RegExp(es.operations.assignment.driverLabel))
-          .value,
-      ).toBe("Chofer Sin Perder");
+      expect(screen.getByRole<HTMLInputElement>("radio", { name: /Luis Soto/ }).checked).toBe(true);
 
       await act(async () => {
         vi.advanceTimersByTime(120_000);
@@ -1604,6 +1676,19 @@ describe("F25b withdrawn services", () => {
               withdrawn,
               { ...withdrawn, id: "w-2", code: "R-0102", closed_cause: "route_removed" },
               { ...withdrawn, id: "w-3", code: "R-0103", closed_cause: "reservation_cancelled" },
+              { ...withdrawn, id: "w-4", code: "R-0104", closed_cause: "unplanned_linked" },
+              {
+                ...withdrawn,
+                id: "w-5",
+                origin: "go_show",
+                reservation_id: null,
+                route_id: null,
+                code: null,
+                holder_name: null,
+                public_notes: null,
+                closed_cause: "unplanned_rejected",
+                unplanned: rejectedUnplanned,
+              },
             ]
           : [baseService],
         page: 1,
@@ -1629,7 +1714,8 @@ describe("F25b withdrawn services", () => {
     }
     expect(listServices.mock.lastCall?.[1].closed).toBe(true);
     expect(screen.getByRole("columnheader", { name: copy.assignmentLabel })).toBeTruthy();
-    expect(screen.getAllByText(/Luis Soto/)).toHaveLength(3);
+    expect(screen.getAllByText(/Luis Soto/)).toHaveLength(5);
+    expect(screen.getAllByText(es.operations.noReservation).length).toBeGreaterThan(0);
     for (const name of [
       es.operations.actions.assign,
       es.operations.actions.changeAssignment,
@@ -1685,6 +1771,7 @@ describe("F27b excursion operations UI", () => {
 
   const baseExcursion: OperationExcursionService = {
     id: EXC_SERVICE_ID,
+    origin: "reservation",
     mission_id: EXC_MISSION_ID,
     revision: 1,
     reservation_id: "cccc4444-4444-4444-8444-444444444441",

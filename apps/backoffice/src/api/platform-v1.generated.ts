@@ -237,7 +237,7 @@ export interface paths {
         };
         /**
          * List daily operational transfer and excursion services
-         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Transfer mode filters apply to transfer services only. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, which returns only those scheduled for the date when they were withdrawn.
+         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Unplanned services appear on their declared date until regularized and on the date of their reservation afterwards. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Transfer mode filters apply to transfer services only. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, together with rejected unplanned services and with route missions that an unplanned service performs. closed=true returns only those scheduled for the date when they were withdrawn.
          */
         readonly get: operations["listOperationServices"];
         readonly put?: never;
@@ -294,6 +294,85 @@ export interface paths {
         readonly get: operations["getOperationServiceEvents"];
         readonly put?: never;
         readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/unplanned-services": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List go-show and urgent services of any date
+         * @description Requires operations.view. Up to 50 per page: unresolved regularizations first, then the oldest scheduled_at first and service id. Includes performed, regularized and rejected services. No person name can be searched. Once regularized, a service is visible in the branch of its reservation.
+         */
+        readonly get: operations["listOperationUnplannedServices"];
+        readonly put?: never;
+        /**
+         * Record a go-show or urgent transfer
+         * @description Requires operations.dispatch. Records a transfer and its unassigned mission without a reservation; it creates no reservation, code or price, and what is declared cannot be edited later. PROVISIONAL policy: scheduled_at from 7 days ago up to 24 hours ahead for go_show or 7 days ahead for agency_urgent, and evidence is optional but must be stated. The operation id becomes the service id. An identical retry changes nothing and returns the current service.
+         */
+        readonly post: operations["createOperationUnplannedService"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/unplanned-services/{id}/regularization-events": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * List the regularization history of an unplanned service
+         * @description Requires operations.view. Append-only, newest first, up to 25 per page. The first event is the record of the service with its authorization reason.
+         */
+        readonly get: operations["getOperationRegularizationEvents"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/operations/unplanned-services/{id}/regularization": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Investigate, regularize or reject an unplanned service
+         * @description Requires operations.dispatch. expected_revision is unplanned.regularization.revision. pending and investigating move to any other status except pending; regularized and rejected only return to investigating. regularized needs a transfer route of an active reservation on the same business date (PROVISIONAL), whose own mission is still pending and unassigned: otherwise 409 route_date_mismatch or route_not_linkable. That mission is withdrawn, this service performs the route from then on and the reservation is not modified. Returning from regularized undoes the link and reopens that mission, unless the reservation already withdrew the service. rejected needs a resolution and withdraws a service that never started; returning reopens it unassigned. A started service keeps its execution. An identical retry changes nothing and returns the current service.
+         */
+        readonly post: operations["regularizeOperationUnplannedService"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -2386,9 +2465,10 @@ export interface components {
             /** @description False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap. */
             readonly accept_overlap?: boolean;
         };
+        /** @description Transfer that a reservation route originated. */
         readonly OperationTransferService: {
-            /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
-            readonly closed_cause: ("route_removed" | "reservation_suspended" | "reservation_cancelled") | null;
+            /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. unplanned_linked: an unplanned service performs this route, so its own mission is no longer dispatched. */
+            readonly closed_cause: ("route_removed" | "reservation_suspended" | "reservation_cancelled" | "unplanned_linked") | null;
             readonly id: components["schemas"]["Uuid"];
             readonly mission_id: components["schemas"]["Uuid"];
             readonly revision: number;
@@ -2427,6 +2507,9 @@ export interface components {
             readonly kind: components["schemas"]["TransferRouteKind"];
             readonly lead_name: string;
             readonly closed: boolean;
+            /** @constant */
+            readonly origin: "reservation";
+            readonly unplanned: null;
         };
         readonly OperationExcursionPickup: {
             readonly lodging_id: components["schemas"]["Uuid"] | null;
@@ -2475,8 +2558,234 @@ export interface components {
             readonly no_show: components["schemas"]["OperationNoShow"] | null;
             readonly attention: readonly ("unassigned" | "route_changed" | "resource_conflict" | "next_60" | "next_120" | "overdue")[];
             readonly as_of: components["schemas"]["OperationBusinessInstant"];
+            /** @constant */
+            readonly origin: "reservation";
         };
-        readonly OperationService: components["schemas"]["OperationTransferService"] | components["schemas"]["OperationExcursionService"];
+        /** @description Discriminated by type and origin. Only an unplanned service without a reservation has null reservation_id, route_id, code and holder_name. */
+        readonly OperationService: components["schemas"]["OperationTransferService"] | components["schemas"]["OperationRegularizedService"] | components["schemas"]["OperationUnregularizedService"] | components["schemas"]["OperationExcursionService"];
+        /** @description available=false states explicitly that there is no evidence. */
+        readonly OperationUnplannedEvidence: {
+            /** @constant */
+            readonly available: true;
+            readonly kinds: readonly ("voucher" | "email" | "message" | "document" | "verbal")[];
+            readonly note: string | null;
+        } | {
+            /** @constant */
+            readonly available: false;
+            readonly kinds: readonly ("voucher" | "email" | "message" | "document" | "verbal")[];
+            readonly note: string | null;
+        };
+        readonly OperationUnplannedDetails: {
+            /** @description What was declared when the service was recorded. It never changes. */
+            readonly declared: {
+                readonly lead_name: string;
+                readonly adults: number;
+                readonly children: number;
+                readonly infants: number;
+                readonly origin_name: string | null;
+                readonly destination_name: string | null;
+                readonly scheduled_at: components["schemas"]["OperationBusinessInstant"];
+                /** @enum {string} */
+                readonly mode: "private" | "shared";
+                readonly flight: string | null;
+                readonly phone: string | null;
+                readonly language: string | null;
+                readonly internal_note: string | null;
+            };
+            /** @description True once execution has left pending: declared, not the reservation, is what was operated. */
+            readonly declared_applies: boolean;
+            /** @description Declared data that differs from the reservation. Empty without a reservation. */
+            readonly differences: readonly ("origin" | "destination" | "scheduled_at" | "passengers")[];
+            readonly claimed_agency: {
+                readonly name: string;
+                /** @constant */
+                readonly verified: false;
+            } | null;
+            /** @description Who authorized the service and why, as recorded by a dispatcher. Provisional policy. */
+            readonly authorization: {
+                readonly authorized_by: string;
+                readonly reason: string;
+            };
+            readonly evidence: components["schemas"]["OperationUnplannedEvidence"];
+            /** @description Administrative follow-up, independent from execution. It has its own revision. */
+            readonly regularization: {
+                /** @enum {string} */
+                readonly status: "pending" | "investigating" | "regularized" | "rejected";
+                readonly resolution: string | null;
+                readonly revision: number;
+            };
+        };
+        /** @description Unplanned service regularized by a reservation route. The top-level data is that of the reservation. While pending, that is what will be performed; once started or completed, unplanned.declared is what was performed. */
+        readonly OperationRegularizedService: {
+            /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
+            readonly closed_cause: ("route_removed" | "reservation_suspended" | "reservation_cancelled") | null;
+            readonly id: components["schemas"]["Uuid"];
+            readonly mission_id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            readonly reservation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly type: "transfer";
+            readonly route_id: components["schemas"]["Uuid"];
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly code: string;
+            readonly holder_name: string;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly language: string | null;
+            readonly phone: string | null;
+            readonly flight: string | null;
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly origin_name: string | null;
+            readonly destination_name: string | null;
+            readonly scheduled_at: components["schemas"]["OperationBusinessInstant"];
+            /** Format: date */
+            readonly business_date: string;
+            readonly public_notes: string | null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly planning_status: "unassigned" | "assigned";
+            /** @enum {string} */
+            readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
+            readonly route_changed: boolean;
+            readonly assignment: components["schemas"]["OperationAssignmentOwn"] | components["schemas"]["OperationAssignmentSupplier"] | null;
+            readonly no_show: components["schemas"]["OperationNoShow"] | null;
+            readonly stops: readonly components["schemas"]["OperationStop"][];
+            readonly attention: readonly ("unassigned" | "route_changed" | "resource_conflict" | "next_60" | "next_120" | "overdue")[];
+            readonly as_of: components["schemas"]["OperationBusinessInstant"];
+            readonly kind: components["schemas"]["TransferRouteKind"];
+            readonly lead_name: string;
+            readonly closed: boolean;
+            /** @enum {string} */
+            readonly origin: "go_show" | "agency_urgent";
+            readonly unplanned: components["schemas"]["OperationUnplannedDetails"];
+        };
+        /** @description Unplanned service without a reservation. The top-level data is what was declared. It has no reservation, route, code or holder, and none is made up. unregularized stays while its regularization is pending or investigating, even if the service is completed. */
+        readonly OperationUnregularizedService: {
+            /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
+            readonly closed_cause: "unplanned_rejected" | null;
+            readonly id: components["schemas"]["Uuid"];
+            readonly mission_id: components["schemas"]["Uuid"];
+            readonly revision: number;
+            readonly reservation_id: null;
+            /** @constant */
+            readonly type: "transfer";
+            readonly route_id: null;
+            readonly branch_id: components["schemas"]["ScopeId"] | null;
+            readonly code: null;
+            readonly holder_name: null;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly language: string | null;
+            readonly phone: string | null;
+            readonly flight: string | null;
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly origin_name: string | null;
+            readonly destination_name: string | null;
+            readonly scheduled_at: components["schemas"]["OperationBusinessInstant"];
+            /** Format: date */
+            readonly business_date: string;
+            readonly public_notes: null;
+            readonly internal_notes: string | null;
+            /** @enum {string} */
+            readonly planning_status: "unassigned" | "assigned";
+            /** @enum {string} */
+            readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
+            readonly route_changed: boolean;
+            readonly assignment: components["schemas"]["OperationAssignmentOwn"] | components["schemas"]["OperationAssignmentSupplier"] | null;
+            readonly no_show: components["schemas"]["OperationNoShow"] | null;
+            readonly stops: readonly components["schemas"]["OperationStop"][];
+            readonly attention: readonly ("unassigned" | "route_changed" | "resource_conflict" | "unregularized" | "next_60" | "next_120" | "overdue")[];
+            readonly as_of: components["schemas"]["OperationBusinessInstant"];
+            readonly kind: components["schemas"]["TransferRouteKind"];
+            readonly lead_name: string;
+            readonly closed: boolean;
+            /** @enum {string} */
+            readonly origin: "go_show" | "agency_urgent";
+            readonly unplanned: components["schemas"]["OperationUnplannedDetails"];
+        };
+        readonly OperationUnplannedService: components["schemas"]["OperationRegularizedService"] | components["schemas"]["OperationUnregularizedService"];
+        readonly OperationUnplannedServiceResponse: {
+            readonly data: components["schemas"]["OperationUnplannedService"];
+        };
+        readonly OperationUnplannedServicePage: {
+            readonly data: readonly components["schemas"]["OperationUnplannedService"][];
+            readonly page: number;
+            readonly has_more: boolean;
+            readonly as_of: components["schemas"]["OperationBusinessInstant"];
+        };
+        /** @description At least one passenger and two different active places. */
+        readonly OperationUnplannedServiceInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly expected_revision: 0;
+            /** @enum {string} */
+            readonly origin: "go_show" | "agency_urgent";
+            readonly lead_name: string;
+            readonly adults: number;
+            readonly children: number;
+            readonly infants: number;
+            readonly origin_id: components["schemas"]["Uuid"];
+            readonly destination_id: components["schemas"]["Uuid"];
+            readonly scheduled_at: components["schemas"]["OperationInstantInput"];
+            /** @enum {string} */
+            readonly mode: "private" | "shared";
+            readonly flight: string | null;
+            readonly phone: string | null;
+            readonly language: string | null;
+            /** @description Agency that the person claims to have. Stored as an unverified statement. */
+            readonly claimed_agency_name: string | null;
+            readonly internal_note: string | null;
+            readonly authorized_by: string;
+            readonly authorization_reason: string;
+            readonly evidence: components["schemas"]["OperationUnplannedEvidence"];
+        };
+        readonly OperationRegularizationInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            /** @constant */
+            readonly target_status: "investigating";
+            readonly reason: string;
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            /** @constant */
+            readonly target_status: "regularized";
+            readonly reason: string;
+            readonly route_id: components["schemas"]["Uuid"];
+        } | {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            /** @constant */
+            readonly target_status: "rejected";
+            readonly reason: string;
+            readonly resolution: string;
+        };
+        readonly OperationRegularizationState: {
+            /** @enum {string} */
+            readonly status: "pending" | "investigating" | "regularized" | "rejected";
+            readonly resolution: string | null;
+            readonly route_id: components["schemas"]["Uuid"] | null;
+            readonly reservation_id: components["schemas"]["Uuid"] | null;
+            readonly revision: number;
+        };
+        readonly OperationRegularizationEvent: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly actor_user_id: number;
+            readonly actor_name: string | null;
+            readonly reason: string;
+            readonly before: components["schemas"]["OperationRegularizationState"] | null;
+            readonly after: components["schemas"]["OperationRegularizationState"];
+            readonly occurred_at: components["schemas"]["UtcInstant"];
+        };
+        readonly OperationRegularizationEventPage: {
+            readonly data: readonly components["schemas"]["OperationRegularizationEvent"][];
+            readonly page: number;
+            readonly has_more: boolean;
+        };
         readonly OperationServiceResponse: {
             readonly data: components["schemas"]["OperationService"];
         };
@@ -2544,7 +2853,7 @@ export interface components {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly mission_id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition" | "route_removed" | "reservation_suspended" | "reservation_cancelled" | "reservation_reactivated" | "no_show_recorded";
+            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition" | "route_removed" | "reservation_suspended" | "reservation_cancelled" | "reservation_reactivated" | "no_show_recorded" | "unplanned_linked" | "unplanned_unlinked" | "unplanned_rejected" | "unplanned_reopened";
             readonly actor_user_id: number;
             readonly actor_name: string | null;
             readonly reason: string | null;
@@ -2727,7 +3036,7 @@ export interface components {
         readonly OperationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "invalid_transition" | "resource_inactive" | "resource_unavailable" | "license_expired" | "capacity_exceeded" | "resource_overlap";
+                readonly code: "conflict" | "invalid_transition" | "resource_inactive" | "resource_unavailable" | "license_expired" | "capacity_exceeded" | "resource_overlap" | "route_not_linkable" | "route_date_mismatch";
                 readonly message: string;
             };
         };
@@ -5197,6 +5506,145 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["OperationEventPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly listOperationUnplannedServices: {
+        readonly parameters: {
+            readonly query?: {
+                readonly regularization_status?: "pending" | "investigating" | "regularized" | "rejected";
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Unplanned services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationUnplannedServicePage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly createOperationUnplannedService: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationUnplannedServiceInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Recorded service */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationUnplannedServiceResponse"];
+                };
+            };
+            /** @description Operation conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getOperationRegularizationEvents: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
+                readonly page?: components["parameters"]["Page"];
+            };
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Regularization history */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationRegularizationEventPage"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly regularizeOperationUnplannedService: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["OperationRegularizationInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Updated service */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationUnplannedServiceResponse"];
+                };
+            };
+            /** @description Revision, status or route conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["OperationConflict"];
                 };
             };
             readonly default: components["responses"]["Failure"];

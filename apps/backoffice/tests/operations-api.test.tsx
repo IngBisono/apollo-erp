@@ -36,10 +36,12 @@ const membership: Membership = {
 
 const transferSample: OperationTransferService = {
   id: "aaaa1111-1111-4111-8111-111111111111",
+  origin: "reservation",
   mission_id: "bbbb1111-1111-4111-8111-111111111111",
   revision: 1,
   reservation_id: "cccc1111-1111-4111-8111-111111111111",
   type: "transfer",
+  unplanned: null,
   route_id: "dddd1111-1111-4111-8111-111111111111",
   branch_id: "puj-01",
   code: "R-000001",
@@ -86,6 +88,7 @@ const transferSample: OperationTransferService = {
 
 const excursionSample: OperationExcursionService = {
   id: "aaaa2222-2222-4222-8222-222222222222",
+  origin: "reservation",
   mission_id: "bbbb2222-2222-4222-8222-222222222222",
   revision: 1,
   reservation_id: "cccc2222-2222-4222-8222-222222222222",

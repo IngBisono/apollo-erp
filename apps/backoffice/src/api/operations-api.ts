@@ -8,6 +8,7 @@ import type { components } from "./platform-v1.generated";
 export type OperationService = components["schemas"]["OperationService"];
 export type OperationAnyService = OperationService;
 export type OperationTransferService = components["schemas"]["OperationTransferService"];
+export type OperationUnregularizedService = components["schemas"]["OperationUnregularizedService"];
 export type OperationExcursionService = components["schemas"]["OperationExcursionService"];
 export type OperationExcursionPickup = components["schemas"]["OperationExcursionPickup"];
 export type OperationServicePage = components["schemas"]["OperationServicePage"];
@@ -29,6 +30,24 @@ export type OperationNoShowResult = components["schemas"]["OperationNoShowResult
 export type OperationNoShowEventEvidence = components["schemas"]["OperationNoShowEventEvidence"];
 export type OperationSupplier = components["schemas"]["OperationSupplier"];
 export type OperationSupplierList = components["schemas"]["OperationSupplierList"];
+export type OperationUnavailability = components["schemas"]["OperationUnavailability"];
+export type OperationUnavailabilityInput = components["schemas"]["OperationUnavailabilityInput"];
+export type OperationDriver = components["schemas"]["OperationDriver"];
+export type OperationDriverCreate = components["schemas"]["OperationDriverCreate"];
+export type OperationDriverRevision = components["schemas"]["OperationDriverRevision"];
+export type OperationDriverPage = components["schemas"]["OperationDriverPage"];
+export type OperationDriverChange = components["schemas"]["OperationDriverChange"];
+export type OperationDriverHistoryPage = components["schemas"]["OperationDriverHistoryPage"];
+export type OperationVehicle = components["schemas"]["OperationVehicle"];
+export type OperationVehicleCreate = components["schemas"]["OperationVehicleCreate"];
+export type OperationVehicleRevision = components["schemas"]["OperationVehicleRevision"];
+export type OperationVehiclePage = components["schemas"]["OperationVehiclePage"];
+export type OperationVehicleChange = components["schemas"]["OperationVehicleChange"];
+export type OperationVehicleHistoryPage = components["schemas"]["OperationVehicleHistoryPage"];
+export type OperationResourceReason = components["schemas"]["OperationResourceReason"];
+export type OperationDriverOption = components["schemas"]["OperationDriverOption"];
+export type OperationVehicleOption = components["schemas"]["OperationVehicleOption"];
+export type OperationMissionResources = components["schemas"]["OperationMissionResources"];
 export type OperationEventMissionState = components["schemas"]["OperationEventMissionState"];
 export type OperationServiceType = OperationService["type"];
 
@@ -117,6 +136,12 @@ export type ListOperationServicesFilter = {
 export type ListOperationSuppliersFilter = {
   service?: "transport" | "excursion";
   excursion_id?: string;
+};
+
+export type ListOperationFleetFilter = {
+  q?: string;
+  active?: "true" | "false";
+  page?: number;
 };
 
 export function createOperationsApi(
@@ -321,6 +346,234 @@ export function createOperationsApi(
         signal,
       );
       return assertKnownOperationService(result.data);
+    },
+
+    async getMissionResources(
+      actor: Membership,
+      missionId: string,
+      signal?: AbortSignal,
+    ): Promise<OperationMissionResources> {
+      const result = await runPlatformCall<{ readonly data: OperationMissionResources }>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/missions/{id}/resources", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id: missionId },
+            },
+            signal: bounded,
+          }),
+        es.operations.errors.loadResourcesFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    listDrivers(
+      actor: Membership,
+      filters: ListOperationFleetFilter = {},
+      signal?: AbortSignal,
+    ): Promise<OperationDriverPage> {
+      return runPlatformCall<OperationDriverPage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/drivers", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: {
+                ...(filters.q?.trim() ? { q: filters.q.trim().slice(0, 80) } : {}),
+                ...(filters.active ? { active: filters.active } : {}),
+                ...(filters.page && filters.page > 1 ? { page: filters.page } : {}),
+              },
+            },
+            signal: bounded,
+          }),
+        es.operations.drivers.errorTitle,
+        signal,
+      );
+    },
+
+    async getDriver(actor: Membership, id: string, signal?: AbortSignal): Promise<OperationDriver> {
+      const result = await runPlatformCall<{ readonly data: OperationDriver }>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/drivers/{id}", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+            },
+            signal: bounded,
+          }),
+        es.operations.drivers.errorTitle,
+        signal,
+      );
+      return result.data;
+    },
+
+    async createDriver(
+      actor: Membership,
+      csrf: string,
+      input: OperationDriverCreate,
+      signal?: AbortSignal,
+    ): Promise<OperationDriver> {
+      const result = await runPlatformCall<{ readonly data: OperationDriver }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/operations/drivers", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body: input,
+            signal: bounded,
+          }),
+        es.operations.drivers.saveError,
+        signal,
+      );
+      return result.data;
+    },
+
+    async reviseDriver(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: OperationDriverRevision,
+      signal?: AbortSignal,
+    ): Promise<OperationDriver> {
+      const result = await runPlatformCall<{ readonly data: OperationDriver }>(
+        (bounded) =>
+          client.PATCH("/api/apollo/v1/operations/drivers/{id}", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.operations.drivers.saveError,
+        signal,
+      );
+      return result.data;
+    },
+
+    getDriverHistory(
+      actor: Membership,
+      id: string,
+      page = 1,
+      signal?: AbortSignal,
+    ): Promise<OperationDriverHistoryPage> {
+      return runPlatformCall<OperationDriverHistoryPage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/drivers/{id}/history", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+              query: page > 1 ? { page } : {},
+            },
+            signal: bounded,
+          }),
+        es.operations.fleet.historyErrorTitle,
+        signal,
+      );
+    },
+
+    listVehicles(
+      actor: Membership,
+      filters: ListOperationFleetFilter = {},
+      signal?: AbortSignal,
+    ): Promise<OperationVehiclePage> {
+      return runPlatformCall<OperationVehiclePage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/vehicles", {
+            params: {
+              header: requireMembershipHeader(actor),
+              query: {
+                ...(filters.q?.trim() ? { q: filters.q.trim().slice(0, 80) } : {}),
+                ...(filters.active ? { active: filters.active } : {}),
+                ...(filters.page && filters.page > 1 ? { page: filters.page } : {}),
+              },
+            },
+            signal: bounded,
+          }),
+        es.operations.vehicles.errorTitle,
+        signal,
+      );
+    },
+
+    async getVehicle(
+      actor: Membership,
+      id: string,
+      signal?: AbortSignal,
+    ): Promise<OperationVehicle> {
+      const result = await runPlatformCall<{ readonly data: OperationVehicle }>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/vehicles/{id}", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+            },
+            signal: bounded,
+          }),
+        es.operations.vehicles.errorTitle,
+        signal,
+      );
+      return result.data;
+    },
+
+    async createVehicle(
+      actor: Membership,
+      csrf: string,
+      input: OperationVehicleCreate,
+      signal?: AbortSignal,
+    ): Promise<OperationVehicle> {
+      const result = await runPlatformCall<{ readonly data: OperationVehicle }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/operations/vehicles", {
+            params: { header: requireWriteHeaders(actor, csrf) },
+            body: input,
+            signal: bounded,
+          }),
+        es.operations.vehicles.saveError,
+        signal,
+      );
+      return result.data;
+    },
+
+    async reviseVehicle(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: OperationVehicleRevision,
+      signal?: AbortSignal,
+    ): Promise<OperationVehicle> {
+      const result = await runPlatformCall<{ readonly data: OperationVehicle }>(
+        (bounded) =>
+          client.PATCH("/api/apollo/v1/operations/vehicles/{id}", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.operations.vehicles.saveError,
+        signal,
+      );
+      return result.data;
+    },
+
+    getVehicleHistory(
+      actor: Membership,
+      id: string,
+      page = 1,
+      signal?: AbortSignal,
+    ): Promise<OperationVehicleHistoryPage> {
+      return runPlatformCall<OperationVehicleHistoryPage>(
+        (bounded) =>
+          client.GET("/api/apollo/v1/operations/vehicles/{id}/history", {
+            params: {
+              header: requireMembershipHeader(actor),
+              path: { id },
+              query: page > 1 ? { page } : {},
+            },
+            signal: bounded,
+          }),
+        es.operations.fleet.historyErrorTitle,
+        signal,
+      );
     },
   };
 }

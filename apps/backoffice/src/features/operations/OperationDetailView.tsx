@@ -34,6 +34,7 @@ import {
   formatOperationLanguage,
   formatOperationModeSummary,
   formatOperationPlanningStatus,
+  formatOperationServiceCode,
   formatOperationTime,
   formatOperationWithdrawal,
 } from "./operations-helpers";
@@ -164,10 +165,11 @@ export function OperationDetailView({
         <div>
           <p className="eyebrow">{es.operations.eyebrow}</p>
           <h1 ref={headingRef} tabIndex={-1}>
-            {es.operations.detail.title(service.code)}
+            {es.operations.detail.title(formatOperationServiceCode(service))}
           </h1>
           <p className="muted">
-            {service.holder_name} · {es.operations.types[service.type]} ·{" "}
+            {service.holder_name ?? es.operations.noReservation} ·{" "}
+            {es.operations.types[service.type]} ·{" "}
             {es.operations.detail.revisionLabel(service.revision)} ·{" "}
             {formatOperationAsOf(service.as_of)}
           </p>
@@ -177,7 +179,7 @@ export function OperationDetailView({
             <ArrowLeft aria-hidden="true" />
             {es.operations.actions.backToBoard}
           </Link>
-          {canViewReservations && (
+          {canViewReservations && service.reservation_id && (
             <Link
               to="/app/reservaciones/$reservationId"
               params={{ reservationId: service.reservation_id }}
@@ -222,7 +224,7 @@ export function OperationDetailView({
           </p>
           {service.closed_cause && (
             <p>
-              {isExcursion
+              {service.type === "excursion"
                 ? es.operations.withdrawn.excursionDetailDescription[service.closed_cause]
                 : es.operations.withdrawn.detailDescription[service.closed_cause]}
             </p>
@@ -262,6 +264,26 @@ export function OperationDetailView({
         </div>
       )}
 
+      {service.attention.includes("resource_conflict") && !service.closed && (
+        <div className="status lab-notice" role="status">
+          <p className="state-title notice-title">
+            <AlertTriangle aria-hidden="true" />
+            <span>{es.operations.detail.resourceConflictTitle}</span>
+          </p>
+          <p>{es.operations.detail.resourceConflictDescription}</p>
+          {canDispatch &&
+            !service.route_changed &&
+            (service.execution_status === "pending" ||
+              service.execution_status === "in_progress") && (
+              <div className="actions">
+                <Button onClick={() => setActiveAction({ kind: "assign", serviceId: service.id })}>
+                  {es.operations.actions.changeAssignment}
+                </Button>
+              </div>
+            )}
+        </div>
+      )}
+
       <OperationStartFeedbackBanner controller={startController} />
 
       <div className="reservation-detail-grid">
@@ -269,7 +291,7 @@ export function OperationDetailView({
           <h2 id="op-data-heading">{es.operations.detail.operationalDataHeading}</h2>
           <dl className="context-details">
             <dt>{es.operations.columns.code}</dt>
-            <dd>{service.code}</dd>
+            <dd>{formatOperationServiceCode(service)}</dd>
             <dt>{es.operations.columns.type}</dt>
             <dd>
               <span className="badge">
@@ -287,7 +309,7 @@ export function OperationDetailView({
               </span>
             </dd>
             <dt>{es.operations.columns.holder}</dt>
-            <dd>{service.holder_name}</dd>
+            <dd>{service.holder_name ?? es.operations.noReservation}</dd>
             {service.type === "transfer" ? (
               <>
                 <dt>{es.reservations.routes.lead}</dt>
@@ -585,7 +607,7 @@ export function OperationDetailView({
         operationsApi={operationsApi}
         membership={membership}
         serviceId={service.id}
-        serviceCode={service.code}
+        serviceCode={formatOperationServiceCode(service)}
         serviceType={service.type}
       />
 
