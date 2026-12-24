@@ -271,7 +271,7 @@
       "id": "APOLLO-043",
       "title": "Excursiones y horarios",
       "milestone": "M3",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 22,
       "url": "https://github.com/IngBisono/apollo-erp/issues/22"
     },
@@ -295,7 +295,7 @@
       "id": "APOLLO-046",
       "title": "Detalle, historial y restauración segura",
       "milestone": "M3",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 25,
       "url": "https://github.com/IngBisono/apollo-erp/issues/25"
     },
@@ -311,7 +311,7 @@
       "id": "APOLLO-050",
       "title": "Fundamento operacional",
       "milestone": "M4",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 27,
       "url": "https://github.com/IngBisono/apollo-erp/issues/27"
     },
@@ -319,7 +319,7 @@
       "id": "APOLLO-051",
       "title": "Torre de control manual",
       "milestone": "M4",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 28,
       "url": "https://github.com/IngBisono/apollo-erp/issues/28"
     },
@@ -359,7 +359,7 @@
       "id": "APOLLO-057",
       "title": "Servicios no previstos e incidencias",
       "milestone": "M4",
-      "desiredState": "open",
+      "desiredState": "closed",
       "number": 33,
       "url": "https://github.com/IngBisono/apollo-erp/issues/33"
     },
