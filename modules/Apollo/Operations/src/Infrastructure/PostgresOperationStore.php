@@ -52,9 +52,36 @@ final readonly class PostgresOperationStore implements OperationStore
             return [];
         }
 
-        return $this->bundles($operator, $this->services($operator, $branchId, $filters)
+        $bundles = $this->bundles($operator, $this->services($operator, $branchId, $filters)
+            ->where('svc.service_type', 'transfer')
             ->whereIn('svc.route_id', $routeIds)
             ->where('m.closed', false));
+
+        $result = [];
+        foreach ($bundles as $bundle) {
+            $result[(string) $bundle['service']['route_id']] = $bundle;
+        }
+
+        return $result;
+    }
+
+    public function byExcursionReservationIds(string $operator, ?string $branchId, array $reservationIds, array $filters): array
+    {
+        if ($reservationIds === []) {
+            return [];
+        }
+
+        $bundles = $this->bundles($operator, $this->services($operator, $branchId, $filters)
+            ->where('svc.service_type', 'excursion')
+            ->whereIn('svc.reservation_id', $reservationIds)
+            ->where('m.closed', false));
+
+        $result = [];
+        foreach ($bundles as $bundle) {
+            $result[$bundle['service']['reservation_id']] = $bundle;
+        }
+
+        return $result;
     }
 
     public function withdrawnOn(string $operator, ?string $branchId, string $businessDate, array $filters): array
@@ -162,7 +189,7 @@ final readonly class PostgresOperationStore implements OperationStore
         return $this->hydrateRow($row, $stops);
     }
 
-    /** @param array{planning_status?: string, execution_status?: string} $filters */
+    /** @param array{planning_status?: string, execution_status?: string, type?: string} $filters */
     private function services(string $operator, ?string $branchId, array $filters = []): Builder
     {
         $query = $this->database->table('apollo_operations_services as svc')
@@ -177,6 +204,7 @@ final readonly class PostgresOperationStore implements OperationStore
             ->where('svc.operator_id', $operator)
             ->select([
                 'svc.id as service_id',
+                'svc.service_type',
                 'svc.route_id',
                 'svc.reservation_id',
                 'svc.branch_id',
@@ -197,6 +225,9 @@ final readonly class PostgresOperationStore implements OperationStore
         if ($branchId !== null) {
             $query->where('svc.branch_id', $branchId);
         }
+        if (isset($filters['type'])) {
+            $query->where('svc.service_type', $filters['type']);
+        }
         foreach (['planning_status', 'execution_status'] as $status) {
             if (isset($filters[$status])) {
                 $query->where('m.'.$status, $filters[$status]);
@@ -206,15 +237,14 @@ final readonly class PostgresOperationStore implements OperationStore
         return $query;
     }
 
-    /** @return array<string, array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}> */
+    /** @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}> */
     private function bundles(string $operator, Builder $query): array
     {
         $rows = $query->get()->all();
         $stopsByService = $this->stopsForServices($operator, array_map(static fn (stdClass $row): string => (string) $row->service_id, $rows));
         $result = [];
         foreach ($rows as $row) {
-            $bundle = $this->hydrateRow($row, $stopsByService[(string) $row->service_id] ?? []);
-            $result[$bundle['service']['route_id']] = $bundle;
+            $result[] = $this->hydrateRow($row, $stopsByService[(string) $row->service_id] ?? []);
         }
 
         return $result;
@@ -256,12 +286,14 @@ final readonly class PostgresOperationStore implements OperationStore
         return [
             'service' => [
                 'id'             => (string) $row->service_id,
-                'route_id'       => (string) $row->route_id,
+                'service_type'   => (string) $row->service_type,
+                'route_id'       => $row->route_id === null ? null : (string) $row->route_id,
                 'reservation_id' => (string) $row->reservation_id,
                 'branch_id'      => $row->branch_id === null ? null : (string) $row->branch_id,
             ],
             'mission' => [
                 'id'                  => (string) $row->mission_id,
+                'service_type'        => (string) $row->service_type,
                 'planning_status'     => (string) $row->planning_status,
                 'execution_status'    => (string) $row->execution_status,
                 'route_changed'       => (bool) $row->route_changed,

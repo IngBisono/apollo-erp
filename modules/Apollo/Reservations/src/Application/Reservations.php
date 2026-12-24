@@ -33,6 +33,8 @@ use Apollo\Reservations\Domain\ReservationText;
 use Apollo\Reservations\Domain\RouteTravelers;
 use Apollo\Reservations\Domain\SearchCriterion;
 use Apollo\Reservations\Domain\VoucherProjection;
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 use LogicException;
 use Ramsey\Uuid\Uuid;
@@ -198,15 +200,19 @@ final readonly class Reservations
                 $operator = $actor->operatorId;
                 $before = $this->current($operator, $actor->branchId, $command->id, $command->expectedRevision);
                 $this->requireTransition($before, $command->target);
-                $routes = $this->operationalRoutes($operator, $before);
                 $after = $this->store->saveStatus($actor, $command, $before);
                 $cause = $command->target === ReservationStatus::Cancelled
                     ? RouteWithdrawalCause::ReservationCancelled
                     : RouteWithdrawalCause::ReservationSuspended;
-                $this->syncRoutes($actor, $command->operationId, $after, array_map(
-                    static fn (array $route): array => ['route' => $route, 'withdrawal' => $cause],
-                    $routes,
-                ));
+                if ($before['type'] === 'excursion') {
+                    $this->syncExcursion($actor, $command->operationId, $after, withdrawal: $cause);
+                } else {
+                    $routes = $this->operationalRoutes($operator, $before);
+                    $this->syncRoutes($actor, $command->operationId, $after, array_map(
+                        static fn (array $route): array => ['route' => $route, 'withdrawal' => $cause],
+                        $routes,
+                    ));
+                }
 
                 return $after;
             },
@@ -309,8 +315,21 @@ final readonly class Reservations
         $this->validateAttribution($operator, $command, $before, $asNew);
         if ($command->excursion !== null) {
             $excursion = $this->resolveExcursion->resolve($operator, $command->excursion, $command->header, $before, $asNew);
+            $after = $this->store->save($actor, $command, [], $before, $excursion);
+            if ($after['status'] === ReservationStatus::Suspended->value) {
+                // Operations receives these changes when the reservation is reactivated.
+                return $after;
+            }
+            $this->syncExcursion(
+                $actor,
+                $command->operationId,
+                $after,
+                create: $before === null,
+                reactivation: $command->reactivate,
+                changedFields: $before === null || $command->reactivate ? [] : $this->excursionChangedFields($before, $after),
+            );
 
-            return $this->store->save($actor, $command, [], $before, $excursion);
+            return $after;
         }
 
         $beforeRoutes = array_column($before['routes'] ?? [], null, 'id');
@@ -414,6 +433,89 @@ final readonly class Reservations
         } catch (RouteSyncConflict) {
             throw new ReservationConflict;
         }
+    }
+
+    /** @param array<string, mixed> $reservation @param list<string> $changedFields */
+    private function syncExcursion(
+        AuthorizedActor $actor,
+        string $operationId,
+        array $reservation,
+        bool $create = false,
+        bool $reactivation = false,
+        ?RouteWithdrawalCause $withdrawal = null,
+        array $changedFields = [],
+    ): void {
+        try {
+            $excursion = $reservation['excursion'];
+            $scheduledAt = $withdrawal === null ? null : $this->excursionScheduledAt($excursion);
+            $this->routeSync->syncRoute(RouteSyncRequest::forExcursion(
+                $actor->operatorId,
+                $operationId,
+                $actor->userId,
+                $actor->membershipId,
+                $reservation['branch_id'],
+                $reservation['id'],
+                $create,
+                $changedFields,
+                gmdate('c'),
+                $excursion['supplier_id'] ?? null,
+                $withdrawal,
+                $reactivation,
+                $scheduledAt,
+            ));
+        } catch (OperationalServiceInProgress) {
+            throw new ReservationConflict('service_in_progress');
+        } catch (RouteSyncConflict) {
+            throw new ReservationConflict;
+        }
+    }
+
+    /** @param array<string, mixed> $excursion */
+    private function excursionScheduledAt(array $excursion): string
+    {
+        $time = $excursion['pickup']['time'] ?? $excursion['shift_time'];
+        $instant = new DateTimeImmutable(
+            $excursion['service_date'].' '.$time.':00',
+            new DateTimeZone(ReservationText::BUSINESS_TIMEZONE),
+        );
+
+        return ReservationText::formatBusinessInstant($instant);
+    }
+
+    /** @param array<string, mixed> $before @param array<string, mixed> $after @return list<string> */
+    private function excursionChangedFields(array $before, array $after): array
+    {
+        $old = $before['excursion'];
+        $new = $after['excursion'];
+        $fields = [];
+        if ($old['excursion_id'] !== $new['excursion_id']) {
+            $fields[] = 'excursion';
+        }
+        if ($old['service_date'] !== $new['service_date']) {
+            $fields[] = 'service_date';
+        }
+        if ($old['shift_id'] !== $new['shift_id']) {
+            $fields[] = 'shift';
+        }
+        if ($old['lodging_id'] !== $new['lodging_id']) {
+            $fields[] = 'lodging';
+        }
+        if ($old['pickup']['time'] !== $new['pickup']['time']
+            || $old['pickup']['location'] !== $new['pickup']['location']
+            || $old['pickup']['instructions'] !== $new['pickup']['instructions']) {
+            $fields[] = 'pickup';
+        }
+        foreach (['adults', 'children', 'infants'] as $key) {
+            if ($before[$key] !== $after[$key]) {
+                $fields[] = 'passengers';
+                break;
+            }
+        }
+        if (($old['supplier_id'] ?? null) !== ($new['supplier_id'] ?? null)) {
+            $fields[] = 'supplier';
+        }
+
+        return $fields;
     }
 
     /**

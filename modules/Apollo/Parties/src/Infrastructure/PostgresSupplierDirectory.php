@@ -7,8 +7,10 @@ namespace Apollo\Parties\Infrastructure;
 use Apollo\Parties\Application\PartnerDirectory;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Parties\Domain\PartyKind;
+use Apollo\Parties\Domain\PartyProfile;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Query\Builder;
+use InvalidArgumentException;
 
 final readonly class PostgresSupplierDirectory implements SupplierDirectory
 {
@@ -34,9 +36,18 @@ final readonly class PostgresSupplierDirectory implements SupplierDirectory
 
     public function transportSuppliers(string $operator): array
     {
+        return $this->suppliersForService($operator, 'transport');
+    }
+
+    public function suppliersForService(string $operator, string $service): array
+    {
+        if (! in_array($service, PartyProfile::SERVICES, true)) {
+            throw new InvalidArgumentException('Unknown supplier service.');
+        }
+
         $rows = $this->profiles($operator)
             ->where('active', true)
-            ->whereRaw("services @> '[\"transport\"]'::jsonb")
+            ->whereRaw('services @> ?::jsonb', [json_encode([$service], JSON_THROW_ON_ERROR)])
             ->get(['id', 'partner_id']);
         if ($rows->isEmpty()) {
             return [];

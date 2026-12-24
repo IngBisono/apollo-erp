@@ -13,14 +13,17 @@ final class MissionState
     public const EXECUTION_STATUSES = ['pending', 'in_progress', 'completed'];
 
     /**
-     * @param  array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
-     * @return array{planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}
+     * @param  array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
+     * @return array{service_type?: string, planning_status: string, execution_status: string, route_changed: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}
      */
     public static function applyAssignment(array $mission, AssignmentInput $assignment, ?string $reason): array
     {
         $execution = $mission['execution_status'];
         if ($execution === 'completed') {
             throw new OperationStateConflict('invalid_transition');
+        }
+        if (($mission['service_type'] ?? 'transfer') === 'excursion' && $assignment->kind === 'own') {
+            throw new InvalidArgumentException('Excursion missions only admit supplier assignment.');
         }
         if ($assignment->isClear()) {
             if ($execution !== 'pending' || $mission['planning_status'] !== 'assigned') {

@@ -46,6 +46,7 @@ type MockOpService = {
   mission_id: string;
   revision: number;
   reservation_id: string;
+  type: "transfer";
   route_id: string;
   branch_id: string | null;
   code: string;
@@ -98,6 +99,7 @@ function withdrawnService(
     mission_id: `bbbb333${index}-3333-4333-8333-333333333333`,
     revision: 3,
     reservation_id: `cccc333${index}-3333-4333-8333-333333333333`,
+    type: "transfer",
     route_id: `dddd333${index}-3333-4333-8333-333333333333`,
     branch_id: "puj-01",
     code: `R-030${index}`,
@@ -157,6 +159,7 @@ async function installMockOperationsBackend(
       mission_id: MISSION_1_ID,
       revision: 1,
       reservation_id: "cccc1111-1111-4111-8111-111111111111",
+      type: "transfer",
       route_id: "dddd1111-1111-4111-8111-111111111111",
       branch_id: "puj-01",
       code: "R-0101",
@@ -200,6 +203,7 @@ async function installMockOperationsBackend(
       mission_id: MISSION_2_ID,
       revision: 2,
       reservation_id: "cccc2222-2222-4222-8222-222222222222",
+      type: "transfer",
       route_id: "dddd2222-2222-4222-8222-222222222222",
       branch_id: "puj-01",
       code: "R-0102",
@@ -353,10 +357,12 @@ async function installMockOperationsBackend(
       if (url.pathname === "/api/apollo/v1/operations/services" && request.method() === "GET") {
         const planning = url.searchParams.get("planning_status");
         const execution = url.searchParams.get("execution_status");
+        const type = url.searchParams.get("type");
         const mode = url.searchParams.get("mode");
         const closed = url.searchParams.get("closed") === "true";
         const filtered = services.filter((s) => {
           if (Boolean(s.closed) !== closed) return false;
+          if (type && s.type !== type) return false;
           if (planning && s.planning_status !== planning) return false;
           if (execution && s.execution_status !== execution) return false;
           if (mode && s.mode !== mode) return false;

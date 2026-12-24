@@ -66,4 +66,77 @@ interface OperationalRouteDirectory
      * }>
      */
     public function byRouteIds(string $operator, ?string $branchId, array $routeIds): array;
+
+    /**
+     * Batch-loads excursion reservation details (excluding pricing, totals, commercial terms, supplier and email)
+     * for a single America/Santo_Domingo business date, keyed by reservation ID.
+     *
+     * @return array<string, array{
+     *     reservation_id: string,
+     *     branch_id: ?string,
+     *     code: string,
+     *     holder_name: string,
+     *     adults: int,
+     *     children: int,
+     *     infants: int,
+     *     language: ?string,
+     *     phone: ?string,
+     *     public_notes: ?string,
+     *     internal_notes: ?string,
+     *     excursion_id: string,
+     *     excursion_name: string,
+     *     shift_id: string,
+     *     shift_name: string,
+     *     shift_time: string,
+     *     service_date: string,
+     *     lodging_id: ?string,
+     *     lodging_name: ?string,
+     *     pickup_time: ?string,
+     *     pickup_location: ?string,
+     *     pickup_instructions: ?string,
+     *     pickup_pending: bool,
+     *     details: ?string,
+     *     scheduled_at: string,
+     *     sort_instant: string,
+     *     business_date: string
+     * }>
+     */
+    public function excursionsByBusinessDate(string $operator, ?string $branchId, string $businessDate): array;
+
+    /**
+     * Batch-loads excursion reservation details (excluding pricing, totals, commercial terms, supplier and email)
+     * for specific reservation IDs, keyed by reservation ID.
+     *
+     * @param  list<string>  $reservationIds
+     * @return array<string, array{
+     *     reservation_id: string,
+     *     branch_id: ?string,
+     *     code: string,
+     *     holder_name: string,
+     *     adults: int,
+     *     children: int,
+     *     infants: int,
+     *     language: ?string,
+     *     phone: ?string,
+     *     public_notes: ?string,
+     *     internal_notes: ?string,
+     *     excursion_id: string,
+     *     excursion_name: string,
+     *     shift_id: string,
+     *     shift_name: string,
+     *     shift_time: string,
+     *     service_date: string,
+     *     lodging_id: ?string,
+     *     lodging_name: ?string,
+     *     pickup_time: ?string,
+     *     pickup_location: ?string,
+     *     pickup_instructions: ?string,
+     *     pickup_pending: bool,
+     *     details: ?string,
+     *     scheduled_at: string,
+     *     sort_instant: string,
+     *     business_date: string
+     * }>
+     */
+    public function excursionsByReservationIds(string $operator, ?string $branchId, array $reservationIds): array;
 }

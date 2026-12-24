@@ -19,16 +19,23 @@ interface OperationStore
 
     /**
      * @param  list<string>  $routeIds
-     * @param  array{planning_status?: string, execution_status?: string}  $filters
+     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
      * @return array<string, array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
      */
     public function byRouteIds(string $operator, ?string $branchId, array $routeIds, array $filters): array;
 
     /**
+     * @param  list<string>  $reservationIds
+     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
+     * @return array<string, array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
+     */
+    public function byExcursionReservationIds(string $operator, ?string $branchId, array $reservationIds, array $filters): array;
+
+    /**
      * Withdrawn missions scheduled for a business date when they were withdrawn, plus those without a recorded schedule.
      *
-     * @param  array{planning_status?: string, execution_status?: string}  $filters
-     * @return array<string, array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
+     * @param  array{planning_status?: string, execution_status?: string, type?: string}  $filters
+     * @return list<array{service: array<string, mixed>, mission: array<string, mixed>, stops: list<array<string, mixed>>}>
      */
     public function withdrawnOn(string $operator, ?string $branchId, string $businessDate, array $filters): array;
 

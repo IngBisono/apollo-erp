@@ -746,13 +746,20 @@ const operationsPath = '/operations';
 route('get', operationsPath + '/services', async local => {
   const rows = expect(await admin(local, 'get', operationsPath + '/services?date=2031-01-01'), 200);
   assert.equal(rows.length, 1);
+  assert.equal(rows[0].type, 'transfer');
   assert.equal(rows[0].reservation_id, local.reservations.id);
   local.operations = { serviceId: rows[0].id, missionId: rows[0].mission_id, revision: rows[0].revision };
 }, foreignActor('get', operationsPath + '/services?date=2031-01-01'));
 route('get', operationsPath + '/suppliers', async local => {
   const suppliers = expect(await admin(local, 'get', operationsPath + '/suppliers'), 200);
   assert.ok(Array.isArray(suppliers));
-}, foreignActor('get', operationsPath + '/suppliers'));
+  const excursionSuppliers = expect(await admin(local, 'get', `${operationsPath}/suppliers?service=excursion&excursion_id=${local.excursions.id}`), 200);
+  assert.deepEqual(excursionSuppliers.map(s => s.id), [local.excursions.supplierId]);
+}, async (local, other) => {
+  await foreignActor('get', operationsPath + '/suppliers')(local, other);
+  await equivalent(id => admin(local, 'get', `${operationsPath}/suppliers?service=excursion&excursion_id=${id}`),
+    other.excursions.id, absent.membership, 404, 'not_found');
+});
 route('get', operationsPath + '/services/{id}', async local => {
   assert.equal(expect(await admin(local, 'get', `${operationsPath}/services/${local.operations.serviceId}`), 200).id, local.operations.serviceId);
 }, (local, other) => equivalent(id => admin(local, 'get', `${operationsPath}/services/${id}`),

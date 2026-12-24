@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 export async function checkOperationsHttp(client, users, fixture) {
+  fixture('clear-limits');
   const base = '/operations';
   const resBase = '/reservations';
   const missing = randomUUID();
@@ -151,8 +152,10 @@ export async function checkOperationsHttp(client, users, fixture) {
     'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'closed_cause', 'code',
     'destination_name', 'execution_status', 'flight', 'holder_name', 'id', 'infants', 'internal_notes',
     'kind', 'language', 'lead_name', 'mission_id', 'mode', 'origin_name', 'phone', 'planning_status', 'public_notes',
-    'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops',
+    'reservation_id', 'revision', 'route_changed', 'route_id', 'scheduled_at', 'stops', 'type',
   ];
+  assert.deepEqual(Object.keys(mainRow).sort(), expectedRowKeys);
+  assert.equal(mainRow.type, 'transfer');
   assert.deepEqual(Object.keys(mainRow).sort(), expectedRowKeys);
   assert.deepEqual(mainRow.stops.map(s => Object.keys(s).sort()), [
     ['id', 'place_name', 'position', 'stop_type'],
@@ -464,6 +467,274 @@ export async function checkOperationsHttp(client, users, fixture) {
   assert.deepEqual(activeDay29.map(row => row.route_id), restoredOpsRes.routes.map(route => route.id));
   assert.notEqual(activeDay29[1].mission_id, restoreSecondSvc.mission_id);
   assert.equal(activeDay29[0].route_changed, true);
+
+  fixture('clear-limits');
+
+  // Excursion services, supplier rules, permissions, calendar projection, lifecycle and branch scope.
+  for (const role of ['reservations', 'sales', 'finance', 'support-enrolled']) {
+    for (const path of [`${base}/services?date=2033-02-02&type=excursion`, `${base}/suppliers?service=excursion`]) {
+      assert.deepEqual(await actors[role](path, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
+    }
+  }
+  await actors.sales('/parties/suppliers', 'GET', undefined, 403);
+  await actors.reservations('/parties/suppliers', 'POST', cmd({ active: true, services: ['excursion'], partner: { name: 'Alta Denegada Reserva' } }), 403);
+
+  const otherExcursionSupplier = (await ops('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['excursion'], partner: { name: 'Excursion Ops B' },
+  }))).data;
+  const dualSupplier = (await ops('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['transport', 'excursion'], partner: { name: 'Excursion Dual Activo' },
+  }))).data;
+  const secondExcursionSupplier = (await ops('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['excursion'], partner: { name: 'Excursion Ops Product Two' },
+  }))).data;
+  const tempSupplier = (await ops('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['excursion'], partner: { name: 'Excursion Temp Desactivable' },
+  }))).data;
+  await resActor(`/parties/suppliers/${tempSupplier.id}`, 'PATCH', cmd({ active: false, services: ['excursion'] }, 1), 403);
+  const deactivatedTemp = (await ops(`/parties/suppliers/${tempSupplier.id}`, 'PATCH', cmd({ active: false, services: ['excursion'] }, 1))).data;
+  assert.equal(deactivatedTemp.active, false);
+
+  const excSetup = (name, supplierIds) => ({
+    name, active: true, description: null, duration_minutes: 180,
+    transport_included: true, children_allowed: true, infants_allowed: false,
+    min_passengers: 1, max_passengers: 8, weekdays: [1, 2, 3, 4, 5, 6, 7], seasons: [], closed_dates: [],
+    shifts: [{ name: 'Manana', departure_time: '08:00', active: true }, { name: 'Tarde', departure_time: '13:30', active: true }],
+    supplier_ids: supplierIds,
+  });
+  const excOne = (await admin('/excursions', 'POST', cmd(excSetup('Buggy Ops Uno', [
+    excursionSupplier.id, otherExcursionSupplier.id, dualSupplier.id,
+  ])))).data;
+  const excTwo = (await admin('/excursions', 'POST', cmd(excSetup('Catamaran Ops Dos', [secondExcursionSupplier.id])))).data;
+  await admin(`/excursions/${excOne.id}/pickups`, 'POST', cmd({
+    place_id: lodging, location: 'Lobby Excursion Uno', pickup_time: '07:20', active: true,
+    instructions: 'Esperar 10 minutos antes',
+  }));
+  const salesExcDetail = (await actors.sales(`/excursions/${excOne.id}`)).data;
+  assert.equal(salesExcDetail.id, excOne.id);
+  assert.ok(!('supplier_ids' in salesExcDetail) && !('suppliers' in salesExcDetail));
+  const salesExcList = (await actors.sales('/excursions')).data;
+  assert.ok(salesExcList.every(item => !('supplier_ids' in item) && !('suppliers' in item)));
+
+  const opsExcSuppliersOne = (await ops(`${base}/suppliers?service=excursion&excursion_id=${excOne.id}`)).data.map(row => row.id);
+  assert.ok(opsExcSuppliersOne.includes(excursionSupplier.id));
+  assert.ok(opsExcSuppliersOne.includes(otherExcursionSupplier.id));
+  assert.ok(opsExcSuppliersOne.includes(dualSupplier.id));
+  assert.ok(!opsExcSuppliersOne.includes(transportSupplier.id));
+  assert.ok(!opsExcSuppliersOne.includes(secondExcursionSupplier.id));
+  assert.ok(!opsExcSuppliersOne.includes(tempSupplier.id));
+  await ops(`${base}/suppliers?service=invalid`, 'GET', undefined, 422);
+  await ops(`${base}/suppliers?service=excursion&excursion_id=${missing}`, 'GET', undefined, 404);
+  await ops(`${base}/services?date=2033-02-02&type=invalid`, 'GET', undefined, 422);
+
+  const excResPayload = (overrides = {}) => ({
+    type: 'excursion',
+    holder_name: 'Sofia Mendoza', email: 'excursion-private@example.invalid', phone: '809-555-0244',
+    adults: 2, children: 1, infants: 0, members: ['Sofia Mendoza'], language: 'en',
+    public_notes: 'Llevar toalla', internal_notes: 'NOTA-INTERNA-EXC-SENTINEL',
+    source: 'office',
+    excursion: {
+      excursion_id: excOne.id, service_date: '2033-02-02', shift_id: excOne.shifts[0].id,
+      lodging_id: lodging, supplier_id: excursionSupplier.id,
+      pickup: { time: null, location: null },
+      details: 'Grupo privado familia Mendoza',
+      rate: { choice: 'pending' },
+      ...(overrides.excursion ?? {}),
+    },
+    ...overrides.header,
+  });
+
+  // Coexist transfer + assigned excursion + unassigned excursion on 2033-02-02.
+  const mixedTransfer = (await resActor(resBase, 'POST', cmd(resPayload({
+    route: { scheduled_at: '2033-02-02T10:00:00-04:00', mode: 'private', rate: { choice: 'pending' } },
+  })))).data;
+  let excAssignedRes = (await resActor(resBase, 'POST', cmd(excResPayload()))).data;
+  let excUnassignedRes = (await resActor(resBase, 'POST', cmd(excResPayload({
+    header: { holder_name: 'Carlos Navarro' },
+    excursion: {
+      supplier_id: null, lodging_id: null,
+      pickup: { time: '07:45', location: 'Muelle Central' },
+      details: null,
+    },
+  })))).data;
+
+  const dayFeb02All = (await ops(`${base}/services?date=2033-02-02`)).data;
+  assert.deepEqual(dayFeb02All.map(row => row.type).sort(), ['excursion', 'excursion', 'transfer']);
+  const dayFeb02Transfers = (await ops(`${base}/services?date=2033-02-02&type=transfer`)).data;
+  assert.deepEqual(dayFeb02Transfers.map(row => row.reservation_id), [mixedTransfer.id]);
+  const dayFeb02Private = (await ops(`${base}/services?date=2033-02-02&mode=private`)).data;
+  assert.deepEqual(dayFeb02Private.map(row => row.type), ['transfer']);
+  const dayFeb02Excursions = (await ops(`${base}/services?date=2033-02-02&type=excursion`)).data;
+  assert.equal(dayFeb02Excursions.length, 2);
+
+  const excAssignedRow = dayFeb02Excursions.find(row => row.reservation_id === excAssignedRes.id);
+  const excUnassignedRow = dayFeb02Excursions.find(row => row.reservation_id === excUnassignedRes.id);
+  assert.ok(excAssignedRow && excUnassignedRow);
+  const expectedExcursionKeys = [
+    'adults', 'as_of', 'assignment', 'attention', 'branch_id', 'business_date', 'children', 'closed', 'closed_cause', 'code',
+    'details', 'excursion_id', 'excursion_name', 'execution_status', 'holder_name', 'id', 'infants', 'internal_notes',
+    'language', 'mission_id', 'phone', 'pickup', 'planning_status', 'public_notes', 'reservation_id', 'revision',
+    'route_changed', 'scheduled_at', 'shift_id', 'shift_name', 'shift_time', 'type',
+  ];
+  assert.deepEqual(Object.keys(excAssignedRow).sort(), expectedExcursionKeys);
+  assert.equal(excAssignedRow.type, 'excursion');
+  assert.equal(excAssignedRow.excursion_name, 'Buggy Ops Uno');
+  assert.equal(excAssignedRow.shift_name, 'Manana');
+  assert.equal(excAssignedRow.shift_time, '08:00');
+  assert.deepEqual(excAssignedRow.pickup, {
+    lodging_id: lodging, lodging_name: 'Hotel Ops Sol', time: '07:20',
+    location: 'Lobby Excursion Uno', instructions: 'Esperar 10 minutos antes', pending: false,
+  });
+  assert.equal(excAssignedRow.details, 'Grupo privado familia Mendoza');
+  assert.equal(excAssignedRow.planning_status, 'assigned');
+  assert.deepEqual(excAssignedRow.assignment, {
+    kind: 'supplier', supplier_id: excursionSupplier.id, supplier_name: 'Excursion Ops Solo',
+    driver_name: null, vehicle_label: null,
+  });
+  assert.equal(excUnassignedRow.planning_status, 'unassigned');
+  assert.equal(excUnassignedRow.assignment, null);
+  assert.equal((await ops(`${base}/services/${excAssignedRow.id}`)).data.id, excAssignedRow.id);
+
+  // Calendar projects operational status for excursions without leaking supplier or internal notes.
+  const calEntries = (await resActor(`${resBase}/calendar/2033-02-02`)).data;
+  const calExcAssigned = calEntries.find(item => item.reservation_id === excAssignedRes.id);
+  const calExcUnassigned = calEntries.find(item => item.reservation_id === excUnassignedRes.id);
+  assert.deepEqual(calExcAssigned.operational, { mission: 'open', planning_status: 'assigned', execution_status: 'pending' });
+  assert.deepEqual(calExcUnassigned.operational, { mission: 'open', planning_status: 'unassigned', execution_status: 'pending' });
+  assert.doesNotMatch(JSON.stringify(calEntries), /supplier|NOTA-INTERNA-EXC-SENTINEL|Excursion Ops Solo/);
+
+  // Unassigned excursion silently adopts newly proposed supplier from Reservations.
+  excUnassignedRes = (await resActor(`${resBase}/${excUnassignedRes.id}`, 'PATCH', cmd(excResPayload({
+    header: { holder_name: 'Carlos Navarro' },
+    excursion: {
+      supplier_id: excursionSupplier.id, lodging_id: null,
+      pickup: { time: '07:45', location: 'Muelle Central' },
+      details: null,
+    },
+  }), excUnassignedRes.revision))).data;
+  const adoptedExc = (await ops(`${base}/services/${excUnassignedRow.id}`)).data;
+  assert.equal(adoptedExc.planning_status, 'assigned');
+  assert.equal(adoptedExc.route_changed, false);
+  assert.equal(adoptedExc.assignment.supplier_id, excursionSupplier.id);
+
+  // Excursion missions forbid own-fleet assignment, transport-only, inactive, or unauthorized suppliers.
+  await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'No Permitido', vehicle_label: 'Bus 1' },
+  }, excAssignedRow.revision), 422);
+  for (const invalidSupId of [transportSupplier.id, secondExcursionSupplier.id, tempSupplier.id]) {
+    await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+      assignment: { kind: 'supplier', supplier_id: invalidSupId },
+    }, excAssignedRow.revision), 422);
+  }
+  const excReassigned = (await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: otherExcursionSupplier.id },
+  }, excAssignedRow.revision))).data;
+  assert.equal(excReassigned.assignment.supplier_id, otherExcursionSupplier.id);
+
+  // Changing supplier/excursion on Reservations preserves Operations assignment & flags route_changed with supplier/excursion/shift fields.
+  excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+    },
+  }), excAssignedRes.revision))).data;
+  const afterProductChange = (await ops(`${base}/services/${excAssignedRow.id}`)).data;
+  assert.equal(afterProductChange.excursion_id, excTwo.id);
+  assert.equal(afterProductChange.excursion_name, 'Catamaran Ops Dos');
+  assert.equal(afterProductChange.shift_name, 'Tarde');
+  assert.equal(afterProductChange.shift_time, '13:30');
+  assert.equal(afterProductChange.route_changed, true);
+  assert.equal(afterProductChange.assignment.supplier_id, otherExcursionSupplier.id);
+  const excEvents = (await ops(`${base}/services/${excAssignedRow.id}/events`)).data;
+  assert.ok(excEvents.some(ev => ev.event_type === 'route_changed'
+    && ev.changed_fields.includes('excursion')
+    && ev.changed_fields.includes('shift')
+    && ev.changed_fields.includes('supplier')));
+  const reviewedExc = (await ops(`${base}/missions/${excAssignedRow.mission_id}/route-review`, 'POST', cmd({
+    reason: 'Revisado cambio de excursion',
+  }, afterProductChange.revision))).data;
+  assert.equal(reviewedExc.route_changed, false);
+
+  // Transition to in_progress blocks operational edits from Reservations (409 service_in_progress), allows notes & Ops reassignment.
+  const excInProgress = (await ops(`${base}/missions/${excAssignedRow.mission_id}/transitions`, 'POST', cmd({
+    target_status: 'in_progress',
+  }, reviewedExc.revision))).data;
+  assert.equal((await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[0].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+    },
+  }), excAssignedRes.revision), 409)).error.code, 'service_in_progress');
+  excAssignedRes = (await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    header: { internal_notes: 'NOTA-EXC-EN-CURSO' },
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[1].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+    },
+  }), excAssignedRes.revision))).data;
+  const excReassignedLive = (await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: secondExcursionSupplier.id }, reason: 'Ajuste de proveedor autorizado',
+  }, excInProgress.revision))).data;
+  assert.equal(excReassignedLive.assignment.supplier_id, secondExcursionSupplier.id);
+  await ops(`${base}/missions/${excAssignedRow.mission_id}/transitions`, 'POST', cmd({
+    target_status: 'completed',
+  }, excReassignedLive.revision));
+  assert.equal((await ops(`${base}/missions/${excAssignedRow.mission_id}/assignment`, 'POST', cmd({
+    assignment: null, reason: 'Tarde',
+  }, excReassignedLive.revision + 1), 409)).error.code, 'invalid_transition');
+  assert.equal((await resActor(`${resBase}/${excAssignedRes.id}`, 'PATCH', cmd(excResPayload({
+    excursion: {
+      excursion_id: excTwo.id, shift_id: excTwo.shifts[0].id, lodging_id: null,
+      supplier_id: secondExcursionSupplier.id, pickup: { time: '12:45', location: 'Marina Punta Cana' },
+    },
+  }), excAssignedRes.revision), 409)).error.code, 'service_in_progress');
+
+  // Voucher never exposes supplier_id or internal notes.
+  const excVoucher = (await resActor(`${resBase}/${excAssignedRes.id}/voucher`)).data;
+  assert.doesNotMatch(JSON.stringify(excVoucher), /supplier_id|NOTA-EXC-EN-CURSO|Excursion Ops/);
+
+  // Excursion suspend -> reactivate takes revalidated reservation supplier -> cancel.
+  let excLife = (await resActor(resBase, 'POST', cmd(excResPayload({
+    header: { holder_name: 'Lucia Ciclo' },
+    excursion: { service_date: '2033-02-09', supplier_id: excursionSupplier.id },
+  })))).data;
+  const [excLifeSvc] = (await ops(`${base}/services?date=2033-02-09&type=excursion`)).data;
+  await ops(`${base}/missions/${excLifeSvc.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: otherExcursionSupplier.id },
+  }, excLifeSvc.revision));
+  excLife = (await resActor(`${resBase}/${excLife.id}/suspend`, 'POST', cmd({ reason: 'Suspension clima' }, excLife.revision))).data;
+  assert.deepEqual((await ops(`${base}/services?date=2033-02-09&type=excursion`)).data, []);
+  const closedExcLife = (await ops(`${base}/services?date=2033-02-09&type=excursion&closed=true`)).data[0];
+  assert.equal(closedExcLife.closed, true);
+  assert.equal(closedExcLife.closed_cause, 'reservation_suspended');
+
+  excLife = (await resActor(`${resBase}/${excLife.id}/reactivate`, 'POST', cmd(excResPayload({
+    header: { holder_name: 'Lucia Ciclo' },
+    excursion: { service_date: '2033-02-10', supplier_id: dualSupplier.id },
+  }), excLife.revision))).data;
+  const [reopenedExcSvc] = (await ops(`${base}/services?date=2033-02-10&type=excursion`)).data;
+  assert.equal(reopenedExcSvc.id, excLifeSvc.id);
+  assert.equal(reopenedExcSvc.planning_status, 'assigned');
+  assert.equal(reopenedExcSvc.assignment.supplier_id, dualSupplier.id);
+  const reactivateEv = (await ops(`${base}/services/${reopenedExcSvc.id}/events`)).data[0];
+  assert.equal(reactivateEv.event_type, 'reservation_reactivated');
+  assert.equal(reactivateEv.after.assignment.supplier_id, dualSupplier.id);
+
+  await resActor(`${resBase}/${excLife.id}/cancel`, 'POST', cmd({ reason: 'Cancelacion final' }, excLife.revision));
+  assert.deepEqual((await ops(`${base}/services?date=2033-02-10&type=excursion`)).data, []);
+  assert.equal((await ops(`${base}/services?date=2033-02-10&type=excursion&closed=true`)).data[0].closed_cause, 'reservation_cancelled');
+
+  // Branch scope for excursion operational service.
+  const branchExcRes = (await branchActor(resBase, 'POST', cmd(excResPayload({
+    header: { holder_name: 'Sucursal A Excursion' },
+    excursion: { service_date: '2033-02-11', supplier_id: null },
+  })))).data;
+  const [branchExcSvc] = (await branchActor(`${base}/services?date=2033-02-11&type=excursion`)).data;
+  assert.equal(branchExcSvc.reservation_id, branchExcRes.id);
+  await opsBranchClient.request(`${base}/services/${branchExcSvc.id}`, 'GET', undefined, 404, { 'X-Apollo-Membership': opsBranchB });
+  assert.deepEqual((await opsBranchClient.request(`${base}/services?date=2033-02-11&type=excursion`, 'GET', undefined, 200, {
+    'X-Apollo-Membership': opsBranchB,
+  })).data, []);
 
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }
