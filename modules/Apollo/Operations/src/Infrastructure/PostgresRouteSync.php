@@ -96,6 +96,8 @@ final readonly class PostgresRouteSync implements RouteSync
             'supplier_id'      => $mission->supplier_id === null ? null : (string) $mission->supplier_id,
             'driver_name'      => $mission->driver_name === null ? null : (string) $mission->driver_name,
             'vehicle_label'    => $mission->vehicle_label === null ? null : (string) $mission->vehicle_label,
+            'driver_id'        => $mission->driver_id === null ? null : (string) $mission->driver_id,
+            'vehicle_id'       => $mission->vehicle_id === null ? null : (string) $mission->vehicle_id,
             'revision'         => (int) $mission->revision,
         ];
         // Unassigned missions must keep route_changed = false, yet advance revision to fence stale views.
@@ -229,7 +231,7 @@ final readonly class PostgresRouteSync implements RouteSync
         ]);
     }
 
-    /** @return array{planning_status: string, assignment_kind: ?string, supplier_id: ?string, driver_name: null, vehicle_label: null} */
+    /** @return array{planning_status: string, assignment_kind: ?string, supplier_id: ?string, driver_name: null, vehicle_label: null, driver_id: null, vehicle_id: null} */
     private function initialAssignmentState(RouteSyncRequest $request): array
     {
         if ($request->serviceType === 'excursion' && $request->supplierId !== null) {
@@ -239,6 +241,8 @@ final readonly class PostgresRouteSync implements RouteSync
                 'supplier_id'     => $request->supplierId,
                 'driver_name'     => null,
                 'vehicle_label'   => null,
+                'driver_id'       => null,
+                'vehicle_id'      => null,
             ];
         }
 
@@ -248,6 +252,8 @@ final readonly class PostgresRouteSync implements RouteSync
             'supplier_id'     => null,
             'driver_name'     => null,
             'vehicle_label'   => null,
+            'driver_id'       => null,
+            'vehicle_id'      => null,
         ];
     }
 

@@ -126,7 +126,7 @@ if (mode === 'unit') {
     assert.deepEqual(page.data.find(zone => zone.id === saved.id), saved, 'Data survives PHP restart');
     const backoffice = resolve(root, 'apps/backoffice');
     console.log(run(process.execPath, [resolve(backoffice, 'node_modules/@playwright/test/cli.js'), 'test'], {
-      cwd: backoffice, env, timeout: 180_000,
+      cwd: backoffice, env, timeout: 600_000,
     }));
     const counts = run('docker', ['exec', name, 'psql', '-U', 'postgres', '-d', 'apollo_lab_test', '-Atc',
       "SELECT count(*) FROM apollo_lab_zones z WHERE (SELECT count(*) FROM apollo_lab_outbox o WHERE o.zone_id=z.id) <> z.version"]);

@@ -2090,6 +2090,7 @@ export const es = {
     attention: {
       unassigned: "Sin asignar",
       route_changed: "Cambió la reservación",
+      resource_conflict: "Revisar chofer o vehículo",
       next_60: "En 60 min",
       next_120: "En 120 min",
       overdue: "Atrasado",

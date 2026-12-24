@@ -115,8 +115,15 @@ try {
     "('operator-i21','10000000-0000-4000-a000-000000000014','10000000-0000-4000-a000-000000000007','10000000-0000-4000-a000-000000000006',null);" +
     "INSERT INTO apollo_operations_services (operator_id,id,service_type,route_id,reservation_id,branch_id) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000016','excursion',null,'10000000-0000-4000-a000-000000000013',null);" +
-    "INSERT INTO apollo_operations_missions (operator_id,id,planning_status,execution_status,route_changed,assignment_kind,driver_name,vehicle_label,closed,closed_cause,closed_scheduled_at,revision) VALUES " +
-    "('operator-i21','10000000-0000-4000-a000-000000000015','assigned','pending',false,'own','Synthetic driver','Synthetic van',true,'reservation_suspended','2031-01-01T14:00:00+00:00',2);" +
+    "INSERT INTO apollo_operations_drivers (operator_id,id,name,phone,languages,license_expires_on,active,unavailability,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000019','Synthetic driver',null,'[\"es\"]','2032-01-01',true,'[]',1);" +
+    "INSERT INTO apollo_operations_vehicles (operator_id,id,name,plate,vehicle_type,passenger_capacity,luggage_capacity,active,unavailability,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000020','Synthetic van',null,'Van',8,null,true,'[]',1);" +
+    "INSERT INTO apollo_operations_fleet_changes (operator_id,operation_id,actor_user_id,actor_membership_id,entity,entity_id,fingerprint,after,occurred_at) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000019',1,'10000000-0000-4000-a000-000000000003','drivers','10000000-0000-4000-a000-000000000019',repeat('a',64),'{\"revision\":1}'::jsonb,now())," +
+    "('operator-i21','10000000-0000-4000-a000-000000000020',1,'10000000-0000-4000-a000-000000000003','vehicles','10000000-0000-4000-a000-000000000020',repeat('a',64),'{\"revision\":1}'::jsonb,now());" +
+    "INSERT INTO apollo_operations_missions (operator_id,id,planning_status,execution_status,route_changed,assignment_kind,driver_name,vehicle_label,driver_id,vehicle_id,closed,closed_cause,closed_scheduled_at,revision) VALUES " +
+    "('operator-i21','10000000-0000-4000-a000-000000000015','assigned','pending',false,'own','Synthetic driver','Synthetic van','10000000-0000-4000-a000-000000000019','10000000-0000-4000-a000-000000000020',true,'reservation_suspended','2031-01-01T14:00:00+00:00',2);" +
     "INSERT INTO apollo_operations_missions (operator_id,id,service_type,planning_status,execution_status,route_changed,assignment_kind,supplier_id,driver_name,vehicle_label,closed,closed_cause,closed_scheduled_at,no_show_evidence,revision) VALUES " +
     "('operator-i21','10000000-0000-4000-a000-000000000017','excursion','unassigned','pending',false,null,null,null,null,true,'reservation_cancelled','2031-01-01T12:15:00+00:00',null,2);" +
     "INSERT INTO apollo_operations_mission_services (operator_id,mission_id,service_id,position) VALUES " +
@@ -333,6 +340,30 @@ try {
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','branch_id','UPDATE') " +
     "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_missions','service_type','UPDATE') " +
     "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_missions','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_drivers','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_drivers','INSERT') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_drivers','name','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_drivers','active','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_drivers','unavailability','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_drivers','revision','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_drivers','operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_drivers','id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_drivers','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_vehicles','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_vehicles','INSERT') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_vehicles','name','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_vehicles','active','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_vehicles','passenger_capacity','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_vehicles','revision','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_vehicles','operator_id','UPDATE') " +
+    "AND NOT has_column_privilege('i21_runtime','public.apollo_operations_vehicles','id','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_vehicles','DELETE,TRUNCATE') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_fleet_changes','SELECT') " +
+    "AND has_table_privilege('i21_runtime','public.apollo_operations_fleet_changes','INSERT') " +
+    "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_fleet_changes','UPDATE') " +
+    "AND NOT has_table_privilege('i21_runtime','public.apollo_operations_fleet_changes','DELETE,TRUNCATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','driver_id','UPDATE') " +
+    "AND has_column_privilege('i21_runtime','public.apollo_operations_missions','vehicle_id','UPDATE') " +
     "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_events','SELECT') " +
     "AND has_table_privilege('i21_runtime','public.apollo_operations_mission_events','INSERT') " +
     "AND NOT has_any_column_privilege('i21_runtime','public.apollo_operations_mission_events','UPDATE') " +

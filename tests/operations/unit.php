@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 use Apollo\Operations\Domain\AssignmentInput;
 use Apollo\Operations\Domain\AttentionEvaluator;
+use Apollo\Operations\Domain\DriverInput;
 use Apollo\Operations\Domain\MissionState;
 use Apollo\Operations\Domain\NoShowInput;
 use Apollo\Operations\Domain\OperationServiceProjection;
 use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
+use Apollo\Operations\Domain\ResourceEligibility;
+use Apollo\Operations\Domain\VehicleInput;
 
 require dirname(__DIR__).'/identity/support.php';
 $loader->addPsr4('Apollo\\Operations\\', $root.'/modules/Apollo/Operations/src');
@@ -351,5 +354,68 @@ check($enrichedResolved['assignment']['supplier_name'] === 'Transporte Caribe', 
 $enrichedMissing = OperationServiceProjection::enrichEventState($supState, []);
 check(array_key_exists('supplier_name', $enrichedMissing['assignment']) && $enrichedMissing['assignment']['supplier_name'] === null,
     'Unresolvable supplier event falls back to null supplier_name');
+
+// Own fleet eligibility: exact limits of every rule.
+$serviceAt = new DateTimeImmutable('2030-01-15T10:00:00-04:00');
+$driverRow = static fn (array $overrides = []): array => (new DriverInput(...[
+    'name' => 'Ana Chofer', 'phone' => null, 'languages' => ['es'], 'licenseExpiresOn' => '2030-12-31', 'active' => true, 'unavailability' => [], ...$overrides,
+]))->toArray();
+$vehicleRow = static fn (array $overrides = []): array => (new VehicleInput(...[
+    'name' => 'Ficha 1', 'plate' => null, 'vehicleType' => 'Van', 'passengerCapacity' => 6, 'luggageCapacity' => null, 'active' => true, 'unavailability' => [], ...$overrides,
+]))->toArray();
+$eligible = ['eligibility' => 'eligible', 'reasons' => [], 'warnings' => []];
+$blockedBy = static fn (string ...$reasons): array => ['eligibility' => 'blocked', 'reasons' => $reasons, 'warnings' => []];
+$needsReason = ['eligibility' => 'reason_required', 'reasons' => ['resource_overlap'], 'warnings' => []];
+$period = static fn (string $starts, string $ends): array => ['starts_at' => $starts, 'ends_at' => $ends, 'reason' => 'Descanso'];
+
+check(ResourceEligibility::OVERLAP_MINUTES === 60, 'Provisional overlap window is 60 minutes');
+foreach (['-61 minutes' => $eligible, '-60 minutes' => $eligible, '-3599 seconds' => $needsReason, '-59 minutes' => $needsReason, '+0 minutes' => $needsReason,
+    '+59 minutes'       => $needsReason, '+3599 seconds' => $needsReason, '+60 minutes' => $eligible, '+61 minutes' => $eligible] as $distance => $expected) {
+    check(ResourceEligibility::driver($driverRow(), $serviceAt, [$serviceAt->modify($distance)]) === $expected, 'Driver overlap at '.$distance);
+    check(ResourceEligibility::vehicle($vehicleRow(), 6, $serviceAt, [$serviceAt->modify($distance)]) === $expected, 'Vehicle overlap at '.$distance);
+}
+check(ResourceEligibility::vehicle($vehicleRow(), 6, $serviceAt, []) === $eligible, 'Exact capacity is eligible');
+check(ResourceEligibility::vehicle($vehicleRow(), 7, $serviceAt, []) === $blockedBy('capacity_exceeded'), 'One passenger above capacity blocks');
+
+// The license is valid during its whole expiry date in Santo Domingo, whatever the UTC date is.
+$expiring = $driverRow(['licenseExpiresOn' => '2030-01-15']);
+check(ResourceEligibility::driver($expiring, new DateTimeImmutable('2030-01-16T03:59:59Z'), []) === $eligible, 'License still valid at 23:59:59 of its expiry date');
+check(ResourceEligibility::driver($expiring, new DateTimeImmutable('2030-01-16T04:00:00Z'), []) === $blockedBy('license_expired'), 'License expired at Santo Domingo midnight');
+check(ResourceEligibility::driver($driverRow(['licenseExpiresOn' => null]), $serviceAt, []) === ['eligibility' => 'eligible', 'reasons' => [], 'warnings' => ['license_missing']],
+    'Missing license date only warns');
+
+// Contiguous half-open periods: the end belongs to the next period or is available.
+$resting = $driverRow(['unavailability' => [$period('2030-01-15T10:00:00-04:00', '2030-01-15T12:00:00-04:00'), $period('2030-01-15T12:00:00Z', '2030-01-15T14:00:00Z')]]);
+check(array_column($resting['unavailability'], 'starts_at') === ['2030-01-15T08:00:00-04:00', '2030-01-15T10:00:00-04:00'], 'Periods are normalized to Santo Domingo and ordered');
+foreach (['07:59:59' => $eligible, '08:00:00' => $blockedBy('resource_unavailable'), '09:59:59' => $blockedBy('resource_unavailable'), '10:00:00' => $blockedBy('resource_unavailable'),
+    '11:59:59'       => $blockedBy('resource_unavailable'), '12:00:00' => $eligible] as $time => $expected) {
+    check(ResourceEligibility::driver($resting, new DateTimeImmutable('2030-01-15T'.$time.'-04:00'), []) === $expected, 'Unavailability at '.$time);
+}
+check(ResourceEligibility::vehicle($vehicleRow(['active' => false, 'unavailability' => [$period('2030-01-15T00:00:00-04:00', '2030-01-16T00:00:00-04:00')]]), 7, $serviceAt, [$serviceAt])
+    === $blockedBy('resource_inactive', 'resource_unavailable', 'capacity_exceeded', 'resource_overlap'), 'Every reason is reported in a stable order');
+
+fails(fn () => $driverRow(['unavailability' => [$period('2030-01-15T10:00:00-04:00', '2030-01-15T10:00:00-04:00')]]), InvalidArgumentException::class);
+fails(fn () => $driverRow(['unavailability' => [$period('2030-01-15T10:00:00', '2030-01-15T11:00:00')]]), InvalidArgumentException::class);
+fails(fn () => $driverRow(['languages' => ['es', 'es']]), InvalidArgumentException::class);
+fails(fn () => $driverRow(['languages' => ['Spanish']]), InvalidArgumentException::class);
+fails(fn () => $driverRow(['licenseExpiresOn' => '2030-02-30']), InvalidArgumentException::class);
+fails(fn () => $driverRow(['phone' => 'sin numero']), InvalidArgumentException::class);
+fails(fn () => $driverRow(['name' => '   ']), InvalidArgumentException::class);
+fails(fn () => $vehicleRow(['passengerCapacity' => 0]), InvalidArgumentException::class);
+fails(fn () => $vehicleRow(['luggageCapacity' => -1]), InvalidArgumentException::class);
+
+// Assignment by id keeps its own fingerprint and only adds ids when they exist.
+$byId = AssignmentInput::ownFleet($id, $missionId);
+check($byId->driverId === $id && $byId->vehicleId === $missionId, 'Own fleet assignment keeps both ids');
+fails(fn () => AssignmentInput::ownFleet($id, 'not-a-uuid'), InvalidArgumentException::class);
+check(! array_key_exists('driver_id', OperationServiceProjection::eventState($assigned)['assignment']), 'Free-text assignment keeps its previous shape');
+$assignedById = MissionState::applyAssignment(['id' => $missionId, 'planning_status' => 'unassigned', 'execution_status' => 'pending', 'route_changed' => false,
+    'closed'                                        => false, 'closed_cause' => null, 'assignment_kind' => null, 'supplier_id' => null, 'driver_name' => null, 'vehicle_label' => null,
+    'driver_id'                                     => null, 'vehicle_id' => null, 'revision' => 1], $byId->withNames('Ana Chofer', 'Ficha 1'), null);
+check(OperationServiceProjection::eventState($assignedById)['assignment'] === ['kind' => 'own', 'driver_id' => $id, 'vehicle_id' => $missionId,
+    'driver_name'                                                                     => 'Ana Chofer', 'vehicle_label' => 'Ficha 1'], 'Assignment by id freezes names and ids');
+
+check(AttentionEvaluator::derive([...$baseMission, 'route_changed' => true], $scheduled, $scheduled->modify('-1 day'), resourceConflict: true) === ['route_changed', 'resource_conflict'],
+    'Resource conflict follows route_changed');
 
 echo "Apollo operations domain verified\n";

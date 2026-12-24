@@ -2079,6 +2079,17 @@ pre {
 <li><a href="#getOperationService"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}</a></li>
 <li><a href="#getOperationServiceEvents"><span class="api-method">GET</span> /api/apollo/v1/operations/services/{id}/events</a></li>
 <li><a href="#listOperationSuppliers"><span class="api-method">GET</span> /api/apollo/v1/operations/suppliers</a></li>
+<li><a href="#listOperationDrivers"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers</a></li>
+<li><a href="#createOperationDriver"><span class="api-method">POST</span> /api/apollo/v1/operations/drivers</a></li>
+<li><a href="#getOperationDriver"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers/{id}</a></li>
+<li><a href="#reviseOperationDriver"><span class="api-method">PATCH</span> /api/apollo/v1/operations/drivers/{id}</a></li>
+<li><a href="#getOperationDriverHistory"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers/{id}/history</a></li>
+<li><a href="#listOperationVehicles"><span class="api-method">GET</span> /api/apollo/v1/operations/vehicles</a></li>
+<li><a href="#createOperationVehicle"><span class="api-method">POST</span> /api/apollo/v1/operations/vehicles</a></li>
+<li><a href="#getOperationVehicle"><span class="api-method">GET</span> /api/apollo/v1/operations/vehicles/{id}</a></li>
+<li><a href="#reviseOperationVehicle"><span class="api-method">PATCH</span> /api/apollo/v1/operations/vehicles/{id}</a></li>
+<li><a href="#getOperationVehicleHistory"><span class="api-method">GET</span> /api/apollo/v1/operations/vehicles/{id}/history</a></li>
+<li><a href="#listOperationMissionResources"><span class="api-method">GET</span> /api/apollo/v1/operations/missions/{id}/resources</a></li>
 <li><a href="#assignOperationMission"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/assignment</a></li>
 <li><a href="#transitionOperationMission"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/transitions</a></li>
 <li><a href="#reviewOperationMissionRoute"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/route-review</a></li>
@@ -3036,10 +3047,561 @@ pre {
   &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
 }</code></pre></details>
 </section>
+<section class="api-operation" aria-labelledby="listOperationDrivers">
+<h2 id="listOperationDrivers" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers</h2>
+<p><code>listOperationDrivers</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.view. Operator-wide list ordered by name, up to 50 items per page.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;q&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;description&quot;: &quot;Matches the name.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;active&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;true&quot;,
+        &quot;false&quot;
+      ]
+    }
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationDriverPage">OperationDriverPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Own drivers&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createOperationDriver">
+<h2 id="createOperationDriver" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/drivers</h2>
+<p><code>createOperationDriver</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.dispatch. The operation id becomes the record id and expected_revision is 0. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-OperationDriverCreate">OperationDriverCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationDriverResponse">OperationDriverResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Created driver&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getOperationDriver">
+<h2 id="getOperationDriver" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers/{id}</h2>
+<p><code>getOperationDriver</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.view. Operator-wide record; another operator&#39;s id returns the same 404 as a missing one.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationDriverResponse">OperationDriverResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Driver&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseOperationDriver">
+<h2 id="reviseOperationDriver" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/operations/drivers/{id}</h2>
+<p><code>reviseOperationDriver</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.dispatch. Replaces the complete record, including its unavailability periods. Past and current assignments keep their driver, vehicle and frozen names.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-OperationDriverRevision">OperationDriverRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationDriverResponse">OperationDriverResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Updated driver&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getOperationDriverHistory">
+<h2 id="getOperationDriverHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/drivers/{id}/history</h2>
+<p><code>getOperationDriverHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.view. Append-only changes, newest first, up to 25 items per page.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationDriverHistoryPage">OperationDriverHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Driver changes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listOperationVehicles">
+<h2 id="listOperationVehicles" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/vehicles</h2>
+<p><code>listOperationVehicles</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.view. Operator-wide list ordered by name, up to 50 items per page.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;name&quot;: &quot;q&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;description&quot;: &quot;Matches the name or plate.&quot;
+  },
+  {
+    &quot;name&quot;: &quot;active&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;required&quot;: false,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;true&quot;,
+        &quot;false&quot;
+      ]
+    }
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationVehiclePage">OperationVehiclePage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Own vehicles&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehiclePage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="createOperationVehicle">
+<h2 id="createOperationVehicle" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/vehicles</h2>
+<p><code>createOperationVehicle</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.dispatch. The operation id becomes the record id and expected_revision is 0. An identical retry returns the original result.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-OperationVehicleCreate">OperationVehicleCreate</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleCreate&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationVehicleResponse">OperationVehicleResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Created vehicle&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getOperationVehicle">
+<h2 id="getOperationVehicle" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/vehicles/{id}</h2>
+<p><code>getOperationVehicle</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.view. Operator-wide record; another operator&#39;s id returns the same 404 as a missing one.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationVehicleResponse">OperationVehicleResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Vehicle&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="reviseOperationVehicle">
+<h2 id="reviseOperationVehicle" tabindex="-1"><span class="api-method">PATCH</span> /api/apollo/v1/operations/vehicles/{id}</h2>
+<p><code>reviseOperationVehicle</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.dispatch. Replaces the complete record, including its unavailability periods. Past and current assignments keep their driver, vehicle and frozen names.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Csrf">Csrf</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Csrf&quot;
+  }
+]</code></pre></details>
+<details><summary>Cuerpo de solicitud</summary><p>Referencias: <a href="#schemas-OperationVehicleRevision">OperationVehicleRevision</a></p>
+<pre tabindex="0" aria-label="Cuerpo de solicitud: JSON" lang="en"><code>{
+  &quot;required&quot;: true,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleRevision&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationVehicleResponse">OperationVehicleResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Updated vehicle&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Revision or operation conflict&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="getOperationVehicleHistory">
+<h2 id="getOperationVehicleHistory" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/vehicles/{id}/history</h2>
+<p><code>getOperationVehicleHistory</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.view. Append-only changes, newest first, up to 25 items per page.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a> · <a href="#parameters-Page">Page</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Page&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationVehicleHistoryPage">OperationVehicleHistoryPage</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Vehicle changes&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleHistoryPage&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
+<section class="api-operation" aria-labelledby="listOperationMissionResources">
+<h2 id="listOperationMissionResources" tabindex="-1"><span class="api-method">GET</span> /api/apollo/v1/operations/missions/{id}/resources</h2>
+<p><code>listOperationMissionResources</code> · Sesión autenticada</p>
+<p lang="en">Requires operations.view. Returns every own driver and vehicle of the operator; the ones that cannot be assigned are marked with their reasons instead of being hidden. The assignment is validated again when it is saved. Excursion missions return 422, and withdrawn, completed or no-show missions 409 invalid_transition.</p>
+<details><summary>Autenticación</summary>
+<pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
+  {
+    &quot;ApolloSession&quot;: []
+  }
+]</code></pre></details>
+<details><summary>Parámetros y encabezados</summary><p>Referencias: <a href="#parameters-CatalogId">CatalogId</a> · <a href="#parameters-Membership">Membership</a></p>
+<pre tabindex="0" aria-label="Parámetros y encabezados: JSON" lang="en"><code>[
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/Membership&quot;
+  },
+  {
+    &quot;$ref&quot;: &quot;#/components/parameters/CatalogId&quot;
+  }
+]</code></pre></details>
+<p class="muted">Sin cuerpo de solicitud declarado.</p>
+<details><summary>Respuesta 200</summary><p>Referencias: <a href="#schemas-OperationMissionResourcesResponse">OperationMissionResourcesResponse</a></p>
+<pre tabindex="0" aria-label="Respuesta 200: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;Drivers and vehicles with eligibility&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationMissionResourcesResponse&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta 409</summary><p>Referencias: <a href="#schemas-OperationConflict">OperationConflict</a></p>
+<pre tabindex="0" aria-label="Respuesta 409: JSON" lang="en"><code>{
+  &quot;description&quot;: &quot;The mission no longer admits an assignment&quot;,
+  &quot;content&quot;: {
+    &quot;application/json&quot;: {
+      &quot;schema&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationConflict&quot;
+      }
+    }
+  }
+}</code></pre></details>
+<details><summary>Respuesta default</summary><p>Referencias: <a href="#responses-Failure">Failure</a></p>
+<pre tabindex="0" aria-label="Respuesta default: JSON" lang="en"><code>{
+  &quot;$ref&quot;: &quot;#/components/responses/Failure&quot;
+}</code></pre></details>
+</section>
 <section class="api-operation" aria-labelledby="assignOperationMission">
 <h2 id="assignOperationMission" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/assignment</h2>
 <p><code>assignOperationMission</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.dispatch. Transfer missions accept own fleet (driver_name and vehicle_label required), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition.</p>
+<p lang="en">Requires operations.dispatch. Transfer missions accept own fleet by id (driver_id and vehicle_id, validated here and with both names frozen in the mission) or, provisionally, as free text without validation (driver_name and vehicle_label), active transport supplier (supplier_id required, driver_name and vehicle_label optional) or explicit null to unassign while pending. Excursion missions accept only active excursion suppliers authorized for the reservation excursion or explicit null to unassign while pending, rejecting own fleet with 422. Changing assignment while in_progress requires reason; completed missions reject assignment changes with 409 invalid_transition. By id, an inactive or unavailable resource, a license expired on the service date or a capacity below the passengers returns 409 with its reason code; another open mission of the same driver or vehicle less than 60 minutes away (provisional) returns 409 resource_overlap unless accept_overlap is true and a reason is given.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -3159,7 +3721,7 @@ pre {
 <section class="api-operation" aria-labelledby="reviewOperationMissionRoute">
 <h2 id="reviewOperationMissionRoute" tabindex="-1"><span class="api-method">POST</span> /api/apollo/v1/operations/missions/{id}/route-review</h2>
 <p><code>reviewOperationMissionRoute</code> · Sesión autenticada</p>
-<p lang="en">Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state.</p>
+<p lang="en">Requires operations.dispatch. Clears route_changed while preserving existing assignment and execution state. A driver and vehicle assigned by id are validated again with the same rules and conflict codes as an assignment.</p>
 <details><summary>Autenticación</summary>
 <pre tabindex="0" aria-label="Autenticación: JSON" lang="en"><code>[
   {
@@ -9193,7 +9755,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationAssignmentOwn" tabindex="-1"><details><summary>OperationAssignmentOwn</summary>
+<div id="schemas-OperationAssignmentOwn" tabindex="-1"><details><summary>OperationAssignmentOwn</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationAssignmentOwn: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -9215,8 +9777,23 @@ pre {
       &quot;type&quot;: &quot;string&quot;,
       &quot;minLength&quot;: 1,
       &quot;maxLength&quot;: 80
+    },
+    &quot;driver_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;vehicle_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
     }
-  }
+  },
+  &quot;dependentRequired&quot;: {
+    &quot;driver_id&quot;: [
+      &quot;vehicle_id&quot;
+    ],
+    &quot;vehicle_id&quot;: [
+      &quot;driver_id&quot;
+    ]
+  },
+  &quot;description&quot;: &quot;The ids are present only when the assignment was made by id; the names are the ones at that moment.&quot;
 }</code></pre></details></div>
 <div id="schemas-OperationAssignmentSupplier" tabindex="-1"><details><summary>OperationAssignmentSupplier</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationAssignmentSupplier: JSON" lang="en"><code>{
@@ -9299,6 +9876,27 @@ pre {
     }
   }
 }</code></pre></details></div>
+<div id="schemas-OperationAssignmentFleetInput" tabindex="-1"><details><summary>OperationAssignmentFleetInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationAssignmentFleetInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;kind&quot;,
+    &quot;driver_id&quot;,
+    &quot;vehicle_id&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;kind&quot;: {
+      &quot;const&quot;: &quot;own&quot;
+    },
+    &quot;driver_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;vehicle_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-OperationAssignmentSupplierInput" tabindex="-1"><details><summary>OperationAssignmentSupplierInput</summary><p>Referencias: <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationAssignmentSupplierInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -9342,7 +9940,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationAssignInput" tabindex="-1"><details><summary>OperationAssignInput</summary><p>Referencias: <a href="#schemas-OperationAssignmentOwnInput">OperationAssignmentOwnInput</a> · <a href="#schemas-OperationAssignmentSupplierInput">OperationAssignmentSupplierInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<div id="schemas-OperationAssignInput" tabindex="-1"><details><summary>OperationAssignInput</summary><p>Referencias: <a href="#schemas-OperationAssignmentFleetInput">OperationAssignmentFleetInput</a> · <a href="#schemas-OperationAssignmentOwnInput">OperationAssignmentOwnInput</a> · <a href="#schemas-OperationAssignmentSupplierInput">OperationAssignmentSupplierInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationAssignInput: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;additionalProperties&quot;: false,
@@ -9362,6 +9960,9 @@ pre {
     },
     &quot;assignment&quot;: {
       &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentFleetInput&quot;
+        },
         {
           &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentOwnInput&quot;
         },
@@ -9385,6 +9986,27 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;accept_overlap&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap. Allowed only when assigning by driver_id and vehicle_id.&quot;
+    }
+  },
+  &quot;if&quot;: {
+    &quot;required&quot;: [
+      &quot;accept_overlap&quot;
+    ],
+    &quot;properties&quot;: {
+      &quot;accept_overlap&quot;: {
+        &quot;type&quot;: &quot;boolean&quot;
+      }
+    }
+  },
+  &quot;then&quot;: {
+    &quot;properties&quot;: {
+      &quot;assignment&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationAssignmentFleetInput&quot;
+      }
     }
   }
 }</code></pre></details></div>
@@ -9458,6 +10080,10 @@ pre {
           &quot;type&quot;: &quot;null&quot;
         }
       ]
+    },
+    &quot;accept_overlap&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;False when omitted. Accepts another open service of the same driver or vehicle less than overlap_minutes away. Needs a reason too, never lifts another block and is ignored when there is no overlap.&quot;
     }
   }
 }</code></pre></details></div>
@@ -9722,6 +10348,7 @@ pre {
         &quot;enum&quot;: [
           &quot;unassigned&quot;,
           &quot;route_changed&quot;,
+          &quot;resource_conflict&quot;,
           &quot;next_60&quot;,
           &quot;next_120&quot;,
           &quot;overdue&quot;
@@ -10060,6 +10687,7 @@ pre {
         &quot;enum&quot;: [
           &quot;unassigned&quot;,
           &quot;route_changed&quot;,
+          &quot;resource_conflict&quot;,
           &quot;next_60&quot;,
           &quot;next_120&quot;,
           &quot;overdue&quot;
@@ -10126,7 +10754,7 @@ pre {
     }
   }
 }</code></pre></details></div>
-<div id="schemas-OperationEventAssignment" tabindex="-1"><details><summary>OperationEventAssignment</summary><p>Referencias: <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a></p>
+<div id="schemas-OperationEventAssignment" tabindex="-1"><details><summary>OperationEventAssignment</summary><p>Referencias: <a href="#schemas-OperationAssignmentSupplier">OperationAssignmentSupplier</a> · <a href="#schemas-Uuid">Uuid</a></p>
 <pre tabindex="0" aria-label="OperationEventAssignment: JSON" lang="en"><code>{
   &quot;anyOf&quot;: [
     {
@@ -10154,7 +10782,21 @@ pre {
         },
         &quot;supplier_name&quot;: {
           &quot;type&quot;: &quot;null&quot;
+        },
+        &quot;driver_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+        },
+        &quot;vehicle_id&quot;: {
+          &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
         }
+      },
+      &quot;dependentRequired&quot;: {
+        &quot;driver_id&quot;: [
+          &quot;vehicle_id&quot;
+        ],
+        &quot;vehicle_id&quot;: [
+          &quot;driver_id&quot;
+        ]
       }
     },
     {
@@ -10177,6 +10819,14 @@ pre {
       &quot;driver_name&quot;: &quot;Juan Pérez&quot;,
       &quot;vehicle_label&quot;: &quot;Hyundai H1&quot;,
       &quot;supplier_name&quot;: null
+    },
+    {
+      &quot;kind&quot;: &quot;own&quot;,
+      &quot;driver_name&quot;: &quot;Juan Pérez&quot;,
+      &quot;vehicle_label&quot;: &quot;Hyundai H1&quot;,
+      &quot;supplier_name&quot;: null,
+      &quot;driver_id&quot;: &quot;00000000-0000-4000-8000-000000000011&quot;,
+      &quot;vehicle_id&quot;: &quot;00000000-0000-4000-8000-000000000012&quot;
     },
     {
       &quot;kind&quot;: &quot;supplier&quot;,
@@ -10229,6 +10879,10 @@ pre {
     },
     &quot;closed&quot;: {
       &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;overlap_accepted&quot;: {
+      &quot;const&quot;: true,
+      &quot;description&quot;: &quot;Present only in the event that accepted an overlap.&quot;
     }
   }
 }</code></pre></details></div>
@@ -10410,6 +11064,955 @@ pre {
     }
   }
 }</code></pre></details></div>
+<div id="schemas-OperationResourceReason" tabindex="-1"><details><summary>OperationResourceReason</summary>
+<pre tabindex="0" aria-label="OperationResourceReason: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;string&quot;,
+  &quot;enum&quot;: [
+    &quot;resource_inactive&quot;,
+    &quot;resource_unavailable&quot;,
+    &quot;license_expired&quot;,
+    &quot;capacity_exceeded&quot;,
+    &quot;resource_overlap&quot;
+  ],
+  &quot;description&quot;: &quot;resource_overlap needs accept_overlap and a reason; every other code blocks the assignment.&quot;
+}</code></pre></details></div>
+<div id="schemas-OperationUnavailability" tabindex="-1"><details><summary>OperationUnavailability</summary><p>Referencias: <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a></p>
+<pre tabindex="0" aria-label="OperationUnavailability: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;starts_at&quot;,
+    &quot;ends_at&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;starts_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;ends_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160
+    }
+  },
+  &quot;description&quot;: &quot;Half-open period: the resource is available again exactly at ends_at.&quot;
+}</code></pre></details></div>
+<div id="schemas-OperationUnavailabilityInput" tabindex="-1"><details><summary>OperationUnavailabilityInput</summary><p>Referencias: <a href="#schemas-ReservationInstantInput">ReservationInstantInput</a></p>
+<pre tabindex="0" aria-label="OperationUnavailabilityInput: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;starts_at&quot;,
+    &quot;ends_at&quot;,
+    &quot;reason&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;starts_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationInstantInput&quot;
+    },
+    &quot;ends_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/ReservationInstantInput&quot;
+    },
+    &quot;reason&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 160,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriver" tabindex="-1"><details><summary>OperationDriver</summary><p>Referencias: <a href="#schemas-OperationUnavailability">OperationUnavailability</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationDriver: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;phone&quot;,
+    &quot;languages&quot;,
+    &quot;license_expires_on&quot;,
+    &quot;active&quot;,
+    &quot;unavailability&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;languages&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 10,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+      }
+    },
+    &quot;license_expires_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;unavailability&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 100,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationUnavailability&quot;
+      }
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriverCreate" tabindex="-1"><details><summary>OperationDriverCreate</summary><p>Referencias: <a href="#schemas-OperationUnavailabilityInput">OperationUnavailabilityInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationDriverCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;name&quot;,
+    &quot;phone&quot;,
+    &quot;languages&quot;,
+    &quot;license_expires_on&quot;,
+    &quot;active&quot;,
+    &quot;unavailability&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;const&quot;: 0
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;languages&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 10,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+      }
+    },
+    &quot;license_expires_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;unavailability&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 100,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationUnavailabilityInput&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriverRevision" tabindex="-1"><details><summary>OperationDriverRevision</summary><p>Referencias: <a href="#schemas-OperationUnavailabilityInput">OperationUnavailabilityInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationDriverRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;name&quot;,
+    &quot;phone&quot;,
+    &quot;languages&quot;,
+    &quot;license_expires_on&quot;,
+    &quot;active&quot;,
+    &quot;unavailability&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;phone&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[0-9+(). xX#-]{1,40}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;languages&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 10,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+      }
+    },
+    &quot;license_expires_on&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;format&quot;: &quot;date&quot;,
+          &quot;pattern&quot;: &quot;^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;unavailability&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 100,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationUnavailabilityInput&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriverResponse" tabindex="-1"><details><summary>OperationDriverResponse</summary><p>Referencias: <a href="#schemas-OperationDriver">OperationDriver</a></p>
+<pre tabindex="0" aria-label="OperationDriverResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationDriver&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriverPage" tabindex="-1"><details><summary>OperationDriverPage</summary><p>Referencias: <a href="#schemas-OperationDriver">OperationDriver</a></p>
+<pre tabindex="0" aria-label="OperationDriverPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriver&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriverChange" tabindex="-1"><details><summary>OperationDriverChange</summary><p>Referencias: <a href="#schemas-OperationDriver">OperationDriver</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationDriverChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/OperationDriver&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationDriver&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriverHistoryPage" tabindex="-1"><details><summary>OperationDriverHistoryPage</summary><p>Referencias: <a href="#schemas-OperationDriverChange">OperationDriverChange</a></p>
+<pre tabindex="0" aria-label="OperationDriverHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehicle" tabindex="-1"><details><summary>OperationVehicle</summary><p>Referencias: <a href="#schemas-OperationUnavailability">OperationUnavailability</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationVehicle: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;plate&quot;,
+    &quot;vehicle_type&quot;,
+    &quot;passenger_capacity&quot;,
+    &quot;luggage_capacity&quot;,
+    &quot;active&quot;,
+    &quot;unavailability&quot;,
+    &quot;revision&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;plate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;vehicle_type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;passenger_capacity&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 999
+    },
+    &quot;luggage_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;unavailability&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 100,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationUnavailability&quot;
+      }
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehicleCreate" tabindex="-1"><details><summary>OperationVehicleCreate</summary><p>Referencias: <a href="#schemas-OperationUnavailabilityInput">OperationUnavailabilityInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationVehicleCreate: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;name&quot;,
+    &quot;plate&quot;,
+    &quot;vehicle_type&quot;,
+    &quot;passenger_capacity&quot;,
+    &quot;luggage_capacity&quot;,
+    &quot;active&quot;,
+    &quot;unavailability&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;const&quot;: 0
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;plate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;vehicle_type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;passenger_capacity&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 999
+    },
+    &quot;luggage_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;unavailability&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 100,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationUnavailabilityInput&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehicleRevision" tabindex="-1"><details><summary>OperationVehicleRevision</summary><p>Referencias: <a href="#schemas-OperationUnavailabilityInput">OperationUnavailabilityInput</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationVehicleRevision: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;expected_revision&quot;,
+    &quot;name&quot;,
+    &quot;plate&quot;,
+    &quot;vehicle_type&quot;,
+    &quot;passenger_capacity&quot;,
+    &quot;luggage_capacity&quot;,
+    &quot;active&quot;,
+    &quot;unavailability&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;expected_revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483646
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;plate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;vehicle_type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;passenger_capacity&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 999
+    },
+    &quot;luggage_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;active&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    },
+    &quot;unavailability&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 100,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationUnavailabilityInput&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehicleResponse" tabindex="-1"><details><summary>OperationVehicleResponse</summary><p>Referencias: <a href="#schemas-OperationVehicle">OperationVehicle</a></p>
+<pre tabindex="0" aria-label="OperationVehicleResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicle&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehiclePage" tabindex="-1"><details><summary>OperationVehiclePage</summary><p>Referencias: <a href="#schemas-OperationVehicle">OperationVehicle</a></p>
+<pre tabindex="0" aria-label="OperationVehiclePage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 50,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicle&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehicleChange" tabindex="-1"><details><summary>OperationVehicleChange</summary><p>Referencias: <a href="#schemas-OperationVehicle">OperationVehicle</a> · <a href="#schemas-UtcInstant">UtcInstant</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationVehicleChange: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;operation_id&quot;,
+    &quot;entity_id&quot;,
+    &quot;actor_user_id&quot;,
+    &quot;actor_name&quot;,
+    &quot;before&quot;,
+    &quot;after&quot;,
+    &quot;occurred_at&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;operation_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;entity_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;actor_user_id&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;actor_name&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;before&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicle&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;after&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicle&quot;
+    },
+    &quot;occurred_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/UtcInstant&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehicleHistoryPage" tabindex="-1"><details><summary>OperationVehicleHistoryPage</summary><p>Referencias: <a href="#schemas-OperationVehicleChange">OperationVehicleChange</a></p>
+<pre tabindex="0" aria-label="OperationVehicleHistoryPage: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;,
+    &quot;page&quot;,
+    &quot;has_more&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 25,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleChange&quot;
+      }
+    },
+    &quot;page&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 1000
+    },
+    &quot;has_more&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationDriverOption" tabindex="-1"><details><summary>OperationDriverOption</summary><p>Referencias: <a href="#schemas-OperationResourceReason">OperationResourceReason</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationDriverOption: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;languages&quot;,
+    &quot;eligibility&quot;,
+    &quot;reasons&quot;,
+    &quot;warnings&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;languages&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;maxItems&quot;: 10,
+      &quot;uniqueItems&quot;: true,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;pattern&quot;: &quot;^[a-z]{2}$&quot;
+      }
+    },
+    &quot;eligibility&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;eligible&quot;,
+        &quot;reason_required&quot;,
+        &quot;blocked&quot;
+      ]
+    },
+    &quot;reasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationResourceReason&quot;
+      }
+    },
+    &quot;warnings&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;enum&quot;: [
+          &quot;license_missing&quot;
+        ]
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationVehicleOption" tabindex="-1"><details><summary>OperationVehicleOption</summary><p>Referencias: <a href="#schemas-OperationResourceReason">OperationResourceReason</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationVehicleOption: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;id&quot;,
+    &quot;name&quot;,
+    &quot;plate&quot;,
+    &quot;vehicle_type&quot;,
+    &quot;passenger_capacity&quot;,
+    &quot;luggage_capacity&quot;,
+    &quot;eligibility&quot;,
+    &quot;reasons&quot;,
+    &quot;warnings&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;name&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;plate&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;minLength&quot;: 1,
+          &quot;maxLength&quot;: 20,
+          &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;vehicle_type&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;minLength&quot;: 1,
+      &quot;maxLength&quot;: 80,
+      &quot;pattern&quot;: &quot;^[^\\x00-\\x1f\\x7f-\\x9f]+$&quot;
+    },
+    &quot;passenger_capacity&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 999
+    },
+    &quot;luggage_capacity&quot;: {
+      &quot;anyOf&quot;: [
+        {
+          &quot;type&quot;: &quot;integer&quot;,
+          &quot;minimum&quot;: 0,
+          &quot;maximum&quot;: 999
+        },
+        {
+          &quot;type&quot;: &quot;null&quot;
+        }
+      ]
+    },
+    &quot;eligibility&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;eligible&quot;,
+        &quot;reason_required&quot;,
+        &quot;blocked&quot;
+      ]
+    },
+    &quot;reasons&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationResourceReason&quot;
+      }
+    },
+    &quot;warnings&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;string&quot;,
+        &quot;enum&quot;: [
+          &quot;license_missing&quot;
+        ]
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationMissionResources" tabindex="-1"><details><summary>OperationMissionResources</summary><p>Referencias: <a href="#schemas-OperationBusinessInstant">OperationBusinessInstant</a> · <a href="#schemas-OperationDriverOption">OperationDriverOption</a> · <a href="#schemas-OperationVehicleOption">OperationVehicleOption</a> · <a href="#schemas-Uuid">Uuid</a></p>
+<pre tabindex="0" aria-label="OperationMissionResources: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;mission_id&quot;,
+    &quot;revision&quot;,
+    &quot;scheduled_at&quot;,
+    &quot;passengers&quot;,
+    &quot;overlap_minutes&quot;,
+    &quot;drivers&quot;,
+    &quot;vehicles&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;mission_id&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/Uuid&quot;
+    },
+    &quot;revision&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1,
+      &quot;maximum&quot;: 2147483647
+    },
+    &quot;scheduled_at&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationBusinessInstant&quot;
+    },
+    &quot;passengers&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 0
+    },
+    &quot;overlap_minutes&quot;: {
+      &quot;type&quot;: &quot;integer&quot;,
+      &quot;minimum&quot;: 1
+    },
+    &quot;drivers&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationDriverOption&quot;
+      }
+    },
+    &quot;vehicles&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;$ref&quot;: &quot;#/components/schemas/OperationVehicleOption&quot;
+      }
+    }
+  }
+}</code></pre></details></div>
+<div id="schemas-OperationMissionResourcesResponse" tabindex="-1"><details><summary>OperationMissionResourcesResponse</summary><p>Referencias: <a href="#schemas-OperationMissionResources">OperationMissionResources</a></p>
+<pre tabindex="0" aria-label="OperationMissionResourcesResponse: JSON" lang="en"><code>{
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;additionalProperties&quot;: false,
+  &quot;required&quot;: [
+    &quot;data&quot;
+  ],
+  &quot;properties&quot;: {
+    &quot;data&quot;: {
+      &quot;$ref&quot;: &quot;#/components/schemas/OperationMissionResources&quot;
+    }
+  }
+}</code></pre></details></div>
 <div id="schemas-OperationConflict" tabindex="-1"><details><summary>OperationConflict</summary>
 <pre tabindex="0" aria-label="OperationConflict: JSON" lang="en"><code>{
   &quot;type&quot;: &quot;object&quot;,
@@ -10430,7 +12033,12 @@ pre {
           &quot;type&quot;: &quot;string&quot;,
           &quot;enum&quot;: [
             &quot;conflict&quot;,
-            &quot;invalid_transition&quot;
+            &quot;invalid_transition&quot;,
+            &quot;resource_inactive&quot;,
+            &quot;resource_unavailable&quot;,
+            &quot;license_expired&quot;,
+            &quot;capacity_exceeded&quot;,
+            &quot;resource_overlap&quot;
           ]
         },
         &quot;message&quot;: {

@@ -13,7 +13,7 @@ final class OperationServiceProjection
      *
      * @param  array<string, mixed>  $detail
      * @param  array{id: string, service_type?: string, route_id: ?string, reservation_id: string, branch_id: ?string}  $service
-     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, closed_cause?: ?string, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
+     * @param  array{id: string, planning_status: string, execution_status: string, route_changed: bool, closed?: bool, closed_cause?: ?string, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, no_show_evidence?: ?array<string, mixed>, revision: int}  $mission
      * @param  list<array{id: string, position: int, stop_type: string}>  $stops
      * @param  array<string, ?string>  $supplierNames
      * @return array<string, mixed>
@@ -25,14 +25,11 @@ final class OperationServiceProjection
         array $stops,
         array $supplierNames,
         DateTimeImmutable $asOf,
+        bool $resourceConflict = false,
     ): array {
         $scheduledAt = new DateTimeImmutable((string) $detail['sort_instant']);
         $assignment = match ($mission['assignment_kind']) {
-            'own' => [
-                'kind'          => 'own',
-                'driver_name'   => $mission['driver_name'],
-                'vehicle_label' => $mission['vehicle_label'],
-            ],
+            'own'      => self::ownAssignment($mission),
             'supplier' => [
                 'kind'          => 'supplier',
                 'supplier_id'   => $mission['supplier_id'],
@@ -76,7 +73,7 @@ final class OperationServiceProjection
                     'recorded_at'      => $mission['no_show_evidence']['recorded_at'],
                 ]
                 : null,
-            'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf),
+            'attention'        => ($mission['closed'] ?? false) ? [] : AttentionEvaluator::derive($mission, $scheduledAt, $asOf, $resourceConflict),
             'as_of'            => OperationText::formatBusinessInstant($asOf),
         ];
 
@@ -125,17 +122,13 @@ final class OperationServiceProjection
     /**
      * Builds the public-safe operational snapshot recorded in mission events (without customer PII or prices).
      *
-     * @param  array{planning_status: string, execution_status: string, route_changed: bool, closed?: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, revision: int}  $mission
+     * @param  array{planning_status: string, execution_status: string, route_changed: bool, closed?: bool, assignment_kind: ?string, supplier_id: ?string, driver_name: ?string, vehicle_label: ?string, driver_id?: ?string, vehicle_id?: ?string, overlap_accepted?: bool, revision: int}  $mission
      * @return array<string, mixed>
      */
     public static function eventState(array $mission): array
     {
         $assignment = match ($mission['assignment_kind']) {
-            'own' => [
-                'kind'          => 'own',
-                'driver_name'   => $mission['driver_name'],
-                'vehicle_label' => $mission['vehicle_label'],
-            ],
+            'own'      => self::ownAssignment($mission),
             'supplier' => [
                 'kind'          => 'supplier',
                 'supplier_id'   => $mission['supplier_id'],
@@ -152,6 +145,27 @@ final class OperationServiceProjection
             'closed'           => $mission['closed'] ?? false,
             'assignment'       => $assignment,
             'revision'         => $mission['revision'],
+            // Present only in the event that accepted a real overlap; it never says with which service.
+            ...(($mission['overlap_accepted'] ?? false) ? ['overlap_accepted' => true] : []),
+        ];
+    }
+
+    /**
+     * Free-text assignments carry no identifiers, exactly as they were recorded before the fleet existed.
+     *
+     * @param  array<string, mixed>  $mission
+     * @return array<string, mixed>
+     */
+    private static function ownAssignment(array $mission): array
+    {
+        return [
+            'kind' => 'own',
+            ...(($mission['driver_id'] ?? null) === null ? [] : [
+                'driver_id'  => $mission['driver_id'],
+                'vehicle_id' => $mission['vehicle_id'],
+            ]),
+            'driver_name'   => $mission['driver_name'],
+            'vehicle_label' => $mission['vehicle_label'],
         ];
     }
 

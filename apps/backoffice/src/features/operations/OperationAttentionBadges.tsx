@@ -6,6 +6,7 @@ import { formatOperationAttentionLabel } from "./operations-helpers";
 const attentionIcons: Record<OperationAttentionFlag, typeof AlertCircle> = {
   unassigned: UserX,
   route_changed: AlertTriangle,
+  resource_conflict: AlertTriangle,
   next_60: Clock,
   next_120: Clock,
   overdue: AlertOctagon,
@@ -14,6 +15,7 @@ const attentionIcons: Record<OperationAttentionFlag, typeof AlertCircle> = {
 const attentionClassNames: Record<OperationAttentionFlag, string> = {
   unassigned: "badge badge-inactive",
   route_changed: "badge badge-attention-warn",
+  resource_conflict: "badge badge-attention-warn",
   next_60: "badge badge-attention-warn",
   next_120: "badge",
   overdue: "badge badge-attention-danger",
