@@ -3,7 +3,6 @@ import type {
   OperationDriverChange,
   OperationDriverCreate,
   OperationDriverOption,
-  OperationDriverRevision,
   OperationResourceReason,
   OperationUnavailability,
   OperationUnavailabilityInput,
@@ -11,7 +10,6 @@ import type {
   OperationVehicleChange,
   OperationVehicleCreate,
   OperationVehicleOption,
-  OperationVehicleRevision,
 } from "../../api/operations-api";
 import type { ConflictFieldComparison } from "../../components/RevisionConflictBanner";
 import { es } from "../../i18n/es";
@@ -204,7 +202,7 @@ export function periodToDraft(period: OperationUnavailability): UnavailabilityPe
     start_time: start?.time ?? "",
     end_date: end?.date ?? "",
     end_time: end?.time ?? "",
-    reason: period.reason,
+    reason: period.reason ?? "",
   };
 }
 
@@ -224,7 +222,7 @@ export function formatUnavailabilityPeriodSummary(
   return es.operations.fleet.unavailability.summaryRange(
     formatSantoDomingoDateTime(period.starts_at),
     formatSantoDomingoDateTime(period.ends_at),
-    period.reason,
+    period.reason ?? es.operations.fleet.unavailability.dispatchOnlyReason,
   );
 }
 
@@ -388,29 +386,6 @@ export function validateDriverForm(values: DriverFormValues): {
   };
 }
 
-export function buildDriverPayload(
-  values: DriverFormValues,
-  operationId: string,
-  expectedRevision: number,
-): OperationDriverCreate | OperationDriverRevision {
-  const validated = validateDriverForm(values);
-  if (!validated.payload) {
-    throw new Error("Driver form payload requested before validation.");
-  }
-  if (expectedRevision === 0) {
-    return {
-      operation_id: operationId,
-      expected_revision: 0,
-      ...validated.payload,
-    };
-  }
-  return {
-    operation_id: operationId,
-    expected_revision: expectedRevision,
-    ...validated.payload,
-  };
-}
-
 export type VehicleFormValues = {
   name: string;
   plate: string;
@@ -489,29 +464,6 @@ export function validateVehicleForm(values: VehicleFormValues): {
   };
 }
 
-export function buildVehiclePayload(
-  values: VehicleFormValues,
-  operationId: string,
-  expectedRevision: number,
-): OperationVehicleCreate | OperationVehicleRevision {
-  const validated = validateVehicleForm(values);
-  if (!validated.payload) {
-    throw new Error("Vehicle form payload requested before validation.");
-  }
-  if (expectedRevision === 0) {
-    return {
-      operation_id: operationId,
-      expected_revision: 0,
-      ...validated.payload,
-    };
-  }
-  return {
-    operation_id: operationId,
-    expected_revision: expectedRevision,
-    ...validated.payload,
-  };
-}
-
 function draftPeriodsSummary(drafts: readonly UnavailabilityPeriodDraft[]): string {
   if (drafts.length === 0) {
     return es.operations.fleet.unavailability.noneLabel;
@@ -549,7 +501,10 @@ export function buildDriverConflictComparison(
     },
     {
       label: f.phone,
-      serverValue: serverRecord.phone ?? empty,
+      serverValue:
+        serverRecord.phone === undefined
+          ? es.operations.fleet.dispatchOnlyValue
+          : (serverRecord.phone ?? empty),
       draftValue: draft.phone.trim() || empty,
     },
     {
@@ -659,6 +614,9 @@ export function formatDriverChangeSummary(entry: OperationDriverChange): readonl
   const after = entry.after;
   const f = es.operations.drivers.fields;
   const empty = es.operations.fleet.historyFieldEmpty;
+  const dispatchOnly = es.operations.fleet.dispatchOnlyValue;
+  const phoneText = (phone: string | null | undefined) =>
+    phone === undefined ? dispatchOnly : (phone ?? empty);
   const statusText = (active: boolean) =>
     active ? es.operations.fleet.statusActive : es.operations.fleet.statusInactive;
   const licenseText = (date: string | null) => (date ? formatCalendarDate(date) : empty);
@@ -667,7 +625,7 @@ export function formatDriverChangeSummary(entry: OperationDriverChange): readonl
     const lines = [
       es.operations.fleet.historyInitialEntry,
       es.catalog.history.fieldInitial(f.name, after.name),
-      es.catalog.history.fieldInitial(f.phone, after.phone ?? empty),
+      es.catalog.history.fieldInitial(f.phone, phoneText(after.phone)),
       es.catalog.history.fieldInitial(f.languages, formatDriverLanguagesList(after.languages)),
       es.catalog.history.fieldInitial(f.licenseExpiresOn, licenseText(after.license_expires_on)),
       es.catalog.history.fieldInitial(f.active, statusText(after.active)),
@@ -684,12 +642,15 @@ export function formatDriverChangeSummary(entry: OperationDriverChange): readonl
   }
 
   const lines: string[] = [];
+  const restricted = new Set(entry.restricted_changes ?? []);
   if (before.name !== after.name) {
     lines.push(es.catalog.history.fieldChange(f.name, before.name, after.name));
   }
-  if (before.phone !== after.phone) {
+  if (restricted.has("phone")) {
+    lines.push(es.operations.drivers.dispatchOnlyPhoneChanged);
+  } else if (before.phone !== after.phone) {
     lines.push(
-      es.catalog.history.fieldChange(f.phone, before.phone ?? empty, after.phone ?? empty),
+      es.catalog.history.fieldChange(f.phone, phoneText(before.phone), phoneText(after.phone)),
     );
   }
   if (
@@ -719,6 +680,9 @@ export function formatDriverChangeSummary(entry: OperationDriverChange): readonl
     );
   }
   appendUnavailabilityDiffLines(lines, before.unavailability, after.unavailability);
+  if (restricted.has("unavailability_reason")) {
+    lines.push(es.operations.drivers.dispatchOnlyReasonChanged);
+  }
 
   return lines.length > 0 ? lines : [es.operations.fleet.historyUpdatedEntry];
 }

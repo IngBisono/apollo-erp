@@ -36,8 +36,8 @@ if ($action === 'rates-legacy-history') {
 }
 if ($action === 'seed') {
     $data = [];
-    $catalogProfiles = ['reservations', 'operations', 'sales', 'administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'];
-    foreach (['reservations', 'operations', 'sales', 'administrator', 'finance', 'unenrolled', 'disabled', 'unassigned',
+    $catalogProfiles = ['reservations', 'operations', 'operations-view-only', 'sales', 'administrator', 'finance', 'support-enrolled', 'mfa-admin-branch'];
+    foreach (['reservations', 'operations', 'operations-view-only', 'sales', 'administrator', 'finance', 'unenrolled', 'disabled', 'unassigned',
         'enroll-expire', 'enroll-password', 'enroll-membership', 'enroll-disabled', 'enroll-rate', 'enroll-rollback',
         'enroll-other-operator', 'enroll-cancel', 'enroll-locked-expire', 'switch-target',
         'reset-success', 'reset-finance', 'reset-literal', 'reset-expire', 'reset-disable', 'reset-member', 'reset-audit', 'reset-queued',
@@ -63,11 +63,14 @@ if ($action === 'seed') {
             'app_authentication_secret' => in_array($profile, ['administrator', 'finance', 'reset-finance', 'manage-admin', 'manage-mfa', 'fence-factors', 'support-enrolled', 'support-foreign', 'support-admin'], true)
                 || str_starts_with($profile, 'mfa-admin-') || str_starts_with($profile, 'mfa-negative-') ? $mfa->generateSecret() : null,
         ]));
-        $membershipId = (string) Str::uuid();
+        $membershipId = $profile === 'operations-view-only'
+            ? substr_replace((string) Str::uuid(), '00000000', 0, 8)
+            : (string) Str::uuid();
         if ($profile !== 'unassigned') {
             DB::table('apollo_identity_memberships')->insert([
                 'id'      => $membershipId, 'user_id' => $user->getKey(), 'operator_id' => in_array($profile, ['enroll-other-operator', 'manage-foreign', 'support-foreign'], true) ? 'operator-b' : 'operator-a',
                 'profile' => match ($profile) {
+                    'operations-view-only'                                                              => 'operations',
                     'support-enrolled', 'support-unenrolled', 'support-foreign'                         => 'technical-support',
                     'support-hybrid'                                                                    => 'reservations', 'support-admin' => 'administrator',
                     'mfa-admin-approver', 'mfa-admin-branch', 'mfa-admin-enrollment-approver'           => 'administrator',

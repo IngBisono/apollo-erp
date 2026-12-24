@@ -53,7 +53,28 @@ try {
                     throw new AccessDenied;
                 }
 
-                return $this->access->authorizeAny(['operations.dispatch']);
+                $actor = $this->access->authorizeAny(['operations.dispatch']);
+
+                return new AuthorizedActor($actor->userId, $actor->membershipId, $actor->operatorId, $actor->branchId, ['operations.dispatch']);
+            }
+        });
+    }
+    if ($operations) {
+        $app->extend(OperatorAccess::class, static fn (OperatorAccess $access): OperatorAccess => new class($access) implements OperatorAccess
+        {
+            public function __construct(private readonly OperatorAccess $access) {}
+
+            public function authorizeAny(array $capabilities): AuthorizedActor
+            {
+                $actor = $this->access->authorizeAny($capabilities);
+                if (! str_starts_with($actor->membershipId, '00000000-')) {
+                    return $actor;
+                }
+                if (! in_array('operations.view', $capabilities, true)) {
+                    throw new AccessDenied;
+                }
+
+                return new AuthorizedActor($actor->userId, $actor->membershipId, $actor->operatorId, $actor->branchId, ['operations.view']);
             }
         });
     }

@@ -1183,5 +1183,114 @@ export async function checkOperationsHttp(client, users, fixture) {
   const branchLate = await bookedFor(branchActor, nsDate, '18:00');
   assert.equal((await branchActor(`${unplanned}/${branchGoShow.id}/regularization`, 'POST', follow('regularized', 1, { route_id: branchLate.routes[0].id }))).data.code, branchLate.code);
 
+  // Driver privacy: operations.view without operations.dispatch omits driver phone and unavailability reason on every read.
+  fixture('clear-limits');
+  const viewOnlyUser = users['operations-view-only'];
+  const viewOnlyClient = client();
+  await viewOnlyClient.login(viewOnlyUser, {});
+  const grantedDispatch = (await admin('/identity/memberships', 'POST', {
+    operation_id: randomUUID(),
+    user_id: viewOnlyUser.id,
+    profile: 'operations',
+    package_version: 1,
+    branch_id: null,
+    active: true,
+    expected_revision: 0,
+    reason: 'Synthetic dispatch membership for cross-membership privacy test',
+    starts_at: new Date(Date.now() - 60000).toISOString().replace(/\.\d{3}Z$/, '+00:00'),
+  })).data;
+  const viewOnly = (route, method = 'GET', body, status = 200) => viewOnlyClient.request(route, method, body, status, member(viewOnlyUser));
+  const sameUserDispatch = (route, method = 'GET', body, status = 200) => viewOnlyClient.request(route, method, body, status, { 'X-Apollo-Membership': grantedDispatch.id });
+
+  const secretPeriod = (secretReason) => ({ starts_at: '2033-04-10T08:00:00-04:00', ends_at: '2033-04-10T16:00:00-04:00', reason: secretReason });
+  const privacyDriver = (await ops(`${base}/drivers`, 'POST', driverBody({
+    name: 'Chofer Privacidad',
+    phone: '809-555-0191',
+    license_expires_on: '2034-06-30',
+    unavailability: [secretPeriod('CITA-MEDICA-SECRETA')],
+  }))).data;
+  await ops(`${base}/drivers/${privacyDriver.id}`, 'PATCH', driverBody({
+    name: 'Chofer Privacidad',
+    phone: '809-555-0192',
+    license_expires_on: '2034-06-30',
+    unavailability: [secretPeriod('CITA-MEDICA-SECRETA')],
+  }, 1));
+  await ops(`${base}/drivers/${privacyDriver.id}`, 'PATCH', driverBody({
+    name: 'Chofer Privacidad',
+    phone: '809-555-0192',
+    license_expires_on: '2034-06-30',
+    unavailability: [secretPeriod('REUNION-PRIVADA-SECRETA')],
+  }, 2));
+  const privacyNullDriver = (await ops(`${base}/drivers`, 'POST', driverBody({
+    name: 'Chofer Sin Teléfono',
+    phone: null,
+    unavailability: [],
+  }))).data;
+  const privacyVehicle = (await ops(`${base}/vehicles`, 'POST', vehicleBody({
+    name: 'Furgón Privacidad',
+    plate: 'PRIV-01',
+    unavailability: [secretPeriod('TALLER-VEHICULO-VISIBLE')],
+  }))).data;
+
+  const viewDriversList = await viewOnly(`${base}/drivers?page=1`);
+  const viewPrivacyRow = viewDriversList.data.find(row => row.id === privacyDriver.id);
+  const viewNullRow = viewDriversList.data.find(row => row.id === privacyNullDriver.id);
+  const viewRestingRow = viewDriversList.data.find(row => row.id === resting.id);
+  assert.ok(viewPrivacyRow && viewNullRow && viewRestingRow);
+  assert.equal('phone' in viewPrivacyRow, false);
+  assert.equal('phone' in viewNullRow, false);
+  assert.equal('reason' in viewRestingRow.unavailability[0], false);
+  assert.equal(viewPrivacyRow.license_expires_on, '2034-06-30');
+  assert.equal(viewPrivacyRow.unavailability.length, 1);
+  assert.deepEqual(Object.keys(viewPrivacyRow.unavailability[0]).sort(), ['ends_at', 'starts_at']);
+  assert.doesNotMatch(JSON.stringify(viewDriversList), /809-555-0177|809-555-0191|809-555-0192|CITA-MEDICA-SECRETA|REUNION-PRIVADA-SECRETA|"(?:phone|reason)":/);
+
+  const viewDetail = (await viewOnly(`${base}/drivers/${privacyDriver.id}`)).data;
+  const viewNullDetail = (await viewOnly(`${base}/drivers/${privacyNullDriver.id}`)).data;
+  assert.equal('phone' in viewDetail, false);
+  assert.equal('phone' in viewNullDetail, false);
+  assert.deepEqual(Object.keys(viewDetail.unavailability[0]).sort(), ['ends_at', 'starts_at']);
+  assert.doesNotMatch(JSON.stringify([viewDetail, viewNullDetail]), /809-555-0191|809-555-0192|CITA-MEDICA-SECRETA|REUNION-PRIVADA-SECRETA|"(?:phone|reason)":/);
+
+  const viewHistory = await viewOnly(`${base}/drivers/${privacyDriver.id}/history`);
+  assert.deepEqual(viewHistory.data.map(change => change.after.revision), [3, 2, 1]);
+  assert.deepEqual(viewHistory.data[0].restricted_changes, ['unavailability_reason']);
+  assert.deepEqual(viewHistory.data[1].restricted_changes, ['phone']);
+  assert.equal('restricted_changes' in viewHistory.data[2], false);
+  assert.doesNotMatch(JSON.stringify(viewHistory), /809-555-0191|809-555-0192|CITA-MEDICA-SECRETA|REUNION-PRIVADA-SECRETA|"(?:phone|reason)":/);
+
+  // Vehicle unavailability reason, driver license expiry, and customer phone remain visible to operations.view.
+  assert.equal((await viewOnly(`${base}/vehicles/${privacyVehicle.id}`)).data.unavailability[0].reason, 'TALLER-VEHICULO-VISIBLE');
+  assert.equal((await viewOnly(`${base}/vehicles/${privacyVehicle.id}/history`)).data[0].after.unavailability[0].reason, 'TALLER-VEHICULO-VISIBLE');
+  const viewServices = await viewOnly(`${base}/services?date=2033-01-15`);
+  const viewMorningService = (await viewOnly(`${base}/services/${morning.service.id}`)).data;
+  const viewMorningResources = (await viewOnly(`${morning.path}/resources`)).data;
+  assert.equal(viewServices.data.find(row => row.reservation_id === reservation.id).phone, '809-555-0188');
+  assert.equal(viewMorningService.phone, '809-555-0188');
+  assert.doesNotMatch(JSON.stringify([viewServices, viewMorningService, viewMorningResources]), /809-555-0177|809-555-0191|809-555-0192|CITA-MEDICA-SECRETA|REUNION-PRIVADA-SECRETA/);
+
+  // Read-only operations membership cannot perform dispatch or fleet writes.
+  await viewOnly(`${base}/drivers`, 'POST', driverBody(), 403);
+  await viewOnly(`${base}/drivers/${privacyDriver.id}`, 'PATCH', driverBody({}, 3), 403);
+  await viewOnly(`${base}/vehicles`, 'POST', vehicleBody(), 403);
+  await viewOnly(`${morning.path}/assignment`, 'POST', byId(driver.id, vehicle.id, 1), 403);
+  await viewOnly(`${morning.path}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, 2), 403);
+  await viewOnly(`${morning.path}/route-review`, 'POST', cmd({ reason: 'Sin permiso' }, 2), 403);
+
+  // Switching membership on the same session reflects active capabilities immediately (no shared cache across memberships).
+  const switchedToDispatchDetail = (await sameUserDispatch(`${base}/drivers/${privacyDriver.id}`)).data;
+  assert.equal(switchedToDispatchDetail.phone, '809-555-0192');
+  assert.equal(switchedToDispatchDetail.unavailability[0].reason, 'REUNION-PRIVADA-SECRETA');
+  assert.equal((await sameUserDispatch(`${base}/drivers/${privacyNullDriver.id}`)).data.phone, null);
+  const switchedToDispatchHistory = (await sameUserDispatch(`${base}/drivers/${privacyDriver.id}/history`)).data;
+  assert.equal(switchedToDispatchHistory[0].after.unavailability[0].reason, 'REUNION-PRIVADA-SECRETA');
+  assert.equal(switchedToDispatchHistory[1].before.phone, '809-555-0191');
+  assert.equal(switchedToDispatchHistory[1].after.phone, '809-555-0192');
+  assert.ok(switchedToDispatchHistory.every(change => !('restricted_changes' in change)));
+
+  const switchedBackDetail = (await viewOnly(`${base}/drivers/${privacyDriver.id}`)).data;
+  assert.equal('phone' in switchedBackDetail, false);
+  assert.doesNotMatch(JSON.stringify(switchedBackDetail), /809-555-0192|REUNION-PRIVADA-SECRETA/);
+
   console.log('Apollo operations HTTP, transitions, attention, branch scope and privacy verified');
 }
