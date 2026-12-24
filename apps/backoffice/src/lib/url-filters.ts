@@ -222,6 +222,7 @@ export function parseReservationType(value: unknown): "transfer" | "excursion" |
 
 export type ReservationsUrlSearch = {
   type?: "all" | "transfer" | "excursion";
+  status: "all" | "active" | "suspended" | "cancelled";
   date_from: string;
   all_dates: boolean;
   date_to: string;
@@ -233,12 +234,14 @@ export type ReservationsUrlSearch = {
 };
 
 const RATE_STATUSES = ["authorized", "pending"] as const;
+const RESERVATION_STATUSES = ["active", "suspended", "cancelled"] as const;
 
 export function createDefaultReservationsUrlSearch(): ReservationsUrlSearch {
   return {
     date_from: "",
     all_dates: false,
     type: "all",
+    status: "all",
     date_to: "",
     code: "",
     agency_id: "all",
@@ -282,6 +285,11 @@ export function parseReservationsUrlSearch(
     ? (rawMode as ReservationsUrlSearch["mode"])
     : "all";
 
+  const rawStatus = (get("status") ?? "").trim();
+  const status = (RESERVATION_STATUSES as readonly string[]).includes(rawStatus)
+    ? (rawStatus as ReservationsUrlSearch["status"])
+    : "all";
+
   const rawRateStatus = (get("rate_status") ?? "").trim();
   const rate_status = (RATE_STATUSES as readonly string[]).includes(rawRateStatus)
     ? (rawRateStatus as ReservationsUrlSearch["rate_status"])
@@ -294,6 +302,7 @@ export function parseReservationsUrlSearch(
     date_from,
     all_dates,
     type: parseReservationType(get("type")) ?? "all",
+    status,
     date_to,
     code,
     agency_id,
@@ -315,6 +324,7 @@ export function serializeReservationsUrlSearch(
   }
 
   if (search.type && search.type !== "all") out.type = search.type;
+  if (search.status !== "all") out.status = search.status;
   if (search.date_to) out.date_to = search.date_to;
   if (search.code.trim()) out.code = search.code.trim().slice(0, 32);
   if (search.agency_id !== "all") out.agency_id = search.agency_id;
@@ -330,6 +340,8 @@ export type OperationsUrlSearch = {
   planning_status: "all" | "unassigned" | "assigned";
   execution_status: "all" | "pending" | "in_progress" | "completed";
   mode: "all" | "private" | "shared";
+  /** Shows the services withdrawn from the date instead of the active ones. */
+  closed: boolean;
   page: number;
 };
 
@@ -342,6 +354,7 @@ export function createDefaultOperationsUrlSearch(): OperationsUrlSearch {
     planning_status: "all",
     execution_status: "all",
     mode: "all",
+    closed: false,
     page: 1,
   };
 }
@@ -357,7 +370,9 @@ export function parseOperationsUrlSearch(
       return search.get(key);
     }
     const raw = search[key];
-    return typeof raw === "string" || typeof raw === "number" ? String(raw) : null;
+    return typeof raw === "string" || typeof raw === "number" || typeof raw === "boolean"
+      ? String(raw)
+      : null;
   };
 
   const rawDate = (get("date") ?? "").trim();
@@ -388,14 +403,15 @@ export function parseOperationsUrlSearch(
     planning_status,
     execution_status,
     mode,
+    closed: get("closed") === "true",
     page,
   };
 }
 
 export function serializeOperationsUrlSearch(
   search: OperationsUrlSearch,
-): Partial<Record<keyof OperationsUrlSearch, string | number>> {
-  const out: Partial<Record<keyof OperationsUrlSearch, string | number>> = {};
+): Partial<Record<keyof OperationsUrlSearch, string | number | boolean>> {
+  const out: Partial<Record<keyof OperationsUrlSearch, string | number | boolean>> = {};
   const today = todayInSantoDomingo();
 
   if (search.date && search.date !== today) {
@@ -409,6 +425,9 @@ export function serializeOperationsUrlSearch(
   }
   if (search.mode !== "all") {
     out.mode = search.mode;
+  }
+  if (search.closed) {
+    out.closed = true;
   }
   if (search.page > 1) {
     out.page = search.page;

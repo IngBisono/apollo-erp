@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -48,6 +49,9 @@ type MockOpService = {
   route_id: string;
   branch_id: string | null;
   code: string;
+  kind?: "arrival";
+  closed?: boolean;
+  closed_cause?: "route_removed" | "reservation_suspended" | "reservation_cancelled" | null;
   holder_name: string;
   adults: number;
   children: number;
@@ -84,6 +88,58 @@ type MockOpService = {
   attention: ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
   as_of: string;
 };
+
+function withdrawnService(
+  index: number,
+  closed_cause: NonNullable<MockOpService["closed_cause"]>,
+): MockOpService {
+  return {
+    id: `aaaa333${index}-3333-4333-8333-333333333333`,
+    mission_id: `bbbb333${index}-3333-4333-8333-333333333333`,
+    revision: 3,
+    reservation_id: `cccc333${index}-3333-4333-8333-333333333333`,
+    route_id: `dddd333${index}-3333-4333-8333-333333333333`,
+    branch_id: "puj-01",
+    code: `R-030${index}`,
+    kind: "arrival",
+    closed: true,
+    closed_cause,
+    holder_name: `Titular retirado ${index}`,
+    adults: 2,
+    children: 0,
+    infants: 0,
+    language: "es",
+    phone: null,
+    flight: null,
+    mode: "private",
+    origin_name: "Aeropuerto Punta Cana",
+    destination_name: "Hotel Sol Bávaro",
+    scheduled_at: `2026-12-20T1${index}:00:00Z`,
+    business_date: "2026-12-20",
+    public_notes: null,
+    internal_notes: null,
+    planning_status: "assigned",
+    execution_status: "pending",
+    route_changed: false,
+    assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: `Van 0${index}` },
+    stops: [
+      {
+        id: `ffff333${index}-3333-4333-8333-333333333331`,
+        position: 1,
+        stop_type: "pickup",
+        place_name: "Aeropuerto Punta Cana",
+      },
+      {
+        id: `ffff333${index}-3333-4333-8333-333333333332`,
+        position: 2,
+        stop_type: "dropoff",
+        place_name: "Hotel Sol Bávaro",
+      },
+    ],
+    attention: [],
+    as_of: "2026-12-21T03:55:00Z",
+  };
+}
 
 async function installMockOperationsBackend(
   page: Page,
@@ -298,7 +354,9 @@ async function installMockOperationsBackend(
         const planning = url.searchParams.get("planning_status");
         const execution = url.searchParams.get("execution_status");
         const mode = url.searchParams.get("mode");
+        const closed = url.searchParams.get("closed") === "true";
         const filtered = services.filter((s) => {
+          if (Boolean(s.closed) !== closed) return false;
           if (planning && s.planning_status !== planning) return false;
           if (execution && s.execution_status !== execution) return false;
           if (mode && s.mode !== mode) return false;
@@ -670,6 +728,64 @@ test("operations assign 409 conflict comparison shows server changes, preserves 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Flota propia · Carlos Vega · Bus 12")).toBeVisible();
   expect(unexpectedErrors).toEqual([]);
+});
+
+test("withdrawn services stay off the board and show cause and last assignment on demand", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const active = { ...withdrawnService(4, "route_removed"), closed: false, closed_cause: null };
+  await installMockOperationsBackend(page, [
+    { ...active, holder_name: "Titular activo", code: "R-0400" },
+    withdrawnService(1, "route_removed"),
+    withdrawnService(2, "reservation_suspended"),
+    withdrawnService(3, "reservation_cancelled"),
+  ]);
+  const snapshot = async (name: string) => {
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const axe = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(axe.violations).toEqual([]);
+      if (process.env.APOLLO_F25B_SHOTS) {
+        await page.screenshot({
+          path: join(process.env.APOLLO_F25B_SHOTS, `${name}-${width}.png`),
+          fullPage: true,
+        });
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/app/operaciones?date=2026-12-20");
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByText("Titular activo")).toBeVisible();
+  await expect(page.getByText(/Titular retirado/)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Ver retirados" }).click();
+  await expect(page).toHaveURL(/closed=true/);
+  await expect(page.getByText("Titular activo")).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /R-0301.*Van 01.*Ruta retirada/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /R-0302.*Van 02.*Reserva suspendida/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /R-0303.*Van 03.*Reserva cancelada/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Asignar|Iniciar|Cambiar/ })).toHaveCount(0);
+  await snapshot("operaciones-retirados");
+
+  await page
+    .getByRole("row", { name: /R-0302/ })
+    .getByRole("link", { name: /Detalle/ })
+    .click();
+  await expect(page.getByText("Servicio retirado · Reserva suspendida")).toBeVisible();
+  await expect(page.getByText("Asignación que tenía")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Asignar|Iniciar|Quitar|Cambiar/ })).toHaveCount(0);
+  await snapshot("operaciones-retirado-detalle");
+  expect(errors).toEqual([]);
 });
 
 for (const tz of ["Asia/Tokyo", "America/Los_Angeles"] as const) {

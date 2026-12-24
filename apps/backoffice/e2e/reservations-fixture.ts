@@ -30,6 +30,8 @@ export const adminMembership: MembershipFixture = {
     "configuration.manage",
     "reservations.view",
     "reservations.write",
+    "reservations.suspend",
+    "reservations.cancel",
     "sales.view",
     "finance.view",
     "operations.view",
@@ -63,6 +65,8 @@ export async function installMockReservationsBackend(page: Page) {
   let reservationsRequestsBySales = 0;
   const directions: string[] = [];
   const revisions: TransferReservationRevision[] = [];
+  const statusCommands: { action: string; body: { operation_id: string; reason?: string } }[] = [];
+  const suspendedSchedules = new Map<string, string>();
 
   const airport = {
     id: AIRPORT_ID,
@@ -536,9 +540,11 @@ export async function installMockReservationsBackend(page: Page) {
     if (url.pathname === "/api/apollo/v1/reservations" && request.method() === "GET") {
       const rateStatus = url.searchParams.get("rate_status");
       const holder = url.searchParams.get("holder")?.toLowerCase();
+      const status = url.searchParams.get("status");
       const filtered = records.filter((item) => {
         if (rateStatus && !item.routes.some((route) => route.rate_status === rateStatus))
           return false;
+        if (status && item.status !== status) return false;
         if (holder && !item.holder_name.toLowerCase().includes(holder)) return false;
         return true;
       });
@@ -580,6 +586,42 @@ export async function installMockReservationsBackend(page: Page) {
         status: 200,
         headers,
         body: JSON.stringify({ data: [] }),
+      });
+      return;
+    }
+
+    const statusMatch =
+      /^\/api\/apollo\/v1\/reservations\/([^/]+)\/(suspend|reactivate|cancel)$/.exec(url.pathname);
+    const target = statusMatch && records.find((item) => item.id === statusMatch[1]);
+    if (target && request.method() === "POST") {
+      const action = statusMatch[2];
+      const body = request.postDataJSON();
+      const schedule = (routes: { scheduled_at: string }[]) =>
+        routes.map((item) => Date.parse(item.scheduled_at)).join();
+      statusCommands.push({ action, body });
+      if (action === "reactivate" && schedule(body.routes) === suspendedSchedules.get(target.id)) {
+        await route.fulfill({
+          status: 409,
+          headers,
+          body: JSON.stringify({
+            error: { code: "reschedule_required", message: "Reprogramación requerida." },
+          }),
+        });
+        return;
+      }
+      if (action === "suspend") suspendedSchedules.set(target.id, schedule(target.routes));
+      const updated: MockReservationRecord = {
+        ...target,
+        revision: target.revision + 1,
+        status: action === "suspend" ? "suspended" : action === "cancel" ? "cancelled" : "active",
+        status_reason: action === "reactivate" ? null : (body.reason ?? null),
+        routes: action === "reactivate" ? writeRoutes(body.routes, target.routes) : target.routes,
+      };
+      records = records.map((item) => (item.id === updated.id ? updated : item));
+      await route.fulfill({
+        status: 200,
+        headers,
+        body: JSON.stringify({ data: project(updated) }),
       });
       return;
     }
@@ -681,6 +723,7 @@ export async function installMockReservationsBackend(page: Page) {
     getSalesRequestsCount: () => reservationsRequestsBySales,
     directions,
     revisions,
+    statusCommands,
   };
 }
 

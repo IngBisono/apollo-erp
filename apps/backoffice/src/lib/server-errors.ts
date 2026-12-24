@@ -151,6 +151,25 @@ export function isReservationRateConflictError(
   );
 }
 
+const RESERVATION_LIFECYCLE_CODES = [
+  "reschedule_required",
+  "service_date_past",
+  "reservation_cancelled",
+  "invalid_status_change",
+] as const;
+
+export type ReservationLifecycleConflictCode = (typeof RESERVATION_LIFECYCLE_CODES)[number];
+
+export function isReservationLifecycleConflictError(
+  error: unknown,
+): error is ApiRequestError & { code: ReservationLifecycleConflictCode } {
+  return (
+    error instanceof ApiRequestError &&
+    error.status === 409 &&
+    (RESERVATION_LIFECYCLE_CODES as readonly string[]).includes(error.code)
+  );
+}
+
 export function isOperationInvalidTransitionError(error: unknown): error is ApiRequestError {
   return (
     error instanceof ApiRequestError && error.status === 409 && error.code === "invalid_transition"

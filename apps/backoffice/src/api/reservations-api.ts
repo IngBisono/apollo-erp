@@ -29,11 +29,16 @@ export type ReservationRepresentativeList = components["schemas"]["ReservationRe
 export type ReservationVoucher = components["schemas"]["ReservationVoucher"];
 export type ReservationVoucherRoute = components["schemas"]["ReservationVoucherRoute"];
 
+export type ReservationStatus = components["schemas"]["ReservationStatus"];
+export type ReservationSuspendInput = components["schemas"]["ReservationSuspendInput"];
+export type ReservationCancelInput = components["schemas"]["ReservationCancelInput"];
+
 export type ReservationSource = Reservation["source"];
 export type ReservationRateStatus = "authorized" | "pending";
 
 export type ListReservationsFilter = {
   type?: Reservation["type"];
+  status?: ReservationStatus;
   date_from?: string;
   date_to?: string;
   code?: string;
@@ -63,6 +68,7 @@ export function createReservationsApi(
               header: requireMembershipHeader(actor),
               query: {
                 ...(filters.type ? { type: filters.type } : {}),
+                ...(filters.status ? { status: filters.status } : {}),
                 ...(filters.date_from ? { date_from: filters.date_from } : {}),
                 ...(filters.date_to ? { date_to: filters.date_to } : {}),
                 ...(filters.code?.trim() ? { code: filters.code.trim() } : {}),
@@ -189,6 +195,75 @@ export function createReservationsApi(
             signal: bounded,
           }),
         es.reservations.errors.saveFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async reactivateReservation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: ReservationRevision,
+      signal?: AbortSignal,
+    ): Promise<Reservation> {
+      const result = await runPlatformCall<{ readonly data: Reservation }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/reservations/{id}/reactivate", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.errors.saveFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async suspendReservation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: ReservationSuspendInput,
+      signal?: AbortSignal,
+    ): Promise<Reservation> {
+      const result = await runPlatformCall<{ readonly data: Reservation }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/reservations/{id}/suspend", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.errors.suspendFailed,
+        signal,
+      );
+      return result.data;
+    },
+
+    async cancelReservation(
+      actor: Membership,
+      csrf: string,
+      id: string,
+      input: ReservationCancelInput,
+      signal?: AbortSignal,
+    ): Promise<Reservation> {
+      const result = await runPlatformCall<{ readonly data: Reservation }>(
+        (bounded) =>
+          client.POST("/api/apollo/v1/reservations/{id}/cancel", {
+            params: {
+              header: requireWriteHeaders(actor, csrf),
+              path: { id },
+            },
+            body: input,
+            signal: bounded,
+          }),
+        es.reservations.errors.cancelFailed,
         signal,
       );
       return result.data;

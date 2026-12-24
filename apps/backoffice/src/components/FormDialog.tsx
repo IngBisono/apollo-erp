@@ -8,6 +8,9 @@ type Props = {
   description?: string;
   pending?: boolean;
   wide?: boolean;
+  /** Without a trigger or cancel primitive Radix leaves focus where it was: place it here. */
+  onOpenAutoFocus?: (event: Event) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 };
 
@@ -22,6 +25,8 @@ export function FormDialog({
   description,
   pending = false,
   wide = false,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   children,
 }: Props) {
   return (
@@ -30,6 +35,8 @@ export function FormDialog({
         <AlertDialog.Overlay className="dialog-overlay" />
         <AlertDialog.Content
           className={wide ? "dialog-content dialog-content-wide" : "dialog-content"}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           <AlertDialog.Title className="dialog-title">{title}</AlertDialog.Title>
           {description ? (
