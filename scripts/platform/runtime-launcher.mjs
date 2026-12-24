@@ -7,7 +7,8 @@ import { parseObservationReport } from './lifecycle/observation-report.mjs';
 
 const SYSTEM_KEYS = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR',
   'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL']);
-const COMMANDS = new Set(['apollo:about', 'config:cache', 'config:clear', 'apollo:observe', 'apollo:observe --evaluate']);
+const COMMANDS = new Set(['apollo:about', 'config:cache', 'config:clear', 'apollo:observe',
+  'apollo:observe --evaluate', 'apollo:reservations:sync-operations']);
 
 // ADR-0027: only increment 3 may enable the two-account profile, after handle
 // based retirement of legacy writers, checkpoint regeneration in custody and

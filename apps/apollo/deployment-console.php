@@ -10,7 +10,7 @@ use Symfony\Component\Console\Input\ArgvInput;
 
 // Fixed managed operations; never accept arbitrary Artisan commands or flags.
 if (PHP_SAPI !== 'cli' || ! in_array(array_slice($argv, 1), [['apollo:about'], ['config:cache'],
-    ['apollo:observe'], ['apollo:observe', '--evaluate']], true) ||
+    ['apollo:observe'], ['apollo:observe', '--evaluate'], ['apollo:reservations:sync-operations']], true) ||
     getenv('APOLLO_RUNTIME_CONTEXT') === false) {
     fwrite(STDERR, "Deployment bootstrap unavailable.\n");
     exit(1);

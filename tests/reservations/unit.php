@@ -6,11 +6,14 @@ use Apollo\Identity\Contracts\AccessDenied;
 use Apollo\Identity\Contracts\AuthorizedActor;
 use Apollo\Identity\Contracts\OperatorAccess;
 use Apollo\Parties\Contracts\SupplierRead;
+use Apollo\Reservations\Application\OperationsBackfill;
 use Apollo\Reservations\Application\ReservationCommand;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationRestoreCommand;
 use Apollo\Reservations\Application\Reservations;
 use Apollo\Reservations\Application\ReservationStatusCommand;
+use Apollo\Reservations\Application\ReservationStore;
+use Apollo\Reservations\Contracts\RouteSync;
 use Apollo\Reservations\Contracts\RouteSyncRequest;
 use Apollo\Reservations\Contracts\RouteWithdrawalCause;
 use Apollo\Reservations\Contracts\TransferRouteKind;
@@ -347,5 +350,126 @@ foreach ([
 ] as $invalidSearch) {
     fails(fn () => new ReservationSearch(...$invalidSearch), InvalidArgumentException::class);
 }
+
+// OperationsBackfill: deterministic operationId, idempotence across runs, excursions and active transfers.
+$backfillTargets = [
+    [
+        'type'                => 'excursion',
+        'operator_id'         => 'operator-a',
+        'actor_user_id'       => 5,
+        'actor_membership_id' => $id,
+        'branch_id'           => 'branch-1',
+        'reservation_id'      => $id,
+        'route_id'            => null,
+        'kind'                => null,
+        'supplier_id'         => $otherId,
+        'occurred_at'         => '2031-01-01T12:00:00+00:00',
+    ],
+    [
+        'type'                => 'transfer',
+        'operator_id'         => 'operator-a',
+        'actor_user_id'       => 5,
+        'actor_membership_id' => $id,
+        'branch_id'           => null,
+        'reservation_id'      => $otherId,
+        'route_id'            => $id,
+        'kind'                => 'local',
+        'supplier_id'         => null,
+        'occurred_at'         => '2031-01-02T12:00:00+00:00',
+    ],
+];
+$backfillStore = new class($backfillTargets) implements ReservationStore
+{
+    public function __construct(private array $targets) {}
+
+    public function atomic(string $operator, string $operationId, callable $work): array
+    {
+        return $work();
+    }
+
+    public function previous(string $operator, string $operationId): ?array
+    {
+        return null;
+    }
+
+    public function find(string $operator, ?string $branchId, string $id): ?array
+    {
+        return null;
+    }
+
+    public function list(string $operator, ?string $branchId, array $filters, int $page, ?array $search = null): array
+    {
+        return ['data' => [], 'page' => 1, 'has_more' => false];
+    }
+
+    public function representativeIds(string $operator, ?string $branchId): array
+    {
+        return [];
+    }
+
+    public function save(AuthorizedActor $actor, ReservationCommand $command, array $resolved, ?array $before, ?array $excursion = null): array
+    {
+        return [];
+    }
+
+    public function saveStatus(AuthorizedActor $actor, ReservationStatusCommand $command, array $before): array
+    {
+        return [];
+    }
+
+    public function lastSuspension(string $operator, string $id): ?array
+    {
+        return null;
+    }
+
+    public function revisionSnapshot(string $operator, string $id, int $revision): ?array
+    {
+        return null;
+    }
+
+    public function history(string $operator, string $id, int $page): array
+    {
+        return ['data' => [], 'page' => 1, 'has_more' => false];
+    }
+
+    public function runInTransaction(callable $work): mixed
+    {
+        return $work();
+    }
+
+    public function activeOperationalTargets(?string $operator = null): array
+    {
+        return $this->targets;
+    }
+};
+$seenRequests = [];
+$seenKeys = [];
+$backfillSync = new class($seenRequests, $seenKeys) implements RouteSync
+{
+    public function __construct(private array &$requests, private array &$keys) {}
+
+    public function syncRoute(RouteSyncRequest $request): bool
+    {
+        $this->requests[] = $request;
+        $key = $request->serviceType.':'.($request->routeId ?? $request->reservationId);
+        if (isset($this->keys[$key])) {
+            return false;
+        }
+        $this->keys[$key] = true;
+
+        return true;
+    }
+};
+$backfill = new OperationsBackfill($backfillStore, $backfillSync);
+$firstRun = $backfill->syncActive('operator-a');
+$secondRun = $backfill->syncActive('operator-a');
+check($firstRun === ['synced' => 2, 'excursions' => 1, 'transfers' => 1]
+    && $secondRun === ['synced' => 0, 'excursions' => 0, 'transfers' => 0]
+    && count($seenRequests) === 4
+    && $seenRequests[0]->operationId === $seenRequests[2]->operationId
+    && $seenRequests[1]->operationId === $seenRequests[3]->operationId
+    && ! $seenRequests[0]->isCreate && $seenRequests[0]->changedFields === [] && $seenRequests[0]->supplierId === $otherId
+    && ! $seenRequests[1]->isCreate && $seenRequests[1]->changedFields === [] && $seenRequests[1]->kind === TransferRouteKind::Local,
+    'OperationsBackfill uses deterministic operation IDs, stays idempotent across runs, and covers active excursions and transfers');
 
 echo "Apollo reservations domain verified\n";

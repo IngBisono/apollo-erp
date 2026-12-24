@@ -1378,4 +1378,120 @@ try {
     check(str_contains($error->getMessage(), 'Cannot roll back no-show operations support'), 'No-show rollback explains its refusal');
 }
 
+// 15. Active pre-existing excursions & transfer routes without operational services backfill idempotently via CLI command.
+$nextSeq = (int) DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->value('last_number');
+$seedMissingReservation = static function (string $resId, string $type, string $status) use (&$nextSeq): void {
+    $nextSeq++;
+    DB::table('apollo_reservation_sequences')->where('operator_id', OPS_OPERATOR)->update(['last_number' => $nextSeq]);
+    DB::table('apollo_reservations')->insert([
+        'operator_id'            => OPS_OPERATOR,
+        'id'                     => $resId,
+        'branch_id'              => null,
+        'code'                   => 'R-'.str_pad((string) $nextSeq, 6, '0', STR_PAD_LEFT),
+        'type'                   => $type,
+        'status'                 => $status,
+        'status_reason'          => $status === 'cancelled' ? 'Cancelada previa' : null,
+        'holder_name'            => 'Backfill '.$status,
+        'email'                  => null,
+        'phone'                  => '8095550999',
+        'adults'                 => 2,
+        'children'               => 0,
+        'infants'                => 0,
+        'language'               => null,
+        'public_notes'           => null,
+        'internal_notes'         => null,
+        'source'                 => 'office',
+        'agency_id'              => null,
+        'contact_id'             => null,
+        'agency_reference'       => null,
+        'representative_user_id' => null,
+        'revision'               => 1,
+    ]);
+};
+
+$bfActiveExcId = (string) Str::uuid();
+$seedMissingReservation($bfActiveExcId, 'excursion', 'active');
+DB::table('apollo_reservation_excursions')->insert([
+    'operator_id'             => OPS_OPERATOR, 'reservation_id' => $bfActiveExcId,
+    'excursion_id'            => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => '2032-02-12',
+    'shift_id'                => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
+    'lodging_id'              => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
+    'pickup_time'             => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
+    'pickup_configuration_id' => null, 'pickup_configuration_revision' => null,
+    'pickup_configured_time'  => null, 'pickup_configured_location' => null,
+    'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
+]);
+
+$bfCancelledExcId = (string) Str::uuid();
+$seedMissingReservation($bfCancelledExcId, 'excursion', 'cancelled');
+DB::table('apollo_reservation_excursions')->insert([
+    'operator_id'             => OPS_OPERATOR, 'reservation_id' => $bfCancelledExcId,
+    'excursion_id'            => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => '2032-02-12',
+    'shift_id'                => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
+    'lodging_id'              => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
+    'pickup_time'             => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
+    'pickup_configuration_id' => null, 'pickup_configuration_revision' => null,
+    'pickup_configured_time'  => null, 'pickup_configured_location' => null,
+    'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
+]);
+
+$bfSuspendedExcId = (string) Str::uuid();
+$seedMissingReservation($bfSuspendedExcId, 'excursion', 'suspended');
+DB::table('apollo_reservation_excursions')->insert([
+    'operator_id'             => OPS_OPERATOR, 'reservation_id' => $bfSuspendedExcId,
+    'excursion_id'            => $excursionAId, 'excursion_name' => 'Ops Excursión A', 'service_date' => '2032-02-12',
+    'shift_id'                => $excursionAShiftId, 'shift_name' => 'Mañana', 'shift_time' => '09:00',
+    'lodging_id'              => OPS_LODGING, 'supplier_id' => $excSupplierA, 'details' => null,
+    'pickup_time'             => '08:15', 'pickup_location' => 'Lobby', 'pickup_instructions' => null,
+    'pickup_configuration_id' => null, 'pickup_configuration_revision' => null,
+    'pickup_configured_time'  => null, 'pickup_configured_location' => null,
+    'pickup_time_overridden'  => true, 'pickup_location_overridden' => true,
+]);
+
+$bfActiveTransferId = (string) Str::uuid();
+$bfActiveRouteId = (string) Str::uuid();
+$bfRetiredRouteId = (string) Str::uuid();
+$seedMissingReservation($bfActiveTransferId, 'transfer', 'active');
+DB::table('apollo_reservation_routes')->insert([
+    [
+        'operator_id'    => OPS_OPERATOR, 'id' => $bfActiveRouteId, 'reservation_id' => $bfActiveTransferId,
+        'position'       => 1, 'origin_id' => OPS_AIRPORT, 'destination_id' => OPS_LODGING,
+        'classification' => 'arrival', 'mode' => 'private', 'scheduled_at' => '2032-02-12T10:00:00Z',
+        'business_date'  => '2032-02-12', 'flight' => 'AA100', 'zone_id' => null, 'rate_status' => 'pending',
+        'rate_id'        => null, 'rate_revision' => null, 'rate_amount' => null, 'rate_charge_unit' => null,
+        'rate_currency'  => null, 'rate_vehicle' => null, 'rate_max_passengers' => null,
+        'total_amount'   => null, 'total_status' => 'rate_pending',
+    ],
+    [
+        'operator_id'    => OPS_OPERATOR, 'id' => $bfRetiredRouteId, 'reservation_id' => $bfActiveTransferId,
+        'position'       => null, 'origin_id' => OPS_AIRPORT, 'destination_id' => OPS_LODGING,
+        'classification' => 'arrival', 'mode' => 'private', 'scheduled_at' => '2032-02-12T12:00:00Z',
+        'business_date'  => '2032-02-12', 'flight' => null, 'zone_id' => null, 'rate_status' => 'pending',
+        'rate_id'        => null, 'rate_revision' => null, 'rate_amount' => null, 'rate_charge_unit' => null,
+        'rate_currency'  => null, 'rate_vehicle' => null, 'rate_max_passengers' => null,
+        'total_amount'   => null, 'total_status' => 'rate_pending',
+    ],
+]);
+
+$consoleKernel = $app->make(Kernel::class);
+check($consoleKernel->call('apollo:reservations:sync-operations', ['--operator' => OPS_OPERATOR]) === 0, 'Backfill CLI succeeds');
+$bfFirstSummary = json_decode(trim($consoleKernel->output()), true, flags: JSON_THROW_ON_ERROR);
+check($bfFirstSummary === ['synced' => 2, 'excursions' => 1, 'transfers' => 1],
+    'Backfill CLI creates missing services for active excursion and active transfer route only');
+
+$bfDay = $operations->listServices('2032-02-12', [], 1)['data'];
+check(count($bfDay) === 2
+    && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $bfCancelledExcId)->doesntExist()
+    && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('reservation_id', $bfSuspendedExcId)->doesntExist()
+    && DB::table('apollo_operations_services')->where('operator_id', OPS_OPERATOR)->where('route_id', $bfRetiredRouteId)->doesntExist(),
+    'Cancelled, suspended, and retired routes receive no operational service');
+
+$bfEventsBeforeSecond = DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)->count();
+check($consoleKernel->call('apollo:reservations:sync-operations', ['--operator' => OPS_OPERATOR]) === 0, 'Second backfill CLI succeeds');
+$bfSecondSummary = json_decode(trim($consoleKernel->output()), true, flags: JSON_THROW_ON_ERROR);
+check($bfSecondSummary === ['synced' => 0, 'excursions' => 0, 'transfers' => 0]
+    && DB::table('apollo_operations_mission_events')->where('operator_id', OPS_OPERATOR)->count() === $bfEventsBeforeSecond
+    && count($operations->listServices('2032-02-12', [], 1)['data']) === 2,
+    'Second backfill execution creates zero duplicates or extra mission events');
+
 echo "Apollo operations PostgreSQL sync, transactions, concurrency and audit verified\n";

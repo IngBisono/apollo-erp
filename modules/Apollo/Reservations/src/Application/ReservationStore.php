@@ -51,4 +51,30 @@ interface ReservationStore
 
     /** @return array{data: list<array<string, mixed>>, page: int, has_more: bool} */
     public function history(string $operator, string $id, int $page): array;
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    public function runInTransaction(callable $work): mixed;
+
+    /**
+     * Active non-withdrawn excursion and transfer targets eligible for Operations sync.
+     *
+     * @return list<array{
+     *     type: 'excursion'|'transfer',
+     *     operator_id: string,
+     *     actor_user_id: int,
+     *     actor_membership_id: string,
+     *     branch_id: ?string,
+     *     reservation_id: string,
+     *     route_id: ?string,
+     *     kind: ?string,
+     *     supplier_id: ?string,
+     *     occurred_at: string,
+     * }>
+     */
+    public function activeOperationalTargets(?string $operator = null): array;
 }
