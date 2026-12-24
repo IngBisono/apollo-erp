@@ -1,6 +1,6 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-29
+Última actualización: 2026-12-24
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
 Actualización 2026-12-17: ADR-0029 y ADR-0030 reducen el alcance (spike S1 completado en `docs/audits/keycloak-spike-2026-12.md`: Keycloak aplazado y `modules/Apollo/Identity` conservado en el Tramo 1, con lo pendiente detenido; respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Actualización 2026-12-24: completado el spike S3 (`docs/audits/krayin-spike-2026-12.md`), se descarta Krayin, se cierra `#184` y todo el CRM (`M5`, `#36` a `#43`) pasa a después del MVP; el Tramo 2 queda solo con finanzas básicas sin pasarela, el perfil `Ventas` en `Identity` se conserva sin tocar código y Keycloak solo se reevaluará al abrir portales externos. Punto de partida: `docs/project/claude-code-handoff.md`.
@@ -721,7 +721,7 @@ Travel Easy se conserva como núcleo oficial durante el desarrollo. Apollo empie
 
 ## 13. Licencias y comercialización
 
-- Mantener licencias y avisos de AureusERP, Atomic, Krayin y Bagisto (MIT) y de toda dependencia aprobada. No atribuir Apache-2.0 a código de Voyant que no pudo verificarse.
+- Mantener licencias y avisos de AureusERP, Atomic y Bagisto (MIT) y de toda dependencia aprobada. No atribuir Apache-2.0 a código de Voyant que no pudo verificarse.
 - Permitir dependencias LGPL-2.1/LGPL-3.0 y MPL-2.0 con revisión por paquete/archivo, cumplimiento de avisos, fuente y reemplazo/re-enlace cuando corresponda; las modificaciones copyleft conservan su licencia.
 - Mantener un ledger de procedencia por archivo o componente reutilizado.
 - Generar SBOM en cada release.

@@ -14,7 +14,7 @@ M1 sigue abierto y no existe una sola pantalla de negocio. Cuatro cargas lo expl
 ### 1. MVP en dos tramos
 
 - **Tramo 1:** plataforma mínima, catálogo y tarifas, reservaciones de traslados y excursiones, y operaciones manuales. Es lo que Alcega usa cada día.
-- **Tramo 2:** CRM esencial (leads, cuentas, contactos y actividades) y finanzas básicas sin pasarela de pago.
+- **Tramo 2:** CRM esencial (leads, cuentas, contactos y actividades) y finanzas básicas sin pasarela de pago. Enmendado el 2026-12-24: solo finanzas básicas; el CRM pasa a después del MVP.
 - Esto enmienda el alcance de ADR-0011. El portal de agencias, la PWA de choferes, la venta B2C, los avisos por WhatsApp y la optimización avanzada siguen posteriores.
 
 ### 2. Flujo comercial completo diferido

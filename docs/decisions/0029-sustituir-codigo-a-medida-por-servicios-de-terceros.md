@@ -41,6 +41,7 @@ Varias piezas escritas a mano, o planificadas a mano, ya existen como servicio o
 
 - Se posponen: cotización turística versionada, factibilidad y aprobaciones comerciales, traspaso a Reservaciones y analítica comercial avanzada (APOLLO-064, 065, 066 y 067). Los detalles del recorte están en ADR-0030.
 - El M5 se reduce a captura de leads, cuentas, contactos y actividades.
+- Resuelto el 2026-12-24: Krayin descartado y CRM fuera del MVP (ver la precisión al final). Lo que sigue es la regla original.
 - Regla de decisión: se instala Krayin (MIT, Laravel) y se mide si se conecta a Keycloak y si respeta el modelo de membresías sin parches grandes. Si lo hace, se adopta. Si no, se construye el CRM esencial propio con patrones de Atomic CRM.
 - Twenty, EspoCRM y SuiteCRM quedan descartados por licencia AGPL frente a la distribución propietaria de ADR-0013. Twenty tiene además archivos con licencia comercial y paquetes MIT.
 
@@ -78,7 +79,7 @@ Varias piezas escritas a mano, o planificadas a mano, ya existen como servicio o
 1. **Spike R2 y Sentry (pedido por el mantenedor).** Confirmar los límites vigentes de las capas gratuitas de ambos. Las fuentes difieren sobre los errores del plan gratuito de Sentry, entre 5.000 y 50.000 al mes. Verificar también el filtrado de datos personales de Sentry y la retención.
 2. **Spike S1, Keycloak con Laravel y AureusERP.** Es el que decide qué código de Identity se elimina.
 3. **Listado oficial de la DGII.** Verificar que Mseller y los respaldos figuren como certificados y que su soporte responda a cambios de norma. No bloquea el desarrollo, pero sí cualquier integración real con la DGII.
-4. **Spike de Krayin.** Instalación, conexión a Keycloak y mapeo a membresías. Se buscó una alternativa con licencia permisiva y no se encontró evidencia de una mejor.
+4. **Spike de Krayin (cerrado el 2026-12-24, descartado).** Instalación, conexión a Keycloak y mapeo a membresías. Se buscó una alternativa con licencia permisiva y no se encontró evidencia de una mejor.
 5. **Spike de AZUL y decisión de pasarela,** antes de iniciar el portal de agencias o la venta B2C.
 6. **Licencias del frontend.** Confirmar la licencia de cada librería en el inventario legal.
 

@@ -17,7 +17,7 @@ El primer MVP será un **back-office interno** compuesto por:
 - datos maestros, catálogo turístico, contratos y tarifarios;
 - reservaciones de traslados y excursiones;
 - operaciones manuales, proveedores, incidencias y costos;
-- CRM/Ventas esencial para cuentas, oportunidades, actividades, cotizaciones y traspaso a Reservaciones;
+- CRM/Ventas esencial para cuentas, oportunidades, actividades, cotizaciones y traspaso a Reservaciones (enmendado: fuera del MVP desde el 2026-12-24);
 - Finanzas básicas conforme a ADR-0012.
 
 La construcción comenzará con un corte vertical pequeño de llegada `PUJ → hotel`: maestros mínimos, tarifa explicable, reserva, servicio operativo/misión, asignación y documento financiero mínimo. Ese corte prueba contratos y límites antes de ampliar horizontalmente.
