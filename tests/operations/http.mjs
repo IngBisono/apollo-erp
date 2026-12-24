@@ -398,7 +398,7 @@ export async function checkOperationsHttp(client, users, fixture) {
     routes: [revisedRoute, { ...secondRoute, id: fresh.route_id, flight: 'AA729', rate: { choice: 'keep' } }],
   }, expanded.revision), 409);
   assert.equal(flightRefused.error.code, 'service_in_progress');
-  const declined = await resActor(resBase + '/' + multi.id, 'PATCH', cmd(removePayload, expanded.revision), 409);
+  const refused = await resActor(resBase + '/' + multi.id, 'PATCH', cmd(removePayload, expanded.revision), 409);
   assert.equal(refused.error.code, 'service_in_progress');
   assert.deepEqual((await resActor(resBase + '/' + multi.id)).data, expanded);
 
