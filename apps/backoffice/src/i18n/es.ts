@@ -2809,7 +2809,7 @@ export const es = {
       board: "Tablero del día",
       drivers: "Choferes",
       vehicles: "Vehículos",
-      unplanned: "No planificados",
+      unplanned: "No previstos",
     },
     fleet: {
       readOnlyNotice:

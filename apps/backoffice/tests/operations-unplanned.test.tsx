@@ -253,6 +253,10 @@ describe("unplanned service tray", () => {
     expect(within(table).getByText(es.operations.noReservation)).toBeTruthy();
     expect(router.state.location.href).toBe("/app/operaciones/sin-regularizar");
     expect(document.title).toContain(copy.list.title);
+    expect(screen.getByRole("link", { name: "No previstos" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    expect(screen.queryByRole("link", { name: es.operations.actions.backToBoard })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: es.patterns.table.nextPage }));
     expect(await screen.findByText("Urgente de agencia")).toBeTruthy();

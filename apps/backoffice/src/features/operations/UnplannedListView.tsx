@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, Eye, Plus, RefreshCw } from "lucide-react";
+import { AlertTriangle, Eye, Plus, RefreshCw } from "lucide-react";
 import { type RefObject, useMemo } from "react";
 import type { Membership } from "../../api/identity-response";
 import type { OperationsApi, OperationUnplannedService } from "../../api/operations-api";
@@ -144,10 +144,6 @@ export function UnplannedListView({
             <RefreshCw aria-hidden="true" />
             {es.operations.refresh.button}
           </Button>
-          <Link to="/app/operaciones" className="button-link">
-            <ArrowLeft aria-hidden="true" />
-            {es.operations.actions.backToBoard}
-          </Link>
           {hasCapability(membership, "operations.dispatch") && (
             <Link to="/app/operaciones/registrar" className="button-link">
               <Plus aria-hidden="true" />
