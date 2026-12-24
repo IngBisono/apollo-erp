@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
@@ -61,7 +62,19 @@ type MockOpCommon = {
   public_notes: string | null;
   internal_notes: string | null;
   planning_status: "unassigned" | "assigned";
-  execution_status: "pending" | "in_progress" | "completed";
+  execution_status: "pending" | "in_progress" | "completed" | "no_show";
+  no_show?: null | {
+    arrived_at: string;
+    wait_ended_at: string;
+    wait_minutes: number;
+    contact_attempts: {
+      channel: "phone" | "whatsapp" | "email" | "agency" | "in_person";
+      attempted_at: string;
+      result: "no_answer" | "unreachable" | "left_message" | "contacted";
+    }[];
+    reason: string;
+    recorded_at: string;
+  };
   route_changed: boolean;
   attention: ("unassigned" | "route_changed" | "next_60" | "next_120" | "overdue")[];
   as_of: string;
@@ -670,6 +683,7 @@ async function installMockOperationsBackend(
           };
           svc.revision += 1;
           svc.execution_status = body.target_status;
+          svc.no_show = null;
           svc.attention = [];
           const prevEvts = eventsByService.get(svc.id) ?? [];
           eventsByService.set(svc.id, [
@@ -681,6 +695,7 @@ async function installMockOperationsBackend(
               actor_name: "Despacho RD",
               reason: body.reason ?? null,
               changed_fields: [],
+              evidence: null,
               before: beforeState,
               after: {
                 planning_status: svc.planning_status,
@@ -691,6 +706,81 @@ async function installMockOperationsBackend(
                 revision: svc.revision,
               },
               occurred_at: "2026-12-20T16:20:00Z",
+            },
+            ...prevEvts,
+          ]);
+          await route.fulfill({
+            status: 200,
+            headers,
+            body: JSON.stringify({ data: { no_show: null, ...svc } }),
+          });
+          return;
+        }
+      }
+
+      const noShowMatch = /^\/api\/apollo\/v1\/operations\/missions\/([^/]+)\/no-show$/.exec(
+        url.pathname,
+      );
+      if (noShowMatch && request.method() === "POST") {
+        const svc = services.find((s) => s.mission_id === noShowMatch[1]);
+        if (svc) {
+          const body = request.postDataJSON() as {
+            operation_id: string;
+            expected_revision: number;
+            arrived_at: string;
+            wait_ended_at: string;
+            contact_attempts: {
+              channel: "phone" | "whatsapp" | "email" | "agency" | "in_person";
+              attempted_at: string;
+              result: "no_answer" | "unreachable" | "left_message" | "contacted";
+            }[];
+            reason: string;
+          };
+          const waitMinutes = Math.max(
+            0,
+            Math.floor((Date.parse(body.wait_ended_at) - Date.parse(body.arrived_at)) / 60_000),
+          );
+          const evidence = {
+            arrived_at: body.arrived_at,
+            wait_ended_at: body.wait_ended_at,
+            wait_minutes: waitMinutes,
+            contact_attempts: body.contact_attempts,
+            reason: body.reason,
+            recorded_at: "2026-12-20T14:15:00-04:00",
+          };
+          const beforeState = {
+            planning_status: svc.planning_status,
+            execution_status: svc.execution_status,
+            route_changed: svc.route_changed,
+            closed: Boolean(svc.closed),
+            assignment: svc.assignment,
+            revision: svc.revision,
+          };
+          svc.revision += 1;
+          svc.execution_status = "no_show";
+          svc.no_show = evidence;
+          svc.attention = [];
+          const prevEvts = eventsByService.get(svc.id) ?? [];
+          eventsByService.set(svc.id, [
+            {
+              operation_id: body.operation_id,
+              mission_id: svc.mission_id,
+              event_type: "no_show_recorded",
+              actor_user_id: 7,
+              actor_name: "Despacho RD",
+              reason: body.reason,
+              changed_fields: [],
+              evidence,
+              before: beforeState,
+              after: {
+                planning_status: svc.planning_status,
+                execution_status: "no_show",
+                route_changed: svc.route_changed,
+                closed: Boolean(svc.closed),
+                assignment: svc.assignment,
+                revision: svc.revision,
+              },
+              occurred_at: "2026-12-20T18:15:00Z",
             },
             ...prevEvts,
           ]);
@@ -1497,6 +1587,224 @@ test("excursion operations flow: assign supplier, detail without stops/driver/ve
     .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(darkAxe.violations).toEqual([]);
+
+  expect(errors).toEqual([]);
+});
+
+async function captureF33aSnapshot(page: Page, name: string, modal = false) {
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    const axe = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(axe.violations).toEqual([]);
+    if (process.env.APOLLO_F33A_SHOTS) {
+      mkdirSync(process.env.APOLLO_F33A_SHOTS, { recursive: true });
+      await page.screenshot({
+        path: join(process.env.APOLLO_F33A_SHOTS, `${name}-${width}.png`),
+        fullPage: !modal,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
+test("F33a no-show flow: dialog, validation, Now button, contacts, detail, filter, correction & history with axe WCAG AA", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+
+  await page.clock.install({ time: new Date("2026-12-20T14:15:00-04:00") });
+
+  const fx = createExcursionFixtureData();
+  const transferReady: MockOpService = {
+    id: SERVICE_1_ID,
+    mission_id: MISSION_1_ID,
+    revision: 2,
+    reservation_id: "cccc1111-1111-4111-8111-111111111111",
+    type: "transfer",
+    route_id: "dddd1111-1111-4111-8111-111111111111",
+    branch_id: "puj-01",
+    code: "R-0101",
+    kind: "arrival",
+    holder_name: "Mateo Santana",
+    adults: 2,
+    children: 1,
+    infants: 0,
+    language: "es",
+    phone: "+1 809 555 0101",
+    flight: "AA 1042",
+    mode: "private",
+    origin_name: "Aeropuerto Punta Cana",
+    destination_name: "Hotel Sol Bávaro",
+    scheduled_at: "2026-12-20T14:00:00-04:00",
+    business_date: "2026-12-20",
+    public_notes: "Cartel en puerta 3",
+    internal_notes: "Silla infantil confirmada",
+    planning_status: "assigned",
+    execution_status: "pending",
+    no_show: null,
+    route_changed: false,
+    assignment: { kind: "own", driver_name: "Luis Soto", vehicle_label: "Van 04" },
+    stops: [
+      {
+        id: "ffff1111-1111-4111-8111-111111111111",
+        position: 1,
+        stop_type: "pickup",
+        place_name: "Aeropuerto Punta Cana",
+      },
+      {
+        id: "ffff2222-2222-4222-8222-222222222222",
+        position: 2,
+        stop_type: "dropoff",
+        place_name: "Hotel Sol Bávaro",
+      },
+    ],
+    attention: ["next_60"],
+    as_of: "2026-12-20T14:15:00-04:00",
+  };
+  const pendingExcursion: MockOpService = {
+    ...fx.services[0],
+    revision: 2,
+    planning_status: "assigned",
+    execution_status: "pending",
+    no_show: null,
+    assignment: {
+      kind: "supplier",
+      supplier_id: fx.EXC_SUP_A,
+      supplier_name: "Operadora Isla",
+      driver_name: null,
+      vehicle_label: null,
+    },
+    attention: [],
+  };
+
+  await installMockOperationsBackend(page, [transferReady, pendingExcursion], {
+    initialEventsByService: [
+      [
+        SERVICE_1_ID,
+        [
+          {
+            operation_id: "op-t1-init",
+            mission_id: MISSION_1_ID,
+            event_type: "mission_created",
+            actor_user_id: 7,
+            actor_name: "Despacho RD",
+            reason: null,
+            changed_fields: [],
+            evidence: null,
+            before: null,
+            after: {
+              planning_status: "assigned",
+              execution_status: "pending",
+              route_changed: false,
+              closed: false,
+              assignment: {
+                kind: "own",
+                driver_name: "Luis Soto",
+                vehicle_label: "Van 04",
+                supplier_name: null,
+              },
+              revision: 2,
+            },
+            occurred_at: "2026-12-20T12:00:00Z",
+          },
+        ],
+      ],
+    ],
+  });
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/app/operaciones/${SERVICE_1_ID}`);
+  await page.getByLabel("Perfil disponible").selectOption(fullOpsMembership.id);
+  await expect(page.getByRole("heading", { name: "Operación R-0101" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Registrar no-show" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(
+    dialog.getByText(/Registrar un no-show no cancela la reservación ni genera un reembolso/),
+  ).toBeVisible();
+  await captureF33aSnapshot(page, "dialogo-vacio", true);
+
+  // Trigger validation errors on empty form
+  await dialog.getByRole("button", { name: "Registrar no-show" }).click();
+  await expect(dialog.getByText("Indica la fecha de llegada al punto.")).toBeVisible();
+  await captureF33aSnapshot(page, "dialogo-con-errores", true);
+
+  // Fill via inputs + Ahora button + 2 contact attempts
+  const dateInputs = dialog.locator('input[type="date"]');
+  const timeInputs = dialog.locator('input[type="time"]');
+  await dateInputs.nth(0).fill("2026-12-20");
+  await timeInputs.nth(0).fill("14:00");
+  await dialog
+    .getByRole("button", { name: "Usar fecha y hora actual (RD) para Fin de la espera (RD)" })
+    .click();
+  await expect(dialog.getByText("Minutos esperados: 15 min")).toBeVisible();
+
+  const selects = dialog.locator("select");
+  await selects.nth(0).selectOption("phone");
+  await selects.nth(1).selectOption("no_answer");
+  await dateInputs.nth(2).fill("2026-12-20");
+  await timeInputs.nth(2).fill("14:05");
+
+  await dialog.getByRole("button", { name: "Añadir intento de contacto" }).click();
+  await selects.nth(2).selectOption("whatsapp");
+  await selects.nth(3).selectOption("left_message");
+  await dialog
+    .getByRole("button", { name: "Usar fecha y hora actual (RD) para Intento de contacto 2" })
+    .click();
+
+  await dialog
+    .getByRole("textbox", { name: /Motivo/ })
+    .fill("Pasajero no se presentó tras 15 minutos y dos intentos de contacto.");
+  await captureF33aSnapshot(page, "dialogo-relleno", true);
+
+  await dialog.getByRole("button", { name: "Registrar no-show" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Detail with no-show evidence
+  await expect(page.getByRole("heading", { name: "Registro de no-show" })).toBeVisible();
+  await expect(page.getByText("15 min", { exact: true })).toBeVisible();
+  await captureF33aSnapshot(page, "detalle-no-show");
+
+  // Board filter execution_status=no_show
+  await page.getByRole("link", { name: "Volver al tablero" }).click();
+  await expect(page.getByRole("heading", { name: "Operaciones del día" })).toBeVisible();
+  await page.getByLabel("Ejecución", { exact: true }).selectOption("no_show");
+  await expect(page).toHaveURL(/execution_status=no_show/);
+  await expect(page.getByRole("row", { name: /R-0101/ })).toContainText("No-show");
+  await expect(page.getByRole("row", { name: /R-0101/ })).toContainText("Sin avisos");
+  await expect(page.getByText("R-EX-101")).toHaveCount(0);
+  await captureF33aSnapshot(page, "filtro");
+
+  // Correction dialog -> Pendiente, then history retains prior no_show_recorded evidence
+  await page
+    .getByRole("row", { name: /R-0101/ })
+    .getByRole("link", { name: "Detalle" })
+    .click();
+  await page.getByRole("button", { name: "Volver a pendiente" }).click();
+  const correctionDialog = page.getByRole("alertdialog");
+  await expect(
+    correctionDialog.getByRole("heading", { name: "Corregir no-show a pendiente · R-0101" }),
+  ).toBeVisible();
+  await correctionDialog
+    .getByRole("textbox", { name: /Motivo/ })
+    .fill("Pasajero contactado posteriormente en sala de llegadas");
+  await captureF33aSnapshot(page, "correccion", true);
+
+  await correctionDialog.getByRole("button", { name: "Volver a pendiente" }).click();
+  await expect(correctionDialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Registro de no-show" })).toHaveCount(0);
+  await expect(page.getByText("Corrección: No-show → Pendiente")).toBeVisible();
+  await expect(page.getByText(/Llegada: .* · Fin de espera: .* \(15 min\)/)).toBeVisible();
+  await captureF33aSnapshot(page, "historial");
 
   expect(errors).toEqual([]);
 });

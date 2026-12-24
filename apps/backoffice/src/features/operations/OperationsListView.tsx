@@ -202,6 +202,7 @@ export function OperationsListView({
           { value: "pending", label: es.operations.executionStatuses.pending },
           { value: "in_progress", label: es.operations.executionStatuses.in_progress },
           { value: "completed", label: es.operations.executionStatuses.completed },
+          { value: "no_show", label: es.operations.executionStatuses.no_show },
         ],
         onChange: (execution_status) =>
           onSearchChange({
@@ -376,6 +377,10 @@ export function OperationsListView({
         render: (row) =>
           row.closed ? (
             <span className="badge">{formatOperationWithdrawal(row.closed_cause)}</span>
+          ) : row.execution_status === "no_show" ? (
+            <span className="badge badge-attention-warn">
+              {formatOperationExecutionStatus(row.execution_status)}
+            </span>
           ) : (
             formatOperationExecutionStatus(row.execution_status)
           ),

@@ -24,6 +24,8 @@ import { OperationAttentionBadges } from "./OperationAttentionBadges";
 import { OperationsHistoryPanel } from "./OperationsHistoryPanel";
 import {
   findPendingRouteChangeEvent,
+  formatNoShowChannel,
+  formatNoShowResult,
   formatOperationAsOf,
   formatOperationAssignmentSummary,
   formatOperationDateHeading,
@@ -383,17 +385,21 @@ export function OperationDetailView({
                   {es.operations.actions.reviewChange}
                 </Button>
               )}
-              {canDispatch && service.execution_status !== "completed" && (
-                <Button onClick={() => setActiveAction({ kind: "assign", serviceId: service.id })}>
-                  {isExcursion
-                    ? service.planning_status === "assigned"
-                      ? es.operations.actions.changeSupplier
-                      : es.operations.actions.assignSupplier
-                    : service.planning_status === "assigned"
-                      ? es.operations.actions.changeAssignment
-                      : es.operations.actions.assign}
-                </Button>
-              )}
+              {canDispatch &&
+                (service.execution_status === "pending" ||
+                  service.execution_status === "in_progress") && (
+                  <Button
+                    onClick={() => setActiveAction({ kind: "assign", serviceId: service.id })}
+                  >
+                    {isExcursion
+                      ? service.planning_status === "assigned"
+                        ? es.operations.actions.changeSupplier
+                        : es.operations.actions.assignSupplier
+                      : service.planning_status === "assigned"
+                        ? es.operations.actions.changeAssignment
+                        : es.operations.actions.assign}
+                  </Button>
+                )}
               {canDispatch &&
                 service.execution_status === "pending" &&
                 service.planning_status === "assigned" && (
@@ -403,6 +409,17 @@ export function OperationDetailView({
                     {isExcursion
                       ? es.operations.actions.unassignSupplier
                       : es.operations.actions.unassign}
+                  </Button>
+                )}
+              {canDispatch &&
+                ((service.execution_status === "pending" &&
+                  service.planning_status === "assigned" &&
+                  !service.route_changed) ||
+                  service.execution_status === "in_progress") && (
+                  <Button
+                    onClick={() => setActiveAction({ kind: "no_show", serviceId: service.id })}
+                  >
+                    {es.operations.actions.recordNoShow}
                   </Button>
                 )}
               {canTransition && service.execution_status === "pending" && (
@@ -438,6 +455,27 @@ export function OperationDetailView({
                 <Button onClick={() => setActiveAction({ kind: "reopen", serviceId: service.id })}>
                   {es.operations.actions.reopen}
                 </Button>
+              )}
+              {canDispatch && service.execution_status === "no_show" && (
+                <>
+                  <Button
+                    onClick={() =>
+                      setActiveAction({ kind: "correct_no_show_pending", serviceId: service.id })
+                    }
+                  >
+                    {es.operations.actions.correctNoShowToPending}
+                  </Button>
+                  <Button
+                    onClick={() =>
+                      setActiveAction({
+                        kind: "correct_no_show_in_progress",
+                        serviceId: service.id,
+                      })
+                    }
+                  >
+                    {es.operations.actions.correctNoShowToInProgress}
+                  </Button>
+                </>
               )}
             </div>
           )}
@@ -491,6 +529,42 @@ export function OperationDetailView({
               <dt>{es.operations.excursion.pickupInstructionsLabel}</dt>
               <dd>{service.pickup.instructions ?? es.operations.detail.emptyValue}</dd>
             </dl>
+          </section>
+        )}
+
+        {service.execution_status === "no_show" && service.no_show && (
+          <section className="editor home-card" aria-labelledby="op-no-show-heading">
+            <h2 id="op-no-show-heading">{es.operations.noShow.detailHeading}</h2>
+            <dl className="context-details">
+              <dt>{es.operations.noShow.arrivedAtLabel}</dt>
+              <dd>{formatOperationDateTime(service.no_show.arrived_at)}</dd>
+              <dt>{es.operations.noShow.waitEndedAtLabel}</dt>
+              <dd>{formatOperationDateTime(service.no_show.wait_ended_at)}</dd>
+              <dt>{es.operations.noShow.waitMinutesLabel}</dt>
+              <dd>{es.operations.noShow.waitMinutesValue(service.no_show.wait_minutes)}</dd>
+              <dt>{es.operations.noShow.reasonLabel}</dt>
+              <dd>{service.no_show.reason}</dd>
+              <dt>{es.operations.noShow.recordedAtLabel}</dt>
+              <dd>{formatOperationDateTime(service.no_show.recorded_at)}</dd>
+            </dl>
+            <h3>{es.operations.noShow.contactsHeading}</h3>
+            <ol className="operation-stops-list">
+              {service.no_show.contact_attempts
+                .map((attempt, pos) => ({
+                  attempt,
+                  order: pos + 1,
+                  itemKey: `${attempt.channel}-${attempt.attempted_at}-${attempt.result}-${pos + 1}`,
+                }))
+                .map(({ attempt, order, itemKey }) => (
+                  <li key={itemKey} className="operation-stop-item">
+                    <strong>
+                      {order}. {formatNoShowChannel(attempt.channel)} ·{" "}
+                      {formatOperationDateTime(attempt.attempted_at)}
+                    </strong>
+                    <span>{formatNoShowResult(attempt.result)}</span>
+                  </li>
+                ))}
+            </ol>
           </section>
         )}
 

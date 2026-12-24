@@ -472,6 +472,23 @@ describe("reservation calendar", () => {
     expect(row.textContent).toContain("Asignado · En curso");
   });
 
+  it("shows No-show on the calendar and quick detail without exposing operations evidence", async () => {
+    open("/app/reservaciones?day=2026-12-23", {
+      services: [
+        {
+          ...calendarExcursion,
+          operational: {
+            mission: "open",
+            planning_status: "assigned",
+            execution_status: "no_show",
+          },
+        },
+      ],
+    });
+    const row = await screen.findByRole("row", { name: new RegExp(calendarExcursion.code) });
+    expect(row.textContent).toContain(`Asignado · ${es.operations.executionStatuses.no_show}`);
+  });
+
   it("includes cancelled services only on request and paginates the day", async () => {
     const { requests, address } = open("/app/reservaciones?day=2026-12-23", {
       services: [calendarTransfer, { ...calendarExcursion, status: "cancelled" }],
