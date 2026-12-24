@@ -176,7 +176,9 @@ export function useOperationStartCommand(options: {
             message: fresh.route_changed
               ? es.operations.startBlockedRouteChanged
               : fresh.planning_status !== "assigned"
-                ? es.operations.startBlockedUnassigned
+                ? fresh.type === "excursion"
+                  ? es.operations.startBlockedUnassignedExcursion
+                  : es.operations.startBlockedUnassigned
                 : es.operations.dialogs.invalidTransitionDescription,
             reloadedService: fresh,
           });

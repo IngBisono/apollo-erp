@@ -5,11 +5,12 @@ import { requireMembershipHeader, requireWriteHeaders, runPlatformCall } from ".
 import { createPlatformClient } from "./platform-client";
 import type { components } from "./platform-v1.generated";
 
-export type OperationAnyService = components["schemas"]["OperationService"];
-export type OperationService = components["schemas"]["OperationTransferService"];
-export type OperationServicePage = Omit<components["schemas"]["OperationServicePage"], "data"> & {
-  readonly data: readonly OperationService[];
-};
+export type OperationService = components["schemas"]["OperationService"];
+export type OperationAnyService = OperationService;
+export type OperationTransferService = components["schemas"]["OperationTransferService"];
+export type OperationExcursionService = components["schemas"]["OperationExcursionService"];
+export type OperationExcursionPickup = components["schemas"]["OperationExcursionPickup"];
+export type OperationServicePage = components["schemas"]["OperationServicePage"];
 export type OperationStop = components["schemas"]["OperationStop"];
 export type OperationAssignmentOwn = components["schemas"]["OperationAssignmentOwn"];
 export type OperationAssignmentSupplier = components["schemas"]["OperationAssignmentSupplier"];
@@ -21,8 +22,9 @@ export type OperationRouteReviewInput = components["schemas"]["OperationRouteRev
 export type OperationSupplier = components["schemas"]["OperationSupplier"];
 export type OperationSupplierList = components["schemas"]["OperationSupplierList"];
 export type OperationEventMissionState = components["schemas"]["OperationEventMissionState"];
+export type OperationServiceType = OperationService["type"];
 
-const TRANSFER_CHANGED_FIELDS = [
+const KNOWN_CHANGED_FIELDS = [
   "origin",
   "destination",
   "scheduled_at",
@@ -30,9 +32,15 @@ const TRANSFER_CHANGED_FIELDS = [
   "passengers",
   "flight",
   "lead_name",
-] as const;
-export type OperationChangedField = (typeof TRANSFER_CHANGED_FIELDS)[number];
-const TRANSFER_CHANGED_FIELD_SET: ReadonlySet<string> = new Set(TRANSFER_CHANGED_FIELDS);
+  "excursion",
+  "service_date",
+  "shift",
+  "lodging",
+  "pickup",
+  "supplier",
+] as const satisfies readonly components["schemas"]["OperationMissionEvent"]["changed_fields"][number][];
+export type OperationChangedField = (typeof KNOWN_CHANGED_FIELDS)[number];
+const KNOWN_CHANGED_FIELD_SET: ReadonlySet<string> = new Set(KNOWN_CHANGED_FIELDS);
 
 export type OperationMissionEvent = Omit<
   components["schemas"]["OperationMissionEvent"],
@@ -48,34 +56,41 @@ export type OperationAttentionFlag = OperationService["attention"][number];
 export type OperationPlanningStatus = OperationService["planning_status"];
 export type OperationExecutionStatus = OperationService["execution_status"];
 
-const EXCURSION_UNSUPPORTED_MESSAGE =
-  "Este servicio operativo corresponde a una excursión; su pantalla estará disponible en la próxima versión.";
-
-function isTransferOperationService(service: OperationAnyService): service is OperationService {
-  return service.type === "transfer";
-}
-
-function assertTransferOperationService(service: OperationAnyService): OperationService {
-  if (!isTransferOperationService(service)) {
-    throw new ApiRequestError(422, "unsupported_service_type", EXCURSION_UNSUPPORTED_MESSAGE, {
-      uncertain: false,
-    });
+function assertKnownOperationService(service: unknown): OperationService {
+  if (
+    typeof service === "object" &&
+    service !== null &&
+    ((service as { type?: unknown }).type === "transfer" ||
+      (service as { type?: unknown }).type === "excursion")
+  ) {
+    return service as OperationService;
   }
-  return service;
+  throw new ApiRequestError(
+    422,
+    "unsupported_service_type",
+    es.operations.errors.unsupportedServiceType,
+    { uncertain: false },
+  );
 }
 
-function isTransferChangedField(field: string): field is OperationChangedField {
-  return TRANSFER_CHANGED_FIELD_SET.has(field);
+function isKnownChangedField(field: string): field is OperationChangedField {
+  return KNOWN_CHANGED_FIELD_SET.has(field);
 }
 
 export type ListOperationServicesFilter = {
   date: string;
+  type?: OperationServiceType;
   planning_status?: OperationPlanningStatus;
   execution_status?: OperationExecutionStatus;
   mode?: "private" | "shared";
   /** Lists only the services withdrawn from that date. */
   closed?: boolean;
   page?: number;
+};
+
+export type ListOperationSuppliersFilter = {
+  service?: "transport" | "excursion";
+  excursion_id?: string;
 };
 
 export function createOperationsApi(
@@ -90,6 +105,7 @@ export function createOperationsApi(
       filters: ListOperationServicesFilter,
       signal?: AbortSignal,
     ): Promise<OperationServicePage> {
+      const mode = filters.type === "excursion" ? undefined : filters.mode;
       const result = await runPlatformCall<components["schemas"]["OperationServicePage"]>(
         (bounded) =>
           client.GET("/api/apollo/v1/operations/services", {
@@ -97,10 +113,10 @@ export function createOperationsApi(
               header: requireMembershipHeader(actor),
               query: {
                 date: filters.date,
-                type: "transfer",
+                ...(filters.type ? { type: filters.type } : {}),
                 ...(filters.planning_status ? { planning_status: filters.planning_status } : {}),
                 ...(filters.execution_status ? { execution_status: filters.execution_status } : {}),
-                ...(filters.mode ? { mode: filters.mode } : {}),
+                ...(mode ? { mode } : {}),
                 ...(filters.closed ? { closed: "true" as const } : {}),
                 ...(filters.page && filters.page > 1 ? { page: filters.page } : {}),
               },
@@ -110,13 +126,9 @@ export function createOperationsApi(
         es.operations.errors.loadListFailed,
         signal,
       );
-      const transfers: OperationService[] = [];
-      for (const item of result.data) {
-        transfers.push(assertTransferOperationService(item));
-      }
       return {
         ...result,
-        data: transfers,
+        data: result.data.map(assertKnownOperationService),
       };
     },
 
@@ -125,7 +137,7 @@ export function createOperationsApi(
       id: string,
       signal?: AbortSignal,
     ): Promise<OperationService> {
-      const result = await runPlatformCall<{ readonly data: OperationAnyService }>(
+      const result = await runPlatformCall<{ readonly data: unknown }>(
         (bounded) =>
           client.GET("/api/apollo/v1/operations/services/{id}", {
             params: {
@@ -137,7 +149,7 @@ export function createOperationsApi(
         es.operations.errors.loadDetailFailed,
         signal,
       );
-      return assertTransferOperationService(result.data);
+      return assertKnownOperationService(result.data);
     },
 
     async getServiceEvents(
@@ -163,19 +175,28 @@ export function createOperationsApi(
         ...result,
         data: result.data.map((event) => ({
           ...event,
-          changed_fields: event.changed_fields.filter(isTransferChangedField),
+          changed_fields: event.changed_fields.filter(isKnownChangedField),
         })),
       };
     },
 
     async listSuppliers(
       actor: Membership,
-      signal?: AbortSignal,
+      filterOrSignal?: ListOperationSuppliersFilter | AbortSignal,
+      maybeSignal?: AbortSignal,
     ): Promise<readonly OperationSupplier[]> {
+      const filter = filterOrSignal instanceof AbortSignal ? undefined : filterOrSignal;
+      const signal = filterOrSignal instanceof AbortSignal ? filterOrSignal : maybeSignal;
       const result = await runPlatformCall<OperationSupplierList>(
         (bounded) =>
           client.GET("/api/apollo/v1/operations/suppliers", {
-            params: { header: requireMembershipHeader(actor) },
+            params: {
+              header: requireMembershipHeader(actor),
+              query: {
+                ...(filter?.service ? { service: filter.service } : {}),
+                ...(filter?.excursion_id ? { excursion_id: filter.excursion_id } : {}),
+              },
+            },
             signal: bounded,
           }),
         es.operations.errors.loadSuppliersFailed,
@@ -191,7 +212,7 @@ export function createOperationsApi(
       input: OperationAssignInput,
       signal?: AbortSignal,
     ): Promise<OperationService> {
-      const result = await runPlatformCall<{ readonly data: OperationAnyService }>(
+      const result = await runPlatformCall<{ readonly data: unknown }>(
         (bounded) =>
           client.POST("/api/apollo/v1/operations/missions/{id}/assignment", {
             params: {
@@ -204,7 +225,7 @@ export function createOperationsApi(
         es.operations.errors.saveFailed,
         signal,
       );
-      return assertTransferOperationService(result.data);
+      return assertKnownOperationService(result.data);
     },
 
     async transitionMission(
@@ -214,7 +235,7 @@ export function createOperationsApi(
       input: OperationTransitionInput,
       signal?: AbortSignal,
     ): Promise<OperationService> {
-      const result = await runPlatformCall<{ readonly data: OperationAnyService }>(
+      const result = await runPlatformCall<{ readonly data: unknown }>(
         (bounded) =>
           client.POST("/api/apollo/v1/operations/missions/{id}/transitions", {
             params: {
@@ -227,7 +248,7 @@ export function createOperationsApi(
         es.operations.errors.saveFailed,
         signal,
       );
-      return assertTransferOperationService(result.data);
+      return assertKnownOperationService(result.data);
     },
 
     async reviewRoute(
@@ -237,7 +258,7 @@ export function createOperationsApi(
       input: OperationRouteReviewInput,
       signal?: AbortSignal,
     ): Promise<OperationService> {
-      const result = await runPlatformCall<{ readonly data: OperationAnyService }>(
+      const result = await runPlatformCall<{ readonly data: unknown }>(
         (bounded) =>
           client.POST("/api/apollo/v1/operations/missions/{id}/route-review", {
             params: {
@@ -250,7 +271,7 @@ export function createOperationsApi(
         es.operations.errors.saveFailed,
         signal,
       );
-      return assertTransferOperationService(result.data);
+      return assertKnownOperationService(result.data);
     },
   };
 }

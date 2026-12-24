@@ -13,6 +13,7 @@ import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Membership } from "../src/api/identity-response";
 import type {
+  OperationExcursionService,
   OperationMissionEvent,
   OperationService,
   OperationSupplier,
@@ -26,6 +27,7 @@ import { todayInSantoDomingo } from "../src/features/catalog/catalog-format";
 import { OperationDetailView } from "../src/features/operations/OperationDetailView";
 import { OperationsListView } from "../src/features/operations/OperationsListView";
 import {
+  findPendingRouteChangeEvent,
   formatOperationAsOf,
   formatOperationChangedFields,
   formatOperationEventLines,
@@ -558,6 +560,7 @@ describe("Operations daily board and detail UI (#17)", () => {
     );
     expect(parsed).toEqual({
       date: "2026-12-20",
+      type: "all",
       planning_status: "assigned",
       execution_status: "in_progress",
       mode: "shared",
@@ -602,6 +605,7 @@ describe("Operations daily board and detail UI (#17)", () => {
       "/app/operaciones",
       {
         date: "2026-12-20",
+        type: "all",
         planning_status: "all",
         execution_status: "all",
         mode: "all",
@@ -1304,6 +1308,7 @@ describe("Operations daily board and detail UI (#17)", () => {
         "/app/operaciones",
         {
           date: "2026-12-20",
+          type: "all",
           planning_status: "all",
           execution_status: "all",
           mode: "all",
@@ -1639,4 +1644,976 @@ describe("F25b withdrawn services", () => {
       }
     },
   );
+});
+
+describe("F27b excursion operations UI", () => {
+  const EXCURSION_ID = "eeee3333-3333-4333-8333-333333333331";
+  const EXC_SERVICE_ID = "aaaa4444-4444-4444-8444-444444444441";
+  const EXC_MISSION_ID = "bbbb4444-4444-4444-8444-444444444441";
+  const EXC_SUPPLIER_1 = "eeee4444-4444-4444-8444-444444444401";
+  const EXC_SUPPLIER_2 = "eeee4444-4444-4444-8444-444444444402";
+
+  const baseExcursion: OperationExcursionService = {
+    id: EXC_SERVICE_ID,
+    mission_id: EXC_MISSION_ID,
+    revision: 1,
+    reservation_id: "cccc4444-4444-4444-8444-444444444441",
+    type: "excursion",
+    branch_id: "puj-01",
+    code: "R-EX-201",
+    holder_name: "Sofía Rey",
+    adults: 2,
+    children: 1,
+    infants: 0,
+    language: "fr",
+    phone: "809-555-0244",
+    excursion_id: EXCURSION_ID,
+    excursion_name: "Isla Saona Catamarán",
+    shift_id: "eeee5555-5555-4555-8555-555555555551",
+    shift_name: "Mañana",
+    shift_time: "08:00",
+    pickup: {
+      lodging_id: "eeee6666-6666-4666-8666-666666666661",
+      lodging_name: "Hotel Sol Bávaro",
+      time: "07:20",
+      location: "Lobby principal",
+      instructions: "Esperar 10 minutos antes",
+      pending: false,
+    },
+    details: "Grupo familia Rey",
+    scheduled_at: "2026-12-20T07:20:00-04:00",
+    business_date: "2026-12-20",
+    public_notes: "Llevar protector solar",
+    internal_notes: "NOTA-INTERNA-EXC",
+    planning_status: "unassigned",
+    execution_status: "pending",
+    route_changed: false,
+    closed: false,
+    closed_cause: null,
+    assignment: null,
+    attention: ["unassigned", "next_60"],
+    as_of: "2026-12-20T07:00:00-04:00",
+  };
+
+  it("parses and serializes type filter and clears mode when type=excursion", async () => {
+    expect(parseOperationsUrlSearch("?type=excursion&mode=private")).toEqual({
+      date: todayInSantoDomingo(),
+      type: "excursion",
+      planning_status: "all",
+      execution_status: "all",
+      mode: "all",
+      closed: false,
+      page: 1,
+    });
+    expect(
+      serializeOperationsUrlSearch({
+        ...createDefaultOperationsUrlSearch(),
+        type: "excursion",
+        mode: "shared",
+      }),
+    ).toEqual({ type: "excursion" });
+    expect(
+      serializeOperationsUrlSearch({
+        ...createDefaultOperationsUrlSearch(),
+        type: "transfer",
+        mode: "private",
+      }),
+    ).toEqual({ type: "transfer", mode: "private" });
+
+    const listServices = vi.fn<OperationsApi["listServices"]>().mockResolvedValue({
+      data: [baseExcursion, baseService],
+      page: 1,
+      has_more: false,
+      as_of: baseExcursion.as_of,
+    });
+    const onNavigate = vi.fn();
+
+    renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({ listServices })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={(next) => {
+            onNavigate(next);
+            setSearch(next);
+          }}
+        />
+      ),
+      "/app/operaciones",
+      {
+        ...createDefaultOperationsUrlSearch(),
+        date: "2026-12-20",
+        mode: "private",
+      },
+    );
+
+    expect(await screen.findByText("Isla Saona Catamarán")).toBeTruthy();
+    const rows = screen.getAllByRole("row");
+    // Row 1 is excursion (07:20) and shows icon+text type, product, shift, pickup, holder, pax, status
+    expect(rows[1]?.textContent).toContain("Excursión");
+    expect(rows[1]?.textContent).toContain("Isla Saona Catamarán");
+    expect(rows[1]?.textContent).toContain("Turno: Mañana (08:00)");
+    expect(rows[1]?.textContent).toContain("07:20");
+    expect(rows[1]?.textContent).toContain("Hotel Sol Bávaro · 07:20 · Lobby principal");
+    expect(rows[1]?.textContent).toContain("Sofía Rey");
+    expect(rows[1]?.textContent).toContain("3 pax (2 ad, 1 ni)");
+    // Row 2 is transfer
+    expect(rows[2]?.textContent).toContain("Traslado");
+    // Never shows internal notes content or prices in list
+    expect(screen.queryByText("NOTA-INTERNA-EXC")).toBeNull();
+    expect(screen.queryByText(/\bUSD\b|Tarifa/)).toBeNull();
+
+    const modeSelect = screen.getByLabelText<HTMLSelectElement>(es.operations.filters.mode);
+    expect(modeSelect.disabled).toBe(false);
+    expect(modeSelect.value).toBe("private");
+
+    await userEvent.selectOptions(screen.getByLabelText(es.operations.filters.type), "excursion");
+    await waitFor(() =>
+      expect(onNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "excursion", mode: "all", page: 1 }),
+      ),
+    );
+    expect(modeSelect.disabled).toBe(true);
+    expect(modeSelect.value).toBe("all");
+  });
+
+  it("renders excursion detail with pickup pending notice and without stops, driver, or vehicle", async () => {
+    const pendingPickupExcursion: OperationExcursionService = {
+      ...baseExcursion,
+      scheduled_at: "2026-12-20T08:00:00-04:00",
+      pickup: {
+        lodging_id: null,
+        lodging_name: null,
+        time: null,
+        location: null,
+        instructions: null,
+        pending: true,
+      },
+      planning_status: "assigned",
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+    };
+
+    renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(pendingPickupExcursion),
+            getServiceEvents: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+          })}
+          membership={fullWithResViewMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+
+    expect(await screen.findByText(es.operations.detail.title("R-EX-201"))).toBeTruthy();
+    expect(screen.getByText("Isla Saona Catamarán")).toBeTruthy();
+    expect(screen.getByText("Mañana (08:00)")).toBeTruthy();
+    expect(screen.getByText(/08:00 \(hora del turno/)).toBeTruthy();
+    expect(screen.getByText(es.operations.excursion.pickupPendingTitle)).toBeTruthy();
+    expect(screen.getByText("Grupo familia Rey")).toBeTruthy();
+    expect(screen.getByText("Llevar protector solar")).toBeTruthy();
+    expect(screen.getByText("NOTA-INTERNA-EXC")).toBeTruthy();
+    expect(screen.getByText("809-555-0244")).toBeTruthy();
+    expect(screen.getByText("francés")).toBeTruthy();
+    expect(screen.getByText("Operadora Saona")).toBeTruthy();
+
+    // Stops, driver and vehicle never appear even empty
+    expect(screen.queryByText(es.operations.detail.stopsHeading)).toBeNull();
+    expect(screen.queryByText(/Parada 1/)).toBeNull();
+    expect(screen.queryByText(es.operations.assignment.driverLabel)).toBeNull();
+    expect(screen.queryByText(es.operations.assignment.vehicleLabel)).toBeNull();
+    expect(screen.queryByText(/\bUSD\b|Tarifa/)).toBeNull();
+  });
+
+  it("assigns excursion supplier only: handles loading, error+retry, empty catalog hint, and in-progress reason", async () => {
+    const listSuppliers = vi
+      .fn<OperationsApi["listSuppliers"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "unavailable", "Error temporal"))
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: EXC_SUPPLIER_1, name: "Operadora Saona" }]);
+    const assignMission = vi.fn<OperationsApi["assignMission"]>().mockResolvedValue({
+      ...baseExcursion,
+      revision: 2,
+      planning_status: "assigned",
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+    });
+
+    const api = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue(baseExcursion),
+      listSuppliers,
+      assignMission,
+    });
+
+    const view1 = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={api}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.assignSupplier }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).queryByText(es.operations.assignment.ownKind)).toBeNull();
+    expect(within(dialog).queryByLabelText(/Chofer/)).toBeNull();
+    expect(within(dialog).queryByLabelText(/Vehículo/)).toBeNull();
+    expect(listSuppliers).toHaveBeenCalledWith(
+      fullOpsMembership,
+      { service: "excursion", excursion_id: EXCURSION_ID },
+      expect.anything(),
+    );
+
+    // Error -> Retry -> Empty notice explaining catalog config -> Retry/reload -> Active supplier
+    expect(
+      await within(dialog).findByText(es.operations.dialogs.excursionSuppliersError),
+    ).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole("button", { name: es.catalog.actions.retry }));
+    expect(
+      await within(dialog).findByText(es.operations.dialogs.excursionSuppliersEmpty),
+    ).toBeTruthy();
+    view1.unmount();
+
+    // In-progress excursion requires reason to reassign supplier
+    const inProgressExcursion: OperationExcursionService = {
+      ...baseExcursion,
+      revision: 3,
+      planning_status: "assigned",
+      execution_status: "in_progress",
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+    };
+    const api2 = buildMockOpsApi({
+      getService: vi.fn().mockResolvedValue(inProgressExcursion),
+      listSuppliers: vi.fn().mockResolvedValue([
+        { id: EXC_SUPPLIER_1, name: "Operadora Saona" },
+        { id: EXC_SUPPLIER_2, name: "Catamarán Caribe" },
+      ]),
+      assignMission,
+    });
+    renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={api2}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.changeSupplier }),
+    );
+    const reassignDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(reassignDialog).getByText(es.operations.dialogs.assignInProgressExcursionNotice),
+    ).toBeTruthy();
+    await userEvent.selectOptions(
+      within(reassignDialog).getByLabelText(/Proveedor \*/),
+      EXC_SUPPLIER_2,
+    );
+    await userEvent.click(
+      within(reassignDialog).getByRole("button", { name: es.catalog.actions.save }),
+    );
+    expect(
+      await within(reassignDialog).findByText(es.operations.validation.reasonRequired),
+    ).toBeTruthy();
+    expect(assignMission).not.toHaveBeenCalled();
+
+    await userEvent.type(
+      within(reassignDialog).getByLabelText(new RegExp(es.operations.dialogs.reasonLabel)),
+      "Cambio por capacidad del catamarán",
+    );
+    await userEvent.click(
+      within(reassignDialog).getByRole("button", { name: es.catalog.actions.save }),
+    );
+    await waitFor(() => expect(assignMission).toHaveBeenCalledTimes(1));
+    expect(assignMission.mock.calls[0]?.[3]).toMatchObject({
+      expected_revision: 3,
+      assignment: { kind: "supplier", supplier_id: EXC_SUPPLIER_2 },
+      reason: "Cambio por capacidad del catamarán",
+    });
+  });
+
+  it("reviews excursion reservation changes in Spanish, clarifies kept supplier, and handles transitions, history, withdrawals, 409 and uncertain retry", async () => {
+    expect(
+      formatOperationChangedFields([
+        "excursion",
+        "service_date",
+        "shift",
+        "lodging",
+        "pickup",
+        "passengers",
+        "supplier",
+      ]),
+    ).toBe(
+      "Cambió la excursión, la fecha, el turno, el alojamiento, la recogida, los pasajeros y el proveedor",
+    );
+
+    const changedExcursion: OperationExcursionService = {
+      ...baseExcursion,
+      revision: 4,
+      planning_status: "assigned",
+      route_changed: true,
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+      attention: ["route_changed"],
+    };
+    const excEvents: readonly OperationMissionEvent[] = [
+      {
+        operation_id: "op-exc-rc",
+        mission_id: EXC_MISSION_ID,
+        event_type: "route_changed",
+        actor_user_id: 9,
+        actor_name: "Clara Gómez",
+        reason: null,
+        changed_fields: ["excursion", "service_date", "shift", "lodging", "pickup", "supplier"],
+        before: {
+          closed: false,
+          planning_status: "assigned",
+          execution_status: "pending",
+          route_changed: false,
+          assignment: {
+            kind: "supplier",
+            supplier_id: EXC_SUPPLIER_1,
+            supplier_name: "Operadora Saona",
+            driver_name: null,
+            vehicle_label: null,
+          },
+          revision: 3,
+        },
+        after: {
+          closed: false,
+          planning_status: "assigned",
+          execution_status: "pending",
+          route_changed: true,
+          assignment: {
+            kind: "supplier",
+            supplier_id: EXC_SUPPLIER_1,
+            supplier_name: "Operadora Saona",
+            driver_name: null,
+            vehicle_label: null,
+          },
+          revision: 4,
+        },
+        occurred_at: "2026-12-20T06:40:00Z",
+      },
+      {
+        operation_id: "op-exc-unassign",
+        mission_id: EXC_MISSION_ID,
+        event_type: "unassigned",
+        actor_user_id: 7,
+        actor_name: "Despacho",
+        reason: "Ajuste previo",
+        changed_fields: [],
+        before: {
+          closed: false,
+          planning_status: "assigned",
+          execution_status: "pending",
+          route_changed: false,
+          assignment: {
+            kind: "supplier",
+            supplier_id: EXC_SUPPLIER_2,
+            supplier_name: "Catamarán Caribe",
+            driver_name: null,
+            vehicle_label: null,
+          },
+          revision: 2,
+        },
+        after: {
+          closed: false,
+          planning_status: "unassigned",
+          execution_status: "pending",
+          route_changed: false,
+          assignment: null,
+          revision: 3,
+        },
+        occurred_at: "2026-12-20T06:30:00Z",
+      },
+    ];
+
+    const reviewRoute = vi.fn<OperationsApi["reviewRoute"]>().mockResolvedValue({
+      ...changedExcursion,
+      revision: 5,
+      route_changed: false,
+      attention: [],
+    });
+
+    const detailView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(changedExcursion),
+            getServiceEvents: vi
+              .fn()
+              .mockResolvedValue({ data: excEvents, page: 1, has_more: false }),
+            reviewRoute,
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+
+    expect(await screen.findByText(es.operations.routeChangedSupplierNotice)).toBeTruthy();
+    expect(screen.getByText(/Se quitó el proveedor \(Catamarán Caribe\)/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Cambió la excursión, la fecha, el turno, el alojamiento, la recogida y el proveedor",
+      ),
+    ).toBeTruthy();
+
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.operations.actions.reviewChange })[0] as HTMLElement,
+    );
+    const reviewDialog = await screen.findByRole("alertdialog");
+    expect(within(reviewDialog).getByText(es.operations.routeChangedSupplierNotice)).toBeTruthy();
+    expect(
+      within(reviewDialog).getByRole("button", { name: es.operations.actions.changeSupplier }),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(reviewDialog).getByRole("button", { name: es.operations.actions.keepSupplier }),
+    );
+    await waitFor(() => expect(reviewRoute).toHaveBeenCalledTimes(1));
+    detailView.unmount();
+
+    // 409 conflict on excursion assign preserves supplier selection + uncertain start preserves operation_id
+    const serverUpdatedExcursion: OperationExcursionService = {
+      ...baseExcursion,
+      revision: 2,
+      shift_name: "Tarde",
+      shift_time: "13:30",
+      planning_status: "assigned",
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+    };
+    const assignConflict = vi
+      .fn<OperationsApi["assignMission"]>()
+      .mockRejectedValueOnce(new ApiRequestError(409, "conflict", "Conflicto"))
+      .mockResolvedValueOnce({ ...serverUpdatedExcursion, revision: 3 });
+    const getExcursionConflict = vi
+      .fn<OperationsApi["getService"]>()
+      .mockResolvedValueOnce(baseExcursion)
+      .mockResolvedValueOnce(baseExcursion)
+      .mockResolvedValue(serverUpdatedExcursion);
+
+    const conflictView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: getExcursionConflict,
+            listSuppliers: vi.fn().mockResolvedValue([
+              { id: EXC_SUPPLIER_1, name: "Operadora Saona" },
+              { id: EXC_SUPPLIER_2, name: "Catamarán Caribe" },
+            ]),
+            assignMission: assignConflict,
+            getServiceEvents: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.assignSupplier }),
+    );
+    const conflictDialog = await screen.findByRole("alertdialog");
+    await userEvent.selectOptions(
+      within(conflictDialog).getByLabelText(/Proveedor \*/),
+      EXC_SUPPLIER_2,
+    );
+    await userEvent.click(
+      within(conflictDialog).getByRole("button", { name: es.catalog.actions.save }),
+    );
+    expect(
+      await within(conflictDialog).findByText(es.operations.dialogs.conflictTitle),
+    ).toBeTruthy();
+    expect(within(conflictDialog).getByText("Tarde (13:30)")).toBeTruthy();
+    expect(within(conflictDialog).getByLabelText<HTMLSelectElement>(/Proveedor \*/).value).toBe(
+      EXC_SUPPLIER_2,
+    );
+    await userEvent.click(
+      within(conflictDialog).getByRole("button", {
+        name: es.operations.dialogs.applyLatestRevision,
+      }),
+    );
+    await userEvent.click(
+      within(conflictDialog).getByRole("button", { name: es.catalog.actions.save }),
+    );
+    await waitFor(() => expect(assignConflict).toHaveBeenCalledTimes(2));
+    expect(assignConflict.mock.calls[1]?.[3]).toMatchObject({
+      expected_revision: 2,
+      assignment: { kind: "supplier", supplier_id: EXC_SUPPLIER_2 },
+    });
+    conflictView.unmount();
+
+    // Withdrawn excursion hides actions and labels Proveedor que tenía
+    const withdrawnExc: OperationExcursionService = {
+      ...serverUpdatedExcursion,
+      closed: true,
+      closed_cause: "reservation_suspended",
+      attention: [],
+    };
+    renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(withdrawnExc),
+            getServiceEvents: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+    expect(
+      await screen.findByText(
+        es.operations.withdrawn.detailTitle(es.operations.withdrawn.causes.reservation_suspended),
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(es.operations.withdrawn.supplierLabel)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.operations.actions.start })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.operations.actions.changeSupplier })).toBeNull();
+  });
+
+  it("handles excursion execution lifecycle, capabilities, and uncertain start retry with the same operation_id", async () => {
+    const assignedExcursion: OperationExcursionService = {
+      ...baseExcursion,
+      revision: 2,
+      planning_status: "assigned",
+      execution_status: "pending",
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+      attention: [],
+    };
+
+    // View-only omits dispatch and transition buttons on excursion
+    const viewOnly = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(assignedExcursion),
+            getServiceEvents: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+          })}
+          membership={viewOnlyMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+    expect(await screen.findByText("Operadora Saona")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: es.operations.actions.changeSupplier })).toBeNull();
+    expect(screen.queryByRole("button", { name: es.operations.actions.start })).toBeNull();
+    viewOnly.unmount();
+
+    // Uncertain 500 on excursion Start retries with exact same operation_id
+    const startMock = vi
+      .fn<OperationsApi["transitionMission"]>()
+      .mockRejectedValueOnce(new ApiRequestError(500, "unavailable", "Corte de red"))
+      .mockResolvedValueOnce({
+        ...assignedExcursion,
+        revision: 3,
+        execution_status: "in_progress",
+      });
+    const listView = renderWithOpsRouter(
+      ({ search, setSearch }) => (
+        <OperationsListView
+          operationsApi={buildMockOpsApi({
+            listServices: vi.fn().mockResolvedValue({
+              data: [assignedExcursion],
+              page: 1,
+              has_more: false,
+              as_of: assignedExcursion.as_of,
+            }),
+            getService: vi.fn().mockResolvedValue(assignedExcursion),
+            transitionMission: startMock,
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ),
+      "/app/operaciones",
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: es.operations.actions.start }));
+    expect(await screen.findByText(es.operations.startUncertainTitle("R-EX-201"))).toBeTruthy();
+    const firstOpId = startMock.mock.calls[0]?.[3].operation_id;
+    expect(firstOpId).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: es.patterns.form.uncertainRetryOriginal }),
+    );
+    await waitFor(() => expect(startMock).toHaveBeenCalledTimes(2));
+    expect(startMock.mock.calls[1]?.[3].operation_id).toBe(firstOpId);
+    listView.unmount();
+
+    // Complete -> Reopen excursion with excursion dialog titles
+    const transitionMock = vi
+      .fn<OperationsApi["transitionMission"]>()
+      .mockResolvedValueOnce({
+        ...assignedExcursion,
+        revision: 4,
+        execution_status: "completed",
+      })
+      .mockResolvedValueOnce({
+        ...assignedExcursion,
+        revision: 5,
+        execution_status: "in_progress",
+      });
+    renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi
+              .fn()
+              .mockResolvedValueOnce({
+                ...assignedExcursion,
+                revision: 3,
+                execution_status: "in_progress",
+              })
+              .mockResolvedValueOnce({
+                ...assignedExcursion,
+                revision: 3,
+                execution_status: "in_progress",
+              })
+              .mockResolvedValue({
+                ...assignedExcursion,
+                revision: 4,
+                execution_status: "completed",
+              }),
+            getServiceEvents: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
+            transitionMission: transitionMock,
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.complete }),
+    );
+    const completeDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(completeDialog).getByText(es.operations.dialogs.completeExcursionTitle("R-EX-201")),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(completeDialog).getByRole("button", { name: es.operations.actions.complete }),
+    );
+    await waitFor(() => expect(transitionMock).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: es.operations.actions.reopen }),
+    );
+    const reopenDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(reopenDialog).getByText(es.operations.dialogs.reopenExcursionTitle("R-EX-201")),
+    ).toBeTruthy();
+    await userEvent.type(
+      within(reopenDialog).getByLabelText(new RegExp(es.operations.dialogs.reasonLabel)),
+      "Reapertura por confirmación del proveedor",
+    );
+    await userEvent.click(
+      within(reopenDialog).getByRole("button", { name: es.operations.actions.reopen }),
+    );
+    await waitFor(() => expect(transitionMock).toHaveBeenCalledTimes(2));
+    expect(transitionMock.mock.calls[1]?.[3]).toMatchObject({
+      target_status: "in_progress",
+      reason: "Reapertura por confirmación del proveedor",
+    });
+  });
+
+  it("accumulates pending changed_fields across consecutive changes, stops on clean states, and flags incomplete first pages", async () => {
+    const makeEvt = (
+      id: string,
+      eventType: OperationMissionEvent["event_type"],
+      routeChangedAfter: boolean,
+      changedFields: OperationMissionEvent["changed_fields"] = [],
+    ): OperationMissionEvent => ({
+      operation_id: id,
+      mission_id: EXC_MISSION_ID,
+      event_type: eventType,
+      actor_user_id: 9,
+      actor_name: "Clara Gómez",
+      reason: null,
+      changed_fields: changedFields,
+      before: {
+        closed: false,
+        planning_status: "assigned",
+        execution_status: "pending",
+        route_changed: eventType === "route_changed" && changedFields[0] !== "supplier",
+        assignment: {
+          kind: "supplier",
+          supplier_id: EXC_SUPPLIER_1,
+          supplier_name: "Operadora Saona",
+          driver_name: null,
+          vehicle_label: null,
+        },
+        revision: 2,
+      },
+      after: {
+        closed: false,
+        planning_status: "assigned",
+        execution_status: "pending",
+        route_changed: routeChangedAfter,
+        assignment: {
+          kind: "supplier",
+          supplier_id: EXC_SUPPLIER_1,
+          supplier_name: "Operadora Saona",
+          driver_name: null,
+          vehicle_label: null,
+        },
+        revision: 3,
+      },
+      occurred_at: "2026-12-20T06:40:00Z",
+    });
+
+    // 1. Two consecutive changes before review (supplier first, then shift & pickup with duplicate)
+    const twoChanges = findPendingRouteChangeEvent(
+      [
+        makeEvt("e2", "route_changed", true, ["shift", "pickup"]),
+        makeEvt("e1", "route_changed", true, ["supplier", "pickup"]),
+        makeEvt("e0", "mission_created", false),
+      ],
+      false,
+    );
+    expect(twoChanges).toEqual({
+      changed_fields: ["supplier", "pickup", "shift"],
+      complete: true,
+    });
+
+    // 2. Intermediate route_reviewed stops accumulation before prior supplier change
+    const afterReview = findPendingRouteChangeEvent(
+      [
+        makeEvt("e3", "route_changed", true, ["pickup"]),
+        makeEvt("e2", "route_reviewed", false),
+        makeEvt("e1", "route_changed", true, ["supplier"]),
+      ],
+      false,
+    );
+    expect(afterReview).toEqual({
+      changed_fields: ["pickup"],
+      complete: true,
+    });
+
+    // 3. Intermediate reassignment (assigned with after.route_changed = false) stops accumulation
+    const afterReassign = findPendingRouteChangeEvent(
+      [
+        makeEvt("e3", "route_changed", true, ["shift"]),
+        makeEvt("e2", "assigned", false),
+        makeEvt("e1", "route_changed", true, ["supplier"]),
+      ],
+      false,
+    );
+    expect(afterReassign).toEqual({
+      changed_fields: ["shift"],
+      complete: true,
+    });
+
+    // 4. Intermediate reactivation with after.route_changed = false stops accumulation
+    const afterReactivate = findPendingRouteChangeEvent(
+      [
+        makeEvt("e3", "route_changed", true, ["lodging"]),
+        makeEvt("e2", "reservation_reactivated", false),
+        makeEvt("e1", "route_changed", true, ["supplier"]),
+      ],
+      false,
+    );
+    expect(afterReactivate).toEqual({
+      changed_fields: ["lodging"],
+      complete: true,
+    });
+
+    // 5. First page has_more = true without reaching any after.route_changed = false event
+    const partialWithFields = findPendingRouteChangeEvent(
+      [
+        makeEvt("e2", "route_changed", true, ["pickup"]),
+        makeEvt("e1", "route_changed", true, ["shift"]),
+      ],
+      true,
+    );
+    expect(partialWithFields).toEqual({
+      changed_fields: ["shift", "pickup"],
+      complete: false,
+    });
+    expect(
+      findPendingRouteChangeEvent([makeEvt("e1", "execution_transition", true)], true),
+    ).toEqual({
+      changed_fields: [],
+      complete: false,
+    });
+
+    // 6. UI check: two consecutive changes render supplier notice & accumulated summary in dialog;
+    // intermediate review or reassignment omits earlier supplier change; partial page adds caveat.
+    const changedExcursion: OperationExcursionService = {
+      ...baseExcursion,
+      revision: 4,
+      planning_status: "assigned",
+      route_changed: true,
+      assignment: {
+        kind: "supplier",
+        supplier_id: EXC_SUPPLIER_1,
+        supplier_name: "Operadora Saona",
+        driver_name: null,
+        vehicle_label: null,
+      },
+      attention: ["route_changed"],
+    };
+
+    const twoChangesView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(changedExcursion),
+            getServiceEvents: vi.fn().mockResolvedValue({
+              data: [
+                makeEvt("e2", "route_changed", true, ["shift"]),
+                makeEvt("e1", "route_changed", true, ["supplier"]),
+                makeEvt("e0", "assigned", false),
+              ],
+              page: 1,
+              has_more: false,
+            }),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+    expect(await screen.findByText(es.operations.routeChangedSupplierNotice)).toBeTruthy();
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.operations.actions.reviewChange })[0] as HTMLElement,
+    );
+    const twoChangesDialog = await screen.findByRole("alertdialog");
+    expect(within(twoChangesDialog).getByText("Cambió el proveedor y el turno")).toBeTruthy();
+    expect(
+      within(twoChangesDialog).getByText(es.operations.routeChangedSupplierNotice),
+    ).toBeTruthy();
+    twoChangesView.unmount();
+
+    for (const separatorEvent of ["route_reviewed", "assigned"] as const) {
+      const isolatedView = renderWithOpsRouter(
+        () => (
+          <OperationDetailView
+            operationsApi={buildMockOpsApi({
+              getService: vi.fn().mockResolvedValue(changedExcursion),
+              getServiceEvents: vi.fn().mockResolvedValue({
+                data: [
+                  makeEvt("e2", "route_changed", true, ["pickup"]),
+                  makeEvt("e1", separatorEvent, false),
+                  makeEvt("e0", "route_changed", true, ["supplier"]),
+                ],
+                page: 1,
+                has_more: false,
+              }),
+            })}
+            membership={fullOpsMembership}
+            csrfToken="csrf-1"
+            serviceId={EXC_SERVICE_ID}
+          />
+        ),
+        `/app/operaciones/${EXC_SERVICE_ID}`,
+      );
+      await userEvent.click(
+        (
+          await screen.findAllByRole("button", {
+            name: es.operations.actions.reviewChange,
+          })
+        )[0] as HTMLElement,
+      );
+      expect(screen.queryByText(es.operations.routeChangedSupplierNotice)).toBeNull();
+      const dialog = await screen.findByRole("alertdialog");
+      expect(within(dialog).getByText("Cambió la recogida")).toBeTruthy();
+      expect(within(dialog).queryByText(es.operations.routeChangedSupplierNotice)).toBeNull();
+      isolatedView.unmount();
+    }
+
+    const partialView = renderWithOpsRouter(
+      () => (
+        <OperationDetailView
+          operationsApi={buildMockOpsApi({
+            getService: vi.fn().mockResolvedValue(changedExcursion),
+            getServiceEvents: vi.fn().mockResolvedValue({
+              data: [makeEvt("e2", "route_changed", true, ["pickup"])],
+              page: 1,
+              has_more: true,
+            }),
+          })}
+          membership={fullOpsMembership}
+          csrfToken="csrf-1"
+          serviceId={EXC_SERVICE_ID}
+        />
+      ),
+      `/app/operaciones/${EXC_SERVICE_ID}`,
+    );
+    expect(await screen.findByText(es.operations.routeChangedPartialNotice)).toBeTruthy();
+    await userEvent.click(
+      screen.getAllByRole("button", { name: es.operations.actions.reviewChange })[0] as HTMLElement,
+    );
+    const partialDialog = await screen.findByRole("alertdialog");
+    expect(
+      within(partialDialog).getByText(
+        es.operations.routeChangedPartialSummary("Cambió la recogida"),
+      ),
+    ).toBeTruthy();
+    expect(within(partialDialog).getByText(es.operations.routeChangedPartialNotice)).toBeTruthy();
+    partialView.unmount();
+  });
 });

@@ -2003,6 +2003,10 @@ export const es = {
   },
   operations: {
     retired: "Retirado",
+    types: {
+      transfer: "Traslado",
+      excursion: "Excursión",
+    },
     withdrawn: {
       show: "Ver retirados",
       showActive: "Ver servicios activos",
@@ -2011,9 +2015,15 @@ export const es = {
       tableTitle: (dateText: string) => `Servicios retirados · ${dateText}`,
       caption: "Servicios retirados de la operación ordenados por hora de Santo Domingo",
       emptyTitle: "Sin servicios retirados en esta fecha",
-      emptyDescription: "Ningún traslado de esta fecha se retiró con los filtros seleccionados.",
+      emptyDescription: "Ningún servicio de esta fecha se retiró con los filtros seleccionados.",
+      emptyDescriptions: {
+        all: "Ningún servicio de esta fecha se retiró con los filtros seleccionados.",
+        transfer: "Ningún traslado de esta fecha se retiró con los filtros seleccionados.",
+        excursion: "Ninguna excursión de esta fecha se retiró con los filtros seleccionados.",
+      },
       causeLabel: "Causa",
       assignmentLabel: "Asignación que tenía",
+      supplierLabel: "Proveedor que tenía",
       causes: {
         route_removed: "Ruta retirada",
         reservation_suspended: "Reserva suspendida",
@@ -2028,9 +2038,17 @@ export const es = {
         reservation_cancelled:
           "Se canceló la reservación de forma definitiva. El servicio se conserva solo para consulta y no admite acciones.",
       },
+      excursionDetailDescription: {
+        route_removed:
+          "Se retiró este servicio de la reservación. Se conserva solo para consulta y no admite acciones.",
+        reservation_suspended:
+          "Se suspendió la reservación completa. Si se reactiva, volverá con su programación actualizada. Mientras tanto no admite acciones.",
+        reservation_cancelled:
+          "Se canceló la reservación de forma definitiva. El servicio se conserva solo para consulta y no admite acciones.",
+      },
     },
     eyebrow: "EJECUCIÓN / OPERACIONES",
-    title: "Operación de traslados",
+    title: "Operaciones del día",
     subtitle: "Tablero operativo por fecha en hora de Santo Domingo (UTC-04:00).",
     accessDeniedTitle: "No tienes permiso para ver Operaciones",
     accessDeniedDescription:
@@ -2043,6 +2061,13 @@ export const es = {
       previousDay: "Anterior",
       today: "Hoy",
       nextDay: "Siguiente",
+      type: "Tipo",
+      allTypes: "Todos",
+      typeOptions: {
+        all: "Todos",
+        transfer: "Traslados",
+        excursion: "Excursiones",
+      },
       planningStatus: "Planificación",
       allPlanning: "Todas",
       executionStatus: "Ejecución",
@@ -2069,16 +2094,39 @@ export const es = {
     },
     columns: {
       time: "Hora (RD)",
+      timeCompact: "Hora",
       attention: "Atención",
+      type: "Tipo",
       code: "Código",
+      reservation: "Reserva",
       holder: "Titular",
       passengers: "Pasajeros",
       flight: "Vuelo",
       route: "Ruta",
+      service: "Servicio",
       mode: "Modalidad",
       assignment: "Asignación",
       status: "Estado",
       actions: "Acciones",
+    },
+    excursion: {
+      productLabel: "Producto",
+      dateLabel: "Fecha",
+      shiftLabel: "Turno",
+      effectiveTimeLabel: "Hora efectiva (RD)",
+      effectiveFromShift: "hora del turno (recogida pendiente)",
+      pickupLabel: "Recogida",
+      pickupHeading: "Recogida",
+      pickupPendingTitle: "Recogida pendiente de definir",
+      pickupPendingDescription:
+        "Falta definir la hora o el punto de recogida; se toma la hora del turno como referencia.",
+      pickupPendingCompact: "Recogida pendiente",
+      lodgingLabel: "Alojamiento",
+      pickupTimeLabel: "Hora de recogida",
+      pickupLocationLabel: "Punto de recogida",
+      pickupInstructionsLabel: "Instrucciones de recogida",
+      detailsLabel: "Detalles",
+      noDetails: "Sin detalles",
     },
     refresh: {
       updatedAt: (hhmm: string) => `Actualizado a las ${hhmm}`,
@@ -2098,23 +2146,55 @@ export const es = {
     routeChangedBannerTitle: "Cambió la reservación mientras el servicio estaba asignado",
     routeChangedBannerDescription:
       "Debes revisar la asignación actual («Mantener asignación» o «Cambiar asignación») antes de poder iniciar este servicio.",
+    routeChangedBannerDescriptionExcursion:
+      "Debes revisar el proveedor actual («Mantener proveedor» o «Cambiar proveedor») antes de poder iniciar esta excursión.",
+    routeChangedSupplierNotice:
+      "Cambió el proveedor en la reservación. Operaciones conserva el suyo hasta que decidas si mantenerlo o cambiarlo.",
+    routeChangedPartialSummary: (summary: string) =>
+      `Últimos cambios en el historial: ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`,
+    routeChangedPartialEmpty:
+      "Hay cambios pendientes anteriores a la primera página del historial.",
+    routeChangedPartialNotice:
+      "No se alcanzó la última revisión o asignación en la primera página del historial; puede haber cambios anteriores sin mostrar.",
     startBlockedRouteChanged: "No se puede iniciar: revisa el cambio en la reservación.",
     startBlockedUnassigned: "No se puede iniciar: asigna un recurso primero.",
+    startBlockedUnassignedExcursion: "No se puede iniciar: asigna un proveedor primero.",
     startServiceChangedNotice: "El servicio cambió; revísalo y vuelve a pulsar Iniciar",
     startUncertainTitle: (code: string) => `No se pudo confirmar si inició el servicio ${code}`,
     startActionErrorTitle: "No se pudo iniciar el servicio",
     table: {
-      title: (dateText: string) => `Servicios de traslado · ${dateText}`,
-      caption: "Servicios operativos de traslado ordenados por hora de Santo Domingo",
+      title: (dateText: string) => `Servicios operativos · ${dateText}`,
+      caption: "Servicios operativos ordenados por hora de Santo Domingo",
       loadingTitle: "Cargando servicios operativos…",
-      emptyTitle: "Sin servicios de traslado para esta fecha",
-      emptyDescription: "No hay traslados que coincidan con la fecha o filtros seleccionados.",
+      emptyTitle: "Sin servicios operativos para esta fecha",
+      emptyDescription: "No hay servicios que coincidan con la fecha o filtros seleccionados.",
+      titles: {
+        all: (dateText: string) => `Servicios operativos · ${dateText}`,
+        transfer: (dateText: string) => `Servicios de traslado · ${dateText}`,
+        excursion: (dateText: string) => `Servicios de excursión · ${dateText}`,
+      },
+      captions: {
+        all: "Servicios operativos ordenados por hora de Santo Domingo",
+        transfer: "Servicios operativos de traslado ordenados por hora de Santo Domingo",
+        excursion: "Servicios operativos de excursión ordenados por hora de Santo Domingo",
+      },
+      emptyTitles: {
+        all: "Sin servicios operativos para esta fecha",
+        transfer: "Sin servicios de traslado para esta fecha",
+        excursion: "Sin excursiones para esta fecha",
+      },
+      emptyDescriptions: {
+        all: "No hay servicios que coincidan con la fecha o filtros seleccionados.",
+        transfer: "No hay traslados que coincidan con la fecha o filtros seleccionados.",
+        excursion: "No hay excursiones que coincidan con la fecha o filtros seleccionados.",
+      },
     },
     assignment: {
       emptyLabel: "—",
       unassigned: "Sin asignar",
       ownKind: "Flota propia",
       supplierKind: "Proveedor de transporte",
+      excursionSupplierKind: "Proveedor",
       unavailableSupplier: (name: string | null) =>
         name ? `${name} (no disponible)` : "Proveedor no disponible",
       unavailableName: "Proveedor no disponible",
@@ -2129,10 +2209,14 @@ export const es = {
       backToBoard: "Volver al tablero",
       viewReservation: "Ver reservación",
       assign: "Asignar",
+      assignSupplier: "Asignar proveedor",
       changeAssignment: "Cambiar asignación",
+      changeSupplier: "Cambiar proveedor",
       unassign: "Quitar asignación",
+      unassignSupplier: "Quitar proveedor",
       reviewChange: "Revisar cambio",
       keepAssignment: "Mantener asignación",
+      keepSupplier: "Mantener proveedor",
       start: "Iniciar",
       starting: "Iniciando…",
       complete: "Completar",
@@ -2145,6 +2229,7 @@ export const es = {
       revisionLabel: (revision: number) => `Revisión ${revision}`,
       operationalDataHeading: "Datos operativos",
       stateAssignmentHeading: "Estados y asignación",
+      stateSupplierHeading: "Estados y proveedor",
       stopsHeading: "Paradas en orden",
       notesHeading: "Notas operativas",
       phoneLabel: "Teléfono",
@@ -2169,11 +2254,14 @@ export const es = {
         noReason: "—",
         missionCreated: "Servicio operativo creado",
         routeRemoved: "Ruta retirada de la planificación",
+        routeRemovedExcursion: "Servicio retirado de la planificación",
         reservationSuspended: "Retirado: se suspendió la reservación",
         reservationCancelled: "Retirado: se canceló la reservación",
         reservationReactivated: "Vuelve a la planificación: se reactivó la reservación",
         routeReviewed: "Cambio de reservación revisado: se mantuvo la asignación",
+        routeReviewedExcursion: "Cambio de reservación revisado: se mantuvo el proveedor",
         routeChangedFallback: "Cambió la ruta o los datos de la reservación",
+        routeChangedFallbackExcursion: "Cambiaron los datos de la excursión en la reservación",
         changedPrefix: "Cambió",
         changedFieldNames: {
           origin: "el origen",
@@ -2183,8 +2271,15 @@ export const es = {
           passengers: "los pasajeros",
           flight: "el vuelo",
           lead_name: "el encargado",
+          excursion: "la excursión",
+          service_date: "la fecha",
+          shift: "el turno",
+          lodging: "el alojamiento",
+          pickup: "la recogida",
+          supplier: "el proveedor",
         },
         unassigned: "Se quitó la asignación",
+        unassignedExcursion: "Se quitó el proveedor",
         executionTransitions: {
           started: "Ejecución: Pendiente → En curso (iniciado)",
           completed: "Ejecución: En curso → Completado",
@@ -2210,48 +2305,77 @@ export const es = {
         "Consultamos el servidor y la transición o cambio solicitado ya no es válido para el estado actual del servicio.",
       assignTitle: (code: string, isReassign: boolean) =>
         isReassign ? `Cambiar asignación · ${code}` : `Asignar recurso · ${code}`,
+      assignExcursionTitle: (code: string, isReassign: boolean) =>
+        isReassign ? `Cambiar proveedor · ${code}` : `Asignar proveedor · ${code}`,
       assignDescription: "Elige flota propia o un proveedor de transporte autorizado.",
+      assignExcursionDescription: "Elige un proveedor autorizado para esta excursión.",
       assignInProgressNotice:
         "El servicio ya está en curso: debes indicar un motivo para cambiar la asignación.",
+      assignInProgressExcursionNotice:
+        "La excursión ya está en curso: debes indicar un motivo para cambiar el proveedor.",
       assignKindLabel: "Tipo de recurso",
       suppliersLoading: "Cargando proveedores de transporte…",
+      excursionSuppliersLoading: "Cargando proveedores autorizados de la excursión…",
       suppliersError: "No se pudieron cargar los proveedores de transporte.",
+      excursionSuppliersError: "No se pudieron cargar los proveedores de esta excursión.",
       supplierSelectPlaceholder: "Selecciona un proveedor de transporte",
+      excursionSupplierSelectPlaceholder: "Selecciona un proveedor autorizado",
+      transportSuppliersEmpty: "No hay proveedores de transporte activos disponibles.",
+      excursionSuppliersEmpty:
+        "No hay proveedores activos configurados para esta excursión. Configúralos en el catálogo de la excursión (Catálogo → Excursiones) para poder asignarla.",
       supplierUnavailableHint:
         "El proveedor asignado anteriormente ya no figura entre los proveedores activos de transporte. Selecciona uno disponible o asigna flota propia.",
+      excursionSupplierUnavailableHint:
+        "El proveedor asignado anteriormente ya no está disponible para esta excursión. Selecciona otro proveedor autorizado.",
       reasonLabel: "Motivo",
       reasonOptionalLabel: "Motivo (opcional)",
       reasonHint: "Entre 1 y 500 caracteres.",
       unassignTitle: (code: string) => `Quitar asignación · ${code}`,
+      unassignExcursionTitle: (code: string) => `Quitar proveedor · ${code}`,
       unassignDescription:
         "El servicio volverá a estado Sin asignar mientras permanezca en Pendiente.",
+      unassignExcursionDescription:
+        "La excursión volverá a estado Sin asignar mientras permanezca en Pendiente.",
       reviewTitle: (code: string) => `Revisar cambio de reservación · ${code}`,
       reviewDescription:
         "La ruta o los datos del traslado cambiaron desde la reserva. Confirma si mantienes la asignación actual o cámbiala por otro recurso.",
+      reviewExcursionDescription:
+        "Los datos de la excursión cambiaron desde la reserva. Confirma si mantienes el proveedor actual o cámbialo por otro.",
       completeTitle: (code: string) => `Completar servicio · ${code}`,
+      completeExcursionTitle: (code: string) => `Completar excursión · ${code}`,
       completeDescription:
         "Confirma que este servicio ha finalizado. Si necesitas corregirlo después podrás reabrirlo con motivo.",
+      completeExcursionDescription:
+        "Confirma que esta excursión ha finalizado. Si necesitas corregirlo después podrás reabrirla con motivo.",
       returnToPendingTitle: (code: string) => `Volver a pendiente · ${code}`,
       returnToPendingDescription:
         "Corrige el estado de En curso a Pendiente indicando el motivo operativo.",
       reopenTitle: (code: string) => `Reabrir servicio completado · ${code}`,
+      reopenExcursionTitle: (code: string) => `Reabrir excursión completada · ${code}`,
       reopenDescription:
         "Devuelve el servicio de Completado a En curso indicando el motivo operativo.",
+      reopenExcursionDescription:
+        "Devuelve la excursión de Completado a En curso indicando el motivo operativo.",
     },
     validation: {
       driverRequired: "Indica el nombre del chofer (máx. 80 caracteres).",
       vehicleRequired: "Indica la identificación del vehículo (máx. 80 caracteres).",
       supplierRequired: "Selecciona un proveedor de transporte.",
+      excursionSupplierRequired: "Selecciona un proveedor autorizado.",
       supplierUnavailable422:
         "El proveedor seleccionado no está disponible o no ofrece transporte.",
+      excursionSupplierUnavailable422:
+        "El proveedor seleccionado no está disponible o no está autorizado para esta excursión.",
       reasonRequired: "Indica el motivo (1 a 500 caracteres).",
       reasonMaxLength: "El motivo no puede exceder 500 caracteres.",
     },
     errors: {
-      loadListFailed: "No se pudo cargar el tablero operativo de traslados.",
+      loadListFailed: "No se pudo cargar el tablero operativo.",
       loadDetailFailed: "No se pudo cargar el detalle del servicio operativo.",
-      loadSuppliersFailed: "No se pudieron cargar los proveedores de transporte.",
+      loadSuppliersFailed: "No se pudieron cargar los proveedores.",
       saveFailed: "No se pudo registrar el cambio operativo.",
+      unsupportedServiceType:
+        "Este servicio operativo tiene un tipo no compatible en esta versión.",
     },
   },
 } as const;

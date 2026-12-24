@@ -3,11 +3,13 @@ import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArchiveX,
+  Bus,
   ChevronLeft,
   ChevronRight,
   Eye,
   RefreshCw,
   StickyNote,
+  TreePalm,
   Truck,
 } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -68,15 +70,18 @@ export function OperationsListView({
     typeof document === "undefined" ? true : document.visibilityState !== "hidden",
   );
 
+  const effectiveMode = search.type === "excursion" ? "all" : search.mode;
+
   const servicesQuery = useQuery({
     queryKey: scopedQueryKey(
       membership,
       "operations",
       "list",
       search.date,
+      search.type,
       search.planning_status,
       search.execution_status,
-      search.mode,
+      effectiveMode,
       search.closed,
       search.page,
     ),
@@ -85,9 +90,10 @@ export function OperationsListView({
         membership,
         {
           date: search.date,
+          type: search.type !== "all" ? search.type : undefined,
           planning_status: search.planning_status !== "all" ? search.planning_status : undefined,
           execution_status: search.execution_status !== "all" ? search.execution_status : undefined,
-          mode: search.mode !== "all" ? search.mode : undefined,
+          mode: effectiveMode !== "all" ? effectiveMode : undefined,
           closed: search.closed,
           page: search.page,
         },
@@ -169,6 +175,25 @@ export function OperationsListView({
   const extraSelects = useMemo<readonly FilterSelectConfig[]>(
     () => [
       {
+        key: "type",
+        label: es.operations.filters.type,
+        value: search.type,
+        options: [
+          { value: "all", label: es.operations.filters.typeOptions.all },
+          { value: "transfer", label: es.operations.filters.typeOptions.transfer },
+          { value: "excursion", label: es.operations.filters.typeOptions.excursion },
+        ],
+        onChange: (nextType) => {
+          const type = nextType as OperationsUrlSearch["type"];
+          onSearchChange({
+            ...search,
+            type,
+            mode: type === "excursion" ? "all" : search.mode,
+            page: 1,
+          });
+        },
+      },
+      {
         key: "execution_status",
         label: es.operations.filters.executionStatus,
         value: search.execution_status,
@@ -188,7 +213,8 @@ export function OperationsListView({
       {
         key: "mode",
         label: es.operations.filters.mode,
-        value: search.mode,
+        value: effectiveMode,
+        disabled: search.type === "excursion",
         options: [
           { value: "all", label: es.operations.filters.allModes },
           { value: "private", label: formatOperationModeSummary("private") },
@@ -202,16 +228,33 @@ export function OperationsListView({
           }),
       },
     ],
-    [onSearchChange, search],
+    [effectiveMode, onSearchChange, search],
   );
 
   const columns = useMemo<readonly DataTableColumn<OperationService>[]>(
     () => [
       {
         key: "time",
-        header: es.operations.columns.time,
+        header: es.operations.columns.timeCompact,
         isRowHeader: true,
-        render: (row) => <strong>{formatOperationTime(row.scheduled_at)}</strong>,
+        render: (row) => (
+          <div className="place-name-cell">
+            <strong>{formatOperationTime(row.scheduled_at)}</strong>
+            <span className="badge">
+              {row.type === "transfer" ? (
+                <>
+                  <Bus aria-hidden="true" />
+                  <span>{es.operations.types.transfer}</span>
+                </>
+              ) : (
+                <>
+                  <TreePalm aria-hidden="true" />
+                  <span>{es.operations.types.excursion}</span>
+                </>
+              )}
+            </span>
+          </div>
+        ),
       },
       {
         key: "attention",
@@ -219,17 +262,82 @@ export function OperationsListView({
         render: (row) => <OperationAttentionBadges attention={row.attention} />,
       },
       {
-        key: "code",
-        header: es.operations.columns.code,
+        key: "reservation",
+        header: es.operations.columns.reservation,
         render: (row) => {
           const hasNotes = Boolean(row.internal_notes || row.public_notes);
           return (
             <div className="place-name-cell">
-              <span>{row.code}</span>
+              <span className="reservation-code">{row.code}</span>
               {hasNotes && (
                 <span className="badge">
                   <StickyNote aria-hidden="true" />
                   <span>{es.operations.notesBadge}</span>
+                </span>
+              )}
+              <span>{row.holder_name}</span>
+              {row.type === "transfer" && row.lead_name && row.lead_name !== row.holder_name && (
+                <span className="help">
+                  {es.reservations.routes.lead} · {row.lead_name}
+                </span>
+              )}
+              <span className="help">
+                {formatPassengersCompact(row.adults, row.children, row.infants)}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        key: "service",
+        header: es.operations.columns.service,
+        render: (row) => {
+          if (row.type === "transfer") {
+            return (
+              <div className="place-name-cell">
+                <strong>
+                  {row.origin_name ?? es.reservations.unavailableLabel} →{" "}
+                  {row.destination_name ?? es.reservations.unavailableLabel}
+                </strong>
+                <span>
+                  {es.reservations.routes.kinds[row.kind]} · {formatOperationModeSummary(row.mode)}
+                </span>
+                {row.flight && (
+                  <span className="help">
+                    {es.operations.columns.flight}: {row.flight}
+                  </span>
+                )}
+              </div>
+            );
+          }
+
+          const pickupParts = [
+            row.pickup.lodging_name,
+            row.pickup.time,
+            row.pickup.location,
+          ].filter(Boolean);
+          return (
+            <div className="place-name-cell">
+              <strong>{row.excursion_name}</strong>
+              <span>
+                {es.operations.excursion.shiftLabel}: {row.shift_name} ({row.shift_time})
+              </span>
+              {row.pickup.pending ? (
+                <>
+                  <span className="badge badge-attention-warn">
+                    <AlertTriangle aria-hidden="true" />
+                    <span>{es.operations.excursion.pickupPendingCompact}</span>
+                  </span>
+                  {pickupParts.length > 0 && (
+                    <span className="help">{pickupParts.join(" · ")}</span>
+                  )}
+                </>
+              ) : (
+                <span>
+                  {es.operations.excursion.pickupLabel}:{" "}
+                  {pickupParts.length > 0
+                    ? pickupParts.join(" · ")
+                    : es.operations.detail.emptyValue}
                 </span>
               )}
             </div>
@@ -237,52 +345,14 @@ export function OperationsListView({
         },
       },
       {
-        key: "holder",
-        header: es.operations.columns.holder,
-        render: (row) => (
-          <div className="place-name-cell">
-            <span>{row.holder_name}</span>
-            {row.lead_name && row.lead_name !== row.holder_name && (
-              <span className="help">
-                {es.reservations.routes.lead} · {row.lead_name}
-              </span>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: "passengers",
-        header: es.operations.columns.passengers,
-        render: (row) => formatPassengersCompact(row.adults, row.children, row.infants),
-      },
-      {
-        key: "flight",
-        header: es.operations.columns.flight,
-        render: (row) => row.flight ?? "—",
-      },
-      {
-        key: "route",
-        header: es.operations.columns.route,
-        render: (row) => (
-          <div className="place-name-cell">
-            <span>
-              {row.origin_name ?? es.reservations.unavailableLabel} →{" "}
-              {row.destination_name ?? es.reservations.unavailableLabel}
-            </span>
-            <span className="help">{es.reservations.routes.kinds[row.kind]}</span>
-          </div>
-        ),
-      },
-      {
-        key: "mode",
-        header: es.operations.columns.mode,
-        render: (row) => formatOperationModeSummary(row.mode),
-      },
-      {
         key: "assignment",
         header: search.closed
-          ? es.operations.withdrawn.assignmentLabel
-          : es.operations.columns.assignment,
+          ? search.type === "excursion"
+            ? es.operations.withdrawn.supplierLabel
+            : es.operations.withdrawn.assignmentLabel
+          : search.type === "excursion"
+            ? es.operations.assignment.supplierLabel
+            : es.operations.columns.assignment,
         render: (row) =>
           row.assignment
             ? formatOperationAssignmentSummary(row.assignment)
@@ -346,7 +416,9 @@ export function OperationsListView({
 
               {nextActionKind === "assign" && (
                 <Button onClick={() => setActiveAction({ kind: "assign", serviceId: row.id })}>
-                  {es.operations.actions.assign}
+                  {row.type === "excursion"
+                    ? es.operations.actions.assignSupplier
+                    : es.operations.actions.assign}
                 </Button>
               )}
 
@@ -375,7 +447,7 @@ export function OperationsListView({
         },
       },
     ],
-    [canDispatch, canTransition, search.closed, startController],
+    [canDispatch, canTransition, search.closed, search.type, startController],
   );
   // Withdrawn services never raise attention flags.
   const visibleColumns = search.closed
@@ -560,23 +632,29 @@ export function OperationsListView({
 
       <div className="operations-board-table">
         <DataTable
-          title={(search.closed ? es.operations.withdrawn.tableTitle : es.operations.table.title)(
-            formatOperationDateHeading(search.date),
-          )}
+          title={(search.closed
+            ? es.operations.withdrawn.tableTitle
+            : es.operations.table.titles[search.type])(formatOperationDateHeading(search.date))}
           icon={<Truck aria-hidden="true" />}
-          caption={search.closed ? es.operations.withdrawn.caption : es.operations.table.caption}
+          caption={
+            search.closed
+              ? es.operations.withdrawn.caption
+              : es.operations.table.captions[search.type]
+          }
           columns={visibleColumns}
           rows={rows}
           getRowKey={(row) => row.id}
           status={tableStatus}
           loadingTitle={es.operations.table.loadingTitle}
           emptyTitle={
-            search.closed ? es.operations.withdrawn.emptyTitle : es.operations.table.emptyTitle
+            search.closed
+              ? es.operations.withdrawn.emptyTitle
+              : es.operations.table.emptyTitles[search.type]
           }
           emptyDescription={
             search.closed
-              ? es.operations.withdrawn.emptyDescription
-              : es.operations.table.emptyDescription
+              ? es.operations.withdrawn.emptyDescriptions[search.type]
+              : es.operations.table.emptyDescriptions[search.type]
           }
           errorTitle={es.operations.errors.loadListFailed}
           errorDescription={servicesQuery.isError ? servicesQuery.error.message : undefined}

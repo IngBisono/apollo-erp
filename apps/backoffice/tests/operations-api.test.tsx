@@ -12,12 +12,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Membership } from "../src/api/identity-response";
 import {
   createOperationsApi,
-  type OperationAnyService,
+  type OperationExcursionService,
   type OperationService,
+  type OperationTransferService,
 } from "../src/api/operations-api";
 import { OperationDetailView } from "../src/features/operations/OperationDetailView";
 import { es } from "../src/i18n/es";
-import { ApiRequestError } from "../src/lib/server-errors";
 
 afterEach(() => {
   cleanup();
@@ -34,7 +34,7 @@ const membership: Membership = {
   scope: { operator_id: "alcega-rd", branch_id: "puj-01", assigned_user_id: null },
 };
 
-const transferSample: OperationService = {
+const transferSample: OperationTransferService = {
   id: "aaaa1111-1111-4111-8111-111111111111",
   mission_id: "bbbb1111-1111-4111-8111-111111111111",
   revision: 1,
@@ -83,7 +83,7 @@ const transferSample: OperationService = {
   as_of: "2030-01-15T08:00:00-04:00",
 };
 
-const excursionSample: OperationAnyService = {
+const excursionSample: OperationExcursionService = {
   id: "aaaa2222-2222-4222-8222-222222222222",
   mission_id: "bbbb2222-2222-4222-8222-222222222222",
   revision: 1,
@@ -131,15 +131,15 @@ const excursionSample: OperationAnyService = {
   as_of: "2030-01-15T08:00:00-04:00",
 };
 
-describe("operations-api transfer narrowing", () => {
-  it("requests type=transfer in listServices and narrows transfer rows", async () => {
+describe("operations-api discriminated union client", () => {
+  it("lists mixed transfers and excursions without forcing type=transfer", async () => {
     const requestedUrls: string[] = [];
     const transport: typeof fetch = vi.fn(async (input) => {
       const req = input instanceof Request ? input : new Request(String(input));
       requestedUrls.push(req.url);
       return new Response(
         JSON.stringify({
-          data: [transferSample],
+          data: [excursionSample, transferSample],
           page: 1,
           has_more: false,
           as_of: "2030-01-15T08:00:00-04:00",
@@ -153,24 +153,57 @@ describe("operations-api transfer narrowing", () => {
 
     expect(requestedUrls).toHaveLength(1);
     const parsed = new URL(requestedUrls[0]);
-    expect(parsed.searchParams.get("type")).toBe("transfer");
+    expect(parsed.searchParams.get("type")).toBeNull();
     expect(parsed.searchParams.get("date")).toBe("2030-01-15");
-    expect(page.data).toEqual([transferSample]);
+    const returned: readonly OperationService[] = page.data;
+    expect(returned).toEqual([excursionSample, transferSample]);
   });
 
-  it("rejects unexpected excursion items in listServices with a controlled ApiRequestError", async () => {
-    const transport: typeof fetch = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            data: [excursionSample],
+  it("sends type=excursion and strips mode when filtering excursions", async () => {
+    const requestedUrls: string[] = [];
+    const transport: typeof fetch = vi.fn(async (input) => {
+      const req = input instanceof Request ? input : new Request(String(input));
+      requestedUrls.push(req.url);
+      return new Response(
+        JSON.stringify({
+          data: [excursionSample],
+          page: 1,
+          has_more: false,
+          as_of: "2030-01-15T08:00:00-04:00",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+
+    const api = createOperationsApi("http://localhost", transport);
+    await api.listServices(membership, {
+      date: "2030-01-15",
+      type: "excursion",
+      mode: "private",
+    });
+
+    const parsed = new URL(requestedUrls[0]);
+    expect(parsed.searchParams.get("type")).toBe("excursion");
+    expect(parsed.searchParams.get("mode")).toBeNull();
+  });
+
+  it("treats an unknown service type as a controlled error in listServices and OperationDetailView", async () => {
+    const unknownItem = { ...transferSample, type: "helicopter" };
+    const transport: typeof fetch = vi.fn(async (input) => {
+      const req = input instanceof Request ? input : new Request(String(input));
+      const body = req.url.endsWith("/services/unknown-1")
+        ? { data: unknownItem }
+        : {
+            data: [unknownItem],
             page: 1,
             has_more: false,
             as_of: "2030-01-15T08:00:00-04:00",
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        ),
-    );
+          };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
 
     const api = createOperationsApi("http://localhost", transport);
     await expect(api.listServices(membership, { date: "2030-01-15" })).rejects.toMatchObject({
@@ -179,21 +212,11 @@ describe("operations-api transfer narrowing", () => {
       code: "unsupported_service_type",
       uncertain: false,
     });
-  });
-
-  it("renders a controlled error panel in OperationDetailView when getService receives an excursion", async () => {
-    const transport: typeof fetch = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ data: excursionSample }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-    );
-
-    const api = createOperationsApi("http://localhost", transport);
-    await expect(api.getService(membership, excursionSample.id)).rejects.toBeInstanceOf(
-      ApiRequestError,
-    );
+    await expect(api.getService(membership, "unknown-1")).rejects.toMatchObject({
+      name: "ApiRequestError",
+      status: 422,
+      code: "unsupported_service_type",
+    });
 
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -207,14 +230,14 @@ describe("operations-api transfer narrowing", () => {
           operationsApi={api}
           membership={membership}
           csrfToken="csrf-1"
-          serviceId={excursionSample.id}
+          serviceId="unknown-1"
         />
       ),
     });
     const router = createRouter({
       routeTree: rootRoute.addChildren([detailRoute]),
       history: createMemoryHistory({
-        initialEntries: [`/app/operaciones/${excursionSample.id}`],
+        initialEntries: ["/app/operaciones/unknown-1"],
       }),
     });
 
@@ -225,10 +248,33 @@ describe("operations-api transfer narrowing", () => {
     );
 
     expect(await screen.findByText(es.operations.errors.loadDetailFailed)).toBeTruthy();
-    expect(screen.getByText(/excursión/i)).toBeTruthy();
+    expect(screen.getByText(es.operations.errors.unsupportedServiceType)).toBeTruthy();
   });
 
-  it("filters excursion-only changed_fields in getServiceEvents", async () => {
+  it("queries suppliers with excursion filter when provided", async () => {
+    const requestedUrls: string[] = [];
+    const transport: typeof fetch = vi.fn(async (input) => {
+      const req = input instanceof Request ? input : new Request(String(input));
+      requestedUrls.push(req.url);
+      return new Response(JSON.stringify({ data: [{ id: "sup-1", name: "Operadora Isla" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const api = createOperationsApi("http://localhost", transport);
+    const list = await api.listSuppliers(membership, {
+      service: "excursion",
+      excursion_id: excursionSample.excursion_id,
+    });
+
+    expect(list).toEqual([{ id: "sup-1", name: "Operadora Isla" }]);
+    const parsed = new URL(requestedUrls[0]);
+    expect(parsed.searchParams.get("service")).toBe("excursion");
+    expect(parsed.searchParams.get("excursion_id")).toBe(excursionSample.excursion_id);
+  });
+
+  it("preserves excursion and transfer changed_fields and filters unknown fields in getServiceEvents", async () => {
     const transport: typeof fetch = vi.fn(
       async () =>
         new Response(
@@ -236,19 +282,28 @@ describe("operations-api transfer narrowing", () => {
             data: [
               {
                 operation_id: "op-1",
-                mission_id: transferSample.mission_id,
+                mission_id: excursionSample.mission_id,
                 event_type: "route_changed",
                 actor_user_id: 1,
                 actor_name: "Ana",
                 reason: null,
-                changed_fields: ["scheduled_at", "supplier", "pickup"],
+                changed_fields: [
+                  "excursion",
+                  "service_date",
+                  "shift",
+                  "lodging",
+                  "pickup",
+                  "passengers",
+                  "supplier",
+                  "unknown_future_field",
+                ],
                 before: null,
                 after: {
-                  planning_status: "unassigned",
+                  planning_status: "assigned",
                   execution_status: "pending",
-                  route_changed: false,
+                  route_changed: true,
                   assignment: null,
-                  revision: 1,
+                  revision: 2,
                   closed: false,
                 },
                 occurred_at: "2030-01-15T08:00:00Z",
@@ -262,7 +317,15 @@ describe("operations-api transfer narrowing", () => {
     );
 
     const api = createOperationsApi("http://localhost", transport);
-    const events = await api.getServiceEvents(membership, transferSample.id);
-    expect(events.data[0].changed_fields).toEqual(["scheduled_at"]);
+    const events = await api.getServiceEvents(membership, excursionSample.id);
+    expect(events.data[0].changed_fields).toEqual([
+      "excursion",
+      "service_date",
+      "shift",
+      "lodging",
+      "pickup",
+      "passengers",
+      "supplier",
+    ]);
   });
 });

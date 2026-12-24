@@ -4,11 +4,13 @@ import type {
   OperationAttentionFlag,
   OperationChangedField,
   OperationEventAssignment,
+  OperationExcursionPickup,
   OperationExecutionStatus,
   OperationMissionEvent,
   OperationPlanningStatus,
   OperationRouteReviewInput,
   OperationService,
+  OperationServiceType,
   OperationTransitionInput,
 } from "../../api/operations-api";
 import { es } from "../../i18n/es";
@@ -69,6 +71,16 @@ export function formatOperationAttentionLabel(flag: OperationAttentionFlag): str
   return es.operations.attention[flag];
 }
 
+export function formatOperationExcursionPickupSummary(pickup: OperationExcursionPickup): string {
+  const parts = [pickup.lodging_name, pickup.time, pickup.location].filter(Boolean);
+  if (pickup.pending) {
+    return parts.length > 0
+      ? `${es.operations.excursion.pickupPendingCompact} · ${parts.join(" · ")}`
+      : es.operations.excursion.pickupPendingCompact;
+  }
+  return parts.length > 0 ? parts.join(" · ") : es.operations.detail.emptyValue;
+}
+
 export function formatOperationAssignmentSummary(assignment: OperationAssignment): string {
   if (!assignment) {
     return es.operations.assignment.unassigned;
@@ -81,23 +93,33 @@ export function formatOperationAssignmentSummary(assignment: OperationAssignment
   return extras.length > 0 ? `${supplierName} · ${extras.join(" · ")}` : supplierName;
 }
 
-function formatOperationEventAssignment(assignment: OperationEventAssignment): string {
+function formatOperationEventAssignment(
+  assignment: OperationEventAssignment,
+  serviceType: OperationServiceType = "transfer",
+): string {
   if (!assignment) {
     return es.operations.assignment.unassigned;
   }
   if (assignment.kind === "own") {
     return `${es.operations.assignment.ownKind} (${assignment.driver_name} · ${assignment.vehicle_label})`;
   }
-  const supplierLabel = assignment.supplier_name?.trim() || es.operations.assignment.supplierKind;
+  const supplierLabel =
+    assignment.supplier_name?.trim() ||
+    (serviceType === "excursion"
+      ? es.operations.assignment.excursionSupplierKind
+      : es.operations.assignment.supplierKind);
   const extras = [assignment.driver_name, assignment.vehicle_label].filter(Boolean);
   return extras.length > 0 ? `${supplierLabel} · ${extras.join(" · ")}` : supplierLabel;
 }
 
 export function formatOperationChangedFields(
   changedFields: readonly OperationChangedField[] | undefined,
+  serviceType: OperationServiceType = "transfer",
 ): string {
   if (!changedFields || changedFields.length === 0) {
-    return es.operations.detail.history.routeChangedFallback;
+    return serviceType === "excursion"
+      ? es.operations.detail.history.routeChangedFallbackExcursion
+      : es.operations.detail.history.routeChangedFallback;
   }
   const labels = changedFields.map(
     (field) => es.operations.detail.history.changedFieldNames[field],
@@ -110,7 +132,56 @@ export function formatOperationChangedFields(
   return `${es.operations.detail.history.changedPrefix} ${head} y ${tail}`;
 }
 
-export function formatOperationEventLines(event: OperationMissionEvent): readonly string[] {
+export interface PendingRouteChangeSummary {
+  readonly changed_fields: readonly OperationChangedField[];
+  readonly complete: boolean;
+}
+
+export function findPendingRouteChangeEvent(
+  events: readonly OperationMissionEvent[] | undefined,
+  hasMore = false,
+): PendingRouteChangeSummary | null {
+  if (!events) return null;
+
+  const pendingEvents: OperationMissionEvent[] = [];
+  let foundCleanState = false;
+
+  for (const event of events) {
+    if (!event.after.route_changed) {
+      foundCleanState = true;
+      break;
+    }
+    if (event.event_type === "route_changed") {
+      pendingEvents.push(event);
+    }
+  }
+
+  const changedFields: OperationChangedField[] = [];
+  const seen = new Set<OperationChangedField>();
+  for (const event of [...pendingEvents].reverse()) {
+    for (const field of event.changed_fields) {
+      if (!seen.has(field)) {
+        seen.add(field);
+        changedFields.push(field);
+      }
+    }
+  }
+
+  const complete = foundCleanState || !hasMore;
+  if (pendingEvents.length === 0 && complete) {
+    return null;
+  }
+
+  return {
+    changed_fields: changedFields,
+    complete,
+  };
+}
+
+export function formatOperationEventLines(
+  event: OperationMissionEvent,
+  serviceType: OperationServiceType = "transfer",
+): readonly string[] {
   const copy = es.operations.detail.history;
   const before = event.before;
   const after = event.after;
@@ -120,7 +191,7 @@ export function formatOperationEventLines(event: OperationMissionEvent): readonl
   }
 
   if (event.event_type === "route_changed") {
-    const lines = [formatOperationChangedFields(event.changed_fields)];
+    const lines = [formatOperationChangedFields(event.changed_fields, serviceType)];
     if (after.route_changed) {
       lines.push(es.operations.routeChangedBadge);
     }
@@ -128,7 +199,7 @@ export function formatOperationEventLines(event: OperationMissionEvent): readonl
   }
 
   if (event.event_type === "route_removed") {
-    return [copy.routeRemoved];
+    return [serviceType === "excursion" ? copy.routeRemovedExcursion : copy.routeRemoved];
   }
 
   if (event.event_type === "reservation_suspended") {
@@ -144,22 +215,25 @@ export function formatOperationEventLines(event: OperationMissionEvent): readonl
   }
 
   if (event.event_type === "route_reviewed") {
-    return [copy.routeReviewed];
+    return [serviceType === "excursion" ? copy.routeReviewedExcursion : copy.routeReviewed];
   }
 
   if (event.event_type === "unassigned") {
+    const base = serviceType === "excursion" ? copy.unassignedExcursion : copy.unassigned;
     if (before?.assignment) {
-      return [`${copy.unassigned} (${formatOperationEventAssignment(before.assignment)})`];
+      return [`${base} (${formatOperationEventAssignment(before.assignment, serviceType)})`];
     }
-    return [copy.unassigned];
+    return [base];
   }
 
   if (event.event_type === "assigned") {
-    const nextLabel = formatOperationEventAssignment(after.assignment);
+    const nextLabel = formatOperationEventAssignment(after.assignment, serviceType);
     if (before?.assignment) {
-      return [`${formatOperationEventAssignment(before.assignment)} → ${nextLabel}`];
+      return [`${formatOperationEventAssignment(before.assignment, serviceType)} → ${nextLabel}`];
     }
-    return [`${es.operations.actions.assign}: ${nextLabel}`];
+    return [
+      `${serviceType === "excursion" ? es.operations.actions.assignSupplier : es.operations.actions.assign}: ${nextLabel}`,
+    ];
   }
 
   // execution_transition
@@ -201,6 +275,7 @@ export type ReasonFormValues = {
 export function validateAssignDraft(
   values: AssignFormValues,
   requireReason: boolean,
+  serviceType: OperationServiceType = "transfer",
 ): {
   fieldErrors: Partial<Record<keyof AssignFormValues, string>>;
   driverName: string;
@@ -214,7 +289,7 @@ export function validateAssignDraft(
   const supplierId = values.supplier_id.trim();
   const cleanReason = values.reason.trim();
 
-  if (values.kind === "own") {
+  if (serviceType === "transfer" && values.kind === "own") {
     if (!driverName || driverName.length > 80) {
       fieldErrors.driver_name = es.operations.validation.driverRequired;
     }
@@ -223,13 +298,18 @@ export function validateAssignDraft(
     }
   } else {
     if (!supplierId) {
-      fieldErrors.supplier_id = es.operations.validation.supplierRequired;
+      fieldErrors.supplier_id =
+        serviceType === "excursion"
+          ? es.operations.validation.excursionSupplierRequired
+          : es.operations.validation.supplierRequired;
     }
-    if (driverName.length > 80) {
-      fieldErrors.driver_name = es.operations.validation.driverRequired;
-    }
-    if (vehicleLabel.length > 80) {
-      fieldErrors.vehicle_label = es.operations.validation.vehicleRequired;
+    if (serviceType === "transfer") {
+      if (driverName.length > 80) {
+        fieldErrors.driver_name = es.operations.validation.driverRequired;
+      }
+      if (vehicleLabel.length > 80) {
+        fieldErrors.vehicle_label = es.operations.validation.vehicleRequired;
+      }
     }
   }
 
@@ -268,20 +348,39 @@ export type RouteReviewCommandBody = Omit<OperationRouteReviewInput, "operation_
 
 export function buildAssignCommandBody(options: {
   expectedRevision: number;
+  serviceType?: OperationServiceType;
   kind: "own" | "supplier";
   driverName: string;
   vehicleLabel: string;
   supplierId: string;
   reason: string | null;
 }): AssignCommandBody {
-  const { expectedRevision, kind, driverName, vehicleLabel, supplierId, reason } = options;
-  if (kind === "own") {
+  const {
+    expectedRevision,
+    serviceType = "transfer",
+    kind,
+    driverName,
+    vehicleLabel,
+    supplierId,
+    reason,
+  } = options;
+  if (serviceType === "transfer" && kind === "own") {
     return {
       expected_revision: expectedRevision,
       assignment: {
         kind: "own",
         driver_name: driverName,
         vehicle_label: vehicleLabel,
+      },
+      ...(reason ? { reason } : {}),
+    };
+  }
+  if (serviceType === "excursion") {
+    return {
+      expected_revision: expectedRevision,
+      assignment: {
+        kind: "supplier",
+        supplier_id: supplierId,
       },
       ...(reason ? { reason } : {}),
     };
