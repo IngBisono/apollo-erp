@@ -36,6 +36,8 @@ export type ExcursionRateOptionsQuery = {
   adults: number;
   children: number;
   infants: number;
+  /** Only for unit rates, which use their own minimum when this is lower. */
+  units?: number;
 };
 
 export function createExcursionRatesApi(
@@ -163,6 +165,7 @@ export function createExcursionRatesApi(
                 adults: String(query.adults),
                 children: String(query.children),
                 infants: String(query.infants),
+                ...(query.units ? { units: String(query.units) } : {}),
               },
             },
             signal: bounded,

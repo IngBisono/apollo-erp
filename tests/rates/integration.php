@@ -360,6 +360,23 @@ fails(fn () => $revise(2, []), InvalidArgumentException::class);
 check($revise(2, ['active' => false])['active'] === false, 'A rate of an inactive excursion can be withdrawn');
 DB::table('apollo_excursions')->where('operator_id', RATE_OPERATOR)->update(['active' => true]);
 check($optionIds() === [$dop], 'A withdrawn rate is not offered');
+$eveningGroup = $add(['shift' => EVENING, 'unit' => 'group', 'child' => null, 'max' => 4, 'starts' => '2033-01-01', 'ends' => null]);
+check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($adjacent, $eveningGroup), 'A shift rate keeps general rates of another charge unit');
+$eveningPerson = $add(['shift' => EVENING, 'starts' => '2033-01-01', 'ends' => null]);
+check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($eveningPerson, $eveningGroup), 'A shift rate hides general rates of its charge unit');
+$unitIn2033 = fn (string $name, ?string $shift = null): string => $add(['shift' => $shift, 'unit' => 'unit', 'child' => null, 'name' => $name, 'capacity' => 2, 'starts' => '2033-01-01', 'ends' => null]);
+[$generalBuggy, $generalVan, $eveningBuggy] = [$unitIn2033('Buggy'), $unitIn2033('Van'), $unitIn2033(' BÚGGY ', EVENING)];
+check($optionIds(['shift' => EVENING, 'date' => '2033-01-01']) === $sorted($eveningPerson, $eveningGroup, $eveningBuggy, $generalVan), 'A shift rate only hides general rates of the same normalized unit name');
+check($optionIds(['date' => '2033-01-01']) === $sorted($adjacent, $generalBuggy, $generalVan), 'Another shift keeps its general unit rates');
+$quoted = fn (?int $units): array => array_column($app->make(ExcursionRateOptions::class)->options(RATE_OPERATOR,
+    new ExcursionRateSearch(EXCURSION, MORNING, '2033-01-01', 3, 0, 0, null, $units)), 'quote', 'id');
+foreach ([[null, 2, '160.00'], [1, 2, '160.00'], [3, 3, '240.00']] as [$units, $charged, $total]) {
+    $quote = $quoted($units);
+    check([$quote[$generalBuggy]['lines'][0]['quantity'], $quote[$generalBuggy]['total']] === [$charged, $total] && $quote[$adjacent]['total'] === '240.00',
+        'Requested units only raise unit rates above their minimum');
+}
+check(! array_key_exists('normalized_unit_name', $app->make(ExcursionRateOptions::class)->options(RATE_OPERATOR, new ExcursionRateSearch(EXCURSION, MORNING, '2033-01-01', 1, 0, 0))[0]),
+    'Options do not expose the normalized unit name');
 DB::table('apollo_excursion_shifts')->where('operator_id', RATE_OPERATOR)->where('id', EVENING)->update(['active' => false]);
 check($optionIds(['shift' => EVENING]) === [], 'An inactive shift has no rates');
 

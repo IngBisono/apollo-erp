@@ -162,7 +162,7 @@ export function parseCatalogUrlSearch(
   const valid_on = isValidCalendarDate(rawValidOn) ? rawValidOn : "";
   const rawExcursionId = (get("excursion_id") ?? "").trim().toLowerCase();
   const excursion_id = UUID_RE.test(rawExcursionId) ? rawExcursionId : "";
-  const rawShiftId = (get("shift_id") ?? "").trim();
+  const rawShiftId = (get("shift_id") ?? "").trim().toLowerCase();
   const shift_id = excursion_id && UUID_RE.test(rawShiftId) ? rawShiftId : "";
   const charge_unit = EXCURSION_CHARGE_UNITS.find((unit) => unit === get("charge_unit"));
   const currency = RATE_CURRENCIES.find((item) => item === get("currency"));

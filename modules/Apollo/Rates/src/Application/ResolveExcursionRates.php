@@ -27,8 +27,22 @@ final readonly class ResolveExcursionRates implements ExcursionRateOptions
 
         return array_map(static fn (array $rate): array => [
             ...$rate,
-            'quote' => ExcursionRateQuote::calculate($rate, $search->adults, $search->children, $search->infants),
+            'quote' => self::quote($rate, $search),
         ], $this->store->options($operator, $search, $agency));
+    }
+
+    /**
+     * @param  array{charge_unit: string, amount: string, child_amount: ?string, infant_amount: ?string, max_passengers: ?int, unit_capacity: ?int, ...}  $rate
+     * @return array{lines: list<array{concept: string, quantity: int, unit_amount: ?string, subtotal: ?string}>, total: ?string, total_status: string}
+     */
+    private static function quote(array $rate, ExcursionRateSearch $search): array
+    {
+        $quote = ExcursionRateQuote::calculate($rate, $search->adults, $search->children, $search->infants);
+        if ($rate['charge_unit'] !== 'unit' || $search->units === null || $search->units <= $quote['lines'][0]['quantity']) {
+            return $quote;
+        }
+
+        return ExcursionRateQuote::calculate($rate, $search->adults, $search->children, $search->infants, $search->units);
     }
 
     /** A null shift stands for every shift of the excursion. */

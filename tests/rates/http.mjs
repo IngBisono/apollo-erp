@@ -216,13 +216,20 @@ async function checkExcursionRates(admin, requests, { agency }) {
   const buggy = (await create({ agency_id: agency, charge_unit: 'unit', child_amount: null, unit_name: 'Buggy', unit_capacity: 2, amount: '75.50' })).data;
   const units = (await options({ agency_id: agency })).find(row => row.id === buggy.id).quote;
   assert.deepEqual([units.total, units.lines[0].quantity], ['151.00', 2]);
+  for (const [asked, total, quantity] of [['1', '151.00', 2], ['2', '151.00', 2], ['3', '226.50', 3], ['2997', '226273.50', 2997]]) {
+    const priced = await options({ agency_id: agency, units: asked });
+    const { quote } = priced.find(row => row.id === buggy.id);
+    assert.deepEqual([quote.total, quote.lines[0].quantity], [total, quantity]);
+    assert.equal(priced.find(row => row.id === special.id).quote.total, '160.05', 'Units never price a person rate');
+  }
 
   for (const invalid of [
     { infant_amount: undefined }, { shift_id: undefined }, { ends_on: '2030-01-01' }, { charge_unit: 'group' }, { charge_unit: 'service' },
     { max_passengers: 4 }, { charge_unit: 'unit', child_amount: null, unit_name: 'Van' }, { amount: 80 }, { amount: '0.00' }, { child_amount: '-1.00' },
     { excursion_id: randomUUID() }, { shift_id: randomUUID() }, { agency_id: randomUUID() }, { surcharge: '1.00' },
   ]) await create({ starts_on: '2035-01-01', ends_on: null, ...invalid }, 422);
-  for (const invalid of [{ adults: '0', children: '0' }, { adults: '1000' }, { adults: '-1' }, { date: '2030-02-30' }, { shift_id: 'x' }]) {
+  for (const invalid of [{ adults: '0', children: '0' }, { adults: '1000' }, { adults: '-1' }, { date: '2030-02-30' }, { shift_id: 'x' },
+    { units: '0' }, { units: '2998' }, { units: '1.5' }, { units: '-1' }, { units: '03' }, { units: '' }, { units: 'x' }]) {
     await admin(search(invalid), 'GET', undefined, 422);
   }
   for (const role of ['operations', 'support-enrolled']) {

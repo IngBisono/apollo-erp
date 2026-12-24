@@ -80,7 +80,7 @@ final class ApiFailureBoundary
         $publicError = ['code' => $code, 'message' => self::MESSAGES[$code]];
         if ($status === 422 && $code === 'validation_failed'
             && $request->is('api/apollo/v1/reservations', 'api/apollo/v1/reservations/*')
-            && in_array($error['field'] ?? null, ['type', 'email', 'excursion', 'excursion.shift_id', 'excursion.lodging_id', 'excursion.supplier_id'], true)) {
+            && in_array($error['field'] ?? null, ['type', 'email', 'excursion', 'excursion.shift_id', 'excursion.lodging_id', 'excursion.supplier_id', 'excursion.rate.units'], true)) {
             $publicError['field'] = $error['field'];
         }
         if ($status === 403 && $candidate === 'shared_partner_change_denied' &&
