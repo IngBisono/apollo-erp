@@ -237,7 +237,7 @@ export interface paths {
         };
         /**
          * List daily operational transfer services
-         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields.
+         * @description Requires operations.view. Reservations, sales and finance alone receive 403. Branch-scoped memberships see only their branch; branchless memberships see all operator services. Daily view for one America/Santo_Domingo business_date, sorted by scheduled_at and service id, up to 50 per page with derived server-side attention flags and no pricing fields. Services withdrawn by route removal, suspension or cancellation are excluded unless closed=true, which returns only those scheduled for the date when they were withdrawn.
          */
         readonly get: operations["listOperationServices"];
         readonly put?: never;
@@ -413,7 +413,7 @@ export interface paths {
         };
         /**
          * List reservations
-         * @description Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Sorted by first route or shift time, then ID.
+         * @description Lists transfers and excursions for the current membership and branch. Date and rate filters use the first transfer route or the excursion service date and pending rate. Mode filters apply to transfers. Every status is returned by default; status=suspended lists reservations awaiting a new date. Sorted by first route or shift time, then ID.
          */
         readonly get: operations["listReservations"];
         readonly put?: never;
@@ -476,9 +476,87 @@ export interface paths {
         readonly head?: never;
         /**
          * Revise a reservation
-         * @description Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. Replay with identical actor and intent returns the recorded snapshot.
+         * @description Requires reservations.write and canonical fields. Type is immutable. Retained transfer routes keep their IDs. Excursions revalidate availability if the product, date, shift or passenger counts change. A suspended reservation stays suspended and its changes reach Operations on reactivation. A cancelled reservation is rejected. Replay with identical actor and intent returns the recorded snapshot.
          */
         readonly patch: operations["reviseReservation"];
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}/suspend": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Suspend a reservation
+         * @description Requires reservations.suspend. Suspends the whole active reservation without changing its data and withdraws its missions from active operations. Rejected with service_in_progress if any service started or finished. Replay with identical actor and intent returns the recorded snapshot.
+         */
+        readonly post: operations["suspendReservation"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}/reactivate": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Reschedule and reactivate a suspended reservation
+         * @description Requires reservations.suspend and reservations.write. Saves the canonical fields and reactivates in one transaction. Places, availability, supplier and rates are validated as new. The date, time, route, excursion or shift must differ from the suspended reservation, and no service date may be past in America/Santo_Domingo. Surviving missions return pending and unassigned.
+         */
+        readonly post: operations["reactivateReservation"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/apollo/v1/reservations/{id}/cancel": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Cancel a reservation
+         * @description Requires reservations.cancel and a reason. Final from active or suspended. Withdraws its missions from active operations. Rejected with service_in_progress if any service started or finished. Replay with identical actor and intent returns the recorded snapshot.
+         */
+        readonly post: operations["cancelReservation"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
         readonly trace?: never;
     };
     readonly "/api/apollo/v1/reservations/{id}/voucher": {
@@ -1833,6 +1911,8 @@ export interface components {
             readonly reason?: string | null;
         };
         readonly OperationService: {
+            /** @description Why the service was withdrawn from active operations. Null while it is active. A withdrawn service keeps its last assignment and the schedule it had when withdrawn. */
+            readonly closed_cause: ("route_removed" | "reservation_suspended" | "reservation_cancelled") | null;
             readonly id: components["schemas"]["Uuid"];
             readonly mission_id: components["schemas"]["Uuid"];
             readonly revision: number;
@@ -1921,7 +2001,7 @@ export interface components {
             readonly operation_id: components["schemas"]["Uuid"];
             readonly mission_id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition" | "route_removed";
+            readonly event_type: "mission_created" | "route_changed" | "route_reviewed" | "assigned" | "unassigned" | "execution_transition" | "route_removed" | "reservation_suspended" | "reservation_cancelled" | "reservation_reactivated";
             readonly actor_user_id: number;
             readonly actor_name: string | null;
             readonly reason: string | null;
@@ -2132,6 +2212,9 @@ export interface components {
         };
         readonly ReservationSnapshot: components["schemas"]["TransferReservationSnapshot"] | components["schemas"]["ExcursionReservationSnapshot"];
         readonly TransferReservationSnapshot: {
+            readonly status: components["schemas"]["ReservationStatus"];
+            /** @description Internal reason for the current status. Never included in the voucher. */
+            readonly status_reason: string | null;
             readonly id: components["schemas"]["Uuid"];
             readonly code: string;
             /** @constant */
@@ -2159,6 +2242,9 @@ export interface components {
             readonly routes: readonly components["schemas"]["ReservationRouteSnapshot"][];
         };
         readonly ExcursionReservationSnapshot: {
+            readonly status: components["schemas"]["ReservationStatus"];
+            /** @description Internal reason for the current status. Never included in the voucher. */
+            readonly status_reason: string | null;
             readonly id: components["schemas"]["Uuid"];
             readonly code: string;
             /** @constant */
@@ -2187,6 +2273,9 @@ export interface components {
         };
         readonly Reservation: components["schemas"]["TransferReservation"] | components["schemas"]["ExcursionReservation"];
         readonly TransferReservation: {
+            readonly status: components["schemas"]["ReservationStatus"];
+            /** @description Internal reason for the current status. Never included in the voucher. */
+            readonly status_reason: string | null;
             readonly id: components["schemas"]["Uuid"];
             readonly code: string;
             /** @constant */
@@ -2215,6 +2304,9 @@ export interface components {
             readonly routes: readonly components["schemas"]["ReservationRoute"][];
         };
         readonly ExcursionReservation: {
+            readonly status: components["schemas"]["ReservationStatus"];
+            /** @description Internal reason for the current status. Never included in the voucher. */
+            readonly status_reason: string | null;
             readonly id: components["schemas"]["Uuid"];
             readonly code: string;
             /** @constant */
@@ -2526,6 +2618,7 @@ export interface components {
         };
         readonly ReservationVoucher: components["schemas"]["TransferReservationVoucher"] | components["schemas"]["ExcursionReservationVoucher"];
         readonly TransferReservationVoucher: {
+            readonly status: components["schemas"]["ReservationStatus"];
             readonly code: string;
             readonly revision: number;
             readonly holder_name: string;
@@ -2541,6 +2634,7 @@ export interface components {
             readonly type: "transfer";
         };
         readonly ExcursionReservationVoucher: {
+            readonly status: components["schemas"]["ReservationStatus"];
             readonly code: string;
             readonly revision: number;
             readonly holder_name: string;
@@ -2570,11 +2664,26 @@ export interface components {
         readonly ReservationVoucherResponse: {
             readonly data: components["schemas"]["ReservationVoucher"];
         };
-        /** @description Conflict envelope for reservations. service_in_progress is returned when the reservation's operational service is already in progress or completed. */
+        /**
+         * @description Commercial validity, separate from operational and financial states. Cancelled is final.
+         * @enum {string}
+         */
+        readonly ReservationStatus: "active" | "suspended" | "cancelled";
+        readonly ReservationSuspendInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly reason?: string | null;
+        };
+        readonly ReservationCancelInput: {
+            readonly operation_id: components["schemas"]["Uuid"];
+            readonly expected_revision: number;
+            readonly reason: string;
+        };
+        /** @description Conflict envelope for reservations. service_in_progress is returned when the reservation's operational service is already in progress or completed. reservation_cancelled rejects any change to a cancelled reservation. invalid_status_change rejects an action that does not apply to the current status. reschedule_required and service_date_past apply to reactivation. */
         readonly ReservationConflict: {
             readonly error: {
                 /** @enum {string} */
-                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable";
+                readonly code: "conflict" | "rate_changed" | "rate_available" | "rate_selection_required" | "service_in_progress" | "excursion_unavailable" | "reservation_cancelled" | "invalid_status_change" | "reschedule_required" | "service_date_past";
                 readonly message: string;
             };
         };
@@ -3911,6 +4020,7 @@ export interface operations {
                 readonly planning_status?: "unassigned" | "assigned";
                 readonly execution_status?: "pending" | "in_progress" | "completed";
                 readonly mode?: "private" | "shared";
+                readonly closed?: "true" | "false";
                 /** @description Canonical decimal text only: no zeros prefix, fractions, exponent, empty or array. Other filters rejected. No global count or arbitrary page size. */
                 readonly page?: components["parameters"]["Page"];
             };
@@ -4155,6 +4265,7 @@ export interface operations {
                 readonly mode?: "private" | "shared";
                 readonly rate_status?: "authorized" | "pending";
                 readonly type?: "transfer" | "excursion";
+                readonly status?: components["schemas"]["ReservationStatus"];
             };
             readonly header: {
                 /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
@@ -4307,6 +4418,159 @@ export interface operations {
                 };
             };
             /** @description Revision, operation or rate resolution conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid reservation input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationValidationError"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly suspendReservation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationSuspendInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Suspended reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationResponse"];
+                };
+            };
+            /** @description Revision, operation, status or operational service conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid reservation input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationValidationError"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly reactivateReservation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationRevision"];
+            };
+        };
+        readonly responses: {
+            /** @description Reactivated reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationResponse"];
+                };
+            };
+            /** @description Revision, operation, status, schedule, availability or rate conflict */
+            readonly 409: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationConflict"];
+                };
+            };
+            /** @description Invalid reservation input */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationValidationError"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly cancelReservation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+                /** @description Current token from GET /session; server sessions are also required before authentication. Same-origin policy applies; not an authorization credential. */
+                readonly "X-CSRF-TOKEN": components["parameters"]["Csrf"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["ReservationCancelInput"];
+            };
+        };
+        readonly responses: {
+            /** @description Cancelled reservation */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationResponse"];
+                };
+            };
+            /** @description Revision, operation, status or operational service conflict */
             readonly 409: {
                 headers: {
                     readonly [name: string]: unknown;

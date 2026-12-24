@@ -15,6 +15,8 @@ use Apollo\Operations\Domain\OperationStateConflict;
 use Apollo\Operations\Domain\OperationText;
 use Apollo\Parties\Contracts\SupplierDirectory;
 use Apollo\Reservations\Contracts\OperationalRouteDirectory;
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 
 final readonly class Operations
@@ -49,31 +51,33 @@ final readonly class Operations
     }
 
     /**
-     * @param  array{planning_status?: string, execution_status?: string, mode?: string}  $filters
+     * @param  array{planning_status?: string, execution_status?: string, mode?: string, closed?: bool}  $filters
      * @return array{data: list<array<string, mixed>>, page: int, has_more: bool, as_of: string}
      */
     public function listServices(string $date, array $filters, int $page): array
     {
         $actor = $this->access->authorizeAny(self::VIEW);
         $asOf = $this->clock->now();
-        $routes = $this->routes->byBusinessDate($actor->operatorId, $actor->branchId, $date, $filters['mode'] ?? null);
-        if ($routes === []) {
-            return [
-                'data'     => [],
-                'page'     => $page,
-                'has_more' => false,
-                'as_of'    => OperationText::formatBusinessInstant($asOf),
-            ];
+        $mode = $filters['mode'] ?? null;
+        $withdrawn = $filters['closed'] ?? false;
+        if ($withdrawn) {
+            $bundles = $this->store->withdrawnOn($actor->operatorId, $actor->branchId, $date, $filters);
+            $routes = $this->routes->byRouteIds($actor->operatorId, $actor->branchId, array_keys($bundles));
+        } else {
+            $routes = $this->routes->byBusinessDate($actor->operatorId, $actor->branchId, $date, $mode);
+            $bundles = $this->store->byRouteIds($actor->operatorId, $actor->branchId, array_keys($routes), $filters);
         }
-
-        $bundles = $this->store->byRouteIds($actor->operatorId, $actor->branchId, array_keys($routes), $filters);
         $combined = [];
         foreach ($bundles as $routeId => $bundle) {
             if (! isset($routes[$routeId])) {
                 continue;
             }
+            $route = self::atWithdrawal($routes[$routeId], $bundle['mission']);
+            if ($withdrawn && ($route['business_date'] !== $date || ($mode !== null && $route['mode'] !== $mode))) {
+                continue;
+            }
             $combined[] = [
-                'route'   => $routes[$routeId],
+                'route'   => $route,
                 'service' => $bundle['service'],
                 'mission' => $bundle['mission'],
                 'stops'   => $bundle['stops'],
@@ -341,7 +345,32 @@ final readonly class Operations
             ? []
             : $this->suppliers->supplierNames($operator, [(string) $mission['supplier_id']]);
 
-        return OperationServiceProjection::project($route, $service, $mission, $stops, $supplierNames, $this->clock->now());
+        return OperationServiceProjection::project(
+            self::atWithdrawal($route, $mission), $service, $mission, $stops, $supplierNames, $this->clock->now(),
+        );
+    }
+
+    /**
+     * Keeps a withdrawn service on the schedule Operations knew, even if the suspended reservation is edited later.
+     *
+     * @param  array<string, mixed>  $route
+     * @param  array<string, mixed>  $mission
+     * @return array<string, mixed>
+     */
+    private static function atWithdrawal(array $route, array $mission): array
+    {
+        if (($mission['closed_scheduled_at'] ?? null) === null) {
+            return $route;
+        }
+        $scheduledAt = new DateTimeImmutable($mission['closed_scheduled_at']);
+        $formatted = OperationText::formatBusinessInstant($scheduledAt);
+
+        return [
+            ...$route,
+            'scheduled_at'  => $formatted,
+            'sort_instant'  => $scheduledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z'),
+            'business_date' => substr($formatted, 0, 10),
+        ];
     }
 
     /**

@@ -10,10 +10,12 @@ use Apollo\Reservations\Application\ReservationConflict;
 use Apollo\Reservations\Application\ReservationFieldInvalid;
 use Apollo\Reservations\Application\ReservationNotFound;
 use Apollo\Reservations\Application\Reservations;
+use Apollo\Reservations\Application\ReservationStatusCommand;
 use Apollo\Reservations\Domain\ExcursionReservationInput;
 use Apollo\Reservations\Domain\RateChoice;
 use Apollo\Reservations\Domain\ReservationHeaderInput;
 use Apollo\Reservations\Domain\ReservationRouteInput;
+use Apollo\Reservations\Domain\ReservationStatus;
 use Apollo\Reservations\Domain\ReservationText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,6 +50,7 @@ final readonly class ReservationController
                 'holder'      => ['sometimes', 'required', 'string', 'max:160', self::SINGLE_LINE, self::NONBLANK],
                 'agency_id'   => $this->idRules(),
                 'type'        => ['sometimes', 'required', Rule::in(['transfer', 'excursion'])],
+                'status'      => ['sometimes', 'required', Rule::enum(ReservationStatus::class)],
                 'mode'        => ['sometimes', 'required', Rule::in(ReservationRouteInput::MODES)],
                 'rate_status' => ['sometimes', 'required', Rule::in(['authorized', 'pending'])],
                 'page'        => $this->pageRules(),
@@ -101,18 +104,51 @@ final readonly class ReservationController
         });
     }
 
+    public function suspend(Request $request, string $id): JsonResponse
+    {
+        return $this->changeStatus($request, $id, ReservationStatus::Suspended);
+    }
+
+    public function cancel(Request $request, string $id): JsonResponse
+    {
+        return $this->changeStatus($request, $id, ReservationStatus::Cancelled);
+    }
+
+    public function reactivate(Request $request, string $id): JsonResponse
+    {
+        return $this->saveReservation($request, $id, true);
+    }
+
     public function change(Request $request, ?string $id = null): JsonResponse
     {
-        return $this->respond(function () use ($request, $id): array {
+        return $this->saveReservation($request, $id, false);
+    }
+
+    private function changeStatus(Request $request, string $id, ReservationStatus $target): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id, $target): array {
+            $presence = $target === ReservationStatus::Cancelled ? ['required'] : ['sometimes', 'nullable'];
+            $input = $this->validate($this->jsonBody($request), [
+                'operation_id'      => $this->idRules(required: true),
+                'expected_revision' => ['required', 'integer:strict', 'between:1,2147483646'],
+                'reason'            => [...$presence, 'string', 'max:500', self::MULTILINE, self::NONBLANK],
+            ]);
+
+            return ['data' => $this->reservations->changeStatus(new ReservationStatusCommand(
+                $id,
+                $input['operation_id'],
+                $input['expected_revision'],
+                $target,
+                $input['reason'] ?? null,
+            ))];
+        });
+    }
+
+    private function saveReservation(Request $request, ?string $id, bool $reactivate): JsonResponse
+    {
+        return $this->respond(function () use ($request, $id, $reactivate): array {
             $creating = $id === null;
-            if ($request->query() !== [] || ! $request->isJson() || strlen($request->getContent()) > self::MAX_BODY_BYTES) {
-                throw new InvalidArgumentException('A JSON command is required.');
-            }
-            $body = json_decode($request->getContent(), false, 16, JSON_THROW_ON_ERROR);
-            if (! $body instanceof stdClass) {
-                throw new InvalidArgumentException('Invalid command body.');
-            }
-            $raw = (array) $body;
+            $raw = $this->jsonBody($request);
             $source = $raw['source'] ?? null;
             if (! is_string($source) || ! in_array($source, ReservationHeaderInput::SOURCES, true)) {
                 throw new InvalidArgumentException('Invalid reservation source.');
@@ -160,6 +196,7 @@ final readonly class ReservationController
                 $type === 'transfer' ? $this->parseRoutes($raw['routes'], $creating) : [],
                 $type === 'excursion' ? $this->parseExcursion($raw['excursion']) : null,
                 $implicitTransfer,
+                $reactivate,
             ))];
         });
     }
@@ -305,6 +342,20 @@ final readonly class ReservationController
         ]);
 
         return RateChoice::authorized($validated['id'], $validated['revision']);
+    }
+
+    /** @return array<string, mixed> */
+    private function jsonBody(Request $request): array
+    {
+        if ($request->query() !== [] || ! $request->isJson() || strlen($request->getContent()) > self::MAX_BODY_BYTES) {
+            throw new InvalidArgumentException('A JSON command is required.');
+        }
+        $body = json_decode($request->getContent(), false, 16, JSON_THROW_ON_ERROR);
+        if (! $body instanceof stdClass) {
+            throw new InvalidArgumentException('Invalid command body.');
+        }
+
+        return (array) $body;
     }
 
     /** @param array<string, mixed> $rules @return array<string, mixed> */

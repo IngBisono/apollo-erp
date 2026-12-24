@@ -10,7 +10,12 @@ final readonly class RouteSyncRequest
 {
     public const CHANGEABLE_FIELDS = ['origin', 'destination', 'scheduled_at', 'mode', 'passengers', 'flight', 'lead_name'];
 
-    /** @param list<string> $changedFields */
+    /**
+     * @param  list<string>  $changedFields
+     * @param  ?RouteWithdrawalCause  $withdrawal  Withdraws the service from active operations for this cause.
+     * @param  bool  $isReactivation  Returns a service withdrawn by suspension to pending and unassigned.
+     * @param  ?string  $scheduledAt  Schedule being withdrawn; required with a withdrawal.
+     */
     public function __construct(
         public string $operatorId,
         public string $operationId,
@@ -23,10 +28,13 @@ final readonly class RouteSyncRequest
         public array $changedFields,
         public string $occurredAt,
         public TransferRouteKind $kind,
-        public bool $isRemoval = false,
+        public ?RouteWithdrawalCause $withdrawal = null,
+        public bool $isReactivation = false,
+        public ?string $scheduledAt = null,
     ) {
-        if (($isCreate && $isRemoval)
-            || (($isCreate || $isRemoval) && $changedFields !== [])
+        if ((int) $isCreate + (int) ($withdrawal !== null) + (int) $isReactivation > 1
+            || (($isCreate || $withdrawal !== null || $isReactivation) && $changedFields !== [])
+            || ($withdrawal !== null) !== ($scheduledAt !== null)
             || count(array_unique($changedFields)) !== count($changedFields)) {
             throw new InvalidArgumentException('Invalid changed fields list.');
         }

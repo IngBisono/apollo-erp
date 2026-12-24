@@ -455,6 +455,20 @@ export function formatReservationChangeSummary(
 
   const lines: string[] = [];
 
+  if (before.status !== after.status) {
+    lines.push(
+      es.catalog.history.fieldChange(
+        es.reservations.statusLabel,
+        es.reservations.statusNames[before.status],
+        es.reservations.statusNames[after.status],
+      ),
+    );
+    if (after.status_reason) {
+      lines.push(
+        es.catalog.history.fieldInitial(es.reservations.statusReason, after.status_reason),
+      );
+    }
+  }
   if (before.holder_name !== after.holder_name) {
     lines.push(
       es.catalog.history.fieldChange(fields.holder_name, before.holder_name, after.holder_name),

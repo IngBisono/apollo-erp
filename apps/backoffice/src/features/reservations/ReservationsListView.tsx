@@ -19,6 +19,7 @@ import {
 } from "../../lib/url-filters";
 import { isValidCalendarDate, todayInSantoDomingo } from "../catalog/catalog-format";
 import { formatTransferModeLabel } from "../catalog/rates-helpers";
+import { ReservationStatusBadge } from "./ReservationStatusBadge";
 import {
   formatReservationChannelAgency,
   formatReservationRouteTotal,
@@ -221,6 +222,11 @@ export function ReservationsListView({
       ),
     },
     {
+      key: "status",
+      header: es.reservations.statusLabel,
+      render: (item) => <ReservationStatusBadge status={item.status} />,
+    },
+    {
       key: "holder",
       header: es.reservations.columns.holder,
       render: (item) => item.holder_name,
@@ -310,7 +316,7 @@ export function ReservationsListView({
             <Eye aria-hidden="true" />
             {es.reservations.actions.view}
           </Link>
-          {canWrite && (
+          {canWrite && item.status !== "cancelled" && (
             <Link
               to="/app/reservaciones/$reservationId/editar"
               params={{ reservationId: item.id }}

@@ -249,6 +249,8 @@ const inheritedRouteTravelers = {
 const sampleReservation: Reservation = {
   id: "77777777-7777-4777-8777-777777777771",
   code: "R-0001",
+  status: "active",
+  status_reason: null,
   type: "transfer",
   branch_id: "puj-01",
   holder_name: "Elena Navarro",
@@ -302,6 +304,7 @@ const sampleReservation: Reservation = {
 const sampleVoucher: ReservationVoucher = {
   type: "transfer",
   code: "R-0001",
+  status: "active",
   revision: 1,
   holder_name: "Elena Navarro",
   members: ["Marco Navarro", "Lucas Navarro"],
@@ -2463,6 +2466,8 @@ describe("Review points 1 to 10 on #203", () => {
     const baseSnapshot: ReservationSnapshot = {
       id: sampleReservation.id,
       code: sampleReservation.code,
+      status: "active",
+      status_reason: null,
       type: "transfer",
       branch_id: "puj-01",
       holder_name: sampleReservation.holder_name,
@@ -2559,6 +2564,31 @@ describe("Review points 1 to 10 on #203", () => {
     expect(diffLines1.some((line) => line.includes("rev. 1") && line.includes("rev. 2"))).toBe(
       true,
     );
+
+    const suspensionLines = formatReservationChangeSummary(
+      {
+        operation_id: "op-status",
+        entity_id: baseSnapshot.id,
+        actor_user_id: 7,
+        actor_name: "Sofía Peña",
+        before: baseSnapshot,
+        after: {
+          ...baseSnapshot,
+          status: "suspended",
+          status_reason: "Vuelo cancelado",
+          revision: 2,
+        },
+        occurred_at: "2026-12-17T12:00:00Z",
+      },
+      {
+        resolvePlaceName: (id) => id,
+        resolveAgencyName: () => "Agencia",
+        resolveRepresentativeName: () => "—",
+      },
+    );
+    expect(suspensionLines).toHaveLength(2);
+    expect(suspensionLines[0]).toContain("Vigente → Suspendida");
+    expect(suspensionLines[1]).toContain("Vuelo cancelado");
 
     // Same-source representative change
     const repBefore: ReservationSnapshot = {
@@ -2992,6 +3022,7 @@ describe("Review points 1 to 10 on #203", () => {
     const multiVoucher: ReservationVoucher = {
       type: "transfer",
       code: multiRouteReservation.code,
+      status: "active",
       revision: multiRouteReservation.revision,
       holder_name: multiRouteReservation.holder_name,
       members: multiRouteReservation.members,
@@ -3043,6 +3074,61 @@ describe("Review points 1 to 10 on #203", () => {
     expect(screen.getAllByText("Fecha y hora de recogida")).toHaveLength(2);
     expect(screen.getByRole("link", { name: es.catalog.actions.edit })).toBeTruthy();
   });
+
+  it.each([
+    ["active", null, true],
+    ["suspended", "Vuelo cancelado", true],
+    ["cancelled", "Solicitud del cliente", false],
+  ] as const)(
+    "shows the %s status in list and detail, with edit only while it can change",
+    async (status, status_reason, editable) => {
+      const reservation: Reservation = { ...sampleReservation, status, status_reason };
+      const mocks = buildMockApis({
+        reservations: {
+          getReservation: vi.fn().mockResolvedValue(reservation),
+          listReservations: vi
+            .fn()
+            .mockResolvedValue({ data: [reservation], page: 1, has_more: false }),
+        },
+      });
+      const list = renderWithReservationRouter(({ search, setSearch }) => (
+        <ReservationsListView
+          reservationsApi={mocks.reservationsApi}
+          partiesApi={mocks.partiesApi}
+          membership={adminMembership}
+          search={search}
+          onSearchChange={setSearch}
+        />
+      ));
+      const row = within(await screen.findByRole("row", { name: /R-0001/ }));
+      expect(row.getByText(es.reservations.statusNames[status])).toBeTruthy();
+      expect(row.queryByRole("link", { name: es.reservations.actions.edit }) !== null).toBe(
+        editable,
+      );
+      list.unmount();
+
+      renderWithReservationRouter(
+        () => (
+          <ReservationDetailView
+            reservationsApi={mocks.reservationsApi}
+            catalogApi={mocks.catalogApi}
+            partiesApi={mocks.partiesApi}
+            membership={adminMembership}
+            reservationId={reservation.id}
+          />
+        ),
+        `/app/reservaciones/${reservation.id}`,
+      );
+      expect(await screen.findByText(es.reservations.statusNames[status])).toBeTruthy();
+      expect(screen.queryByText(es.reservations.statusReason) !== null).toBe(
+        status_reason !== null,
+      );
+      if (status_reason) expect(screen.getByText(status_reason)).toBeTruthy();
+      expect(screen.queryByRole("link", { name: es.reservations.actions.edit }) !== null).toBe(
+        editable,
+      );
+    },
+  );
 
   it.each([
     ["arrival", "de llegada"],
@@ -3423,6 +3509,7 @@ describe("Review points 1 to 10 on #203", () => {
           voucher={{
             type: "transfer",
             code: "R-0090",
+            status: "active",
             revision: 1,
             holder_name: "Elena Navarro",
             members: [],
