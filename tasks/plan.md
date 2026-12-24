@@ -1,9 +1,9 @@
 # Plan maestro de Apollo
 
-Última actualización: 2026-10-29
+Última actualización: 2026-12-24
 Estado: desarrollo local autorizado; M0 completado y verificado; M1 en curso; módulos turísticos aún no implementados
 
-Actualización 2026-12-17: ADR-0029 y ADR-0030 reducen el alcance (spike S1 completado en `docs/audits/keycloak-spike-2026-12.md`: Keycloak aplazado hasta incorporar Krayin o portales externos y `modules/Apollo/Identity` conservado en el Tramo 1, con lo pendiente detenido; respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Punto de partida: `docs/project/claude-code-handoff.md`.
+Actualización 2026-12-17: ADR-0029 y ADR-0030 reducen el alcance (spike S1 completado en `docs/audits/keycloak-spike-2026-12.md`: Keycloak aplazado y `modules/Apollo/Identity` conservado en el Tramo 1, con lo pendiente detenido; respaldos a R2, MVP en dos tramos, aislamiento multioperador diferido, gobernanza ligera). Actualización 2026-12-24: completado el spike S3 (`docs/audits/krayin-spike-2026-12.md`), se descarta Krayin, se cierra `#184` y todo el CRM (`M5`, `#36` a `#43`) pasa a después del MVP; el Tramo 2 queda solo con finanzas básicas sin pasarela, el perfil `Ventas` en `Identity` se conserva sin tocar código y Keycloak solo se reevaluará al abrir portales externos. Punto de partida: `docs/project/claude-code-handoff.md`.
 
 Base integrada: `docs/development/core-foundation.md`, `docs/audits/aureus-adoption.md` y ADR-0017 (PR #66, issue #4 cerrado). No se adelantan los portales, la PWA ni producción. ADR-0025 restablece GitHub Actions como autoridad de integración, con filtros rápidos antes del push. El ruleset 24605906 de `main` debe requerir únicamente `ci-required` como check y exigir ramas actualizadas. Se conservan PR, conversaciones resueltas, ausencia de bypass y restricciones de borrado y force-push. La evidencia histórica de M0 permanece en `docs/project/m0-verification-2026-10-06.md`.
 
@@ -78,7 +78,7 @@ El objetivo no es reproducir Travel Easy. Apollo debe mantener sus capacidades n
 
 ### Alcance aprobado del MVP interno
 
-El MVP incluye plataforma segura, catálogos y tarifas, reservaciones de traslados y excursiones, operaciones internas manuales, CRM esencial y Finanzas básica. Portal B2B, PWA de choferes, venta directa B2C, optimización avanzada, nómina, presupuestos/cierres avanzados y emisión e-CF real se entregan después. La secuencia y el límite vinculante están en ADR-0011 y ADR-0012.
+El MVP incluye plataforma segura, catálogos y tarifas, reservaciones de traslados y excursiones, operaciones internas manuales y Finanzas básica sin pasarela en el Tramo 2 (precisión de 2026-12-24 en ADR-0029/0030). CRM (M5, pospuesto a después del MVP tras descartar Krayin en `#184`), portal B2B, PWA de choferes, venta directa B2C, optimización avanzada, nómina, presupuestos/cierres avanzados y emisión e-CF real se entregan después. La secuencia y el límite vinculante están en ADR-0011, ADR-0012, ADR-0029 y ADR-0030.
 
 ## 2. Decisión de plataforma
 
@@ -89,7 +89,7 @@ El MVP incluye plataforma segura, catálogos y tarifas, reservaciones de traslad
 | AureusERP | Núcleo ERP y financiero: usuarios, roles, empresas, contactos, ventas, compras, facturas, pagos y contabilidad | Línea base fijada al commit `070cacc4ec39939ac3ddbf3f62cbad8bbd0000a9`. Se extiende con plugins/adaptadores; los upgrades requieren PR de compatibilidad y el núcleo no se altera salvo ADR excepcional. |
 | Atomic CRM | Base de patrones y componentes para CRM, formularios, listas, actividad y pipeline | Se reutilizan componentes MIT seleccionados y adaptados al API de Apollo. No se conserva Supabase como segundo backend. Telemetría desactivada por defecto. |
 | Voyant | Excluido del MVP | No incorporar código, paquetes, interfaz ni dependencias. El repositorio y su licencia no pudieron verificarse; solo queda como antecedente conceptual documentado en ADR-0010. |
-| Krayin | Referencia para CRM, atributos configurables, pipelines y actividad comercial | Código solo si aporta una pieza aislada, MIT, probada y sin duplicar Atomic/Aureus. |
+| Krayin | Descartado tras el spike S3 (`#184`, `docs/audits/krayin-spike-2026-12.md`); queda solo como referencia funcional histórica | No incorporar código, paquetes ni su stack separado; al retomar CRM tras el MVP el punto de partida es CRM propio (ADR-0029 §5). |
 | Bagisto | Futura capa B2C: catálogo público, checkout y experiencia de compra | Fase posterior. Consume el API de Apollo; no crea una contabilidad, cliente o inventario paralelo. |
 | ERPNext | Referencia funcional de Desk, listas, filtros, calendario, Gantt y Kanban | GPL-3.0: referencia, no copia de código dentro del producto comercial. |
 | Odoo | Referencia de CRM, actividad siguiente, vistas kanban, filtros y experiencia integrada | Community usa LGPL-3.0 y los add-ons pueden variar: referencia por defecto, sin copiar módulos. |
@@ -446,6 +446,8 @@ La optimización avanzada, el GPS permanente en segundo plano y la comunicación
 
 ### Fase 5 — CRM y ventas
 
+> Alcance vigente (precisión 2026-12-24 de ADR-0029/0030): el CRM completo (`M5`, `#36` a `#43`) sale del MVP y pasa a después del MVP. Krayin queda descartado y `#184` cerrado (`docs/audits/krayin-spike-2026-12.md`); cuando se retome tras el MVP el punto de partida es CRM propio según ADR-0029 §5 (el detalle siguiente permanece como especificación futura).
+
 - **Cuentas, agencias y contactos 360°:** maestro canónico de Partes, segmentación, jerarquías y permisos.
 - **Inbox comercial y captura:** fuentes, detección de duplicados, asignación y cobertura de ausencias.
 - **Leads, oportunidades y requerimiento turístico:** pipeline B2B/B2C/grupos/VIP con formularios progresivos.
@@ -719,7 +721,7 @@ Travel Easy se conserva como núcleo oficial durante el desarrollo. Apollo empie
 
 ## 13. Licencias y comercialización
 
-- Mantener licencias y avisos de AureusERP, Atomic, Krayin y Bagisto (MIT) y de toda dependencia aprobada. No atribuir Apache-2.0 a código de Voyant que no pudo verificarse.
+- Mantener licencias y avisos de AureusERP, Atomic y Bagisto (MIT) y de toda dependencia aprobada. No atribuir Apache-2.0 a código de Voyant que no pudo verificarse.
 - Permitir dependencias LGPL-2.1/LGPL-3.0 y MPL-2.0 con revisión por paquete/archivo, cumplimiento de avisos, fuente y reemplazo/re-enlace cuando corresponda; las modificaciones copyleft conservan su licencia.
 - Mantener un ledger de procedencia por archivo o componente reutilizado.
 - Generar SBOM en cada release.

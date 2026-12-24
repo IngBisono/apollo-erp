@@ -196,10 +196,9 @@ jobs:
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
     runs-on: ubuntu-24.04
-    # Includes three local release builds and a real migration/rollback drill. The run of
-    # a91f705 spent 39.3 minutes before its last step; the custody steps (about 7 minutes)
-    # now run in the `custody` job, so the remainder is about 32 minutes plus the last
-    # step. The limit keeps a margin of more than 25% over that.
+    # The laboratory, browser, release and trace steps run in the `browser` job. The run of
+    # 14d6e01 was cancelled at 45 minutes; without those steps (about 18 minutes) the
+    # remainder is about 27 minutes on that slow runner.
     timeout-minutes: 45
     env:
       COMPOSER_CACHE_DIR: /home/runner/.cache/composer
@@ -328,6 +327,50 @@ jobs:
         run: node --test tests/contracts/platform-inventory.test.mjs
       - name: Verify API, session and queue isolation across two dedicated installations
         run: node tests/isolation/api.mjs
+
+  browser:
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-24.04
+    # Laboratory, real browser flows, three local release builds with migration and rollback,
+    # and dedicated traces: about 20 minutes measured in `core` on a slow runner (14d6e01),
+    # moved out to keep both jobs under their limits.
+    timeout-minutes: 35
+    env:
+      COMPOSER_CACHE_DIR: /home/runner/.cache/composer
+    steps:
+      - name: Checkout Apollo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/backoffice/package-lock.json
+            tools/api-contracts/package-lock.json
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3.35'
+          extensions: bcmath, curl, fileinfo, gd, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sodium, zip
+          tools: composer:2.10.3
+          coverage: none
+      - name: Prepare the approved lock for the Composer cache
+        run: node scripts/ci/prepare-core-cache.mjs
+      - name: Cache Composer distribution archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/core/composer.lock', 'patches/aureuserp/*.patch') }}
+      - name: Materialize pinned core
+        run: node scripts/setup-core.mjs
+      - name: Acquire PostgreSQL image with bounded transient retries
+        run: node scripts/ci/acquire-postgres.mjs
+      - name: Install contract tooling
+        run: npm --prefix tools/api-contracts ci --ignore-scripts
       - name: Verify laboratory architecture and PHP quality
         run: |
           node scripts/verify-lab.mjs unit
@@ -519,7 +562,7 @@ jobs:
         run: node scripts/legal-inventory.mjs --verify-sources
 
   ci-required:
-    needs: [changes, baseline-linux, baseline-windows, frontend, core, custody, legal]
+    needs: [changes, baseline-linux, baseline-windows, frontend, core, browser, custody, legal]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -530,13 +573,16 @@ jobs:
           CI_DRAFT: ${{ github.event.pull_request.draft }}
           CI_RESULTS: ${{ join(needs.*.result, ' ') }}
           CI_CORE: ${{ needs.core.result }}
+          CI_BROWSER: ${{ needs.browser.result }}
           CI_CUSTODY: ${{ needs.custody.result }}
         run: |
-          # `custody` runs under the same condition as `core`: it cannot be skipped alone.
-          if [[ "$CI_CORE" == skipped && "$CI_CUSTODY" != skipped ]] || [[ "$CI_CORE" != skipped && "$CI_CUSTODY" == skipped ]]; then
-            echo "CI job result: core=$CI_CORE custody=$CI_CUSTODY"
-            exit 1
-          fi
+          # `browser` and `custody` run under the same condition as `core`: neither can be skipped alone.
+          for paired in "$CI_BROWSER" "$CI_CUSTODY"; do
+            if [[ "$CI_CORE" == skipped && "$paired" != skipped ]] || [[ "$CI_CORE" != skipped && "$paired" == skipped ]]; then
+              echo "CI job result: core=$CI_CORE browser=$CI_BROWSER custody=$CI_CUSTODY"
+              exit 1
+            fi
+          done
           if [[ "$CI_DRAFT" == true ]]; then
             echo "draft: CI no ejecutado"
             exit 1

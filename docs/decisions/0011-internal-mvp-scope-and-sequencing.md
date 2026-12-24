@@ -9,13 +9,15 @@ Apollo debe reemplazar gradualmente procesos internos de Alcega Travel y luego c
 
 ## Decisión
 
+> Nota (2026-12-24): la precisión de [ADR-0029](0029-sustituir-codigo-a-medida-por-servicios-de-terceros.md) y [ADR-0030](0030-mvp-en-dos-tramos-y-gobernanza-ligera.md) saca el CRM completo (M5) a después del MVP y deja el Tramo 2 con finanzas básicas sin pasarela.
+
 El primer MVP será un **back-office interno** compuesto por:
 
 - identidad, perfiles, permisos y aislamiento por operador;
 - datos maestros, catálogo turístico, contratos y tarifarios;
 - reservaciones de traslados y excursiones;
 - operaciones manuales, proveedores, incidencias y costos;
-- CRM/Ventas esencial para cuentas, oportunidades, actividades, cotizaciones y traspaso a Reservaciones;
+- CRM/Ventas esencial para cuentas, oportunidades, actividades, cotizaciones y traspaso a Reservaciones (enmendado: fuera del MVP desde el 2026-12-24);
 - Finanzas básicas conforme a ADR-0012.
 
 La construcción comenzará con un corte vertical pequeño de llegada `PUJ → hotel`: maestros mínimos, tarifa explicable, reserva, servicio operativo/misión, asignación y documento financiero mínimo. Ese corte prueba contratos y límites antes de ampliar horizontalmente.
