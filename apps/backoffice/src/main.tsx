@@ -14,7 +14,7 @@ import { ApplicationShell } from "./components/ApplicationShell";
 import { AccessWorkspace } from "./features/identity/AccessWorkspace";
 import { PasswordRecovery } from "./features/identity/PasswordRecovery";
 import { consumePasswordRecoveryLink } from "./features/identity/password-link";
-import { readSafeNextFromSearch } from "./lib/redirect";
+import { cleanEntryAddress, readSafeNextFromSearch } from "./lib/redirect";
 import "./theme/tokens.css";
 import "./styles.css";
 
@@ -138,6 +138,12 @@ const takeRecoveryLink =
   window.location.pathname === "/recuperar-acceso"
     ? consumePasswordRecoveryLink(window.location, window.history)
     : undefined;
+
+const { pathname, search, hash } = window.location;
+const entryAddress = cleanEntryAddress(pathname, search);
+if (entryAddress !== `${pathname}${search}`) {
+  window.history.replaceState(null, "", `${entryAddress}${hash}`);
+}
 
 createRoot(element).render(
   <StrictMode>

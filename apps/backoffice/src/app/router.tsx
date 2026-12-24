@@ -10,19 +10,20 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { StatePanel } from "../components/StatePanel";
 import { es } from "../i18n/es";
 import {
-  createDefaultReservationsUrlSearch,
   defaultCatalogUrlSearch,
+  isPrivateReservationSearch,
   parseCatalogUrlSearch,
   parseOperationsUrlSearch,
-  parseReservationsUrlSearch,
+  parseReservationsRouteSearch,
   parseReservationType,
+  type ReservationsRouteSearch,
   type ReservationsUrlSearch,
   serializeOperationsUrlSearch,
-  serializeReservationsUrlSearch,
+  serializeReservationsRouteSearch,
 } from "../lib/url-filters";
 import type { AuthGateway } from "./auth-gateway";
 import { BusinessLayout } from "./BusinessLayout";
@@ -84,28 +85,61 @@ function ReservationsRouteView({
   );
 }
 
-function ReservationsListRouteView({
+function ReservationsIndexRouteView({
   authGateway,
   search,
 }: {
   authGateway: AuthGateway;
-  search: ReservationsUrlSearch;
+  search: ReservationsRouteSearch;
 }) {
   const navigate = useNavigate();
+  // Searches by a person's name live only here: a reload or leaving the list forgets them.
+  const [privateSearch, setPrivateSearch] = useState<ReservationsUrlSearch | null>(null);
+  useEffect(() => {
+    if (search.view === "calendar") setPrivateSearch(null);
+  }, [search.view]);
+  const navigateSearch = (next: ReservationsRouteSearch) =>
+    navigate({
+      to: "/app/reservaciones",
+      search: serializeReservationsRouteSearch(next) as never,
+      replace: true,
+    });
+  const onNavigateList = (next: ReservationsUrlSearch) => {
+    const isPrivate = isPrivateReservationSearch(next.search_by);
+    if (isPrivate) setPrivateSearch(next);
+    void navigateSearch({ ...next, view: "list" }).then(() => {
+      // Forgotten only once the address has changed, so the list never asks for a state in between.
+      if (!isPrivate) {
+        setPrivateSearch((current) => (current === privateSearch ? null : current));
+      }
+    });
+  };
 
   return (
     <ReservationsRouteView
       authGateway={authGateway}
-      buildView={() => ({
-        kind: "list",
-        search,
-        onNavigateSearch: (next) =>
-          void navigate({
-            to: "/app/reservaciones",
-            search: serializeReservationsUrlSearch(next) as never,
-            replace: true,
-          }),
-      })}
+      buildView={() =>
+        search.view === "list"
+          ? {
+              kind: "list",
+              search:
+                privateSearch && !search.search_by
+                  ? {
+                      ...search,
+                      search_by: privateSearch.search_by,
+                      search: privateSearch.search,
+                      search_destination: "",
+                    }
+                  : search,
+              onNavigateSearch: onNavigateList,
+            }
+          : {
+              kind: "calendar",
+              search,
+              onNavigateSearch: (next) => void navigateSearch({ ...next, view: "calendar" }),
+              onNavigateList,
+            }
+      }
     />
   );
 }
@@ -189,13 +223,16 @@ export function createBusinessRouter(options: {
   const reservationsRoute = createRoute({
     getParentRoute: () => appLayoutRoute,
     path: "/reservaciones",
-    validateSearch: parseReservationsUrlSearch,
+    validateSearch: parseReservationsRouteSearch,
     search: {
-      middlewares: [stripSearchParams(createDefaultReservationsUrlSearch())],
+      middlewares: [
+        ({ search, next }) =>
+          serializeReservationsRouteSearch(parseReservationsRouteSearch(next(search))) as never,
+      ],
     },
-    component: function ReservationsListRouteComp() {
+    component: function ReservationsIndexRouteComp() {
       const search = reservationsRoute.useSearch();
-      return <ReservationsListRouteView authGateway={authGateway} search={search} />;
+      return <ReservationsIndexRouteView authGateway={authGateway} search={search} />;
     },
   });
 

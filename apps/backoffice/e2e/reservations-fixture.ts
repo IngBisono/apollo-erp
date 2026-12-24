@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { Excursion } from "../src/api/excursions-api";
 import type {
   ExcursionReservation,
+  ReservationCalendarService,
   ReservationCreate,
   ReservationRevision,
   TransferReservationCreate,
@@ -537,16 +538,85 @@ export async function installMockReservationsBackend(page: Page) {
       return;
     }
 
+    if (url.pathname.startsWith("/api/apollo/v1/reservations/calendar")) {
+      const services = records.flatMap((record) =>
+        record.routes.map((item) => ({
+          date: item.business_date,
+          entry: {
+            ...calendarTransfer,
+            reservation_id: record.id,
+            code: record.code,
+            status: record.status,
+            holder_name: record.holder_name,
+            time: item.scheduled_at.slice(11, 16),
+            rate_status: item.rate_status,
+            route_id: item.id,
+            lead_name: item.lead_name ?? null,
+            kind: item.kind,
+            mode: item.mode,
+            origin_name: item.origin_name,
+            destination_name: item.destination_name,
+            operational:
+              record.status === "active"
+                ? calendarTransfer.operational
+                : { ...calendarTransfer.operational, mission: "withdrawn" },
+          } as ReservationCalendarService,
+        })),
+      );
+      services.push({ date: "2026-12-23", entry: calendarExcursion });
+      const date = url.pathname.split("/calendar/")[1];
+      if (date) {
+        const cancelled = url.searchParams.get("include_cancelled") === "true";
+        const data = services
+          .filter((item) => item.date === date && (cancelled || item.entry.status !== "cancelled"))
+          .map((item) => item.entry)
+          .sort((left, right) => left.time.localeCompare(right.time));
+        await route.fulfill({ json: { data, page: 1, has_more: false } });
+        return;
+      }
+      const from = url.searchParams.get("date_from") ?? "";
+      const to = url.searchParams.get("date_to") ?? "";
+      const data = [...new Set(services.map((item) => item.date))]
+        .filter((item) => item >= from && item <= to)
+        .map((day) => {
+          const count = (status: string, type?: string) =>
+            services.filter(
+              ({ date: on, entry }) =>
+                on === day && entry.status === status && (!type || entry.type === type),
+            ).length;
+          return {
+            date: day,
+            transfers: count("active", "transfer"),
+            excursions: count("active", "excursion"),
+            suspended: count("suspended"),
+          };
+        });
+      await route.fulfill({ json: { data } });
+      return;
+    }
+
     if (url.pathname === "/api/apollo/v1/reservations" && request.method() === "GET") {
+      const searchBy = url.searchParams.get("search_by");
+      const text = url.searchParams.get("search")?.toLowerCase() ?? "";
+      const destination = url.searchParams.get("search_destination")?.toLowerCase() ?? "";
+      const matches = (item: MockReservationRecord) => {
+        const on = (value: string | null, wanted = text) =>
+          (value ?? "").toLowerCase().includes(wanted);
+        if (searchBy === "code") return on(item.code);
+        if (searchBy === "holder") return on(item.holder_name);
+        if (searchBy === "origin_destination")
+          return item.routes.some(
+            (leg) => on(leg.origin_name) && on(leg.destination_name, destination),
+          );
+        return true;
+      };
       const rateStatus = url.searchParams.get("rate_status");
-      const holder = url.searchParams.get("holder")?.toLowerCase();
       const status = url.searchParams.get("status");
       const filtered = records.filter((item) => {
         if (rateStatus && !item.routes.some((route) => route.rate_status === rateStatus))
           return false;
         if (status && item.status !== status) return false;
-        if (holder && !item.holder_name.toLowerCase().includes(holder)) return false;
-        return true;
+        return matches(item);
       });
       await route.fulfill({
         status: 200,
@@ -726,6 +796,37 @@ export async function installMockReservationsBackend(page: Page) {
     statusCommands,
   };
 }
+
+export const calendarTransfer = {
+  reservation_id: "77777777-7777-4777-8777-777777777771",
+  code: "R-0001",
+  type: "transfer",
+  status: "active",
+  holder_name: "Elena Navarro",
+  time: "14:30",
+  rate_status: "authorized",
+  route_id: "88888888-8888-4888-8888-888888888881",
+  lead_name: null,
+  kind: "arrival",
+  mode: "private",
+  origin_name: "Aeropuerto Punta Cana",
+  destination_name: "Hotel Sol Bávaro",
+  operational: { mission: "open", planning_status: "assigned", execution_status: "pending" },
+} satisfies ReservationCalendarService;
+
+export const calendarExcursion = {
+  reservation_id: "77777777-7777-4777-8777-777777777780",
+  code: "R-0080",
+  type: "excursion",
+  status: "active",
+  holder_name: "Marta Rosario",
+  time: "08:00",
+  rate_status: "pending",
+  excursion_name: "Isla Serena",
+  shift_name: "Mañana",
+  pickup: { time: "07:30", location: "Lobby principal", pending: false },
+  operational: { mission: "none", planning_status: null, execution_status: null },
+} satisfies ReservationCalendarService;
 
 export const EXCURSION_ID = "a1111111-1111-4111-8111-111111111111";
 export const SHIFT_ID = "a1111111-1111-4111-8111-111111111112";

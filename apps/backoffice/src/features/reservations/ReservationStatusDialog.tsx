@@ -271,6 +271,7 @@ export function useReservationStatusDialog({
 
   return {
     requestAction,
+    clearNotice: () => setNotice(""),
     notice: notice && (
       <p className="status lab-notice" role="status" ref={noticeRef} tabIndex={-1}>
         {notice}

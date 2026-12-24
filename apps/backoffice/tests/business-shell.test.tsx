@@ -3,11 +3,15 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { IdentityApi } from "../src/api/identity-api";
 import type { Identity, Membership } from "../src/api/identity-response";
 import { createApolloAuthGateway, type SessionClient } from "../src/app/auth-gateway";
 import { BusinessApp } from "../src/app/BusinessApp";
+// The router loads these pages with React.lazy. Loading them here keeps compiling their modules out
+// of the time findBy* waits for a heading.
+import "../src/app/pages/OperationsPage";
+import "../src/app/pages/ReservationsPage";
 import { createBusinessQueryClient } from "../src/app/query-client";
 import { ApiRequestError } from "../src/lib/server-errors";
 
@@ -177,11 +181,22 @@ describe("BusinessApp auth, routing, and cache isolation", () => {
     expect(nav.textContent).not.toContain("Operaciones");
 
     // Navigate to Reservaciones -> focus moves to new h1 and document.title updates.
+    const titlesOnHeadingFocus: string[] = [];
+    const recordTitle = (event: FocusEvent) => {
+      const target = event.target as HTMLElement;
+      if (target.tagName === "H1" && target.textContent === "Reservaciones") {
+        titlesOnHeadingFocus.push(document.title);
+      }
+    };
+    document.addEventListener("focusin", recordTitle);
+    onTestFinished(() => document.removeEventListener("focusin", recordTitle));
     await userEvent.click(within(nav).getByRole("link", { name: "Reservaciones" }));
     const resHeading = await screen.findByRole("heading", { name: "Reservaciones" });
+    // A screen reader announces the heading on focus, so the title must already be the new one.
+    expect(titlesOnHeadingFocus).toEqual(["Reservaciones · Apollo Backoffice"]);
     expect(document.activeElement).toBe(resHeading);
     expect(document.title).toBe("Reservaciones · Apollo Backoffice");
-    expect(screen.getByRole("button", { name: "Tarifa pendiente" })).toBeTruthy();
+    expect(screen.getByRole("grid")).toBeTruthy();
 
     // Sidebar can collapse and reopen via keyboard.
     const toggle = screen.getByRole("button", { name: "Ocultar navegación lateral" });
