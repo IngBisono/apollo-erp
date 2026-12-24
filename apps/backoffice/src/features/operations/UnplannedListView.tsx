@@ -12,6 +12,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { es } from "../../i18n/es";
 import { REGULARIZATION_STATUSES, type UnplannedUrlSearch } from "../../lib/url-filters";
 import { formatPassengersCompact } from "../reservations/reservation-helpers";
+import { OperationsViewNav } from "./OperationsViewNav";
 import {
   formatOperationAsOf,
   formatOperationDateTime,
@@ -155,6 +156,8 @@ export function UnplannedListView({
           )}
         </div>
       </div>
+
+      <OperationsViewNav current="unplanned" />
 
       <FilterBar
         hideSearch

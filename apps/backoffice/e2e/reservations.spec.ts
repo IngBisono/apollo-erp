@@ -1066,3 +1066,109 @@ test("keeps the names of people out of the address, the history, next and storag
   expect(written.length).toBeGreaterThan(5);
   expect(decodeURIComponent(written.join("\n"))).not.toMatch(/Elena|Navarro/);
 });
+
+test("shows operational status in reservation detail (multi-route, no-show, excursion, isolated failure) at 1440 and 390 px", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+
+  const checkLayout = async (shotName?: string) => {
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--font-sans", "Verdana, sans-serif");
+    });
+    const fontFamily = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(fontFamily.toLowerCase()).toContain("verdana");
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]);
+      expect((await axe.analyze()).violations).toEqual([]);
+      if (shotName && process.env.APOLLO_F33C_SHOTS) {
+        await page.screenshot({
+          path: join(process.env.APOLLO_F33C_SHOTS, `${shotName}-${width}.png`),
+          fullPage: true,
+        });
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  };
+
+  // 1. Multi-route transfer with mixed states + no-show + isolated failure/retry
+  const multiBackend = await installMockReservationsBackend(page);
+  multiBackend.setRouteOperationalState("88888888-8888-4888-8888-888888888884", {
+    mission: "open",
+    planning_status: "assigned",
+    execution_status: "completed",
+  });
+  multiBackend.setRouteOperationalState("88888888-8888-4888-8888-888888888885", {
+    mission: "open",
+    planning_status: "assigned",
+    execution_status: "no_show",
+  });
+  await page.goto(`/app/reservaciones/${MULTI_ROUTE_ID}`);
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await expect(page.getByText("Asignado · Completado")).toBeVisible();
+  await expect(page.getByText("Asignado · No-show")).toBeVisible();
+  await expect(page.getByText(/Como el servicio tiene no-show, no se puede editar/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Editar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Suspender" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Cancelar reserva" })).toBeEnabled();
+  await expect(page.locator(".voucher-card")).not.toContainText("Estado operativo");
+  await checkLayout("multi-route");
+
+  // Single-route no-show view
+  multiBackend.setRouteOperationalState("88888888-8888-4888-8888-888888888881", {
+    mission: "open",
+    planning_status: "assigned",
+    execution_status: "no_show",
+  });
+  await page.goto("/app/reservaciones/77777777-7777-4777-8777-777777777771");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await expect(page.getByText("Asignado · No-show")).toBeVisible();
+  await checkLayout("no-show");
+
+  // Isolated operational-status failure keeps full detail visible with discrete retry
+  multiBackend.setOperationalFailure(true);
+  await page.reload();
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await expect(page.getByRole("heading", { name: /Reservación R-0001/ })).toBeVisible();
+  await expect(page.getByText("No se pudo consultar el estado operativo.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reintentar" })).toBeVisible();
+  await expect(page.locator(".voucher-card")).toBeVisible();
+  await checkLayout("isolated-failure");
+
+  multiBackend.setOperationalFailure(false);
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(page.getByText("Asignado · No-show")).toBeVisible();
+  await expect(page.getByText("No se pudo consultar el estado operativo.")).toHaveCount(0);
+
+  // 2. Excursion detail operational status
+  const excBackend = await installExcursionReservationBackend(page);
+  excBackend.setOperationalState({
+    mission: "open",
+    planning_status: "assigned",
+    execution_status: "in_progress",
+  });
+  await page.goto("/app/reservaciones/nueva");
+  await page.getByLabel("Perfil disponible").selectOption(adminMembership.id);
+  await page.getByRole("radio", { name: "Excursión", exact: true }).check();
+  await page.getByRole("combobox", { name: "Excursión", exact: true }).selectOption(EXCURSION_ID);
+  await page.getByLabel("Fecha de excursión").fill(EXCURSION_DATE);
+  await page.getByLabel("Turno", { exact: true }).selectOption(SHIFT_ID);
+  await page.getByLabel("Nombre completo del titular").fill("Pasajera Operación");
+  await page.getByLabel("Correo electrónico").fill("pasajera-ops@example.invalid");
+  await page.getByRole("radio", { name: /Oficina/ }).check();
+  await page.getByLabel("Confirmo guardar esta excursión con tarifa pendiente").check();
+  await page.getByRole("button", { name: "Guardar", exact: true }).click();
+  await page.getByRole("link", { name: "Ver", exact: true }).click();
+  await expect(page.getByText("Asignado · En curso")).toBeVisible();
+  await expect(page.getByText(/Como el servicio está en curso, no se puede editar/)).toBeVisible();
+  await expect(page.locator(".voucher-card")).not.toContainText("Estado operativo");
+  await checkLayout("excursion");
+
+  expect(failures).toEqual([]);
+});

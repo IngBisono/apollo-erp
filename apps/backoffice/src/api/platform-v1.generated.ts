@@ -954,6 +954,32 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/apollo/v1/reservations/{id}/operational-status": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        /**
+         * Read operational status per service of a reservation
+         * @description Requires reservations.view and respects the membership branch (404 outside branch). Returns mission, planning_status and execution_status per transfer route or for the excursion, using none when no mission exists. Never exposes driver, vehicle, supplier, evidence, no-show reason or actor.
+         */
+        readonly get: operations["getReservationOperationalStatus"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/apollo/v1/reservations/{id}/history": {
         readonly parameters: {
             readonly query?: never;
@@ -3796,6 +3822,26 @@ export interface components {
             readonly planning_status: "unassigned" | "assigned";
             /** @enum {string} */
             readonly execution_status: "pending" | "in_progress" | "completed" | "no_show";
+        };
+        readonly ReservationTransferRouteOperationalStatus: {
+            readonly route_id: components["schemas"]["Uuid"];
+            readonly operational: components["schemas"]["ReservationServiceOperationalState"];
+        };
+        readonly TransferReservationOperationalStatus: {
+            readonly reservation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly type: "transfer";
+            readonly routes: readonly components["schemas"]["ReservationTransferRouteOperationalStatus"][];
+        };
+        readonly ExcursionReservationOperationalStatus: {
+            readonly reservation_id: components["schemas"]["Uuid"];
+            /** @constant */
+            readonly type: "excursion";
+            readonly operational: components["schemas"]["ReservationServiceOperationalState"];
+        };
+        readonly ReservationOperationalStatus: components["schemas"]["TransferReservationOperationalStatus"] | components["schemas"]["ExcursionReservationOperationalStatus"];
+        readonly ReservationOperationalStatusResponse: {
+            readonly data: components["schemas"]["ReservationOperationalStatus"];
         };
         readonly ReservationCalendarTransfer: {
             readonly reservation_id: components["schemas"]["Uuid"];
@@ -6646,6 +6692,33 @@ export interface operations {
                 };
                 content: {
                     readonly "application/json": components["schemas"]["ReservationVoucherResponse"];
+                };
+            };
+            readonly default: components["responses"]["Failure"];
+        };
+    };
+    readonly getReservationOperationalStatus: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header: {
+                /** @description Exactly one current membership of this user and server-configured operator. A client cannot select another operator. */
+                readonly "X-Apollo-Membership": components["parameters"]["Membership"];
+            };
+            readonly path: {
+                /** @description Catalog record visible to the current operator. */
+                readonly id: components["parameters"]["CatalogId"];
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Operational status of the reservation services */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["ReservationOperationalStatusResponse"];
                 };
             };
             readonly default: components["responses"]["Failure"];

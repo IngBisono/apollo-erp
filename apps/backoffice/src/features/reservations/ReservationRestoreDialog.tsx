@@ -112,7 +112,11 @@ function ReservationRestoreDialog({
         if (!(error instanceof ApiRequestError)) throw error;
         const mapped = restoreActionErrorMessage(error);
         if (!mapped) throw error;
-        if (error.code === "reservation_cancelled" || error.code === "invalid_restore_source") {
+        if (
+          error.code === "reservation_cancelled" ||
+          error.code === "invalid_restore_source" ||
+          error.code === "service_in_progress"
+        ) {
           onStale();
         }
         setOfferEdit(mapped.offerEdit);

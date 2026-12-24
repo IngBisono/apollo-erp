@@ -89,8 +89,8 @@ function ReservationStatusDialog({
         const message =
           error instanceof ApiRequestError ? statusActionErrorMessage(action, error) : null;
         if (!(error instanceof ApiRequestError) || !message) throw error;
-        // The status shown behind the dialog is out of date.
-        if (error.code !== "service_in_progress") onStale();
+        // Refresh reservation and operational status behind the dialog.
+        onStale();
         setRejected(true);
         throw new ApiRequestError(409, error.code, message, { uncertain: false });
       }

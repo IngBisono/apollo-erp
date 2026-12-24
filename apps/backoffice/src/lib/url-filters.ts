@@ -606,6 +606,11 @@ export type UnplannedUrlSearch = {
   page: number;
 };
 
+export const defaultUnplannedUrlSearch: UnplannedUrlSearch = {
+  regularization_status: "all",
+  page: 1,
+};
+
 /** Anything else is dropped: the names declared in these services never belong in an address. */
 export function parseUnplannedUrlSearch(search: Record<string, unknown>): UnplannedUrlSearch {
   const page = Number(search.page ?? 1);
@@ -625,4 +630,54 @@ export function serializeUnplannedUrlSearch(
       : {}),
     ...(search.page > 1 ? { page: search.page } : {}),
   };
+}
+
+export type FleetUrlSearch = {
+  status: "all" | "active" | "inactive";
+  page: number;
+};
+
+export const defaultFleetUrlSearch: FleetUrlSearch = {
+  status: "all",
+  page: 1,
+};
+
+/**
+ * Only non-personal filter status and page belong in the URL.
+ * Any `q` parameter is deliberately dropped so person/fleet searches never enter URLs or history.
+ */
+export function parseFleetUrlSearch(
+  search: URLSearchParams | Record<string, unknown> | string,
+): FleetUrlSearch {
+  const get = (key: string): string | null => {
+    if (typeof search === "string") {
+      return new URLSearchParams(search).get(key);
+    }
+    if (search instanceof URLSearchParams) {
+      return search.get(key);
+    }
+    const raw = search[key];
+    return typeof raw === "string" || typeof raw === "number" ? String(raw) : null;
+  };
+
+  const rawStatus = (get("status") ?? "").trim();
+  const status: FleetUrlSearch["status"] =
+    rawStatus === "active" || rawStatus === "inactive" ? rawStatus : "all";
+  const rawPage = Number(get("page") ?? "1");
+  const page = Number.isSafeInteger(rawPage) && rawPage >= 1 && rawPage <= 1000 ? rawPage : 1;
+
+  return { status, page };
+}
+
+export function serializeFleetUrlSearch(
+  search: FleetUrlSearch,
+): Partial<Record<keyof FleetUrlSearch, string | number>> {
+  const out: Partial<Record<keyof FleetUrlSearch, string | number>> = {};
+  if (search.status !== "all") {
+    out.status = search.status;
+  }
+  if (search.page > 1) {
+    out.page = search.page;
+  }
+  return out;
 }

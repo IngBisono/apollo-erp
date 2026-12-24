@@ -11,7 +11,7 @@ export async function checkReservationsHttp(client, users, fixture) {
   fixture('clear-limits');
   const guest = client();
   const missing = randomUUID();
-  for (const route of [base, base + '/calendar', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+  for (const route of [base, base + '/calendar', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
     await guest.request(route, 'GET', undefined, 401);
   }
   await guest.request(base, 'POST', {}, 419);
@@ -84,7 +84,7 @@ export async function checkReservationsHttp(client, users, fixture) {
 
   // Permission denials (operations, sales, finance, support-enrolled receive 403).
   for (const role of ['operations', 'sales', 'finance', 'support-enrolled']) {
-    for (const path of [base, base + '?search_by=holder&search=ana', base + '/calendar?date_from=2030-01-01&date_to=2030-01-31', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
+    for (const path of [base, base + '?search_by=holder&search=ana', base + '/calendar?date_from=2030-01-01&date_to=2030-01-31', base + '/calendar/2030-01-15', base + '/representatives', base + '/' + missing, base + '/' + missing + '/operational-status', base + '/' + missing + '/voucher', base + '/' + missing + '/history']) {
       assert.deepEqual(await actors[role](path, 'GET', undefined, 403), { error: { code: 'access_denied', message: 'Acceso no autorizado.' } });
     }
     await actors[role](base, 'POST', cmd(basePayload()), 403);
@@ -526,6 +526,10 @@ export async function checkReservationsHttp(client, users, fixture) {
 
   fixture('clear-limits');
 
+  await checkOperationalStatusEndpoint(admin, resActor, branchActor, branchBClient, branchBMembership, { airport, lodging, serviceRate });
+
+  fixture('clear-limits');
+
   await checkExcursionReservations(admin, resActor, branchActor, lodging);
 
   fixture('clear-limits');
@@ -925,4 +929,162 @@ async function checkCalendarAndSearch(admin, resActor, branchActor, branchB, tra
     `search_by=holder&search=${'a'.repeat(161)}`, 'search_by[]=holder&search=ana', 'search_by=holder&search[]=ana']) {
     assert.equal((await resActor(`${base}?${query}`, 'GET', undefined, 422)).error.code, 'validation_failed', query);
   }
+}
+
+async function checkOperationalStatusEndpoint(admin, resActor, branchActor, branchBClient, branchBMembership, { airport, lodging }) {
+  const missing = randomUUID();
+  assert.equal((await resActor(`${base}/${missing}/operational-status`, 'GET', undefined, 404)).error.code, 'not_found');
+
+  const nsDate = new Date(Date.now() - 5 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' });
+  const multi = (await resActor(base, 'POST', cmd({
+    type: 'transfer',
+    holder_name: 'Multi Ops Holder',
+    adults: 2,
+    children: 0,
+    infants: 0,
+    source: 'office',
+    routes: [
+      { origin_id: airport, destination_id: lodging, scheduled_at: `${nsDate}T09:00:00-04:00`, mode: 'private', rate: { choice: 'pending' } },
+      { origin_id: lodging, destination_id: airport, scheduled_at: `${nsDate}T15:00:00-04:00`, mode: 'private', rate: { choice: 'pending' } },
+      { origin_id: airport, destination_id: lodging, scheduled_at: `${nsDate}T19:00:00-04:00`, mode: 'private', rate: { choice: 'pending' } },
+    ],
+  }))).data;
+  const services = (await admin(`/operations/services?date=${nsDate}`)).data.filter(row => row.reservation_id === multi.id);
+  const byRoute = new Map(services.map(row => [row.route_id, row]));
+  const [r1, r2, r3] = multi.routes.map(route => route.id);
+  const svc1 = byRoute.get(r1);
+  const svc2 = byRoute.get(r2);
+  await admin(`/operations/missions/${svc1.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'HTTP-DRIVER-SECRET', vehicle_label: 'HTTP-VEHICLE-SECRET' },
+  }, svc1.revision));
+  await admin(`/operations/missions/${svc1.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, svc1.revision + 1));
+  await admin(`/operations/missions/${svc1.mission_id}/transitions`, 'POST', cmd({ target_status: 'completed' }, svc1.revision + 2));
+
+  await admin(`/operations/missions/${svc2.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'own', driver_name: 'HTTP-DRIVER-NS', vehicle_label: 'HTTP-VEHICLE-NS' },
+  }, svc2.revision));
+  await admin(`/operations/missions/${svc2.mission_id}/no-show`, 'POST', cmd({
+    arrived_at: `${nsDate}T15:05:00-04:00`,
+    wait_ended_at: `${nsDate}T15:25:00-04:00`,
+    contact_attempts: [{ channel: 'phone', attempted_at: `${nsDate}T15:10:00-04:00`, result: 'no_answer' }],
+    reason: 'HTTP-NOSHOW-SECRET-REASON',
+  }, svc2.revision + 1));
+
+  const statusResp = (await resActor(`${base}/${multi.id}/operational-status`)).data;
+  assert.deepEqual(statusResp, {
+    reservation_id: multi.id,
+    type: 'transfer',
+    routes: [
+      { route_id: r1, operational: { mission: 'open', planning_status: 'assigned', execution_status: 'completed' } },
+      { route_id: r2, operational: { mission: 'open', planning_status: 'assigned', execution_status: 'no_show' } },
+      { route_id: r3, operational: { mission: 'open', planning_status: 'unassigned', execution_status: 'pending' } },
+    ],
+  });
+  const rawStatus = JSON.stringify(statusResp);
+  assert.doesNotMatch(rawStatus, /driver|vehicle|supplier|evidence|reason|actor|HTTP-DRIVER|HTTP-VEHICLE|HTTP-NOSHOW/);
+
+  const detail = (await resActor(`${base}/${multi.id}`)).data;
+  const voucher = (await resActor(`${base}/${multi.id}/voucher`)).data;
+  const history = (await resActor(`${base}/${multi.id}/history`)).data;
+  for (const snapshot of [detail, voucher, history]) {
+    assert.doesNotMatch(JSON.stringify(snapshot), /execution_status|planning_status|no_show/);
+  }
+
+  // Branch scope and withdrawn state on operational-status.
+  const branchTransfer = (await branchActor(base, 'POST', cmd({
+    type: 'transfer', holder_name: 'Branch Ops Holder', adults: 1, children: 0, infants: 0, source: 'office',
+    routes: [{ origin_id: airport, destination_id: lodging, scheduled_at: '2030-02-26T10:00:00-04:00', mode: 'private', rate: { choice: 'pending' } }],
+  }))).data;
+  assert.equal((await branchActor(`${base}/${branchTransfer.id}/operational-status`)).data.routes[0].operational.mission, 'open');
+  assert.equal((await branchBClient.request(`${base}/${branchTransfer.id}/operational-status`, 'GET', undefined, 404, { 'X-Apollo-Membership': branchBMembership })).error.code, 'not_found');
+  await admin(`${base}/${branchTransfer.id}/suspend`, 'POST', cmd({ reason: 'Branch pause' }, branchTransfer.revision));
+  assert.equal((await branchActor(`${base}/${branchTransfer.id}/operational-status`)).data.routes[0].operational.mission, 'withdrawn');
+
+  // Excursion operational-status.
+  const exc = (await admin('/excursions', 'POST', cmd({
+    name: 'Reservation Ops Excursion', active: true, description: null, duration_minutes: 90, transport_included: false,
+    children_allowed: true, infants_allowed: false, min_passengers: 1, max_passengers: 10, weekdays: [1, 2, 3, 4, 5, 6, 7],
+    seasons: [], closed_dates: [], shifts: [{ name: 'Morning', departure_time: '09:00', active: true }], supplier_ids: [],
+  }))).data;
+  const excBooking = (await resActor(base, 'POST', cmd({
+    type: 'excursion', holder_name: 'Exc Ops Passenger', email: 'exc-ops@example.invalid', phone: null,
+    adults: 2, children: 0, infants: 0, source: 'office',
+    excursion: {
+      excursion_id: exc.id, service_date: '2030-02-27', shift_id: exc.shifts[0].id,
+      lodging_id: null, details: null, pickup: { time: null, location: null }, rate: { choice: 'pending' },
+    },
+  }))).data;
+  assert.deepEqual((await resActor(`${base}/${excBooking.id}/operational-status`)).data, {
+    reservation_id: excBooking.id,
+    type: 'excursion',
+    operational: { mission: 'open', planning_status: 'unassigned', execution_status: 'pending' },
+  });
+
+  // Regularized go-show linked to a reservation route exposes the go-show mission status without leaking supplier, internal notes or authorization.
+  const goShowSupplierId = (await admin('/parties/suppliers', 'POST', cmd({
+    active: true, services: ['transport'], partner: { name: 'GOSHOW-SUPPLIER-SECRET' },
+  }))).data.id;
+  const goShowBooked = (await resActor(base, 'POST', cmd({
+    type: 'transfer',
+    holder_name: 'Go Show Ops Holder',
+    adults: 2,
+    children: 0,
+    infants: 0,
+    source: 'office',
+    routes: [
+      { origin_id: airport, destination_id: lodging, scheduled_at: `${nsDate}T12:00:00-04:00`, mode: 'private', rate: { choice: 'pending' } },
+    ],
+  }))).data;
+  const goShowBookedRouteId = goShowBooked.routes[0].id;
+  const goShow = (await admin('/operations/unplanned-services', 'POST', cmd({
+    origin: 'go_show',
+    lead_name: 'GOSHOW-LEAD-SECRET',
+    adults: 2,
+    children: 0,
+    infants: 0,
+    origin_id: airport,
+    destination_id: lodging,
+    scheduled_at: `${nsDate}T12:15:00-04:00`,
+    mode: 'private',
+    flight: null,
+    phone: null,
+    language: null,
+    claimed_agency_name: 'GOSHOW-AGENCY-SECRET',
+    internal_note: 'GOSHOW-NOTE-SECRET',
+    authorized_by: 'GOSHOW-AUTH-SECRET',
+    authorization_reason: 'GOSHOW-AUTH-REASON-SECRET',
+    evidence: { available: true, kinds: ['verbal'], note: 'GOSHOW-EVIDENCE-SECRET' },
+  }))).data;
+  await admin(`/operations/missions/${goShow.mission_id}/assignment`, 'POST', cmd({
+    assignment: { kind: 'supplier', supplier_id: goShowSupplierId, driver_name: 'GOSHOW-DRIVER-SECRET', vehicle_label: 'GOSHOW-VEHICLE-SECRET' },
+  }, goShow.revision));
+  await admin(`/operations/missions/${goShow.mission_id}/transitions`, 'POST', cmd({ target_status: 'in_progress' }, goShow.revision + 1));
+  await admin(`/operations/missions/${goShow.mission_id}/transitions`, 'POST', cmd({ target_status: 'completed' }, goShow.revision + 2));
+  await admin(`/operations/unplanned-services/${goShow.id}/regularization`, 'POST', cmd({
+    target_status: 'regularized',
+    route_id: goShowBookedRouteId,
+    reason: 'GOSHOW-REGULARIZATION-REASON-SECRET',
+  }, 1));
+
+  const goShowStatus = (await resActor(`${base}/${goShowBooked.id}/operational-status`)).data;
+  assert.deepEqual(goShowStatus, {
+    reservation_id: goShowBooked.id,
+    type: 'transfer',
+    routes: [
+      { route_id: goShowBookedRouteId, operational: { mission: 'open', planning_status: 'assigned', execution_status: 'completed' } },
+    ],
+  });
+  assert.doesNotMatch(
+    JSON.stringify(goShowStatus),
+    /supplier|driver|vehicle|internal_note|authorized_by|authorization|evidence|reason|unplanned|go_show|GOSHOW/,
+  );
+  const goShowSnapshots = [
+    (await resActor(`${base}/${goShowBooked.id}`)).data,
+    (await resActor(`${base}/${goShowBooked.id}/voucher`)).data,
+    (await resActor(`${base}/${goShowBooked.id}/history`)).data,
+  ];
+  assert.doesNotMatch(
+    JSON.stringify(goShowSnapshots),
+    /execution_status|planning_status|supplier|authorized_by|authorization|unplanned|go_show|GOSHOW|"internal_note"/,
+  );
 }

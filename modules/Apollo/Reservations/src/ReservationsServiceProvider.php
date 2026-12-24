@@ -41,6 +41,7 @@ final class ReservationsServiceProvider extends ServiceProvider
             Route::get('/calendar', [ReservationController::class, 'calendar']);
             Route::get('/calendar/{date}', [ReservationController::class, 'calendarDay'])->where('date', '[0-9]{4}-[0-9]{2}-[0-9]{2}');
             Route::get('/{id}', [ReservationController::class, 'show'])->where('id', ReservationText::UUID);
+            Route::get('/{id}/operational-status', [ReservationController::class, 'operationalStatus'])->where('id', ReservationText::UUID);
             Route::get('/{id}/voucher', [ReservationController::class, 'voucher'])->where('id', ReservationText::UUID);
             Route::get('/{id}/history', [ReservationController::class, 'history'])->where('id', ReservationText::UUID);
             Route::post('/', [ReservationController::class, 'change'])->middleware('throttle:apollo-business-write');

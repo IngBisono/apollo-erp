@@ -39,9 +39,11 @@ import type { RatesApi, TransferRateOption } from "../src/api/rates-api";
 import type {
   ExcursionReservation,
   Reservation,
+  ReservationOperationalStatus,
   ReservationRepresentative,
   ReservationRevision,
   ReservationRoute,
+  ReservationServiceOperationalState,
   ReservationSnapshot,
   ReservationsApi,
   ReservationVoucher,
@@ -523,6 +525,21 @@ function buildMockApis(overrides?: {
     listReservationCalendarDay: vi.fn().mockResolvedValue({ data: [], page: 1, has_more: false }),
     listRepresentatives: vi.fn().mockResolvedValue([representativeMember]),
     getReservation: vi.fn().mockResolvedValue(sampleReservation),
+    getReservationOperationalStatus: vi.fn().mockResolvedValue({
+      reservation_id: sampleReservation.id,
+      type: "transfer",
+      routes:
+        sampleReservation.type === "transfer"
+          ? sampleReservation.routes.map((route) => ({
+              route_id: route.id,
+              operational: {
+                mission: "open",
+                planning_status: "unassigned",
+                execution_status: "pending",
+              },
+            }))
+          : [],
+    }),
     getReservationVoucher: vi.fn().mockResolvedValue(sampleVoucher),
     getReservationHistory: vi.fn().mockResolvedValue({
       data: [
@@ -5175,5 +5192,431 @@ describe("F25c restore reservation version", () => {
       reason: "Reintentar con motivo",
     });
     expect(restoreReservation.mock.calls[2][3]).toEqual(restoreReservation.mock.calls[1][3]);
+  });
+});
+
+describe("F33c operational status in reservation detail", () => {
+  const calendarCopy = es.reservations.calendar;
+  const detailCopy = es.reservations.detail;
+  const opsMembership: Membership = {
+    id: "12345678-1234-4123-8123-123456789abc",
+    profile: "reservations",
+    label: "Reservaciones",
+    package_version: 1,
+    revision: 1,
+    additional_package: null,
+    capabilities: [
+      "reservations.view",
+      "reservations.write",
+      "reservations.suspend",
+      "reservations.cancel",
+    ],
+    scope: { operator_id: "alcega-rd", branch_id: null, assigned_user_id: null },
+  };
+
+  function openDetail(
+    reservation: Reservation,
+    operationalStatus: ReservationOperationalStatus,
+    overrides: Partial<ReservationsApi> = {},
+  ) {
+    const getReservationOperationalStatus = vi.fn().mockResolvedValue(operationalStatus);
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(reservation),
+        getReservationOperationalStatus,
+        ...overrides,
+      },
+    });
+    const rendered = renderWithReservationRouter(
+      () => (
+        <ReservationDetailView
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          membership={opsMembership}
+          csrfToken="csrf-1"
+          reservationId={reservation.id}
+        />
+      ),
+      `/app/reservaciones/${reservation.id}`,
+    );
+    return { ...rendered, mocks };
+  }
+
+  it.each<[string, ReservationServiceOperationalState, string, string | null]>([
+    [
+      "none",
+      { mission: "none", planning_status: null, execution_status: null },
+      calendarCopy.noMission,
+      null,
+    ],
+    [
+      "unassigned pending",
+      { mission: "open", planning_status: "unassigned", execution_status: "pending" },
+      "Sin asignar · Pendiente",
+      null,
+    ],
+    [
+      "assigned pending",
+      { mission: "open", planning_status: "assigned", execution_status: "pending" },
+      "Asignado · Pendiente",
+      null,
+    ],
+    [
+      "in_progress",
+      { mission: "open", planning_status: "assigned", execution_status: "in_progress" },
+      "Asignado · En curso",
+      detailCopy.operationalBlockingReason.in_progress,
+    ],
+    [
+      "completed",
+      { mission: "open", planning_status: "assigned", execution_status: "completed" },
+      "Asignado · Completado",
+      detailCopy.operationalBlockingReason.completed,
+    ],
+    [
+      "no_show",
+      { mission: "open", planning_status: "assigned", execution_status: "no_show" },
+      "Asignado · No-show",
+      detailCopy.operationalBlockingReason.no_show,
+    ],
+    [
+      "withdrawn",
+      { mission: "withdrawn", planning_status: "assigned", execution_status: "pending" },
+      calendarCopy.withdrawn,
+      null,
+    ],
+  ])(
+    "renders %s operational status without disabling actions or leaking into voucher",
+    async (_label, state, expectedText, expectedReason) => {
+      if (sampleReservation.type !== "transfer") throw new Error("Expected transfer");
+      openDetail(sampleReservation, {
+        reservation_id: sampleReservation.id,
+        type: "transfer",
+        routes: [{ route_id: sampleReservation.routes[0].id, operational: state }],
+      });
+      expect(await screen.findByText(expectedText)).toBeTruthy();
+      if (expectedReason) {
+        expect(screen.getByText(expectedReason)).toBeTruthy();
+      } else {
+        expect(screen.queryByText(/cualquier corrección la hace Operaciones/)).toBeNull();
+      }
+      if (state.mission === "withdrawn") {
+        expect(screen.getByText(calendarCopy.lastState("Asignado · Pendiente"))).toBeTruthy();
+      }
+      expect(screen.getByRole("link", { name: es.reservations.actions.edit })).toBeTruthy();
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: es.reservations.lifecycle.suspend })
+          .disabled,
+      ).toBe(false);
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: es.reservations.lifecycle.cancel })
+          .disabled,
+      ).toBe(false);
+      const voucher = await screen.findByRole("article", { name: sampleReservation.code });
+      expect(voucher.textContent).not.toContain(calendarCopy.columns.operational);
+      expect(voucher.textContent).not.toContain(expectedText);
+    },
+  );
+
+  it("renders distinct operational states per route in multi-route transfers and for excursions", async () => {
+    if (sampleReservation.type !== "transfer") throw new Error("Expected transfer");
+    const route1 = sampleReservation.routes[0];
+    const route2 = {
+      ...route1,
+      id: "88888888-8888-4888-8888-888888888882",
+      kind: "departure" as const,
+      scheduled_at: "2026-12-25T16:00:00-04:00",
+    };
+    const multi: Reservation = { ...sampleReservation, routes: [route1, route2] };
+    const { unmount } = openDetail(multi, {
+      reservation_id: multi.id,
+      type: "transfer",
+      routes: [
+        {
+          route_id: route1.id,
+          operational: {
+            mission: "open",
+            planning_status: "assigned",
+            execution_status: "completed",
+          },
+        },
+        {
+          route_id: route2.id,
+          operational: {
+            mission: "open",
+            planning_status: "assigned",
+            execution_status: "no_show",
+          },
+        },
+      ],
+    });
+    expect(await screen.findByText("Asignado · Completado")).toBeTruthy();
+    expect(screen.getByText("Asignado · No-show")).toBeTruthy();
+    expect(screen.getByText(detailCopy.operationalBlockingReason.completed)).toBeTruthy();
+    expect(screen.getByText(detailCopy.operationalBlockingReason.no_show)).toBeTruthy();
+    unmount();
+
+    const excursionReservation: Reservation = {
+      id: "77777777-7777-4777-8777-777777777788",
+      code: "R-00088",
+      status: "active",
+      status_reason: null,
+      type: "excursion",
+      branch_id: null,
+      holder_name: "Ana Excursión",
+      email: "ana@example.invalid",
+      phone: null,
+      adults: 2,
+      children: 0,
+      infants: 0,
+      members: [],
+      language: null,
+      public_notes: null,
+      internal_notes: null,
+      source: "office",
+      channel: "b2c",
+      agency_id: null,
+      agency_name: null,
+      contact_id: null,
+      agency_reference: null,
+      representative_user_id: null,
+      revision: 1,
+      excursion: {
+        excursion_id: "99999999-9999-4999-8999-999999999991",
+        service_date: "2027-02-15",
+        shift_id: "99999999-9999-4999-8999-999999999992",
+        lodging_id: null,
+        details: null,
+        excursion_name: "Isla Saona",
+        shift_name: "Mañana",
+        shift_time: "08:00",
+        pickup: {
+          time: "07:30",
+          location: "Lobby",
+          instructions: null,
+          pending: false,
+          configuration_id: null,
+          configuration_revision: null,
+          configured_time: null,
+          configured_location: null,
+          time_overridden: false,
+          location_overridden: false,
+        },
+        rate_status: "pending",
+        rate: null,
+        lines: [],
+        total: null,
+        total_status: "rate_pending",
+      },
+    };
+    openDetail(
+      excursionReservation,
+      {
+        reservation_id: excursionReservation.id,
+        type: "excursion",
+        operational: {
+          mission: "open",
+          planning_status: "assigned",
+          execution_status: "in_progress",
+        },
+      },
+      { getReservationVoucher: vi.fn().mockRejectedValue(new Error("Sin voucher")) },
+    );
+    expect(await screen.findByText("Isla Saona")).toBeTruthy();
+    expect(await screen.findByText("Asignado · En curso")).toBeTruthy();
+    expect(screen.getByText(detailCopy.operationalBlockingReason.in_progress)).toBeTruthy();
+  });
+
+  it("keeps the rest of the detail visible while loading or failing, and retries cleanly", async () => {
+    if (sampleReservation.type !== "transfer") throw new Error("Expected transfer");
+    const getReservationOperationalStatus = vi
+      .fn<ReservationsApi["getReservationOperationalStatus"]>()
+      .mockRejectedValueOnce(new ApiRequestError(503, "unavailable", "Temporalmente caído"))
+      .mockResolvedValueOnce({
+        reservation_id: sampleReservation.id,
+        type: "transfer",
+        routes: [
+          {
+            route_id: sampleReservation.routes[0].id,
+            operational: {
+              mission: "open",
+              planning_status: "assigned",
+              execution_status: "no_show",
+            },
+          },
+        ],
+      });
+    openDetail(
+      sampleReservation,
+      {
+        reservation_id: sampleReservation.id,
+        type: "transfer",
+        routes: [],
+      },
+      { getReservationOperationalStatus },
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: detailCopy.title(sampleReservation.code),
+      }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByText(es.reservations.errors.loadOperationalStatusFailed),
+    ).toBeTruthy();
+    expect(screen.getByText(detailCopy.operationalStatusUnavailable)).toBeTruthy();
+    expect(await screen.findByRole("article", { name: sampleReservation.code })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.retry }));
+    expect(await screen.findByText("Asignado · No-show")).toBeTruthy();
+    expect(screen.queryByText(es.reservations.errors.loadOperationalStatusFailed)).toBeNull();
+  });
+
+  it("refreshes operational status after a status write and after 409 service_in_progress", async () => {
+    if (sampleReservation.type !== "transfer") throw new Error("Expected transfer");
+    const getReservationOperationalStatus = vi
+      .fn<ReservationsApi["getReservationOperationalStatus"]>()
+      .mockResolvedValueOnce({
+        reservation_id: sampleReservation.id,
+        type: "transfer",
+        routes: [
+          {
+            route_id: sampleReservation.routes[0].id,
+            operational: {
+              mission: "open",
+              planning_status: "unassigned",
+              execution_status: "pending",
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        reservation_id: sampleReservation.id,
+        type: "transfer",
+        routes: [
+          {
+            route_id: sampleReservation.routes[0].id,
+            operational: {
+              mission: "open",
+              planning_status: "assigned",
+              execution_status: "in_progress",
+            },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        reservation_id: sampleReservation.id,
+        type: "transfer",
+        routes: [
+          {
+            route_id: sampleReservation.routes[0].id,
+            operational: {
+              mission: "withdrawn",
+              planning_status: "unassigned",
+              execution_status: "pending",
+            },
+          },
+        ],
+      });
+
+    openDetail(
+      sampleReservation,
+      {
+        reservation_id: sampleReservation.id,
+        type: "transfer",
+        routes: [],
+      },
+      {
+        getReservationOperationalStatus,
+        suspendReservation: vi
+          .fn()
+          .mockRejectedValueOnce(
+            new ApiRequestError(409, "service_in_progress", "Servicio en curso", {
+              uncertain: false,
+            }),
+          )
+          .mockResolvedValueOnce({ ...sampleReservation, status: "suspended", revision: 2 }),
+      },
+    );
+
+    expect(await screen.findByText("Sin asignar · Pendiente")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: es.reservations.lifecycle.suspend }));
+    let dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dialog.getByRole("button", { name: es.reservations.lifecycle.suspend }));
+    expect(
+      await dialog.findByText(es.reservations.lifecycle.conflicts.suspend_in_progress),
+    ).toBeTruthy();
+    await waitFor(() => expect(getReservationOperationalStatus).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Asignado · En curso")).toBeTruthy();
+
+    await userEvent.click(dialog.getByRole("button", { name: es.reservations.lifecycle.back }));
+    await userEvent.click(screen.getByRole("button", { name: es.reservations.lifecycle.suspend }));
+    dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dialog.getByRole("button", { name: es.reservations.lifecycle.suspend }));
+    await waitFor(() => expect(getReservationOperationalStatus).toHaveBeenCalledTimes(3));
+    expect(await screen.findByText(calendarCopy.withdrawn)).toBeTruthy();
+  });
+
+  it("invalidates operational status when editing hits 409 service_in_progress", async () => {
+    if (sampleReservation.type !== "transfer") throw new Error("Expected transfer");
+    const getReservationOperationalStatus = vi.fn().mockResolvedValue({
+      reservation_id: sampleReservation.id,
+      type: "transfer",
+      routes: [
+        {
+          route_id: sampleReservation.routes[0].id,
+          operational: {
+            mission: "open",
+            planning_status: "assigned",
+            execution_status: "no_show",
+          },
+        },
+      ],
+    });
+    const mocks = buildMockApis({
+      reservations: {
+        getReservation: vi.fn().mockResolvedValue(sampleReservation),
+        getReservationOperationalStatus,
+        reviseReservation: vi
+          .fn()
+          .mockRejectedValueOnce(
+            new ApiRequestError(409, "service_in_progress", "En curso", { uncertain: false }),
+          ),
+      },
+    });
+    const { queryClient } = renderWithReservationRouter(
+      () => (
+        <ReservationFormView
+          excursionRatesApi={createExcursionRatesApi()}
+          excursionsApi={createExcursionsApi()}
+          mode="edit"
+          reservationId={sampleReservation.id}
+          reservationsApi={mocks.reservationsApi}
+          catalogApi={mocks.catalogApi}
+          partiesApi={mocks.partiesApi}
+          ratesApi={mocks.ratesApi}
+          membership={opsMembership}
+          csrfToken="csrf-1"
+        />
+      ),
+      `/app/reservaciones/${sampleReservation.id}/editar`,
+    );
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const flightInput = await screen.findByLabelText(es.reservations.form.fields.flight);
+    await userEvent.clear(flightInput);
+    await userEvent.type(flightInput, "DL 999");
+    await userEvent.click(screen.getByRole("button", { name: es.catalog.actions.save }));
+    expect(
+      (await screen.findAllByText(es.reservations.form.conflicts.service_in_progress)).length,
+    ).toBeGreaterThan(0);
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: scopedQueryKey(
+        opsMembership,
+        "reservations",
+        "operational-status",
+        sampleReservation.id,
+      ),
+    });
   });
 });
