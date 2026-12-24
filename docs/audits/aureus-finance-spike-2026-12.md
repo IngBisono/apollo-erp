@@ -10,7 +10,9 @@ Fecha: 2026-12-24. Referencias: `#44` (`#18`, `#45`–`#50`), [ADR-0012](../deci
 
 ## Verificación ejecutada de los 12 puntos
 
-> Entorno ejecutado: contenedor efímero `postgres:16` en `127.0.0.1` reutilizando `apps/apollo/bootstrap.php` y `TestBootstrapHelper::ensurePluginInstalled('accounts')` mediante guiones temporales fuera del repositorio (`%TEMP%\aureus-finance-spike\run-spike.mjs` + `probe.php` + `worker.php`), sin tocar `apps/core` ni `scripts/`. Reproducción: `node %TEMP%\aureus-finance-spike\run-spike.mjs`.
+> Entorno ejecutado: contenedor efímero `postgres:16` en `127.0.0.1`, reutilizando `apps/apollo/bootstrap.php` y `TestBootstrapHelper::ensurePluginInstalled('accounts')`, con datos sintéticos y sin tocar `apps/core` ni `scripts/`. **La evidencia no se puede reproducir desde este repositorio:** los guiones fueron temporales y no se archivaron. Las mediciones proceden de una sola ejecución y nadie las ha repetido de forma independiente.
+>
+> Contrastado además por lectura del código en `070cacc4` (`apps/core/plugins/webkul/accounts`): `src/Services/MoveWorkflow.php:238` (`assertPostable` no comprueba que el asiento cuadre), `src/Models/Move.php:468-483` y `:576` (la tasa se recalcula en cada `saving`, sin mirar el estado) y `database/migrations/2025_02_11_055303_create_accounts_account_moves_table.php:61` (`decimal(15, 4)`). El incremento 1 debe convertir los puntos 1, 4, 5, 6, 8 y 10 en pruebas permanentes del repositorio antes de apoyarse en ellos.
 
 | # | Criterio | Resultado | Evidencia ejecutada (comando / observación exacta) |
 | --- | --- | --- | --- |
